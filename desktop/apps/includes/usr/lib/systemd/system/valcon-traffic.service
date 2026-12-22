@@ -1,0 +1,37 @@
+[Unit]
+Description=Traffic counter for Valcon Monitor
+# Opening and closing the monitor quickly is no reason to refuse the next start.
+StartLimitIntervalSec=0
+
+[Service]
+# It starts when the monitor's traffic page opens and ends when the last one closes.
+ExecStart=/usr/lib/valcon-apps/valcon-traffic
+NonBlocking=yes
+
+# It may load its counter into the kernel and attach it, and nothing else.
+DynamicUser=yes
+AmbientCapabilities=CAP_BPF CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_BPF CAP_NET_ADMIN
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallFilter=bpf
+UMask=0077
+MemoryMax=64M
