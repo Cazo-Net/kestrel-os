@@ -1,0 +1,11 @@
+#!/bin/sh
+# Valcon's lock screen and volume display take the place of Plasma's. Plasma's own files stay
+# beside them with .plasma at the end, and package updates leave ours alone.
+set -e
+shell=/usr/share/plasma/shells/org.kde.plasma.desktop/contents
+for file in lockscreen/LockScreen.qml osd/OsdItem.qml; do
+	dpkg-divert --local --rename --divert "$shell/$file.plasma" --add "$shell/$file"
+	mv "/usr/share/valcon/shell/${file##*/}" "$shell/$file"
+	test -f "$shell/$file.plasma"
+done
+rmdir /usr/share/valcon/shell
