@@ -60,6 +60,25 @@ def main():
         rc, now = vm.wait(f"p=$(systemctl {scope} show -P MainPID {name}); echo $p; [ $p != 0 ] && [ $p != {before} ] && systemctl {scope} -q is-active {name}", 30 * SLOW)
         return rc == 0, f"process {before}, then {now}"
 
+    def press_until_seen(*names, timeout=60):
+        """Press a shortcut and wait until its window is drawn, not only started."""
+        middle = dict(left=600, top=300, right=1300, bottom=750)
+        vm.settle(20 * SLOW, **middle)
+        before = vm.rows(**middle)
+        vm.key(*names)
+        seen = vm.wait_for_change(before, timeout * SLOW, **middle)
+        vm.settle(20 * SLOW, **middle)
+        return seen
+
+    def drawn():
+        """Whether the whole desktop is on the display, which is black while it starts."""
+        end = time.time() + 60 * SLOW
+        while sum(not any(row) for row in vm.rows(right=300)) > 50:
+            if time.time() > end:
+                return False
+            time.sleep(1)
+        return True
+
     def told(what, timeout=60):
         """Whether the message about an app is waiting for an answer."""
         return vm.wait(f"pgrep -af notify-send | grep -F '{what}'", timeout * SLOW)
@@ -82,6 +101,10 @@ def main():
         rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * SLOW)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
         vm.run(SESSION)
+        drawn()
+        # The screen would lock during the test, after five minutes without a key press.
+        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false; "
+               "busctl --user call org.kde.screensaver /ScreenSaver org.kde.screensaver configure")
         vm.settle(30 * SLOW)
 
         rc, out = vm.run("cat /sys/kernel/mm/lru_gen/min_ttl_ms; for f in /sys/fs/cgroup/user.slice/memory.min "
@@ -103,28 +126,23 @@ def main():
         vm.run("kstart --application org.kde.kate")
         vm.wait("pgrep -x kate", 30 * SLOW)
         vm.settle(20 * SLOW)
+        vm.screenshot("0-before")
         kate, before = pid("kate"), pid("kwin_wayland")
         vm.run(f"kill -SEGV {before}")
         back = comes_back("kwin_wayland", before)
-        vm.wait("pgrep -x plasmashell", 60 * SLOW)
+        back = back and drawn()
         vm.settle(30 * SLOW)
         check("The window manager comes back and the editor stays open", back and pid("kate") == kate, f"editor {kate}")
         vm.screenshot("1-after-window-manager-crash")
 
         # A frozen app.
         vm.run(f"kill -STOP {kate}")
-        vm.key("meta_l", "shift", "q")
-        rc, _ = vm.wait("pgrep -f 'valcon-rescue close'", 30 * SLOW)
-        time.sleep(3 * SLOW)
-        vm.settle(20 * SLOW)
+        seen = press_until_seen("meta_l", "shift", "q")
         vm.screenshot("2-frozen-app")
         vm.key("ret")   # what a hasty press takes
         rc2, _ = vm.wait("! pgrep -f 'valcon-rescue close'", 20 * SLOW)
-        check("Meta+Shift+Q asks, and Enter keeps the app open", rc == rc2 == 0 and pid("kate") == kate)
-        vm.key("meta_l", "shift", "q")
-        vm.wait("pgrep -f 'valcon-rescue close'", 30 * SLOW)
-        time.sleep(3 * SLOW)
-        vm.settle(20 * SLOW)
+        check("Meta+Shift+Q asks, and Enter keeps the app open", seen and rc2 == 0 and pid("kate") == kate)
+        press_until_seen("meta_l", "shift", "q")
         vm.key("tab")
         time.sleep(1)
         vm.key("spc")
@@ -135,7 +153,7 @@ def main():
         vm.screenshot("3-closed")
         vm.key("ret")
         rc, _ = vm.wait("pgrep -x kate", 60 * SLOW)
-        check("It opens again from the same window", rc == 0)
+        check("It opens again from the same window", rc == 0 and pid("kate") != kate)
         rc, out = vm.run("pgrep -af notify-send")
         check("Closing it on purpose is not called a crash", "Kate" not in out, out)
 
@@ -187,8 +205,8 @@ def main():
         vm.settle(20 * SLOW)
         vm.screenshot("6-still-locked")
         check("The screen stays locked after a crash", back and rc == 0)
-        rc, out = vm.run("coredumpctl 2>&1 | tail -1; ls /var/lib/systemd/coredump core* 2>/dev/null")
-        check("No copy of a crashed app's memory is kept", "core" not in out.replace("coredumpctl", ""), out)
+        rc, out = vm.run("sudo ls -A /var/lib/systemd/coredump; ls -d ~/core* /core* 2>/dev/null")
+        check("No copy of a crashed app's memory is kept", not out, out)
     except (TimeoutError, RuntimeError) as e:
         check("Test run completed", False, str(e))
         try:
