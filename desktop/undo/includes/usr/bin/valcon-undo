@@ -113,7 +113,7 @@ def points(top):
 def write(path, text, mode=0o644):
     """Replace a file in one step, so that a power cut leaves the old one or the new one."""
     new = path.with_name(path.name + ".new")
-    with open(new, "w") as f:
+    with open(new, "w", errors="surrogateescape") as f:
         os.fchmod(f.fileno(), mode)
         f.write(text)
         f.flush()
@@ -394,8 +394,19 @@ def keep_accounts(old, new):
     So do the accounts of services that came since then. Their data stays, and a new service
     must not get their number.
     """
-    def read(root, name):  # without empty and broken lines
-        return [l for l in (root / "etc" / name).read_text().splitlines() if l.count(":") >= (2 if name.startswith("sub") else 3)]
+    def read(root, name):
+        """The lines of an account file, without empty and broken ones. A missing file has none."""
+        try:
+            text = (root / "etc" / name).read_text(errors="surrogateescape")
+        except FileNotFoundError:
+            return []
+        return [l for l in text.splitlines() if l.count(":") >= (2 if name.startswith("sub") else 3)]
+
+    def put(name, lines):
+        path = new / "etc" / name
+        info = path.stat()
+        write(path, "\n".join(lines) + "\n", info.st_mode & 0o777)
+        os.chown(path, info.st_uid, info.st_gid)
 
     def names(lines):
         return {l.split(":")[0] for l in lines}
@@ -409,28 +420,37 @@ def keep_accounts(old, new):
         return [l for l in read(new, name) if l.split(":")[0] not in theirs] + \
                [l for l in read(old, name) if l.split(":")[0] in theirs & kept]
 
-    people = names(filter(is_person, read(old, "passwd"))) | added("passwd")
-    everyone = people | names(filter(is_person, read(new, "passwd")))
-    groups = names(filter(is_person, read(old, "group") + read(new, "group"))) | added("group")
-    result = {"passwd": of(people, "passwd", everyone),
-              "shadow": of(people | {"root"}, "shadow", everyone | {"root"})}
-    for name in ("subuid", "subgid"):
-        if (old / "etc" / name).exists() and (new / "etc" / name).exists():
-            result[name] = of(people, name, everyone)
-    for name in ("group", "gshadow"):  # the members come last in both
-        current, result[name] = {l.split(":")[0]: l.split(":")[3].split(",") for l in read(old, name)}, []
-        for line in of(set(current), name, groups):
-            *f, members = line.split(":")
-            members = [m for m in members.split(",") if m and m not in everyone] + \
-                      [m for m in current.get(f[0], members.split(",")) if m in people]
-            result[name].append(":".join((*f, ",".join(members))))
+    def persons(root):
+        return names(filter(is_person, read(root, "passwd")))
+
+    def someone_can_log_in(root):
+        return any(l.split(":")[0] in persons(root) and l.split(":")[1][:1] not in ("!", "*") for l in read(root, "shadow"))
+
+    if someone_can_log_in(new) and not someone_can_log_in(old):
+        # The account files are damaged, perhaps the reason for going back. Those of the snapshot work.
+        raise ValueError("nobody could log in to the system that was left")
+    people = persons(old) | added("passwd")
+    everyone = people | persons(new)
+    root = {"root"} & names(read(old, "shadow"))
     with open(new / "etc/.pwd.lock", "w") as lock:  # the lock of passwd and systemd-sysusers
         fcntl.lockf(lock, fcntl.LOCK_EX)
-        for name, lines in result.items():
-            path = new / "etc" / name
-            info = path.stat()
-            write(path, "\n".join(lines) + "\n", info.st_mode & 0o777)
-            os.chown(path, info.st_uid, info.st_gid)
+        # Passwords come first: nothing that goes wrong with the other files may keep the old ones.
+        put("shadow", of(people | root, "shadow", everyone | root))
+        put("passwd", of(people, "passwd", everyone))
+        groups = names(filter(is_person, read(old, "group") + read(new, "group"))) | added("group")
+        for name in ("group", "gshadow"):  # the members come last in both
+            if not read(old, name) or not read(new, name):
+                continue
+            current, lines = {l.split(":")[0]: l.split(":")[3].split(",") for l in read(old, name)}, []
+            for line in of(set(current), name, groups):
+                *f, members = line.split(":")
+                members = [m for m in members.split(",") if m and m not in everyone] + \
+                          [m for m in current.get(f[0], members.split(",")) if m in people]
+                lines.append(":".join((*f, ",".join(members))))
+            put(name, lines)
+        for name in ("subuid", "subgid"):
+            if read(old, name) and (new / "etc" / name).exists():
+                put(name, of(people, name, everyone))
 
 
 def changed_in_place(folder):
@@ -495,7 +515,7 @@ def after_undo():
               "interrupted": bool(grub_value("valcon_updating"))}
     if report["ok"]:
         with disk() as top:
-            old, new = top / "@undo" / result["old"] / "root", top / "@"
+            old, new = top / "@undo" / str(int(result["old"])) / "root", top / "@"
             # An update that was only cut off is welcome to return.
             for step in (keep_accounts, keep_data, *([] if report["interrupted"] else [block_updates])):
                 try:
