@@ -1,8 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It is a preview: it has no scanning tools and no CAZO engines, and it is
-tested only in QEMU.
+it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -44,6 +43,12 @@ The live system forgets everything at shutdown. **Valcon Storage**, in the launc
 encrypted storage on the USB stick instead, for files, settings and applications. If you forget its
 passphrase, the files are lost. See [storage/](storage/README.md).
 
+## Attack surface tools
+
+With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
+Katana, Nuclei and Metasploit. Build their packages first; that page explains how. The ISO
+grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in total.
+
 ## Customize it
 
 Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
@@ -61,6 +66,17 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## Welcome tour
+
+At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
+Valcon's apps. It lists only apps and tools that are in the image it runs on. **Skip the
+tour** or Escape closes it for good. To open it again, type `tour` in the launcher or run
+`valcon-welcome`.
+
+A live system forgets that you have seen it, so there it opens at every start. It stays
+closed when you choose the installer in the boot menu. To turn it off, add
+`valcon.nowelcome` to the kernel command line, as the serial console entry does.
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -68,7 +84,9 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector.
+`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
+for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
+needs only PySide6.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
@@ -99,8 +117,10 @@ This one sets up the storage on a virtual USB stick and starts from it several t
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
+| `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
@@ -114,7 +134,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- The lock screen is Plasma's own, with Valcon's wallpaper and colors.
+- The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Valcon Storage has not been tried on a physical USB stick.

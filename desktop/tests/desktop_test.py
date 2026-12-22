@@ -63,6 +63,47 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
+    def rows(self, left=0, top=40, right=1920, bottom=1080):
+        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out."""
+        path = f"{self.dir.name}/screen.ppm"
+        self.qmp("screendump", filename=path)
+        data = pathlib.Path(path).read_bytes()
+        head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+        width, start = int(head[1]) * 3, head.end()
+        return [data[start + y * width + left * 3:start + y * width + right * 3] for y in range(top, min(bottom, int(head[2])))]
+
+    @staticmethod
+    def differ(a, b):
+        # A blinking cursor covers about 25 rows and does not count.
+        return sum(x != y for x, y in zip(a, b)) > 40 or len(a) != len(b)
+
+    @staticmethod
+    def same(a, b):
+        # The frosted glass behind the dock varies by a shade or two and does not count.
+        return all(x == y or all(abs(i - j) < 8 for i, j in zip(x, y)) for x, y in zip(a, b)) and len(a) == len(b)
+
+    def wait_for_change(self, before, timeout, **part):
+        """Wait until the display, or the given part of it, no longer looks like it did before."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.differ(before, self.rows(**part)):
+                return True
+            time.sleep(1)
+        return False
+
+    def settle(self, timeout, **part):
+        """Wait until the display has not changed for a while: longer without KVM, where one
+        window can take seconds to follow another."""
+        end, before, since = time.time() + timeout, self.rows(**part), time.time()
+        while time.time() < end:
+            time.sleep(1.5)
+            now = self.rows(**part)
+            if self.differ(before, now):
+                before, since = now, time.time()
+            elif time.time() - since > (1 if KVM else 8):
+                return True
+        return False
+
     def expect(self, pattern, timeout):
         end, rx = time.time() + timeout, re.compile(pattern.encode())
         while not (m := rx.search(self.buf)):
@@ -93,6 +134,15 @@ class VM:
         out = out[out.rindex(b"@@start") + 7:out.rindex(b"@@end")]
         out = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r", b"", out).decode(errors="replace")
         return status, "\n".join(l.removeprefix("$ ") for l in out.split("\n")).strip(" $\n")
+
+    def wait(self, command, timeout):
+        """Run a shell command until it succeeds. Returns its last (exit status, output)."""
+        end = time.time() + timeout
+        while True:
+            status, out = self.run(command)
+            if status == 0 or time.time() > end:
+                return status, out
+            time.sleep(2)
 
 
 def main():
@@ -133,15 +183,13 @@ def main():
         check("Identifies as Valcon OS", f"Valcon OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
 
         # Wait for the desktop: shell and compositor running, splash gone.
-        end = time.time() + 300 * slow
-        while time.time() < end:
-            rc, _ = vm.run("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml")
-            if rc == 0:
-                break
-            time.sleep(5)
+        rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
-        time.sleep(15 * slow)
+        vm.wait_for_change([bytes(3 * 1920)] * 1040, 60 * slow)   # black until the wallpaper is drawn
+        time.sleep(5 * slow)
+        vm.settle(30 * slow)
         vm.screenshot("2-desktop")
+        desktop = vm.rows()
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -167,24 +215,36 @@ def main():
         check("Memory in use on the idle desktop", rc == 0, out)
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it.
+        # Applications: start each in the session, then look at it. The dock shows at once that
+        # an application is starting, so only the middle of the display tells when its window is there.
+        middle = dict(left=400, top=200, right=1500, bottom=850)
+        before = vm.rows(**middle)
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
-        time.sleep(8 * slow)
-        rc, _ = vm.run("pgrep -x konsole")
-        check("Terminal opens", rc == 0)
+        rc, _ = vm.wait("pgrep -x konsole", 30 * slow)
+        check("Terminal opens", vm.wait_for_change(before, 30 * slow, **middle) and rc == 0)
+        vm.settle(20 * slow)
         vm.screenshot("3-terminal")
+        beside = dict(right=300, bottom=600)   # left of the terminal, which redraws when it loses the focus
+        before = vm.rows(**beside)
         vm.key("meta_l")
-        time.sleep(3 * slow)
+        opened = vm.wait_for_change(before, 30 * slow, **beside)
+        vm.settle(20 * slow)
         vm.screenshot("4-menu")
+        launcher = dict(right=800, bottom=600)
+        before = vm.rows(**launcher)
         for k in "kate":
             vm.key(k)
             time.sleep(0.3)
-        time.sleep(3 * slow)
+        found = vm.wait_for_change(before, 30 * slow, **launcher)
+        vm.settle(20 * slow)
         vm.screenshot("4-search")
+        # In a column of pixels beside the names, amber marks the edge of the search field, then the selected result.
+        amber = [p[0] > p[2] + 10 for p in vm.rows(left=600, top=60, right=601, bottom=400)]
+        edge = amber.index(True) if any(amber) else 0
+        check("Launcher selects the best result", any(amber[edge + 2:edge + 30]))
         vm.key("ret")
-        time.sleep(6 * slow)
-        rc, _ = vm.run("pgrep -x kate")
-        check("Launcher finds and starts an application", rc == 0)
+        rc, _ = vm.wait("pgrep -x kate", 30 * slow)
+        check("Launcher finds and starts an application", opened and found and rc == 0)
         vm.run("pkill kate")
         rc, out = vm.run("qdbus6 org.kde.KWin /KWin supportInformation | grep -E '^Plugin: |^Compositing Type'")
         check("Windows use the Valcon decoration", "com.cazonet.valcon" in out, out.replace("\n", "; "))
@@ -194,22 +254,19 @@ def main():
         vm.run("pkill konsole; mkdir -p /tmp/www; echo '<h1>Valcon OS browser test</h1>' > /tmp/www/index.html; "
                "(python3 -m http.server -d /tmp/www 8000 >/tmp/http.log 2>&1 &)")
         vm.run("(kstart -- firefox-esr http://localhost:8000/ >/dev/null 2>&1 &)")
-        time.sleep(15 * slow)
-        rc, out = vm.run("grep 'GET / ' /tmp/http.log")
+        rc, out = vm.wait("grep 'GET / ' /tmp/http.log", 60 * slow)
         check("Browser opens and loads a page", rc == 0, out)
+        vm.settle(30 * slow)
         vm.screenshot("5-browser")
 
         # Customization: themes, tiling, workspaces and the shortcuts for them.
-        def keys(*names, wait=4):
-            vm.key(*names)
-            time.sleep(wait * slow)
-
         vm.run("pkill firefox; pkill konsole; sleep 2")
-        keys("meta_l", "t")
-        rc, out = vm.run("kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled")
-        check("Meta+T turns tiling on", out == "true", out)
-        keys("meta_l", "ret", wait=6)
-        keys("meta_l", "ret", wait=6)
+        vm.key("meta_l", "t")
+        rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = true ]", 20 * slow)
+        check("Meta+T turns tiling on", rc == 0)
+        for n in (1, 2):
+            vm.key("meta_l", "ret")
+            vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * slow)
         rc, out = vm.run("pgrep -xc konsole")
         check("Meta+Return opens a terminal", out == "2", f"{out} open")
         vm.run("cat > /tmp/w.js <<< 'const w = workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\");"
@@ -225,40 +282,52 @@ def main():
                 break
             time.sleep(5)
         check("Windows tile side by side", tiled, out)
+        vm.settle(20 * slow)
         vm.screenshot("6-tiling")
-        keys("meta_l", "2")
-        rc, out = vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop")
-        check("Meta+2 goes to workspace 2", out == "2", out)
-        keys("meta_l", "c", wait=8)
-        rc, _ = vm.run("pgrep -f valcon-customize")
-        check("Meta+C opens Valcon Customize", rc == 0)
+        workspace = "[ $(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop) = %d ]"
+        vm.key("meta_l", "2")
+        rc, _ = vm.wait(workspace % 2, 20 * slow)
+        check("Meta+2 goes to workspace 2", rc == 0)
+        vm.settle(20 * slow)
+        before = vm.rows(**middle)
+        vm.key("meta_l", "c")
+        rc, _ = vm.wait("pgrep -f valcon-customize", 20 * slow)
+        check("Meta+C opens Valcon Customize", vm.wait_for_change(before, 60 * slow, **middle) and rc == 0)
+        vm.settle(20 * slow)
         vm.screenshot("7-customize")
         vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
-        keys("meta_l", "1")
+        vm.key("meta_l", "1")
+        vm.wait(workspace % 1, 20 * slow)
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
-            time.sleep(5 * slow)
+            time.sleep(3 * slow)   # the panel and the other windows follow one by one
+            vm.settle(30 * slow)
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-        keys("meta_l", "shift", "t", wait=8)
-        rc, out = vm.run("valcon-desktop theme | grep '^\\*'")
-        check("Meta+Shift+T switches to the next theme", "crimson" not in out and rc == 0, out)
+        vm.key("meta_l", "shift", "t")
+        rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
+        check("Meta+Shift+T switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
         check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
         # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
-        vm.run("for i in $(seq 100); do pgrep sddm-greeter && break; sleep 2; done")
+        vm.wait("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
+        vm.settle(30 * slow)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
         vm.key("ret")
-        time.sleep(15 * slow)
-        rc2, _ = vm.run("pgrep plasmashell")
+        rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
         check("Login at the login screen", rc != 0 and rc2 == 0)
+        vm.key("shift")  # the screen locks after five idle minutes
+        end = time.time() + 60 * slow
+        while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:
+            time.sleep(2)
         vm.screenshot("9-after-login")
+        check("The desktop looks the same after login", same)
 
         asked = time.time()
         vm.serial.sendall(b"sudo systemctl poweroff\n")

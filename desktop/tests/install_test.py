@@ -86,11 +86,12 @@ class VM(LiveVM):
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
         red, green, blue = (c.crop((0, 0, im.width, im.height * 9 // 10)) for c in im.split())
-        orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 45)))
-        orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 170)))
+        orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
+        orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
         orange.paste(0, (0, 0, im.width, im.height * 4 // 5))
-        # Leave out smaller orange things, such as the squares in the disk legend.
-        if box := orange.filter(ImageFilter.MinFilter(17)).getbbox():
+        # Close the holes that the label makes, then leave out smaller orange things, such as
+        # the squares in the disk legend.
+        if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
             box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
@@ -99,7 +100,7 @@ class VM(LiveVM):
             data = io.BytesIO()
             picture.resize((picture.width * 2, picture.height * 2)).save(data, "PNG", compress_level=1)
             tsv = subprocess.run(["tesseract", "-", "-", "--psm", mode, "tsv"], input=data.getvalue(),
-                                 capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "2"}).stdout.decode()
+                                 capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout.decode()
             for row in tsv.splitlines()[1:]:
                 f = row.split("\t")
                 if len(f) == 12 and f[11].strip():
@@ -166,19 +167,18 @@ class VM(LiveVM):
         end = time.time() + timeout * SLOW
         while time.time() < end:
             number = int(time.time() * 1000)
+            self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
+            self.agent.settimeout(5)
+            data = b""
             try:
-                # Drop answers to earlier questions, or each one would be read a turn too late.
-                self.agent.settimeout(0.2)
-                while self.agent.recv(1 << 20):
-                    pass
+                # A slow guest answers earlier questions first, so read on to this one's answer.
+                while f'"return": {number}}}'.encode() not in data:
+                    if not (more := self.agent.recv(1 << 20)):
+                        raise RuntimeError("the virtual machine stopped")
+                    data += more
+                return
             except TimeoutError:
-                pass
-            try:
-                if self.ask("guest-sync", timeout=5, id=number) == number:
-                    return
-            except (TimeoutError, ValueError, RuntimeError):
-                pass
-            time.sleep(1)
+                continue
         raise TimeoutError("the guest agent does not answer")
 
     def sh(self, command, user=None, timeout=600):
@@ -217,6 +217,8 @@ def install(vm, a, check):
     vm.key("ret")
     vm.wait_agent()
     check("The live desktop starts", wait_desktop(vm, "valcon"))
+    # A slow guest takes a short key press for a held key. This changes the live session only.
+    vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")
     fields = {l.split(":")[0]: l.split(":")[1] for l in out.splitlines() if ":" in l}
     check("The live user has no shared password", fields["valcon"] == "" and fields["root"][0] in "*!", out.splitlines()[0])
@@ -253,7 +255,8 @@ def install(vm, a, check):
         vm.key("tab")
         vm.type(PASSPHRASE)
         time.sleep(2 * SLOW)
-        check("The installer takes a disk passphrase", vm.find("do not match") is None)
+        vm.words()
+        check("The installer takes a disk passphrase", vm.button is not None)
     vm.screenshot("05-disk")
     vm.forward("What is your name")
     vm.press("What is your name", dy=32)
@@ -293,10 +296,18 @@ def install(vm, a, check):
         raise RuntimeError("installation failed, see installer.log")
 
 
+def boot_menu(vm):
+    """Wait for the installed system's boot menu, and keep it from going on by itself."""
+    for _ in range(5 if KVM else 16):
+        time.sleep(1)
+        vm.key("up")
+    vm.wait_text("Advanced options for", timeout=60)
+
+
 def log_in(vm, a, number, check):
     """From power-on to the desktop of the installed system."""
-    if a.firmware != "secureboot" or number == 1:
-        vm.wait_text("Advanced options for", timeout=60)
+    if number == 1:  # later the menu may start Valcon by itself
+        boot_menu(vm)
         vm.screenshot(f"2{number}-installed-boot-menu")
         vm.key("ret")
     if a.encrypt:
@@ -325,7 +336,11 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    time.sleep(12 * SLOW)
+    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
+    while not (panel := (vm.find("Valcon OS") or (0, HEIGHT))[1] < 40) and time.time() < end:
+        time.sleep(3)
+    check("The desktop shows its top bar", panel)
+    time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
 

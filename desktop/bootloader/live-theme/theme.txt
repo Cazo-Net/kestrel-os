@@ -55,17 +55,19 @@ terminal-box: "menu_*.png"
 + progress_bar {
 	id = "__timeout__"
 	left = 50%-120
-	top = 42%+394
+	top = 42%+388
 	width = 240
 	height = 4
 	text = ""
+	# GRUB makes the bar at least as high as this font.
+	font = "Inter Regular Regular 18"
 	fg_color = "#F7931E"
 	bg_color = "#2A313D"
 	border_color = "#2A313D"
 }
 + label {
 	left = 0
-	top = 42%+408
+	top = 42%+416
 	width = 100%
 	align = "center"
 	text = "Arrow keys choose, Enter starts, E edits"
