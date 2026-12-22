@@ -432,6 +432,9 @@ class BoundaryTest(unittest.TestCase):
                 with self.subTest(path), self.assertRaisesRegex(ScopeError, "another client"):
                     chat.may_read(str(path))
             self.assertFalse(mine.closed(mine.folder / "note.txt"))
+            for value in (str(other.folder / "logo.png"), "engagements/other/logo.png", "'~/engagements/other/logo.png'"):
+                with self.subTest(value), self.assertRaisesRegex(ScopeError, "another client"):
+                    chat.change_look({"setting": "wallpaper", "value": value})
             if not shutil.which("bwrap"):
                 self.skipTest("needs bubblewrap")
             command = f"cat {other.folder}/secret.txt {home}/engagements/*/secret.txt {mine.folder}/note.txt"
