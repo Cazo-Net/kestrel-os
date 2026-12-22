@@ -195,7 +195,7 @@ def write_menu(found):
         folder = f"/valcon-undo/{p['id']}"
         name = re.sub(r"[^\w ,.:+()-]", "", title(p))
         entries.append(f"""\
-	menuentry '{name}' --class valcon --id valcon-undo-{p['id']} {{
+	menuentry '{name}' --class undo --class valcon --id valcon-undo-{p['id']} {{
 		load_video
 		set gfxpayload=keep
 		insmod gzio
@@ -208,7 +208,7 @@ def write_menu(found):
 	}}
 """)
     # /etc/grub.d/11_valcon-undo sets the title: it says more after a start that failed.
-    text = 'submenu "$valcon_undo_title" --class valcon --id valcon-undo {\n' + "".join(entries) + "}\n" if entries else ""
+    text = 'submenu "$valcon_undo_title" --class undo --class valcon --id valcon-undo {\n' + "".join(entries) + "}\n" if entries else ""
     # Kernel options may use variables, and entries in a submenu see only those that are exported.
     text = "".join(f"export {v}\n" for v in sorted(variables)) + text
     write(MENU, text, 0o600)

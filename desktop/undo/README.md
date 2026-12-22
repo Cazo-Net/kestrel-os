@@ -13,8 +13,8 @@ From the running system:
 
 When Valcon doesn't start, restart the computer. After a start that failed, the boot menu
 stays for 30 seconds: choose **Valcon did not start? Undo an update**, then the update. At any
-other time the entry is called **Undo an update**. If the menu doesn't show, press Esc right
-after the computer's own logo.
+other time the entry is called **Undo an update**. If the menu doesn't show, tap F4 from the
+moment you switch the computer on.
 
 If the computer goes off during an update, its next start goes back to before it by itself.
 
@@ -93,7 +93,8 @@ install are the average of two runs, with the snapshots included.
 | Install the packages | 43.5 s | 32.5 s |
 | Install them again over themselves | 48.6 s | 41.4 s |
 | Read all of `/usr`, nothing cached | 7.5 to 8.3 s | 7.6 to 8.3 s |
-| Disk space used | 2.3 GB | 1.5 GB |
+| Disk space for them | 2.3 GB | 1.5 GB |
+| Disk space of an installed Valcon | 4.9 GB | 3.1 GB |
 
 Undo adds about 0.2 seconds to each run of apt.
 

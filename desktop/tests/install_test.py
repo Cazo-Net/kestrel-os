@@ -464,9 +464,9 @@ def main():
         (results / "update.log").write_text(out + "\n")
         check("Packages install and update, with GRUB and the kernel", rc == 0, out.splitlines()[-1][:200])
         # As if the update had brought other AppArmor rules. Their cache doesn't go back with the system.
-        rules = "cat /sys/kernel/security/apparmor/policy/profiles/*man*/*sha*"
+        rules = "cat /sys/kernel/security/apparmor/policy/profiles/usr.bin.man.*/sha256"
         rules_then = vm.sh(rules)[1]
-        vm.sh("f=/etc/apparmor.d/usr.bin.man; sed -i '0,/^}/s|^}|  /etc/later r,\\n}|' $f; apparmor_parser -r -W $f")
+        vm.sh("f=/etc/apparmor.d/usr.bin.man; sed -i '0,/^}/s|^}|  deny /etc/later w,\\n}|' $f; apparmor_parser -r -W $f")
         rules_later = vm.sh(rules)[1]
         stop(vm)
         vm = VM(a, results, None)
@@ -519,7 +519,7 @@ def main():
         for key in ("down", "down", "ret"):
             vm.key(key)
             time.sleep(1)
-        vm.wait_text("Before installing tree")
+        vm.wait_text("from the desktop")  # the second entry, because the marked one is hard to read
         vm.screenshot("27-undo-an-update")
         vm.key("ret")
         log_in(vm, a, 5, check)
