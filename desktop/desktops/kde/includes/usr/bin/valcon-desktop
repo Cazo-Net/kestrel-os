@@ -8,12 +8,16 @@
   valcon-desktop workspaces COUNT
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop performance on|off|status
+                                     fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
 """
 import configparser
 import json
+import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -147,7 +151,89 @@ def set_dock_hiding(mode):
     plasma(DOCK % f'p.hiding = "{mode}";')
 
 
+def home(variable, default):
+    return pathlib.Path(os.environ.get(variable) or pathlib.Path.home() / default)
+
+
+# What Performance mode turns down: (file, group, key, value while it is on).
+LIGHTER = (("kdeglobals", "KDE", "AnimationDurationFactor", "0"),
+           ("kwinrc", "Plugins", "blurEnabled", "false"),
+           ("kwinrc", "Plugins", "contrastEnabled", "false"),
+           ("baloofilerc", "Basic Settings", "Indexing-Enabled", "false"))
+AI_CONFIG = home("XDG_CONFIG_HOME", ".config") / "valcon-ai/config.toml"
+AI_MODEL = re.compile(r'^model *= *(".*?"|\'.*?\').*\n?', re.M)
+PERFORMANCE = home("XDG_STATE_HOME", ".local/state") / "valcon/performance.json"  # exists while it is on
+
+
+def performance():
+    return PERFORMANCE.is_file()
+
+
+def light_model():
+    """Whether the assistant's smaller model is here: True, False, or None without the assistant."""
+    if not pathlib.Path("/usr/bin/valcon-ai").exists():
+        return None
+    listed = re.search(r"^light: .*", run("valcon-ai", "model", check=False), re.M)
+    return "(installed)" in listed[0] if listed else None
+
+
+def use_light_model():
+    """Choose the smaller model. Returns the user's own model line, to put back later."""
+    text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
+    mine = AI_MODEL.search(text)
+    AI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    AI_CONFIG.write_text('model = "light"\n' + AI_MODEL.sub("", text))
+    return mine[0].strip() if mine else ""
+
+
+def restore_model(line):
+    text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
+    now = AI_MODEL.search(text)
+    if now and now[1].strip('"') == "light":  # otherwise the user has chosen another one since
+        AI_CONFIG.write_text((line + "\n" if line else "") + AI_MODEL.sub("", text))
+
+
+def apply_lighter():
+    """Make the running desktop follow the settings that Performance mode changed."""
+    reload_kwin()
+    for effect in ("blur", "contrast"):
+        on = read("--file", "kwinrc", "--group", "Plugins", "--key", f"{effect}Enabled", default="true") == "true"
+        dbus("org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{'load' if on else 'unload'}Effect", effect, check=False)
+    indexing = read("--file", "baloofilerc", "--group", "Basic Settings", "--key", "Indexing-Enabled", default="true")
+    run("balooctl6", "enable" if indexing == "true" else "disable", check=False)
+
+
+def set_performance(state):
+    if state == "status":
+        return print("Performance mode is " + ("on" if performance() else "off"))
+    on = {"on": True, "off": False}[state]
+    saved = json.loads(PERFORMANCE.read_text()) if performance() else {}
+    if on:
+        # Keep the user's own values, also when it is turned on twice.
+        saved.setdefault("settings", {key: read("--file", file, "--group", group, "--key", key)
+                                      for file, group, key, _ in LIGHTER})
+        if light_model() and "model" not in saved:
+            saved["model"] = use_light_model()
+        PERFORMANCE.parent.mkdir(parents=True, exist_ok=True)
+        PERFORMANCE.write_text(json.dumps(saved))
+    elif not saved:
+        return print("Performance mode is off")
+    for file, group, key, lighter in LIGHTER:
+        value = lighter if on else saved["settings"][key]
+        run("kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, *([value] if value else ["--delete"]))
+    if not on:
+        if "model" in saved:
+            restore_model(saved["model"])
+        PERFORMANCE.unlink()
+    apply_lighter()
+    print("Performance mode is " + state)
+    if on and light_model() is False:
+        print("The AI assistant still uses its standard model. For the smaller one, run:\n"
+              "  valcon-ai model get light && valcon-desktop performance on")
+
+
 def reset():
+    set_performance("off")
     run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "--delete")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
@@ -175,7 +261,7 @@ def shortcuts():
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "theme": set_theme}
+            "dock-hiding": set_dock_hiding, "performance": set_performance, "theme": set_theme}
 
 
 def main(args):

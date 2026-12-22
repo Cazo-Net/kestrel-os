@@ -24,6 +24,7 @@ undone with `valcon-desktop reset`.
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
     valcon-desktop tiling on         # arrange windows side by side (Meta+T)
     valcon-desktop shortcuts         # list the shortcuts
+    valcon-desktop performance on    # for older computers
 
 A theme changes the wallpaper, colors and terminal together. Any shortcut can be
 changed in System Settings, which Valcon Customize opens for you.
@@ -32,6 +33,13 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+### Performance mode
+
+One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
+off animations, the blur behind panels, and the background indexing of your files, and it
+makes the Valcon AI assistant use its smaller model if that is on the computer. It changes
+only your own settings, no security setting, and turning it off restores what you had.
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -39,6 +47,18 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
+
+`boot_time.py` measures how long the desktop takes to start, to compare two images:
+
+    python3 tests/boot_time.py --iso FILE --runs 3
+
+## Keep it fast
+
+A live system starts from the same image every time, so anything it sets up at the first
+start is set up again at every start. The hooks `0900-valcon-fast-boot` and
+`9900-valcon-updated` do that work during the build. `desktop_test.py` fails if it comes
+back, or if a new service runs in the background without being on its list. Security
+tools and applications must start when they are opened.
 
 ## Change it
 
