@@ -10,6 +10,14 @@ valcon-archive-keyring | - | - | Valcon's own, in this repository
 valcon-cli | - | - | Valcon's own, in this repository
 image | - | - | Krohnkite 0.9.9.2 (window tiling), MIT licence, which does not require source: https://github.com/anametologin/krohnkite
 
+# ClamAV for Valcon Inspector, see desktop/inspector/clamav/build.sh, which is also part of
+# its source.
+clamav | 850bf1cb98d7a501cb2aae202aef2791809b09ef1d173d40a6c48355dc380e80 | clamav_1.4.7+dfsg.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/c/clamav/clamav_1.4.7+dfsg.orig.tar.xz
+clamav | 53056aa745141d97192fdfe7b20ebbba318117850b3cab43b81a766ba9ff39a5 | clamav_1.4.6+dfsg-1~deb13u1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/c/clamav/clamav_1.4.6+dfsg-1~deb13u1.debian.tar.xz
+clamav-base | - | - | built from the source listed for clamav
+clamav-freshclam | - | - | built from the source listed for clamav
+libclamav12 | - | - | built from the source listed for clamav
+
 # The attack surface tools, see desktop/tools. Their own source code comes from the sources/
 # folder that desktop/tools/build-packages.sh writes: pass it with --add. ZAP is under the
 # Apache licence, so only the parts below need their source: LGPL, GPL, CDDL and MPL libraries,
