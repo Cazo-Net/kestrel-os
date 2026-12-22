@@ -86,6 +86,8 @@ def apps(falcon):
                                  + f'<circle cx="39.5" cy="39.5" r="7" fill="none" stroke="{AMBER}" stroke-width="3"/>' + line("M44.8 44.8 L49.5 49.5", AMBER, 3.5) + "</g>"),
         "valcon-recon": tile(line("M32 32 L19 20 M32 32 L46 22 M32 32 L45 45 M32 32 L19 43", WHITE, 2.5)
                              + dot(19, 20, 4) + dot(46, 22, 4) + dot(45, 45, 4) + dot(19, 43, 4) + dot(32, 32, 7, AMBER)),
+        "valcon-bounty": tile(line("M27 24.5 V23 a5 5 0 0 1 10 0 V24.5 M15.5 33 H22 M42 33 H48.5 M18 21 L24 25.5 M46 21 L40 25.5 M18 45.5 L24 41 M46 45.5 L40 41")
+                              + '<path d="M24 26 H40 a11 11 0 0 1 2 6 V37 a10 10 0 0 1 -20 0 V32 a11 11 0 0 1 2 -6 Z" fill="#F2F4F7"/>' + line("M32 32 V46", "#C96F08")),
         "valcon-netscan": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0", WHITE, 2.5) + line("M32 32 m-9 0 a9 9 0 1 1 18 0 a9 9 0 1 1 -18 0", WHITE, 2)
                                + f'<path d="M32 32 L43 18 A17.8 17.8 0 0 1 49.5 28.5 Z" fill="{AMBER}" fill-opacity=".45"/>' + line("M32 32 L43.5 18.5", AMBER) + dot(24, 38, 2.8, AMBER)),
         "valcon-vault": tile('<path d="M20 14 H42 a4 4 0 0 1 4 4 V46 a4 4 0 0 1 -4 4 H20 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>' + bar(17, 14, 5, 36, "#B9C0CC", 2)

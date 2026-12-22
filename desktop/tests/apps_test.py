@@ -231,6 +231,15 @@ def store(vm, check):
     vm.run("pkill -f /usr/bin/valcon-store")
 
 
+def move(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_move.py > move.log 2>&1; {OUTCOME} move.log", 100 * SLOW)
+    check("Move from Windows: the tests pass", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    rc, out = vm.run("python3 -B apps/tests/move_disk.py; grep -hE 'safebrowsing.*enabled|remote.prefs|remote-settings-dummy' ~/.config/mozilla/firefox/*/prefs.js", 500 * SLOW)
+    check("Move from Windows: files arrive, one that is only in OneDrive is named, and the bookmarks are added once", '["Anna", 7, 1, [], 3, 0]' in out, out.replace("\n", " "))
+    check("Move from Windows: the disk stays the same to the last byte", "unchanged" in out)
+    check("Move from Windows: no settings for tests stay in Firefox", "unchanged" in out and "user_pref" not in out)
+
+
 def netscan(vm, check):
     rc, out = vm.run(f"python3 -B apps/tests/test_netscan.py > netscan.log 2>&1; {OUTCOME} netscan.log; grep took netscan.log", 300 * SLOW)
     check("Network Scanner: the tests pass on a made-up network", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
@@ -412,7 +421,7 @@ def editor(vm, check):
     vm.run("pkill -x valcon-editor")
 
 
-APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor, "traffic": traffic, "store": store, "files": files, "editor": editor}
+APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor, "traffic": traffic, "store": store, "move": move, "files": files, "editor": editor}
 
 
 def main():

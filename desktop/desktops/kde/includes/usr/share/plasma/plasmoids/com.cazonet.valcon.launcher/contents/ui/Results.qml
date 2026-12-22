@@ -10,6 +10,8 @@ ListView {
     readonly property var found: launcher.runnerModel.count > 0 ? launcher.runnerModel.modelForRow(0) : null
     property bool complete     // the search for the current text is done
     property bool chosen       // the user picked a result, so a later one does not take its place
+    // Without any result KDE offers to search the web. Enter alone must not send the words there.
+    property bool offered
 
     function move(step) {
         sheet.pointing = false;
@@ -20,8 +22,9 @@ ListView {
         currentIndex = Math.max(0, Math.min(index, count - 1));
     }
     function start() {
+        const row = chosen ? currentIndex : offered ? -1 : 0;
         // A few results, such as the examples of the help, only change what is typed.
-        if (count > 0 && model.trigger(Math.max(currentIndex, 0), "", null)) {
+        if (row >= 0 && row < count && model.trigger(row, "", null)) {
             launcher.close();
         }
     }
@@ -31,7 +34,7 @@ ListView {
     }
     function selectBest() {
         if (!chosen) {
-            currentIndex = 0;
+            currentIndex = offered ? -1 : 0;
         }
     }
 
@@ -44,11 +47,13 @@ ListView {
         target: launcher.runnerModel
         function onQueryChanged() {
             early.stop();
-            list.complete = list.chosen = sheet.pointing = false;
+            list.complete = list.chosen = list.offered = sheet.pointing = false;
             list.selectBest();
         }
         function onQueryFinished() {
             list.complete = true;
+            list.offered = list.count === 0;     // what comes now is the offer
+            list.selectBest();
             if (early.running) {
                 early.stop();
                 list.start();
@@ -63,6 +68,21 @@ ListView {
     onCurrentIndexChanged: Qt.callLater(selectBest)
     PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
+    header: Item {
+        visible: list.offered && list.count > 0
+        width: list.width
+        height: visible ? hint.height + 24 : 0
+        Text {
+            id: hint
+            width: parent.width
+            leftPadding: 14
+            text: i18n("Nothing found on this computer. Press ↓ and Enter to search the web.")
+            elide: Text.ElideRight
+            color: Kirigami.Theme.disabledTextColor
+            renderType: Text.NativeRendering
+            font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size }
+        }
+    }
     delegate: MouseArea {
         id: result
         required property int index
@@ -96,7 +116,7 @@ ListView {
             anchors.verticalCenter: parent.verticalCenter
             width: 28
             height: 28
-            line: Valcon.Apps.line(result.app)
+            line: list.offered ? "world" : Valcon.Apps.line(result.app)
             picture: result.model.decoration
             color: result.ink
             // Icons of files and settings are made for the window's color, and could vanish on the selection.
@@ -127,7 +147,7 @@ ListView {
         Text {
             id: kind
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            text: result.model.group ?? ""
+            text: list.offered ? i18n("Web") : result.model.group ?? ""
             textFormat: Text.PlainText
             color: Qt.alpha(result.ink, 0.65)
             renderType: Text.NativeRendering
