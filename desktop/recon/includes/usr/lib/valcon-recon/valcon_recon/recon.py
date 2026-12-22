@@ -35,6 +35,7 @@ SECOND = [Stage("ports", "Ports", "naabu", "connects to the most common ports of
           Stage("web", "Web", "httpx", "requests the front page of each web server"),
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses")]
 STAGES = FIRST + SECOND
+AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
 DEPTHS = {   # what the last stage tries
     "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
@@ -84,6 +85,7 @@ class Recon:
         self.left_out = []    # names from public sources that the scope does not cover
         self.numbers = {}     # stage -> run number
         self.percent = None
+        self.answered = set()  # names that were looked up again after the approval
 
     def save(self):
         tmp = self.path.with_suffix(".new")
@@ -145,8 +147,8 @@ class Recon:
         if stage.key == "names":
             return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, *quiet],
                     [scope.check(d, passive=True).text for d in self.domains()])
-        if stage.key == "dns":
-            names = [h for h in self.hosts if not is_net(parse_host(h))]
+        if stage.key in ("dns", "again"):
+            names = [h for h in self.hosts if not is_net(parse_host(h)) and (stage.key == "dns" or self.testable(h))]
             return (["dnsx", "-l", TARGETS, "-json", "-or", "-a", "-aaaa", "-cname", "-rl", rate, *ask, *quiet],
                     [scope.check(n).text for n in names])
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
@@ -219,7 +221,7 @@ class Recon:
         """Record what the tester approved for the second half."""
         for name, h in self.hosts.items():
             h["chosen"] = name in names and h["state"] == "live"
-        self.depth, self.ports = depth, ports
+        self.depth, self.ports, self.answered = depth, ports, set()
         self.space.log("approved", scan="active", targets=[n for n in self.hosts if self.testable(n)], depth=depth,
                        ports=f"top {ports}", rate=self.rate)
 
@@ -268,6 +270,13 @@ class Recon:
         h["state"] = self.judge(found)
         h["chosen"] = h["state"] == "live"
         return [name]
+
+    def on_again(self, r):
+        name = self.own(r["host"])
+        if not self.testable(name):
+            return []
+        self.answered.add(name)
+        return self.on_dns(r)
 
     def judge(self, addresses):
         """Whether a name may be tested, given where it points.
@@ -346,6 +355,10 @@ class Recon:
             for h in self.hosts.values():
                 if h["state"] == "found":
                     h["state"] = "gone"
+        if stage.key == "again" and result == "done":
+            for name, h in self.hosts.items():
+                if self.testable(name) and not is_net(parse_host(name)) and name not in self.answered:
+                    h["state"], h["chosen"] = "gone", False
         self.save()
 
     # Looking at the result

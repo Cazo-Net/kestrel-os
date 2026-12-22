@@ -11,7 +11,7 @@ Use it only on systems that you have written permission to test.
    the system's DNS servers. Nothing connects to the client's systems.
 2. **Your approval.** Recon lists the hosts it would test and what each step does. You choose the hosts, the depth and
    the speed. Nothing goes further without your yes.
-3. **Test.** Naabu finds open ports, fingerprintx names the services, httpx describes the web servers, and Nuclei
+3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, fingerprintx names the services, httpx describes the web servers, and Nuclei
    checks for known weaknesses.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
 
@@ -23,7 +23,8 @@ Use it only on systems that you have written permission to test.
 - Checks that Nuclei tags as able to crash a service, guess passwords or try default logins are always left out, and
   so are its public callback servers.
 - Each client has a separate workspace. A scan runs in a sandbox that holds the programs, its own list of targets and a
-  home folder for this client. It cannot see other clients, your files or the findings.
+  home folder for this client. It cannot see other clients, your files or the findings. A program that gets one of your
+  keys starts with an empty home folder.
 - Text from scanned systems is shown as plain text, never as HTML.
 
 The scope, action log and findings are the ones that [Valcon AI](../ai/README.md) uses, so both work on the same folder,
@@ -54,5 +55,6 @@ The top of `company_test.py` says how to start the container.
 - Quick checks at 50 requests a second need several minutes for each host. The full set takes hours.
 - One approved network can have at most 1,024 addresses. Split a larger one in `scope.toml`.
 - UDP ports are not scanned.
-- A client's name can start to point elsewhere between the lookup and the test. Recon does not look it up again.
+- Names are looked up again when you approve, not before each tool. One that starts to point elsewhere during the test
+  is not noticed.
 - CAZO EASM scans are tested with a fake server only.

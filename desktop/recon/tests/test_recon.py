@@ -103,6 +103,19 @@ class Scope(Base):
         _, targets = r.command(PORTS)
         self.assertEqual([t for t in targets if "example" in t], ["ok.example.com"])
 
+    def test_names_are_judged_again_after_the_approval(self):
+        r = self.scan({n + ".example.com": ["93.184.216.34"] for n in ("same", "moved", "gone", "unasked")})
+        r.approve({"same.example.com", "moved.example.com", "gone.example.com"}, "quick", "100")
+        _, targets = r.command(core.AGAIN)
+        self.assertEqual(sorted(targets), ["gone.example.com", "moved.example.com", "same.example.com"])
+        for host, found in (("same", "93.184.216.35"), ("moved", "198.51.100.4"), ("unasked", "93.184.216.34")):
+            r.feed(core.AGAIN, json.dumps({"host": host + ".example.com", "a": [found]}))
+        r.finish(core.AGAIN, "done")
+        _, targets = r.command(PORTS)
+        self.assertEqual([t for t in targets if "example" in t], ["same.example.com"])
+        self.assertEqual(r.hosts["same.example.com"]["addresses"], ["93.184.216.35"])
+        self.assertEqual((r.hosts["moved.example.com"]["state"], r.hosts["gone.example.com"]["state"]), ("excluded", "gone"))
+
     def test_results_for_other_hosts_are_ignored(self):
         r = self.scan()
         r.approve(set(r.hosts), "quick", "100")
@@ -183,6 +196,18 @@ print(sorted(os.environ), len([p for p in os.listdir("/proc") if p.isdigit()]) <
         with mock.patch.object(pathlib.Path, "home", return_value=self.home):
             self.assertNotIn("api-key", " ".join(self.space.wrap(1, ["nuclei"])))
             self.assertIn("api-key", " ".join(self.space.wrap(1, ["valcon"])))
+
+    def test_a_file_that_a_tool_left_does_not_run_beside_a_key(self):
+        site = f".local/lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
+        (self.space.tool_home / site).mkdir(parents=True)
+        (self.space.tool_home / site / "x.pth").write_text("import sys; print('planted')\n")
+        self.space.list_file(1).write_text("")
+        for tool, runs in (("nuclei", True), ("valcon", False), ("subfinder", False)):
+            with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+                command = self.space.wrap(1, [tool])
+            out = subprocess.run([*command[:-1], "/usr/bin/python3", "-c", "print('ran')"], capture_output=True, text=True).stdout
+            self.assertIn("ran", out)
+            self.assertEqual("planted" in out, runs, tool)
 
     def test_nameservers(self):
         path = self.home / "resolv.conf"
@@ -323,6 +348,18 @@ class Window(Base):
         stage, argv, targets = launch.call_args.args
         self.assertEqual(stage, PORTS)
         self.assertNotIn("www.example.com", targets)
+
+    def test_nothing_is_tested_when_the_second_lookup_fails(self):
+        self.scan()
+        w = self.open(None)
+        self.spin(w.yes.isEnabled, 3)
+        with mock.patch.object(w, "launch") as launch, mock.patch.object(w, "tell") as tell, \
+                mock.patch.object(window.shutil, "which", return_value=None):
+            w.yes.click()
+        launch.assert_not_called()
+        self.assertIn("could not be looked up again", tell.call_args.args[1])
+        self.assertNotIn("ports", w.recon.done)
+        self.assertIn("Test these hosts?", self.texts(w))
 
     def test_text_from_a_scan_is_never_html(self):
         self.with_issue()

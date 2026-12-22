@@ -16,7 +16,7 @@ from valcon_ai.text import clean, line
 from . import explain, report, settings
 from .look import SEVERITY, Colours, card, label
 from .map import STATES, Map
-from .recon import CAZO, FIRST, SECOND, STAGES, Recon, sort_name
+from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
 from .space import Busy, Space
 
 HOURS = 8   # the longest that one tool may run
@@ -142,7 +142,7 @@ class Window(QMainWindow):
         try:
             space = Space(folder)
         except (ScopeError, OSError, Busy) as e:
-            QMessageBox.warning(self, "This client cannot be opened", clean(str(e)))
+            self.tell("This client cannot be opened", clean(str(e)))
             if self.recon is None:
                 self.fill_start()
             return
@@ -276,7 +276,7 @@ class Window(QMainWindow):
 
     def go_back(self):
         if self.runner:
-            QMessageBox.information(self, "A scan is running", "Stop the scan before you leave this client.")
+            self.tell("A scan is running", "Stop the scan before you leave this client.")
             return
         self.leave()
         self.recon = self.map.recon = None
@@ -303,8 +303,14 @@ class Window(QMainWindow):
         self.pick("")
         self.follow(FIRST)
 
+    def tell(self, title, text):
+        box = QMessageBox(QMessageBox.Icon.Warning, title, "", parent=self)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text)
+        box.exec()
+
     def problem(self, e):
-        QMessageBox.warning(self, "Nothing was started", clean(str(e)))
+        self.tell("Nothing was started", clean(str(e)))
 
     def follow(self, stages):
         self.queue, self.stopped = list(stages), False
@@ -327,6 +333,7 @@ class Window(QMainWindow):
                 continue
             if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
                 self.recon.finish(stage, f"{stage.tool} is not installed")
+                self.need(stage)
                 continue
             self.launch(stage, argv, targets)
             return
@@ -334,6 +341,12 @@ class Window(QMainWindow):
         self.refresh()
         if not self.stopped and self.recon.done.get("dns") and "ports" not in self.recon.done:
             self.review()
+
+    def need(self, stage):
+        """Nothing is tested unless the approved names were looked up again."""
+        if stage is AGAIN and self.recon.done["again"] != "done" and not self.stopped:
+            self.queue = []
+            self.problem(f"The approved names could not be looked up again: {self.recon.done['again']}")
 
     def launch(self, stage, argv, targets):
         self.stage = stage
@@ -385,6 +398,7 @@ class Window(QMainWindow):
             self.refresh()
             self.pick("")
             return
+        self.need(self.stage)
         self.advance()
 
     def reason(self):
@@ -475,7 +489,7 @@ class Window(QMainWindow):
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
                 path = report.make(self.space, self.recon, summary.toPlainText(), settings.load())
             except (OSError, ValueError) as e:
-                QMessageBox.warning(self, "The report was not written", clean(str(e)))
+                self.tell("The report was not written", clean(str(e)))
                 return
             done.setText(f"Saved as {path}. Read it before you send it.")
             view.show()
@@ -513,7 +527,7 @@ class Window(QMainWindow):
             try:
                 self.recon.to_report(i, title.text(), severity.currentText().lower(), *(t.toPlainText() for t in texts))
             except (ScopeError, ValueError, KeyError, OSError) as e:
-                QMessageBox.warning(self, "It was not added", clean(str(e)))
+                self.tell("It was not added", clean(str(e)))
                 return
             self.pick_issue(i["id"])
             self.refresh()
@@ -586,7 +600,7 @@ class Window(QMainWindow):
         self.recon.rate = self.rate.value()
         self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
         self.picked = ("host", "")
-        self.follow(SECOND)
+        self.follow([AGAIN, *SECOND])
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
@@ -745,7 +759,7 @@ class Window(QMainWindow):
         waiting = self.waiting()
         for s in STAGES:
             box, number, note, progress = self.stages[s.key]
-            running = self.stage is s and self.runner is not None
+            running = (self.stage is s or self.stage is AGAIN and s.key == "dns") and self.runner is not None
             done = r.done.get(s.key)
             number.setText(str(counts[s.key]))
             state = "running" if running else "failed" if done not in (None, "done", "nothing to do", "stopped") else "idle"

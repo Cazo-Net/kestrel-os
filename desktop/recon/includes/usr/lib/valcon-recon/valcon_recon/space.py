@@ -40,7 +40,7 @@ class Space(Engagement):
     """An engagement whose scans see the network, the programs and their own targets, and nothing else.
 
     A tool gets a home folder that belongs to this client, so caches and settings do not
-    carry over from one client to the next. It cannot see the scope, the findings, other
+    carry over from one client to the next. A tool that gets a key has an empty one. It cannot see the scope, the findings, other
     clients or the user's files.
     """
 
@@ -69,11 +69,12 @@ class Space(Engagement):
             args += ["--symlink", f"usr/{link}", f"/{link}"]
         for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl", "services", "protocols", "alternatives"):
             args += ["--ro-bind-try", os.path.realpath(f"/etc/{name}"), f"/etc/{name}"]
-        args += ["--bind", str(self.tool_home), HOME, "--ro-bind", str(self.list_file(number)), TARGETS]
-        if argv[0] == "subfinder" and (keys := Path.home() / KEYS).is_file():
-            args += ["--ro-bind", str(keys), f"{HOME}/{KEYS}"]
-        if argv[0] == "valcon" and (key := Path.home() / API_KEY).is_file():
-            args += ["--ro-bind", str(key), f"{HOME}/{API_KEY}"]
+        key = {"subfinder": KEYS, "valcon": API_KEY}.get(argv[0])
+        # A command that gets a key starts with an empty home, so nothing that an earlier tool left there can reach the key.
+        args += ["--tmpfs", HOME] if key else ["--bind", str(self.tool_home), HOME]
+        args += ["--ro-bind", str(self.list_file(number)), TARGETS]
+        if key and (Path.home() / key).is_file():
+            args += ["--ro-bind", str(Path.home() / key), f"{HOME}/{key}"]
         for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8")):
             args += ["--setenv", name, value]
         return [*args, "--chdir", "/tmp", "--", *argv]
