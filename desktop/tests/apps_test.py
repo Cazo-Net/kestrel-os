@@ -332,8 +332,27 @@ def native_tests(vm, check, name, program):
     check(f"{name}: the tests pass on the desktop", passed, out.replace("\n", " "))
 
 
+def copy_and_paste(vm, check):
+    """With real keys. Without one, Wayland lets no program copy anything after another one did, so the app's own tests skip this then."""
+    vm.run("mkdir -p ~/Documents/copy/from ~/Documents/copy/to; echo A > ~/Documents/copy/from/a.txt; "
+           "busctl --user call org.kde.klipper /klipper org.kde.klipper.klipper setClipboardContents s 'Copied before'; "
+           "(valcon-files ~/Documents/copy/from >/dev/null 2>&1 &)")
+    wait_for_window(vm, "from")
+    vm.key("ctrl", "a")
+    vm.key("ctrl", "c")
+    vm.key("alt", "up")
+    time.sleep(SLOW)
+    write(vm, "to\n")
+    time.sleep(SLOW)
+    vm.key("ctrl", "v")
+    rc, out = vm.wait("cat ~/Documents/copy/to/a.txt", 10 * SLOW)
+    check("Files: a file is copied and pasted with the keyboard", rc == 0 and out == "A", out)
+    vm.run("pkill -x valcon-files; sleep 1")
+
+
 def files(vm, check):
     native_tests(vm, check, "Files", "files-test")
+    copy_and_paste(vm, check)
     vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; for w in /usr/share/wallpapers/Valcon*; do cp $w/contents/images/*.png ~/Pictures/Site/${w##*/}.png; done; "
            "cp /bin/true ~/Documents/invoice.pdf")
     vm.key("meta_l", "e")

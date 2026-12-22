@@ -111,6 +111,16 @@ static bool waitForKeys(QWidget *window)
 	}, 10000);
 }
 
+/** Once another program has copied something, Wayland takes what this one copies only after a real key or click. */
+static bool canCopy()
+{
+	const QString text = "from the test";
+	QApplication::clipboard()->setText(text);
+	return !QTest::qWaitFor([&text] {
+		return QApplication::clipboard()->text() != text;
+	}, 1000);
+}
+
 /** A window that is closed at the end of a test. */
 class Shown
 {
@@ -594,6 +604,8 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		write(f("from/b.txt"), "B");
 		QDir().mkpath(f("to"));
 		Shown w(url(f("from")));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key. apps_test.py has one");
 		w.choose({"a.txt", "b.txt"});
 		w.key(Qt::Key_C, Qt::ControlModifier);
 		QVERIFY(QApplication::clipboard()->mimeData()->hasUrls());
@@ -899,12 +911,13 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_VERIFY2(w->details()->words().contains(u"2 files, 14\u00A0bytes"_s), qPrintable(w->details()->words()));
 		w.choose({"abc.txt"});
 		QTRY_VERIFY2(w->details()->words().contains(u"3\u00A0bytes"_s), qPrintable(w->details()->words()));
+		const QString expected = canCopy() ? "The same as the checksum that you copied" : "ba7816bf 8f01cfea";
 		QApplication::clipboard()->setText("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  abc.txt");
 		for (QPushButton *b : w->details()->findChildren<QPushButton *>()) {
 			if (b->text() == "SHA-256")
 				b->click();
 		}
-		QTRY_VERIFY2(w->details()->words().contains("The same as the checksum that you copied"), qPrintable(w->details()->words()));
+		QTRY_VERIFY2(w->details()->words().contains(expected), qPrintable(w->details()->words()));
 		w->pane()->view()->chooseAll();
 		QTRY_VERIFY2(w->details()->words().contains("2 chosen"), qPrintable(w->details()->words()));
 		w->pane()->view()->choose({url(f("<b>bold &amp; more.txt"))});
