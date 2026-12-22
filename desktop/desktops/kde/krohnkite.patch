@@ -12,6 +12,9 @@ Let it change places with its neighbor on that side.
 KWin doesn't tell scripts when a bar takes or gives back space. Tiles then slid off the screen,
 or left the space empty. Look at it whenever a bar changes, and arrange the windows again.
 
+A window that needs more room than its share covered its neighbor, such as a wide program beside
+a terminal on a small screen. Give each one what it needs, as long as there is enough for all.
+
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
 @@ -1307,7 +1307,42 @@
@@ -119,6 +122,122 @@ or left the space empty. Look at it whenever a bar changes, and arrange the wind
              this.engine.arrange(ctx);
          }
      }
+@@ -4004,6 +4055,11 @@
+         this.primarySize = 1;
+         this.ratio = 0.5;
+     }
++    fitRatio(area, tiles, gap) {
++        const needs = [tiles.slice(0, this.primarySize), tiles.slice(this.primarySize)]
++            .map((part) => Math.max(...LayoutUtils.needs(part, this.horizontal)));
++        return LayoutUtils.fit([this.ratio, 1 - this.ratio], needs, (this.horizontal ? area.width : area.height) - gap)[0];
++    }
+     adjust(area, tiles, basis, delta, gap) {
+         const basisIndex = tiles.indexOf(basis);
+         if (basisIndex < 0)
+@@ -4022,6 +4078,7 @@
+             else {
+                 delta = this.secondary.adjust(area, tiles.slice(this.primarySize), basis, delta, gap);
+             }
++            this.ratio = this.fitRatio(area, tiles, gap);
+             this.ratio = LayoutUtils.adjustAreaHalfWeights(area, this.reversed ? 1 - this.ratio : this.ratio, gap, this.reversed ? 1 - targetIndex : targetIndex, delta, this.horizontal);
+             if (this.reversed)
+                 this.ratio = 1 - this.ratio;
+@@ -4054,7 +4111,8 @@
+         }
+         else {
+             const reversed = this.reversed;
+-            const ratio = reversed ? 1 - this.ratio : this.ratio;
++            const fitting = this.fitRatio(area, tiles, gap);
++            const ratio = reversed ? 1 - fitting : fitting;
+             const [area1, area2] = LayoutUtils.splitAreaHalfWeighted(area, ratio, gap, this.horizontal);
+             const result1 = this.primary.apply(reversed ? area2 : area1, tiles.slice(0, this.primarySize), gap);
+             const result2 = this.secondary.apply(reversed ? area1 : area2, tiles.slice(this.primarySize), gap);
+@@ -4063,8 +4121,11 @@
+     }
+ }
+ class StackLayoutPart {
++    fitWeights(area, tiles, gap) {
++        return LayoutUtils.fit(tiles.map((tile) => tile.weight), LayoutUtils.needs(tiles, false), area.height - (tiles.length - 1) * gap);
++    }
+     adjust(area, tiles, basis, delta, gap) {
+-        const weights = LayoutUtils.adjustAreaWeights(area, tiles.map((tile) => tile.weight), gap, tiles.indexOf(basis), delta, false);
++        const weights = LayoutUtils.adjustAreaWeights(area, this.fitWeights(area, tiles, gap), gap, tiles.indexOf(basis), delta, false);
+         weights.forEach((weight, i) => {
+             tiles[i].weight = weight * tiles.length;
+         });
+@@ -4072,8 +4133,7 @@
+         return new RectDelta(delta.east, delta.west, idx === tiles.length - 1 ? delta.south : 0, idx === 0 ? delta.north : 0);
+     }
+     apply(area, tiles, gap) {
+-        const weights = tiles.map((tile) => tile.weight);
+-        return LayoutUtils.splitAreaWeighted(area, weights, gap);
++        return LayoutUtils.splitAreaWeighted(area, this.fitWeights(area, tiles, gap), gap);
+     }
+ }
+ class RotateLayoutPart {
+@@ -4081,6 +4141,10 @@
+         this.inner = inner;
+         this.angle = angle;
+     }
++    turn() { // width and height change places
++        if (this.angle % 180)
++            LayoutUtils.turned = !LayoutUtils.turned;
++    }
+     adjust(area, tiles, basis, delta, gap) {
+         switch (this.angle) {
+             case 0:
+@@ -4097,7 +4161,9 @@
+                 delta = new RectDelta(delta.north, delta.south, delta.east, delta.west);
+                 break;
+         }
++        this.turn();
+         delta = this.inner.adjust(area, tiles, basis, delta, gap);
++        this.turn();
+         switch (this.angle) {
+             case 0:
+                 delta = delta;
+@@ -4127,7 +4193,9 @@
+                 area = new Rect(area.y, area.x, area.height, area.width);
+                 break;
+         }
++        this.turn();
+         const innerResult = this.inner.apply(area, tiles, gap);
++        this.turn();
+         switch (this.angle) {
+             case 0:
+                 return innerResult;
+@@ -4157,6 +4225,23 @@
+     }
+ }
+ class LayoutUtils {
++    static needs(tiles, horizontal) { // the smallest width or height of each window
++        const side = horizontal !== LayoutUtils.turned ? "width" : "height";
++        return tiles.map((tile) => tile.window.minSize[side] + 1);
++    }
++    static fit(weights, needs, length) { // shares that add up to 1, none smaller than needed, if there is room for all
++        const small = weights.map(() => false); // these get just what they need
++        if (needs.reduce((sum, need) => sum + need, 0) > length)
++            needs = needs.map(() => 0);
++        for (;;) {
++            let weight = 0, room = length;
++            weights.forEach((w, i) => { small[i] ? room -= needs[i] : weight += w; });
++            const next = weights.findIndex((w, i) => !small[i] && w * room < needs[i] * weight);
++            if (next < 0)
++                return weights.map((w, i) => (small[i] ? needs[i] : w * room / weight) / length);
++            small[next] = true;
++        }
++    }
+     static splitWeighted([begin, length], weights, gap) {
+         gap = gap !== undefined ? gap : 0;
+         const n = weights.length;
+@@ -4241,6 +4326,7 @@
+         return LayoutUtils.calculateWeights(parts);
+     }
+ }
++LayoutUtils.turned = false;
+ class MonocleLayout {
+     constructor() {
+         this.description = "Monocle";
 --- a/contents/ui/main.qml
 +++ b/contents/ui/main.qml
 @@ -43,6 +43,13 @@

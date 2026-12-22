@@ -28,7 +28,7 @@ The model server runs in its own sandbox and is reached through a socket in the 
 ## Changing the look
 
 Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
-It can change the theme, accent colour, wallpaper, text size, dock, tiling, gaps and workspaces, and the terminal's
+It can change the theme, accent colour, wallpaper, text size, side bar, window snapping, gaps and workspaces, and the terminal's
 settings on images that have `valcon-terminal`. For other things it can open the right settings page.
 
 To undo, press Undo under the answer, or type `undo`. The last 20 changes are kept. The same changes work without

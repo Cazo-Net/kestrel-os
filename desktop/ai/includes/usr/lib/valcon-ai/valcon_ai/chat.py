@@ -62,7 +62,7 @@ PASSIVE = """- No client folder is open, so scans cannot run. To scan, the user 
 {tools}"""
 
 
-APPEARANCE = """- To change how the desktop looks (theme, colours, wallpaper, text size, dock, tiling, workspaces, terminal), call change_look. \
+APPEARANCE = """- To change how the desktop looks (theme, colours, wallpaper, text size, side bar, window snapping, workspaces, terminal), call change_look. \
 The user approves it there, so do not ask first and do not give steps instead.
 """
 UNDO = re.compile(r"\s*(please\s+)?(undo|revert)(\s+(that|it|this|the\s+(last\s+)?change|the\s+look))?(\s+please)?[.!]*\s*", re.I)

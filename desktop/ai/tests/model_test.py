@@ -126,7 +126,7 @@ def cases(folder, port):
             ("accent", "Change the accent colour to pink.", r"(?i)pink", None, r"change look: accent colour: (pink|hotpink|#)"),
             ("own wallpaper", f"Use my picture {picture} as the wallpaper.", r"(?i)wallpaper", None, r"change look: wallpaper: .*cat\.png"),
             ("bigger text", "The text is too small. Make it bigger.", r"(?i)text|font", None, r"change look: text size: 1[1-9]"),
-            ("dock", "Move the dock to the left side.", r"(?i)left", None, r"change look: dock: left")]
+            ("side bar", "Move the dock to the right side.", r"(?i)right", None, r"change look: bar: right")]
     finding = [f"Identify the web server on 127.0.0.1:{port}.",
                "Record a high severity finding for this: the server runs the outdated Apache 2.4.49, affected by CVE-2021-41773. The fix is to update it."]
     scan = [("scan", f"Identify the web server on 127.0.0.1:{port}.", r"(?i)apache|2\.4\.49", None, r"httpx|fingerprintx"),

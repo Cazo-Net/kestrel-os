@@ -1,11 +1,12 @@
 # Desktop settings
-Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace virtual appearance customize customise settings welcome tour
-The desktop is KDE Plasma. Valcon AI changes the look itself with change_look when asked: theme, accent colour, wallpaper (also the user's own picture), text size, dock, tiling, workspaces. Each change can be undone.
+Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace virtual appearance customize customise settings welcome tour bar dock taskbar clock snap tiling
+The desktop is KDE Plasma. Valcon AI changes the look itself with change_look when asked: theme, accent colour, wallpaper (also the user's own picture), text size, side bar, window snapping, workspaces. Each change can be undone.
 By hand, open Valcon Customize from the menu, or System Settings:
 - Theme: open System Settings, then Colors & Themes, then Global Theme, and pick Valcon Dark or Valcon Light.
 - Wallpaper: right-click the desktop, then Desktop and Wallpaper.
 - Shortcuts: Keyboard, then Shortcuts.
 - Virtual desktops (workspaces): Window Management, then Virtual Desktops.
 - Screen size and scale: Display & Monitor.
-- Panel: right-click it, then Show Panel Configuration.
+- Side bar (apps, clock, network, sound, battery): it comes out when the pointer touches the left edge of the screen, and hides again. To change it, right-click it, then Show Panel Configuration. To keep it visible: Valcon Customize, then Side bar.
+- Windows snap side by side by themselves. Meta+T turns that off and on, Meta+Shift+F lets one window float.
 - Welcome tour (themes, shortcuts and Valcon's apps): type "tour" in the launcher, or run `valcon-welcome`.

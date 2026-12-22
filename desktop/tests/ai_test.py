@@ -19,12 +19,12 @@ SEEN = {
     "accent": "kreadconfig6 --file kdeglobals --group General --key AccentColor",
     "wallpaper": PLASMA + """ 'var d = desktops()[0]; d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"]; print(d.readConfig("Image"))'""",
     "text-size": "kreadconfig6 --file kdeglobals --group General --key font | cut -d, -f2",
-    "dock": PLASMA + """ 'for (const p of panels()) { if (p.widgets("org.kde.plasma.icontasks").length) print(p.location) }'""",
+    "bar": PLASMA + """ 'for (const p of panels()) { if (p.widgets("com.cazonet.valcon.launcher").length) print(p.location) }'""",
     "workspaces": "qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.count",
 }
 PICTURE = "/usr/share/plasma/look-and-feel/com.cazonet.valcon.crimson/contents/previews/preview.png"
 CHANGES = (("theme", "white", "theme", "light"), ("accent", "pink", "accent", None), ("wallpaper", "~/mine.png", "wallpaper", "mine.png"),
-           ("text-size", "bigger", "text-size", None), ("dock", "left", "dock", "left"), ("workspaces", "2", "workspaces", "2"))
+           ("text-size", "bigger", "text-size", None), ("bar", "right", "bar", "right"), ("workspaces", "2", "workspaces", "2"))
 
 
 def main():

@@ -75,8 +75,9 @@ def describe():
     """What the model may put in value."""
     words = {"theme": ", ".join(f"{n} ({d})" for n, d in THEMES.items()), "accent": "a colour name or #RRGGBB, or default",
              "wallpaper": "a theme name, or the full path of the user's own picture", "text-size": "a number like 12, bigger or smaller",
-             "dock": "bottom, left, right", "dock-hiding": "never, always, when-covered", "bar": "left, right, bottom",
-             "bar-hiding": "never, always", "tiling": "on, off", "gaps": "pixels", "workspaces": "1 to 10",
+             "dock": "bottom, left, right", "dock-hiding": "never, always, when-covered",
+             "bar": "left, right, bottom (the side bar, also called dock or taskbar)", "bar-hiding": "never, always",
+             "tiling": "on, off (snaps windows side by side)", "gaps": "pixels", "workspaces": "1 to 10",
              "settings": "opens a page: " + ", ".join(PAGES)}
     text = " ".join(f"{name}: {words[name]}." for name in settings() if name in words) + " reset, undo: empty."
     if os.path.exists(TERMINAL):
@@ -297,7 +298,7 @@ class Look:
             return [kind]
         if kind.startswith("reset "):
             return [name for name in ("theme", "accent", "wallpaper", "tiling", "gaps", "workspaces", "dock", "dock-hiding",
-                                      "bar-hiding", "terminal") if name in settings()]
+                                      "bar", "bar-hiding", "terminal") if name in settings()]
         return {"theme": ["theme", "wallpaper"], "accent colour": ["accent"], "text size": ["text-size"]}.get(
             kind, [kind] if kind in settings() else [])
 

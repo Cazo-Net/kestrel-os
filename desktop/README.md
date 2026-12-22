@@ -18,7 +18,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Choose **Install Valcon OS** in the boot menu, or click it in the dock of the live desktop.
+Choose **Install Valcon OS** in the boot menu, or click it in the side bar of the live desktop.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 
@@ -120,7 +120,7 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Use a VPN
 
-The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+The shield in the side bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
 all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
 comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
