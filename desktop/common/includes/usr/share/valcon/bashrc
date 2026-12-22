@@ -14,7 +14,9 @@ done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
 # The sign turns red when the last command failed. For root, the folder is on red too.
 __valcon_prompt() {
 	local status=$? now=${EPOCHREALTIME//[^0-9]/} dir=$PWD git line text= label=
-	local columns=${COLUMNS:-80} sign=▸ arrow=❯
+	local columns=${COLUMNS:-80} sign=▸ arrow=❯ more=…
+	# The text console lacks some of these. Without UTF-8, bash counts them wrong and garbles long commands.
+	[ "$TERM" != linux ] && [ ${#sign} = 1 ] || sign=\> arrow=\> more=...
 	case ${__valcon_style:-valcon} in
 		valcon | short) label=yes ;;
 	esac
@@ -50,7 +52,7 @@ __valcon_prompt() {
 	__valcon_dir=$line
 	while [ ${#line} -gt $((columns / 2)) ] && [ "$line" != "${line#*/}" ]; do
 		line=${line#*/}
-		__valcon_dir=…/$line
+		__valcon_dir=$more/$line
 	done
 	__valcon_branch=
 	while [ -n "$dir" ] && [ ! -e "$dir/.git" ]; do
@@ -81,7 +83,6 @@ __valcon_prompt() {
 	[ $EUID != 0 ] || accent=91 who='root '
 	[ -z "${SSH_CONNECTION:-}" ] || who='\u@\h '
 	[ $status = 0 ] || failed=91
-	[ "$TERM" != linux ] || sign=\> arrow=\>   # the text console has no such characters
 	if [ $label ]; then
 		PS1="\\[\\e[0;1;7;${accent}m\\] $who\$__valcon_dir \\[\\e[0;7;${accent}m\\]"
 		PS1+="\${__valcon_branch:+\$__valcon_branch }\${__valcon_env:+(\$__valcon_env) }"
