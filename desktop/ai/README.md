@@ -47,3 +47,13 @@ Results of the last real-model run are in `tests/results/`.
 
 To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai.desktop`. To add a model, add it to
 `models.toml`. Licences are in `includes/usr/share/doc/valcon-ai/THIRD-PARTY.md`.
+
+## Measured
+
+On a 4-core 2.1 GHz cloud machine without a GPU: the model loads in about 5 seconds from a fast disk, uses about
+4.7 GB of memory and writes about 5 tokens a second, so an answer takes 20 seconds to 2 minutes. Use it on a
+computer with at least 8 GB.
+
+With the real model, 15 of 17 questions passed on the full run. The other two passed when asked again after a fix
+(`tests/results/`). It still gets details wrong: in one passing answer it named a package that Debian does not have.
+Check what it says before you rely on it.
