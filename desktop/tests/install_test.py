@@ -6,7 +6,7 @@ The target is a new virtual disk, a file in --work; no real disk is attached. Ch
 through the QEMU guest agent, so nothing on the installed system is changed for them.
 Needs tesseract and Pillow, and gdisk, mtools, ntfs-3g and xorriso for --windows. Results go to tests/results/install-<name>/.
 """
-import argparse, base64, hashlib, io, json, os, pathlib, shutil, subprocess, sys, time
+import argparse, base64, hashlib, io, json, os, pathlib, shutil, struct, subprocess, sys, time
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
@@ -226,7 +226,7 @@ def windows_disk(a):
     with open(raw, "wb") as f:
         f.truncate(60 * 1024 * mib)
     layout = (("EF00", 100, "EFI system partition"), ("0C01", 16, "Microsoft reserved partition"),
-              ("0700", 60 * 1024 - 718, "Basic data partition"), ("2700", 600, "Recovery"))
+              ("0700", 60 * 1024 - 718 - (30 * 1024 if a.bitlocker else 0), "Basic data partition"), ("2700", 600, "Recovery"))
     start, places, command = 1, {}, ["sgdisk", str(raw)]
     for n, (kind, size, name) in enumerate(layout, 1):
         command += [f"--new={n}:{start}M:+{size}M", f"--typecode={n}:{kind}", f"--change-name={n}:{name}"]
@@ -241,8 +241,9 @@ def windows_disk(a):
     subprocess.run(["unsquashfs", "-q", "-n", "-o", str(offset), "-d", str(files), str(a.iso), "usr/lib/shim"],
                    check=True, stdout=subprocess.DEVNULL)
     boot = files / "usr/lib/shim/mmx64.efi.signed"
+    noise = os.urandom(64 * mib)
     report = files / "report.bin"
-    report.write_bytes(os.urandom(64 * mib))
+    report.write_bytes(noise)
 
     for n in (1, 3, 4):
         first, size = places[n]
@@ -256,6 +257,15 @@ def windows_disk(a):
                 subprocess.run(["mcopy", "-i", str(part), str(boot), f"::/EFI/{place}"], check=True)
             # os-prober takes this for Windows only with its boot settings beside the boot file.
             subprocess.run(["mcopy", "-i", str(part), "-", "::/EFI/Microsoft/Boot/BCD"], input=b"regf", check=True)
+        elif n == 3 and a.bitlocker:  # looks locked to every tool: BitLocker's marks, then noise
+            head = bytearray(noise)
+            head[:11] = b"\xeb\x58\x90-FVE-FS-"
+            head[160:184] = bytes.fromhex("3bd67649 292ed84a 8399f6a3 39e3d001") + (mib).to_bytes(8, "little")
+            head[mib:mib + 112] = b"-FVE-FS-" + bytes((64, 0, 2, 0)) + bytes(52) + struct.pack("<4I", 48, 1, 48, 48) + os.urandom(16) + bytes(16)
+            with open(part, "r+b") as f:
+                f.write(head)
+                f.seek(-len(noise), os.SEEK_END)
+                f.write(noise)
         else:
             subprocess.run(["mkntfs", "-Q", "-F", "-q", "-s", str(sector), "-S", "63", "-H", "255", "-p", str(first * mib // sector),
                             "-L", "Windows" if n == 3 else "Recovery", str(part)], check=True, capture_output=True)
@@ -267,8 +277,8 @@ def windows_disk(a):
     part.unlink()
     subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(a.disk)], check=True)
     raw.unlink()
-    a.checksum = hashlib.sha256(report.read_bytes()).hexdigest()
-    (a.work / "checksum").write_text(a.checksum)
+    sums = [hashlib.sha256(data).hexdigest() for data in ((head, noise, noise) if a.bitlocker else (noise, noise))]
+    (a.work / "checksum").write_text("\n".join(sums))
 
 
 def bar_comes(vm):
@@ -308,6 +318,8 @@ def install(vm, a, check):
         time.sleep(1 * SLOW)
         vm.screenshot("02-windows-note")
         check("The installer notices Windows and asks for a backup first", vm.find("Back up your files first") is not None)
+        if a.bitlocker:
+            check("It explains how to make room when BitLocker protects Windows", vm.find("BitLocker protects this") is not None and vm.find("Shrink Volume") is not None)
         vm.key("ret")  # Continue
     vm.wait_text("Next", timeout=120)
     check("'Install Valcon OS' in the boot menu opens the installer", True)
@@ -338,9 +350,13 @@ def install(vm, a, check):
     vm.forward("Erase disk")
     if a.windows:
         vm.screenshot("05-choices")
-        vm.press("Install beside Windows")
+        vm.press("Replace a partition" if a.bitlocker else "Install beside Windows")
         time.sleep(3 * SLOW)
-        vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
+        if a.bitlocker:
+            check("The installer doesn't offer to shrink a locked Windows", vm.find("Install beside Windows") is None)
+            vm.press("Select a partition to install", dx=WIDTH * 0.3, dy=34)  # the free space
+        else:
+            vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
     else:
         vm.press("Erase disk")
     time.sleep(2 * SLOW)
@@ -482,6 +498,7 @@ def main():
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true")
     p.add_argument("--windows", action="store_true", help="install beside a disk laid out like Windows; needs UEFI firmware")
+    p.add_argument("--bitlocker", action="store_true", help="Windows is locked and has made room itself; use with --windows")
     p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
     p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
@@ -530,13 +547,18 @@ def main():
         rc, out = vm.sh("for p in $(lsblk -nro NAME,PARTLABEL /dev/vda | awk '$2 ~ /^valcon/ {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
         check("Valcon's partitions start at full MiB, and the installer's sfdisk is gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
         if a.windows:
-            a.checksum = (a.work / "checksum").read_text()
+            before = (a.work / "checksum").read_text().split()
             # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
-            rc, out = vm.sh("set -e; for n in 3 4; do ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
-                            "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; done; blockdev --getsize64 /dev/vda3")
-            sums = out.splitlines()
-            check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == [a.checksum] * 2, out[-300:])
-            check("The Windows partition gave space to Valcon", rc == 0 and 10 * 2**30 < int(sums[-1]) < 50 * 2**30, f"{int(sums[-1]) / 2**30:.1f} GiB of 59.3 left" if rc == 0 else "")
+            ntfs = ("ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
+                    "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; ")
+            if a.bitlocker:
+                rc, out = vm.sh("set -e; head -c 64M /dev/vda3 | sha256sum; tail -c 64M /dev/vda3 | sha256sum; n=4; " + ntfs)
+                check("The locked Windows partition and the one beside it are unchanged", rc == 0 and [s.split()[0] for s in out.splitlines()] == before, out[-300:])
+            else:
+                rc, out = vm.sh("set -e; for n in 3 4; do " + ntfs + "done; blockdev --getsize64 /dev/vda3")
+                sums = out.splitlines()
+                check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == before, out[-300:])
+                check("The Windows partition gave space to Valcon", rc == 0 and 10 * 2**30 < int(sums[-1]) < 50 * 2**30, f"{int(sums[-1]) / 2**30:.1f} GiB of 59.3 left" if rc == 0 else "")
             rc, out = vm.sh("tail -1 /etc/adjtime; ls /boot/efi/EFI /boot/efi/EFI/Microsoft/Boot")
             check("The clock works for both, and Microsoft's boot files are there", out.startswith("LOCAL") and "bootmgfw.efi" in out, out.replace("\n", " "))
         if a.encrypt:
