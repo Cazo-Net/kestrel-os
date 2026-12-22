@@ -26,6 +26,8 @@ OWN = "/dev/nvme0n1"  # the computer's own disk, as Valcon sees it
 
 
 class Computer(VM):
+    button_area = 0, .7, .54, .92  # the setup's button, left of its falcon
+
     def __init__(self, work, results):
         self.results, self.layout = results, "us"
         self.sock = work / "sock"
