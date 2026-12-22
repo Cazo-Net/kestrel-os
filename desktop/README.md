@@ -136,10 +136,12 @@ checks the tour without a virtual machine and needs only PySide6.
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
 
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
-from that disk, logs in, checks the system, updates it and restarts again. It needs
+from that disk, logs in, checks the system, updates it and restarts again. Then it goes back
+to before the update, breaks the system, and repairs it from the boot menu. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
 `tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
 refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
+`tests/undo_test.py` tries many more ways to break and undo an update, on a small system.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
