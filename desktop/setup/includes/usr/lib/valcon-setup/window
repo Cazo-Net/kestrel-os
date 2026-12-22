@@ -113,7 +113,7 @@ class Choice(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         chosen = self.isChecked()
-        p.setPen(QColor(ACCENT if chosen or self.hasFocus() else STRONG))
+        p.setPen(QColor(ACCENT if chosen else QUIET if self.hasFocus() else STRONG))
         p.setBrush(QColor("#1D1710" if chosen else FIELD))
         p.drawPolygon(cut_shape(self.rect().toRectF().adjusted(.5, .5, -.5, -.5), 16))
         if chosen:

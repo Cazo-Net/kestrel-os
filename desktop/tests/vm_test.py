@@ -14,13 +14,16 @@ import argparse, json, pathlib, shutil, subprocess, sys, time
 from PIL import Image, ImageStat
 
 from desktop_test import KVM, TOP, VERSION
-from install_test import SLOW, VM as InstallVM, wait_desktop
+from install_test import HEIGHT, SLOW, VM as InstallVM, WIDTH, wait_desktop
 
 USER, PASSWORD = "robin", "Kestrel-flies-42"
 DEVICES = {
     "vmware": ["-device", "pvscsi,id=s", "-device", "scsi-hd,drive=d,bus=s.0", "-nic", "user,model=e1000-82545em"],
     "virtualbox": ["-device", "ich9-ahci,id=s", "-device", "ide-hd,drive=d,bus=s.0", "-nic", "user,model=e1000"],
 }
+
+
+SCREEN = 1280, 800
 
 
 class VM(InstallVM):
@@ -32,7 +35,7 @@ class VM(InstallVM):
         q, g = self.sock / "qmp", self.sock / "agent"
         self.proc = subprocess.Popen([
             "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none",
-            "-device", "virtio-vga,xres=1280,yres=800",
+            "-device", f"virtio-vga,xres={SCREEN[0]},yres={SCREEN[1]}",
             *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]),
             "-drive", f"file={disk},if=none,id=d,cache=unsafe", *DEVICES[machine],
             "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a", "-usb", "-device", "usb-tablet",
@@ -43,6 +46,9 @@ class VM(InstallVM):
         self.qmp_file.readline()
         self.qmp("qmp_capabilities")
         self.agent = self.connect(str(g))
+
+    def click(self, x, y):
+        super().click(x * WIDTH / SCREEN[0], y * HEIGHT / SCREEN[1])  # this screen is smaller
 
 
 def unpack(machine, package, work):
