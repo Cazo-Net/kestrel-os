@@ -78,7 +78,7 @@ needs only PySide6.
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
-| `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
+| `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and

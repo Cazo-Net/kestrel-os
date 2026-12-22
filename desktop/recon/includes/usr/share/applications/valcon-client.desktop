@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Client mode
+Comment=Open a sealed workspace for one client
+Exec=valcon-client
+Icon=valcon-client
+Categories=Qt;Network;Security;
+Keywords=client;workspace;sealed;private;engagement;job;sandbox;
