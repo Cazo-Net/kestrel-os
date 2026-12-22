@@ -92,6 +92,8 @@ def boot_screen(themes):
     text(*MAKER).save(theme / "maker.png")
     name().save(pieces / "name.png")
     text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
+    text("Enter the passphrase of your Valcon storage", font(17, 400), INK, 28).save(theme / "storage.png")
+    text("Or press Enter to start without it. Nothing will be kept.", font(14, 400), FAINT, 24).save(theme / "skip.png")
     text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
     field(LINE).save(theme / "entry.png")
