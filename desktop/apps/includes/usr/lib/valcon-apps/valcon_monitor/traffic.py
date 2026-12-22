@@ -411,10 +411,14 @@ class Traffic:
         owner = re.search(r"/user-(\d+)\.slice", path)
         uid = p.uid if p else int(owner[1]) if owner else 0
         name, file = (p.name, p.exe.removesuffix(" (deleted)")) if p else (name, "")
+        script = model.script_in(p.command) if model.LANGUAGE(file) else ""
+        file = script and p.script or file   # what counts is the script, and not its language
         if file and not file.startswith(INSTALLED):   # it can call itself what it likes, so it does not go under an app's name
             return self.app((uid, file), name, f"Runs from {os.path.dirname(file)}")
         if p and p.terminal or unit.startswith("tab(") or not p and self.installed.is_terminal(unit):
             return self.app((uid, "", name), name, "Started in a terminal", "utilities-terminal")
+        if script and not p.script:
+            return self.app((uid, "", name), name, "A script that was started without its full path")
         if unit.endswith(".service"):
             return self.app((uid, unit), unit.removesuffix(".service"), self.installed.about(unit), "preferences-system")
         if unit:

@@ -1,5 +1,5 @@
 # Builds the counter behind the monitor's traffic page. Needs clang, gcc and libbpf-dev.
-CFLAGS ?= -O2 -Wall -Wextra
+CFLAGS ?= -O2 -Wall -Wextra -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wl,-z,relro,-z,now
 MACHINE := $(shell gcc -dumpmachine)
 DIR = $(DESTDIR)/usr/lib/valcon-apps
 

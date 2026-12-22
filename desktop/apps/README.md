@@ -151,6 +151,7 @@ devices on the network.
 
 - A computer's name is the one that the program asked for. A program can ask for any name, so
   compare it with the owner of the network.
+- Any program of yours can start under the name of another app. Trust the row **Program file**.
 - Owners and countries come from [IPFire's list](https://www.ipfire.org/location) in Debian's
   `libloc-database`, so a few can be out of date. Nothing is looked up on the internet.
 - "Usually not encrypted" goes by the port, unless the connection began with TLS.

@@ -174,6 +174,11 @@ class TestTraffic(unittest.TestCase):
         found = self.told(flows(self.process(20, "firefox-esr", self.FIREFOX, exe=str(self.top / "firefox-esr"))))
         (title, *_), = found
         self.assertEqual((title, next(iter(self.t.apps.values())).note), ("firefox-esr", f"Runs from {self.top}"))
+        for pid, script, title, note in ((21, "/home/me/x.py", "x.py", "Runs from /home/me"), (22, "/usr/../home/me/y.py", "y.py", "Runs from /home/me"),
+                                         (23, "z.py", "z.py", "A script that was started without its full path"), (24, "/usr/bin/firefox-esr", "Firefox ESR", "")):
+            found = self.told(flows(self.process(pid, "python3", self.FIREFOX, exe="/usr/bin/python3", command=("python3", "-I", script)) | {"cookie": pid}))
+            self.assertIn((title, note), [(a.title, a.note) for a in self.t.apps.values()], script)
+            self.assertIn(title, {k[0] for k in found})
 
     def test_names(self):
         p = self.process(20, "x")

@@ -166,9 +166,9 @@ class Process:
 
     @property
     def script(self):
-        """The script that it says it runs."""
-        words = self.command[1:3] if LANGUAGE(self.exe) else ()
-        return next((w for w in words if w.startswith("/") and os.path.basename(w) == self.name), "")
+        """The script that it says it runs, if it gives the full path."""
+        found = script_in(self.command) if LANGUAGE(self.exe) else ""
+        return os.path.normpath(found) if found.startswith("/") else ""
 
     @property
     def elsewhere(self):
@@ -203,6 +203,16 @@ class Process:
         return found
 
 
+def script_in(command):
+    """The file that a language runs, as the command line has it."""
+    for word in command[1:]:
+        if not word.startswith("-"):
+            return word
+        if re.match(r"-[a-zA-Z]*[cme]$", word):
+            break   # the program itself, or the name of a module, and not a file
+    return ""
+
+
 def nice_name(name, command, exe=""):
     """The kernel cuts names at 15 characters, and scripts run under the name of their language."""
     if not command:
@@ -211,11 +221,7 @@ def nice_name(name, command, exe=""):
     if len(name) == 15 and first.startswith(name):
         name = first
     if re.match(r"(python|perl|ruby|bash|sh|node)[\d.]*$", name) and (not exe or LANGUAGE(exe)):
-        for word in command[1:]:
-            if not word.startswith("-"):
-                return os.path.basename(word) or name
-            if re.match(r"-[a-zA-Z]*[cme]$", word):
-                break   # the program itself, or the name of a module, and not a file
+        return os.path.basename(script_in(command)) or name
     return name
 
 
