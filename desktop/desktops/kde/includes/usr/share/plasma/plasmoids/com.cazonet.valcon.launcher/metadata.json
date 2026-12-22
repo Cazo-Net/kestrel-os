@@ -6,6 +6,7 @@
         "Description": "Find and start applications, files and settings",
         "Icon": "valcon",
         "Id": "com.cazonet.valcon.launcher",
+        "License": "GPL-3.0-only",
         "Name": "Valcon Launcher",
         "Version": "0.1.0"
     },

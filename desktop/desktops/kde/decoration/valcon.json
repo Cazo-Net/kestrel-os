@@ -4,6 +4,7 @@
         "Description": "Valcon OS window decoration",
         "EnabledByDefault": true,
         "Id": "com.cazonet.valcon",
+        "License": "GPL-3.0-only",
         "Name": "Valcon"
     },
     "org.kde.kdecoration3": {

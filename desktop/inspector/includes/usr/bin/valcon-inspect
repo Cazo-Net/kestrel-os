@@ -1,0 +1,55 @@
+#!/usr/bin/python3 -I
+"""Analyze a suspicious file on this computer without opening, running or sending it.
+
+    valcon-inspect FILE              print a report
+    valcon-inspect --json FILE       print it as JSON, for other programs
+    valcon-inspect --html FILE       print it as a web page
+    valcon-inspect --self-test       check that the isolation works
+
+Exit status: 0 when a report was made, whatever it says, 1 when none could be made,
+2 for a wrong command line.
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib/valcon-inspector"))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("file", nargs="?")
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--json", action="store_true", help="print the report as JSON")
+    how.add_argument("--html", action="store_true", help="print the report as HTML")
+    how.add_argument("--self-test", action="store_true", help="check that the isolation works on this computer")
+    a = p.parse_args()
+    import inspector
+    import report
+    import sandbox
+    if a.self_test:
+        import selftest
+        return selftest.main()
+    if a.file is None:
+        p.error("name a file to inspect")
+    progress = (lambda t: print(f"\r\033[K{t}", end="", file=sys.stderr, flush=True)) if sys.stderr.isatty() \
+        else (lambda t: None)
+    try:
+        r = inspector.inspect(a.file, progress)
+    except sandbox.InspectorError as e:
+        progress("")
+        print(f"valcon-inspect: {e}", file=sys.stderr)
+        return 1
+    progress("")
+    print(json.dumps(r, indent=2) if a.json else report.as_html(r) if a.html else report.as_text(r))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        sys.exit(1)

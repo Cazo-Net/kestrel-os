@@ -1,0 +1,9 @@
+# Valcon Inspector: isolation, analysis libraries, window
+bubblewrap
+python3-seccomp
+python3-magic
+python3-yara
+python3-pefile
+python3-pyelftools
+python3-olefile
+python3-pyside6.qtwidgets
