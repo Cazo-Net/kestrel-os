@@ -167,12 +167,18 @@ class VM(LiveVM):
         end = time.time() + timeout * SLOW
         while time.time() < end:
             number = int(time.time() * 1000)
+            self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
+            self.agent.settimeout(5)
+            data = b""
             try:
-                if self.ask("guest-sync", timeout=5, id=number) == number:
-                    return
-            except (TimeoutError, ValueError, RuntimeError):
-                pass
-            time.sleep(1)
+                # A slow guest answers earlier questions first, so read on to this one's answer.
+                while f'"return": {number}}}'.encode() not in data:
+                    if not (more := self.agent.recv(1 << 20)):
+                        raise RuntimeError("the virtual machine stopped")
+                    data += more
+                return
+            except TimeoutError:
+                continue
         raise TimeoutError("the guest agent does not answer")
 
     def sh(self, command, user=None, timeout=600):
@@ -290,10 +296,18 @@ def install(vm, a, check):
         raise RuntimeError("installation failed, see installer.log")
 
 
+def boot_menu(vm):
+    """Wait for the installed system's boot menu, and keep it from going on by itself."""
+    for _ in range(5 if KVM else 16):
+        time.sleep(1)
+        vm.key("up")
+    vm.wait_text("Advanced options for", timeout=60)
+
+
 def log_in(vm, a, number, check):
     """From power-on to the desktop of the installed system."""
-    if a.firmware != "secureboot" or number == 1:
-        vm.wait_text("Advanced options for", timeout=60)
+    if number == 1:  # later the menu may start Valcon by itself
+        boot_menu(vm)
         vm.screenshot(f"2{number}-installed-boot-menu")
         vm.key("ret")
     if a.encrypt:
