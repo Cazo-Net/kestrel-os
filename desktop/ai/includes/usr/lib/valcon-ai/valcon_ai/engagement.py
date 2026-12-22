@@ -7,13 +7,69 @@ import subprocess
 from pathlib import Path
 
 from . import sandbox
-from .scope import Scope, ScopeError
+from .scope import Scope, ScopeError, is_net, matches
 from .text import clean, defuse, line
+from .tools import hosts_in
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 # What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
 FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
                    r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|saved output)\.?")
+GOES_ON = re.compile(r"\w|\.\d")  # after a match: 2.4.4 is not in 2.4.49
+BEGINS = re.compile(r"(?<!\d)(?<!\d\.)(?=\d)|(?=\D)")  # before one: 2.4.49 is not in 12.4.49
+
+
+def flat(text):
+    """Text in small letters without white space and quotes, and where in it each character was."""
+    kept = [(c.lower()[0], i) for i, c in enumerate(text) if not (c.isspace() or c in "\"'`\\")]
+    return "".join(c for c, _ in kept), [i for _, i in kept]
+
+
+def whole_lines(text, start, end):
+    """Where the lines around text[start:end] begin and end."""
+    last = text.find("\n", end)
+    return text.rfind("\n", 0, start) + 1, last if last >= 0 else len(text)
+
+
+def rows(text, start, end, limit=500):
+    """The whole lines around text[start:end], or as much around its start as fits."""
+    first, last = whole_lines(text, start, end)
+    found = text[first:last]
+    if len(found) <= limit:
+        return found
+    begin = max(0, min(start - first - limit // 3, len(found) - limit + 2))
+    cut = found[begin:begin + limit - 2]
+    return "…" * (begin > 0) + cut + "…" * (begin + len(cut) < len(found))
+
+
+def quote(output, words, host, other=lambda lines: False):
+    """The part of a run's output that the model points at, in the output's own words, or None.
+
+    A small model rarely copies exactly. It changes quotes and line breaks, takes Valcon's frame along, or
+    writes a sentence about what it saw. Only what the output says is evidence, so that is what is kept.
+    host is the target's name or address, and other says whether lines of the output are about another one.
+    """
+    words = FRAME.sub(" ", words).strip()
+    wanted = flat(words)[0]
+    for seen in (clean(output), defuse(output)) if len(wanted) > 3 else ():
+        text, where = flat(seen)
+        at = text.find(wanted)
+        while at >= 0:
+            start, end = where[at], where[at + len(wanted) - 1] + 1
+            if BEGINS.match(seen, start) and not GOES_ON.match(seen, end) \
+                    and not other(seen[slice(*whole_lines(seen, start, end))]):
+                return words if seen[start:end] == words and len(words) <= 500 else rows(seen, start, end)
+            at = text.find(wanted, at + 1)
+    # A sentence: the numbers and names in it, such as a version or a header, must all be in one line of the output.
+    known = re.compile(rf"(https?://)?{re.escape(host)}(:\d+)?/?|cve-[\d-]+")  # the target and the CVE number show nothing
+    exact = {w.strip(".:").lower() for w in re.split(r"[\s\"'`,;()\[\]{}<>]+", words)}
+    exact = [re.compile((r"(?<!\d)(?<!\d\.)" if w[0].isdigit() else r"(?<![\w.])") + rf"{re.escape(w)}(?!{GOES_ON.pattern})")
+             for w in exact if len(w) > 3 and re.search(r"[\d/._:=@-]", w) and not known.fullmatch(w)]
+    found = [row for row in clean(output).split("\n")
+             if exact and all(e.search(row.lower()) for e in exact) and not other(row)]
+    named = re.compile(rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.\w)", re.I)
+    row = next((r for r in found if named.search(r)), found[0] if found else None)
+    return row and rows(row, min(e.search(row.lower()).start() for e in exact), len(row))
 
 
 def now():
@@ -156,15 +212,25 @@ class Engagement(Workspace):
             output = self.output(number)
         except (KeyError, TypeError, ValueError):
             raise ValueError("give the number of the run that shows this") from None
-        # The model may copy Valcon's frame along with the output, and lay it out differently. Neither is evidence,
-        # so the frame is dropped and both sides are compared without white space.
-        evidence = line(FRAME.sub(" ", str(f.get("evidence", ""))), 500)
-        squeeze = lambda text: "".join(text.lower().split())
-        found = squeeze(evidence)
-        if len(found) < 4 or not any(found in squeeze(seen) for seen in (clean(output), defuse(output))):
-            raise ValueError(f"evidence must be copied exactly from the output of run {number}")
+        host = target.host  # an address is kept as a network of one
+        name = str(host.network_address if is_net(host) and host.num_addresses == 1 else host)
+
+        def other(lines):
+            """Lines that name hosts of this client, but not the target, show nothing about it."""
+            hosts = []
+            for found in hosts_in(lines):
+                try:
+                    hosts.append(self.scope.check(found).host)
+                except ScopeError:
+                    pass
+            return bool(hosts) and not any(matches(h, str(host)) for h in hosts)
+
+        evidence = quote(output, str(f.get("evidence", "")), name, other)
+        if not evidence:
+            raise ValueError(f"the output of run {number} does not show this evidence for {target.text}. "
+                             "Read it with read_run, and give a few words copied from a line about that target")
         result = {"title": line(f.get("title", "")), "severity": severity, "target": target.text,
-                  "run": number, "evidence": evidence}
+                  "run": number, "evidence": line(evidence, 600)}
         for key in ("impact", "fix"):
             result[key] = line(f.get(key, ""), 1500)
         if not result["title"]:
