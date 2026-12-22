@@ -77,7 +77,7 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
-    button_area = .6, .8, 1, 1  # left, top, right and bottom end of where the button can be
+    button_area = .62, .8, 1, 1  # left, top, right and bottom end of where the button can be
 
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
