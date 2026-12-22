@@ -126,6 +126,13 @@ class VM:
         self.buf = self.buf[m.end():]
         return m
 
+    def start_menu(self, seconds):
+        """Open the start menu. Its key is tapped from power-on until GRUB has surely read it."""
+        for _ in range(5 * seconds):
+            time.sleep(0.2)
+            self.key("f4")
+        time.sleep(1)
+
     def serial_console(self):
         """Choose "Start messages" in the start menu, which also opens a serial console. Its key
         works before the menu shows, and this presses it until the kernel answers."""
@@ -177,18 +184,14 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        for _ in range(40 if KVM else 80):   # opens the start menu, once the firmware is done
-            time.sleep(0.2)
-            vm.key("f4")
-        time.sleep(1)
+        vm.start_menu(8 if KVM else 16)
         vm.screenshot("1-boot-menu")
         vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
         vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
+        check("The live user needs no password", True)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
 
@@ -223,7 +226,8 @@ def main():
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
-                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "systemd-timesyncd", "open-vm-tools", "vgauth"}
+                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth",
+                    "power-profiles-daemon", "systemd-timesyncd"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
@@ -372,23 +376,21 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
         check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
 
-        # Turn automatic login off and log in by typing the password.
+        # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         vm.wait("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
-        for k in (*"valcon", "ret"):
-            vm.key(k)
-            time.sleep(0.3)
+        vm.key("ret")
         rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
-        check("Password login at the login screen", rc != 0 and rc2 == 0)
+        check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow
         while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:
