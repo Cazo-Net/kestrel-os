@@ -1,0 +1,71 @@
+# Ready-made virtual machines
+
+`build-vm.sh` turns a Valcon image into two downloads: a zip with a machine for VMware
+Workstation, and an `.ova` file for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
+people keep their files and need no installer.
+
+    sudo apt install xorriso squashfs-tools qemu-utils zip
+    sudo ./build-vm.sh                 # uses the image that ../build.sh made
+
+It takes about 8 minutes and needs about 12 GB of free disk, or 24 GB when the image has the
+security tools and the assistant. The image must contain the installer, because its last
+step, `finish-install`, also finishes these machines. The disk is a file. No physical disk
+is touched.
+
+## First start
+
+The disk is the same for everyone, so it holds no account and no secret. At the first start,
+[the setup](../setup/README.md) asks for the language, the keyboard, the time zone, a name and
+a password. It makes the owner's account, encrypts the disk with that password unless the
+owner turns that off, and then gives Valcon the whole disk. After that the machine asks for the
+password at every start.
+
+Encrypting writes the second partition once, which takes minutes and makes the disk's file
+grow to that partition's size. That is why the partition starts small. `includes/` holds what
+opens the disk until then. Every copy makes its own machine ID and random seed.
+
+## The machines
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Memory, processors | 4 GB, 4 | Fits a computer with 8 GB. The assistant's larger model needs 8 GB in the machine |
+| 3D graphics | Off | The desktop then draws in a lighter way by itself, see below |
+| Disk | Up to 64 GB | It grows with use |
+| Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
+| Network | NAT | The machine is not reachable from the network |
+
+`Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
+`open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
+package for VirtualBox, so there the screen size is set in System Settings.
+
+The VMware machine uses hardware version 18, so it opens in
+[Workstation 16 or newer](https://knowledge.broadcom.com/external/article/315655/virtual-machine-hardware-versions.html).
+
+3D graphics is off there, because typing and the mouse lag with it on some computers
+([report with Workstation 17.6](https://community.broadcom.com/vmware-cloud-foundation/discussion/vmware-workstation-1764-input-lag-with-3d-acceleration-on-linux-guest-which-vmx-keys-actually-take-effect)).
+`valcon-graphics.sh` notices at every login whether there is 3D graphics, and chooses how
+the desktop draws. So the owner can try it: turn on **Accelerate 3D graphics** under
+**Display** in the machine's settings. It brings transparency and animations.
+
+In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then stays black
+([KDE bug 481937](https://bugs.kde.org/show_bug.cgi?id=481937));
+[7.1.4](https://docs.oracle.com/en/virtualization/virtualbox/7.1/relnotes/ChangeLog.html) fixed
+that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
+still draws with the processor.
+
+## Test
+
+    ../tests/vm_test.py vmware --work /tmp/vmware
+    ../tests/vm_test.py virtualbox --work /tmp/virtualbox
+    ../tests/vm_test.py vmware --power-cut --work /tmp/power-cut    # off while it encrypts
+    ../tests/vm_test.py vmware --no-encrypt --work /tmp/plain
+
+Each test unpacks the finished download and starts its disk in QEMU, with the kinds of
+disk and network devices that the machine uses. It goes through the setup, logs in,
+checks the system, restarts and looks for a file it left. Results go to
+`../tests/results/vm-<machine>/`.
+
+QEMU can't show that VMware and VirtualBox accept the settings, and it can't test their
+graphics: Linux's `vmwgfx` driver refuses QEMU's copy of that card. If `VBoxManage` is
+installed, the test imports the `.ova` with it. Starting the machines in VMware and
+VirtualBox themselves has to be done by hand before a release.
