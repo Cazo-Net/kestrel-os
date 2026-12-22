@@ -9,7 +9,9 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QIcon, Q
                            QPixmap)
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QComboBox, QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QMessageBox,
-    QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+    QPushButton, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+
+from valcon_apps.ui import Scroll
 
 TOOL = "/usr/bin/valcon-terminal"
 _loader = importlib.machinery.SourceFileLoader("valcon_terminal", TOOL)
@@ -200,11 +202,7 @@ class TerminalPage(QWidget):
         self.pages = tabs = QTabWidget()
         for title, page in (("Look", self.look()), ("Prompt and cursor", self.prompt()),
                             ("Tabs and split views", self.tabs()), ("Shortcuts", self.shortcuts())):
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-            scroll.setWidget(page)
-            tabs.addTab(scroll, title)
+            tabs.addTab(Scroll(page), title)
         box.addWidget(tabs, 1)
         row = QHBoxLayout()
         reset = QPushButton("Reset the terminal")

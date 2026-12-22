@@ -112,7 +112,12 @@ class Window(QMainWindow):
         self.form.hide()
         middle.addWidget(self.form)
         middle.addStretch(2)
-        return page
+        area = QScrollArea()   # a snapped window can be too low for the form
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        area.setWidget(page)
+        return area
 
     def fill_start(self):
         empty(self.clients)

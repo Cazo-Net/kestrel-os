@@ -81,6 +81,8 @@ quiet line that explains it, and the control at the right end. A line separates 
 switch is a square of 46 by 24 px with a knob of 18 px.
 
 Windows snap side by side, so an app gets about 620 px on a laptop. Everything must fit there.
+With three windows, two of them share a column, and each is only about 360 px high there. A layout
+then presses fields and wrapped text together, so put such a page in `ui.Scroll` of `valcon_apps`.
 
 ## Controls
 
