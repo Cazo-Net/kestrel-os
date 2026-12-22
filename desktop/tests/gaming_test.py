@@ -311,12 +311,7 @@ def exercise(vm, check):
 
 def start(vm):
     """Boot to the desktop, with a shell on the serial console."""
-    for _ in range(5 if desktop.KVM else 16):
-        time.sleep(1)
-        vm.key("up")
-    for key in ("home", "down", "down", "ret"):
-        vm.key(key)
-        time.sleep(0.5)
+    vm.serial_console()
     vm.expect(r"valcon login:", 200 * SLOW)
     vm.serial.sendall(b"valcon\n")
     vm.expect(r"[Pp]assword:", 60 * SLOW)
