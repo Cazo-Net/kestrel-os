@@ -201,6 +201,9 @@ def main():
         vm.run(SESSION)
         # A sleeping computer answers no more, and the kernel's messages would end up in the answers.
         vm.run("sudo systemctl mask --runtime suspend.target; sudo dmesg --console-level alert")
+        # The screen locks after five minutes without a key, and what this types later would go to the lock screen.
+        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false; "
+               "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver configure")
         for name in a.apps:
             APPS[name](vm, check)
         vm.serial.sendall(b"sudo systemctl poweroff\n")

@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, knowledge, logs, sandbox, system, text, tools  # noqa: E402
+from valcon_ai import chat as chat_module, cli, config, knowledge, logs, look, model, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -420,6 +420,37 @@ class BoundaryTest(unittest.TestCase):
                 self.assertNotIn("reached", p.stdout, folder)
                 self.assertIn("Error", p.stderr, folder)
 
+    def test_another_clients_files_stay_closed(self):
+        with tempfile.TemporaryDirectory(dir=pathlib.Path.home()) as d, mock.patch.dict(os.environ, HOME=d):
+            home = pathlib.Path(d)
+            mine = Engagement.create(home / "engagements/acme", "Acme", "PO-1", ["example.com"], [])
+            other = Engagement.create(home / "engagements/other", "Other", "PO-2", ["example.org"], [])
+            (other.folder / "secret.txt").write_text("OTHER-SECRET")
+            (mine.folder / "note.txt").write_text("MY-NOTE")
+            chat = chat_module.Chat(None, config.DEFAULTS, cli.Terminal(), mine, home / "personal")
+            for path in (other.folder / "secret.txt", home / "engagements", mine.folder / "../other/secret.txt"):
+                with self.subTest(path), self.assertRaisesRegex(ScopeError, "another client"):
+                    chat.may_read(str(path))
+            self.assertFalse(mine.closed(mine.folder / "note.txt"))
+            for value in (str(other.folder / "logo.png"), "engagements/other/logo.png", "'~/engagements/other/logo.png'"):
+                with self.subTest(value), self.assertRaisesRegex(ScopeError, "another client"):
+                    chat.change_look({"setting": "wallpaper", "value": value})
+            if not shutil.which("bwrap"):
+                self.skipTest("needs bubblewrap")
+            command = f"cat {other.folder}/secret.txt {home}/engagements/*/secret.txt {mine.folder}/note.txt"
+            previous = os.getcwd()
+            try:
+                for folder in (home, other.folder, mine.folder):   # where the user happens to be must not matter
+                    os.chdir(folder)
+                    record = mine.run_local(mine.next_run(), command, 30)
+                    output = mine.output(record["run"])
+                    if "bwrap:" in output:
+                        self.skipTest("bubblewrap cannot make namespaces here")
+                    self.assertIn("MY-NOTE", output)
+                    self.assertNotIn("OTHER-SECRET", output)
+            finally:
+                os.chdir(previous)
+
     def test_a_folder_from_someone_else_cannot_lead_to_other_files(self):
         with tempfile.TemporaryDirectory() as d:
             mine = pathlib.Path(d, "mine.txt")
@@ -499,6 +530,183 @@ class CveTest(unittest.TestCase):
         self.assertEqual(knowledge.cves("cve-2021-44228, CVE-2021-44228 and CVE-1"), ["CVE-2021-44228"])
 
 
+DESKTOP_HELP = "valcon-desktop dock bottom|left|right\nvalcon-desktop dock-hiding none|autohide|dodgewindows\n"
+
+
+class FakeDesktop:
+    """Answers the commands that look.py runs, and keeps what they would change."""
+
+    def __init__(self, home):
+        self.ran = []
+        self.state = {"LookAndFeelPackage": "com.cazonet.valcon.dark", "AccentColor": "", "font": "Inter,10,-1",
+                      "krohnkiteEnabled": "false", "screenGapLeft": "0", "ColorScheme": "ValconDark",
+                      "wallpaper": "/usr/share/wallpapers/ValconDark", "dock": "bottom", "dock-hiding": "dodgewindows",
+                      "workspaces": "4"}
+
+    def __call__(self, command):
+        program = "valcon-desktop" if command[0] == look.DESKTOP else command[0].rsplit("/", 1)[-1]
+        state = self.state
+        if program == "kreadconfig6":
+            return state.get(command[command.index("--key") + 1], command[-1])
+        if program == "qdbus6" and command[1] == "org.kde.KWin":
+            return state["workspaces"]
+        if program == "qdbus6":
+            return (f"file://{state['wallpaper']}/" if command[-1] == look.WALLPAPER_NOW
+                    else f"{state['dock']} {state['dock-hiding']}")
+        self.ran.append(command)
+        if program == "valcon-desktop" and command[1] == "theme":
+            state["LookAndFeelPackage"] = look.PACKAGE + command[2]
+            state["wallpaper"] = f"/usr/share/wallpapers/Valcon{command[2].capitalize()}"
+        elif program == "valcon-desktop" and command[1] == "tiling":
+            state["krohnkiteEnabled"] = str(command[2] == "on").lower()
+        elif program == "valcon-desktop" and command[1] in ("dock", "dock-hiding", "workspaces"):
+            state[command[1]] = command[2]
+        elif program == "plasma-apply-wallpaperimage":
+            state["wallpaper"] = command[1]
+        elif program == "kwriteconfig6":
+            key = command[command.index("--key") + 1]
+            state[key] = "" if command[-1] == "--delete" else command[-1]
+        return ""
+
+
+class LookTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.home = pathlib.Path(self.dir.name)
+        (self.home / "valcon-desktop").write_text(DESKTOP_HELP)
+        for name, value in (("DESKTOP", str(self.home / "valcon-desktop")), ("TERMINAL", "/nothing/here")):
+            patch = mock.patch.object(look, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.desktop = FakeDesktop(self.home)
+        self.look = look.Look(self.home / "state", self.desktop)
+
+    def change(self, setting, value=""):
+        self.look.apply(self.look.plan(setting, value))
+
+    def test_only_checked_values_become_commands(self):
+        self.assertEqual(self.look.plan("theme", "White").commands[0][1:], ["theme", "light"])
+        self.assertIn(["plasma-apply-colorscheme", "--accent-color", "#ff69b4"], self.look.plan("accent", "#FF69B4").commands)
+        for setting, value in (("theme", "light; rm -rf /"), ("theme", "--help"), ("accent", "$(id)"), ("dock", "top"),
+                               ("workspaces", "99"), ("gaps", "-1; reboot"), ("settings", "kcm_users"), ("shell", "id"),
+                               ("terminal", "font-size 15"), ("undo", "")):
+            with self.subTest((setting, value)), self.assertRaises(ValueError):
+                self.look.plan(setting, value)
+        self.assertEqual(self.desktop.ran, [])
+
+    def test_undo_puts_back_what_was_there(self):
+        self.desktop.state["wallpaper"] = "/home/me/falcon.png"
+        before = dict(self.desktop.state)
+        self.change("theme", "white")
+        self.assertEqual(self.desktop.state["wallpaper"], "/usr/share/wallpapers/ValconLight")
+        self.change("workspaces", "2")
+        self.change("tiling", "on")
+        for _ in range(3):
+            self.change("undo")
+        self.assertEqual({k: self.desktop.state[k] for k in before}, before)  # the user's own picture too
+        with self.assertRaises(ValueError):
+            self.look.plan("undo", "")
+
+    def test_accent_is_saved_and_undone(self):
+        self.change("accent", "pink")
+        self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
+        self.change("accent", "#336699")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["AccentColor"], "")
+
+    def test_a_failing_undo_does_not_block_the_older_ones(self):
+        self.change("workspaces", "2")
+        self.change("theme", "white")
+
+        def broken(command):   # like a theme command that does its work and then fails
+            result = self.desktop(command)
+            if command[1:2] == ["theme"]:
+                raise ValueError("a later step failed")
+            return result
+
+        self.look.run = broken
+        with self.assertRaisesRegex(ValueError, "not everything could be put back"):
+            self.change("undo")
+        self.assertEqual(self.look.last()["title"], "workspaces: 2")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["workspaces"], "4")
+
+        self.look.run = self.desktop
+        self.change("workspaces", "3")
+
+        def dead(command):   # nothing can be changed, such as a wallpaper file that is gone
+            if command[1:2] == ["workspaces"]:
+                raise ValueError("no")
+            return self.desktop(command)
+
+        self.look.run = dead
+        with self.assertRaises(ValueError):
+            self.change("undo")
+        self.assertEqual(self.look.last()["title"], "workspaces: 3")   # kept for one more try
+        with self.assertRaises(ValueError):
+            self.change("undo")
+        self.assertIsNone(self.look.last())
+
+    def test_newer_commands_are_used_when_present(self):
+        newer = self.home / "valcon-desktop"
+        newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"
+                         "valcon-desktop bar left|right\nvalcon-desktop bar-hiding none|autohide\n")
+        with mock.patch.object(look, "DESKTOP", str(newer)):
+            self.assertNotIn("dock", look.settings())
+            self.assertIn("bar", look.settings())
+            for (setting, value), command in ((("accent", "pink"), ["accent", "#ffc0cb"]), (("accent", "default"), ["accent", "theme"]),
+                                              (("wallpaper", "aurora"), ["wallpaper", "aurora"]),
+                                              (("bar-hiding", "always"), ["bar-hiding", "autohide"])):
+                with self.subTest((setting, value)):
+                    self.assertEqual(self.look.plan(setting, value).commands, [[str(newer), *command]])
+
+    def test_text_size(self):
+        self.change("text-size", "bigger")
+        self.assertEqual(self.desktop.state["font"].split(",")[1], "11")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["font"].split(",")[1], "10")
+
+    def test_only_real_pictures_become_wallpaper(self):
+        good, bad = self.home / "cat.png", self.home / "notes.png"
+        good.write_bytes(b"\x89PNG\r\n")
+        bad.write_text("not a picture")
+        self.assertEqual(look.Look.picture(str(good)), str(good.resolve()))
+        for path in (bad, self.home / "missing.png", "/etc/passwd"):
+            with self.subTest(path), self.assertRaises(ValueError):
+                look.Look.picture(str(path))
+
+    def chat(self, answers):
+        asked, offered = [], []
+
+        class UI:
+            def stream(self, text): pass
+            def say(self, text): pass
+            def ran(self, what): pass
+            def can_undo(self, title): offered.append(title)
+
+            def confirm(self, proposal):
+                asked.append(proposal)
+                return answers.pop(0)
+        chat = chat_module.Chat(None, config.DEFAULTS, UI(), personal=self.home / "state")
+        chat.look.run = self.desktop
+        return chat, asked, offered
+
+    def test_nothing_changes_without_a_yes(self):
+        chat, asked, offered = self.chat([False, True, True])
+        self.assertIn("change_look", [f["function"]["name"] for f in chat_module.functions(None)])
+        self.assertIn("declined", chat.call("change_look", json.dumps({"setting": "theme", "value": "light"})))
+        self.assertEqual((self.desktop.ran, offered), ([], []))
+        self.assertIn("Done", chat.call("change_look", json.dumps({"setting": "theme", "value": "light"})))
+        self.assertIn("theme light", asked[-1].command)
+        self.assertEqual(offered, ["theme: light"])
+        chat.ask("undo that")  # without the model, which is None here
+        self.assertEqual(self.desktop.state["LookAndFeelPackage"], "com.cazonet.valcon.dark")
+        self.assertEqual(len(asked), 3)
+
+
 class SettingsTest(unittest.TestCase):
     def test_shipped_settings_match_the_defaults(self):
         self.assertEqual(config.load([ROOT / "etc/valcon-ai/config.toml"]), config.DEFAULTS)
@@ -512,6 +720,12 @@ class SettingsTest(unittest.TestCase):
                 f.flush()
                 with self.subTest(bad), self.assertRaises(config.ConfigError):
                     config.load([pathlib.Path(f.name)])
+
+    def test_a_small_computer_is_told_before_loading(self):
+        with self.assertRaisesRegex(model.ModelError, "4.7 GB.*2.4 GB.*3.9 GB.*8 GB.*get light"):
+            model.check_memory(2_497_276_160, (2_400_000_000, 3_900_000_000))
+        model.check_memory(2_497_276_160, (6_500_000_000, 8_200_000_000))
+        model.check_memory(1_274_396_992, (2_600_000_000, 4_100_000_000))   # the smaller model fits a 4 GB computer
 
     def test_the_name_is_used(self):
         with tempfile.TemporaryDirectory() as d:
