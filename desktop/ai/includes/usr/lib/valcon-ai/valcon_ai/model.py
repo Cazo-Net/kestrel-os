@@ -45,6 +45,23 @@ def resident(pid):
     return total
 
 
+def check_memory(size, now=None):
+    """Say so before loading, instead of letting a small computer slow to a crawl. now is (available, total) in bytes."""
+    if now is None:
+        try:
+            found = dict(row.split(":", 1) for row in Path("/proc/meminfo").read_text().splitlines())
+            now = [int(found[name].split()[0]) * 1024 for name in ("MemAvailable", "MemTotal")]
+        except (OSError, KeyError, ValueError):
+            return  # the kernel does not say
+    need = size * 188 // 100   # 4.7 GB in all was measured for the 2.5 GB model; the smaller one stayed under this share
+    if size and now[0] < need:
+        advice = ('Valcon AI is meant for computers with 8 GB or more, so give a virtual machine 8 GB. On a smaller '
+                  'computer, "valcon-ai model get light" fetches a smaller model.' if size > 2e9 else
+                  "In a virtual machine, give it more memory.")
+        raise ModelError(f"There is not enough free memory to start the model. It needs {need / 1e9:.1f} GB, and "
+                         f"{now[0] / 1e9:.1f} GB of this computer's {now[1] / 1e9:.1f} GB is free. Close other programs. {advice}")
+
+
 def physical_cores():
     cores = set()
     for cpu in os.sched_getaffinity(0):
@@ -59,6 +76,7 @@ class Model:
     def __init__(self, path, config, template=None):
         self.config, self.active, self.stopped = config, None, False
         self.size = Path(path).stat().st_size if Path(path).is_file() else 0
+        check_memory(self.size)
         self.dir = tempfile.TemporaryDirectory(prefix="valcon-ai-", dir=os.environ.get("XDG_RUNTIME_DIR"))
         self.socket = Path(self.dir.name) / "s.sock"
         self.log = open(Path(self.dir.name) / "server.log", "w+b")

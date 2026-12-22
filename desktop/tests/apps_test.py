@@ -4,7 +4,7 @@
 Runs each app's tests inside the system, starts the app the way the launcher does, uses it
 with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
-import argparse, http.server, io, json, pathlib, re, subprocess, tarfile, tempfile, threading, time
+import argparse, csv, http.server, io, json, pathlib, re, subprocess, tarfile, tempfile, threading, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
@@ -162,6 +162,11 @@ def backup_to_usb(vm, check):
     ok, out = finished(5)
     rc, count = vm.run(f"{python}with places.ready(s.config()['target']) as a: print(len(borg.Repo(a, s.passphrase()).archives()))\"")
     check("Backup: a backup that is due starts by itself when the disk is connected", ok and count == "2", f"{count} backups; {out}")
+    rc, out = vm.run(f"{due}; (valcon-quiet sleep {8 * SLOW} >/dev/null 2>&1 &); sleep {2 * SLOW}; systemctl --user start valcon-backup.service; {state}; "
+                     "systemctl --user is-active valcon-quiet.service")
+    waits = '"last": 5,' in out and out.endswith("inactive\nactive")
+    ok, out = finished(5)
+    check("Backup: none starts by itself during a game, and one that is due follows after it", waits and ok, out)
 
     vm.run(f"head -c 400M /dev/urandom > ~/large.bin; {due}; systemctl --user start --no-block valcon-backup.service")
     vm.wait("python3 -c \"import json, os; print(json.load(open(os.environ['XDG_RUNTIME_DIR'] + '/valcon-backup/progress'))['bytes'] > 1 << 26 or exit(1))\"", 60 * SLOW)
@@ -239,7 +244,7 @@ def monitor(vm, check):
     rc, out = vm.run("pgrep -af valcon-monitor")
     check("Monitor: Meta+Esc opens it", "/usr/bin/valcon-monitor" in out, out)
     vm.screenshot("monitor-1-overview")
-    vm.key("ctrl", "2")
+    vm.key("ctrl", "3")
     time.sleep(4 * SLOW)
     vm.key("ctrl", "f")
     write(vm, "konsole")
@@ -247,7 +252,7 @@ def monitor(vm, check):
     vm.key("down")
     time.sleep(3 * SLOW)
     vm.screenshot("monitor-2-programs")
-    vm.key("ctrl", "3")
+    vm.key("ctrl", "4")
     vm.key("esc")
     time.sleep(4 * SLOW)
     vm.screenshot("monitor-3-network")
@@ -257,7 +262,48 @@ def monitor(vm, check):
     vm.run("pkill -f /usr/bin/valcon-monitor; pkill konsole")
 
 
-APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor}
+def traffic(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_traffic.py > traffic.log 2>&1; {OUTCOME} traffic.log; grep -h ' takes\\? ' traffic.log", 200 * SLOW)
+    check("Traffic: the tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    size = 20_000_000
+    page = type("Page", (http.server.BaseHTTPRequestHandler,), {
+        "log_message": lambda *a: None,
+        "do_GET": lambda s: (s.send_response(200), s.send_header("Content-Length", size), s.end_headers(), s.wfile.write(bytes(size)))})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8124), page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state = "systemctl is-active valcon-traffic"
+    before = vm.run(state)[1]
+    launch(vm, "valcon-monitor")
+    vm.key("ctrl", "2")
+    time.sleep(5 * SLOW)
+    rc, out = vm.run(f"{state}; ps -o user=,args= -C valcon-traffic; sudo journalctl -u valcon-traffic -b -o cat --no-pager | tail -5")
+    check("Traffic: the counter runs once the page is open, and not as root", before == "inactive" and out.startswith("active") and "root" not in out, out)
+    vm.key("ctrl", "r")
+    vm.run("curl -s -o /dev/null http://10.0.2.2:8124/; curl -s -m 5 --resolve shop.example.org:8124:10.0.2.2 https://shop.example.org:8124/")
+    time.sleep(3 * SLOW)
+    vm.screenshot("traffic-1-download")
+    vm.key("ctrl", "r")
+    rc, out = vm.run("sleep 2; stat -c %a ~/.local/share/valcon-monitor/traffic; cat ~/.local/share/valcon-monitor/traffic/*.csv")
+    rows = [r for r in csv.reader(out.split("\n")[1:]) if r[1:2] == ["curl"]]
+    got = sum(int(r[-2]) for r in rows)
+    check("Traffic: a download by a program that has ended is counted right", rows and size < got < size * 1.06, f"{got:,} of {size:,} bytes. {out}")
+    check("Traffic: the name in a TLS greeting is shown", any(r[4] == "shop.example.org" for r in rows))
+    check("Traffic: recordings are private", out.startswith("700"))
+    rc, out = vm.run("p=$(pgrep -f /usr/bin/valcon-monitor); q=$(pgrep -x valcon-traffic); use() { cut -d' ' -f14,15 /proc/$p/stat /proc/$q/stat; }; a=$(use); "
+                     "curl -s --limit-rate 300k -m 60 -o /dev/null http://10.0.2.2:8124/; b=$(use); "
+                     "echo $a $b | awk '{print ($5 + $6 - $1 - $2) / 60, ($7 + $8 - $3 - $4) / 60}'; grep -h VmRSS /proc/$p/status /proc/$q/status", 120)
+    print("Traffic, open with one download: percent of one processor and memory, of the monitor and of the counter:", " ".join(out.split()), flush=True)
+    vm.run("/usr/bin/valcon-monitor --memory")
+    time.sleep(6 * SLOW)
+    rc, out = vm.run("pgrep -c -f /usr/bin/valcon-monitor")
+    check("Monitor: a second start shows a page in the open window", out == "1", out)
+    vm.screenshot("monitor-4-memory")
+    vm.run("pkill -f /usr/bin/valcon-monitor; sleep 3")
+    check("Traffic: the counter ends with the monitor", vm.run(state)[1] == "inactive")
+    server.shutdown()
+
+
+APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor, "traffic": traffic}
 
 
 def main():
@@ -301,10 +347,14 @@ def main():
         rc, out = vm.run(f"cd && curl -sf http://10.0.2.2:{port}/ | tar xz")
         check("Test files reach the system", rc == 0, out)
         vm.run(SESSION)
-        vm.run("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing")   # a slow computer would repeat letters
-        # A sleeping computer answers no more, a locked screen takes the keys, and the kernel's messages would end up in the answers.
+        # A sleeping computer answers no more, and the kernel's messages would end up in the answers.
+        vm.run("sudo systemctl mask --runtime suspend.target; sudo dmesg --console-level alert")
+        # The screen locks after five minutes without a key, and what this types later would go to the lock screen.
+        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false; "
+               "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver configure")
+        # It also turns off after a while, and a slow computer would repeat letters.
         vm.run("(kde-inhibit --power --screenSaver sleep infinity >/dev/null 2>&1 &); "
-               "sudo systemctl mask --runtime suspend.target; sudo dmesg --console-level alert")
+               "kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing")
         for name in a.apps:
             APPS[name](vm, check)
         vm.serial.sendall(b"sudo systemctl poweroff\n")

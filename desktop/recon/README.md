@@ -38,6 +38,57 @@ The scope, action log and findings are the ones that [Valcon AI](../ai/README.md
 only the domain's name. It is offered only when the client approved the domain with all its subdomains and excluded none,
 because the server cannot be given exceptions. Nothing found on this computer is uploaded.
 
+## Client mode
+
+A sealed workspace for each client, so that the files of two clients never mix. Open **Client mode** from the launcher
+and choose a client, or run `valcon-client NAME`. A virtual desktop with the client's name opens. The terminal, browser
+and files that you start there belong to this client only.
+
+- **Its own home folder.** Downloads, browser logins, history and settings stay in `~/engagements/NAME/home`.
+- **The client's records are at `~/client`.** They can only be read there, except `~/client/work`. **Add files** copies
+  files of yours to `~/client/inbox`.
+- **Recon, the assistant and the vault** open for the same client, but outside the seal. They keep their own
+  sandboxes, checks and approvals.
+- **Close workspace** ends every program in it, removes the virtual desktop and clears the clipboard and its history.
+  The files are kept. Nothing of it runs in the background afterwards.
+
+Several clients can be open at once. Each has its own window.
+
+### What the seal protects against
+
+- Saving or uploading one client's file for another by mistake, and one client's cookies, logins or history showing up
+  in another's browser.
+- A program that was taken over, for example by a page that you test. It cannot read other clients' files, your own
+  files or your keys. It cannot see or stop other programs, watch the screen, type into other windows, or read
+  the clipboard unless you are using its window. It cannot change the scope, the log or the findings.
+
+### What it does not protect against
+
+- **It is not a virtual machine.** All workspaces share the Linux kernel, and a flaw in it can open the seal. To run
+  malware, use a virtual machine.
+- **The network is shared.** A program can reach services on this computer, including one that another workspace
+  has opened on `127.0.0.1`, and everything else that you can reach. All clients see the same IP address.
+- **The approved targets are not enforced** in the terminal and the browser. Only Recon and the assistant check them.
+- **The files are not encrypted.** Programs outside the workspace, and anyone with the unlocked disk, can read them.
+  Use full-disk encryption.
+- **What you copy and paste yourself.** With two workspaces open, text copied in one can be pasted in the other.
+- **What you leave in it.** A program that was taken over can hide something in the client's home folder that runs
+  the next time this client is opened. It stays inside the seal.
+
+### Limits
+
+- `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
+- Programs that need X11, such as ZAP and Burp Suite, do not open in it.
+- There is no sound, and no notifications outside the browser's window.
+- Screenshots taken with the desktop's own tool are saved in your Pictures folder, not with the client.
+
+### How it is built
+
+`sealed.py` starts one [bubblewrap](https://github.com/containers/bubblewrap) sandbox for each open workspace, with its own files, processes,
+temporary folder and D-Bus. Landlock closes a side door, sockets that have a name but no file. `screen.py`
+stands between the workspace and KWin and passes on only what a program needs to show windows, because KWin lets every
+program read the clipboard. If any of these cannot start, the workspace does not open.
+
 ## Build
 
     sudo TOOLS=1 AI=1 RECON=1 ../build.sh
@@ -47,8 +98,10 @@ because the server cannot be given exceptions. Nothing found on this computer is
 ## Test
 
     python3 tests/test_recon.py          # rules, isolation, window and report; no scanners needed
+    python3 tests/test_client.py         # attacks on a client's workspace, from the inside
     tests/company_test.py                # real scanners against a made-up company in a sealed container
     ../tests/recon_test.py               # boots an image built with RECON=1 in QEMU
+    ../tests/client_test.py              # the same for Client mode
 
 The top of `company_test.py` says how to start the container.
 

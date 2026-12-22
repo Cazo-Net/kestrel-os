@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+import sys
+
+sys.path[:0] = ["/usr/lib/valcon-recon", "/usr/lib/valcon-ai", "/usr/lib/valcon-apps"]
+
+from valcon_recon.client import main
+
+main()

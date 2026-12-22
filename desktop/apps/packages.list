@@ -4,9 +4,12 @@ bubblewrap
 fonts-inter
 fonts-jetbrains-mono
 ieee-data
+libbpf1
+libloc-database
 libzxcvbn0
 openssh-client
 python3
+python3-location
 python3-nacl
 python3-psutil
 python3-pyside6.qtdbus
