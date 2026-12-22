@@ -12,6 +12,7 @@ network-manager
 pipewire-audio
 qemu-guest-agent
 spice-vdagent
+open-vm-tools-desktop
 # Applications every desktop gets
 firefox-esr
 python3

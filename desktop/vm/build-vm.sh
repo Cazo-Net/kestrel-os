@@ -26,6 +26,7 @@ cleanup() {
 	for m in $(awk -v r="$root" '$2 == r || index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r); do
 		umount "$m" || umount -l "$m"
 	done
+	rm -f /dev/valcon-root
 	[ -z "$part" ] || losetup -d "$part"
 	[ -z "$disk" ] || losetup -d "$disk"
 	disk='' part=''
@@ -46,7 +47,9 @@ disk=$(losetup --find --show "$work/disk.raw")
 part=$(losetup --find --show --offset 1048576 "$work/disk.raw")
 # Write the empty tables now. Linux would do it in the machine, which makes its disk file grow.
 mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$part"
-mount "$part" "$root"
+# GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
+mknod /dev/valcon-root b $(stat -c '0x%t 0x%T' "$part")
+mount /dev/valcon-root "$root"
 unsquashfs -quiet -no-progress -force -dest "$root" "$work/filesystem.squashfs"
 rm "$work/filesystem.squashfs"
 [ -x "$root/usr/share/valcon/finish-install" ] || { echo "This image has no installer: $iso" >&2; exit 1; }
@@ -69,16 +72,28 @@ fstrim "$root"
 cleanup
 
 # VMware opens a folder with a settings file and a disk.
-qemu-img convert -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$work/disk.raw" "$work/Valcon/Valcon.vmdk"
-sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/Valcon/Valcon.vmx"
-(cd "$work" && rm -f "$out/valcon-$version-vmware.zip" && zip -qr "$out/valcon-$version-vmware.zip" Valcon)
+vmware() {
+	qemu-img convert -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$work/disk.raw" "$work/Valcon/Valcon.vmdk"
+	sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/Valcon/Valcon.vmx"
+	cd "$work"
+	rm -f "$out/valcon-$version-vmware.zip"
+	zip -qr "$out/valcon-$version-vmware.zip" Valcon
+}
 
 # VirtualBox imports one file: a tar archive with the settings first, then the packed disk.
-qemu-img convert -O vmdk -o subformat=streamOptimized "$work/disk.raw" "$work/valcon-disk.vmdk"
-sed -e "s/@VERSION@/$version/g" -e "s/@DISK_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" \
-	-e "s/@MACHINE_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" "$here/Valcon.ovf" > "$work/valcon.ovf"
-(cd "$work" && sha256sum --tag valcon.ovf valcon-disk.vmdk > valcon.mf &&
-	tar --format=ustar --owner=0 --group=0 -cf "$out/valcon-$version-virtualbox.ova" valcon.ovf valcon-disk.vmdk valcon.mf)
+virtualbox() {
+	qemu-img convert -O vmdk -o subformat=streamOptimized "$work/disk.raw" "$work/valcon-disk.vmdk"
+	sed -e "s/@VERSION@/$version/g" -e "s/@DISK_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" \
+		-e "s/@MACHINE_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" "$here/Valcon.ovf" > "$work/valcon.ovf"
+	cd "$work"
+	sha256sum --tag valcon.ovf valcon-disk.vmdk > valcon.mf
+	tar --format=ustar --owner=0 --group=0 -cf "$out/valcon-$version-virtualbox.ova" valcon.ovf valcon-disk.vmdk valcon.mf
+}
+
+vmware & first=$!
+virtualbox & second=$!
+wait $first
+wait $second
 
 rm -rf "$work"
 cd "$out"

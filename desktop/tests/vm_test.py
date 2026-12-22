@@ -14,7 +14,7 @@ from install_test import SLOW, VM as InstallVM, wait_desktop
 
 PASSWORD = "Kestrel-flies-42"
 DEVICES = {
-    "vmware": ["-device", "mptsas1068,id=s", "-device", "scsi-hd,drive=d,bus=s.0", "-nic", "user,model=e1000-82545em"],
+    "vmware": ["-device", "pvscsi,id=s", "-device", "scsi-hd,drive=d,bus=s.0", "-nic", "user,model=e1000-82545em"],
     "virtualbox": ["-device", "ich9-ahci,id=s", "-device", "ide-hd,drive=d,bus=s.0", "-nic", "user,model=e1000"],
 }
 
@@ -30,7 +30,7 @@ class VM(InstallVM):
             "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none", "-vga", "vmware",
             *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]),
             "-drive", f"file={disk},if=none,id=d,cache=unsafe", *DEVICES[machine],
-            "-device", "intel-hda", "-device", "hda-output", "-usb", "-device", "usb-tablet",
+            "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a", "-usb", "-device", "usb-tablet",
             "-qmp", f"unix:{q},server=on,wait=off", "-device", "virtio-serial",
             "-chardev", f"socket,path={g},server=on,wait=off,id=ga",
             "-device", "virtserialport,chardev=ga,name=org.qemu.guest_agent.0"])

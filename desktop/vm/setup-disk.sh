@@ -21,8 +21,17 @@ useradd --create-home --shell /bin/bash --comment Valcon --groups "${groups%,}" 
 chmod 700 /home/valcon
 chmod 440 /etc/sudoers.d/valcon-first-start
 
+# Firmware for hardware that a virtual machine never has. It would make the download and every
+# start slower. The firmware for USB Wi-Fi adapters stays.
+apt-get purge -y $(dpkg-query -W -f '${Package}\n' firmware-amd-graphics firmware-nvidia-graphics \
+	firmware-intel-graphics firmware-intel-misc firmware-intel-sound firmware-sof-signed firmware-cirrus \
+	firmware-iwlwifi intel-microcode amd64-microcode 2>/dev/null)
+
 # The disk holds no other system, and GRUB must not list those of the computer that builds it.
-echo 'GRUB_DISABLE_OS_PROBER=true' > /etc/default/grub.d/virtual-machine.cfg
+cat > /etc/default/grub.d/virtual-machine.cfg <<-EOF
+	GRUB_TIMEOUT=2
+	GRUB_DISABLE_OS_PROBER=true
+EOF
 /usr/share/valcon/finish-install bios valcon "$disk"
 # While building, the partition is a device of its own, so GRUB can't tell that it needs
 # to read a partition table. In the virtual machine the disk is /dev/sda.
