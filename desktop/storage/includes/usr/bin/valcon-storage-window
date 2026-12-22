@@ -112,7 +112,7 @@ class Window(QDialog):  # a dialog, so that Enter presses the default button
             text = ("The storage could not be opened at the start, because its file system is damaged. "
                     "Repairing it usually saves the files." if now["problem"] else
                     "You started without opening it, so nothing from this session is kept.")
-            self.page("Your storage is closed", text, f"To open it, {'repair it and then ' if now['problem'] else ''}restart and "
+            self.page("Your storage is closed", text, f"To open it, {'repair it, then ' if now['problem'] else ''}restart and "
                       "enter the passphrase when Valcon asks for it.")
             self.buttons(self.button("Delete storage…", self.delete),
                          *([self.button("Repair…", self.repair, default=True)] if now["problem"] else []),
