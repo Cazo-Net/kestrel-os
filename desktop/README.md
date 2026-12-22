@@ -111,7 +111,7 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
@@ -135,5 +135,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

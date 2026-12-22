@@ -5,6 +5,8 @@
     valcon-inspect --json FILE       print it as JSON, for other programs
     valcon-inspect --html FILE       print it as a web page
     valcon-inspect --self-test       check that the isolation works
+    valcon-inspect --database        show the date of the malware database
+    valcon-inspect --update-database download or update it (needs the internet)
 
 Exit status: 0 when a report was made, whatever it says, 1 when none could be made,
 2 for a wrong command line.
@@ -24,17 +26,36 @@ def main():
     how.add_argument("--json", action="store_true", help="print the report as JSON")
     how.add_argument("--html", action="store_true", help="print the report as HTML")
     how.add_argument("--self-test", action="store_true", help="check that the isolation works on this computer")
+    how.add_argument("--database", action="store_true", help="show the malware database on this computer")
+    how.add_argument("--update-database", action="store_true", help="download or update the malware database")
     a = p.parse_args()
     import inspector
+    import malware
     import report
     import sandbox
     if a.self_test:
         import selftest
         return selftest.main()
-    if a.file is None:
-        p.error("name a file to inspect")
+    if a.database:
+        state = malware.status()
+        print(f"Malware database: {malware.age_text(state)}, {state['signatures']:,} signatures" if state else
+              "No malware database on this computer. To download it: valcon-inspect --update-database")
+        return 0
     progress = (lambda t: print(f"\r\033[K{t}", end="", file=sys.stderr, flush=True)) if sys.stderr.isatty() \
         else (lambda t: None)
+    if a.update_database:
+        print(malware.ABOUT_UPDATE + "\n", file=sys.stderr)
+        try:
+            state = malware.update(progress)
+        except sandbox.InspectorError as e:
+            progress("")
+            print(f"valcon-inspect: {e}", file=sys.stderr)
+            return 1
+        progress("")
+        print(f"Malware database: {malware.age_text(state)}, {state['signatures']:,} signatures")
+        return 0
+    if a.file is None:
+        p.error("name a file to inspect")
     try:
         r = inspector.inspect(a.file, progress)
     except sandbox.InspectorError as e:

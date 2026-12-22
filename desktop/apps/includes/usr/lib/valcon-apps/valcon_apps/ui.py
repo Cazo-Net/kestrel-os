@@ -7,7 +7,7 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
+from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
 SEVERITY = {"critical": ("#DC3C3D", "#FFFFFF"), "high": ("#F18A59", "#14100A"), "medium": ("#FBB315", "#14100A"),
@@ -96,6 +96,20 @@ def box(*parts, across=False, margins=0, gap=8):
         else:
             layout.addLayout(part)
     return layout
+
+
+def facts(*rows):
+    """Names and values in two columns. A value is a widget or text, and rows without one are left out."""
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(12)
+    grid.setVerticalSpacing(6)
+    grid.setColumnStretch(1, 1)
+    for name, value in rows:
+        if value:
+            n = grid.rowCount()
+            grid.addWidget(label(name, muted=True, wrap=False), n, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(value if isinstance(value, QWidget) else label(plain(value), select=True), n, 1)
+    return grid
 
 
 def page(*parts, **how):
