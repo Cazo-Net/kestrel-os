@@ -313,6 +313,8 @@ def main():
 useradd -m newcomer; echo newcomer:third-password | chpasswd; usermod -aG video robin
 mkdir -p /etc/NetworkManager/system-connections; echo psk > /etc/NetworkManager/system-connections/cafe
 mkdir /opt/mine /etc/valcon-privacy; echo tool | tee /opt/mine/x > /usr/local/bin/x; echo on > /etc/valcon-privacy/block.json
+useradd -r database; install -d -o database -g database -m 700 /var/lib/database; echo rows > /var/lib/database/t
+chown database: /var/lib/database/t; echo 10.0.0.5 target >> /etc/hosts
 echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; echo goes > /etc/later; valcon-undo back""")
         check("'valcon-undo back' prepares it", rc == 0 and "next restart" in out and vm.undo_list()["planned"], out)
         vm.restart()
@@ -324,6 +326,9 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
                         "getent shadow robin newcomer | cmp - /home/robin/hashes && id -nG robin && id newcomer")
         check("Files, own tools, passwords, accounts and Wi-Fi stay as they are now",
               rc == 0 and "mine\nstays\npsk\ntool\ntool" in out and "video" in out, out)
+        rc, out = vm.sh("cat /var/lib/database/t; stat -c %U:%G:%a /var/lib/database /var/lib/database/t; tail -1 /etc/hosts; pwck -r -q; grpck -r")
+        check("So do the data and the account of a service that was added later",
+              rc == 0 and out == "rows\ndatabase:database:700\ndatabase:database:644\n10.0.0.5 target", out)
         rc, out = vm.sh("ls /run/blocked")
         check("The VPN block works from that start on", rc == 0, out)
         before = len(vm.undo_list()["points"])

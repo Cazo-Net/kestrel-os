@@ -25,11 +25,12 @@ STARTED_BY = RUN / "started-by"  # see started_by()
 KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
 NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
-# The same goes for what they put in /opt themselves. Home folders are on a subvolume of their own.
-OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/valcon-privacy", "usr/local", "var/mail",
-               "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containers", "var/lib/docker",
-               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/lib/valcon-security", "var/spool/cron",
-               "var/www",
+# keep_data() adds what they put in /opt themselves, and what services keep in /var/lib.
+# Home folders are on a subvolume of their own.
+OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/hosts", "etc/openvpn", "etc/valcon-privacy",
+               "etc/wireguard", "usr/local", "var/mail", "var/lib/AccountsService", "var/lib/bluetooth",
+               "var/lib/containerd", "var/lib/containers", "var/lib/docker", "var/lib/fprint", "var/lib/incus",
+               "var/lib/lxc", "var/lib/machines", "var/lib/valcon-security", "var/spool/cron", "var/www",
                # Accounts stay, so what limits the gaming account must stay with it.
                "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/systemd/logind.conf.d/valcon-gaming.conf",
                "etc/cron.deny", "var/lib/valcon-gaming/account-made")
@@ -383,37 +384,46 @@ def block_updates(old, new):
 
 
 def is_person(line):
-    f = line.split(":")
-    return len(f) > 3 and f[2].isdigit() and 1000 <= int(f[2]) < 60000
+    number = line.split(":")[2]
+    return number.isdigit() and 1000 <= int(number) < 60000
 
 
 def keep_accounts(old, new):
-    """Accounts and passwords of people stay as they are now, or an old password would work again."""
-    def read(root, name):
-        return (root / "etc" / name).read_text().splitlines()
+    """Accounts and passwords of people stay as they are now, or an old password would work again.
 
-    was, now = read(new, "passwd"), read(old, "passwd")
-    people = {l.split(":")[0] for l in now if is_person(l)}
-    everyone = people | {l.split(":")[0] for l in was if is_person(l)}
-    groups = {l.split(":")[0] for root in (old, new) for l in read(root, "group") if is_person(l)}
-    members = {l.split(":")[0]: [m for m in l.split(":")[3].split(",") if m in people] for l in read(old, "group")}
+    So do the accounts of services that came since then. Their data stays, and a new service
+    must not get their number.
+    """
+    def read(root, name):  # without empty and broken lines
+        return [l for l in (root / "etc" / name).read_text().splitlines() if l.count(":") >= (2 if name.startswith("sub") else 3)]
 
-    def of(names, name, keys):  # the system's own lines from the snapshot, the owner's from now
-        return [l for l in read(new, name) if l.split(":")[0] not in keys] + \
-               [l for l in read(old, name) if l.split(":")[0] in keys & names]
+    def names(lines):
+        return {l.split(":")[0] for l in lines}
 
-    current = {l.split(":")[0] for l in read(old, "group")}
+    def added(name):
+        before = read(new, name)
+        numbers = {l.split(":")[2] for l in before}
+        return names(l for l in read(old, name) if l.split(":")[2] not in numbers) - names(before)
+
+    def of(kept, name, theirs):  # the system's own lines from the snapshot, the others from now
+        return [l for l in read(new, name) if l.split(":")[0] not in theirs] + \
+               [l for l in read(old, name) if l.split(":")[0] in theirs & kept]
+
+    people = names(filter(is_person, read(old, "passwd"))) | added("passwd")
+    everyone = people | names(filter(is_person, read(new, "passwd")))
+    groups = names(filter(is_person, read(old, "group") + read(new, "group"))) | added("group")
     result = {"passwd": of(people, "passwd", everyone),
-              "shadow": of(people | {"root"}, "shadow", everyone | {"root"}),
-              "gshadow": of(current, "gshadow", groups), "group": []}
+              "shadow": of(people | {"root"}, "shadow", everyone | {"root"})}
     for name in ("subuid", "subgid"):
         if (old / "etc" / name).exists() and (new / "etc" / name).exists():
             result[name] = of(people, name, everyone)
-    for line in of(current, "group", groups):
-        f = line.split(":")
-        rest = [m for m in f[3].split(",") if m and m not in everyone]
-        f[3] = ",".join(rest + members.get(f[0], [m for m in f[3].split(",") if m in people]))
-        result["group"].append(":".join(f))
+    for name in ("group", "gshadow"):  # the members come last in both
+        current, result[name] = {l.split(":")[0]: l.split(":")[3].split(",") for l in read(old, name)}, []
+        for line in of(set(current), name, groups):
+            *f, members = line.split(":")
+            members = [m for m in members.split(",") if m and m not in everyone] + \
+                      [m for m in current.get(f[0], members.split(",")) if m in people]
+            result[name].append(":".join((*f, ",".join(members))))
     with open(new / "etc/.pwd.lock", "w") as lock:  # the lock of passwd and systemd-sysusers
         fcntl.lockf(lock, fcntl.LOCK_EX)
         for name, lines in result.items():
@@ -431,6 +441,8 @@ def keep_data(old, new):
         for f in (root / "var/lib/dpkg/info").glob("*.list"):
             packaged |= set(re.findall(r"^/opt/([^/\n]+)", f.read_text(), re.M))
     own = [f"opt/{f.name}" for f in (old / "opt").glob("*") if f.name not in packaged]
+    # A service with an account of its own keeps its data in a folder of that account: databases, for example.
+    own += [f"var/lib/{f.name}" for f in (old / "var/lib").iterdir() if f.lstat().st_uid and not f.is_symlink() and f.is_dir()]
     for name in (*OWNERS_DATA, *own):
         source, target = old / name, new / name
         try:
@@ -468,7 +480,7 @@ def after_undo():
             for step in (keep_accounts, keep_data, *([] if report["interrupted"] else [block_updates])):
                 try:
                     step(old, new)
-                except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                except Exception as error:  # the other steps matter all the more then
                     print(f"{step.__name__}: {error}", file=sys.stderr)
                     report["problems"].append(step.__name__)
             # The initramfs may have read a clock that keeps local time.

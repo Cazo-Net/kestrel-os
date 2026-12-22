@@ -22,9 +22,9 @@ If the computer goes off during an update, its next start goes back to before it
 | --- | --- |
 | Programs from packages, and the kernel | Home folders, `/root`, `/srv` and logs |
 | The system's settings in `/etc` | Accounts, passwords and groups |
-| Everything not in the other column | Wi-Fi, VPN and Bluetooth connections, scheduled jobs |
+| Everything not in the other column | Wi-Fi, VPN and Bluetooth connections, `/etc/hosts`, scheduled jobs |
 | | The VPN block, the security mode, and the limits of the gaming account |
-| | Databases, containers, virtual machines, and web pages in `/var/www` |
+| | Databases and other data of services, containers, virtual machines, and web pages in `/var/www` |
 | | Flatpak apps, and what you put in `/opt` or `/usr/local` yourself |
 
 An update that you undo doesn't return by itself; the next newer version installs as usual.
