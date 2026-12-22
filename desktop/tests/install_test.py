@@ -110,11 +110,13 @@ class VM(LiveVM):
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         return [(" ".join(w[0] for w in l), l) for l in lines.values()]
 
-    def find(self, text):
-        """Centre of the first line that contains the text, or None."""
+    def find(self, text, whole=False):
+        """Centre of the text in the first line that contains it, or, with whole, that is it. Or None."""
         want = text.split()
         for _, line in self.words():
             plain = [w[0].strip(".,:;&|?!>") for w in line]
+            if whole and len(plain) != len(want):
+                continue
             for i in range(len(plain) - len(want) + 1):
                 if [p.lower() for p in plain[i:i + len(want)]] == [w.lower() for w in want]:
                     hit = line[i:i + len(want)]
@@ -232,15 +234,19 @@ def install(vm, a, check):
         vm.press("English (US)")
         # The list is sorted by name. A slow guest can scroll past it, so look on the way back too.
         for key in ["pgdn"] * 4 + ["pgup"] * 8:
-            if vm.find("German"):
+            # Not "German (Austria)", or a variant of it in the other list.
+            if vm.find("German", whole=True):
                 time.sleep(2 * SLOW)
-                if vm.find("German"):
+                if spot := vm.find("German", whole=True):
                     break
             vm.key(key)
             time.sleep(2 * SLOW)
-        vm.press("German")
-        time.sleep(1 * SLOW)
-        rc, out = vm.sh("cat ~/.config/kxkbrc", user="valcon")
+        vm.click(*spot)
+        for _ in range(10 * SLOW):
+            rc, out = vm.sh("cat ~/.config/kxkbrc", user="valcon")
+            if "LayoutList=de" in out:
+                break
+            time.sleep(1)
         check("The chosen keyboard layout applies to the live desktop", "LayoutList=de" in out, out.replace("\n", " "))
         vm.layout = "de"
     vm.screenshot("04-keyboard")
