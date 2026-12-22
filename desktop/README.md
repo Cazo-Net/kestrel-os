@@ -90,6 +90,19 @@ in `/etc/environment` and log in again.
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
+## Use a VPN
+
+The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
+[privacy/README.md](privacy/README.md).
+
+## When something freezes or crashes
+
+`Meta+Shift+Q` closes a frozen app and everything it left behind. Crashed parts of the desktop
+come back by themselves. See [crash recovery](desktops/kde/rescue/README.md), also for what still
+needs a restart.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -113,10 +126,11 @@ account of its own, and removes it again. See [gaming/README.md](gaming/README.m
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
-for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
-needs only PySide6. `tests/security_test.py` attacks an installed system with security mode
-on and off.
+`tests/inspector_test.py` does the same for Valcon Inspector, `tests/privacy_test.py` for
+Valcon Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py`
+checks the tour without a virtual machine and needs only PySide6.
+`tests/rescue_test.py` crashes, freezes and overfills the system.
+`tests/security_test.py` attacks an installed system with security mode on and off.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
@@ -155,6 +169,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
+| `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
@@ -164,7 +179,8 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `undo/` | [Going back](undo/README.md) to how the system was before an update |
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
