@@ -24,3 +24,17 @@ python3-fonttools
 python3-pyclipper
 # For krohnkite.patch.
 patch
+# Needed to compile rescue/
+kwin-dev
+libkf6globalaccel-dev
+libwayland-dev
+libxcb-composite0-dev
+libxcb-damage0-dev
+libxcb-randr0-dev
+libxcb-res0-dev
+libxcb-shm0-dev
+libxcb-sync-dev
+libxcb-xfixes0-dev
+libxkbcommon-dev
+pkgconf
+qt6-declarative-dev

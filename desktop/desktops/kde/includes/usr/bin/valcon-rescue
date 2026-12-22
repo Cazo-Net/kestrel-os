@@ -1,0 +1,244 @@
+#!/usr/bin/python3 -I
+"""Close a frozen app, or restart the desktop, without restarting the computer.
+
+  valcon-rescue close PID [--started TICKS]   ask, then end the app with everything it started
+  valcon-rescue desktop                       ask, then restart the bar and the desktop; apps stay open
+
+Meta+Shift+Q does the first for the active window, or the second when no app is active.
+Two more forms are only for systemd: "crashed" tells the user about a crash, and "layout"
+brings back a bar that keeps crashing. See desktop/desktops/kde/rescue/README.md in the source.
+"""
+import html
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+sys.path[:0] = ["/usr/lib/valcon-rescue", "/usr/lib/valcon-apps"]
+import apps
+
+STATE = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "valcon-rescue"
+BAR = "plasma-plasmashell.service"
+CRASHES = {"ILL", "TRAP", "ABRT", "BUS", "FPE", "SEGV", "SYS"}
+# A program inside a sandbox reports the same as 128 and the number of the signal.
+CRASH_CODES = {"132", "133", "134", "135", "136", "139", "159"}
+OUT_OF_MEMORY = "fe6faa94e7774663a0da52717891d8ef"   # systemd's number for this message
+
+
+def systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True).stdout.strip()
+
+
+# --- the question -----------------------------------------------------------------------
+
+def question(app):
+    """The window that Meta+Shift+Q opens. app is None for the desktop itself."""
+    from PySide6.QtCore import Qt, QThread
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+    from valcon_apps import ui
+
+    class Work(QThread):
+        left = ()
+
+        def run(self):
+            if app:
+                self.left = app.end()
+            else:
+                systemctl("reset-failed", BAR)
+                systemctl("restart", BAR)
+
+    class Window(QDialog):
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("Close a frozen app")
+            self.setFixedWidth(440)
+            self.head, self.text = ui.label("", "heading"), ui.label("", muted=True)
+            self.buttons = QDialogButtonBox()
+            self.setLayout(ui.box(self.head, self.text, self.buttons, margins=24, gap=12))
+            self.work = Work(self)
+            self.work.finished.connect(self.done_)
+            if app:
+                # The window manager can't tell the windows of a client's sealed workspace apart.
+                what = "This closes every window of this client. Everything" if app.unit.startswith("app-valcon\\x2dclient@") else "Everything in it"
+                self.say(f"Close {name}?", f"{what} that is not saved is lost. Your other apps stay open.",
+                         ("Keep it open", self.reject), (f"Close {name}" if len(name) < 20 else "Close it", self.go))
+            else:
+                self.say("Restart the bar and the desktop?", "Your apps stay open and nothing in them is lost. To close a frozen app "
+                         "instead, click its window and press the shortcut again.",
+                         ("Not now", self.reject), ("Restart the bar", self.go))
+
+        def say(self, head, text, *choices):
+            """The first choice is the one that Enter and a hasty key press take."""
+            self.head.setText(head)
+            self.text.setText(text)
+            self.buttons.clear()
+            for n, (words, action) in enumerate(choices):
+                b = ui.button(words, action, main=n == 0)
+                self.buttons.addButton(b, QDialogButtonBox.ButtonRole.RejectRole if n == 0 else QDialogButtonBox.ButtonRole.ActionRole)
+                if n == 0:
+                    b.setFocus()
+            self.adjustSize()
+
+        def go(self):
+            self.buttons.setEnabled(False)
+            self.head.setText(f"Closing {name}…" if app else "Restarting the bar…")
+            self.text.setText("This takes a few seconds at most.")
+            if app and app.unit:
+                expected(app.unit)
+            self.work.start()
+
+        def done_(self):
+            self.buttons.setEnabled(True)
+            if not app:
+                self.accept()
+            elif self.work.left:
+                self.say(f"{name} does not end", "It waits for a disk or a driver that does not answer, and no program can end it then. "
+                         "The rest of the computer keeps working. If it stays, save your other work and restart when it suits you.", ("Close", self.accept))
+            elif app.again:
+                self.say(f"{name} is closed", "What it left running is gone too, so you can open it again right away.",
+                         ("Open it again", self.reopen), ("Done", self.accept))
+            else:
+                self.accept()
+
+        def reopen(self):
+            apps.open_again(app.again)
+            self.accept()
+
+        def closeEvent(self, event):
+            if self.work.isRunning():
+                event.ignore()
+
+        def reject(self):
+            if not self.work.isRunning():
+                super().reject()
+
+    name = ui.plain(app.name, 40) if app else ""
+    q = QApplication(["valcon-rescue"])
+    q.setDesktopFileName("valcon-rescue")
+    q.setWindowIcon(QIcon.fromTheme("dialog-warning"))
+    w = Window()
+    w.show()
+    q.exec()
+    w.work.wait()
+    sys.stdout.flush()
+    os._exit(0)   # Python and Qt can crash when they take each other apart at exit
+
+
+def close(pid, started=None):
+    try:
+        app = apps.App(pid)
+        if started is not None and app.main.started != started:
+            raise ProcessLookupError(pid)
+    except ProcessLookupError:
+        sys.exit(f"valcon-rescue: process {pid} is no longer there")
+    except PermissionError:
+        app = None   # a part of the desktop: ending it would end the session
+    question(app)
+
+
+# --- messages about crashes ---------------------------------------------------------------
+
+def expected(unit):
+    """Remember that the user ended this unit, so that nothing calls it a crash."""
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    (STATE / f"{unit}.ended").touch()
+
+
+def tell(head, text, again=None):
+    """Show a message that stays until the user deals with it, and do what its button says."""
+    command = ["notify-send", "--app-name=Valcon", "--icon=dialog-warning", "--expire-time=0", "--wait"]
+    if again:
+        command.append("--action=again=Open again")
+    # The text of a message can hold markup, and a name must not.
+    answer = subprocess.run([*command, "--", head, html.escape(text, quote=False)], capture_output=True, text=True).stdout
+    if again and "again" in answer.split():
+        apps.open_again(again)
+
+
+def desktop_is_new():
+    """Whether the window manager started less than 30 seconds ago, after its wrapper did."""
+    ages = {p.name: p.started for p in apps.processes().values() if p.name.startswith("kwin_wayland")}
+    ticks = os.sysconf("SC_CLK_TCK")
+    now = time.clock_gettime(time.CLOCK_BOOTTIME) * ticks
+    inner, outer = ages.get("kwin_wayland"), ages.get("kwin_wayland_wr")   # the kernel cuts names at 15 letters
+    if outer is None:
+        return False
+    return inner is None or (inner - outer > 5 * ticks and now - inner < 30 * ticks)
+
+
+def crashed():
+    """Run by systemd after an app's unit failed. MONITOR_* say which and how."""
+    unit, result = os.environ.get("MONITOR_UNIT", ""), os.environ.get("MONITOR_SERVICE_RESULT", "")
+    status, run = os.environ.get("MONITOR_EXIT_STATUS", ""), os.environ.get("MONITOR_INVOCATION_ID", "")
+    mark = STATE / f"{unit}.ended"
+    if mark.exists():
+        mark.unlink()
+        return
+    file = apps.desktop_file(unit)
+    if not file or unit.endswith("@autostart.service") or apps.entry(file).get("NoDisplay") == "true":
+        return
+    if systemctl("is-active", "graphical-session.target") != "active":
+        return   # the user is logging out
+    memory = result == "oom-kill" or status == "KILL" and subprocess.run(
+        ["journalctl", "--user", "--quiet", "--lines=1", "--output=cat", f"USER_INVOCATION_ID={run}", f"MESSAGE_ID={OUT_OF_MEMORY}"],
+        capture_output=True).stdout.strip()
+    name = apps.title(file)
+    if memory:
+        head, text = f"{name} was closed", "It needed more memory than this computer has left. Closing it kept everything else running."
+    elif desktop_is_new():
+        head, text = f"{name} was closed", "The part of Valcon that draws the screen crashed and started again, and this app could not stay open."
+    elif status in CRASHES or status in CRASH_CODES:
+        head, text = f"{name} crashed", "It stopped because of a fault in the app. The rest of the computer is fine."
+    else:
+        return
+    # A crash within a minute of the last one adds nothing. Later ones get a new message, because
+    # the last one can be gone, for example when the bar crashed too.
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    told = STATE / f"{file.stem}.told"
+    if told.exists() and time.time() - told.stat().st_mtime < 60:
+        return
+    told.touch()
+    tell(head, text, ["/usr/bin/kstart", "--application", file.stem])
+
+
+def layout():
+    """Run by systemd when the bar failed. If it stays down, bring it back with Valcon's own layout."""
+    time.sleep(2)
+    if systemctl("is-active", BAR) != "failed" or systemctl("is-active", "graphical-session.target") != "active":
+        return   # it only crashed while it was asked to stop or restart
+    config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    mine = config / "plasma-org.kde.plasma.desktop-appletsrc"
+    kept = mine.with_name(mine.name + ".before-crash")
+    tried = STATE / "layout-tried"
+    reset = mine.exists() and not tried.exists()
+    if reset:
+        STATE.mkdir(mode=0o700, exist_ok=True)
+        tried.touch()
+        mine.replace(kept)
+    else:
+        time.sleep(60)   # the layout is not the reason, so leave it alone and try again now and then
+    systemctl("reset-failed", BAR)
+    # Without waiting: if this start fails too, systemd starts this program again.
+    systemctl("start", "--no-block", BAR)
+    if reset:
+        tell("The bar is back", f"It kept crashing with your own layout, so Valcon's standard one is in use. Yours is kept in {kept}.")
+
+
+def main(args):
+    if args[:1] == ["close"] and len(args) in (2, 4) and args[1].isdigit():
+        if len(args) == 4 and not (args[2] == "--started" and args[3].isdigit()):
+            sys.exit(__doc__)
+        close(int(args[1]), int(args[3]) if len(args) == 4 else None)
+    elif args == ["desktop"]:
+        question(None)
+    elif args == ["crashed"]:
+        crashed()
+    elif args == ["layout"]:
+        layout()
+    else:
+        sys.exit(__doc__)
+
+
+main(sys.argv[1:])

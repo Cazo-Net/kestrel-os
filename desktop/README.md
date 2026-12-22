@@ -95,6 +95,12 @@ its overview. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
+## When something freezes or crashes
+
+`Meta+Shift+Q` closes a frozen app and everything it left behind. Crashed parts of the desktop
+come back by themselves. See [crash recovery](desktops/kde/rescue/README.md), also for what still
+needs a restart.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -122,8 +128,8 @@ serial log and screenshots of the virtual display in `tests/results/`.
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector and `tests/welcome_test.py` for the
 welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and needs
-only PySide6. `tests/security_test.py` attacks an installed system with security mode on
-and off.
+only PySide6. `tests/rescue_test.py` crashes, freezes and overfills the system.
+`tests/security_test.py` attacks an installed system with security mode on and off.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -154,6 +160,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
+| `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |

@@ -36,6 +36,11 @@ for plugin in decoration style system; do
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
+# So is the part of crash recovery that lives in the window manager.
+cmake -S "$part/rescue" -B "$part/rescue/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$part/rescue/build" --parallel
+DESTDIR=$(realpath "$out") cmake --install "$part/rescue/build" --strip
+
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 
 # The desktop and the startup write in Saira. Its licence goes with every copy.
