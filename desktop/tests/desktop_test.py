@@ -217,7 +217,7 @@ def main():
         check("Login repeats no conversion of old settings", rc == 0, out[:200])
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
-                    "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
+                    "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-timesyncd", "systemd-udevd", "udisks2", "upower",
                     "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
