@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Check that every tool in tools.list works, against targets on this machine only.
+
+Starts a small web server with known weaknesses, a TLS server and a DNS server on
+127.0.0.1, runs each tool against them and checks what it finds. In Valcon OS, run it
+with "valcon-tools test". It needs no network.
+
+Exit status is 0 when every tool passes. With --results DIR it saves each tool's output.
+"""
+import argparse, html, http.server, json, os, pathlib, re, shutil, sqlite3, ssl, subprocess
+import sys, tempfile, threading, time, urllib.parse
+
+WEB, TLS, DNS = 8000, 8443, 5353
+URL = f"http://127.0.0.1:{WEB}"
+GIT_CONFIG = "[core]\n\trepositoryformatversion = 0\n\tbare = false\n"
+
+db = sqlite3.connect(":memory:", check_same_thread=False)
+db.executescript("CREATE TABLE item(id INTEGER, name TEXT); INSERT INTO item VALUES (1,'first'),(2,'second');")
+lock = threading.Lock()
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    """A deliberately weak web site."""
+    server_version, sys_version = "Apache/2.4.49", "(Unix)"
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        query = dict(urllib.parse.parse_qsl(url.query))
+        status, kind, body = 200, "text/html", ""
+        if url.path == "/":
+            body = '<title>Valcon test site</title><h1>Test</h1><a href="/item?id=1">Item</a> <a href="/deep/page">Page</a>'
+        elif url.path == "/deep/page":
+            body = '<a href="/deep/hidden-by-link">More</a>'
+        elif url.path in ("/admin", "/deep/hidden-by-link", "/login"):
+            body = f"<h1>{url.path[1:]}</h1>"
+        elif url.path == "/.git/config":
+            kind, body = "text/plain", GIT_CONFIG
+        elif url.path == "/item":
+            try:
+                with lock:   # the injection flaw that sqlmap has to find
+                    rows = db.execute("SELECT name FROM item WHERE id = " + query.get("id", "0")).fetchall()
+                body = "".join(f"<p>{html.escape(str(r[0]))}</p>" for r in rows) or "<p>No such item</p>"
+            except sqlite3.Error as e:
+                status, body = 500, f"sqlite3.OperationalError: {html.escape(str(e))}"
+        else:
+            status, body = 404, "<h1>Not found</h1>"
+        data = f"<html><body>{body}</body></html>".encode() if kind == "text/html" else body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    do_HEAD = do_GET
+
+
+def serve(directory):
+    class Server(http.server.ThreadingHTTPServer):
+        def handle_error(self, *args):
+            pass   # scanners drop connections all the time
+    cert = f"{directory}/cert.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj",
+                    "/CN=test.valcon.internal", "-keyout", cert + ".key", "-out", cert], check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, cert + ".key")
+    for port in (WEB, TLS):
+        server = Server(("127.0.0.1", port), Site)
+        if port == TLS:
+            server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    return subprocess.Popen([shutil.which("dnsmasq") or "/usr/sbin/dnsmasq", "--keep-in-foreground", "--no-resolv",
+                             "--no-hosts", "--conf-file=/dev/null", f"--port={DNS}", "--listen-address=127.0.0.1",
+                             "--bind-interfaces", "--address=/www.valcon.internal/127.0.0.1", "--user="],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def tests(d):
+    """Command, and the pattern that its output has to contain."""
+    words = f"{d}/words"
+    pathlib.Path(words).write_text("nothing\nadmin\nlogin\nabsent\n")
+    pathlib.Path(f"{d}/names").write_text("www\nmissing\n")
+    # A copy of one packaged check, so the test covers the packaged templates as well.
+    git_template = "/usr/share/nuclei-templates/http/exposures/configs/git-config.yaml"
+    msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
+    return {
+        # These two only query public sources, so without a network they can only be started.
+        "amass": ("amass -version 2>&1; amass subs -h 2>&1", r"(?s)v5\.\d+\.\d+.*-names"),
+        "subfinder": ("subfinder -version -duc 2>&1; subfinder -ls -duc 2>&1", r"(?s)v2\.\d+\.\d+.*crtsh"),
+        "dnsx": (f"echo www.valcon.internal | dnsx -duc -silent -a -resp -r 127.0.0.1:{DNS}", r"www\.valcon\.internal.*127\.0\.0\.1"),
+        "naabu": (f"naabu -duc -silent -host 127.0.0.1 -p {WEB},{TLS},9999 -s c", rf"127\.0\.0\.1:{WEB}\n(.*\n)*|127\.0\.0\.1:{TLS}"),
+        "fingerprintx": (f"fingerprintx -t 127.0.0.1:{WEB} --json", r'"protocol":\s*"http"'),
+        "httpx": (f"echo {URL} | httpx -duc -silent -title -status-code -web-server -no-color", r"200.*Valcon test site.*Apache/2\.4\.49"),
+        "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
+                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
+                      f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
+        "testssl": (f"testssl --quiet --color 0 --protocols --server-defaults --ip 127.0.0.1 https://localhost:{TLS}", r"(?s)TLS 1\.3.*test\.valcon\.internal"),
+        "katana": (f"katana -duc -silent -u {URL} -d 3", r"/deep/hidden-by-link"),
+        "ffuf": (f"ffuf -s -u {URL}/FUZZ -w {words}", r"(?m)^admin\nlogin$|^login\nadmin$"),
+        "gobuster": (f"gobuster dir -q --no-color -u {URL} -w {words} 2>&1; "
+                     f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
+        "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
+        "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}", r"\[git-config\].*\.git/config"),
+        "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
+        "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),
+        "msfconsole": (f"msfconsole -q -n -x '{msf}' 2>&1", r"127\.0\.0\.1:8000 Apache/2\.4\.49"),
+        "bloodhound": ("test -s /usr/lib/bloodhound/config.json && /usr/lib/bloodhound/bhapi -version 2>&1", r"9\.\d+\.\d+"),
+    }
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--results", type=pathlib.Path, help="save the output of each tool here")
+    p.add_argument("tool", nargs="*", help="test only these")
+    a = p.parse_args()
+    here = pathlib.Path(__file__).resolve().parent
+    listed = [l.split("|")[1] for l in (here / "tools.list").read_text().splitlines()
+              if re.match("[A-Z]", l) and not l.startswith("Data|")]
+    failed, results = [], {}
+    with tempfile.TemporaryDirectory() as d:
+        dns = serve(d)
+        time.sleep(1)
+        commands = tests(d)
+        assert set(commands) == set(listed), f"tests and tools.list differ: {set(commands) ^ set(listed)}"
+        env = {**os.environ, "HOME": d, "TERM": "dumb"}
+        for name in a.tool or listed:
+            command, pattern = commands[name]
+            started = time.time()
+            try:
+                out = subprocess.run(command, shell=True, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                     timeout=900).stdout.decode(errors="replace")
+            except subprocess.TimeoutExpired as e:
+                out = (e.stdout or b"").decode(errors="replace") + "\n(timed out)"
+            ok = re.search(pattern, out) is not None and "(timed out)" not in out
+            results[name] = {"passed": ok, "seconds": round(time.time() - started, 1)}
+            print(f"{'PASS' if ok else 'FAIL'} {name} ({results[name]['seconds']} s)", flush=True)
+            if not ok:
+                failed.append(name)
+                print("    " + "\n    ".join(out.strip().splitlines()[-15:]), flush=True)
+            if a.results:
+                a.results.mkdir(parents=True, exist_ok=True)
+                (a.results / f"{name}.txt").write_text(f"$ {command}\n{out}".replace(d, "/tmp/test"))
+        dns.terminate()
+    if a.results:
+        (a.results / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+    print(f"{len(results) - len(failed)} of {len(results)} tools passed")
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()
