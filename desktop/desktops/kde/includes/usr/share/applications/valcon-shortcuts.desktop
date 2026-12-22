@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard Shortcuts
+Comment=See every Valcon shortcut
+Exec=valcon-customize shortcuts
+Icon=preferences-desktop-keyboard-shortcut
+Categories=Settings;
+Keywords=keys;keyboard;shortcut;help;
