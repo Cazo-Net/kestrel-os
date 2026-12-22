@@ -2,9 +2,11 @@
 """Start a ready-made virtual machine for the first time, the way its owner does.
 
 QEMU stands in for VMware and VirtualBox: it uses the disk from the finished download, and
-the same kinds of graphics, disk and network devices as the machine's settings. It can't
-show that those programs accept the settings themselves; for VirtualBox, VBoxManage imports
-the file first, where it is installed. No real disk is attached. Needs tesseract and Pillow.
+the same kinds of disk and network devices as the machine's settings. The graphics are
+QEMU's own, because Linux's driver for VMware's graphics doesn't work with QEMU's copy of
+them. It can't show that those programs accept the settings either; for VirtualBox,
+VBoxManage imports the file first, where it is installed. No real disk is attached. Needs
+tesseract and Pillow.
 Results go to tests/results/vm-<machine>/.
 """
 import argparse, json, pathlib, shutil, subprocess, sys, time
@@ -27,7 +29,8 @@ class VM(InstallVM):
         self.sock.mkdir()
         q, g = self.sock / "qmp", self.sock / "agent"
         self.proc = subprocess.Popen([
-            "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none", "-vga", "vmware",
+            "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none",
+            "-device", "virtio-vga,xres=1280,yres=800",
             *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]),
             "-drive", f"file={disk},if=none,id=d,cache=unsafe", *DEVICES[machine],
             "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a", "-usb", "-device", "usb-tablet",

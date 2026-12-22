@@ -41,10 +41,11 @@ package for VirtualBox, so there the screen size is set in System Settings.
     ../tests/vm_test.py virtualbox --work /tmp/virtualbox
 
 Each test unpacks the finished download and starts its disk in QEMU, with the kinds of
-graphics, disk and network devices that the machine uses. It goes through the first start,
-logs in, checks the system, restarts and looks for a file it left. Results go to
+disk and network devices that the machine uses. It goes through the first start, logs in,
+checks the system, restarts and looks for a file it left. Results go to
 `../tests/results/vm-<machine>/`.
 
-QEMU can't show that VMware and VirtualBox accept the settings. If `VBoxManage` is installed,
-the test imports the `.ova` with it. Starting the machines in VMware and VirtualBox
-themselves has to be done by hand before a release.
+QEMU can't show that VMware and VirtualBox accept the settings, and it can't test their
+graphics: Linux's `vmwgfx` driver refuses QEMU's copy of that card. If `VBoxManage` is
+installed, the test imports the `.ova` with it. Starting the machines in VMware and
+VirtualBox themselves has to be done by hand before a release.
