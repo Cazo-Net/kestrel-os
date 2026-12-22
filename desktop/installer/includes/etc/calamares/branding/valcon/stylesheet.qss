@@ -6,6 +6,10 @@ QPushButton:hover, QPushButton:focus { border-color: #FF9A1F; }
 QPushButton:disabled { color: #59616A; background-color: #0C0E11; border-color: #23272D; }
 #view-button-next:enabled { background-color: #FF9A1F; border-color: #FF9A1F; color: #0A0B0D; font-weight: 600; }
 #view-button-next:hover:enabled { background-color: #FFB04F; }
+/* The installer's own icons are drawn for light windows. */
+#aboutButton { icon: url(/usr/share/icons/breeze-dark/actions/22/help-about.svg); }
+#supportButton { icon: url(/usr/share/icons/breeze-dark/actions/22/help-contents.svg); }
+#knownIssuesButton { icon: url(/usr/share/icons/breeze-dark/actions/22/tools-report-bug.svg); }
 QProgressBar { background-color: #23272D; border: none; min-height: 4px; max-height: 4px; color: transparent; }
 QProgressBar::chunk { background-color: #FF9A1F; }
 /* The names of the partitions are always drawn in black. */
