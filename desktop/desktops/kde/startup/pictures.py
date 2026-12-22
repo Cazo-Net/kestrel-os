@@ -108,7 +108,7 @@ def name():
     pictures, row = letters()
     out = Image.new("RGBA", (440, 66))
     for c, x in row:
-        out.alpha_composite(pictures[c], (round(220 + x - pictures[c].width / 2), 0))
+        out.alpha_composite(pictures[c], (int(220 + round(x, 1) - pictures[c].width / 2), 0))
     maker = text(*MAKER)
     out.alpha_composite(maker, ((440 - maker.width) // 2, 42))
     return out

@@ -7,6 +7,8 @@ extra-cmake-modules
 libkdecorations3-dev
 libkf6coreaddons-dev
 qt6-base-dev
+# Needed to compile startup/boot-end.c.
+libpng-dev
 # Needed to draw the startup and encode its sound.
 python3-fonttools
 python3-numpy

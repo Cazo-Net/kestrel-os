@@ -6,7 +6,7 @@ The pictures of light are the same in every theme, only their palette differs. S
 each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
 How it does that is in includes/usr/share/initramfs-tools/scripts/init-top/valcon.
 
-usage: generate.py OUTPUT_DIR LOGO_SVG
+usage: generate.py OUTPUT_DIR LOGO_SVG HEADER, where HEADER is a file that boot-end.c includes
 """
 import pathlib
 import sys
@@ -90,6 +90,7 @@ def boot_screen(themes):
     for c, picture in pictures.items():
         picture.save(theme / f"{c}.png")
     text(*MAKER).save(theme / "maker.png")
+    name().save(pieces / "name.png")
     text("Enter the password for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
     text("That password didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
@@ -109,6 +110,17 @@ def boot_screen(themes):
         "[Plymouth Theme]\nName=Valcon\nDescription=The boot screen of Valcon OS\nModuleName=script\n\n"
         f"[script]\nImageDir={where}\nScriptFile={where}/valcon.script\n")
     return places
+
+
+def header(places):
+    """The places of the pictures for boot-end.c, which draws the scene when the boot screen has ended."""
+    where = {n: (x, y) for n, x, y in places} | {"name": (scene.WIDTH // 2 - 220, scene.NAME_Y - 22)}
+    lines = [f"#define {key} {value}" for key, value in {
+        "WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "PER_SECOND": PER_SECOND, "ARRIVAL": ARRIVAL,
+        "FIRST": ARRIVAL + IGNITION, "ROUND": ROUND, "NAME_SPACE": 50 + 22}.items()]
+    lines += [f"static const short {n}[] = {{{x}, {y}}};" for n, (x, y) in where.items() if n in ("radar", "lit", "name")]
+    lines += [f"static const short place[][2] = {{{', '.join('{%d, %d}' % where[n] for n in range(len(MOMENTS)))}}};"]
+    return "\n".join(lines) + "\n"
 
 
 def loading_screen(slug, accent, places):
@@ -154,6 +166,7 @@ clock={"#FFFFFF" if t["dark"] else u["text"]}
 def main():
     themes = {path.stem: tomllib.loads(path.read_text()) for path in sorted((HERE.parent / "themes").glob("*.toml"))}
     places = boot_screen(themes)
+    pathlib.Path(sys.argv[3]).write_text(header(places))
     for slug, t in themes.items():
         loading_screen(slug, t["ui"]["accent"], places)
         login_screen(slug, t)

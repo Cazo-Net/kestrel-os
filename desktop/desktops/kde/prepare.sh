@@ -9,7 +9,7 @@ out=$1
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
-python3 "$part/startup/generate.py" "$out" art/logo.svg
+python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"
@@ -19,6 +19,8 @@ oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part
 cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
+
+cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng
 
 # The startup writes in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"
