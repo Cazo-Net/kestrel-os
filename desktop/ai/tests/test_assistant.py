@@ -614,6 +614,39 @@ class LookTest(unittest.TestCase):
         self.change("undo")
         self.assertEqual(self.desktop.state["AccentColor"], "")
 
+    def test_a_failing_undo_does_not_block_the_older_ones(self):
+        self.change("workspaces", "2")
+        self.change("theme", "white")
+
+        def broken(command):   # like a theme command that does its work and then fails
+            result = self.desktop(command)
+            if command[1:2] == ["theme"]:
+                raise ValueError("a later step failed")
+            return result
+
+        self.look.run = broken
+        with self.assertRaisesRegex(ValueError, "not everything could be put back"):
+            self.change("undo")
+        self.assertEqual(self.look.last()["title"], "workspaces: 2")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["workspaces"], "4")
+
+        self.look.run = self.desktop
+        self.change("workspaces", "3")
+
+        def dead(command):   # nothing can be changed, such as a wallpaper file that is gone
+            if command[1:2] == ["workspaces"]:
+                raise ValueError("no")
+            return self.desktop(command)
+
+        self.look.run = dead
+        with self.assertRaises(ValueError):
+            self.change("undo")
+        self.assertEqual(self.look.last()["title"], "workspaces: 3")   # kept for one more try
+        with self.assertRaises(ValueError):
+            self.change("undo")
+        self.assertIsNone(self.look.last())
+
     def test_newer_commands_are_used_when_present(self):
         newer = self.home / "valcon-desktop"
         newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"

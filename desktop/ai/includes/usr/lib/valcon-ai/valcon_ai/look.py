@@ -321,13 +321,28 @@ class Look:
         return [c for name in sorted(before, key=lambda n: order.index(n) if n in order else len(order))
                 for c in self.commands(name, before[name])]
 
+    def undo_last(self, commands):
+        """Put the newest change back, without letting one failing command block the older ones."""
+        history = self.history()
+        last = history.pop()
+        before = {name: self.read(name) for name in last["before"]}
+        failed = None
+        for command in commands:
+            try:
+                self.run(command)
+            except ValueError as e:   # go on, so that the rest still comes back
+                failed = e
+        came_back = failed and any(self.read(name) != value for name, value in before.items())
+        if failed and not came_back and not last.get("failed"):   # nothing came back: keep it for one more try
+            history.append({**last, "failed": True})
+        self.keep(history)
+        if failed:
+            raise ValueError(f"not everything could be put back: {failed}")
+
     def apply(self, change):
         """Carry out a planned change and remember how to undo it."""
         if change.title.startswith("undo: "):
-            history = self.history()
-            for command in change.commands:
-                self.run(command)
-            self.keep(history[:-1])
+            self.undo_last(change.commands)
             return
         if change.title.startswith("open the "):
             if not shutil.which(change.commands[0][0]):
