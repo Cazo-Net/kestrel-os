@@ -1,7 +1,7 @@
 # Valcon prompt and terminal greeting, added to each new user's ~/.bashrc. Change both with
 # valcon-terminal or Valcon Customize. The colors come from the terminal theme.
 [ "$TERM" != dumb ] || return 0
-__valcon_style= __valcon_times= __valcon_greeting=
+__valcon_style= __valcon_times= __valcon_greeting= __valcon_start=
 while IFS== read -r __valcon_name __valcon_value; do
 	case $__valcon_name in
 		PROMPT) __valcon_style=$__valcon_value ;;
@@ -72,13 +72,14 @@ __valcon_prompt() {
 		fi
 	fi 2> /dev/null
 	# Python's activate script would add this to PS1, which is written anew each time.
-	__valcon_env=${VIRTUAL_ENV_PROMPT:-${VIRTUAL_ENV##*/}}
+	__valcon_env=${VIRTUAL_ENV_PROMPT:-${VIRTUAL_ENV:-}}
+	__valcon_env=${__valcon_env##*/}
 	__valcon_env=${__valcon_env//[^[:alnum:]._-]/}
 
 	# The names stay variables here, because they must never run as commands.
 	local accent=93 off='\[\e[0m\]' failed= who=
 	[ $EUID != 0 ] || accent=91 who='root '
-	[ -z "$SSH_CONNECTION" ] || who='\u@\h '
+	[ -z "${SSH_CONNECTION:-}" ] || who='\u@\h '
 	[ $status = 0 ] || failed=91
 	[ "$TERM" != linux ] || sign=\> arrow=\>   # the text console has no such characters
 	if [ $label ]; then
