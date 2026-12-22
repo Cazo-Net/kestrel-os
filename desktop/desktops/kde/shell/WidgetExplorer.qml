@@ -43,7 +43,9 @@ FocusScope {
         }
     }
     Component.onCompleted: {
-        root.widgetExplorer ??= made.createObject(root);
+        if (!root.widgetExplorer) {
+            root.widgetExplorer = made.createObject(root);
+        }
         root.widgetExplorer.containment = main.containment;
         list.model = explorer.widgetsModel;
         search.forceActiveFocus();

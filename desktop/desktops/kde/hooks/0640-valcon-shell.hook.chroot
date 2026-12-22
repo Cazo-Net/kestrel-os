@@ -27,6 +27,14 @@ for name in ("explorer/WidgetExplorer.qml", "lockscreen/LockScreen.qml", "osd/Os
     replace(shell / name, lambda _: (ours / pathlib.Path(name).name).read_text())
 shutil.rmtree(ours)
 
+# While widgets are being added, Plasma shows a picture of the desktop that only a graphics card can
+# draw. Without one the desktop itself goes on top of the empty picture.
+replace(shell / "views/Desktop.qml", lambda text: text.replace(
+    "        id: containmentParent\n", "        id: containmentParent\n        z: GraphicsInfo.api === GraphicsInfo.Software ? 1 : 0\n"))
+
+# Meanwhile the empty part of the bar is marked, but not as loud as an open application.
+replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
+
 # "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
 for name in ("appmenubar", "defaultPanel", "emptyPanel"):
     replace(plasma / f"layout-templates/org.kde.plasma.desktop.{name}/metadata.json",
