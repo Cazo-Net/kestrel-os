@@ -184,8 +184,8 @@ def main():
             end = time.time() + seconds
             while True:
                 out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
-                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
+                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                              " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")[1]
                 found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", out)]
                 if expected(found) or time.time() > end:
