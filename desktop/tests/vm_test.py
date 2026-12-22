@@ -208,6 +208,8 @@ def main():
                          "/usr/share/wayland-sessions/valcon-* /etc/calamares /usr/lib/live /var/lib/valcon-setup 2>/dev/null; "
                          "getent passwd valcon-setup valcon")
         check("The setup, its account and the installer are gone", not left, left)
+        rc, out = vm.sh("echo '{}' | /usr/lib/valcon-setup/apply 2>&1")
+        check("The setup refuses to run again", rc != 0 and "finished already" in out, out)
         check("Administration needs the password", vm.sh("sudo -n true", user=USER)[0] != 0
               and vm.sh(f"echo {PASSWORD} | sudo -S -p '' id -u", user=USER)[1].endswith("0"))
         rc, out = vm.sh("nmcli -g STATE general; ping -c1 -W5 10.0.2.2 >/dev/null && echo reachable")

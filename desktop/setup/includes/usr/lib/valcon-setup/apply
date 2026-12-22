@@ -21,6 +21,7 @@ import rules
 LIVE = Path("/run/live/medium").is_dir()
 DONE = Path("/run/valcon-setup-done")
 STORAGE = Path("/run/live/persistence/valcon-storage")
+OPEN = Path("/etc/sudoers.d/valcon-setup")     # there until the setup is finished
 CLEANUP = Path("/etc/systemd/system/valcon-setup-cleanup.service")
 LIVE_ANSWERS = Path("/run/valcon-setup/answers.json")
 GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth".split()
@@ -80,7 +81,7 @@ def forget_session(user):
     """From here on SDDM shows the login screen, and offers the desktop only."""
     Path("/etc/sddm.conf.d/90-valcon-setup.conf").unlink(missing_ok=True)
     Path("/usr/share/wayland-sessions/valcon-setup.desktop").unlink(missing_ok=True)
-    Path("/etc/sudoers.d/valcon-setup").unlink(missing_ok=True)
+    OPEN.unlink(missing_ok=True)
     Path("/var/lib/sddm/state.conf").write_text(
         f"[Last]\nSession=/usr/share/wayland-sessions/plasma.desktop\nUser={user}\n")
 
@@ -201,6 +202,8 @@ def main():
         stop_if(rules.region_problem(answers))
         save_region(answers)
         return
+    # On a finished computer, starting over would delete the owner's account.
+    stop_if("" if OPEN.exists() else "The setup is finished already.")
     os.umask(0o022)
     answers = json.load(sys.stdin)
     (live if LIVE else machine)(answers)
