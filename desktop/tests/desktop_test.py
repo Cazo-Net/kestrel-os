@@ -18,23 +18,25 @@ class VM:
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
-        cmd = ["qemu-system-x86_64", "-m", memory, "-smp", str(min(4, os.cpu_count() or 1)),
-               "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
-               "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
-               "-nic", "user,model=virtio-net-pci",
-               "-qmp", f"unix:{q},server=on,wait=off",
-               "-serial", f"unix:{s},server=on,wait=off"]
-        cmd += extra
-        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
-               ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
-        if uefi:
-            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
-        self.proc = subprocess.Popen(cmd)
+        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory) + list(extra))
         self.qmp_file = self.connect(q).makefile("rw")
         self.qmp_file.readline()
         self.qmp("qmp_capabilities")
         self.serial = self.connect(s)
         self.buf = b""
+
+    def command(self, iso, uefi, qmp, serial, memory):
+        cmd = ["qemu-system-x86_64", "-m", memory, "-smp", str(min(4, os.cpu_count() or 1)),
+               "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
+               "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
+               "-nic", "user,model=virtio-net-pci",
+               "-qmp", f"unix:{qmp},server=on,wait=off",
+               "-serial", f"unix:{serial},server=on,wait=off"]
+        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
+               ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
+        if uefi:
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
+        return cmd
 
     @staticmethod
     def connect(path):
@@ -204,9 +206,36 @@ def main():
             # The splash has a fixed 40 s start limit, which software emulation can exceed.
             failed, note = [], "except plasma-ksplash, which timed out under software emulation"
         check("No failed services", not failed, "; ".join(failed) or note)
+        rc, out = vm.run("systemctl show -P ConditionResult ldconfig.service systemd-journal-catalog-update.service; "
+                         "systemctl is-enabled networking.service; ls /usr/lib/locale/locale-archive")
+        check("Startup repeats no setup work", out.split()[:3] == ["no", "no", "disabled"] and rc == 0, " ".join(out.split()))
+        rc, out = vm.run("diff /etc/skel/.config/kconf_updaterc ~/.config/kconf_updaterc")
+        check("Login repeats no conversion of old settings", rc == 0, out[:200])
+        # Applications and security tools must start when they are opened, not with the system.
+        expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
+                    "ModemManager", "firewalld", "power-profiles-daemon", "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
+                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
+        rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
+        extra = {unit.removesuffix(".service") for unit in out.split()} - expected
+        check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
+        # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
+        ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
+        for _ in range(12):
+            rc, out = vm.run(f"a=$({ticks}); sleep 6; echo $(($({ticks}) - a))")
+            if rc == 0 and int(out) < 60:
+                break
+            time.sleep(5)
+        check("The idle desktop leaves the processor alone", rc == 0 and int(out) < 60, f"{int(out) / 6:.0f}% of one processor")
         rc, out = vm.run(". /etc/os-release; echo $VERSION_CODENAME; . /usr/lib/os-release.debian; echo $VERSION_CODENAME")
         names = out.split()
         check("Debian's update tools recognize the system", len(names) == 2 and names[0] == names[1], " ".join(names))
+        # Debian loads the AppArmor profiles on installed systems only, not in a live session.
+        rc, out = vm.run("systemctl is-active systemd-timesyncd; systemctl is-enabled apparmor; cat /sys/module/apparmor/parameters/enabled")
+        check("The clock service runs and AppArmor is ready for an installed system",
+              out.split() == ["active", "enabled", "Y"], out.replace("\n", "; "))
+        rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
+                         " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
+        check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
@@ -313,6 +342,31 @@ def main():
         check("Meta+Shift+T switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
         check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
+
+        state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
+                 " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"
+                 " kreadconfig6 --file baloofilerc --group 'Basic Settings' --key Indexing-Enabled --default unset")
+        rc, before = vm.run("true" + state)
+        rc, out = vm.run("valcon-desktop performance on >/dev/null" + state)
+        check("Performance mode turns effects and indexing off", out.split("\n") == ["Performance mode is on", "false", "0", "false"],
+              out.replace("\n", "; "))
+        vm.key("shift")
+        time.sleep(3 * slow)
+        vm.screenshot("performance")
+        rc, out = vm.run("valcon-desktop performance on >/dev/null; valcon-desktop performance off >/dev/null" + state)
+        check("Performance mode puts the settings back", out == before, out.replace("\n", "; "))
+
+        # A job that was started by a timer stands in for a running backup.
+        quiet = "systemctl --user is-active valcon-quiet.service"
+        rc, out = vm.run("systemd-run --user --quiet --unit=job sleep 600; valcon-quiet sh -c 'sleep 5; " + quiet +
+                         "; systemd-inhibit --list | grep -c Valcon; exit 7'; echo $?; sleep 5; " + quiet +
+                         "; systemctl --user is-active job; systemctl --user stop job")
+        check("Background work waits while a scan runs, and carries on afterwards",
+              out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
+        rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
+        check("Security updates give way, and still run", out.split() == ["19", "20", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")

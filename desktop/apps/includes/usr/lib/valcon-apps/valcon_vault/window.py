@@ -1,5 +1,6 @@
 """The vault's window: choose and unlock a vault, then write and attach files."""
 import datetime
+import os
 import threading
 import time
 import traceback
@@ -20,6 +21,16 @@ from .store import Vault, VaultError
 HOME = Path.home() / "Vaults"
 IDLE = 10 * 60        # seconds without a key or the pointer until the vault locks
 NEW = "Untitled"
+
+
+def of_client(folder, title):
+    """The window for one client's vaults. If their folder is not a safe place, it says so and ends."""
+    try:
+        store.check_place(folder)
+    except VaultError as e:
+        ui.tell(None, "These vaults cannot be opened", str(e))
+        os._exit(1)
+    return Window(folder, title or folder.parent.name)
 
 
 class Job(QThread):
@@ -76,9 +87,13 @@ class Editor(QPlainTextEdit):
 
 
 class Window(ui.ThemeWatch, QMainWindow):
-    def __init__(self):
+    """With folder and client it has the vaults of one client only: it lists and makes them in that folder, and leads nowhere else."""
+
+    def __init__(self, folder=None, client=""):
         super().__init__()
         self.resize(1120, 720)
+        self.home, self.only, self.client = folder or HOME, bool(folder), ui.plain(client, 80)
+        self.near = str(folder.parent if folder else Path.home())   # where files to add usually are
         self.vault = self.entry = self.job = None
         self.texts, self.dirty, self.closing, self.lock_later = {}, False, False, ""
         self.seen, self.use = time.monotonic(), None
@@ -105,7 +120,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.vaults.itemActivated.connect(lambda i: self.ask_password(i.data(Qt.ItemDataRole.UserRole)))
         self.vaults.itemClicked.connect(lambda i: self.ask_password(i.data(Qt.ItemDataRole.UserRole)))
         self.name, self.first, self.second = QLineEdit(), QLineEdit(), QLineEdit()
-        self.name.setPlaceholderText("Northwind Ltd")
+        self.name.setPlaceholderText("Notes" if self.only else "Northwind Ltd")
         for f in (self.first, self.second):
             f.setEchoMode(QLineEdit.EchoMode.Password)
         form = QFormLayout()
@@ -125,11 +140,29 @@ class Window(ui.ThemeWatch, QMainWindow):
                                        muted=True))
         self.temporary.setVisible(QStorageInfo(str(Path.home())).fileSystemType().data() in (b"overlay", b"tmpfs"))
         self.new_button = button("New vault", self.show_form, "list-add")
-        return ui.page(1, box(1, ui.page(label("Valcon Vault", "title"),
-                                         label("Encrypted notes, screenshots and files, with one vault for each client.", muted=True),
-                                         self.temporary, self.vaults,
-                                         box(self.new_button, button("Open another folder", self.browse, "folder-open"), 1, across=True), self.form,
+        elsewhere = button("Open another folder", self.browse, "folder-open")
+        if self.only:
+            elsewhere.hide()
+        return ui.page(1, box(1, ui.page(label(self.client or "Valcon Vault", "title"),
+                                         label("Encrypted notes, screenshots and files" + (" for this client." if self.only else ", with one vault for each client."),
+                                               muted=True), self.temporary, self.vaults, box(self.new_button, elsewhere, 1, across=True), self.form,
                                          gap=12), 1, across=True), 2, margins=24)
+
+    def name_window(self, vault=""):
+        self.setWindowTitle(" – ".join(filter(None, (vault, self.client, "Valcon Vault" if not vault else ""))))
+
+    def guard(self, *folders):
+        """Before a client's vaults are used: nothing may lead out of their folder. Something may have changed since the window opened."""
+        for folder in (self.home, *folders) if self.only else ():
+            store.check_place(folder)
+
+    def find_vaults(self):
+        try:
+            self.guard()
+            found = [p.parent for p in self.home.glob("*/vault.json") if not (self.only and p.parent.is_symlink())]
+        except (VaultError, OSError):
+            return []   # a new vault says why
+        return sorted(found, key=lambda p: p.name.lower())
 
     def show_form(self):
         self.form.show()
@@ -137,9 +170,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.name.setFocus()
 
     def show_start(self):
-        self.setWindowTitle("Valcon Vault")
+        self.name_window()
         self.vaults.clear()
-        found = sorted((p.parent for p in HOME.glob("*/vault.json")), key=lambda p: p.name.lower()) if HOME.is_dir() else []
+        found = self.find_vaults()
         for folder in found:
             item = QListWidgetItem(QIcon.fromTheme("object-locked"), ui.plain(folder.name))
             item.setData(Qt.ItemDataRole.UserRole, str(folder))
@@ -172,8 +205,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.create_button.setEnabled(False)
 
         def work(_stopped):
-            HOME.mkdir(mode=0o700, exist_ok=True)
-            return Vault.create(HOME / name, first), {}
+            self.guard()
+            self.home.mkdir(mode=0o700, exist_ok=True)
+            return Vault.create(self.home / name, first), {}
 
         def ended(result, error):
             self.create_button.setEnabled(True)
@@ -226,6 +260,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         folder = self.folder
 
         def work(_stopped):
+            self.guard(folder)
             vault, texts = Vault.open(folder, password), {}
             for e in vault.entries():
                 try:
@@ -244,7 +279,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def opened(self, vault, texts):
         self.vault, self.folder, self.texts, self.entry = vault, vault.folder, texts, None
-        self.setWindowTitle(ui.plain(vault.folder.name))
+        self.name_window(ui.plain(vault.folder.name))
         self.search.clear()
         self.pages.setCurrentIndex(2)
         self.seen = time.monotonic()
@@ -478,7 +513,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def browse_files(self):
         if self.entry:
-            self.attach(QFileDialog.getOpenFileNames(self, "Add files to this entry", str(Path.home()))[0])
+            self.attach(QFileDialog.getOpenFileNames(self, "Add files to this entry", self.near)[0])
 
     def attach(self, paths):
         vault, entry = self.vault, self.entry
@@ -495,7 +530,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.busy(lambda _stopped: vault.attach_bytes(entry, name, data), "The picture could not be added")
 
     def export(self, f):
-        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
+        folder = self.only and self.near or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
         name = ui.plain(f["name"], 120).replace("/", "_").lstrip(".") or "file"
         path, _ = QFileDialog.getSaveFileName(self, "Save a copy, which will not be encrypted", str(Path(folder) / name))
         vault, entry = self.vault, self.entry
@@ -603,7 +638,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.fill()
         self.pick(None)
         self.editor.document().clearUndoRedoStacks()
-        self.setWindowTitle("Valcon Vault")
+        self.name_window()
         self.ask_password(folder, note)
         return True
 
