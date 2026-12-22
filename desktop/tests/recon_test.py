@@ -53,6 +53,10 @@ def main():
         send(TOP / "cli/tests/fake_server.py", "/tmp/t/cli/tests/fake_server.py")
         _, out = vm.run("python3 /tmp/t/desktop/recon/tests/test_recon.py 2>&1 | grep -v -i warning | tail -25", 900)
         check("Recon's own tests pass in the image", "\nOK" in "\n" + out, " ".join(out.split())[-600:])
+        for name in ("test_bounty.py", "fake_platforms.py"):
+            send(TOP / "desktop/recon/tests" / name, f"/tmp/t/desktop/recon/tests/{name}")
+        _, out = vm.run("python3 /tmp/t/desktop/recon/tests/test_bounty.py 2>&1 | grep -v -i warning | tail -25", 900)
+        check("The bug bounty start's own tests pass in the image", "\nOK" in "\n" + out, " ".join(out.split())[-600:])
         for name in ("scope.toml", "recon.json"):
             send(a.company / name, f"$HOME/engagements/northwind/{name}")
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
