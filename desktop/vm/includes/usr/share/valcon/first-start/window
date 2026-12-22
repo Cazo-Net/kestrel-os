@@ -1,0 +1,161 @@
+#!/usr/bin/python3
+"""First start of a ready-made virtual machine: the owner chooses a password, keyboard and time zone."""
+import json
+import re
+import subprocess
+import sys
+import zoneinfo
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QComboBox, QCompleter, QFrame, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget)
+
+APPLY = ["sudo", "-n", "/usr/share/valcon/first-start/apply"]
+WALLPAPER = "/usr/share/wallpapers/ValconDark/contents/images/3840x2160.png"
+# The colors and shapes of the login screen, which follows this window.
+STYLE = """
+* { font-family: Inter; font-size: 15px; color: #E6EAF0; }
+#card { background: rgba(16, 21, 30, 240); border: 1px solid rgba(230, 234, 240, 46); border-radius: 18px; }
+#title { font-size: 24px; font-weight: 600; }
+#text, #label { color: #9AA6B8; }
+#label { font-size: 13px; }
+#error { color: #F28B82; }
+QLineEdit, QComboBox { background: rgba(230, 234, 240, 15); border: 1px solid rgba(230, 234, 240, 41);
+    border-radius: 10px; padding: 0 14px; min-height: 38px; selection-background-color: #F7931E;
+    selection-color: #14100A; }
+QLineEdit:focus, QComboBox:focus { border-color: #F7931E; }
+QComboBox QLineEdit { background: transparent; border: 0; padding: 0; min-height: 0; }
+QComboBox { combobox-popup: 0; }
+QComboBox::drop-down { width: 34px; border: 0; }
+QComboBox::down-arrow { image: url(/usr/share/icons/breeze-dark/actions/16/arrow-down.svg); width: 16px; }
+QAbstractItemView { background: #161D29; border: 1px solid rgba(230, 234, 240, 46); outline: 0;
+    selection-background-color: #F7931E; selection-color: #14100A; }
+QPushButton { background: #F7931E; color: #14100A; border: 0; border-radius: 10px; min-height: 42px;
+    font-weight: 600; }
+QPushButton:hover, QPushButton:focus { background: #FFA63D; }
+QPushButton:disabled { background: #6B5130; }
+"""
+
+
+def layouts():
+    """The keyboard layouts X11 knows, as (name, code)."""
+    text = Path("/usr/share/X11/xkb/rules/evdev.lst").read_text()
+    section = re.search(r"(?ms)^! layout\n(.*?)^!", text)[1]
+    pairs = (line.split(None, 1) for line in section.splitlines() if line.strip())
+    return sorted((name, code) for code, name in pairs if code != "custom")
+
+
+def zones():
+    names = {line.split("\t")[2] for line in Path("/usr/share/zoneinfo/zone.tab").read_text().splitlines()
+             if not line.startswith("#")}
+    return ["UTC", *sorted(names & zoneinfo.available_timezones())]
+
+
+class Window(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Welcome to Valcon")
+        self.wallpaper = QPixmap(WALLPAPER)
+        self.background = None
+
+        self.password = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+        self.repeat = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+        self.keyboard = QComboBox()
+        for name, code in layouts():
+            self.keyboard.addItem(name, code)
+        self.keyboard.setCurrentIndex(self.keyboard.findData("us"))
+        self.keyboard.activated.connect(self.use_layout)
+        self.zone = QComboBox(editable=True)
+        self.zone.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        for zone in zones():
+            self.zone.addItem(zone.replace("_", " "), zone)
+        self.zone.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.zone.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.error = QLabel(objectName="error", wordWrap=True)
+        self.done = QPushButton("Start using Valcon", clicked=self.finish)
+        self.password.returnPressed.connect(self.repeat.setFocus)
+        self.repeat.returnPressed.connect(self.finish)
+
+        card = QFrame(objectName="card")
+        card.setFixedWidth(440)
+        box = QVBoxLayout(card)
+        box.setContentsMargins(32, 22, 32, 26)
+        box.setSpacing(5)
+        logo = QLabel(alignment=Qt.AlignmentFlag.AlignHCenter)
+        logo.setPixmap(QIcon("/usr/share/icons/hicolor/scalable/apps/valcon.svg").pixmap(60, 60))
+        box.addWidget(logo)
+        box.addWidget(QLabel("Welcome to Valcon", objectName="title", alignment=Qt.AlignmentFlag.AlignHCenter))
+        text = QLabel("Your user name is <b>valcon</b>. Choose the password you want to log in with.",
+                      objectName="text", wordWrap=True, alignment=Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(text)
+        for label, field in (("Keyboard", self.keyboard), ("Time zone (type a city)", self.zone),
+                             ("Password, at least 8 characters", self.password), ("Password again", self.repeat)):
+            box.addSpacing(4)
+            box.addWidget(QLabel(label, objectName="label", buddy=field))
+            box.addWidget(field)
+        box.addWidget(self.error)
+        box.addWidget(self.done)
+        page = QVBoxLayout(self)
+        page.addWidget(card, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.password.setFocus()
+
+    def paintEvent(self, _event):
+        size = self.size() * self.devicePixelRatio()
+        if not self.background or self.background.size() != size:
+            self.background = QPixmap(size)
+            self.background.fill(QColor("#10151E"))
+            picture = self.wallpaper.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                            Qt.TransformationMode.SmoothTransformation)
+            painter = QPainter(self.background)
+            painter.drawPixmap((size.width() - picture.width()) // 2, (size.height() - picture.height()) // 2, picture)
+            shade = QLinearGradient(0, 0, 0, size.height())
+            shade.setColorAt(0, QColor(16, 21, 30, 76))
+            shade.setColorAt(0.45, QColor(16, 21, 30, 51))
+            shade.setColorAt(1, QColor(16, 21, 30, 217))
+            painter.fillRect(self.background.rect(), shade)
+            painter.end()
+        QPainter(self).drawPixmap(self.rect(), self.background)
+
+    def closeEvent(self, event):
+        event.ignore()
+
+    def use_layout(self):
+        """Type with the chosen layout from now on, so that the password is the same at the login screen."""
+        for key, value in (("Use", "true"), ("LayoutList", self.keyboard.currentData())):
+            subprocess.run(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", key, value], check=False)
+        subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"],
+                       check=False)
+        self.password.clear()
+        self.repeat.clear()
+
+    def finish(self):
+        zone = self.zone.findText(self.zone.currentText(), Qt.MatchFlag.MatchFixedString)
+        if zone < 0:
+            return self.fail("Choose a time zone from the list.", self.zone)
+        if len(self.password.text()) < 8:
+            return self.fail("The password needs at least 8 characters.", self.password)
+        if self.password.text() != self.repeat.text():
+            return self.fail("The two passwords are not the same.", self.repeat)
+        self.done.setEnabled(False)
+        choice = {"password": self.password.text(), "layout": self.keyboard.currentData(),
+                  "zone": self.zone.itemData(zone)}
+        result = subprocess.run(APPLY, input=json.dumps(choice), text=True, capture_output=True, check=False)
+        if result.returncode:
+            self.done.setEnabled(True)
+            return self.fail(result.stderr.strip().splitlines()[-1] if result.stderr.strip()
+                             else "That did not work. Try again.", self.password)
+        QApplication.exit()
+
+    def fail(self, text, field):
+        self.error.setText(text)
+        field.setFocus()
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    window = Window()
+    window.showFullScreen()
+    sys.exit(app.exec())
