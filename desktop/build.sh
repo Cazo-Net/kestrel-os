@@ -100,7 +100,7 @@ in_builder "lb config \
 
 # Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -209,6 +209,10 @@ in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png &&
 mkdir -p "$branding/lang"
 cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
+
+# The picture behind the first-start setup.
+cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
+in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.

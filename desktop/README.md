@@ -12,14 +12,18 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
+A live session first asks for the language, keyboard and time zone, and then whether to install
+or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
+start. See [`setup/`](setup/README.md).
+
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the
 computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the side bar of the live desktop, or choose it in the start menu,
-which opens with F4 while the computer starts.
+Click **Install Valcon OS** in the side bar of the live desktop, or choose it in the first questions
+of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 
@@ -277,6 +281,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
+| `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG |

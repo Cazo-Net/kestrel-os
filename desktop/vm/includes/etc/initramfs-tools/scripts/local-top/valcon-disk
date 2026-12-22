@@ -1,0 +1,23 @@
+#!/bin/sh
+# Open the disk of a ready-made machine until its owner has chosen a password.
+#
+# The download has an empty space for a LUKS2 header in front of the root file system. The
+# first start fills it, with the "null" cipher, which leaves the data as it is. That makes
+# it possible to encrypt the disk later while it is in use. The key is no secret.
+[ "$1" != prereqs ] || exit 0
+. /scripts/functions
+modprobe -q dm_crypt
+part=/dev/disk/by-partuuid/$(cat /etc/valcon-disk/partition)
+key=/etc/valcon-disk/key
+i=0
+while [ ! -e "$part" ] && [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+[ -e "$part" ] || panic "Valcon's disk did not appear."
+mkdir -p /run/cryptsetup
+if ! cryptsetup isLuks "$part"; then
+	# Never write over anything: the 16 MiB must be empty.
+	[ "$(dd if="$part" bs=1M count=16 2>/dev/null | tr -d '\000' | wc -c)" = 0 ] || panic "Valcon's disk is damaged."
+	cryptsetup luksFormat --batch-mode --type luks2 --cipher cipher_null-ecb --key-size 256 --offset 32768 \
+		--pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$part" "$key" || panic "Valcon's disk could not be prepared."
+fi
+cryptsetup open --key-file "$key" "$part" valcon || panic "Valcon's disk could not be opened."
+wait_for_udev 10
