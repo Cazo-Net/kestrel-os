@@ -49,12 +49,13 @@ class VM(InstallVM):
         self.agent = self.connect(str(g))
 
     def menu(self, entry=0):
-        for _ in range(8 if KVM else 25):  # any key stops the countdown, once the menu is there
-            time.sleep(1)
-            self.key("up")
-        self.wait_text("Arrow keys choose", timeout=60)
+        """Choose in the start menu. Its first entry starts by itself."""
+        if not entry:
+            return
+        self.start_menu(15 if KVM else 40)
+        self.wait_text("Install Valcon OS", timeout=60)
         self.screenshot("0-start-menu")
-        for k in ("home", *["down"] * entry, "ret"):
+        for k in (*["down"] * entry, "ret"):
             self.key(k)
             time.sleep(0.5)
 

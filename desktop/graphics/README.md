@@ -70,9 +70,9 @@ install or a removal that is cut short, such as by a power failure, is cleaned u
 install or by `valcon-graphics remove`. The live image refuses drivers, because it would lose
 them at shutdown.
 
-If the display stays black with NVIDIA's driver, restart and choose **Valcon OS with the free
-graphics driver** in the boot menu. The tool adds that entry with the driver and removes it
-with the driver. From there, open **Graphics** and remove NVIDIA's driver. The other drivers
+If the display stays black with NVIDIA's driver, restart, tap F4 until the start menu shows,
+and choose **Valcon OS with the free graphics driver**. The tool adds that entry with the driver
+and removes it with the driver. From there, open **Graphics** and remove NVIDIA's driver. The other drivers
 leave the desktop's own ones alone, so they need no such entry.
 
 ## Test

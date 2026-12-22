@@ -10,7 +10,8 @@ tools, dnsmasq, iproute2, openssl and poppler-utils:
 
 It saves screenshots, the report and results.json. Exit status is 0 when every check passes.
 Subfinder is replaced by a stand-in, because it needs the internet. With Valcon AI installed,
---explain also asks the model about one issue.
+--explain also asks the model about one issue. --bounty starts from the scope file of a made-up bug bounty
+program instead of a client's approval, and checks that its header and its exclusions reach the tools.
 """
 import argparse
 import json
@@ -32,9 +33,17 @@ from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from valcon_ai.cli import create  # noqa: E402
-from valcon_recon import settings, window  # noqa: E402
+from valcon_recon import bounty, settings, window  # noqa: E402
 
 checks = []
+HEADER = "X-Bug-Bounty: valcon-test"
+SCOPE = """identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,max_severity
+northwind.test,URL,Main site,true,true,critical
+*.northwind.test,WILDCARD,,true,true,critical
+payroll.northwind.test,URL,Run by a partner,false,false,none
+https://status.northwind.test/history,URL,,false,false,none
+10.77.0.8/29,CIDR,Office,true,true,critical
+"""
 
 
 def check(name, ok, detail=""):
@@ -61,6 +70,20 @@ def contacted():
     return {a: seen.count(a) for a in sorted(set(seen))}
 
 
+def bounty_space(rate):
+    """The workspace of a bug bounty program, from its scope file."""
+    plan = bounty.sort_out(bounty.read_text(SCOPE))
+    check("The scope file gives the right targets", list(plan.targets) == ["northwind.test", "*.northwind.test"]
+          and plan.exclude == ["payroll.northwind.test", "status.northwind.test"], f"{list(plan.targets)}, not {plan.exclude}")
+    check("A private network in a program's scope is left out", [t for t, _ in plan.unclear] == ["10.77.0.8/29"], str(plan.unclear))
+    program = bounty.Program("HackerOne", "Northwind Ltd", "https://hackerone.com/northwind-test")
+    folder = bounty.begin(window.HOME, program, plan, plan.targets, HEADER, rate)
+    # The company's public addresses are private ones here, so the test adds them the way a hunter would.
+    path = folder / "scope.toml"
+    path.write_text(path.read_text().replace('"*.northwind.test"]', '"*.northwind.test", "10.77.0.10/31", "10.77.0.12/31", "10.77.0.14"]').replace('exclude = [', 'exclude = ["10.77.0.66", '))
+    return folder
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--results", type=pathlib.Path, default=pathlib.Path("results"))
@@ -68,6 +91,7 @@ def main():
     p.add_argument("--rate", type=int, default=400)
     p.add_argument("--minutes", type=float, default=20, help="how long the checks may take")
     p.add_argument("--explain", action="store_true")
+    p.add_argument("--bounty", action="store_true")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     fake_company.start()
@@ -88,12 +112,12 @@ def main():
         app.processEvents()     # a new panel shows its buttons first
         next(b for b in w.side.findChildren(QPushButton) if b.text() == text and b.isVisible()).click()
 
-    space = create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
-                   "payroll.northwind.test 10.77.0.66")
+    folder = bounty_space(a.rate) if a.bounty else create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
+                   "payroll.northwind.test 10.77.0.66").folder
     w = window.Window()
     w.show()
     shot("1-clients")
-    w.open(space.folder)
+    w.open(folder)
     w.go.click()
     check("Names are looked up", spin(w.waiting, 60), json.dumps(w.recon.done))
     check("Nothing is contacted before approval", contacted() == {}, json.dumps(contacted()))
@@ -101,6 +125,9 @@ def main():
     check("A name on a private address is left out", states.get("intranet.northwind.test") == "private")
     check("The excluded name is left out", "payroll.northwind.test" in w.recon.left_out and "payroll.northwind.test" not in states)
     shot("2-approval")
+    if a.bounty:
+        check("The scan waits for a yes to the program's rules", not w.yes.isEnabled() and not w.allowed.isChecked())
+        w.allowed.setChecked(True)
     w.rate.setValue(a.rate)
     w.approve()
     spin(lambda: w.runner is None or w.stage.key == "checks", 180)
@@ -123,6 +150,14 @@ def main():
           "; ".join(f"{i['severity']}: {i['title']} at {i['at']}" for i in r.issues))
     seen = contacted()
     check("Excluded and private addresses are never contacted", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
+    if a.bounty:
+        check("The host with an excluded page is never contacted", "10.77.0.15" not in seen and "status.northwind.test" not in r.hosts, json.dumps(seen))
+        asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]
+        with_header = [path for header, path in asked if header == HEADER.split(": ")[1]]
+        without = sorted({path for header, path in asked if header == "-"})
+        # fingerprintx, which names the services, can't send a header. It asks only for the front page.
+        check("The web tools send the program's header", "/.env" in with_header and "/" in with_header and without in ([], ["/"]),
+              f"{len(with_header)} requests with it, {len(asked) - len(with_header)} without, for {without}")
     w.pick("")
     shot("4-map")
     w.views.button(1).click()
@@ -147,13 +182,13 @@ def main():
         w.open_file = opened.append
         w.report_button.click()
         shot("7-report")
-        check("One click makes the report and opens it", opened == [space.folder / "report-1.pdf"], str(opened))
-        pdf = space.folder / "report-1.pdf"
+        check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
+        pdf = folder / "report-1.pdf"
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
         (a.results / "report.pdf").write_bytes(pdf.read_bytes())
     for name in ("scope.toml", "recon.json"):       # for ../../tests/recon_test.py
-        (a.results / name).write_bytes((space.folder / name).read_bytes())
+        (a.results / name).write_bytes((folder / name).read_bytes())
     w.close()
     (a.results / "results.json").write_text(json.dumps(checks, indent=2) + "\n")
     print(f"{sum(c['passed'] for c in checks)} of {len(checks)} checks passed")

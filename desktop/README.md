@@ -22,8 +22,8 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Choose **Install Valcon OS** in the boot menu or in the first questions of the live system, or
-click it in the dock of the live desktop.
+Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions of
+the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 
@@ -166,8 +166,8 @@ tour** or Escape closes it for good. To open it again, type `tour` in the launch
 `valcon-welcome`.
 
 A live system forgets that you have seen it, so there it opens at every start. It stays
-closed when you choose the installer in the boot menu. To turn it off, add
-`valcon.nowelcome` to the kernel command line, as the serial console entry does.
+closed when you choose the installer in the start menu. To turn it off, add
+`valcon.nowelcome` to the kernel command line, as "Start messages" does.
 
 ## Add gaming and 3D
 
@@ -245,8 +245,9 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `installer/` | The installer: its packages, settings, look and last step |
 | `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
-| `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
+| `desktops/kde/themes/` | One file of colors per theme, and the panel layout |
 | `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
+| `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
@@ -254,6 +255,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the top bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
+| `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
@@ -265,11 +267,11 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the move from Windows, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
-| `bootloader/` | Boot menu and its theme |
+| `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
-| `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
+| `art/` | Logo and icons, as SVG |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
 build again. Window frames, icons and panels take their colors from the theme, so they
@@ -280,6 +282,45 @@ line in `desktops/kde/includes/usr/share/valcon/shortcuts.tsv`, which `Meta+/` s
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
+
+## Startup
+
+One picture carries the whole start: the Valcon mark on black in the start menu, then a
+falcon of light that lights the mark and circles it, and the same scene after the login
+until the desktop is ready.
+
+| Step | Program | Files |
+| --- | --- | --- |
+| Start menu | GRUB | `bootloader/` for the live image; `/etc/default/grub.d/z-valcon-startup.cfg`, `/etc/grub.d/06_valcon` and `45_valcon` for an installed system |
+| Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
+| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
+| Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
+| Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
+| Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
+
+- **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
+  together with Fn. Otherwise Valcon starts without waiting. Esc does the same, but many
+  computers and VMware open a menu of their own with it. An installed Valcon beside another
+  system shows the menu for 10 seconds at every start.
+- **See the messages:** press M in place of F4, or choose "Start messages" in the start menu.
+  They also go to the first serial port, with a console there.
+- **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
+  installed system remembers the last chosen theme in GRUB's environment.
+- **The pictures are drawn once.** `falcon.py` and `scene.py` draw every step of the
+  animation while the image is built. The boot screen and the loading screen put the
+  colors on when they start, so six themes need the space of one.
+- **The boot screen has to end before the desktop can start,** because only one program at a
+  time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
+  in the kernel's own picture, which needs no such right. It uses at most a quarter of one
+  processor.
+- **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
+  cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
+  console back: from `getty@.service.d/valcon.conf`, or when a start fails.
+- **The lit mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
+  picture and as the background of the login screen's X server. SDDM closes the login screen as
+  soon as the password is right, some time before the desktop has its first picture.
+- **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
+  writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
 
 ## Settings
 
@@ -310,5 +351,7 @@ The firewall refuses every connection from outside. Ports are opened in Security
   one fixed place for its settings, and Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
-- The splash screen after login can time out in a virtual machine without KVM.
+- The pictures of the startup keep their size in pixels, so they look small on a 4K display.
+- On a slow computer the display is black for some seconds after the password, until the desktop's window
+  manager draws its first picture.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

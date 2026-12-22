@@ -139,6 +139,24 @@ class VM:
         self.buf = self.buf[m.end():]
         return m
 
+    def start_menu(self, seconds):
+        """Open the start menu. Its key is tapped from power-on until GRUB has surely read it."""
+        for _ in range(5 * seconds):
+            time.sleep(0.2)
+            self.key("f4")
+        time.sleep(1)
+
+    def serial_console(self):
+        """Choose "Start messages" in the start menu, which also opens a serial console. Its key
+        works before the menu shows, and this presses it until the kernel answers."""
+        for _ in range(240):
+            self.key("m")
+            try:
+                return self.expect("Linux version", 0.3)
+            except TimeoutError:
+                pass
+        raise TimeoutError("the start menu did not take the key")
+
     def run(self, command, timeout=300):
         """Run a shell command (echo is off) and return (exit status, output)."""
         self.buf = b""
@@ -179,14 +197,9 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        time.sleep(1)
+        vm.start_menu(8 if KVM else 16)
         vm.screenshot("1-boot-menu")
-        for k in ("home", "down", "down", "down", "ret"):  # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
         vm.serial.sendall(b"valcon\n")
