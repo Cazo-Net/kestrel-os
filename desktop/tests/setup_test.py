@@ -14,7 +14,7 @@ PASSWORD = "Kestrel-flies-42"
 
 
 class SetupVM(VM):
-    button_area = .7, .5, .9  # left of the falcon
+    button_area = 0, .7, .5, .9  # left of the falcon
 
     def click(self, x, y):
         super().click(x, y)
@@ -98,6 +98,8 @@ def main():
             vm.press("Continue")
             vm.button_area = VM.button_area
             check("install: the desktop opens", wait_desktop(vm, "valcon"))
+            vm.wait_text("ready for Valcon", timeout=200)  # the hardware check
+            vm.key("ret")
             vm.wait_text("Weiter", "Next", timeout=200)
             check("install: the installer opens by itself", True)
             vm.screenshot("install-2-installer")

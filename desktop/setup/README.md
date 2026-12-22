@@ -9,7 +9,8 @@ A few questions before the desktop, in Valcon's own look. Nobody answers one twi
 | Installed with the installer | Nothing: the installer asked | The login screen |
 
 The live system asks at every start, because it keeps nothing. With Valcon Storage open on the
-stick, it asks once and keeps the answers there. "Try" can lock the session with a password.
+stick, it asks once, without the last question, and keeps the answers there. "Try" can lock the
+session with a password.
 
 ## Files
 

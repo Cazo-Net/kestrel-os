@@ -1,0 +1,32 @@
+"""The pages of Valcon Settings, in the few groups of the list."""
+from pages.overview import Overview
+from pages.network import Network
+from pages.bluetooth import Bluetooth
+from pages.sound import Sound
+from pages.display import Display
+from pages.power import Power
+from pages.energy import Energy
+from pages.everything import Everything
+from pages.appearance import Appearance
+from pages.keyboard import Keyboard
+from pages.pointer import Pointer
+from pages.notifications import Notifications
+from pages.apps import Apps
+from pages.accessibility import Accessibility
+from pages.region import Region
+from pages.users import Users
+from pages.printers import Printers
+from pages.storage import Storage
+from pages.security import Security
+from pages.updates import Updates
+from pages.about import About
+
+# Each group is one entry in the list. Its pages are the tabs at the top.
+GROUPS = (("Home", (Overview,)),
+          ("Desktop and screen", (Appearance, Display)),
+          ("Network", (Network, Bluetooth)),
+          ("Sound", (Sound, Notifications)),
+          ("Power", (Power, Energy)),
+          ("Security", (Security, Updates, Users)),
+          ("Devices", (Keyboard, Pointer, Printers, Storage)),
+          ("System", (About, Apps, Region, Accessibility, Everything)))

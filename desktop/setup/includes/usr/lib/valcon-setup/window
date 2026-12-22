@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
 HERE = Path(__file__).resolve().parent
 APPLY = ["sudo", "-n", str(HERE / "apply")]
 PICTURE = Path("/usr/share/valcon/setup.png")
+STORAGE = Path("/run/live/persistence/valcon-storage")  # open when the USB stick keeps files
 DESK, PANEL, FIELD = "#07080A", "#0C0E11", "#14171B"
 LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", "#8D969F", "#FF9A1F", "#0A0B0D"
 ALIGN = Qt.AlignmentFlag
@@ -436,8 +437,13 @@ class WhatNext(Page):
         self.fields.setVisible(self.trial.isChecked() and self.lock.isChecked())
 
     def needed(self):
-        # "Install Valcon OS" in the start menu is an answer to this question already.
-        return "valcon.install" not in Path("/proc/cmdline").read_text().split()
+        # "Install Valcon OS" in the start menu is an answer to this question already. With the
+        # storage of the USB stick open, the installer can't run, and there is a password.
+        return not (self.asked_to_install() or STORAGE.is_mount())
+
+    @staticmethod
+    def asked_to_install():
+        return "valcon.install" in Path("/proc/cmdline").read_text().split()
 
     def next_problem(self):
         if self.trial.isChecked() and self.lock.isChecked():
@@ -447,7 +453,9 @@ class WhatNext(Page):
                 return "The two passwords are not the same.", self.again
 
     def answers(self):
-        trial = self.trial.isChecked() and self.needed()
+        if not self.needed():
+            return {"next": "install" if self.asked_to_install() else "try", "password": ""}
+        trial = self.trial.isChecked()
         return {"next": "try" if trial else "install", "password": self.password.text() if trial and self.lock.isChecked() else ""}
 
 

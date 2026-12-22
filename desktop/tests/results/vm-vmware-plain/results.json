@@ -1,12 +1,12 @@
 {
   "file": "valcon-0.1.0-alpha-vmware.zip",
   "kvm": false,
-  "seconds": 1323,
+  "seconds": 1585,
   "checks": [
     {
       "check": "The setup opens before the desktop",
       "passed": true,
-      "detail": "149 s after power on"
+      "detail": "211 s after power on"
     },
     {
       "check": "Nobody can log in before that",
@@ -26,10 +26,15 @@
     {
       "check": "The setup finishes",
       "passed": true,
-      "detail": "32 s, the disk part had 6.4 GiB"
+      "detail": "31 s, the disk part had 6.2 GiB"
     },
     {
       "check": "The owner logs in with the new password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The backup opens after the welcome tour",
       "passed": true,
       "detail": ""
     },
@@ -75,6 +80,11 @@
     },
     {
       "check": "Nothing listens on the network, apart from address setup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Security updates install by themselves",
       "passed": true,
       "detail": ""
     },

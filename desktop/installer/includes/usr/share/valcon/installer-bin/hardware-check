@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""Before the installer opens: what works on this computer, what doesn't, and what can't be told.
+
+Ends with 3 when the person wants to stop. It changes nothing, and nothing leaves the computer.
+"""
+import io
+import math
+import os
+import struct
+import sys
+import wave
+
+sys.path[:0] = ["/usr/share/valcon", "/usr/lib/valcon-apps"]
+sys.dont_write_bytecode = True
+import hardware
+from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QLabel, QScrollArea
+from valcon_apps import ui
+
+STATES = {hardware.WORKS: ("Works", "emblem-success"), hardware.PARTLY: ("Works partly", "emblem-warning"),
+          hardware.FAILS: ("Doesn't work", "emblem-error"), hardware.UNSURE: ("Can't tell", "emblem-question")}
+
+
+def chime():
+    """Two short notes as a WAV file."""
+    rate, data = 44100, bytearray()
+    for note in (659, 880):
+        for i in range(rate * 2 // 5):
+            data += struct.pack("<h", int(9000 * math.exp(-i / rate * 6) * math.sin(2 * math.pi * note * i / rate)))
+    whole = io.BytesIO()
+    with wave.open(whole, "wb") as f:
+        f.setparams((1, 2, rate, 0, "NONE", ""))
+        f.writeframes(bytes(data))
+    return whole.getvalue()
+
+
+class Window(QDialog):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Check this computer")
+        self.resize(720, 640)
+        self.top = ui.label("Checking this computer\u2026", "title")
+        self.note = ui.label("Nothing is changed, and nothing leaves this computer.", muted=True)
+        self.list = ui.box(1, gap=8, margins=(0, 0, 10, 0))
+        inside = ui.page(self.list)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(inside)
+        scroll.viewport().setAutoFillBackground(False)
+        inside.setAutoFillBackground(False)
+        self.sound = ui.button("Play a test sound", self.play, "audio-volume-high")
+        self.go = ui.button("Continue", self.accept, main=True)
+        self.setLayout(ui.box(self.top, self.note, scroll, ui.box(self.sound, 1, ui.button("Not now", self.reject), self.go, across=True),
+                              margins=20, gap=12))
+        self.player = QProcess(self)
+        self.go.setFocus()
+
+    def fill(self):
+        rows = hardware.check()
+        self.top.setText(hardware.verdict(rows))
+        self.note.setText("An installed Valcon uses the same drivers as this one, so what works here works there. "
+                          "Nothing was changed, and nothing left this computer.")
+        ui.clear(self.list)
+        for name, state, text in rows:
+            word, icon = STATES[state]
+            picture = QLabel()
+            picture.setPixmap(QIcon.fromTheme(icon).pixmap(22, 22))
+            picture.setFixedWidth(28)
+            told = ui.label(word, "strong", wrap=False)
+            card = ui.Card(across=True, margins=12, gap=12)
+            card.setAccessibleName(f"{name}: {word}. {ui.plain(text)}")
+            card.layout().addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
+            card.layout().addLayout(ui.box(ui.label(name, "strong"), ui.label(ui.plain(text, 400), muted=True), gap=2), 1)
+            card.layout().addWidget(told, 0, Qt.AlignmentFlag.AlignTop)
+            self.list.addWidget(card)
+        self.list.addStretch(1)
+        self.sound.setEnabled(any(n == "Sound" and "test sound" in t for n, _, t in rows))
+
+    def play(self):
+        folder = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+        path = os.path.join(folder, "valcon-test-sound.wav")
+        with open(path, "wb") as f:
+            f.write(chime())
+        self.player.start("pw-play", [path])
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setDesktopFileName("io.calamares.calamares")
+    app.setWindowIcon(QIcon.fromTheme("valcon-install"))
+    window = Window()
+    window.show()
+    app.processEvents()
+    window.fill()
+    result = window.exec()
+    sys.stdout.flush()
+    os._exit(0 if result else 3)  # Python and Qt can crash when they take each other apart at exit
+
+
+main()

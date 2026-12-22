@@ -1,0 +1,276 @@
+"""Screens, brightness and night light. KWin and Plasma's power service do the work."""
+import json
+
+from PySide6.QtCore import QTime, QTimer
+from PySide6.QtWidgets import QMessageBox, QTimeEdit
+
+from system import Failed, NoAnswer, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
+from widgets import Choice, Page, Row, Slider, Switch, button, in_background
+
+BRIGHT = "org.kde.ScreenBrightness"
+BRIGHT_PATH = "/org/kde/ScreenBrightness"
+KEEP = 15   # seconds to confirm a change that could leave the screen black
+TURNS = ((1, "Normal"), (2, "Turned left"), (4, "Upside down"), (8, "Turned right"))
+TURN_NAMES = {1: "none", 2: "left", 4: "inverted", 8: "right"}
+SCALES = (1, 1.25, 1.5, 1.75, 2, 2.5, 3)
+MODES = (("off", "Off"), ("Times", "At set times"), ("Constant", "Always on"), ("Automatic", "Sunset to sunrise"))
+
+GRAPHICS = "/usr/bin/valcon-graphics"
+VARY = (("never", "Off"), ("automatic", "Full-screen programs"), ("always", "Always"))
+VARY_NAMES = {0: "never", 1: "always", 2: "automatic"}
+
+
+def doctor(*changes):
+    """kscreen-doctor waits for ever when KWin is too busy to answer it at once, so ask again after a few seconds."""
+    for _ in range(5):
+        try:
+            return run("kscreen-doctor", *changes, timeout=6)
+        except NoAnswer:
+            pass
+    raise Failed("The desktop is too busy to answer about the screens. This page asks again by itself.")
+
+
+def screens():
+    return [output for output in json.loads(doctor("-j"))["outputs"] if output["connected"]]
+
+
+def shown_mode(screen):
+    return next((m for m in screen["modes"] if m["id"] == screen["currentModeId"]), None)
+
+
+def size(mode):
+    return mode["size"]["width"], mode["size"]["height"]
+
+
+def lights():
+    """[(id, name, percent)] of the screens whose brightness can change."""
+    found = []
+    try:
+        for screen in get(BRIGHT, BRIGHT_PATH, BRIGHT, "DisplaysDBusNames"):
+            now = get_all(BRIGHT, f"{BRIGHT_PATH}/{screen}", f"{BRIGHT}.Display")
+            if now["MaxBrightness"] > 0:
+                found.append((screen, now["Label"], round(100 * now["Brightness"] / now["MaxBrightness"])))
+    except Failed:
+        pass
+    return found
+
+
+def set_light(screen, percent):
+    path = f"{BRIGHT_PATH}/{screen}"
+    most = get(BRIGHT, path, f"{BRIGHT}.Display", "MaxBrightness")
+    call(BRIGHT, path, f"{BRIGHT}.Display", "SetBrightness", "iu", round(most * percent / 100), 1)   # 1: no pop-up
+
+
+def night():
+    return {"mode": read("kwinrc", "NightColor", "Mode", default="Automatic") if read_bool("kwinrc", "NightColor", "Active") else "off",
+            "warmth": read_int("kwinrc", "NightColor", "NightTemperature", default=4500),
+            "from": read("kwinrc", "NightColor", "EveningBeginFixed", default="1800"),
+            "to": read("kwinrc", "NightColor", "MorningBeginFixed", default="0600")}
+
+
+def set_night(mode):
+    if mode != "off":
+        write("kwinrc", "NightColor", "Mode", mode)
+    write("kwinrc", "NightColor", "Active", mode != "off")
+
+
+class Display(Page):
+    name, title, icon = "display", "Screen", "monitor-symbolic"
+    also = ("screen", "brightness", "monitor", "nightlight", "night-light", "night")
+    note = "Brightness, night light, resolution and more than one screen."
+    words = "screen monitor resolution brightness light scale"
+    more = (("kcm_kscreen", "Arrange several screens, HDR and color range"), ("kcm_nightlight", "Night light by location"),
+            ("kcm_colord", "Color profiles"), ("kcm_touchscreen", "Touch screen gestures"), ("kcm_kwinxwayland", "Older programs"))
+
+    def build(self):
+        self.lights = self.card("Brightness")
+        self.shown_lights = self.shown_screens = None
+        self.asking = self.changed = False
+        card = self.card("Night light")
+        self.night = card.row("Night light", "Warmer colors in the evening are easier on the eyes.", Choice(MODES),
+                              words="blue light filter warm redshift night shift eye")
+        self.night.control.chosen.connect(lambda v: self.do(lambda: set_night(v)))
+        self.warmth = card.row("Warmth", "", Slider(2000, 6000, step=250, describe=lambda n: f"{n} K"), words="temperature kelvin")
+        self.warmth.control.bar.setInvertedAppearance(True)
+        self.warmth.control.bar.setInvertedControls(True)
+        self.warmth.control.chosen.connect(self.set_warmth)
+        self.hours = {}
+        for key, words in (("from", "Starts at"), ("to", "Ends at")):
+            field = QTimeEdit()
+            field.setDisplayFormat("HH:mm")
+            field.wheelEvent = lambda event: event.ignore()
+            self.hours[key] = card.row(words, "", field, words="schedule time")
+            field.editingFinished.connect(lambda k=key: self.set_hour(k))
+        self.graphics = self.card("").row("Graphics and 3D", "Graphics cards, their drivers and programs for 3D work.",
+                                          button("Open", lambda: self.do(lambda: open_app(GRAPHICS, "window"))), words="gpu nvidia amd intel driver video card blender")
+        self.graphics.set_available(has(GRAPHICS))
+        self.screens = []
+        self.end_preview = QTimer(self, singleShot=True, interval=2500)
+        self.end_preview.timeout.connect(lambda: self.do(lambda: call("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "stopPreview")))
+
+    def load(self):
+        return {"lights": lights(), "night": night()}
+
+    def show_state(self, state):
+        look = [light[:2] for light in state["lights"]]
+        if look != self.shown_lights:
+            self.shown_lights = look
+            self.lights.replace_rows([self.light_row(*light, len(look)) for light in state["lights"]])
+        for row, light in zip(self.lights.rows, state["lights"]):
+            row.control.show_value(light[2])
+        now = state["night"]
+        self.night.control.show_value(now["mode"], "At my location")
+        self.warmth.set_available(now["mode"] != "off")
+        self.warmth.control.show_value(now["warmth"])
+        for key, row in self.hours.items():
+            row.set_available(now["mode"] == "Times")
+            if not row.control.hasFocus():
+                row.control.setTime(QTime.fromString(now[key], "HHmm"))
+        self.ask_screens()
+
+    def ask_screens(self):
+        """Apart from load(), because the answer can take long and nothing else should wait for it."""
+        if not self.asking:
+            self.asking, self.changed = True, False
+            in_background(screens, self.show_screens)
+
+    def show_screens(self, found, error):
+        self.asking = False
+        if self.jobs or any(row.busy() for row in self.rows()):
+            return      # the next look at the page asks again
+        if self.changed:
+            self.ask_screens()
+            return
+        if error:
+            self.say(str(error))
+            return
+        self.say()
+        if [s["name"] for s in found] != self.shown_screens:
+            self.make_screens(found)
+        for screen, rows in zip(found, self.screens):
+            self.show_screen(screen, rows, found)
+
+    def change(self, function, then=None):
+        self.changed = True
+        self.do(function, then)
+
+    def light_row(self, screen, label, percent, count):
+        slider = Slider(5, 100)
+        slider.show_value(percent)
+        slider.chosen.connect(lambda n: self.do(lambda: set_light(screen, n)))
+        return Row("Brightness" if count == 1 else label, "" if count > 1 else label, slider, words="light dim backlight")
+
+    def set_warmth(self, kelvin):
+        def change():
+            write("kwinrc", "NightColor", "NightTemperature", kelvin)
+            call("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "preview", "u", kelvin)
+        self.do(change)
+        self.end_preview.start()
+
+    def set_hour(self, key):
+        value = self.hours[key].control.time().toString("HHmm")
+        self.do(lambda: write("kwinrc", "NightColor", {"from": "EveningBeginFixed", "to": "MorningBeginFixed"}[key], value))
+
+    # Screens
+
+    def make_screens(self, found):
+        self.shown_screens = [screen["name"] for screen in found]
+        for rows in self.screens:
+            self.cards.remove(rows["card"])
+            rows["card"].deleteLater()
+        self.screens = []
+        for i, screen in enumerate(found):
+            card = self.card(f"Screen {screen['name']}" if len(found) > 1 else "")
+            self.column.removeWidget(card)
+            self.column.insertWidget(self.column.indexOf(self.night.card) + 1 + i, card)
+            rows = {"card": card,
+                    "on": card.row("Use this screen", "", Switch(), words="enable disable external"),
+                    "main": card.row("Main screen", "Shows the top bar and the dock.", Switch(), words="primary"),
+                    "size": card.row("Resolution", "", Choice(), words="pixels size"),
+                    "rate": card.row("Refresh rate", "Higher is smoother and uses more power.", Choice(), words="hertz hz fps"),
+                    "vary": card.row("Variable refresh rate", "The screen waits for each picture, so movement does not tear.", Choice(VARY),
+                                     words="vrr freesync gsync adaptive sync tearing", advanced=True),
+                    "scale": card.row("Size of everything", "", Choice(), words="scale zoom dpi hidpi bigger text"),
+                    "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
+            name = screen["name"]
+            rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(f"output.{n}.{'enable' if on else 'disable'}"))
+            rows["main"].control.chosen.connect(lambda _on, n=name: self.change(lambda: doctor(f"output.{n}.primary")))
+            rows["size"].control.chosen.connect(lambda v, n=name: self.set_size(n, v))
+            rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.mode.{v}"))
+            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.vrrpolicy.{v}"))
+            rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.scale.{v}"))
+            rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.rotation.{TURN_NAMES[v]}"))
+            self.screens.append(rows)
+            card.arrange()
+
+    def show_screen(self, screen, rows, everything):
+        rows["screen"] = screen
+        now = shown_mode(screen)
+        on = screen["enabled"] and now is not None
+        rows["on"].set_available(len(everything) > 1)
+        rows["on"].control.show_value(on)
+        rows["on"].control.setEnabled(not on or sum(s["enabled"] for s in everything) > 1)
+        rows["main"].set_available(len(everything) > 1 and on)
+        rows["main"].control.show_value(screen["priority"] == 1)
+        rows["main"].control.setEnabled(screen["priority"] != 1)
+        for key in ("size", "scale", "turn"):
+            rows[key].set_available(on)
+        rows["vary"].set_available(on and screen.get("vrrPolicy") in VARY_NAMES)   # missing where the screen can't do it
+        if not on:
+            rows["rate"].set_available(False)
+            return
+        rows["vary"].control.show_value(VARY_NAMES.get(screen.get("vrrPolicy")))
+        sizes = sorted({size(mode) for mode in screen["modes"]}, reverse=True)
+        rows["size"].control.set_options((s, f"{s[0]} × {s[1]}") for s in sizes)
+        rows["size"].control.show_value(size(now))
+        rates = {}
+        for mode in screen["modes"]:
+            if size(mode) == size(now):
+                rates.setdefault(f"{mode['refreshRate'] or 0:.2f} Hz", mode["id"])
+        rates[f"{now['refreshRate'] or 0:.2f} Hz"] = now["id"]
+        rows["rate"].control.set_options((mode, words) for words, mode in rates.items())
+        rows["rate"].control.show_value(now["id"])
+        rows["rate"].set_available(len(rates) > 1)
+        rows["scale"].control.set_options((s, f"{s:.0%}") for s in sorted({*SCALES, round(screen["scale"], 4)}))
+        rows["scale"].control.show_value(round(screen["scale"], 4))
+        rows["turn"].control.show_value(screen["rotation"], "Mirrored")
+
+    def set_size(self, name, wanted):
+        screen = next(rows["screen"] for rows in self.screens if rows["screen"]["name"] == name)
+        best = max((m for m in screen["modes"] if size(m) == tuple(wanted)), key=lambda m: m["refreshRate"] or 0)
+        self.try_out(f"output.{name}.mode.{best['id']}")
+
+    def try_out(self, change):
+        """Make a change to the screens and take it back unless the user confirms that the picture is good."""
+        before = []
+        for rows in self.screens:
+            old = rows["screen"]
+            if old["enabled"]:
+                name = f"output.{old['name']}"
+                before += [f"{name}.enable", f"{name}.mode.{old['currentModeId']}", f"{name}.scale.{old['scale']}",
+                           f"{name}.rotation.{TURN_NAMES.get(old['rotation'], 'none')}", f"{name}.position.{old['pos']['x']},{old['pos']['y']}"]
+                if old.get("vrrPolicy") in VARY_NAMES:
+                    before.append(f"{name}.vrrpolicy.{VARY_NAMES[old['vrrPolicy']]}")
+        self.change(lambda: doctor(change), then=lambda _done: self.confirm(before))
+
+    def confirm(self, before):
+        box = QMessageBox(QMessageBox.Icon.Question, "Valcon Settings", "Keep these screen settings?", parent=self)
+        keep = box.addButton("Keep", QMessageBox.ButtonRole.AcceptRole)
+        back = box.addButton("Go back", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(back)
+        left = [KEEP]
+
+        def count():
+            if left[0] == 0:
+                back.click()
+                return
+            box.setInformativeText(f"The old settings return in {left[0]} seconds.")
+            left[0] -= 1
+        clock = QTimer(box, interval=1000)
+        clock.timeout.connect(count)
+        count()
+        clock.start()
+        box.exec()
+        clock.stop()
+        if box.clickedButton() is not keep:
+            self.change(lambda: doctor(*before))
