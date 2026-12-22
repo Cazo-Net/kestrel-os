@@ -1,0 +1,27 @@
+[
+  {
+    "check": "Test files reach the system",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The isolation self-test passes as user valcon",
+    "passed": true,
+    "detail": "47 passed, 0 failed"
+  },
+  {
+    "check": "The right-click entry opens the Inspector on the file",
+    "passed": true,
+    "detail": "1865 /usr/bin/python3 -I /usr/bin/valcon-inspector /home/valcon/Suspicious/Invoice.docm"
+  },
+  {
+    "check": "The inspected file is unchanged",
+    "passed": true,
+    "detail": "Suspicious/Invoice.docm: OK"
+  },
+  {
+    "check": "The Inspector's tests pass in the system",
+    "passed": true,
+    "detail": "Ran 3 tests in 66.803s OK Ran 5 tests in 541.631s OK Ran 7 tests in 812.712s OK Ran 4 tests in 14.858s OK"
+  }
+]
