@@ -12,6 +12,7 @@ network-manager
 pipewire-audio
 qemu-guest-agent
 spice-vdagent
+open-vm-tools
 # Applications every desktop gets
 firefox-esr
 python3
@@ -22,6 +23,18 @@ fonts-inter
 fonts-jetbrains-mono
 fonts-noto-core
 fonts-noto-color-emoji
+# Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,
+# manual pages, remote login, and disks from Windows and cameras.
+fonts-noto-cjk
+hunspell-en-us
+man-db
+manpages
+openssh-client
+exfatprogs
+ntfs-3g
+# Security profiles for programs, and the correct time
+apparmor
+systemd-timesyncd
 # live-build runs with recommended packages off, so these are named here
 7zip
 bash-completion
@@ -41,3 +54,5 @@ polkitd
 rtkit
 unzip
 xdg-user-dirs
+zstd
+systemd-zram-generator

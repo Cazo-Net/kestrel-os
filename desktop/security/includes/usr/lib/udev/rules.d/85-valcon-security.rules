@@ -1,0 +1,2 @@
+# Security mode refuses new USB devices. This tells the user, and lets hubs and a last keyboard in.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{authorized}=="0", TAG+="systemd", ENV{SYSTEMD_WANTS}+="valcon-security-usb@$kernel.service"

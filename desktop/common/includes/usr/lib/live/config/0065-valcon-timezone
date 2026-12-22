@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs at boot, before live-config's own tzdata. The image is already set to UTC, so
+# without a timezone= option there is nothing to configure.
+case " ${LIVE_CONFIG_CMDLINE:-$(cat /proc/cmdline)}" in *timezone=*) exit 0 ;; esac
+[ "$(readlink -f /etc/localtime)" = /usr/share/zoneinfo/Etc/UTC ] || exit 0
+mkdir -p /var/lib/live/config
+touch /var/lib/live/config/tzdata

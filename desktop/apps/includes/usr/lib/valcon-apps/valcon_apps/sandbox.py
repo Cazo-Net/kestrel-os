@@ -8,8 +8,8 @@ import shutil
 ETC = ("resolv.conf", "hosts", "nsswitch.conf", "services", "protocols", "alternatives")
 
 
-def wrap(argv, network=False):
-    """Return the command that runs argv in the sandbox. Raises OSError without bubblewrap."""
+def wrap(argv, network=False, show=()):
+    """Return the command that runs argv in the sandbox, with the folders in show read-only. Raises OSError without bubblewrap."""
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so this cannot be done safely")
@@ -21,6 +21,8 @@ def wrap(argv, network=False):
         args += ["--share-net"]
         for name in ETC:
             args += ["--ro-bind-try", f"/etc/{name}", f"/etc/{name}"]
+    for folder in show:
+        args += ["--ro-bind", str(folder), str(folder)]
     for name, value in (("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), ("HOME", "/tmp"), ("LC_ALL", "C.UTF-8")):
         args += ["--setenv", name, value]
     return [*args, "--chdir", "/tmp", "--", *argv]

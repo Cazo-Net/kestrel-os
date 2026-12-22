@@ -26,12 +26,7 @@ def main():
 
     vm = VM(a.iso, a.results, None)
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        for k in ("home", "down", "down", "ret"):   # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(a.user + r" login:|" + a.user + "@", 200 * slow)
         vm.serial.sendall(a.user.encode() + b"\n")
         vm.expect(r"[Pp]assword:", 60 * slow)

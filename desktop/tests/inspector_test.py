@@ -57,12 +57,7 @@ def main():
 
     vm = VM(a.iso, a.results, None)
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        for k in ("home", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"[Pp]assword:", 60 * SLOW)
@@ -80,6 +75,11 @@ def main():
         rc, out = vm.run("valcon-inspect --self-test", 60 * SLOW)
         check("The isolation self-test passes as user valcon", rc == 0,
               f"{out.count('PASS')} passed, {out.count('FAIL')} failed")
+        rc, out = vm.run("systemctl is-enabled clamav-freshclam.service clamav-freshclam-once.timer; pgrep -x freshclam; valcon-inspect --database")
+        check("Nothing updates the malware database by itself, and none is in the image",
+              out.count("masked") == 2 and "No malware database" in out, out)
+        rc, out = vm.run("clamscan --version")
+        check("ClamAV has the fixes of 1.4.7", rc == 0 and tuple(map(int, out.split()[1].split("/")[0].split("."))) >= (1, 4, 7), out)
         vm.run(SESSION)
         vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
                "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")
@@ -98,9 +98,9 @@ def main():
         rc, out = vm.run("sha256sum -c before")
         check("The inspected file is unchanged", rc == 0, out)
         # Side by side, because emulation without KVM is slow.
-        rc, out = vm.run("for t in Findings HostileFiles TheFileIsLeftAlone CommandLine; do "
+        rc, out = vm.run("for t in Findings HostileFiles KnownMalware TheFileIsLeftAlone CommandLine; do "
                          "python3 -B inspector/tests/test_inspector.py $t > $t.log 2>&1 & done; wait; grep -hE '^(Ran|OK|FAILED|FAIL:|ERROR:)' *.log", 400 * SLOW)
-        check("The Inspector's tests pass in the system", out.split().count("OK") == 4 and "FAIL" not in out,
+        check("The Inspector's tests pass in the system", out.split().count("OK") == 5 and "FAIL" not in out,
               " ".join(l for l in out.split("\n") if not l.startswith("[")))
         vm.serial.sendall(b"sudo systemctl poweroff\n")
         vm.proc.wait(90 * SLOW)

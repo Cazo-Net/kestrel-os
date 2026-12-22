@@ -9,7 +9,7 @@
 #
 # TOOLS=1    add the attack surface tools, see tools/README.md
 # AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
-# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems
+# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
@@ -93,13 +93,14 @@ in_builder "lb config \
 	--bootloaders 'grub-pc grub-efi' \
 	--debian-installer none \
 	--memtest none \
+	--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
 	--image-name valcon-desktop \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, Valcon Inspector and Valcon's own apps.
+# Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -109,7 +110,23 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/ap
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+# The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
+mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
+cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
+
+# ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
+# packages are kept in output-desktop/clamav/ for the next build.
+clamav=$(sed -n 's/^version=//p' "$here/inspector/clamav/build.sh")
+if [ ! -f "$out/clamav/clamav_${clamav}_amd64.deb" ]; then
+	rm -rf "$out/clamav" "$work/clamav"
+	cp -r "$here/inspector/clamav" "$work/clamav"
+	in_builder "sh clamav/build.sh /work/clamav/debs"
+	mv "$work/clamav/debs" "$out/clamav"
+	rm -rf "$work/clamav"
+fi
+mkdir -p "$c/packages.chroot"
+cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
@@ -157,7 +174,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
-	cp "$here/art/recon.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
+	for a in recon client; do
+		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
+	done
 fi
 
 # Render the artwork.
@@ -165,6 +184,7 @@ i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
+cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.
@@ -190,7 +210,9 @@ cp "$c/bootloaders/grub-pc/live-theme/screen.png" "$c/bootloaders/grub-pc/splash
 cp "$here/bootloader/"*.cfg "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
 
-in_builder "lb build" 2>&1 | tee "$out/build.log"
+# zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
+# for the size.
+in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }

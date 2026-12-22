@@ -1,0 +1,6 @@
+# For programs that tell when they start and stop, such as GameMode:
+#   systemctl --user start valcon-quiet@game.target
+[Unit]
+Description=Quiet time for %i
+Wants=valcon-quiet.service
+After=valcon-quiet.service

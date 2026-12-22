@@ -21,6 +21,9 @@ Rectangle {
     readonly property bool small: width < 1500 || height < 860
     readonly property int margin: small ? 48 : 94
 
+    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.childrenInherit: true
+
     TextConstants { id: strings }
 
     function login() {
@@ -54,6 +57,9 @@ Rectangle {
         width: 1200
         height: 640
         scale: 1 / Screen.devicePixelRatio
+        // The on-screen keyboard leaves only room for the strip.
+        opacity: strip.keyboardHeight ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: 200 } }
         Image {
             x: config.pictureX
             y: config.pictureY
@@ -71,7 +77,7 @@ Rectangle {
         Column {
             id: clock
             property date now: new Date()
-            x: root.margin
+            x: root.LayoutMirroring.enabled ? root.width - width - root.margin : root.margin
             y: root.small ? 54 : 88
             spacing: root.small ? 18 : 28
             Timer {
@@ -102,6 +108,9 @@ Rectangle {
         Item {
             id: strip
             property real slide: 0
+            // Name, password and arrow stand in this order in every language.
+            LayoutMirroring.enabled: false
+            LayoutMirroring.childrenInherit: true
             readonly property real keyboardHeight: screenKeyboard.shown ? screenKeyboard.height : 0
             x: (root.width - width) / 2 + slide
             y: Math.min(root.height / 2 + 302 / Screen.devicePixelRatio - 28, root.height - (keyboardHeight ? keyboardHeight + 96 : 140))
@@ -209,7 +218,7 @@ Rectangle {
                 path: "M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2zM6 10v.01M10 10v.01M14 10v.01M18 10v.01M6 14v.01M18 14v.01M10 14l4 .01"
                 on: screenKeyboard.wanted
                 onClicked: {
-                    screenKeyboard.wanted = !screenKeyboard.wanted;
+                    screenKeyboard.wanted = !screenKeyboard.shown;
                     password.forceActiveFocus();
                     if (screenKeyboard.wanted)
                         Qt.inputMethod.show();

@@ -35,7 +35,7 @@ for plugin in decoration style system; do
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
-cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng
+cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 
 # The desktop and the startup write in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"

@@ -28,7 +28,7 @@ Controls.AbstractButton {
         }
     }
     Controls.ToolTip {
-        visible: button.hovered && button.text
+        visible: button.hovered && button.text && !button.on
         delay: 600
         padding: 8
         contentItem: Text {
