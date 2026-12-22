@@ -84,13 +84,20 @@ Comment=Valcon application icons on top of Breeze
 Inherits={base},hicolor
 Example=utilities-terminal
 FollowsColorScheme=true
-Directories=apps/scalable,places/scalable
+Directories=apps/scalable,places/small,places/scalable
 
 [apps/scalable]
 Size=64
 MinSize=22
 MaxSize=512
 Context=Applications
+Type=Scalable
+
+[places/small]
+Size=22
+MinSize=16
+MaxSize=31
+Context=Places
 Type=Scalable
 
 [places/scalable]
@@ -114,6 +121,12 @@ for name, base in (("Dark", "breeze-dark"), ("Light", "breeze")):
             desktop = theme / "places/scalable/user-desktop.svg"
             desktop.unlink(missing_ok=True)
             desktop.symlink_to("../../apps/scalable/system-file-manager.svg")
+            (theme / "places/small").mkdir(parents=True, exist_ok=True)
+            (theme / "places/small/user-desktop.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">'
+                '<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#E6EAF0; }</style>'
+                '<path class="ColorScheme-Text" fill="currentColor" fill-rule="evenodd" '
+                'd="M3 4 H19 V18 H3 Z M4 5 V14 H18 V5 Z M4 15 V17 H18 V15 Z"/></svg>\n')
         for other in others:
             link = apps / f"{other}.svg"
             link.unlink(missing_ok=True)

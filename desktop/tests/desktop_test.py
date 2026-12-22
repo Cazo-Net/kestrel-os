@@ -170,7 +170,20 @@ def main():
         vm.key("meta_l")
         time.sleep(3 * slow)
         vm.screenshot("4-menu")
-        vm.key("esc")
+        for k in "kate":
+            vm.key(k)
+            time.sleep(0.3)
+        time.sleep(3 * slow)
+        vm.screenshot("4-search")
+        vm.key("ret")
+        time.sleep(6 * slow)
+        rc, _ = vm.run("pgrep -x kate")
+        check("Launcher finds and starts an application", rc == 0)
+        vm.run("pkill kate")
+        rc, out = vm.run("qdbus6 org.kde.KWin /KWin supportInformation | grep -E '^Plugin: |^Compositing Type'")
+        check("Windows use the Valcon decoration", "com.cazonet.valcon" in out, out.replace("\n", "; "))
+        rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -E 'com.cazonet.valcon.*(Error|error|not a type|not installed)'")
+        check("No errors from the Valcon launcher", rc == 1, out[:300])
         # Serve a page over HTTP, so the browser check covers its network path too.
         vm.run("pkill konsole; mkdir -p /tmp/www; echo '<h1>Valcon OS browser test</h1>' > /tmp/www/index.html; "
                "(python3 -m http.server -d /tmp/www 8000 >/tmp/http.log 2>&1 &)")
@@ -185,7 +198,7 @@ def main():
             vm.key(*names)
             time.sleep(wait * slow)
 
-        vm.run("pkill firefox; sleep 2")
+        vm.run("pkill firefox; valcon-desktop tiling on; sleep 2")
         keys("meta_l", "ret")
         keys("meta_l", "ret")
         rc, out = vm.run("pgrep -xc konsole")
@@ -206,7 +219,7 @@ def main():
         rc, _ = vm.run("pgrep -f valcon-customize")
         check("Meta+C opens Valcon Customize", rc == 0)
         vm.screenshot("7-customize")
-        vm.run("pkill -f valcon-customize")
+        vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
         keys("meta_l", "1")
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             rc, out = vm.run(f"valcon-desktop theme {name}")
@@ -218,7 +231,7 @@ def main():
         rc, out = vm.run("valcon-desktop theme | grep '^\\*'")
         check("Meta+Shift+T switches to the next theme", "crimson" not in out and rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
