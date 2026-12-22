@@ -181,11 +181,11 @@ def main():
         konsole(t, scheme)
         write(f"wallpapers/{scheme}/contents/images/3840x2160.svg", svg(scene(t["wallpaper"])))
         write(f"wallpapers/{scheme}/metadata.json", json.dumps({"KPlugin": {
-            "Authors": [{"Name": "CAZO NET"}], "Id": scheme, "Name": f"Valcon {t['name']}"}}, indent=4) + "\n")
+            "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": scheme, "Name": f"Valcon {t['name']}"}}, indent=4) + "\n")
         package = f"plasma/look-and-feel/{ident}"
         write(f"{package}/metadata.json", json.dumps({
             "KPackageStructure": "Plasma/LookAndFeel",
-            "KPlugin": {"Authors": [{"Name": "CAZO NET"}], "Category": "", "Id": ident, "Version": "0.1.0",
+            "KPlugin": {"Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Id": ident, "Version": "0.1.0",
                         "Name": f"Valcon {t['name']}", "Description": t["description"]},
             "X-Plasma-APIVersion": "2"}, indent=4) + "\n")
         icons = "ValconDark" if t["dark"] else "ValconLight"

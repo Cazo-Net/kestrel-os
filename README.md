@@ -38,7 +38,7 @@ host's bootloader or disks.
 | `desktop/` | The separate Debian-based desktop preview |
 | `cli/` | The `valcon` command: scans a domain through a CAZO server |
 | `server/` | The website, download server and signed update repository |
-| `packaging/` | Builds the `valcon-cli` and `valcon-archive-keyring` packages |
+| `packaging/` | Builds the `valcon-cli` and `valcon-archive-keyring` packages, and collects the image's source code |
 | `core/`, `ui/`, `runtime/` | Reserved, not implemented yet |
 
 Buildroot is fetched into `upstream/` and is never modified or committed here.
@@ -46,5 +46,21 @@ Buildroot is fetched into `upstream/` and is never modified or committed here.
 ## Licenses
 
 Each upstream component keeps its own license. `make legal-info` collects the license
-texts and sources in `output/legal-info/`. Valcon OS's own code has no license chosen
-yet.
+texts and sources in `output/legal-info/`.
+
+Valcon OS's own code, artwork and documentation in this repository are free software: you can
+redistribute and modify them under the terms of version 3 of the GNU General Public License,
+in [`LICENSE`](LICENSE). They come without any warranty. Copyright 2026 CAZO NET.
+
+This does not include `server/`, which runs CAZO's website and update server and is not part
+of the operating system. CAZO NET keeps all rights to it, and it is moving to a private
+repository.
+
+These files are by others and keep their own licenses:
+
+- `desktop/desktops/kde/includes/usr/share/valcon/krohnkite-LICENSE`: the MIT license of
+  Krohnkite, which the build downloads.
+- `desktop/tests/results/`: screenshots, which also show programs and icons by others.
+
+The license does not give permission to use the names CAZO and Valcon or their logos as
+trademarks. A changed version that you publish needs its own name and logo.
