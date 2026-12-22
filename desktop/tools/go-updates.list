@@ -1,0 +1,23 @@
+# Go libraries with published security flaws that a tool's own release does not fix yet.
+#
+#   module version
+#
+# build-packages.sh raises each library to at least this version in every tool that
+# contains it. Go checks each download against the public checksum database.
+#
+# To find flaws, run build-packages.sh with CHECK_FLAWS=1 and read OUTPUT_DIR/flaws/.
+# Remove a line when no tool needs it any more.
+
+github.com/andybalholm/brotli v1.2.7
+github.com/getkin/kin-openapi v0.149.0
+github.com/go-git/go-git/v5 v5.19.2
+github.com/go-jose/go-jose/v4 v4.1.6
+github.com/gobwas/ws v1.6.0
+github.com/klauspost/compress v1.20.2
+github.com/yuin/goldmark v1.7.17
+go.opentelemetry.io/otel/trace v1.47.0
+golang.org/x/crypto v0.60.0
+golang.org/x/net v0.64.0
+golang.org/x/text v0.44.0
+google.golang.org/grpc v1.83.2
+software.sslmate.com/src/go-pkcs12 v0.7.2
