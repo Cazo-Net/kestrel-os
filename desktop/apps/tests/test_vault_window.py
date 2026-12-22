@@ -17,16 +17,24 @@ LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-app
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
-from PySide6.QtCore import QMimeData, QTimer
+from PySide6.QtCore import QBuffer, QMimeData, QTimer
 from PySide6.QtGui import QColor, QImage, QPalette
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit
 
 from valcon_apps import ui
 from valcon_vault import picture, store, window
 
 store.OPS, store.MEMORY = 1, 8 << 20
 app = QApplication([])
-GOOD = "correct horse battery staple"
+GOOD, OTHER = "correct horse battery staple", "kopi susu panas pagi"
+
+
+def png(w, h, color="#102030", kind="PNG"):
+    image, b = QImage(w, h, QImage.Format.Format_RGB32), QBuffer()
+    image.fill(QColor(color))
+    b.open(QBuffer.OpenModeFlag.WriteOnly)
+    image.save(b, kind)
+    return b.data().data()
 
 
 class TestWindow(unittest.TestCase):
@@ -74,6 +82,13 @@ class TestWindow(unittest.TestCase):
         self.w.changed()
         self.assertTrue(self.w.save())
 
+    def paste(self, kind, content):
+        data = QMimeData()
+        data.setData(kind, content)
+        if self.w.editor.canInsertFromMimeData(data):
+            self.w.editor.insertFromMimeData(data)
+        self.wait()
+
     def unlock(self, password=GOOD):
         self.w.password.setText(password)
         self.w.unlock()
@@ -86,12 +101,7 @@ class TestWindow(unittest.TestCase):
         self.entry("Admin login without rate limit",
                    "Found while checking the approved hosts.\n\nSteps\n1. Open the login page of the staging site.\n"
                    "2. Send 200 wrong passwords in a minute. None is refused.\n\nThe client confirmed the test account on the phone.")
-        image = QImage(900, 500, QImage.Format.Format_RGB32)
-        image.fill(QColor("#224466"))
-        data = QMimeData()
-        data.setImageData(image)
-        w.editor.insertFromMimeData(data)
-        self.wait()
+        self.paste("image/png", png(900, 500, "#224466"))
         path = pathlib.Path(home.name) / "requests.pcap"
         path.write_bytes(os.urandom(3_456_789))
         w.attach([str(path)])
@@ -119,6 +129,64 @@ class TestWindow(unittest.TestCase):
         w.show_start()
         self.shot("vault-start")
         self.assertEqual(self.said, [])
+
+    def test_pasted_pictures_are_kept_as_they_came(self):
+        """This app holds the key, so it must not decode them."""
+        self.entry("One", "1")
+        jpeg = png(50, 50, kind="JPG") + b"extra"
+        with mock.patch.object(QMimeData, "imageData", side_effect=AssertionError), mock.patch.object(window, "QImage", side_effect=AssertionError):
+            self.paste("image/jpeg", jpeg)
+            self.assertEqual(self.said, [])
+            for kind, content in (("image/png", b"\0\0\1\0 not a PNG"), ("image/png", b""), ("image/bmp", b"BM")):
+                self.paste(kind, content)
+        self.assertEqual(self.said, ["The picture could not be added"] * 2)
+        f, = self.w.entries[self.w.entry]["files"]
+        self.assertTrue(f["name"].endswith(".jpg"))
+        self.assertEqual(self.w.vault.read(self.w.entry, f["id"], picture.LARGEST), jpeg)
+
+    def change_password(self, old, new):
+        def fill():
+            d = next(d for d in self.w.findChildren(QDialog) if d.isVisible())
+            for field, text in zip(d.findChildren(QLineEdit), (old, new, new)):
+                field.setText(text)
+            d.accept()
+        QTimer.singleShot(200, fill)
+        self.w.change_password()
+        self.wait(.2)
+
+    def test_change_password(self):
+        w = self.w
+        self.entry("One", "1")
+        w.attach([__file__])
+        self.wait()
+        self.change_password(GOOD, "password1234")
+        self.change_password("wrong", OTHER)
+        self.assertEqual(self.said, ["The password was not changed"] * 2)
+        self.change_password(GOOD, OTHER)
+        self.assertEqual((w.state.text(), w.vault.unfinished), ("Password changed", False))
+        self.assertEqual(w.vault.check(), [])
+
+        # Stopped by the screen lock, and finished at the next start
+        with mock.patch.object(store.Vault, "renew", side_effect=store.Stopped):
+            self.change_password(OTHER, GOOD)
+        self.assertTrue(w.vault.unfinished)
+        w.on_signal(True)
+        self.unlock()
+        self.wait(.2)
+        self.assertFalse(w.vault.unfinished)
+        self.assertEqual(self.said, ["The password was not changed"] * 2)
+
+    def test_a_damaged_vault_says_so(self):
+        self.entry("One", "1")
+        self.w.lock()
+        (self.w.folder / "index").write_bytes(b"junk")
+        self.unlock()
+        self.assertEqual(self.said, ["This vault's files are not as they were left"])
+        self.w.lock()
+        (self.w.folder / "index.old").write_bytes(b"junk")
+        (self.w.folder / "index").write_bytes(b"junk")
+        self.unlock()
+        self.assertIn("damaged", self.w.unlock_note.text())
 
     def test_changes_are_saved_when_leaving(self):
         w = self.w
@@ -214,22 +282,14 @@ class TestWindow(unittest.TestCase):
 
 
 class TestPictures(unittest.TestCase):
-    def png(self, w, h):
-        from PySide6.QtCore import QBuffer
-        image, b = QImage(w, h, QImage.Format.Format_RGB32), QBuffer()
-        image.fill(QColor("#102030"))
-        b.open(QBuffer.OpenModeFlag.WriteOnly)
-        image.save(b, "PNG")
-        return b.data().data()
-
     def test_good(self):
         for size in ((3, 5), (900, 500)):
-            w, h, pixels = picture.decode(self.png(*size))
+            w, h, pixels = picture.decode(png(*size))
             self.assertEqual(((w, h), pixels[:3]), (size, b"\x10\x20\x30"))
-        self.assertEqual(picture.decode(self.png(6000, 300))[0], picture.SIDE)
+        self.assertEqual(picture.decode(png(6000, 300))[0], picture.SIDE)
 
     def test_bad(self):
-        good = self.png(50, 50)
+        good = png(50, 50)
         huge = good[:16] + (60000).to_bytes(4, "big") * 2 + good[24:]
         for data in (b"", b"GIF89a", b"<svg xmlns='http://www.w3.org/2000/svg'/>", good[:40], huge, b"\xff\xd8\xff" + b"x" * 99):
             with self.assertRaises(ValueError):
