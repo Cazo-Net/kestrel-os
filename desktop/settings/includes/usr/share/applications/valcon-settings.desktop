@@ -1,0 +1,47 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Settings
+GenericName=Settings
+Comment=Network, sound, screen, security and everything else that can be set
+Exec=valcon-settings
+Icon=valcon-settings
+Categories=Qt;KDE;Settings;
+Keywords=settings;preferences;options;control panel;system;configure;internet;volume;brightness;screen;light;wifi;vpn;bluetooth;night light;notifications;energy;updates;keyboard;mouse;touchpad;theme;accessibility;storage;users;hotspot;microphone;speaker;resolution;battery;sleep;lock;password;firewall;port;printer;scanner;date;time;language;
+X-KDE-Shortcuts=Meta+Shift+X
+StartupWMClass=valcon-settings
+Actions=wifi;sound;display;energy;security;updates;about;
+
+[Desktop Action wifi]
+Name=Wi-Fi
+Exec=valcon-settings wifi
+Icon=network-wireless-symbolic
+
+[Desktop Action sound]
+Name=Sound
+Exec=valcon-settings sound
+Icon=audio-volume-high-symbolic
+
+[Desktop Action display]
+Name=Screen
+Exec=valcon-settings display
+Icon=monitor-symbolic
+
+[Desktop Action energy]
+Name=Energy use
+Exec=valcon-settings energy
+Icon=speedometer-symbolic
+
+[Desktop Action security]
+Name=Security
+Exec=valcon-settings security
+Icon=lock-symbolic
+
+[Desktop Action updates]
+Name=Updates
+Exec=valcon-settings updates
+Icon=view-refresh-symbolic
+
+[Desktop Action about]
+Name=About Valcon
+Exec=valcon-settings about
+Icon=help-about-symbolic

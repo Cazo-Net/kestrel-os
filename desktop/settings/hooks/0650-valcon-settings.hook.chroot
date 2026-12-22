@@ -1,0 +1,28 @@
+#!/bin/sh
+# What Valcon Settings needs from the system.
+set -e
+
+# Nothing listens on the network until the owner asks for it.
+# Printers: programs reach CUPS through its socket file, which also starts it when needed.
+sed -i '/^Listen localhost:631$/d' /etc/cups/cupsd.conf
+! grep -q '^Listen.*:631' /etc/cups/cupsd.conf
+systemctl disable cups.service
+systemctl enable cups.socket cups.path
+# "Look for printers on the network" in Valcon Settings turns this on.
+systemctl disable avahi-daemon.service avahi-daemon.socket
+# Disk health is read when its page is open; the service would only write mail to root.
+systemctl disable smartmontools.service
+# Firmware updates are looked up when the owner asks.
+systemctl disable fwupd-refresh.timer
+systemctl enable firewalld.service
+
+# Two of Plasma's own windows cut off their content: the box About a mouse action,
+# which opens a finger wide, and the wallpaper page, whose buttons end outside the window.
+cd /usr/share/plasma/shells/org.kde.plasma.desktop/contents/configuration
+sed -i 's/^\( *\)metaData: internalAboutDialog.metaData$/&\n\1implicitHeight: Math.round(root.height * 0.7)/' ConfigurationContainmentActions.qml
+sed -i 's/implicitWidth: Kirigami.Units.gridUnit \* 40$/implicitWidth: Kirigami.Units.gridUnit * 52/' AppletConfiguration.qml
+grep -q 'implicitHeight: Math.round(root.height' ConfigurationContainmentActions.qml
+grep -q 'implicitWidth: Kirigami.Units.gridUnit \* 52' AppletConfiguration.qml
+
+# Compiled ahead, so that the window opens sooner.
+python3 -m compileall -q /usr/lib/valcon-settings

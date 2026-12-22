@@ -4,7 +4,7 @@ _launch=Meta+Return
 [services][firefox-esr.desktop]
 _launch=Meta+B
 
-[services][org.kde.dolphin.desktop]
+[services][valcon-files.desktop]
 _launch=Meta+E
 
 [services][org.kde.krunner.desktop]
@@ -78,6 +78,8 @@ Window to Previous Screen=none,none,Move Window to Previous Screen
 Lock Session=Meta+L\tScreensaver,Meta+L\tScreensaver,Lock Session
 
 [plasmashell]
+next activity=none,none,Walk through activities
+previous activity=none,none,Walk through activities (Reverse)
 show-on-mouse-pos=Meta+V,Meta+V,Show Clipboard Items at Mouse Position
 manage activities=none,none,Show Activity Switcher
 activate task manager entry 1=none,none,Activate Task Manager Entry 1

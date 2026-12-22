@@ -3,22 +3,27 @@
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "firmware": "bios",
-  "seconds": 1063,
+  "seconds": 1348,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "95 s after power on"
+      "detail": "129 s after power on"
+    },
+    {
+      "check": "The live user needs no password",
+      "passed": true,
+      "detail": ""
     },
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 396 MiB used of 3921 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 428 MiB used of 3921 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "161 s after power on"
+      "detail": "194 s after power on"
     },
     {
       "check": "The desktop shows",
@@ -93,7 +98,7 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1023 MiB used of 3921 MiB"
+      "detail": "1066 MiB used of 3921 MiB"
     },
     {
       "check": "Terminal opens",
@@ -123,7 +128,7 @@
     {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 18:02:29] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [22/Dec/2026 20:05:41] \"GET / HTTP/1.1\" 200 -"
     },
     {
       "check": "Meta+T turns tiling on",
@@ -176,6 +181,17 @@
       "detail": "Valcon Crimson"
     },
     {
+      "check": "The dock takes the color of each theme",
+      "passed": true,
+      "detail": {
+        "light": 236,
+        "arctic": 31,
+        "forest": 27,
+        "violet": 30,
+        "crimson": 22
+      }
+    },
+    {
       "check": "Meta+Shift+C switches to the next theme",
       "passed": true,
       "detail": "* forest     Green valleys before rain"
@@ -208,10 +224,10 @@
     {
       "check": "Security updates give way, and still run",
       "passed": true,
-      "detail": "CPUWeight=20; Nice=19; enabled"
+      "detail": "20; 19; enabled"
     },
     {
-      "check": "Password login at the login screen",
+      "check": "Login at the login screen",
       "passed": true,
       "detail": ""
     },
@@ -223,7 +239,7 @@
     {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "75 s"
+      "detail": "73 s"
     }
   ]
 }

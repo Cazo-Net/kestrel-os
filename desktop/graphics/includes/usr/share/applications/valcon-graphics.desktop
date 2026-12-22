@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Graphics
+GenericName=Graphics Cards and 3D
+Comment=See your graphics card, get its maker's driver, and add Blender
+Exec=valcon-graphics window
+Icon=valcon-graphics
+Categories=Qt;Settings;HardwareSettings;
+Keywords=graphics;driver;nvidia;amd;intel;gpu;3d;blender;vulkan;opengl;games;

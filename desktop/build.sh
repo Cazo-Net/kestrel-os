@@ -98,9 +98,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security" "$here/setup"; do
+for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -110,10 +110,14 @@ for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/in
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
-# The traffic counter of Valcon Monitor is the one part of our apps that has to be compiled.
-rm -rf "$work/traffic"
-cp -r "$here/apps/traffic" "$work/traffic"
+# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, and Valcon
+# Files. The tests of Valcon Files are for the finished system, so they stay out of the image.
+rm -rf "$work/traffic" "$work/native"
+cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
+in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
+	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
+cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
@@ -197,6 +201,7 @@ cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
 cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
 cp "$here/art/install.svg" "$i/icons/hicolor/scalable/apps/valcon-install.svg"
+cp "$here/art/storage.svg" "$i/icons/hicolor/scalable/apps/valcon-storage.svg"
 branding=$c/includes.chroot/etc/calamares/branding/valcon
 sed -i "s/@VERSION@/$version/g" "$branding/branding.desc"
 in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png && \
@@ -249,6 +254,8 @@ in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
+# The storage of a USB stick starts at 8 GiB. A larger image would overwrite it.
+[ "$(stat -c %s "$work/valcon-desktop-amd64.hybrid.iso")" -lt 8589934592 ] || { echo "The image is larger than 8 GiB, see storage/README.md" >&2; exit 1; }
 mv "$work/valcon-desktop-amd64.hybrid.iso" "$iso"
 cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 (cd "$out" && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256")
