@@ -75,7 +75,10 @@ apt-get autoremove --purge -y
 dpkg-divert --local --rename --remove /usr/share/applications/calamares.desktop
 rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live /etc/live \
 	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin \
-	/etc/xdg/autostart/install-valcon.desktop /usr/share/valcon/finish-install
+	/etc/xdg/autostart/install-valcon.desktop /usr/share/valcon/finish-install \
+	/usr/bin/valcon-storage /usr/bin/valcon-storage-window /usr/share/applications/valcon-storage.desktop \
+	/etc/xdg/autostart/valcon-storage.desktop /etc/initramfs-tools/hooks/valcon-storage \
+	/usr/lib/udev/rules.d/61-valcon-storage.rules /usr/share/valcon/image-id
 
 update-initramfs -u -k all
 update-grub
