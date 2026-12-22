@@ -14,3 +14,6 @@ chmod +x /usr/bin/install-valcon /usr/share/valcon/finish-install
 dpkg-divert --local --rename --divert /usr/share/valcon/calamares.desktop --add /usr/share/applications/calamares.desktop
 # smartctl is for the hardware check. Its service would watch the disks all the time.
 systemctl disable smartmontools.service
+# The installer's partition tool runs sfdisk by its full path; see installer-bin/sfdisk.
+dpkg-divert --local --rename --divert /usr/sbin/sfdisk.distrib --add /usr/sbin/sfdisk
+ln -s /usr/share/valcon/installer-bin/sfdisk /usr/sbin/sfdisk
