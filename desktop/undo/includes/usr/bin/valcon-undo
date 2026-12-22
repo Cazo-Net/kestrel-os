@@ -25,13 +25,16 @@ STARTED_BY = RUN / "started-by"  # see started_by()
 KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
 NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
-# keep_data() adds what they put in /opt themselves, and what services keep in /var/lib.
+# keep_data() adds folders that no package knows, and what services keep in /var/lib.
 # Home folders are on a subvolume of their own.
-OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cups/printers.conf", "etc/firewalld",
+OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cups/printers.conf", "etc/hostname",
                "etc/hosts", "etc/libvirt/qemu", "etc/libvirt/secrets", "etc/libvirt/storage", "etc/openvpn",
-               "etc/valcon-privacy", "etc/wireguard", "usr/local", "var/mail", "var/lib/AccountsService",
-               "var/lib/bluetooth", "var/lib/containerd", "var/lib/containers", "var/lib/docker", "var/lib/fprint",
-               "var/lib/incus", "var/lib/lxc", "var/lib/machines", "var/lib/valcon-security", "var/spool/cron", "var/www",
+               "etc/wireguard", "usr/local", "var/local", "var/mail", "var/opt", "var/spool/cron", "var/www",
+               "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containerd", "var/lib/containers",
+               "var/lib/docker", "var/lib/fprint", "var/lib/gems", "var/lib/incus", "var/lib/lxc", "var/lib/machines",
+               # What was closed since then must not open again.
+               "etc/firewalld", "etc/iptables", "etc/nftables.conf", "etc/samba", "etc/sddm.conf.d/kde_settings.conf",
+               "etc/ssh", "etc/ufw", "etc/valcon-privacy", "var/lib/samba", "var/lib/valcon-security",
                # Accounts stay, so what limits the gaming account must stay with it.
                "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/systemd/logind.conf.d/valcon-gaming.conf",
                "etc/cron.deny", "var/lib/valcon-gaming/account-made",
@@ -75,6 +78,9 @@ def problem():
         return "there is no separate boot partition"
     if started_by() == "other":
         return "Valcon was started from the boot menu of another system"
+    if os.path.exists("/etc/sudoers.d/valcon-setup"):
+        # Going back into it would run it again, and it makes a new owner in the place of the old one.
+        return "the setup at the first start isn't finished"
     return None
 
 
@@ -212,6 +218,11 @@ def delete(top, number):
     shutil.rmtree(SAVED / str(number), ignore_errors=True)
     folder = top / "@undo" / str(number)
     if (folder / "root").exists():
+        # Subvolumes inside it, as container programs make them, can't be deleted while it is read-only.
+        for line in run("btrfs", "subvolume", "list", "-r", str(top)).splitlines():
+            path = line.partition(" path ")[2]
+            if f"{path}/".startswith(f"@undo/{number}/root/"):
+                run("btrfs", "property", "set", "-ts", str(top / path), "ro", "false")
         # -c writes it to the disk at once. Without it, Btrfs frees the space up to 30 seconds later.
         run("btrfs", "subvolume", "delete", "-c", "-R", str(folder / "root"))
     shutil.rmtree(folder, ignore_errors=True)
@@ -240,19 +251,25 @@ def spare(found):
 
 def clean(top):
     """Remove what interrupted runs left behind, and the points that are too many or don't fit."""
+    def remove(name):
+        try:
+            delete(top, name)
+        except subprocess.CalledProcessError as error:  # the next update must still be kept
+            print(f"valcon-undo: number {name} can't be removed: {error.stderr}", file=sys.stderr)
+
     found, wanted = points(top), planned()
     names = {f.name for folder in (top / "@undo", SAVED) if folder.exists() for f in folder.iterdir()}
     for name in names - {str(p["id"]) for p in found}:
-        delete(top, name)
+        remove(name)
     for p in spare(found):
         if p["id"] != wanted:
-            delete(top, p["id"])
+            remove(p["id"])
             found.remove(p)
     for p in found[:0:-1]:  # from the oldest; the newest stays
         if not full():
             break
         if p["id"] != wanted:
-            delete(top, p["id"])
+            remove(p["id"])
             found.remove(p)
             try:  # wait until the space is really free
                 run("btrfs", "subvolume", "sync", str(top), timeout=60)
@@ -471,16 +488,22 @@ def changed_in_place(folder):
     f = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW)
     try:
         return bool(int.from_bytes(fcntl.ioctl(f, 0x80086601, bytes(8))[:4], "little") & 0x800000)  # FS_IOC_GETFLAGS, FS_NOCOW_FL
+    except OSError:  # the empty folder that a snapshot has in the place of another subvolume
+        return False
     finally:
         os.close(f)
 
 
 def copy(source, target):
     """Copy a file or folder from one system to the other. Btrfs shares the data, so it takes no space."""
-    # It can't share a file that is changed in place, as databases often are, with one that isn't.
     for folder, _, _ in os.walk(source) if not source.is_symlink() else ():
+        same = target / os.path.relpath(folder, source)
+        # Container programs expect their Btrfs subvolumes. The top folder of one has this number.
+        if os.stat(folder).st_ino == 256 and not same.exists():
+            same.parent.mkdir(parents=True, exist_ok=True)
+            run("btrfs", "subvolume", "create", str(same))
+        # Btrfs can't share a file that is changed in place, as databases often are, with one that isn't.
         if changed_in_place(folder):
-            same = target / os.path.relpath(folder, source)
             same.mkdir(parents=True, exist_ok=True)
             run("chattr", "+C", str(same))
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -493,16 +516,24 @@ def keep_data(old, new):
     steam = entry.read_text() if entry.exists() else None
     for root in (old, new):
         for f in (root / "var/lib/dpkg/info").glob("*.list"):
-            packaged |= set(re.findall(r"^/opt/([^/\n]+)", f.read_text(), re.M))
-    own = [f"opt/{f.name}" for f in (old / "opt").glob("*") if f.name not in packaged]
+            packaged |= set(re.findall(r"^/((?:opt/|usr/share/)?[^/\n]+)", f.read_text(), re.M))
+    # Folders that no package knows are the owner's: /data, or a word list in /usr/share.
+    own = [str(f.relative_to(old)) for folder in ("", "mnt", "opt", "usr/share") for f in (old / folder).glob("*")
+           if not f.name.startswith((".", "initrd.img", "vmlinuz"))]
+    own = [name for name in own if name not in packaged]
     # A service with an account of its own keeps its data in a folder of that account: databases, for example.
     own += [f"var/lib/{f.name}" for f in (old / "var/lib").iterdir() if f.lstat().st_uid and not f.is_symlink() and f.is_dir()]
-    for name in (*OWNERS_DATA, *own):
+    names = [*OWNERS_DATA, *own]
+    # A snapshot has only an empty folder in the place of a subvolume that was inside the system.
+    inside = [line.partition(" path ")[2].split("/", 3)[3] for line in run("btrfs", "subvolume", "list", "-o", str(old)).splitlines()]
+    names += [n for n in inside if not n.startswith(".") and not any(f"{n}/".startswith(f"{k}/") for k in names)]
+    for name in names:
         source, target = old / name, new / name
         try:
             if source.is_symlink() or source.exists():
                 if target.is_dir() and not target.is_symlink():
-                    shutil.rmtree(target)
+                    # Where another disk is mounted, its empty folder has to stay.
+                    shutil.rmtree(target, ignore_errors=True)
                 else:
                     target.unlink(missing_ok=True)
                 copy(source, target)
@@ -515,6 +546,16 @@ def keep_data(old, new):
         entry.unlink()
     if failed:
         raise OSError("; ".join(failed))
+
+
+def renew_caches(new):
+    """Caches that don't notice by themselves that the system is an earlier one."""
+    # AppArmor's rules and KDE's start menu are renewed only for files that are newer.
+    for rules in pathlib.Path("/var/cache/apparmor").glob("*"):
+        shutil.rmtree(rules, ignore_errors=True)
+    if (programs := new / "usr/share/applications").is_dir():
+        os.utime(programs)
+    subprocess.run(["ldconfig"])  # libraries in /usr/local stayed
 
 
 def after_undo():
@@ -536,6 +577,7 @@ def after_undo():
                 except Exception as error:  # the other steps matter all the more then
                     print(f"{step.__name__}: {error}", file=sys.stderr)
                     report["problems"].append(step.__name__)
+            renew_caches(new)
             # The initramfs may have read a clock that keeps local time.
             info = json.loads((old.parent / "info.json").read_text())
             write(old.parent / "info.json", json.dumps({**info, "time": int(time.time())}), 0o600)
@@ -683,6 +725,8 @@ def main():
         with disk() as top:
             if a.number not in [q["id"] for q in points(top)]:
                 sys.exit("There is no such point. See \"valcon-undo list\".")
+            if planned() == a.number:
+                run("grub-editenv", GRUBENV, "unset", "next_entry")
             delete(top, a.number)
             write_menu(points(top))
 

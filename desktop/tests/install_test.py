@@ -463,6 +463,11 @@ def main():
                         f"apt-get {proxy} install -y --reinstall {grub} linux-image-$(uname -r) && echo kept > /home/{USER}/note", timeout=3600)
         (results / "update.log").write_text(out + "\n")
         check("Packages install and update, with GRUB and the kernel", rc == 0, out.splitlines()[-1][:200])
+        # As if the update had brought other AppArmor rules. Their cache doesn't go back with the system.
+        rules = "cat /sys/kernel/security/apparmor/policy/profiles/*man*/*sha*"
+        rules_then = vm.sh(rules)[1]
+        vm.sh("f=/etc/apparmor.d/usr.bin.man; sed -i '0,/^}/s|^}|  /etc/later r,\\n}|' $f; apparmor_parser -r -W $f")
+        rules_later = vm.sh(rules)[1]
         stop(vm)
         vm = VM(a, results, None)
         vm.layout = a.layout
@@ -482,6 +487,8 @@ def main():
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; cat /var/lib/valcon-undo/last.json; systemctl --failed --no-legend")
         check("Going back removes the update and keeps the owner's files", "kept" in out and "is not installed" in out
               and '"ok": true' in out and '"problems": []' in out and "failed" not in out, out.replace("\n", "; "))
+        rc, out = vm.sh(rules)
+        check("AppArmor has the rules of then", rules_then == out != rules_later, f"then {rules_then[:12]}, later {rules_later[:12]}, now {out[:12]}")
         end = time.time() + 60 * SLOW
         while not (said := vm.find("Valcon went back")) and time.time() < end:
             time.sleep(3)

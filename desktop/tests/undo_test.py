@@ -302,7 +302,8 @@ def main():
         found = vm.undo_list()
         check("Undo is available, and installing the system saved nothing", found["available"] and not found["points"], found)
 
-        # An unwanted update, undone from inside the running system.
+        # An unwanted update, undone from inside the running system. A snapshot leaves out the subvolume of a container.
+        vm.sh("mkdir -p /var/lib/machines; btrfs subvolume create /var/lib/machines/box; echo before > /var/lib/machines/box/x")
         upgrade = "export DEBIAN_FRONTEND=noninteractive; ln -sfn {} /opt/repo/now; apt-get update -qq; "
         rc, out = vm.sh(upgrade.format(2) + "apt-get install -y demo-app 2>&1; valcon-undo list")
         check("The update installs and can be undone", rc == 0 and "Before updating demo-app" in out, out.splitlines()[-1])
@@ -312,7 +313,8 @@ def main():
         rc, out = vm.sh("""echo mine > /home/robin/later; echo robin:second-password | chpasswd
 useradd -m newcomer; echo newcomer:third-password | chpasswd; usermod -aG video robin
 mkdir -p /etc/NetworkManager/system-connections; echo psk > /etc/NetworkManager/system-connections/cafe
-mkdir /opt/mine /etc/valcon-privacy; echo tool | tee /opt/mine/x > /usr/local/bin/x; echo on > /etc/valcon-privacy/block.json
+mkdir /opt/mine /data /usr/share/words /etc/valcon-privacy; echo tool | tee /opt/mine/x /data/x /usr/share/words/x > /usr/local/bin/x
+echo on > /etc/valcon-privacy/block.json; echo after > /var/lib/machines/box/x; mkdir -p /var/cache/apparmor/compiled
 useradd -r database; install -d -o database -g database -m 700 /var/lib/database; echo rows > /var/lib/database/t
 chown database: /var/lib/database/t; echo 10.0.0.5 target >> /etc/hosts
 echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; echo goes > /etc/later; valcon-undo back""")
@@ -322,10 +324,12 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         rc, out = vm.sh("cat /usr/share/demo-app/version; dpkg-query -W demo-app; ls /etc/later; cat /var/lib/valcon-undo/last.json")
         check("The restart brings the earlier system back", out.startswith("1\n") and "demo-app\t1.0" in out
               and "No such file" in out and '"ok": true' in out and '"problems": []' in out, out)
-        rc, out = vm.sh("cat /home/robin/later /var/log/later /etc/NetworkManager/system-connections/cafe /opt/mine/x /usr/local/bin/x; "
-                        "getent shadow robin newcomer | cmp - /home/robin/hashes && id -nG robin && id newcomer")
+        rc, out = vm.sh("cat /home/robin/later /var/log/later /etc/NetworkManager/system-connections/cafe /opt/mine/x /usr/local/bin/x "
+                        "/data/x /usr/share/words/x; getent shadow robin newcomer | cmp - /home/robin/hashes && id -nG robin && id newcomer")
         check("Files, own tools, passwords, accounts and Wi-Fi stay as they are now",
-              rc == 0 and "mine\nstays\npsk\ntool\ntool" in out and "video" in out, out)
+              rc == 0 and "mine\nstays\npsk\ntool\ntool\ntool\ntool" in out and "video" in out, out)
+        rc, out = vm.sh("cat /var/lib/machines/box/x; stat -c %i /var/lib/machines/box; ls -A /var/cache/apparmor")
+        check("A container keeps its subvolume, and AppArmor compiles its rules again", out == "after\n256", out)
         rc, out = vm.sh("cat /var/lib/database/t; stat -c %U:%G:%a /var/lib/database /var/lib/database/t; tail -1 /etc/hosts; pwck -r -q; grpck -r")
         check("So do the data and the account of a service that was added later",
               rc == 0 and out == "rows\ndatabase:database:700\ndatabase:database:644\n10.0.0.5 target", out)
