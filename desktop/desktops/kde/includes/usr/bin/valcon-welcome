@@ -341,6 +341,10 @@ class Tour(ui.ThemeWatch, QDialog):
                       "Scan or attack a system only when its owner has agreed in writing, and stay inside the agreed scope. "
                       "Without permission it is illegal in many countries."),
                  card("valcon-welcome", "Take the tour again", "Open the launcher and type “tour”.")]
+        if not self.live and installed("valcon-move"):
+            button = ui.button("Open", lambda: self.start("kstart", "--application", "valcon-move"))
+            button.setAccessibleName("Open Move from Windows")
+            notes.insert(1, card("valcon-move", "Coming from Windows?", "Bring your files and browser bookmarks along. Windows keeps everything.", button))
         if self.live and installed("io.calamares.calamares"):
             notes.append(card("valcon-install", "Keep Valcon on this computer",
                               "Open the launcher and type “install”. The installer shows you a summary before it changes a disk."))
