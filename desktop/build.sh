@@ -95,9 +95,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, then Valcon Inspector.
+# Assemble the configuration: shared parts, the chosen desktop, Valcon Inspector and Valcon's own apps.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -107,6 +107,7 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector"; do
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
 
 # The Valcon AI assistant: its files, our own build of the model server, and the model.
 # The server and the model are kept in output-desktop/ai/ for the next build.
