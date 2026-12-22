@@ -75,7 +75,7 @@ def main():
             vm.type(PASSWORD)
             time.sleep(1 * SLOW)
             vm.screenshot("try-2-choice")
-            vm.press("Go on")
+            vm.press("Continue")
             check("try: the desktop opens without a second login", wait_desktop(vm, "valcon"))
             time.sleep(10 * SLOW)
             vm.screenshot("try-3-desktop")
@@ -95,7 +95,7 @@ def main():
         if a.only != "try":
             vm = SetupVM(a, results, a.iso)
             region(vm, "install")
-            vm.press("Go on")
+            vm.press("Continue")
             vm.button_area = VM.button_area
             check("install: the desktop opens", wait_desktop(vm, "valcon"))
             vm.wait_text("Weiter", "Next", timeout=200)

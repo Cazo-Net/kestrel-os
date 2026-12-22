@@ -403,7 +403,7 @@ class Protect(Page):
 
 class WhatNext(Page):
     title = "Install it, or try it first?"
-    button = "Go on"
+    button = "Continue"
 
     def build(self):
         self.install = Choice("Install Valcon on this computer", "Next you choose the disk, encryption, your user name and password.")
@@ -454,7 +454,7 @@ class WhatNext(Page):
 class Resume(Page):
     title = "Finish protecting the disk"
     lead = "Valcon was switched off before the disk was encrypted. Nothing is lost. Type the disk password to go on."
-    button = "Go on"
+    button = "Continue"
 
     def build(self):
         self.password = self.field("Disk password", secret())
