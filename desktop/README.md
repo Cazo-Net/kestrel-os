@@ -30,6 +30,7 @@ serial log and screenshots of the virtual display in `tests/results/`.
 | `common/` | Packages, files and hooks that any desktop needs |
 | `desktops/kde/` | Everything specific to KDE Plasma, including the Valcon theme |
 | `bootloader/` | Boot menu and its theme |
+| `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `art/` | Logo and wallpapers, as SVG |
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run

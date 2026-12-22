@@ -14,11 +14,11 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi):
+    def __init__(self, iso, results, uefi, memory="4G"):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
-        cmd = ["qemu-system-x86_64", "-m", "4G", "-smp", str(min(4, os.cpu_count() or 1)),
+        cmd = ["qemu-system-x86_64", "-m", memory, "-smp", str(min(4, os.cpu_count() or 1)),
                "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
                "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
                "-nic", "user,model=virtio-net-pci",
