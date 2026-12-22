@@ -117,6 +117,17 @@ by side in QEMU without KVM, where everything takes many times longer than on a 
 | From the password to the window manager | 38 and 39 s | 35 and 34 s |
 | Read from the disk until the desktop is there | 403 and 381 MB | 315 and 316 MB |
 
+Reading the 2,964 files that such a start needs, by itself and with nothing cached (the middle of
+five and of nine runs, outside QEMU):
+
+| | ext4: 672 MB | Btrfs: 335 MB |
+| --- | --- | --- |
+| A disk that gives 500 MB a second, like a SATA SSD | 1.3 s | 1.0 s |
+| A disk that gives as much as the processor takes | 0.7 s | 1.0 s |
+
+So a slower disk gains from the compression, and the fastest ones lose a third of a second, spread
+over the whole start.
+
 Home folders and virtual machines are marked with `chattr +C`, so that Btrfs changes their files
 in place. That keeps games, databases and virtual disks fast. It keeps no checksums of these
 files then, just like ext4.
