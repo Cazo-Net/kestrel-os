@@ -54,7 +54,8 @@ SSH_SIGNS = (
     ("HOST IDENTIFICATION HAS CHANGED", "KeyChanged", "The server's key is not the one that this computer knows. The server may have been set up again, "
      "but another computer can also be answering in its place. Ask whoever runs it."),
     ("Host key verification failed", NOT_ALLOWED, "This computer does not know the server yet. Choose “Allow this computer” first."),
-    ("Permission denied", NOT_ALLOWED, "The server does not let this computer in. Choose “Allow this computer” first."),
+    # with the bracket, because "connect to host …: Permission denied" means that this computer's own firewall refused
+    (r"Permission denied \(", NOT_ALLOWED, "The server does not let this computer in. Choose “Allow this computer” first."),
     (r"\bborg: .*not found|not found: borg|Unknown command: borg", "NoBorg", "BorgBackup is not installed on the server."))
 DAMAGED = "Damaged"
 ADVICE = "Keep it for what can still be restored, and start a new backup in another place: More, Use another disk or server."

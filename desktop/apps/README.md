@@ -121,6 +121,10 @@ let this key do nothing but backups, put this in front of its line in the server
 
     command="borg serve --restrict-to-path ~/valcon-backup",restrict
 
+The block of [Valcon Privacy](../privacy/README.md) lets nothing past the VPN, not even to a server
+in your own network. While it is on, backups to one wait, and Valcon Backup says that the server
+cannot be reached.
+
 ### How it works
 
 [BorgBackup](https://www.borgbackup.org/) does the encryption (AES-256 with BLAKE2b, mode

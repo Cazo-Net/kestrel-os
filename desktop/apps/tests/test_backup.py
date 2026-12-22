@@ -748,6 +748,13 @@ class TestPlaces(Case):
             pass
         self.assertEqual((mounted[0], address.unplug), (True, False))
 
+    def test_a_firewall_of_this_computer_is_not_the_server(self):
+        """With IPv6, ssh says "Permission denied" for it too. Then a backup is tried again later, and nobody has to allow this computer."""
+        ssh = "sh -c 'echo ssh: connect to host nas port 22: Permission denied >&2; exit 255' ssh"
+        with self.assertRaises(borg.BorgError) as e:
+            self.repo("", places.Address("ssh://anna@nas:22/./backup", ssh)).exists()
+        self.assertTrue(e.exception.kind.startswith("ConnectionClosed"), str(e.exception))
+
     @unittest.skipUnless(os.path.exists("/usr/sbin/sshd"), "no SSH server here")
     def test_over_ssh(self):
         etc = HOME.parents[1] / "sshd"
