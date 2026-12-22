@@ -4,7 +4,7 @@ dark = false
 
 [ui]
 window = "#F0F3F7"
-view = "#FFFFFF"
+view = "#FEFEFE"   # not pure white: KDE's editors find their colors by this one, and white is another theme's
 button = "#FCFDFE"
 text = "#1C2532"
 muted = "#627082"
