@@ -80,42 +80,51 @@ sandbox without network or files, only when you choose **Show**.
 
 ## Valcon Store
 
-A quiet place in space. Type an app's name, look at its pictures, and choose **Install**. The
-ring around the app, the stars and the sunrise move as far as the install really is. It covers
-the apps in Debian and on [Flathub](https://flathub.org), about 5,000 together.
+Find an app and choose **Install** on its card. The button fills up as far as the install really
+is, and then says **Open**. It covers the apps in Debian and on [Flathub](https://flathub.org),
+about 5,000 together.
 
+- **Discover** has a featured app, another one every day, and apps to start with. **Create**,
+  **Develop** and **Work** begin with the best known apps and go on with all the others.
+- An app's page shows its pictures, its version and its download size. The amber check mark means
+  that the app comes from its own maker, which Flathub has confirmed. An app without it can be
+  just as good: the mark is about who packaged it.
 - **About this app** says who packaged it, what it can reach, its size, licence and version.
   An app that both sources have can be taken from the other one there.
 - Without a choice, security and system tools come from Debian, because a sandbox would keep
   them from the hardware and files they work on. Other apps come from Flathub if their maker
   publishes them there, then from Debian, then from Flathub's community.
 - Debian's apps ask for your password and are updated with the system. Flathub's are installed
-  for you only: **My apps** shows when they have updates.
+  for you only: **Updates** shows when they have a new version, above all of your apps.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
-  ones come first. They are listed in `valcon_store/picks.json`, with the apps of the first screen.
+  ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
 - **Search every Debian package** also finds tools for the terminal.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
 | Key | Action |
 | --- | --- |
-| Any letter | Search |
+| Any letter, `Ctrl+K` | Search |
 | `Enter` | Open the first app, then install it |
-| `Page Down`, `Page Up`, wheel | More apps, or the next picture |
-| `Esc` | Back |
+| `Ctrl+1` to `Ctrl+5` | Discover, Create, Develop, Work, Updates |
+| `Page Down`, `Page Up` | Scroll |
+| `Esc`, `Alt+Left` | Back |
 
 ### How it works
 
-- `space.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
-  while nothing moves, and at half the rate during an install. Without animations in the system's
-  settings, everything is at its place at once. `window.py` decides what happens.
+- `look.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
+  while nothing changes, and there are no movements if the system's settings turn animations
+  off. Sizes follow the system's font. `window.py` decides what happens.
+- The glass logos of the featured apps are in `valcon_store/art/`. `art/glass.py` makes them from
+  the outlines in [Simple Icons](https://simpleicons.org) (CC0). The logos are trademarks of their
+  owners and stand only for the apps themselves.
 - Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
   opens without a network, and `apt update` does not get bigger. New ones come with a new image.
 - Flathub's list is fetched when you open the store and the last one is older than a day. The
   first time it takes about 115 MB of disk space. It also looks for updates of
   installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
-- Pictures are fetched from Flathub or Debian when you open an app, so these sites can see
-  which app you look at. They are decoded in a sandbox and kept for two weeks.
+- Pictures and sizes are fetched from Flathub or Debian when you open an app, so these sites can
+  see which app you look at. The featured app's size is fetched when the store opens. Pictures are decoded in a sandbox and kept for two weeks.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
 - Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
