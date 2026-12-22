@@ -33,9 +33,9 @@ Plymouth.SetRefreshFunction(refresh);
 
 // Passphrase of an encrypted disk: a field in place of the moving bar. Everything is an
 // image, because fonts are not available this early.
-prompt = place("prompt.png", 84);
-field = place("field.png", 118);
-wrong = place("wrong.png", 180);
+prompt = place("prompt.png", 114);
+field = place("field.png", 146);
+wrong = place("wrong.png", 202);
 most = 24;
 for (i = 0; i < most; i++) {
     dots[i] = Sprite(Image("bullet.png"));
@@ -59,7 +59,7 @@ fun ask(text, bullets) {
     field.SetOpacity(1);
     count = Math.Min(bullets, most);
     for (i = 0; i < most; i++) {
-        dots[i].SetPosition(centre_x + (i - count / 2) * 14 + 3, centre_y + 136, 4);
+        dots[i].SetPosition(centre_x + (i - count / 2) * 14 + 3, centre_y + 164, 4);
         dots[i].SetOpacity(i < count);
     }
 }
