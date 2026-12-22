@@ -459,6 +459,17 @@ class Window(WindowCase):
         self.window.come("steam-stopped")
         self.until("Steam stopped right after it started.")
         self.press("Open Steam")
+        self.until(lambda: (self.place / "called").read_text().count("play") == 2)  # else it writes while the folder goes
+
+    def test_the_gaming_home_says_what_security_mode_stops(self):
+        usb = self.place / "authorized_default"
+        with mock.patch.object(self.code, "NEW_USB", usb):
+            usb.write_text("0\n")
+            self.go_home()
+            self.until("Security mode is on.")
+            usb.write_text("1\n")
+            self.window.come()  # started from the menu again
+            self.assertNotIn("Security mode", self.reads())
 
     def test_the_gaming_home_knows_when_steam_ends(self):
         running = subprocess.Popen(["sleep", "1000"])
