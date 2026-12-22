@@ -1,0 +1,10 @@
+# Added by Valcon Graphics with NVIDIA's driver, and deleted when it is removed.
+# Take only the driver from NVIDIA. Its own versions of Debian's packages, such as dkms, stay out.
+# ":any" is for the 32-bit parts that Steam needs.
+Package: nvidia-*:any libnvidia-*:any libcuda1:any libcudadebugger1:any libnvcuvid1:any libnvoptix1:any libegl-nvidia0:any libgles-nvidia1:any libgles-nvidia2:any libglx-nvidia0:any firmware-nvidia-gsp:any xserver-xorg-video-nvidia:any
+Pin: origin developer.download.nvidia.com
+Pin-Priority: 500
+
+Package: *
+Pin: origin developer.download.nvidia.com
+Pin-Priority: -1

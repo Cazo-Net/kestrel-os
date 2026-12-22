@@ -162,10 +162,15 @@ A live system forgets that you have seen it, so there it opens at every start. I
 closed when you choose the installer in the boot menu. To turn it off, add
 `valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
-## Add gaming
+## Add gaming and 3D
 
-Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
-account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
+removed again:
+
+- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
+  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
+  [graphics/README.md](graphics/README.md).
 
 ## Test
 
@@ -181,6 +186,8 @@ Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.p
 the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py` crashes,
 freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
+`tests/containers.py` installs and removes the optional parts in Docker, and
+`tests/gaming_test.py` does it on the desktop.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
@@ -238,7 +245,8 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
-| `gaming/` | The optional Gaming add-on |
+| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |

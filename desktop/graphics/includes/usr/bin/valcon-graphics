@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""See the graphics cards in this computer, and use them fully for games and 3D."""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps import addon
+from valcon_apps.addon import Problem, say
+from valcon_graphics import blender, cards, drivers
+
+
+def status():
+    for card in cards.cards():
+        say(f"{card.name} (driver: {card.driver or 'none'})\n  {drivers.advice(card)}")
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        from PySide6.QtGui import QGuiApplication
+        app = QGuiApplication([])
+        say(f"3D on this desktop is drawn by: {cards.renderer() or 'nothing'}")
+        del app
+    for driver in drivers.DRIVERS.values():
+        say(f"{driver.title}: {driver.record().status()}")
+    say(f"Blender: {blender.version() or 'not installed'}")
+    if blender.folder():
+        blender.prepare()
+        for line in blender.card("--report").stdout.splitlines():
+            if line.startswith("Cycles"):
+                say("  " + line)
+
+
+def confirm(driver):
+    if sys.stdin.isatty():
+        say(drivers.information(driver))
+        if input(f"\nInstall {driver.title}? Type yes to continue: ").strip().lower() != "yes":
+            raise Problem("Nothing was changed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="valcon-graphics", description=__doc__)
+    parser.add_argument("--progress", action="store_true", help="also say how much of each step is done, for a window")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status", help="show the graphics cards and what they are used for")
+    names = [*drivers.DRIVERS, "blender"]
+    add = commands.add_parser("install", help="add a driver or Blender, or update Blender")
+    add.add_argument("what", choices=names)
+    add.add_argument("--live", action="store_true", help="allow a driver on the live image, which forgets it at shutdown")
+    add.add_argument("--without-card", action="store_true", help="allow a driver before its card is in the computer")
+    commands.add_parser("remove", help="remove one of them").add_argument("what", choices=names)
+    commands.add_parser("approve", help="get a new code for approving NVIDIA's driver in Secure Boot")
+    commands.add_parser("blender", help="start Blender").add_argument("files", nargs=argparse.REMAINDER)
+    commands.add_parser("window", help="open the window")
+    args = parser.parse_args()
+    if args.command == "status":
+        return status()
+    if args.command == "blender":
+        return blender.start(args.files)
+    if args.command == "window":
+        from valcon_apps import ui
+        from valcon_graphics.window import Window
+        return ui.start("valcon-graphics", "Graphics", Window, single=True)
+    if args.progress:
+        addon.show_progress()
+    if args.command != "approve" and args.what == "blender":
+        return blender.install() if args.command == "install" else blender.remove()
+    if os.geteuid():
+        raise Problem(f"This needs an administrator. Run: sudo valcon-graphics {' '.join(sys.argv[1:])}")
+    addon.prepare_root()
+    if args.command == "approve":
+        return drivers.approve()
+    driver = drivers.DRIVERS[args.what]
+    if args.command == "remove":
+        return drivers.remove(driver)
+    confirm(driver)
+    drivers.install(driver, args.live, args.without_card)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as problem:
+        sys.exit(str(problem))
