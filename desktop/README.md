@@ -186,6 +186,7 @@ Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` 
 Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
+`tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
 `tests/containers.py` installs and removes the optional parts in Docker, and
