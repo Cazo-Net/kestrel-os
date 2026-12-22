@@ -71,7 +71,7 @@ To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai
 
 On a 4-core 2.1 GHz cloud machine without a GPU: the model loads in about 5 seconds from a fast disk, uses about
 4.7 GB of memory and writes about 5 tokens a second, so an answer takes 20 seconds to 2 minutes. Use it on a
-computer with at least 8 GB.
+computer with at least 8 GB. With less than 4.7 GB free it says so and does not load the model.
 
 Real-model results are in `tests/results/`:
 

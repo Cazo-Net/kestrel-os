@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, knowledge, logs, look, sandbox, system, text, tools  # noqa: E402
+from valcon_ai import chat as chat_module, cli, config, knowledge, logs, look, model, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -607,6 +607,11 @@ class SettingsTest(unittest.TestCase):
                 f.flush()
                 with self.subTest(bad), self.assertRaises(config.ConfigError):
                     config.load([pathlib.Path(f.name)])
+
+    def test_a_small_computer_is_told_before_loading(self):
+        with self.assertRaisesRegex(model.ModelError, "4.7 GB.*2.4 GB.*3.9 GB.*8 GB"):
+            model.check_memory(2_497_276_160, (2_400_000_000, 3_900_000_000))
+        model.check_memory(2_497_276_160, (6_500_000_000, 8_200_000_000))
 
     def test_the_name_is_used(self):
         with tempfile.TemporaryDirectory() as d:

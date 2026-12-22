@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 SERVER = "/usr/lib/valcon-ai/llama-server"
+BESIDE = 2_200_000_000  # memory the server needs besides the model file: 4.7 GB in all was measured for 2.5 GB
 STALL = 300  # seconds of loading with no progress before giving up; a slow drive can take far longer in all
 
 
@@ -45,6 +46,21 @@ def resident(pid):
     return total
 
 
+def check_memory(size, now=None):
+    """Say so before loading, instead of letting a small computer slow to a crawl. now is (available, total) in bytes."""
+    if now is None:
+        try:
+            found = dict(row.split(":", 1) for row in Path("/proc/meminfo").read_text().splitlines())
+            now = [int(found[name].split()[0]) * 1024 for name in ("MemAvailable", "MemTotal")]
+        except (OSError, KeyError, ValueError):
+            return  # the kernel does not say
+    need = size + BESIDE
+    if size and now[0] < need:
+        raise ModelError(f"There is not enough free memory to start the model. It needs {need / 1e9:.1f} GB, and "
+                         f"{now[0] / 1e9:.1f} GB of this computer's {now[1] / 1e9:.1f} GB is free. Close other programs, or use "
+                         "a computer with 8 GB or more. In a virtual machine, give it 8 GB.")
+
+
 def physical_cores():
     cores = set()
     for cpu in os.sched_getaffinity(0):
@@ -59,6 +75,7 @@ class Model:
     def __init__(self, path, config, template=None):
         self.config, self.active, self.stopped = config, None, False
         self.size = Path(path).stat().st_size if Path(path).is_file() else 0
+        check_memory(self.size)
         self.dir = tempfile.TemporaryDirectory(prefix="valcon-ai-", dir=os.environ.get("XDG_RUNTIME_DIR"))
         self.socket = Path(self.dir.name) / "s.sock"
         self.log = open(Path(self.dir.name) / "server.log", "w+b")
