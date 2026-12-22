@@ -394,6 +394,12 @@ class Window(Base):
         self.button(w, "Create PDF").click()
         self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
 
+    def test_the_map_is_laid_out_when_a_client_opens_directly(self):
+        self.with_issue()
+        w = self.open(None)
+        self.assertGreater(len(w.map.places), 1)
+        self.assertEqual(w.map.now, w.map.places)
+
     def test_every_view_draws(self):
         r = self.with_issue()
         for i in range(300):                        # a large client

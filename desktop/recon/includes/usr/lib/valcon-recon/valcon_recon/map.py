@@ -4,6 +4,7 @@ It is drawn from Recon's state each time that changes. Drag to move it, scroll t
 double-click to fit it to the window. The Hosts table shows the same facts as text.
 """
 import math
+import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
@@ -80,11 +81,12 @@ class Map(QWidget):
         for key, p in places.items():
             self.now.setdefault(key, QPointF(0, 0) if key[0] == "host" and not self.still else p)
         self.now = {k: v for k, v in self.now.items() if k in places}
-        if self.still:
+        if self.still or not self.isVisible():   # nothing moves before the window is on screen
             self.now = dict(places)
         if self.fitted:
             self.fit()
-        if not self.still and self.isVisible():
+        if not self.still and self.isVisible() and not self.timer.isActive():
+            self.last = time.monotonic()
             self.timer.start()
         self.update()
 
@@ -103,11 +105,13 @@ class Map(QWidget):
 
     def tick(self):
         self.phase = (self.phase + .02) % 1
-        moving = False
+        now = time.monotonic()
+        part = 1 - .84 ** ((now - self.last) / .033)   # by time, so a slow computer does not slow it down
+        self.last, moving = now, False
         for key, goal in self.places.items():
             step = goal - self.now[key]
             if abs(step.x()) + abs(step.y()) > .5:
-                self.now[key] += step * .16
+                self.now[key] += step * part
                 moving = True
             else:
                 self.now[key] = goal
