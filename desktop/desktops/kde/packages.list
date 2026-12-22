@@ -38,6 +38,7 @@ kio-extras
 ksystemstats
 libcanberra-pulse
 libkf6kcmutils-bin
+libpam-kwallet5
 pkexec
 qt6-image-formats-plugins
 sonnet6-plugins

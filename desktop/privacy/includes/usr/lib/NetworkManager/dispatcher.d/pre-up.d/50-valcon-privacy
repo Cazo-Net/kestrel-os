@@ -1,0 +1,5 @@
+#!/bin/sh
+# NetworkManager waits for this before it uses a network device.
+# With the block on, a new device (such as a USB modem) must be covered first.
+/usr/libexec/valcon-privacy-block apply
+[ "$1" != valcon-vpn ] || systemctl --no-block start valcon-privacy-watch.service
