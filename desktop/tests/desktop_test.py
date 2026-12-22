@@ -260,11 +260,8 @@ def main():
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
 
-        # Customization: themes, tiling, workspaces and the shortcuts for them.
+        # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")
-        vm.key("meta_l", "t")
-        rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = true ]", 20 * slow)
-        check("Meta+T turns tiling on", rc == 0)
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * slow)
@@ -282,9 +279,12 @@ def main():
             if tiled:
                 break
             time.sleep(5)
-        check("Windows tile side by side", tiled, out)
+        check("Windows snap side by side", tiled, out)
         vm.settle(20 * slow)
-        vm.screenshot("6-tiling")
+        vm.screenshot("6-snapped")
+        vm.key("meta_l", "t")
+        rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = false ]", 20 * slow)
+        check("Meta+T stops the snapping", rc == 0)
         workspace = "[ $(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop) = %d ]"
         vm.key("meta_l", "2")
         rc, _ = vm.wait(workspace % 2, 20 * slow)
@@ -296,7 +296,7 @@ def main():
         check("Meta+C opens Valcon Customize", vm.wait_for_change(before, 60 * slow, **middle) and rc == 0)
         vm.settle(20 * slow)
         vm.screenshot("7-customize")
-        vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
+        vm.run("pkill -f valcon-customize")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
         for name in ("light", "arctic", "forest", "violet", "crimson"):
@@ -311,7 +311,7 @@ def main():
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")

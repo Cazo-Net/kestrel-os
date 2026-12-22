@@ -171,12 +171,12 @@ def main():
         # A folder from a client can hold a branch name with codes for the terminal, or a pipe.
         rc, out = vm.run("mkdir -p /tmp/client/.git /tmp/pipe/.git; mkfifo /tmp/pipe/.git/HEAD;"
                          " printf 'ref: refs/heads/a\\033]0;pwned\\007b\\n' > /tmp/client/.git/HEAD;"
-                         " timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
+                         " TERM=xterm timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
                          " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
         check("A client's folder can neither send codes through the prompt nor block it",
-              "(a??0?pwned?b)" in out and out.endswith("not blocked"), out.replace("\n", " "))
+              " a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
 
-        # Tiling: on, other gaps while it runs, and off again.
+        # Snapping: off, on, other gaps while it runs, and off again.
         vm.run("cat > /tmp/w.js <<< 'print(\"GEOM \" + workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\")"
                ".map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(\",\")).join(\" \"));'")
 
@@ -192,28 +192,29 @@ def main():
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
+        first = vm.run("valcon-desktop tiling; valcon-desktop tiling off")[1]
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * SLOW)
         ok, free = windows(lambda w: len(w) == 2)
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
-        check("Tiling puts windows side by side", ok, str(found))
+        check("Snapping is on by default and puts windows side by side", ok and first.startswith("on"), str(found))
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
-        check("Without tiling the windows get their own places and sizes back", ok, f"{free}, then {found}")
+        check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
-        check("A new window is no longer tiled", ok and found[:2] == free and not found[2][4], str(found))
+        check("A new window is no longer snapped", ok and found[:2] == free and not found[2][4], str(found))
         vm.run("pkill -x konsole")
 
         # Wallpapers and the accent color.
         vm.run("pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
-        check("Lists 15 wallpapers beside the theme's", out.split() == ["16", "theme"], out.replace("\n", " "))
+        check("Lists 21 wallpapers beside the theme's", out.split() == ["22", "theme"], out.replace("\n", " "))
         for name in ("radar", "paper"):
             before = vm.rows()
             vm.run(f"valcon-desktop wallpaper {name}")

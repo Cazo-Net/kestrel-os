@@ -11,7 +11,7 @@ import sys
 from PySide6.QtCore import QEvent, QProcess, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+    QApplication, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
@@ -129,23 +129,6 @@ class Window(QWidget):
     def themes_page(self):
         widget, box = self.page("Themes", "Choose one to change the colors, wallpaper, terminal and lock screen together. "
                                 "What you picked yourself on the other pages stays.")
-        grid = QGridLayout()
-        grid.setSpacing(14)
-        self.themes = QButtonGroup(widget)
-        for i, (name, theme) in enumerate(desktop.themes().items()):
-            card = QToolButton()
-            card.setCheckable(True)
-            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            card.setIcon(QIcon(QPixmap(theme["preview"])))
-            card.setIconSize(QSize(216, 122))
-            card.setProperty("title", theme["title"].removeprefix("Valcon "))
-            card.setProperty("value", name)
-            card.setToolTip(theme["description"])
-            card.clicked.connect(lambda _checked, n=name: self.apply("theme", n))
-            self.themes.addButton(card)
-            grid.addWidget(card, i // 3, i % 3)
-        box.addLayout(grid)
-        box.addSpacing(12)
         row = QHBoxLayout()
         self.accent = terminal_page.ColorButton("Accent color")
         self.accent.picked.connect(lambda color: self.apply("accent", color))
@@ -160,12 +143,15 @@ class Window(QWidget):
         row.addWidget(self.accent_reset)
         row.addStretch()
         box.addLayout(row)
-        box.addStretch()
+        self.themes = wallpaper_page.Cards(QSize(216, 122), lambda name: self.apply("theme", name))
+        self.themes.fill((name, theme["title"].removeprefix("Valcon "), QPixmap(theme["preview"]), theme["description"])
+                         for name, theme in desktop.themes().items())
+        box.addWidget(self.themes, 1)
         self.load_theme()
         return widget
 
     def load_theme(self):
-        wallpaper_page.mark(self.themes, desktop.current_theme())
+        self.themes.mark(desktop.current_theme())
         color = desktop.accent()
         self.accent_reset.setVisible(color != "theme")
         self.accent.set_color(self.palette().color(QPalette.ColorRole.Highlight).name().upper() if color == "theme" else color)

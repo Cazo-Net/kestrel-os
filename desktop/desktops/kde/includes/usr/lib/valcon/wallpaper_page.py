@@ -8,15 +8,68 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget)
 
 SIZE = QSize(200, 112)
-COLUMNS = 3
 
 
-def mark(cards, value):
-    """Check the card with this value, and show that with more than a shade of gray."""
-    for card in cards.buttons():
-        chosen = card.property("value") == value
-        card.setChecked(chosen)
-        card.setText(("✓ " if chosen else "") + card.property("title"))
+class Cards(QScrollArea):
+    """Pictures to choose from, in as many columns as fit."""
+
+    def __init__(self, size, choose):
+        """size is that of a picture. choose(value) runs after a click on one."""
+        super().__init__()
+        self.size, self.choose, self.columns = size, choose, 0
+        self.group, self.grid = QButtonGroup(self), None
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+
+    def fill(self, cards):
+        """Show these: (value, title, picture, description)."""
+        for card in self.group.buttons():
+            self.group.removeButton(card)
+        content = QWidget()
+        rows, row = QVBoxLayout(content), QHBoxLayout()
+        self.grid = QGridLayout()
+        self.grid.setSpacing(14)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.addLayout(row)
+        rows.addStretch()
+        row.addLayout(self.grid)
+        row.addStretch()
+        for value, title, picture, description in cards:
+            card = QToolButton()
+            card.setCheckable(True)
+            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            card.setIcon(QIcon(picture))
+            card.setIconSize(self.size)
+            short = card.fontMetrics().elidedText(title, Qt.TextElideMode.ElideMiddle, self.size.width() - 20)
+            card.setProperty("title", short.replace("&", "&&"))
+            card.setProperty("value", value)
+            card.setToolTip(description)
+            card.clicked.connect(lambda _checked, v=value: self.choose(v))
+            self.group.addButton(card)
+        self.columns = 0
+        self.arrange()
+        self.setWidget(content)
+
+    def arrange(self):
+        cards = self.group.buttons()
+        width = cards[0].sizeHint().width() if cards else self.size.width()
+        columns = max(1, (self.viewport().width() + self.grid.spacing()) // (width + self.grid.spacing()))
+        if columns != self.columns:
+            self.columns = columns
+            for i, card in enumerate(cards):
+                self.grid.addWidget(card, i // columns, i % columns)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.grid:
+            self.arrange()
+
+    def mark(self, value):
+        """Check the card with this value, and show that with more than a shade of gray."""
+        for card in self.group.buttons():
+            chosen = card.property("value") == value
+            card.setChecked(chosen)
+            card.setText(("✓ " if chosen else "") + card.property("title"))
 
 
 def thumbnail(path):
@@ -37,7 +90,7 @@ class WallpaperPage(QWidget):
         super().__init__()
         self.desktop, self.apply = desktop, apply
         self.pictures = {}
-        self.cards = QButtonGroup(self)
+        self.cards = Cards(SIZE, lambda value: self.apply("wallpaper", value))
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 16, 24, 16)
         box.addLayout(heading)
@@ -50,10 +103,7 @@ class WallpaperPage(QWidget):
         row.addWidget(self.remove)
         row.addStretch()
         box.addLayout(row)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        box.addWidget(self.scroll, 1)
+        box.addWidget(self.cards, 1)
         self.remove.setEnabled(False)
 
     def showEvent(self, event):
@@ -74,32 +124,9 @@ class WallpaperPage(QWidget):
                 found[name] = title
         if found != self.pictures:
             self.pictures = found
-            self.fill()
-        mark(self.cards, now)
+            self.cards.fill((value, title, thumbnail(self.desktop.small_picture(value)), "") for value, title in found.items())
+        self.cards.mark(now)
         self.remove.setEnabled(now in map(str, own))
-
-    def fill(self):
-        for card in self.cards.buttons():
-            self.cards.removeButton(card)
-        widget = QWidget()
-        grid = QGridLayout(widget)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(14)
-        for i, (value, title) in enumerate(self.pictures.items()):
-            card = QToolButton()
-            card.setCheckable(True)
-            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            card.setIcon(QIcon(thumbnail(self.desktop.small_picture(value))))
-            card.setIconSize(SIZE)
-            short = card.fontMetrics().elidedText(title, Qt.TextElideMode.ElideMiddle, SIZE.width() - 20)
-            card.setProperty("title", short.replace("&", "&&"))
-            card.setProperty("value", value)
-            card.clicked.connect(lambda _checked, v=value: self.apply("wallpaper", v))
-            self.cards.addButton(card)
-            grid.addWidget(card, i // COLUMNS, i % COLUMNS)
-        grid.setRowStretch(grid.rowCount(), 1)
-        grid.setColumnStretch(COLUMNS, 1)
-        self.scroll.setWidget(widget)
 
     def add(self):
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
@@ -109,7 +136,7 @@ class WallpaperPage(QWidget):
             self.apply("wallpaper", path)
 
     def ask_to_remove(self):
-        path = pathlib.Path(self.cards.checkedButton().property("value"))
+        path = pathlib.Path(self.cards.group.checkedButton().property("value"))
         answer = QMessageBox.question(self, "Remove this picture?",
                                       f"“{path.stem}” goes to the trash, and the desktop shows the theme's own picture again. "
                                       "The file that you added it from stays where it is.")
