@@ -33,6 +33,11 @@ cat > $here/xorg.conf <<-EOF
 	EndSection
 	Section "ServerFlags"
 		Option "AutoAddGPU" "false"
+		# X.Org would turn black after ten minutes without input, also in the middle of a long setup.
+		Option "BlankTime" "0"
+		Option "StandbyTime" "0"
+		Option "SuspendTime" "0"
+		Option "OffTime" "0"
 	EndSection
 EOF
 # With this, /etc/xdg/autostart/valcon-basic-picture.desktop explains the slow screen after the login.
