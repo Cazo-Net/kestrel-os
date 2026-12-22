@@ -1,1 +1,1 @@
-include $(sort $(wildcard $(BR2_EXTERNAL_KESTREL_PATH)/package/*/*.mk))
+include $(sort $(wildcard $(BR2_EXTERNAL_VALCON_PATH)/package/*/*.mk))

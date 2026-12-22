@@ -2,4 +2,4 @@
 # Show system information on the console at the end of boot.
 [ "$1" = start ] || exit 0
 echo
-kestrel-info
+valcon-info
