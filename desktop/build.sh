@@ -56,7 +56,7 @@ fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
 # What the build itself needs. A desktop can add its own, such as a compiler.
-tools="live-build librsvg2-bin python3 fonts-inter grub-common"
+tools="live-build librsvg2-bin python3 fonts-inter grub-common qt6-l10n-tools"
 if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
 	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
 fi
@@ -186,6 +186,9 @@ branding=$c/includes.chroot/etc/calamares/branding/valcon
 sed -i "s/@VERSION@/$version/g" "$branding/branding.desc"
 in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png && \
 	rsvg-convert -w 200 art/logo.svg -o ${branding#"$work/"}/welcome.png"
+mkdir -p "$branding/lang"
+cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
+in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 # A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
 cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \

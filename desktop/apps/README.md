@@ -7,6 +7,7 @@ with your own rights, never as root. They are in every desktop image.
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
+| Valcon Monitor | `valcon-monitor` | The computer's load, the running programs and who they talk to |
 
 ## Valcon Vault
 
@@ -28,6 +29,9 @@ or drop files on the window, to add them. Text is saved as you type.
   The old password then opens only copies of the vault that were made before.
 - Whoever made a vault knows its key. If someone else gave you one, change its password before
   you add anything.
+- `valcon-vault --folder PATH --title NAME` has the vaults in that folder and no others, for
+  the workspace of one client. It refuses a folder that is a link or belongs to another user,
+  and does the same if the folder above it is one.
 
 | Key | Action |
 | --- | --- |
@@ -105,6 +109,31 @@ the IEEE's list in Debian's `ieee-data`.
 
 It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
 
+## Valcon Monitor
+
+Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's System Monitor.
+
+- **Overview** shows the last two minutes of the processor, memory, network and disk, the
+  busiest programs, and how full the disks are. Point at a chart to read a moment.
+- **Programs** groups processes by the app that they belong to. Choose one to see where its
+  file came from, how it was started and its connections, or to end it.
+- **Network** lists connections, and says which programs accept them from other computers.
+
+**Worth knowing** points out facts that deserve a look: a program that runs from a temporary
+folder, whose file was replaced, that takes the name of a kernel process, or that other
+computers can reach. None of them proves that something is wrong, and a program without them
+is not proven safe. Malware with root rights can hide from any monitor that runs on the same
+system.
+
+It has no root rights, so it shows the connections of system services without the name of
+their program, and it can end only your own programs. It reads `/proc` and changes nothing,
+keeps no history on the disk, and does no work while its window is hidden or minimized.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Overview, programs, network |
+| `Ctrl+F` | Search |
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -117,6 +146,7 @@ Don't use style sheets: they switch off the theme's own controls.
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
+    xvfb-run python3 tests/test_monitor.py         # the monitor
 
 They need the packages in `packages.list` and, apart from the first, a system where bubblewrap
 works. `tests/network_lab.py` makes the network inside its own namespaces, so nothing real is

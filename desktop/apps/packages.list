@@ -6,6 +6,7 @@ ieee-data
 libzxcvbn0
 python3
 python3-nacl
+python3-psutil
 python3-pyside6.qtdbus
 python3-pyside6.qtwidgets
 qt6-svg-plugins

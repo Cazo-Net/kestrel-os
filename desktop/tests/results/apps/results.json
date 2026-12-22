@@ -43,5 +43,15 @@
     "check": "Network Scanner: names the service on an open port",
     "passed": true,
     "detail": ""
+  },
+  {
+    "check": "Monitor: the tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 26 tests in 47.378s OK One update of the program list takes 104.8 ms for 132 processes, of which 35.6 ms are for reading what the kernel says about them"
+  },
+  {
+    "check": "Monitor: Meta+Esc opens it",
+    "passed": true,
+    "detail": "2001 /usr/bin/python3 -I /usr/bin/valcon-monitor"
   }
 ]
