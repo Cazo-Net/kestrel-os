@@ -12,3 +12,5 @@ systemctl disable unattended-upgrades.service
 chmod +x /usr/bin/install-valcon /usr/share/valcon/finish-install
 # Calamares brings its own menu entry, without our launcher.
 dpkg-divert --local --rename --divert /usr/share/valcon/calamares.desktop --add /usr/share/applications/calamares.desktop
+# smartctl is for the hardware check. Its service would watch the disks all the time.
+systemctl disable smartmontools.service

@@ -31,6 +31,28 @@ location, a keyboard layout, a disk, and your name and password.
 - The password you choose is the only one on the system. It needs at least 8 characters and
   can't be a common word. The root account has none; use `sudo`.
 
+Before the installer, a window tells what works on this computer, what doesn't, and what it
+can't tell. It only reads, and nothing leaves the computer. "Works" means that a driver is in use
+or that the part answered; nobody has listened to the speakers or looked at the camera's picture.
+
+### Beside Windows
+
+Back up your files first. Then choose **Install beside Windows or another system**, click the
+Windows partition, and drag the divider to share the space. Each start then offers Valcon and
+Windows for 10 seconds.
+
+- **BitLocker** (also called device encryption): only Windows can make its partition smaller. Save
+  your recovery key from aka.ms/myrecoverykey, free at least 30 GB with Shrink Volume in Disk
+  Management, and choose **Replace a partition or use free space** in the installer. Windows can
+  ask for the recovery key once after Valcon is installed.
+- **Fast Startup** leaves Windows half open on the disk. Hold Shift while you choose Shut down.
+  The installer refuses to go on when Windows was not shut down completely, or when its disk has
+  errors or waits for a disk check.
+- **The first start of Windows** after the installation begins with a disk check. That is normal:
+  Windows looks at its smaller partition once.
+- **Secure Boot** can stay on.
+- Valcon keeps the clock in local time, as Windows does.
+
 The installed system gets Debian's security updates every day by itself. Run
 `sudo apt update && sudo apt upgrade` for the rest.
 
@@ -162,12 +184,16 @@ freezes and overfills the system.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
+    python3 tests/install_test.py windows --work /tmp/vm --firmware secureboot --windows
 
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
 from that disk, logs in, checks the system, updates it and restarts again. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
-`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
-refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
+`tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
+Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
+`mtools` and `dosfstools`. With `--encrypt --weak` the test only checks that the installer refuses
+a weak passphrase. `installer/tests/` has tests of that and of the hardware check that need no
+virtual machine.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
 
@@ -239,8 +265,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- Installing beside Windows has been tested on a virtual disk laid out like a Windows computer, not
+  with a real Windows, and not with BitLocker. "Replace a partition" and manual partitioning are untested.
+- The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
-- The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
