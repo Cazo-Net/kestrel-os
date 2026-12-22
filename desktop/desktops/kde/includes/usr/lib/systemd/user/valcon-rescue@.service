@@ -1,0 +1,9 @@
+[Unit]
+Description=Close a frozen app
+CollectMode=inactive-or-failed
+
+[Service]
+# The window manager gives the number of the active window's process, or 0.
+ExecStart=/usr/bin/valcon-rescue close %i
+Slice=session.slice
+OOMScoreAdjust=100

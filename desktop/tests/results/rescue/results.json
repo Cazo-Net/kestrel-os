@@ -1,0 +1,124 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "iso_size": 1352800256,
+  "version": "0.1.0-alpha",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 431,
+  "checks": [
+    {
+      "check": "Compressed memory is on",
+      "passed": true,
+      "detail": "/dev/zram0 partition 4015100 0 100"
+    },
+    {
+      "check": "An app that fills the memory is ended, with compressed memory",
+      "passed": true,
+      "detail": "after 122 s, the desktop's longest pause was 15.8 s"
+    },
+    {
+      "check": "The reason is given, with compressed memory",
+      "passed": true,
+      "detail": "1988 notify-send --app-name=Valcon --icon=dialog-warning --expire-time=0 --wait --action=again=Open again -- Memory Hog was closed It needed more memory than this computer has left. Closing it kept everything else running."
+    },
+    {
+      "check": "Compressed memory is off for the second round",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "An app that fills the memory is ended, without it",
+      "passed": true,
+      "detail": "after 72 s, the desktop's longest pause was 6.8 s"
+    },
+    {
+      "check": "The reason is given, without it",
+      "passed": true,
+      "detail": "2461 notify-send --app-name=Valcon --icon=dialog-warning --expire-time=0 --wait --action=again=Open again -- Memory Hog was closed It needed more memory than this computer has left. Closing it kept everything else running."
+    },
+    {
+      "check": "The screen locks",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The screen stays locked after a crash",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Plasma session starts",
+      "passed": true,
+      "detail": "161 s after power on"
+    },
+    {
+      "check": "Memory protection is on at every level",
+      "passed": true,
+      "detail": "1000 314572800 314572800"
+    },
+    {
+      "check": "The desktop goes after the apps when memory runs out",
+      "passed": true,
+      "detail": "100 100"
+    },
+    {
+      "check": "Network comes back after a crash",
+      "passed": true,
+      "detail": "process 777, then 1357"
+    },
+    {
+      "check": "The network works after that",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Sound comes back after a crash of pipewire",
+      "passed": true,
+      "detail": "process 867, then 1386"
+    },
+    {
+      "check": "Sound comes back after a crash of wireplumber",
+      "passed": true,
+      "detail": "process 1387, then 1411"
+    },
+    {
+      "check": "The bar comes back after a crash",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The window manager comes back and the editor stays open",
+      "passed": true,
+      "detail": "editor 1484"
+    },
+    {
+      "check": "Meta+Shift+Q asks, and Enter keeps the app open",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The frozen app is closed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It opens again from the same window",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Closing it on purpose is not called a crash",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A crash is explained in one sentence",
+      "passed": true,
+      "detail": "1752 notify-send --app-name=Valcon --icon=dialog-warning --expire-time=0 --wait --action=again=Open again -- Kate crashed It stopped because of a fault in the app. The rest of the computer is fine."
+    },
+    {
+      "check": "No copy of a crashed app's memory is kept",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}
