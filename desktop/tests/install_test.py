@@ -169,10 +169,11 @@ class VM(LiveVM):
         end = time.time() + timeout * SLOW
         while time.time() < end:
             number = int(time.time() * 1000)
-            self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
             self.agent.settimeout(5)
             data = b""
             try:
+                # Sending can wait too: nobody reads until the guest is up, and about 70 questions fill the pipe.
+                self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
                 # A slow guest answers earlier questions first, so read on to this one's answer.
                 while f'"return": {number}}}'.encode() not in data:
                     if not (more := self.agent.recv(1 << 20)):

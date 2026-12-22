@@ -260,6 +260,8 @@ def clean(top):
         except subprocess.CalledProcessError as error:  # the next update must still be kept
             print(f"valcon-undo: number {name} can't be removed: {error.stderr}", file=sys.stderr)
 
+    if (top / "@new").exists():  # going back failed, or the computer went off before it was done
+        subprocess.run(["btrfs", "subvolume", "delete", "-c", "-R", str(top / "@new")], stdout=subprocess.DEVNULL)
     found, wanted = points(top), planned()
     names = {f.name for folder in (top / "@undo", SAVED) if folder.exists() for f in folder.iterdir()}
     for name in names - {str(p["id"]) for p in found}:
@@ -626,12 +628,11 @@ def started():
     """Tell the boot menu that this start worked. Waits until someone can log in."""
     RUN.mkdir(exist_ok=True)
     STARTED_BY.write_text(started_by())  # before the mark goes
-    if subprocess.run(["systemctl", "is-active", "--quiet", "display-manager"]).returncode == 0:
-        steady = 0
-        while steady < 3:  # a login screen that keeps crashing is not a working start
-            time.sleep(5)
-            sessions = [s.split() for s in run("loginctl", "list-sessions", "--no-legend").splitlines()]
-            steady = steady + 1 if any("seat0" in s for s in sessions) else 0
+    steady = 0  # a login screen that fails or keeps crashing is not a working start
+    while steady < 3 and (state := run("systemctl", "show", "-P", "ActiveState", "display-manager").strip()) != "inactive":
+        time.sleep(5)
+        sessions = [s.split() for s in run("loginctl", "list-sessions", "--no-legend").splitlines()]
+        steady = steady + 1 if state == "active" and any("seat0" in s for s in sessions) else 0
     # The other mark stays while apt works, and when another menu left an update that was cut off as it is.
     keep = UPDATING.exists() or started_by() == "other"
     run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if keep else ["valcon_updating"]))

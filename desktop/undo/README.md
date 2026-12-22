@@ -107,6 +107,15 @@ Everyday work with files, the middle of three runs, on a disk that writes 1.4 GB
 | Read 4,700 small files, nothing cached | 0.9 s | 1.1 s |
 | Save a database 500 times | 0.8 s | 0.7 s |
 
+Starting Valcon doesn't get slower. The same installed system started twice from both disks, side
+by side in QEMU without KVM, where everything takes many times longer than on a computer:
+
+| | ext4, without undo | Btrfs, with undo |
+| --- | --- | --- |
+| Until the login screen | 94 and 98 s | 95 and 85 s |
+| From the password to the window manager | 38 and 39 s | 35 and 34 s |
+| Read from the disk until the desktop is there | 403 and 381 MB | 315 and 316 MB |
+
 Home folders and virtual machines are marked with `chattr +C`, so that Btrfs changes their files
 in place. That keeps games, databases and virtual disks fast. It keeps no checksums of these
 files then, just like ext4.

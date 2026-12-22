@@ -439,19 +439,25 @@ btrfs subvolume snapshot /mnt/@undo/{point}/root /mnt/@new; mv /mnt/@ /mnt/@undo
               and "@new" not in out and "before-cut" in out and "No such file" in out, out)
         vm.settled()
 
-        # A menu entry whose files are gone.
-        vm.sh("valcon-undo back; sed -i 's/valcon.undo=[0-9]*/valcon.undo=99999/' /boot/grub/valcon-undo.cfg")
+        # A menu entry whose files are gone, and then a login screen that can't start.
+        vm.sh("valcon-undo back; sed -i 's/valcon.undo=[0-9]*/valcon.undo=99999/' /boot/grub/valcon-undo.cfg; "
+              "printf '[Service]\\nExecStart=/bin/false\\nRestart=always\\nRestartSec=1s\\n' > /etc/systemd/system/display-manager.service")
         vm.restart()
         vm.wait_up()
         rc, out = vm.sh("cat /var/lib/valcon-undo/last.json; dpkg-query -W demo-app")
         check("An incomplete point changes nothing", '"ok": false' in out and "demo-app\t1.0" in out, out)
-        vm.settled()
+        rc, out = vm.sh("until systemctl -q is-active multi-user.target; do sleep 1; done; sleep 20; "
+                        "systemctl show -P NRestarts display-manager; grub-editenv /boot/grub/grubenv list")
+        vm.sh("rm /etc/systemd/system/display-manager.service; systemctl daemon-reload; systemctl stop display-manager; systemctl reset-failed")
+        check("A start whose login screen fails counts as failed until that is repaired",
+              not out.startswith("0") and "valcon_starting=1" in out and vm.settled(), out)
 
-        rc, out = vm.sh("""for i in $(seq 9); do valcon-undo save test$i; done
-mount -o subvolid=5 """ + root + """ /mnt; ls /mnt/@undo | wc -l; umount /mnt; ls /boot/valcon-undo | wc -l; dpkg --audit""")
+        rc, out = vm.sh("mount -o subvolid=5 " + root + """ /mnt; btrfs subvolume snapshot /mnt/@ /mnt/@new
+for i in $(seq 9); do valcon-undo save test$i; done
+ls /mnt | grep -c @new; ls /mnt/@undo | wc -l; umount /mnt; ls /boot/valcon-undo | wc -l; dpkg --audit""")
         titles = [q["title"].split()[0] for q in vm.undo_list()["points"]]
-        check("The newest points and the first of the day stay", titles == [f"test{n}" for n in range(9, 2, -1)] + ["Before"]
-              and out.splitlines()[-2:] == ["8", "8"], titles)
+        check("The newest points and the first of the day stay, and nothing that an interrupted going back left behind",
+              titles == [f"test{n}" for n in range(9, 2, -1)] + ["Before"] and out.splitlines()[-3:] == ["0", "8", "8"], titles)
         vm.sh("valcon-undo delete $(valcon-undo list | head -1 | awk '{print $1}'); "
               "fallocate -l $(($(df -B1 --output=avail / | tail -1) - 900000000)) /var/tmp/fill; valcon-undo save full")
         titles = [q["title"].split()[0] for q in vm.undo_list()["points"]]
