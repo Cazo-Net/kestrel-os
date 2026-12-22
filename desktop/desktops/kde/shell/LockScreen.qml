@@ -236,7 +236,7 @@ MouseArea {
             Text {
                 id: digits
                 y: -font.pixelSize * 0.442
-                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
                 color: Kirigami.ColorUtils.linearInterpolation(root.ink, "white", 0.6)
                 font { family: "Saira Valcon Clock"; pixelSize: root.small ? 110 : 150; letterSpacing: -2 }
             }

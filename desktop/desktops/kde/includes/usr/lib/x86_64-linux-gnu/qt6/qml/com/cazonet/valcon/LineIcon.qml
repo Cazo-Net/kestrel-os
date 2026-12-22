@@ -1,18 +1,33 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import com.cazonet.valcon.system as System
 
 // A line icon in the color of the text around it, or an application's own icon.
-// Inside Plasma an icon file is replaced by the icon theme's picture when that has the same name.
-// So the files are called home.line.svg and not home.svg.
-Kirigami.Icon {
+Item {
+    id: icon
     property string line
     property var picture
+    property bool mask      // draw the picture in one color too
+    property alias color: drawing.color
 
     implicitWidth: 24
     implicitHeight: 24
-    source: line.length ? `file:///usr/share/valcon/lines/${line}.line.svg` : picture
-    isMask: line.length > 0
-    color: Kirigami.Theme.textColor
-    roundToIconSize: false
-    animated: false
+
+    System.Line {
+        id: drawing
+        anchors.fill: parent
+        name: icon.line
+        color: Kirigami.Theme.textColor
+    }
+    Loader {
+        anchors.fill: parent
+        active: !icon.line && !!icon.picture
+        sourceComponent: Kirigami.Icon {
+            source: icon.picture
+            isMask: icon.mask
+            color: icon.color
+            roundToIconSize: false
+            animated: false
+        }
+    }
 }

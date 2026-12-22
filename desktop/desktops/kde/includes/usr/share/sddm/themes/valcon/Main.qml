@@ -91,7 +91,7 @@ Rectangle {
                 Text {
                     id: digits
                     y: -font.pixelSize * 0.442
-                    text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                    text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
                     color: "#F4F6F8"
                     font { family: config.clockFont; pixelSize: root.small ? 110 : 150; letterSpacing: -2 }
                 }

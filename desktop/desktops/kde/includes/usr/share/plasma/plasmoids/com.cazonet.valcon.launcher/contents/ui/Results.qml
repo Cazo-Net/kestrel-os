@@ -98,7 +98,7 @@ ListView {
             picture: result.model.decoration
             color: result.ink
             // Icons of file types have colors of their own, and one of them can be that of the selection.
-            isMask: line.length > 0 || result.current && /^(application|audio|font|image|inode|package|text|video|x-office)-|^folder/.test(result.model.decoration)
+            mask: result.current && /^(application|audio|font|image|inode|package|text|video|x-office)-|^folder/.test(result.model.decoration)
         }
         Column {
             anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }

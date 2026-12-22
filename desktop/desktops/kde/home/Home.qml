@@ -125,7 +125,7 @@ Item {
             Text {
                 id: digits
                 y: -font.pixelSize * 0.442
-                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
                 color: home.light ? home.ink : Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
                 renderType: Text.NativeRendering
                 font { family: "Saira Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }

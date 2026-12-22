@@ -1,16 +1,21 @@
-// What the home screen needs from the system: how busy the computer is, what the user worked on
-// last, and the launcher. Reading three small files costs far less than a service that watches the
-// computer all the time.
+// What the desktop needs from the system: how busy the computer is, what the user worked on last,
+// the launcher, and line icons that are drawn at once. Reading three small files costs far less than
+// a service that watches the computer all the time.
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSGImageNode>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
@@ -173,6 +178,98 @@ private:
     int m_hiddenBar = 0, m_barScreen = -1;
 };
 
+// A drawing from /usr/share/valcon/lines in one color. Kirigami's Icon can show it too, but looks for
+// its name in the whole icon theme first. That takes 15 ms for each icon, and the launcher has 26.
+class Line : public QQuickItem
+{
+    Q_OBJECT
+    Q_PROPERTY(QString name MEMBER m_name WRITE setName)
+    Q_PROPERTY(QColor color MEMBER m_color WRITE setColor)
+
+public:
+    explicit Line(QQuickItem *parent = nullptr)
+        : QQuickItem(parent)
+    {
+        setFlag(ItemHasContents);
+    }
+
+    void setName(const QString &name)
+    {
+        m_name = name;
+        draw();
+    }
+
+    void setColor(const QColor &color)
+    {
+        m_color = color;
+        draw();
+    }
+
+protected:
+    void geometryChange(const QRectF &now, const QRectF &before) override
+    {
+        QQuickItem::geometryChange(now, before);
+        update();
+    }
+
+    void itemChange(ItemChange change, const ItemChangeData &data) override
+    {
+        if (change == ItemDevicePixelRatioHasChanged) {
+            update();
+        }
+        QQuickItem::itemChange(change, data);
+    }
+
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override
+    {
+        const qreal ratio = window()->effectiveDevicePixelRatio();
+        const QSize size = (this->size() * ratio).toSize();
+        if (m_name.isEmpty() || size.isEmpty()) {
+            delete old;
+            return nullptr;
+        }
+        auto node = static_cast<QSGImageNode *>(old);
+        if (!node || m_stale || m_drawn != size) {
+            QImageReader reader(QStringLiteral("/usr/share/valcon/lines/%1.line.svg").arg(m_name), "svg");
+            reader.setScaledSize(size);
+            QImage picture = reader.read();
+            if (picture.isNull()) {
+                qWarning("%s: %s", qPrintable(reader.fileName()), qPrintable(reader.errorString()));
+                delete old;
+                return nullptr;
+            }
+            QPainter painter(&picture);
+            painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            painter.fillRect(picture.rect(), m_color);
+            painter.end();
+            if (!node) {
+                node = window()->createImageNode();
+                node->setOwnsTexture(true);
+                node->setFiltering(QSGTexture::Linear);
+            }
+            node->setTexture(window()->createTextureFromImage(picture, QQuickWindow::TextureCanUseAtlas));
+            m_drawn = size;
+            m_stale = false;
+        }
+        // On whole pixels of the display the lines stay sharp.
+        const QPointF at = mapToScene({}) * ratio;
+        node->setRect(QRectF((QPointF(at.toPoint()) - at) / ratio, QSizeF(size) / ratio));
+        return node;
+    }
+
+private:
+    void draw()
+    {
+        m_stale = true;
+        update();
+    }
+
+    QString m_name;
+    QColor m_color;
+    QSize m_drawn;
+    bool m_stale = true;
+};
+
 class ValconSystemPlugin : public QQmlExtensionPlugin
 {
     Q_OBJECT
@@ -180,6 +277,7 @@ class ValconSystemPlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
+        qmlRegisterType<Line>(uri, 1, 0, "Line");
         qmlRegisterType<Load>(uri, 1, 0, "Load");
         qmlRegisterType<Work>(uri, 1, 0, "Work");
         qmlRegisterSingletonType<Shell>(uri, 1, 0, "Shell", [](QQmlEngine *, QJSEngine *) {
