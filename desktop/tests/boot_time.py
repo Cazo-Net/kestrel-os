@@ -38,7 +38,7 @@ class VM(desktop_test.VM):
         command = super().command(*args)
         options = re.sub(r"findiso=\S*", "", self.entry["options"])  # GRUB fills this in
         command += ["-kernel", str(self.folder / "vmlinuz"), "-initrd", str(self.folder / "initrd.img"),
-                    "-append", f"{options} plymouth.ignore-serial-consoles console=ttyS0,115200 console=tty0"]
+                    "-append", f"{options} valcon.nosetup plymouth.ignore-serial-consoles console=ttyS0,115200 console=tty0"]
         if self.cpus:
             command[command.index("-smp") + 1] = str(len(os.sched_getaffinity(0) & cpu_set(self.cpus)))
             command = ["taskset", "-c", self.cpus, *command]
