@@ -26,7 +26,7 @@ class Preview(Hero):
     def __init__(self, main, open_one):
         super().__init__("stage", 96)
         self.main = main
-        self.values, self.window, self.shades = None, None, ()
+        self.shown = self.window = None
         self.headline = words("", 2.2, 650, "loud")
         self.line = words("", 1.05, tone="soft")
         self.detail = words("", .9, tone="quiet")
@@ -45,9 +45,10 @@ class Preview(Hero):
         """Is there room for the words beside the terminal?"""
         return self.width() >= 700 and self.height() >= 230
 
-    def show_values(self, values, shades):
-        if (values, shades) != (self.values, self.shades):
-            self.values, self.shades, self.window = values, shades, None
+    def show_values(self, *what):
+        """The settings, the colors that programs write with, and the colors of the desktop."""
+        if what != self.shown:
+            self.shown, self.window = what, None
             self.update()
 
     def resizeEvent(self, event):
@@ -59,15 +60,16 @@ class Preview(Hero):
         paint.save()
         super().draw_picture(paint, box, tones)
         paint.restore()
-        if not self.values:
+        if not self.shown:
             return
+        values = self.shown[0]
         place = box.adjusted(350 if self.large() else 18, 22 if self.large() else 12, -24 if self.large() else -18, -22 if self.large() else -12)
         size, scale = place.size().toSize(), self.devicePixelRatioF()
         if not self.window or self.window.deviceIndependentSize().toSize() != size or self.window.devicePixelRatio() != scale:
-            self.window = terminal_drawing.window(size, scale, self.values, self.shades)
-        if self.values["opacity"] != "100":     # the wallpaper shows through
+            self.window = terminal_drawing.window(size, scale, *self.shown)
+        if values["opacity"] != "100":      # the wallpaper shows through
             behind = self.main.picture()
-            if self.values["blur"] == "on":
+            if values["blur"] == "on":
                 behind = behind.scaled(48, 27, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
             high = behind.width() * place.height() / place.width()
             paint.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -132,11 +134,11 @@ class KeyField(QStackedWidget):
         self.setFixedSize(236, 38)
         self.button = KeyButton(title)
         self.button.clicked.connect(self.listen)
+        self.setFocusProxy(self.button)
         self.field = QKeySequenceEdit()
         self.field.setMaximumSequenceLength(1)
         self.field.setAccessibleName(f"New keys: {title}")
         line = self.field.findChild(QLineEdit)
-        line.setPlaceholderText("Press the new keys")
         none = line.addAction(QIcon.fromTheme("edit-delete-symbolic"), QLineEdit.ActionPosition.TrailingPosition)
         none.setToolTip("No keys")
         none.triggered.connect(lambda: self.take(""))
@@ -289,7 +291,8 @@ class Terminal(Page):
     def add(self, name, title, control):
         """Connect a control with its setting. Returns the button that takes the user's change back."""
         control.chosen.connect(lambda value: self.change(name, ("on" if value else "off") if isinstance(control, Switch) else str(value)))
-        back = IconButton("arrow-back-up", "Go back to the default", lambda: self.change(name, "default"))
+        # The button hides itself, so the keyboard goes to the control first.
+        back = IconButton("arrow-back-up", "Go back to the default", lambda: (control.setFocus(), self.change(name, "default")))
         back.setAccessibleName(f"Reset: {title}")
         back.hide()
         self.controls[name], self.backs[name] = control, back
@@ -311,6 +314,7 @@ class Terminal(Page):
         made = Choices(least, most)
         made.fill([Picture(value, says, lambda size, scale, v=value: draw(size, scale, v), shape=shape) for value, says in choices])
         back = self.add(name, title, made)
+        back.setFixedSize(28, 28)
         room = back.sizePolicy()
         room.setRetainSizeWhenHidden(True)
         back.setSizePolicy(room)
@@ -407,7 +411,7 @@ class Terminal(Page):
                 each[2] = now
                 choices.renew()
         scheme = values["colors"]
-        self.preview.show_values(values, self.shades[scheme])
+        self.preview.show_values(values, self.shades[scheme], self.main.colors())
         self.preview.headline.setText(scheme.removeprefix("Valcon"))
         self.preview.line.setText(f"{values['font']}, {values['font-size']} pt")
         many = len(changed)

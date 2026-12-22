@@ -6,7 +6,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 
 from miniature import icon
-from surface import faint
+from surface import faint, mix
 
 HEAD = 38       # the height of a window's title bar
 
@@ -82,7 +82,7 @@ def _sheet(size, scale, color):
 
 def prompt(size, scale, v):
     picture, paint = _sheet(size, scale, v["background"])
-    ink = Ink(paint, v, 14, 0, 12)
+    ink = Ink(paint, v, 14, 0, max(9, min(13, round(size.width() / 16.5))))      # the longest prompt has 26 letters
     ink.y = (size.height() - 3 * ink.line) / 2 + (ink.line - ink.high) / 2
     ink.prompt(v)
     ink.write("ls", v["text"], v["prompt"] in ("valcon", "short"))
@@ -116,6 +116,8 @@ def colors(size, scale, v, shades):
     ink.write("nmap", v["text"], True)
     for said in ((("22", 1), ("open", 2), ("ssh", 0)), (("80", 1), ("open", 2), ("http", 0)), (("443", 1), ("open", 2), ("https", 0))):
         ink.next()
+        if ink.y + ink.high > size.height() - 18:
+            break
         for i, (word, shade) in enumerate(said):
             ink.write(word.ljust(5) if i < 2 else word, shades[shade - 1] if shade else v["text"])
     step = (size.width() - 24) / len(shades)
@@ -136,48 +138,50 @@ def font(size, scale, v):
     return picture
 
 
-def window(size, scale, v, shades, small=.74):
-    """A whole terminal window, a little smaller than a real one. Its background can be clear."""
+def window(size, scale, v, shades, desktop, small=.74):
+    """A whole terminal window, a little smaller than a real one. Its background can be clear.
+
+    The title bar and the frame have the colors of the desktop, which are miniature.Colors.
+    """
     picture, paint = _sheet(size, scale, Qt.GlobalColor.transparent)
     paint.scale(small, small)
     box = QRectF(0, 0, size.width() / small, size.height() / small)
-    text, accent, back = QColor(v["text"]), QColor(v["accent"]), QColor(v["background"])
-    paint.fillRect(box, faint(back, int(v["opacity"]) / 100))
-    paint.fillRect(QRectF(0, 0, box.width(), HEAD), faint(text, .04))
+    paint.fillRect(box.adjusted(0, HEAD, 0, 0), faint(QColor(v["background"]), int(v["opacity"]) / 100))
+    paint.fillRect(QRectF(0, 0, box.width(), HEAD), mix(desktop.window, desktop.text, .03))
     in_head = v["tab-bar"] == "always" and v["tab-position"] == "top"   # the tabs are in the title bar
-    _tab(paint, "~/Reports" if in_head else "~/Reports — Konsole", accent, back)
+    _tab(paint, "~/Reports" if in_head else "~/Reports — Konsole", desktop)
     for i, name in enumerate(("x", "square", "minus")):
-        icon(paint, name, QRectF(box.width() - 28 - i * 36, HEAD / 2 - 8, 16, 16), faint(text, .8))
+        icon(paint, name, QRectF(box.width() - 28 - i * 36, HEAD / 2 - 8, 16, 16), faint(desktop.text, .8))
     inside = box.adjusted(0, HEAD, 0, 0)
     if in_head:
-        icon(paint, "plus", QRectF(158, HEAD / 2 - 9, 18, 18), faint(text, .7))
+        icon(paint, "plus", QRectF(158, HEAD / 2 - 9, 18, 18), faint(desktop.text, .7))
     elif v["tab-bar"] == "always":
         inside.setBottom(box.bottom() - 34)
-        paint.fillRect(QRectF(0, inside.bottom(), box.width(), 1), faint(text, .15))
-        paint.fillRect(QRectF(4, inside.bottom() + 5, 118, 25), faint(accent, .2))
-        paint.setPen(text)
+        paint.fillRect(QRectF(0, inside.bottom(), box.width(), 34), mix(desktop.window, desktop.text, .03))
+        paint.fillRect(QRectF(4, inside.bottom() + 5, 118, 25), faint(desktop.accent, .25))
+        paint.setPen(desktop.text)
         paint.setFont(QFont())
         paint.drawText(QRectF(4, inside.bottom() + 5, 118, 25), Qt.AlignmentFlag.AlignCenter, "~/Reports")
     if v["scroll-bar"] != "hidden":
-        paint.fillRect(QRectF(5 if v["scroll-bar"] == "left" else box.width() - 11, inside.bottom() - inside.height() * .45, 6, inside.height() * .4), faint(text, .35))
+        paint.fillRect(QRectF(5 if v["scroll-bar"] == "left" else box.width() - 11, inside.bottom() - inside.height() * .45, 6, inside.height() * .4), faint(QColor(v["text"]), .35))
     _text(paint, inside, v, shades)
     paint.setBrush(Qt.BrushStyle.NoBrush)
-    paint.setPen(QPen(accent, 1.4))
+    paint.setPen(QPen(desktop.accent, 1.4))
     paint.drawRect(box.adjusted(.7, .7, -.7, -.7))
     paint.end()
     return picture
 
 
-def _tab(paint, title, accent, back):
+def _tab(paint, title, desktop):
     face = QFont()
     wide = QFontMetricsF(face).horizontalAdvance(title) + 56
     shape = QPainterPath()
     for i, (x, y) in enumerate(((0, 0), (wide, 0), (wide + 20, HEAD), (0, HEAD))):
         shape.lineTo(x, y) if i else shape.moveTo(x, y)
-    paint.fillPath(shape, accent)
-    icon(paint, "terminal-2", QRectF(16, HEAD / 2 - 9, 18, 18), back)
+    paint.fillPath(shape, desktop.accent)
+    icon(paint, "terminal-2", QRectF(16, HEAD / 2 - 9, 18, 18), desktop.ink)
     paint.setFont(face)
-    paint.setPen(back)
+    paint.setPen(desktop.ink)
     paint.drawText(QRectF(44, 0, wide, HEAD), Qt.AlignmentFlag.AlignVCenter, title)
 
 
@@ -217,4 +221,6 @@ def _text(paint, room, v, shades):
             ink.write("2.4 s", faint(text, .55))
             ink.next()
     ink.prompt(v)
+    if said <= 0 and not greets:
+        ink.write("nmap 192.0.2.10", text, bold)
     ink.cursor(v["cursor"], text)

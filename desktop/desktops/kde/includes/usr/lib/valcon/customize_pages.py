@@ -117,7 +117,7 @@ class Themes(Page):
         self.column.addWidget(self.choice)
         self.accents = Choices(42, gap=4)
         self.accents.chosen.connect(self.pick)
-        row = Row("Accent color", "Of buttons, of what is selected, and of the falcon.", icon="color-filter")
+        row = Row("Accent color", "For buttons, for what is selected, and for the edge of the active window.", icon="color-filter")
         row.lines.addSpacing(8)
         line = QHBoxLayout()
         line.addWidget(self.accents, 1)
@@ -162,15 +162,20 @@ class Backdrop(Hero):
 
     def __init__(self):
         super().__init__("")
-        self.file, self.ready = None, None
+        self.file, self.ready, self.labels = None, None, ()
 
     def show_file(self, file):
         if file != self.file:
             self.file, self.ready = file, None
             self.update()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for label in self.labels:
+            label.setMaximumWidth(max(230, round(self.width() * (.42 if self.width() > 780 else .5)) - 10))
+
     def draw_picture(self, paint, box, tones):
-        size, scale = QSize(round(max(box.width() * .66, 420)), round(box.height())), self.devicePixelRatioF()
+        size, scale = QSize(round(max(box.width() * .6, 420)), round(box.height())), self.devicePixelRatioF()
         backwards = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
         if self.ready is None or self.ready.deviceIndependentSize().toSize() != size or self.ready.devicePixelRatio() != scale:
             self.ready = QPixmap(size * scale)
@@ -184,7 +189,7 @@ class Backdrop(Hero):
             faded.fillRect(self.ready.rect(), fade)
             faded.end()
             self.ready.setDevicePixelRatio(scale)
-        paint.setOpacity(1 if box.width() > 780 else .45)     # in a narrow window the words stand on the picture
+        paint.setOpacity(1 if box.width() > 780 else .45 if tones.dark else .25)      # in a narrow window the words stand on the picture
         paint.drawPixmap(QPointF(0 if backwards else box.width() - size.width(), 0), self.ready)
 
 
@@ -196,12 +201,12 @@ class Wallpapers(Page):
         self.card = Backdrop()
         self.headline = words("", 2.45, 650, "loud")
         self.line = words("", 1.05, tone="soft")
-        for label in (self.headline, self.line):
-            label.setMaximumWidth(400)
+        self.card.labels = self.headline, self.line
         self.remove = Button("Remove it", self.ask_to_remove, icon="trash")
         buttons = QHBoxLayout()
         buttons.setSpacing(10)
-        buttons.addWidget(Button("Add your own picture", self.add, icon="plus", main=True))
+        self.adder = Button("Add your own picture", self.add, icon="plus", main=True)
+        buttons.addWidget(self.adder)
         buttons.addWidget(self.remove)
         buttons.addStretch(1)
         inside = QVBoxLayout(self.card)
@@ -232,6 +237,8 @@ class Wallpapers(Page):
         self.card.show_file(self.main.wallpaper())
         self.headline.setText(theme.removeprefix("Valcon") if now == "theme" and theme else found.get(now, "Another picture"))
         self.line.setText("The picture of your theme. It changes with the theme." if now == "theme" else "It stays when you change the theme.")
+        if now not in own and self.remove.hasFocus():
+            self.adder.setFocus()
         self.remove.setVisible(now in own)
 
     def small(self, value, size, scale):
@@ -285,8 +292,8 @@ class Windows(Live):
     def build(self):
         self.part("New windows")
         self.pictures("tiling", 230, 2, (
-            ("on", "Snap side by side", "Each new window takes a part of the free space", dict(snapped=True, wide=1600)),
-            ("off", "Float", "Each window has a place and a size of its own", dict(snapped=False, wide=1600))))
+            ("on", "Snap side by side", "New windows share the screen", dict(snapped=True, wide=1600)),
+            ("off", "Float", "Each has its own place and size", dict(snapped=False, wide=1600))))
         self.gaps = Slider(0, 48, " px", 2)
         self.gaps.chosen.connect(lambda pixels: self.main.set("gaps", pixels))
         self.many = Segments([(n, str(n)) for n in range(1, 11)], 17)
@@ -310,7 +317,7 @@ class Bar(Live):
         self.pictures("bar", 160, 3, [(edge, edge.capitalize(), "", dict(edge=edge, hides=False, wide=1280)) for edge in ("left", "right", "bottom")])
         self.part("When it shows")
         self.pictures("bar-hiding", 230, 2, (
-            ("autohide", "Only at the edge", "It comes out when the pointer touches the edge", dict(hides=True, pointer=True, wide=1280)),
+            ("autohide", "Only at the edge", "When the pointer touches it", dict(hides=True, pointer=True, wide=1280)),
             ("none", "Always", "Windows leave room for it", dict(hides=False, wide=1280))))
         self.rows(Row("What is in it", "Right-click the bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
 
@@ -394,7 +401,7 @@ class Startup(Page):
     def build(self):
         self.part("While the desktop opens")
         self.splash = Choices(230, 2)
-        self.splash.fill([Picture("on", "The falcon", self.falcon, "It flies over the radar until the desktop is there"),
+        self.splash.fill([Picture("on", "The falcon", self.falcon, "It flies over the radar"),
                           Picture("off", "Only the desktop", self.empty, "It appears part by part")])
         self.splash.chosen.connect(lambda value: self.main.set("splash", value))
         self.column.addWidget(self.splash)

@@ -175,7 +175,7 @@ class Words(QLabel):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == event.Type.ApplicationPaletteChange:
+        if event.type() in (event.Type.PaletteChange, event.Type.ApplicationPaletteChange):     # Qt tells only windows about the second
             self.recolor()
 
 
@@ -251,14 +251,14 @@ class Button(Reached, QAbstractButton):
 class IconButton(Reached, QAbstractButton):
     """A small button with only a drawing. Its frame comes with the pointer or the keyboard."""
 
-    def __init__(self, icon, name, action=None):
+    def __init__(self, icon, name, action=None, size=34):
         super().__init__()
         self.icon_name = icon
         self.setToolTip(name)
         self.setAccessibleName(name)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setFixedSize(34, 34)
+        self.setFixedSize(size, size)
         if action:
             self.clicked.connect(lambda: action())
 
@@ -266,7 +266,7 @@ class IconButton(Reached, QAbstractButton):
         paint, tones, box = QPainter(self), Tones(self), QRectF(self.rect())
         if self.underMouse() or self.reached() or self.isDown():
             sheet(paint, box, tones, SMALL, SMALL_CUT, .02 if self.isDown() else .06, focus=self.reached())
-        line_icon(paint, self.icon_name, box.adjusted(8, 8, -8, -8), tones.loud if self.underMouse() else tones.soft)
+        line_icon(paint, self.icon_name, QRectF((box.width() - 18) / 2, (box.height() - 18) / 2, 18, 18), tones.loud if self.underMouse() else tones.soft)
 
 
 class Tag(QLabel):
@@ -325,7 +325,7 @@ class Hero(QWidget):
         self.draw_picture(paint, box, tones)
         paint.restore()
         for button in self.findChildren(Button):
-            if button.main and button.isEnabled() and tones.dark:   # the light it throws on the card
+            if button.main and button.isEnabled() and button.isVisible() and tones.dark:   # the light it throws on the card
                 place = QRectF(button.geometry())
                 for k in range(9, 0, -1):
                     paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
@@ -737,6 +737,11 @@ class Columns(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.arrange()
+
+    def event(self, event):
+        if event.type() == event.Type.LayoutRequest:    # a card has become higher or lower
+            self.arrange()
+        return super().event(event)
 
 
 class Group(QWidget):
