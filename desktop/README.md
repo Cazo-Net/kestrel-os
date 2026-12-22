@@ -32,7 +32,8 @@ undone with `valcon-desktop reset`.
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
-    valcon-desktop bar-hiding none   # always show the top bar
+    valcon-desktop bar right         # the edge that has the side bar
+    valcon-desktop bar-hiding none   # always show it
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -63,10 +64,9 @@ brings back the usual `user@computer:folder$`, and `valcon-terminal run-times of
 `Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
 puts the new part below.
 
-The top bar appears when the pointer touches the top edge of the screen, and hides again
-after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
-applications, files and settings, or right-click an application to pin it. The dock below
-hides when a window needs the space.
+The side bar appears when the pointer touches the left edge of the screen, and hides again
+after that. Its falcon button, or the Meta key, opens the launcher: type to search
+applications, files and settings, or right-click an application to pin it.
 
 ### Performance mode
 
@@ -156,7 +156,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the top bar, one lists the windows without 3D acceleration |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the side bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |

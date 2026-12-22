@@ -15,12 +15,12 @@ krohnkiteEnabled=true
 blurEnabled=true
 desktopchangeosdEnabled=true
 
-# The top bar shows at the first touch of the screen edge. With a pushback it takes
+# The side bar shows at the first touch of the screen edge. With a pushback it takes
 # a longer push, which a virtual machine's pointer cannot give.
 [Windows]
 ElectricBorderPushbackPixels=0
 
-# The top left corner is where the Valcon OS button appears, so it opens nothing else.
+# The top left corner is where the falcon button appears, so it opens nothing else.
 [Effect-overview]
 BorderActivate=9
 
