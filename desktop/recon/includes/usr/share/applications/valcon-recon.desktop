@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Recon
+Comment=Map a client's attack surface, inside the approved scope
+Exec=valcon-recon
+Icon=valcon-recon
+Categories=Qt;Network;Security;
+Keywords=scan;subdomain;port;nuclei;attack surface;scope;client;

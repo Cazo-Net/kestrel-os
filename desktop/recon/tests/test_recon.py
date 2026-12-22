@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Checks of Valcon Recon that need no scanner and no network. Needs PySide6 and bubblewrap; needs no screen.
+
+The CAZO EASM check runs only where the valcon command is installed, against a fake server on this machine.
+"""
+import ipaddress
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+HERE = pathlib.Path(__file__).resolve().parent
+DESKTOP = HERE.parents[1]
+for part in ("ai", "recon"):
+    tree = DESKTOP / part / f"includes/usr/lib/valcon-{part}"
+    sys.path.insert(0, str(tree) if tree.is_dir() else f"/usr/lib/valcon-{part}")
+sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
+
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton  # noqa: E402
+
+from valcon_ai.engagement import Engagement  # noqa: E402
+from valcon_ai.scope import ScopeError  # noqa: E402
+from valcon_recon import explain, recon as core, report, settings, space as spaces, window  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+NAMES, DNS = core.FIRST
+PORTS, SERVICES, WEB, CHECKS = core.SECOND
+
+
+class Base(unittest.TestCase):
+    targets, exclude = ["example.com", "*.example.com", "198.51.100.0/29"], ["payroll.example.com", "198.51.100.4"]
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.home = pathlib.Path(self.dir.name)
+        p = mock.patch.object(settings, "PATH", self.home / "settings.json")
+        p.start()
+        self.addCleanup(p.stop)
+        self.space = self.make("acme")
+
+    def make(self, name, **dates):
+        Engagement.create(self.home / name, f"{name.title()} Ltd", "Letter of 1 December", self.targets, self.exclude, **dates)
+        s = spaces.Space(self.home / name)
+        self.addCleanup(s.close)
+        return s
+
+    def scan(self, addresses=None):
+        """A recon whose names have been looked up."""
+        r = core.Recon(self.space)
+        r.begin()
+        for host, found in (addresses or {"www.example.com": ["93.184.216.34"]}).items():
+            r.feed(NAMES, json.dumps({"host": host, "sources": ["crtsh"]}))
+            r.feed(DNS, json.dumps({"host": host, "a": found}))
+        r.finish(DNS, "done")
+        return r
+
+    def with_issue(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 443}))
+        r.feed(SERVICES, json.dumps({"host": "www.example.com", "port": 443, "protocol": "https", "tls": True}))
+        found = {"template-id": "env-file", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com:443/.env",
+                 "info": {"name": "Exposed <b>.env</b> file", "severity": "high", "description": "Secrets & keys."}}
+        number = self.space.next_run()
+        self.space.run(number, ["echo", json.dumps(found)], ["https://www.example.com:443"], 20)
+        r.numbers["checks"] = number
+        r.feed(CHECKS, json.dumps(found))
+        for s in core.STAGES:
+            r.finish(s, "done")
+        return r
+
+
+class Scope(Base):
+    def test_excluded_addresses_are_cut_out_of_a_network(self):
+        r = core.Recon(self.space)
+        r.begin()
+        nets = [ipaddress.ip_network(h) for h in r.hosts if h[0].isdigit()]
+        covered = {str(a) for n in nets for a in n}
+        self.assertEqual(covered, {f"198.51.100.{i}" for i in range(8) if i != 4})
+
+    def test_names_outside_the_scope_are_kept_apart(self):
+        r = self.scan({"www.example.com": ["93.184.216.34"]})
+        for host in ("example.com.evil.test", "payroll.example.com", "partner.test"):
+            r.feed(NAMES, json.dumps({"host": host}))
+            self.assertIn(host, r.left_out)
+            self.assertNotIn(host, r.hosts)
+
+    def test_a_name_is_not_tested_where_it_points_somewhere_unapproved(self):
+        r = self.scan({"a.example.com": ["198.51.100.4"], "b.example.com": ["192.168.1.1"], "c.example.com": ["127.0.0.1"],
+                       "d.example.com": ["93.184.216.34", "10.0.0.1"], "e.example.com": ["169.254.169.254"], "ok.example.com": ["93.184.216.34"]})
+        states = {n[0]: h["state"] for n, h in r.hosts.items() if n.count(".") == 2}
+        self.assertEqual(states, {"a": "excluded", "b": "private", "c": "private", "d": "private", "e": "private", "o": "live"})
+        r.approve(set(r.hosts), "quick", "100")     # even if all of them are asked for
+        _, targets = r.command(PORTS)
+        self.assertEqual([t for t in targets if "example" in t], ["ok.example.com"])
+
+    def test_results_for_other_hosts_are_ignored(self):
+        r = self.scan()
+        r.approve(set(r.hosts), "quick", "100")
+        for host in ("evil.test", "payroll.example.com", "198.51.100.4"):
+            self.assertEqual(r.feed(PORTS, json.dumps({"host": host, "ip": host, "port": 80})), [])
+        self.assertEqual(r.counts()["ports"], 0)
+
+    def test_odd_output_does_no_harm(self):
+        r = self.scan()
+        for stage in core.STAGES:
+            for text in ("", "not json", "[]", "null", "{}", '{"host": 5}', '{"host": "www.example.com", "port": "x"}', '{"info": []}'):
+                r.feed(stage, text)
+        self.assertEqual(r.issues, [])
+
+    def test_nothing_runs_outside_the_approved_dates(self):
+        import datetime
+        self.space = self.make("late", end=datetime.date(2020, 1, 1))
+        with self.assertRaises(ScopeError):
+            core.Recon(self.space).begin()
+
+    def test_a_scope_that_shrinks_stops_the_scan(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace('"*.example.com", ', ""))
+        self.space.reload_scope()
+        with self.assertRaises(ScopeError):
+            r.command(PORTS)
+
+    def test_harmful_checks_are_always_left_out(self):
+        r = self.with_issue()
+        for depth in core.DEPTHS:
+            r.depth = depth
+            argv, _ = r.command(CHECKS)
+            self.assertEqual(argv[argv.index("-etags") + 1], core.NEVER)
+            for flag in ("-ni", "-dr"):
+                self.assertIn(flag, argv)
+
+    def test_names_that_share_an_address_share_its_ports(self):
+        r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})
+        r.approve({"www.example.com", "cdn.example.com", "x.example.com"}, "quick", "100")
+        r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 443}))
+        self.assertEqual([n for n, h in r.hosts.items() if h["ports"]], ["www.example.com", "cdn.example.com"])
+
+
+class Isolation(Base):
+    def test_a_tool_sees_only_its_own_targets(self):
+        other = self.make("rival")
+        (other.folder / "secret.txt").write_text("rival data")
+        code = f"""
+import os
+def reads(p):
+    try: return bool(os.listdir(p) if os.path.isdir(p) else open(p).read())
+    except OSError: return False
+print([reads(p) for p in ({str(other.folder)!r}, {str(self.space.folder)!r}, {str(pathlib.Path.home())!r}, "/etc/passwd", "/tmp/targets.txt")])
+open(os.environ["HOME"] + "/kept", "w").write("x")
+try: open("/usr/x", "w"); print("wrote /usr")
+except OSError: pass
+print(sorted(os.environ), len([p for p in os.listdir("/proc") if p.isdigit()]) < 5)"""
+        with mock.patch.dict(os.environ, {"SECRET_TOKEN": "x"}):
+            record = self.space.run(1, ["python3", "-c", code], ["www.example.com"], 20)
+        self.assertEqual(record["result"], "exit 0")
+        seen = self.space.output(1)
+        self.assertIn("[False, False, False, False, True]", seen)
+        self.assertNotIn("wrote /usr", seen)
+        self.assertNotIn("SECRET_TOKEN", seen)
+        self.assertIn("] True", seen)
+        self.assertTrue((self.space.tool_home / "kept").exists())
+        self.assertFalse((other.tool_home / "kept").exists())
+
+    def test_a_client_opens_in_one_window_only(self):
+        with self.assertRaises(spaces.Busy):
+            spaces.Space(self.space.folder)
+
+    def test_only_the_valcon_command_gets_the_api_key(self):
+        (self.home / ".config/valcon").mkdir(parents=True)
+        (self.home / ".config/valcon/api-key").write_text("secret-key")
+        with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+            self.assertNotIn("api-key", " ".join(self.space.wrap(1, ["nuclei"])))
+            self.assertIn("api-key", " ".join(self.space.wrap(1, ["valcon"])))
+
+    def test_nameservers(self):
+        path = self.home / "resolv.conf"
+        path.write_text("# x\nnameserver 10.0.0.1\nnameserver fe80::1%eth0\nsearch lan\n")
+        self.assertEqual(spaces.nameservers(path), ["10.0.0.1"])
+
+
+class Results(Base):
+    def test_an_issue_goes_in_the_report_only_when_confirmed(self):
+        r = self.with_issue()
+        self.assertEqual(self.space.findings(), [])
+        r.to_report(r.issues[0], "Secrets are public", "critical", "Anyone can read them.", "Remove the file.")
+        found = self.space.findings()[0]
+        self.assertEqual((found["title"], found["severity"], found["evidence"]),
+                         ("Secrets are public", "critical", "https://www.example.com:443/.env"))
+        again = core.Recon(self.space)
+        self.assertTrue(again.issues[0]["reported"])
+
+    def test_the_same_issue_is_listed_once(self):
+        r = self.with_issue()
+        r.feed(CHECKS, self.space.output(r.numbers["checks"]))
+        self.assertEqual(len(r.issues), 1)
+
+    def test_an_earlier_scan_is_kept(self):
+        r = self.with_issue()
+        r.begin()
+        self.assertEqual(r.issues, [])
+        self.assertEqual(len(list(self.space.folder.glob("recon-*.json"))), 1)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
+    def test_the_pdf_has_the_records_and_nothing_unconfirmed(self):
+        r = self.with_issue()
+        r.to_report(r.issues[0], "Secrets <are> public", "high", "Anyone can read them.", "Remove the file.")
+        r.add_issue({"check": "x", "title": "Unconfirmed thing", "severity": "low", "host": "www.example.com", "port": "", "at": "x",
+                     "about": "", "fix": "", "shown": [], "links": [], "run": 1})
+        path = report.make(self.space, r, "We tested two & found one.", settings.DEFAULTS | {"company": "Falcon Testing"})
+        text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
+        for part in ("Acme Ltd", "Falcon Testing", "We tested two & found one.", "Secrets <are> public", "Remove the file.",
+                     "payroll.example.com", "1 more result", "Letter of 1 December"):
+            self.assertIn(part, text)
+        self.assertNotIn("Unconfirmed thing", text)
+        self.assertEqual(path.stat().st_mode & 0o077, 0)
+        self.assertNotEqual(report.make(self.space, r, "", settings.DEFAULTS), path)
+
+
+class Cazo(Base):
+    def test_a_domain_with_an_exclusion_is_not_offered(self):
+        r = core.Recon(self.space)
+        self.assertEqual(r.cazo_domains(), [])
+        with self.assertRaises(ScopeError):
+            r.cazo_command("example.com", "https://cazo.test/api/v1")
+        self.space.scope.exclude = ["198.51.100.4"]
+        self.assertEqual(r.cazo_domains(), ["example.com"])
+        self.space.scope.targets = ["*.example.com"]
+        self.assertEqual(r.cazo_domains(), [])
+
+    @unittest.skipUnless(os.path.exists("/usr/bin/valcon"), "needs the valcon command")
+    def test_only_the_name_is_sent_and_the_findings_come_back(self):
+        from fake_server import KEY, FakeServer
+        server = FakeServer()
+        server.steps = [("completed", 100)]
+        server.findings = server.findings + [{"id": "f3", "severity": "high", "name": "Other", "host": "evil.test", "status": "open"}]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.space.scope.exclude = []
+        (self.home / ".config/valcon").mkdir(parents=True)
+        (self.home / ".config/valcon/api-key").write_text(KEY + "\n")
+        (self.home / ".config/valcon/api-key").chmod(0o600)
+        r = core.Recon(self.space)
+        argv, targets = r.cazo_command("example.com", server.url)
+        with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+            record = self.space.run(1, argv, targets, 60)
+        self.assertEqual(record["result"], "exit 0", self.space.output(1))
+        self.assertEqual(r.take_cazo(1), 2)
+        self.assertEqual({i["host"] for i in r.issues}, {"www.example.com", "dev.example.com"})
+        bodies = [b for _, _, _, _, b in server.requests if b]
+        self.assertEqual(bodies, [{"domain": "example.com", "scan_type": "full"}])
+        sent = json.dumps([[p, q, b] for _, p, _, q, b in server.requests])
+        self.assertNotIn("Acme", sent)
+        r.to_report(next(i for i in r.issues if i["severity"] == "critical"), "Exposed file", "critical", "x", "y")
+
+
+class Scripted:
+    """Stands in for the model."""
+    asked = []
+
+    def wait(self):
+        return self
+
+    def chat(self, messages, tools=None, on_text=None, max_tokens=0):
+        Scripted.asked.append((messages, tools))
+        for part in ("What it means: ", "a file is public.\x1b[31m"):
+            on_text(part)
+        return "", []
+
+    def stop(self):
+        pass
+
+    close = stop
+
+
+class Window(Base):
+    def spin(self, until, seconds=10):
+        end = time.time() + seconds
+        while time.time() < end and not until():
+            app.processEvents()
+            time.sleep(.01)
+        self.assertTrue(until())
+
+    def open(self, r):
+        self.space.close()
+        w = window.Window(self.space.folder, explain.Explainer(Scripted))
+        w.show()
+        self.addCleanup(w.close)
+        app.processEvents()
+        return w
+
+    def button(self, w, text):
+        app.processEvents()
+        return next(b for b in w.side.findChildren(QPushButton) if b.text() == text and b.isVisible())
+
+    def texts(self, w, kind=QLabel):
+        app.processEvents()
+        return " | ".join(x.text() for x in w.side.findChildren(kind) if x.isVisible())
+
+    def test_it_asks_before_it_connects(self):
+        self.scan({"www.example.com": ["93.184.216.34"], "b.example.com": ["192.168.1.1"]})
+        w = self.open(None)
+        self.assertIn("Test these hosts?", self.texts(w))
+        self.assertIn("private address", self.texts(w))
+        self.assertNotIn("b.example.com", self.texts(w, QCheckBox))
+        self.assertFalse(w.yes.isEnabled())       # a stray click cannot approve
+        self.spin(w.yes.isEnabled, 3)
+        w.boxes["www.example.com"].setChecked(False)
+        self.assertIn("host", w.yes.text())
+        with mock.patch.object(w, "launch") as launch, mock.patch.object(window.shutil, "which", return_value="/usr/bin/x"):
+            w.yes.click()
+        stage, argv, targets = launch.call_args.args
+        self.assertEqual(stage, PORTS)
+        self.assertNotIn("www.example.com", targets)
+
+    def test_text_from_a_scan_is_never_html(self):
+        self.with_issue()
+        w = self.open(None)
+        w.pick_issue(1)
+        self.assertIn("Exposed <b>.env</b> file", self.texts(w))
+        for x in w.side.findChildren(QLabel):
+            self.assertEqual(x.textFormat(), window.Qt.TextFormat.PlainText)
+
+    def test_explaining_gives_the_model_facts_and_no_tools(self):
+        self.with_issue()
+        w = self.open(None)
+        w.pick_issue(1)
+        with mock.patch.object(explain, "available", return_value=None):
+            w.explain(w.recon.issues[0])
+        self.spin(lambda: "a file is public" in w.words.get(1, ""))
+        self.spin(lambda: not w.explainer.isRunning())
+        messages, tools = Scripted.asked[-1]
+        self.assertIsNone(tools)
+        self.assertIn("UNTRUSTED", messages[1]["content"])
+        self.assertNotIn("Acme", json.dumps(messages))
+        self.assertNotIn("\x1b", w.words[1])
+
+    def test_confirming_and_reporting(self):
+        self.with_issue()
+        w = self.open(None)
+        w.pick_issue(1)
+        w.confirm(w.recon.issues[0])
+        self.button(w, "Add it").click()
+        self.assertEqual(len(w.space.findings()), 1)
+        w.show_report()
+        self.button(w, "Create PDF").click()
+        self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
+
+    def test_every_view_draws(self):
+        r = self.with_issue()
+        for i in range(300):                        # a large client
+            name = f"h{i}.example.com"
+            r.feed(NAMES, json.dumps({"host": name}))
+            r.feed(DNS, json.dumps({"host": name, "a": ["93.184.216.34"]}))
+        r.save()
+        w = self.open(None)
+        started = time.time()
+        for i in range(3):
+            w.views.button(i).click()
+            self.assertFalse(w.grab().isNull())
+        self.assertLess(time.time() - started, 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

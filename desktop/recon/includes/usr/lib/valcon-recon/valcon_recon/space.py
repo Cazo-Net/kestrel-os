@@ -1,0 +1,84 @@
+"""A client's workspace: scans run in a sandbox that holds no other client's data."""
+import fcntl
+import ipaddress
+import os
+import re
+import shutil
+from pathlib import Path
+
+from valcon_ai.engagement import Engagement
+from valcon_ai.sandbox import PATH
+
+HOME = "/home/tester"           # the home folder that a tool sees
+TARGETS = "/tmp/targets.txt"    # and where it finds its targets
+API_KEY = ".config/valcon/api-key"   # for the CAZO server, and only the valcon command gets it
+KEYS = ".config/subfinder/provider-config.yaml"  # the user's own keys for public sources
+
+
+class Busy(Exception):
+    """This client is already open in another window."""
+
+
+def nameservers(path="/etc/resolv.conf"):
+    """The system's DNS servers. Some tools would otherwise ask public ones about a client's names."""
+    try:
+        found = re.findall(r"^\s*nameserver\s+(\S+)", Path(path).read_text(), re.M)
+    except OSError:
+        return []
+    servers = []
+    for text in found:
+        try:
+            address = ipaddress.ip_address(text)
+        except ValueError:
+            continue
+        if "%" not in text:  # the tools cannot use fe80::1%eth0
+            servers.append(str(address))
+    return servers
+
+
+class Space(Engagement):
+    """An engagement whose scans see the network, the programs and their own targets, and nothing else.
+
+    A tool gets a home folder that belongs to this client, so caches and settings do not
+    carry over from one client to the next. It cannot see the scope, the findings, other
+    clients or the user's files.
+    """
+
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.tool_home = self.folder / "tool-home"
+        self.tool_home.mkdir(mode=0o700, exist_ok=True)
+        self.lock = open(self.folder / ".lock", "w")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.lock.close()
+            raise Busy(f"{self.scope.client} is already open in another window") from None
+
+    def close(self):
+        self.lock.close()
+
+    def wrap(self, number, argv):
+        bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+        if not bwrap:
+            raise OSError("bubblewrap is not installed, so scans cannot be isolated")
+        args = [bwrap, "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
+                "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
+                "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+        for link in ("bin", "sbin", "lib", "lib64"):
+            args += ["--symlink", f"usr/{link}", f"/{link}"]
+        for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl", "services", "protocols", "alternatives"):
+            args += ["--ro-bind-try", os.path.realpath(f"/etc/{name}"), f"/etc/{name}"]
+        args += ["--bind", str(self.tool_home), HOME, "--ro-bind", str(self.list_file(number)), TARGETS]
+        if argv[0] == "subfinder" and (keys := Path.home() / KEYS).is_file():
+            args += ["--ro-bind", str(keys), f"{HOME}/{KEYS}"]
+        if argv[0] == "valcon" and (key := Path.home() / API_KEY).is_file():
+            args += ["--ro-bind", str(key), f"{HOME}/{API_KEY}"]
+        for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8")):
+            args += ["--setenv", name, value]
+        return [*args, "--chdir", "/tmp", "--", *argv]
+
+    def run(self, number, argv, targets, timeout):
+        """Run an approved scan in the sandbox. The record shows the command without the sandbox."""
+        self.list_file(number).write_text("\n".join(targets) + "\n")
+        return self._run(number, self.wrap(number, argv), argv, targets, timeout)
