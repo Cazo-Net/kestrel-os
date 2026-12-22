@@ -370,6 +370,8 @@ class Chat:
     def may_read(self, asked):
         """Return the path, or None if the user does not let the model read it."""
         path = Path(asked).expanduser().resolve()
+        if self.space.closed(path):
+            raise ScopeError("that is in the files of another client, which stay closed while this client is open")
         # Files that the user named, and this chat's own records, need no question.
         named = path in self.named()
         if not named and not path.is_relative_to(self.space.folder) and not self.ui.confirm(

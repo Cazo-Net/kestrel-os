@@ -135,13 +135,15 @@ class WindowTest(unittest.TestCase):
         self.assertIn("Back again.", self.words(w))
 
     def test_undo_button(self):
-        from test_assistant import FakeDesktop
-        for name, value in (("DESKTOP", sys.executable), ("TERMINAL", "/nothing/here")):
+        from test_assistant import DESKTOP_HELP, FakeDesktop
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        command = pathlib.Path(folder.name, "valcon-desktop")
+        command.write_text(DESKTOP_HELP)
+        for name, value in (("DESKTOP", str(command)), ("TERMINAL", "/nothing/here")):
             p = mock.patch.object(look, name, value)
             p.start()
             self.addCleanup(p.stop)
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
         w = self.start(("change_look", {"setting": "theme", "value": "light"}), (None, "It is light now."))
         self.until(lambda: "Local" in w.status.text())
         desktop = FakeDesktop(None)

@@ -46,8 +46,9 @@ def main():
     vm = VM(a.iso, a.results, None, memory=a.memory)
 
     def unlock():
-        """The screen locks itself while the slow steps run, and would swallow the question."""
+        """The screen locks and goes dark while the slow steps run, and would swallow the question."""
         vm.run("sudo loginctl unlock-sessions")
+        vm.key("shift")   # wakes the display
         time.sleep(3 * slow)
 
     try:

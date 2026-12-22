@@ -50,7 +50,7 @@ WALLPAPER_NOW = ('var d = desktops()[0]; d.currentConfigGroup = ["Wallpaper", d.
 DOCK_NOW = ('for (const p of panels()) { if (p.widgets("org.kde.plasma.icontasks").length) '
             '{ print(p.location + " " + p.hiding); } }')
 
-SETTINGS = ("theme", "accent", "wallpaper", "text-size", "dock", "dock-hiding", "tiling", "gaps", "workspaces",
+SETTINGS = ("theme", "accent", "wallpaper", "text-size", "dock", "dock-hiding", "bar", "bar-hiding", "tiling", "gaps", "workspaces",
             "settings", "reset", "undo")
 
 
@@ -59,24 +59,26 @@ def available():
 
 
 def has(word):
-    """Whether this image's valcon-desktop has a command. Some have no wallpaper or accent command yet."""
+    """Whether this image's valcon-desktop has a command. Newer ones have more, and may drop the dock."""
     try:
-        return f"valcon-desktop {word}" in Path(DESKTOP).read_text(errors="replace")
+        return bool(re.search(rf"valcon-desktop {word}(?![\w-])", Path(DESKTOP).read_text(errors="replace")))
     except OSError:
         return False
 
 
 def settings():
-    extra = (("topbar-hiding",) if has("topbar-hiding") else ()) + (("terminal",) if os.path.exists(TERMINAL) else ())
-    return SETTINGS[:-2] + extra + SETTINGS[-2:]
+    found = [s for s in SETTINGS if s not in ("dock", "dock-hiding", "bar", "bar-hiding") or has(s)]
+    return tuple(found[:-2] + (["terminal"] if os.path.exists(TERMINAL) else []) + found[-2:])
 
 
 def describe():
     """What the model may put in value."""
-    text = ("theme: " + ", ".join(f"{n} ({d})" for n, d in THEMES.items()) + ". accent: a colour name or #RRGGBB, or default. "
-            "wallpaper: a theme name, or the full path of the user's own picture. text-size: a number like 12, bigger or smaller. "
-            "dock: bottom, left, right. dock-hiding: never, always, when-covered. tiling: on, off. gaps: pixels. "
-            "workspaces: 1 to 10. settings (opens a page): " + ", ".join(PAGES) + ". reset, undo: empty.")
+    words = {"theme": ", ".join(f"{n} ({d})" for n, d in THEMES.items()), "accent": "a colour name or #RRGGBB, or default",
+             "wallpaper": "a theme name, or the full path of the user's own picture", "text-size": "a number like 12, bigger or smaller",
+             "dock": "bottom, left, right", "dock-hiding": "never, always, when-covered", "bar": "left, right, bottom",
+             "bar-hiding": "never, always", "tiling": "on, off", "gaps": "pixels", "workspaces": "1 to 10",
+             "settings": "opens a page: " + ", ".join(PAGES)}
+    text = " ".join(f"{name}: {words[name]}." for name in settings() if name in words) + " reset, undo: empty."
     if os.path.exists(TERMINAL):
         text += " terminal: a name and a value, such as 'font-size 15', 'opacity 85' or 'cursor bar'."
     return text
@@ -135,8 +137,10 @@ class Look:
         if name == "text-size":
             parts = self.config("kdeglobals", "General", "font").split(",")
             return parts[1] if len(parts) > 1 else "10"
-        if name == "topbar-hiding":
+        if name in ("bar", "bar-hiding"):
             return self.run([DESKTOP, name])
+        if name == "terminal":
+            return json.dumps(self.terminal_saved(), sort_keys=True)
         if name in ("dock", "dock-hiding"):
             now = self.plasma(DOCK_NOW).split()
             return now[0 if name == "dock" else 1] if len(now) > 1 else ""
@@ -161,11 +165,7 @@ class Look:
         if name == "accent":
             if has("accent"):
                 return [[DESKTOP, "accent", value or "theme"]]
-            if value:
-                if "," in value:   # as KDE saves it
-                    value = "#" + "".join(f"{int(n):02x}" for n in value.split(",")[:3])
-                return [["plasma-apply-colorscheme", "--accent-color", value]]
-            return self.theme_accent()
+            return self.accent(value)
         if name == "wallpaper":
             command = [DESKTOP, "wallpaper"] if has("wallpaper") else ["plasma-apply-wallpaperimage"]
             return [[*command, value]] if value else []
@@ -181,26 +181,25 @@ class Look:
             signal = ["dbus-send", "--session", "--type=signal"]
             return found + [[*signal, "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:1", "int32:0"],
                             [*signal, "/KDEPlatformTheme", "org.kde.KDEPlatformTheme.refreshFonts"]]
-        if name in ("dock", "dock-hiding", "topbar-hiding", "tiling", "gaps", "workspaces"):
+        if name in ("dock", "dock-hiding", "bar", "bar-hiding", "tiling", "gaps", "workspaces"):
             return [[DESKTOP, name, value]] if value else []
         if name.startswith("terminal "):
             return [[TERMINAL, name.split()[1], value]]
+        if name == "terminal":   # everything the user had changed, after a reset took it away
+            saved = json.loads(value)
+            return [[TERMINAL, "keys", key.removeprefix("key-"), v] if key.startswith("key-") else [TERMINAL, key, v]
+                    for key, v in sorted(saved.items(), key=lambda item: item[0] != "colors")]   # colors first: it clears single ones
         raise ValueError(f"nothing is called {name}")
 
-    def theme_accent(self):
-        """Go back to the accent colour that belongs to the theme."""
-        if has("accent"):
-            return [[DESKTOP, "accent", "theme"]]
-        scheme = self.config("kdeglobals", "General", "ColorScheme", "ValconDark")
-        colours = Path(f"/usr/share/color-schemes/{Path(scheme).name}.colors")
-        found = re.search(r"\[Colors:Selection\][^\[]*?BackgroundNormal=(\d+),(\d+),(\d+)",
-                          colours.read_text(errors="replace")) if colours.is_file() else None
-        forget = [["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, "--delete"]
-                  for key in ("AccentColor", "LastUsedCustomAccentColor")]
-        if not found:
-            return forget
-        colour = "#" + "".join(f"{int(n):02x}" for n in found.groups())
-        return [["plasma-apply-colorscheme", "--accent-color", colour], *forget]
+    def accent(self, value):
+        """The commands for an accent colour where valcon-desktop has none. An empty value is the theme's own."""
+        where = ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor"]
+        if value and "," not in value:   # KDE saves it as red,green,blue
+            value = value if not value.startswith("#") else ",".join(str(int(value[i:i + 2], 16)) for i in (1, 3, 5))
+        colour = "#" + "".join(f"{int(n):02x}" for n in value.split(",")[:3]) if value else "transparent"
+        return [[*where, value or "--delete"], ["plasma-apply-colorscheme", "--accent-color", colour],
+                ["dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
+                 "int32:0", "int32:0"]]
 
     # What the user asked for
 
@@ -217,13 +216,12 @@ class Look:
             return Change(f"theme: {name}", self.commands("theme", PACKAGE + name))
         if setting == "accent":
             if word in ("default", "reset", "theme"):
-                return Change("accent colour: the theme's own", self.theme_accent())
+                return Change("accent colour: the theme's own", self.commands("accent", ""))
             colour = word.replace("-", "")
-            if has("accent") and colour in ACCENTS:
-                colour = HEX[colour]   # that command takes #RRGGBB only
-            if colour not in ACCENTS and not re.fullmatch(r"#[0-9a-f]{6}", colour):
+            code = HEX.get(colour, colour)
+            if not re.fullmatch(r"#[0-9a-f]{6}", code):
                 raise ValueError("give a common colour name, such as pink or teal, or #RRGGBB")
-            return Change(f"accent colour: {colour}", self.commands("accent", colour))
+            return Change(f"accent colour: {colour}", self.commands("accent", code))
         if setting == "wallpaper":
             if has("wallpaper") and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", word):
                 path = "theme" if word in ("default", "reset") else word   # valcon-desktop knows the names
@@ -239,9 +237,9 @@ class Look:
                 raise ValueError("text-size is a number from 8 to 20, or bigger or smaller")
             number = min(20, max(8, number))
             return Change(f"text size: {number}", self.commands("text-size", str(number)))
-        if setting in ("dock", "dock-hiding", "topbar-hiding", "tiling"):
-            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF,
-                     "topbar-hiding": {k: v for k, v in HIDING.items() if v != "dodgewindows"}}[setting]
+        if setting in ("dock", "dock-hiding", "bar", "bar-hiding", "tiling"):
+            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF, "bar": DOCK,
+                     "bar-hiding": {k: v for k, v in HIDING.items() if v != "dodgewindows"}}[setting]
             if word not in words:
                 raise ValueError(f"{setting} is one of: {', '.join(words)}")
             return Change(f"{setting}: {words[word]}", self.commands(setting, words[word]))
@@ -261,8 +259,8 @@ class Look:
             if word not in PAGES:
                 raise ValueError(f"the settings pages are: {', '.join(PAGES)}")
             return Change(f"open the {word} settings", [["systemsettings", PAGES[word]]])
-        if setting == "reset":
-            return Change("reset the look to Valcon's own", [[DESKTOP, "reset"], *self.theme_accent()])
+        if setting == "reset":   # newer valcon-desktop resets the accent colour itself
+            return Change("reset the look to Valcon's own", [[DESKTOP, "reset"], *([] if has("accent") else self.accent(""))])
         change = self.last()
         if not change:
             raise ValueError("there is nothing to undo")
@@ -297,12 +295,11 @@ class Look:
         kind = title.split(":")[0]
         if kind.startswith("terminal "):
             return [kind]
-        return {"theme": ["theme", "wallpaper"], "accent colour": ["accent"], "wallpaper": ["wallpaper"],
-                "text size": ["text-size"], "dock": ["dock"], "dock-hiding": ["dock-hiding"], "topbar-hiding": ["topbar-hiding"],
-                "tiling": ["tiling"],
-                "gaps": ["gaps"], "workspaces": ["workspaces"],
-                "reset the look to Valcon's own": ["theme", "accent", "wallpaper", "tiling", "gaps", "workspaces",
-                                                   "dock", "dock-hiding"]}.get(kind, [])
+        if kind.startswith("reset "):
+            return [name for name in ("theme", "accent", "wallpaper", "tiling", "gaps", "workspaces", "dock", "dock-hiding",
+                                      "bar-hiding", "terminal") if name in settings()]
+        return {"theme": ["theme", "wallpaper"], "accent colour": ["accent"], "text size": ["text-size"]}.get(
+            kind, [kind] if kind in settings() else [])
 
     def history(self):
         try:
@@ -320,7 +317,7 @@ class Look:
         part.replace(self.file)
 
     def back(self, before):
-        order = ("theme", "accent", "wallpaper")   # a theme brings its own wallpaper, so it goes first
+        order = ("theme", "accent", "wallpaper", "terminal")   # a theme brings its own wallpaper, so it goes first
         return [c for name in sorted(before, key=lambda n: order.index(n) if n in order else len(order))
                 for c in self.commands(name, before[name])]
 

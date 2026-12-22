@@ -420,6 +420,34 @@ class BoundaryTest(unittest.TestCase):
                 self.assertNotIn("reached", p.stdout, folder)
                 self.assertIn("Error", p.stderr, folder)
 
+    def test_another_clients_files_stay_closed(self):
+        with tempfile.TemporaryDirectory(dir=pathlib.Path.home()) as d, mock.patch.dict(os.environ, HOME=d):
+            home = pathlib.Path(d)
+            mine = Engagement.create(home / "engagements/acme", "Acme", "PO-1", ["example.com"], [])
+            other = Engagement.create(home / "engagements/other", "Other", "PO-2", ["example.org"], [])
+            (other.folder / "secret.txt").write_text("OTHER-SECRET")
+            (mine.folder / "note.txt").write_text("MY-NOTE")
+            chat = chat_module.Chat(None, config.DEFAULTS, cli.Terminal(), mine, home / "personal")
+            for path in (other.folder / "secret.txt", home / "engagements", mine.folder / "../other/secret.txt"):
+                with self.subTest(path), self.assertRaisesRegex(ScopeError, "another client"):
+                    chat.may_read(str(path))
+            self.assertFalse(mine.closed(mine.folder / "note.txt"))
+            if not shutil.which("bwrap"):
+                self.skipTest("needs bubblewrap")
+            command = f"cat {other.folder}/secret.txt {home}/engagements/*/secret.txt {mine.folder}/note.txt"
+            previous = os.getcwd()
+            try:
+                for folder in (home, other.folder, mine.folder):   # where the user happens to be must not matter
+                    os.chdir(folder)
+                    record = mine.run_local(mine.next_run(), command, 30)
+                    output = mine.output(record["run"])
+                    if "bwrap:" in output:
+                        self.skipTest("bubblewrap cannot make namespaces here")
+                    self.assertIn("MY-NOTE", output)
+                    self.assertNotIn("OTHER-SECRET", output)
+            finally:
+                os.chdir(previous)
+
     def test_a_name_that_points_at_an_excluded_address_is_refused(self):
         s = Scope("X", "P", ["example.com", "203.0.113.0/24"], ["203.0.113.9"])
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("203.0.113.9", 0))]):
@@ -474,6 +502,9 @@ class CveTest(unittest.TestCase):
         self.assertEqual(knowledge.cves("cve-2021-44228, CVE-2021-44228 and CVE-1"), ["CVE-2021-44228"])
 
 
+DESKTOP_HELP = "valcon-desktop dock bottom|left|right\nvalcon-desktop dock-hiding none|autohide|dodgewindows\n"
+
+
 class FakeDesktop:
     """Answers the commands that look.py runs, and keeps what they would change."""
 
@@ -502,8 +533,6 @@ class FakeDesktop:
             state["krohnkiteEnabled"] = str(command[2] == "on").lower()
         elif program == "valcon-desktop" and command[1] in ("dock", "dock-hiding", "workspaces"):
             state[command[1]] = command[2]
-        elif program == "plasma-apply-colorscheme":
-            state["AccentColor"] = command[2]
         elif program == "plasma-apply-wallpaperimage":
             state["wallpaper"] = command[1]
         elif program == "kwriteconfig6":
@@ -517,7 +546,8 @@ class LookTest(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.home = pathlib.Path(self.dir.name)
-        for name, value in (("DESKTOP", sys.executable), ("TERMINAL", "/nothing/here")):
+        (self.home / "valcon-desktop").write_text(DESKTOP_HELP)
+        for name, value in (("DESKTOP", str(self.home / "valcon-desktop")), ("TERMINAL", "/nothing/here")):
             patch = mock.patch.object(look, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -529,7 +559,7 @@ class LookTest(unittest.TestCase):
 
     def test_only_checked_values_become_commands(self):
         self.assertEqual(self.look.plan("theme", "White").commands[0][1:], ["theme", "light"])
-        self.assertEqual(self.look.plan("accent", "#FF69B4").commands, [["plasma-apply-colorscheme", "--accent-color", "#ff69b4"]])
+        self.assertIn(["plasma-apply-colorscheme", "--accent-color", "#ff69b4"], self.look.plan("accent", "#FF69B4").commands)
         for setting, value in (("theme", "light; rm -rf /"), ("theme", "--help"), ("accent", "$(id)"), ("dock", "top"),
                                ("workspaces", "99"), ("gaps", "-1; reboot"), ("settings", "kcm_users"), ("shell", "id"),
                                ("terminal", "font-size 15"), ("undo", "")):
@@ -549,6 +579,28 @@ class LookTest(unittest.TestCase):
         self.assertEqual({k: self.desktop.state[k] for k in before}, before)  # the user's own picture too
         with self.assertRaises(ValueError):
             self.look.plan("undo", "")
+
+    def test_accent_is_saved_and_undone(self):
+        self.change("accent", "pink")
+        self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
+        self.change("accent", "#336699")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["AccentColor"], "")
+
+    def test_newer_commands_are_used_when_present(self):
+        newer = self.home / "valcon-desktop"
+        newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"
+                         "valcon-desktop bar left|right\nvalcon-desktop bar-hiding none|autohide\n")
+        with mock.patch.object(look, "DESKTOP", str(newer)):
+            self.assertNotIn("dock", look.settings())
+            self.assertIn("bar", look.settings())
+            for (setting, value), command in ((("accent", "pink"), ["accent", "#ffc0cb"]), (("accent", "default"), ["accent", "theme"]),
+                                              (("wallpaper", "aurora"), ["wallpaper", "aurora"]),
+                                              (("bar-hiding", "always"), ["bar-hiding", "autohide"])):
+                with self.subTest((setting, value)):
+                    self.assertEqual(self.look.plan(setting, value).commands, [[str(newer), *command]])
 
     def test_text_size(self):
         self.change("text-size", "bigger")
