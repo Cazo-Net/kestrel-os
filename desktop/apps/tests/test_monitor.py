@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the monitor: python3 test_monitor.py [folder for screenshots]. Needs a display and python3-psutil."""
+import contextlib
 import os
 import pathlib
 import signal
@@ -254,11 +255,14 @@ class TestWindow(unittest.TestCase):
             self.w.refresh()
         cost = (time.process_time() - before) / 20
         before = time.process_time()
-        sum(i * i for i in range(300_000))
-        slow = max(1, (time.process_time() - before) / .03)   # next to a normal computer. A virtual one without KVM is far slower
+        for _ in range(20):
+            for pid in self.w.programs.all:
+                with contextlib.suppress(OSError):
+                    window.model.small_file(f"/proc/{pid}/stat")
+        least = (time.process_time() - before) / 20
         print(f"\nOne update of the program list takes {cost * 1000:.1f} ms for {len(self.w.programs.all)} processes, "
-              f"on a computer {slow:.1f} times slower than usual")
-        self.assertLess(cost, .02 * slow)
+              f"of which {least * 1000:.1f} ms are for reading what the kernel says about them")
+        self.assertLess(cost, .002 + 10 * least)   # so the limit also fits a slow computer
 
     def test_nothing_runs_while_hidden(self):
         self.w.hide()

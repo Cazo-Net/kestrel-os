@@ -142,6 +142,15 @@ def nice_name(name, command):
     return name
 
 
+def small_file(path):
+    """The text of a file in /proc, with fewer calls to the kernel than open() makes. This runs every second for every process."""
+    file = os.open(path, os.O_RDONLY)
+    try:
+        return os.read(file, 4096).decode(errors="replace")
+    finally:
+        os.close(file)
+
+
 class Programs:
     """All processes. look() is cheap for those that were there before."""
 
@@ -158,8 +167,7 @@ class Programs:
             if not entry.name.isdigit():
                 continue
             try:
-                with open(f"{entry.path}/stat", "rb") as f:
-                    text = f.read().decode(errors="replace")
+                text = small_file(f"{entry.path}/stat")
                 at = text.rindex(")")
                 name, rest = text[text.index("(") + 1:at], text[at + 2:].split()
                 started = int(rest[19])
