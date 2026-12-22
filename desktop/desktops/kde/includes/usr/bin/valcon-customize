@@ -72,9 +72,9 @@ class Window(QWidget):
                 ("wallpapers", "Wallpapers", "preferences-desktop-wallpaper", self.wallpapers),
                 ("windows", "Windows", "preferences-system-windows", self.windows_page()),
                 ("bar", "Side bar", "preferences-desktop-taskbar", self.bar_page()),
-                ("terminal", "Terminal", "utilities-terminal", self.terminal),
+                ("terminal", "Terminal", "system-run", self.terminal),
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
-                ("startup", "Startup", "system-run", self.startup_page()),
+                ("startup", "Startup", "preferences-system-splash", self.startup_page()),
                 ("performance", "Performance", "preferences-system-performance", self.performance_page()),
                 ("more", "More", "configure", self.more_page())):
             names.append(name)
