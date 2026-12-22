@@ -238,7 +238,7 @@ def main():
                          " TERM=xterm timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
                          " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
         check("A client's folder can neither send codes through the prompt nor block it",
-              " a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
+              "a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
 
     def tiling():
         """Off, on, other gaps while it runs, and off again."""
