@@ -137,7 +137,7 @@ def systemctl(*args):
 
 
 def quiet():
-    """Whether a game or a heavy scan runs. Afterwards, valcon-quiet starts the timer again, and that looks at once whether a backup is due."""
+    """Whether a game or a heavy scan runs. At its end, valcon-quiet starts the worker, which looks whether a backup is due."""
     return systemctl("is-active", "valcon-quiet.service").stdout.strip() in ("active", "activating")
 
 

@@ -179,6 +179,8 @@ def do(c, what, secret, asked):
         elif what == "backup" and getattr(e, "kind", "") == "Disconnected":
             again = settings.due(c, settings.state())
             advice = " Connect it again, and a new backup starts." if again else " Connect it again, and start a new backup."
+        elif getattr(e, "kind", "") == borg.NOT_ALLOWED:
+            advice = " It is under More, Use another disk or server."
         settings.update_state(error=f"{e}{advice}")
         tell(failed, f"{e}{advice}", urgent=True)
         return 1

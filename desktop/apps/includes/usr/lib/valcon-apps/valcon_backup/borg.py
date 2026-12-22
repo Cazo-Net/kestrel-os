@@ -8,6 +8,7 @@ import errno
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -47,6 +48,14 @@ SIGNS = (
     ("Input/output error", "Disk", DISK),
     ("Permission denied", "Denied", "You may not write to this place. Make a folder “Valcon Backup” there that belongs to you."),
     ("Read-only file system", "Denied", "This disk can only be read, not written to."))
+# Why ssh or the server's shell did not start Borg there, when it does not help to try again later
+NOT_ALLOWED = "NotAllowed"
+SSH_SIGNS = (
+    ("HOST IDENTIFICATION HAS CHANGED", "KeyChanged", "The server's key is not the one that this computer knows. The server may have been set up again, "
+     "but another computer can also be answering in its place. Ask whoever runs it."),
+    ("Host key verification failed", NOT_ALLOWED, "This computer does not know the server yet. Choose “Allow this computer” first."),
+    ("Permission denied", NOT_ALLOWED, "The server does not let this computer in. Choose “Allow this computer” first."),
+    (r"\bborg: .*not found|not found: borg|Unknown command: borg", "NoBorg", "BorgBackup is not installed on the server."))
 DAMAGED = "Damaged"
 ADVICE = "Keep it for what can still be restored, and start a new backup in another place: More, Use another disk or server."
 # Borg's names for its warnings about a file that was being written, and one that was deleted, while it made a backup
@@ -176,6 +185,16 @@ class Repo:
                 return True
         return False
 
+    def _ask_ssh(self, error):
+        """Find out why the connection closed. Borg misses what ssh says when both end at the same moment."""
+        server = "/".join(self.address.split("/")[:3])
+        try:
+            said = subprocess.run([*shlex.split(self.rsh), server, "borg --version"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  errors="replace", timeout=30).stderr
+        except (OSError, subprocess.TimeoutExpired):
+            return error
+        return self.explain([(error.kind, "")], [t for t in said.split("\n") if t.strip()])
+
     def run(self, command, *args, archive=None, cwd="/", line=None, note=None, within=(), **settings):
         """Run a Borg command. line gets each line of its output, note its progress messages. within: a cage() for it.
 
@@ -250,16 +269,23 @@ class Repo:
         error = (hopeless or [self.explain(errors, [t for t in other if t] + [w for _, w in warnings if w.startswith("Remote: ")])])[0]
         if self._away(error):
             raise BorgError("The disk was disconnected before the end.", "Disconnected")
+        if error.kind.startswith("ConnectionClosed") and "ssh: " not in str(error):
+            error = self._ask_ssh(error)
         raise error
 
     @staticmethod
     def explain(errors, other):
         """Turn Borg's error messages, and what else was printed, into one for the user."""
-        for kind, _ in errors:
-            if kind in SAY:
-                more = other[-1:] if kind.startswith("ConnectionClosed") else []
-                return BorgError(" ".join([SAY[kind], *more]), kind)
         text = "\n".join([m for _, m in errors] + other)
+        for kind, _ in errors:
+            if kind.startswith("ConnectionClosed"):
+                for sign, why, meaning in SSH_SIGNS:
+                    if re.search(sign, text):
+                        fix = re.search("ssh-keygen -f .* -R .*", text) if why == "KeyChanged" else None
+                        return BorgError(meaning + (f" To accept the new key, first run this in a terminal: {fix[0]}" if fix else ""), why)
+                return BorgError(" ".join([SAY[kind], *(t.removeprefix("Remote: ") for t in other[-1:])]), kind)
+            if kind in SAY:
+                return BorgError(SAY[kind], kind)
         for sign, kind, meaning in SIGNS:
             if sign in text:
                 return BorgError(meaning, kind)

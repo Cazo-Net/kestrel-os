@@ -170,6 +170,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.places.itemSelectionChanged.connect(self.choose_place)
         self.places.itemActivated.connect(lambda _item: self.check_place())
         self.server, self.folder, self.port = QLineEdit(), QLineEdit("valcon-backup"), QSpinBox()
+        self.allow_button = button("Allow this computer", self.allow, "network-server")
         self.server.setPlaceholderText("anna@backup.example.org")
         self.port.setRange(1, 65535)
         self.port.setValue(22)
@@ -181,8 +182,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             label("Your server", "heading"),
             label("It needs SSH and BorgBackup, version 1.2 or newer. On Debian: apt install borgbackup", muted=True), form,
             label("The first time, allow this computer: a terminal shows the server's key and asks for its password once.", muted=True),
-            box(button("Allow this computer", self.allow, "network-server"), 1, across=True))
-        self.place_note = label("", muted=True)
+            box(self.allow_button, 1, across=True))
+        self.place_note = label("", muted=True, select=True)
         self.place_button = button("Continue", self.check_place, main=True)
         self.place_back = button("Back", self.show_overview)
         return in_middle(label("Valcon Backup", "title"),
@@ -194,6 +195,11 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowTitle("Valcon Backup")
         self.place_back.setVisible(bool(self.config))
         self.server_card.hide()
+        now = self.config.get("target", {})
+        if now.get("kind") == "server" and not self.server.text():
+            self.server.setText(f"{now['user']}@{now['host']}")
+            self.port.setValue(now["port"])
+            self.folder.setText(now["folder"])
         self.pages.setCurrentIndex(0)
         self.list_disks()
         self.places.setFocus()
@@ -244,6 +250,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         item = self.places.currentItem()
         if self.job or not item:
             return
+        if item.data(DATA) == "server" and not self.server.text().strip():
+            item.setSelected(True)   # the keyboard can open it without choosing it
+            self.server.setFocus()
+            return
         try:
             target = self.typed_server() if item.data(DATA) == "server" else item.data(DATA)
         except places.PlaceError as e:
@@ -255,13 +265,13 @@ class Window(ui.ThemeWatch, QMainWindow):
                 return job.open(address, "").exists()
 
         def ended(exists, error):
-            self.place_button.setEnabled(True)
             self.place_note.setText(say(error) if error else "")
             if not error:
                 self.target = target
                 self.show_secret(exists)
-        self.place_button.setEnabled(False)
-        self.place_note.setText("Looking…")
+            elif getattr(error, "kind", "") == borg.NOT_ALLOWED and self.place_button.hasFocus():
+                self.allow_button.setFocus()
+        self.place_note.setText("Looking…")   # the button stays as it is, because the keyboard would lose its place
         self.start(work, ended)
 
     # Step 2: the passphrase
@@ -331,7 +341,9 @@ class Window(ui.ThemeWatch, QMainWindow):
                 problem = "The two passphrases are not the same."
             if not problem and not self.kept.isChecked():
                 problem = "Confirm that you keep the passphrase in another place."
-        if problem or self.job:
+        if self.job:
+            return
+        if problem:
             self.secret_note.setText(problem)
             return
         when = "day" if self.automatic.isChecked() else "hand"
@@ -345,7 +357,6 @@ class Window(ui.ThemeWatch, QMainWindow):
                 return repo.archives() if exists else []
 
         def ended(found, error):
-            self.secret_button.setEnabled(True)
             if error:
                 self.secret_note.setText(say(error))
                 return
@@ -363,7 +374,6 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.show_overview()
             if not exists:
                 self.ask_worker("backup")
-        self.secret_button.setEnabled(False)
         self.secret_note.setText("Opening…" if exists else "Preparing…")
         self.start(work, ended)
 
@@ -386,7 +396,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.other_action = more.addAction(QIcon.fromTheme("drive-removable-media"), "Use another disk or server", self.show_place)
         self.more = button("More", lambda: None)
         self.more.setMenu(more)
-        self.problem = label("")
+        self.problem = label("", select=True)
         self.problem_button = button("Show", self.show_warnings)
         self.problem_card = ui.Card(box(self.problem, self.problem_button, across=True))
         self.problem.setSizePolicy(self.problem.sizePolicy().Policy.Expanding, self.problem.sizePolicy().Policy.Preferred)

@@ -49,6 +49,7 @@ if WORK:
     worker.CALM = 0
     sys.exit(worker.main())
 
+from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
@@ -686,9 +687,16 @@ class TestPlaces(Case):
         real = places.ssh(target)
         self.assertIn("StrictHostKeyChecking=yes", real)
         with mock.patch.object(places, "ssh", lambda _t: f"{real} -o UserKnownHostsFile={known} -o GlobalKnownHostsFile=/dev/null"):
-            with places.ready(target) as address, self.assertRaisesRegex(borg.BorgError, "did not answer.*"):
-                self.repo("", address).exists()   # the server's key is unknown, so nothing is sent
-            known.write_text(f"[127.0.0.1]:{port} " + (etc / "host.pub").read_text())
+            host, ours, allowed = f"[127.0.0.1]:{port} ", pathlib.Path(f"{places.KEY}.pub").read_text(), (etc / "allowed").read_text()
+            for trusted, keys, message in ((None, allowed, "does not know the server"), (ours, allowed, "ssh-keygen -f .*known. -R "),
+                                           ((etc / "host.pub").read_text(), "", "does not let this computer in"),
+                                           (None, 'command="PATH=/none; borg serve" ' + ours, "not installed on the server")):
+                if trusted:
+                    known.write_text(host + trusted)
+                (etc / "allowed").write_text(keys)
+                with places.ready(target) as address, self.assertRaisesRegex(borg.BorgError, message):
+                    self.repo("", address).exists()
+            (etc / "allowed").write_text(allowed)
             write("a.txt", "over ssh")
             with places.ready(target | {"folder": str(etc / "other")}) as address, self.assertRaisesRegex(borg.BorgError, "does not allow"):
                 self.repo("", address).exists()
@@ -813,6 +821,24 @@ class TestWindow(Case):
         self.assertEqual((pathlib.Path(self.said[-1]) / "Documents/report.txt").read_text(), "first version")
         self.assertEqual((HOME / "Documents/report.txt").read_text(), "second version")
         self.shot("5-restored")
+
+    def test_a_server_with_the_keyboard(self):
+        restore.remove(DISK)
+        w = self.w
+        w.list_disks()
+        w.places.setCurrentRow(0, QItemSelectionModel.SelectionFlag.NoUpdate)   # what the list does when it gets the focus
+        self.assertFalse(w.server_card.isVisible())
+        w.places.itemActivated.emit(w.places.item(0))
+        self.assertTrue(w.server_card.isVisible())
+        self.assertIs(w.focusWidget(), w.server)
+        self.assertNotIn("name@address", w.place_note.text())
+        w.server.setText("anna@127.0.0.1")
+        w.port.setValue(1)
+        w.place_button.setFocus()
+        w.check_place()
+        self.wait()
+        self.assertIn("did not answer", w.place_note.text())
+        self.assertIs(w.focusWidget(), w.place_button)
 
     def test_a_vault_is_chosen_as_a_whole(self):
         self.set_up()
