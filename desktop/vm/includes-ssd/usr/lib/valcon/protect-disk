@@ -1,0 +1,8 @@
+#!/bin/sh
+# Make a disk read-only, unless this system runs from it.
+# usage: protect-disk NAME, such as nvme0n1
+root=/sys/dev/block/$(findmnt -nvo MAJ:MIN /)
+for part in "$root"/slaves/*; do  # what the encrypted volume is on
+	[ "$(basename "$(readlink -f "$part/..")")" != "$1" ] || exit 0
+done
+exec blockdev --setro "/dev/$1"

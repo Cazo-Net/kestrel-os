@@ -1,9 +1,10 @@
 #!/bin/sh
-# Turn the files of the live image into an installed system. build-vm.sh runs this inside
-# the new disk, where the installer's last step does most of the work.
-# usage: setup-disk.sh DISK ROOT_UUID BOOT_UUID
+# Turn the files of the live image into an installed system. build-vm.sh and build-ssd.sh run
+# this inside the new disk, where the installer's last step does most of the work.
+# usage: setup-disk.sh DISK ROOT_UUID BOOT_UUID    for a virtual machine
+#        setup-disk.sh ssd ROOT_UUID BOOT_UUID EFI_UUID
 set -eu
-disk=$1 uuid=$2 boot_uuid=$3
+disk=$1 uuid=$2 boot_uuid=$3 efi_uuid=${4:-}
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 echo valcon > /etc/hostname
@@ -21,22 +22,26 @@ chmod 600 /etc/valcon-disk/key
 # This is the live system's.
 rm -f /usr/lib/live/config/9994-valcon-setup
 
-# Firmware for hardware that a virtual machine never has. It would make the download and every
-# start slower. The firmware for USB Wi-Fi adapters stays.
-apt-get purge -y $(dpkg-query -W -f '${Package}\n' firmware-amd-graphics firmware-nvidia-graphics \
-	firmware-intel-graphics firmware-intel-misc firmware-intel-sound firmware-sof-signed firmware-cirrus \
-	firmware-iwlwifi intel-microcode amd64-microcode 2>/dev/null)
+if [ "$disk" = ssd ]; then
+	. /tmp/setup-ssd.sh
+else
+	# Firmware for hardware that a virtual machine never has. It would make the download and every
+	# start slower. The firmware for USB Wi-Fi adapters stays.
+	apt-get purge -y $(dpkg-query -W -f '${Package}\n' firmware-amd-graphics firmware-nvidia-graphics \
+		firmware-intel-graphics firmware-intel-misc firmware-intel-sound firmware-sof-signed firmware-cirrus \
+		firmware-iwlwifi intel-microcode amd64-microcode 2>/dev/null)
 
-# The disk holds no other system, and GRUB must not list those of the computer that builds it.
-cat > /etc/default/grub.d/virtual-machine.cfg <<-EOF
-	GRUB_TIMEOUT=2
-	GRUB_DISABLE_OS_PROBER=true
-EOF
-/usr/share/valcon/finish-install bios valcon-setup "$disk"
-# While building, the partition is a device of its own, so GRUB can't tell that it needs
-# to read a partition table. In the virtual machine the disk is /dev/sda.
-grub-install --target=i386-pc --modules=part_msdos "$disk"
-echo "grub-pc grub-pc/install_devices multiselect /dev/sda" | debconf-set-selections
+	# The disk holds no other system, and GRUB must not list those of the computer that builds it.
+	cat > /etc/default/grub.d/virtual-machine.cfg <<-EOF
+		GRUB_TIMEOUT=2
+		GRUB_DISABLE_OS_PROBER=true
+	EOF
+	/usr/share/valcon/finish-install bios valcon-setup "$disk"
+	# While building, the partition is a device of its own, so GRUB can't tell that it needs
+	# to read a partition table. In the virtual machine the disk is /dev/sda.
+	grub-install --target=i386-pc --modules=part_msdos "$disk"
+	echo "grub-pc grub-pc/install_devices multiselect /dev/sda" | debconf-set-selections
+fi
 
 # Every copy makes its own.
 : > /etc/machine-id
