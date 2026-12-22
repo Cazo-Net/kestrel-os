@@ -27,6 +27,7 @@ from valcon_graphics import blender, cards, drivers
 
 TOOL = "/usr/bin/valcon-graphics"
 KERNEL = sh("ls /lib/modules | sort -V | tail -1").stdout.strip()
+FIRMWARE = re.findall(r"^firmware-\S+", pathlib.Path("/desktop/common/packages.list").read_text(), re.M)
 PASSWORD = "correct horse\n"
 
 
@@ -129,6 +130,12 @@ class Graphics(AddonCase):
         self.remove("mesa")
         self.cut_short(TOOL, "install", "mesa", "--without-card", after=2)
         self.remove("mesa")
+        self.works(sh("DEBIAN_FRONTEND=noninteractive apt-get install -y mesa-vulkan-drivers"))
+        with_vulkan = snapshot()
+        self.install("mesa")
+        self.cut_short(TOOL, "remove", "mesa", after=1)
+        self.works(tool("remove", "mesa"))
+        self.same_as(with_vulkan)
 
     def test_amd_runtime_can_be_loaded(self):
         self.install("amd")
@@ -187,6 +194,75 @@ class Graphics(AddonCase):
         self.works(gaming("remove", "--delete-games"))
         self.same_as(self.before)
 
+    def with_desktop(self):
+        """Add the firmware and graphics drivers that the image has, and that new hardware needs in newer versions."""
+        sh("sed -i 's/^Components: main$/Components: main non-free-firmware/' /etc/apt/sources.list.d/debian.sources; apt-get update")
+        self.works(sh("DEBIAN_FRONTEND=noninteractive apt-get install -y " + " ".join(FIRMWARE) + " libgl1-mesa-dri libglx-mesa0 "
+                      "libegl-mesa0 mesa-va-drivers mesa-vulkan-drivers"))
+        return snapshot()
+
+    def core(self):
+        """The version of the core that starts next."""
+        return drivers.next_core()
+
+    def test_support_for_new_hardware_comes_and_goes(self):
+        desktop = self.with_desktop()
+        self.works(tool("install", "hardware"))
+        self.assertTrue(pathlib.Path(f"/boot/vmlinuz-{self.core()}").exists())
+        self.assertTrue(pathlib.Path(f"/boot/initrd.img-{self.core()}").exists())
+        self.assertNotEqual(self.core(), KERNEL)
+        self.assertIn(f"linux-image-{KERNEL}\n", sh("apt-mark showmanual").stdout)
+        newer = sh("dpkg-query -W -f '${Package} ${Version}\\n' | grep '~bpo' | cut -d' ' -f1").stdout.split()
+        self.assertLessEqual({*FIRMWARE, "mesa-libgallium", "libgbm1"} - {"firmware-sof-signed"}, {*newer})
+        self.assertNotIn("mesa-vulkan-drivers", newer)
+        self.assertEqual({name for name in newer if not drivers.NEWER.match(name)}, set())
+        # Mesa's newer version does without this library. KWin still needs it on the desktop.
+        self.assertEqual(sh("apt-get -s autoremove | grep ^Remv | grep -v libwayland-server0; apt-get -s dist-upgrade | grep ^Inst").stdout, "")
+        # The newer drivers for games use the same package source, whichever goes first.
+        self.works(tool("install", "mesa", "--without-card"))
+        self.works(tool("remove", "hardware"))
+        self.assertEqual(self.core(), KERNEL)
+        self.assertEqual(sh("dpkg-query -W -f '${Package} ${Version}\\n' | grep '~bpo' | cut -d' ' -f1").stdout, "mesa-vulkan-drivers\n")
+        self.assertIn("-backports/", sh("apt-cache policy mesa-vulkan-drivers").stdout)
+        self.works(tool("remove", "mesa"))
+        self.same_as(desktop)
+
+    def test_support_for_new_hardware_takes_nvidia_s_driver_along(self):
+        for driver in ("nvidia", "nvidia-580"):
+            self.install(driver)
+            self.works(tool("install", "hardware"))
+            newer = self.core()
+            for kernel in (newer, KERNEL):
+                self.assertRegex(sh(f"modinfo -k {kernel} nvidia").stdout, "signer: +DKMS")
+            self.works(tool("remove", "hardware"))
+            self.assertEqual(self.core(), KERNEL)
+            self.assertEqual(sh(f"modinfo -k {KERNEL} nvidia").returncode, 0)
+            self.assertFalse(pathlib.Path("/lib/modules", newer).exists())
+            self.remove(driver)
+
+    def test_new_hardware_first_and_then_nvidia_s_driver(self):
+        self.works(tool("install", "hardware"))
+        self.install("nvidia")
+        self.assertRegex(sh(f"modinfo -k {self.core()} nvidia").stdout, "signer: +DKMS")
+        self.works(tool("remove", "nvidia"))
+        self.remove("hardware")
+
+    def test_interrupted_support_for_new_hardware_can_be_removed(self):
+        desktop = self.with_desktop()
+        for word, after in (("Unpacking", 5), ("Setting up", 4)):
+            self.cut_short(TOOL, "install", "hardware", after=after, word=word)
+            self.works(tool("remove", "hardware"))
+            self.same_as(desktop)
+
+    def test_an_interrupted_way_back_from_new_hardware_can_be_finished(self):
+        desktop = self.with_desktop()
+        self.works(tool("install", "hardware"))
+        for after in (1, 6):
+            self.cut_short(TOOL, "remove", "hardware", after=after)
+            self.assertTrue(any(pathlib.Path("/boot").glob("vmlinuz-*")))
+        self.works(tool("remove", "hardware"))
+        self.same_as(desktop)
+
     def test_the_boot_menu_offers_a_start_without_nvidia_s_driver(self):
         # A container has no disk of its own to start from, so this stands in for the part of GRUB that asks for it.
         probe, menu = pathlib.Path("/usr/sbin/grub-probe"), pathlib.Path("/boot/grub/grub.cfg")
@@ -202,7 +278,7 @@ class Graphics(AddonCase):
         menu.parent.mkdir(exist_ok=True)
         sh("update-grub")
         before = menu.read_text()
-        drivers.boot_menu(True)
+        drivers.boot_menu(drivers.NVIDIA, True)
         after = menu.read_text()
         entries = re.findall(r"^menuentry '(.*?)'.*?^}", after, re.M | re.S)
         self.assertEqual(entries[1:], ["Valcon OS with the free graphics driver"])
@@ -211,7 +287,7 @@ class Graphics(AddonCase):
             self.assertRegex(added, rf"linux\s+/boot/vmlinuz-{re.escape(KERNEL)} .*{option}")
         self.assertIn(f"/boot/initrd.img-{KERNEL}", added)
         self.assertEqual(sh("systemctl is-enabled valcon-free-graphics.service").stdout.strip(), "static")
-        drivers.boot_menu(False)
+        drivers.boot_menu(drivers.NVIDIA, False)
         self.assertEqual(menu.read_text(), before)
 
     def test_which_driver_fits_which_card(self):
