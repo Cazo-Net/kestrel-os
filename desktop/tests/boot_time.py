@@ -33,8 +33,8 @@ class VM(desktop_test.VM):
         subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(self.iso), "-extract", name, str(self.folder / to)],
                        check=True, capture_output=True)
 
-    def command(self, iso, uefi, qmp, serial):
-        command = super().command(iso, uefi, qmp, serial)
+    def command(self, *args):
+        command = super().command(*args)
         options = re.sub(r"findiso=\S*", "", self.entry["options"])  # GRUB fills this in
         command += ["-kernel", str(self.folder / "vmlinuz"), "-initrd", str(self.folder / "initrd.img"),
                     "-append", f"{options} plymouth.ignore-serial-consoles console=ttyS0,115200 console=tty0"]

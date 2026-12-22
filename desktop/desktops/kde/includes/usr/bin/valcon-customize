@@ -185,7 +185,7 @@ class Window(QWidget):
         text.setWordWrap(True)
         box.addWidget(text)
         if light is False:
-            note = QLabel("The smaller AI model is not on this computer yet. It is a 1.1 GB download.")
+            note = QLabel("The smaller AI model is not on this computer yet. It is a 1.3 GB download.")
             note.setWordWrap(True)
             button = QPushButton("Download the smaller model")
             # In a terminal, which shows the progress. Performance mode picks the model up once it is there.
