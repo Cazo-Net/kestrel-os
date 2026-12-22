@@ -19,7 +19,23 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
   Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE
   number that the model brings up from memory is pointed out.
 
+A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
+waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
+
 The model server runs in its own sandbox and is reached through a socket in the user's private folder.
+
+## Changing the look
+
+Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
+It can change the theme, accent colour, wallpaper, text size, dock, tiling, gaps and workspaces, and the terminal's
+settings on images that have `valcon-terminal`. For other things it can open the right settings page.
+
+To undo, press Undo under the answer, or type `undo`. The last 20 changes are kept. The same changes work without
+the model:
+
+    valcon-ai look              # what can be set
+    valcon-ai look theme light
+    valcon-ai undo
 
 ## Build
 

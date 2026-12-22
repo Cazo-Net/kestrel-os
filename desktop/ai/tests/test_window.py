@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai") if ROOT.is_dir() else "/usr/l
 
 try:
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton
-    from valcon_ai import config, window
+    from valcon_ai import config, look, window
     from valcon_ai.model import ModelError
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
@@ -133,6 +133,29 @@ class WindowTest(unittest.TestCase):
         self.ask(w, "Hello")
         self.until(lambda: not w.busy)
         self.assertIn("Back again.", self.words(w))
+
+    def test_undo_button(self):
+        from test_assistant import FakeDesktop
+        for name, value in (("DESKTOP", sys.executable), ("TERMINAL", "/nothing/here")):
+            p = mock.patch.object(look, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        w = self.start(("change_look", {"setting": "theme", "value": "light"}), (None, "It is light now."))
+        self.until(lambda: "Local" in w.status.text())
+        desktop = FakeDesktop(None)
+        w.worker.chat.look = look.Look(folder.name, desktop)
+        self.ask(w, "Make it white")
+        self.until(lambda: any(b.objectName() == "yes" and b.isEnabled() for b in w.findChildren(QPushButton)))
+        next(b for b in w.findChildren(QPushButton) if b.objectName() == "yes").click()
+        self.until(lambda: not w.busy)
+        self.assertEqual(desktop.state["LookAndFeelPackage"], "com.cazonet.valcon.light")
+        undo = next(b for b in w.findChildren(QPushButton) if b.text() == "Undo")
+        self.assertTrue(undo.isEnabled())
+        undo.click()
+        self.until(lambda: not w.busy)
+        self.assertEqual((desktop.state["LookAndFeelPackage"], undo.text()), ("com.cazonet.valcon.dark", "Undone"))
 
     def test_clear(self):
         w = self.start((None, "One."))

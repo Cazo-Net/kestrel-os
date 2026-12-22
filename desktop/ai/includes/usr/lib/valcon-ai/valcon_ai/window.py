@@ -103,6 +103,7 @@ class Worker(QThread):
     ready, idle = Signal(), Signal()
     failed, streamed, said, ran_, opened = Signal(str), Signal(str), Signal(str), Signal(str), Signal(object)
     proposed = Signal(object)
+    undoable = Signal(str)
     loading = Signal(int)
 
     def __init__(self, settings, engagement):
@@ -120,6 +121,9 @@ class Worker(QThread):
 
     def ran(self, what):
         self.ran_.emit(clean(what))
+
+    def can_undo(self, title):
+        self.undoable.emit(clean(title))
 
     def confirm(self, proposal):
         while not self.replies.empty():
@@ -180,6 +184,7 @@ class Window(QWidget):
     def __init__(self, settings, engagement=None):
         super().__init__()
         self.settings, self.answer, self.pills, self.text, self.busy = settings, None, None, "", False
+        self.undo_button = None
         self.setWindowTitle(settings["name"])
         self.setWindowIcon(QIcon.fromTheme("valcon", QIcon(LOGO)))
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
@@ -241,6 +246,7 @@ class Window(QWidget):
         w.said.connect(self.on_note)
         w.ran_.connect(self.on_ran)
         w.proposed.connect(self.on_proposal)
+        w.undoable.connect(self.on_undoable)
         w.opened.connect(self.on_opened)
         w.idle.connect(self.on_idle)
         self.set_status("Starting", "#9aa3ad")
@@ -442,6 +448,25 @@ class Window(QWidget):
     def on_note(self, text):
         self.add(label(text, "note"))
 
+    def on_undoable(self, title):
+        self.begin()
+        if self.undo_button:
+            self.undo_button.setEnabled(False)  # only the latest change can be taken back
+        button = self.undo_button = QPushButton("Undo", objectName="no")
+        button.setToolTip(f"Undo {title}")
+        button.setAutoDefault(False)
+        button.setEnabled(not self.busy)
+
+        def undo():
+            if not self.busy:
+                button.setEnabled(False)
+                button.setText("Undone")
+                self.undo_button = None
+                self.answer = None
+                self.do(lambda: self.worker.chat.undo(ask=False))
+        button.clicked.connect(undo)
+        self.pills.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+
     def on_proposal(self, p):
         if self.answer is not None and not self.text.strip():
             self.answer.setText("This needs your decision:")
@@ -516,6 +541,8 @@ class Window(QWidget):
 
     def on_idle(self):
         self.busy = False
+        if self.undo_button:
+            self.undo_button.setEnabled(True)
         if self.answer is not None and not self.text.strip():
             self.answer.setText("(no answer)")
         self.answer = None
@@ -575,6 +602,7 @@ class Window(QWidget):
         if self.busy:
             return
         self.do(lambda: self.worker.open(self.worker.chat.engagement))
+        self.undo_button = None
         while self.column.count() > 1:
             row = self.column.takeAt(0).layout()
             while row and row.count():

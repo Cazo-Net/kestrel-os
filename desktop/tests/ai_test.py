@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Boot a desktop image that was built with AI=1 and check the assistant in QEMU.
 
-Runs the assistant's own tests inside the image, opens its window, waits for the real model
-to load and asks it one question there. Without KVM the processor is emulated and the model
+Runs the assistant's own tests inside the image, changes the desktop's look through the assistant
+and undoes each change, then opens its window, waits for the real model to load and asks it one
+question there. Without KVM the processor is emulated and the model
 may not finish an answer in time; that check is then recorded as not done, not as passed.
 Results go to tests/results-ai/.
 """
@@ -11,6 +12,19 @@ import argparse, base64, json, pathlib, sys, time
 from desktop_test import HERE, KVM, TOP, VERSION, VM
 
 TESTS = TOP / "desktop/ai/tests"
+PLASMA = "qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript"
+# How to see each thing on the running desktop, without the assistant's own code.
+SEEN = {
+    "theme": "valcon-desktop theme | grep '^[*]' | awk '{print $2}'",
+    "accent": "kreadconfig6 --file kdeglobals --group General --key AccentColor",
+    "wallpaper": PLASMA + """ 'var d = desktops()[0]; d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"]; print(d.readConfig("Image"))'""",
+    "text-size": "kreadconfig6 --file kdeglobals --group General --key font | cut -d, -f2",
+    "dock": PLASMA + """ 'for (const p of panels()) { if (p.widgets("org.kde.plasma.icontasks").length) print(p.location) }'""",
+    "workspaces": "qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.count",
+}
+PICTURE = "/usr/share/plasma/look-and-feel/com.cazonet.valcon.crimson/contents/previews/preview.png"
+CHANGES = (("theme", "white", "theme", "light"), ("accent", "pink", "accent", None), ("wallpaper", "~/mine.png", "wallpaper", "mine.png"),
+           ("text-size", "bigger", "text-size", "11"), ("dock", "left", "dock", "left"), ("workspaces", "2", "workspaces", "2"))
 
 
 def main():
@@ -30,8 +44,18 @@ def main():
         print({True: "PASS ", False: "FAIL ", None: "NOT DONE "}[checks[-1]["passed"]] + name + (f": {detail}" if detail else ""), flush=True)
 
     vm = VM(a.iso, a.results, None, memory=a.memory)
+
+    def unlock():
+        """The screen locks itself while the slow steps run, and would swallow the question."""
+        vm.run("sudo loginctl unlock-sessions")
+        time.sleep(3 * slow)
+
     try:
-        time.sleep(5 if KVM else 12)
+        for _ in range(5 if KVM else 16):
+            time.sleep(1)
+            vm.key("up")   # any key stops the countdown, once the menu is there
+        time.sleep(1)
+        vm.screenshot("0-boot-menu")
         for k in ("home", "down", "down", "ret"):   # the serial console entry
             vm.key(k)
             time.sleep(0.5)
@@ -61,6 +85,34 @@ def main():
             rc, out = vm.run(f"base64 -d /tmp/{test}.b64 > /tmp/{test}; python3 /tmp/{test} 2>&1 | tail -3", 600)
             check(f"{test} passes in the image", "\nOK" in "\n" + out, " ".join(out.split()))
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
+        vm.run("export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus")
+        unlock()
+        vm.run(f"cp {PICTURE} ~/mine.png")
+        before = {}
+        for setting, value, seen, want in CHANGES:
+            before[seen] = vm.run(SEEN[seen])[1].strip()
+            rc, out = vm.run(f"valcon-ai look {setting} {value}", 120 * slow)
+            time.sleep(3 * slow)
+            now = vm.run(SEEN[seen])[1].strip()
+            ok = rc == 0 and now != before[seen] and (want is None or want in now)
+            check(f"The assistant changes the {setting}", ok, f"{before[seen]!r} to {now!r}" if rc == 0 else out)
+        time.sleep(10 * slow)
+        unlock()
+        vm.screenshot("1-look-changed")
+        for setting, _, seen, _ in reversed(CHANGES):
+            rc, out = vm.run("valcon-ai undo", 120 * slow)
+            time.sleep(3 * slow)
+            now = vm.run(SEEN[seen])[1].strip()
+            # An accent that was never set stays unset; the wallpaper may come back with a slash less.
+            ok = rc == 0 and now.rstrip("/").removeprefix("file://") == before[seen].rstrip("/").removeprefix("file://")
+            check(f"Undo puts the {setting} back", ok, f"{now!r}" if rc == 0 else out)
+        time.sleep(10 * slow)
+        unlock()
+        vm.screenshot("2-look-undone")
+        rc, out = vm.run("valcon-ai look theme 'light; id'")
+        check("A made-up value is refused", rc != 0 and "themes are" in out, out.replace("\n", "; "))
+
+        unlock()
         started = time.time()
         vm.run("(kstart --application valcon-ai >/dev/null 2>&1 &)")
         time.sleep(10 * slow)
@@ -73,26 +125,32 @@ def main():
         ready = False
         while not ready and time.time() - started < (600 if KVM else 3600):
             ready = vm.run(health)[1].strip().endswith("200")
+            vm.key("shift")   # keeps the screen awake and unlocked
             time.sleep(5 if KVM else 30)
         check("The model loads", ready, f"{time.time() - started:.0f} s after opening the window")
         time.sleep(20 * slow)
-        vm.screenshot("1-window")
+        unlock()
+        vm.screenshot("3-window")
         for k in "any failed services":
             vm.key("spc" if k == " " else k)
             time.sleep(0.2)
         vm.key("ret")
         asked = time.time()
         time.sleep(5 * slow)
-        vm.screenshot("2-question")
+        vm.screenshot("4-question")
         # The server uses the processor until the answer is complete.
-        quiet = 0
+        busy, quiet = False, 0
         while ready and time.time() - asked < a.answer_wait and quiet < 4:
             _, out = vm.run("top -b -d 3 -n 2 -p $(pgrep -x llama-server) | awk '/llama-server/{print $9}' | tail -1")
-            quiet = quiet + 1 if out and float(out.split()[-1]) < 10 else 0
+            load = float(out.split()[-1]) if out else 0
+            busy = busy or load >= 50
+            quiet = quiet + 1 if busy and load < 10 else 0
+            vm.key("shift")
             time.sleep(5 if KVM else 30)
-        vm.screenshot("3-answer")
+        unlock()
+        vm.screenshot("5-answer")
         check("The model finishes an answer in the window", True if quiet >= 4 else None if not KVM else False,
-              f"about {time.time() - asked:.0f} s; look at 3-answer.png" if quiet >= 4 else
+              f"about {time.time() - asked:.0f} s; look at 5-answer.png" if quiet >= 4 else
               f"not finished after {time.time() - asked:.0f} s with an emulated processor" if not KVM else "no answer in time")
         rc, out = vm.run("P=$(pgrep -x llama-server); awk '/VmHWM/{print $2/1024 \" MiB\"}' /proc/$P/status; free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
         check("Memory in use with the assistant open", rc == 0, out.replace("\n", "; "))
