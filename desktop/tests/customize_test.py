@@ -5,7 +5,7 @@ Changes the terminal, the wallpaper and the accent color with their commands, lo
 display, presses the shortcuts and moves the pointer to the bar. Results go to
 tests/results/customize/.
 """
-import argparse, json, pathlib, time
+import argparse, json, pathlib, re, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
@@ -71,6 +71,8 @@ def main():
         vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
+        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
+               " qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure")   # the test takes long
 
         # The bar. All of its height is compared, so that a notification does not count.
         pointer(960, 500)
@@ -166,8 +168,50 @@ def main():
                          " valcon-terminal | grep '^\\* [a-z]'")
         check("Terminal reset leaves nothing behind", out == "ValconDark.profile", out)
 
+        # A folder from a client can hold a branch name with codes for the terminal, or a pipe.
+        rc, out = vm.run("mkdir -p /tmp/client/.git /tmp/pipe/.git; mkfifo /tmp/pipe/.git/HEAD;"
+                         " printf 'ref: refs/heads/a\\033]0;pwned\\007b\\n' > /tmp/client/.git/HEAD;"
+                         " timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
+                         " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
+        check("A client's folder can neither send codes through the prompt nor block it",
+              "(a??0?pwned?b)" in out and out.endswith("not blocked"), out.replace("\n", " "))
+
+        # Tiling: on, other gaps while it runs, and off again.
+        vm.run("cat > /tmp/w.js <<< 'print(\"GEOM \" + workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\")"
+               ".map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(\",\")).join(\" \"));'")
+
+        def windows(expected, seconds=20 * SLOW):
+            """Place, size and "below others" of each terminal window, once they are as expected."""
+            end = time.time() + seconds
+            while True:
+                out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
+                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
+                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")[1]
+                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", out)]
+                if expected(found) or time.time() > end:
+                    return expected(found), found
+
+        for n in (1, 2):
+            vm.key("meta_l", "ret")
+            vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * SLOW)
+        ok, free = windows(lambda w: len(w) == 2)
+        vm.run("valcon-desktop tiling on")
+        ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
+        check("Tiling puts windows side by side", ok, str(found))
+        vm.run("valcon-desktop gaps 60")
+        ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
+        check("Other gaps apply at once", ok, str(found))
+        vm.run("valcon-desktop tiling off")
+        ok, found = windows(lambda w: w == free)
+        check("Without tiling the windows get their own places and sizes back", ok, f"{free}, then {found}")
+        vm.key("meta_l", "ret")
+        ok, found = windows(lambda w: len(w) == 3)
+        check("A new window is no longer tiled", ok and found[:2] == free and not found[2][4], str(found))
+        vm.run("pkill -x konsole")
+
         # Wallpapers and the accent color.
-        vm.run("pkill -f valcon-customize; loginctl unlock-session")
+        vm.run("pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
         check("Lists 15 wallpapers beside the theme's", out.split() == ["16", "theme"], out.replace("\n", " "))
         for name in ("radar", "paper"):
@@ -190,20 +234,23 @@ def main():
         check("It stays when the theme changes", seen == "#2266AA", seen)
         rc, out = vm.run("echo no > ~/no.png; valcon-desktop wallpaper ~/no.png; valcon-desktop wallpaper nothing; valcon-desktop accent red")
         check("What is no picture or color is refused", rc != 0 and len(out.splitlines()) >= 3, out.replace("\n", "; "))
-        vm.run("loginctl lock-session")
+        vm.run("sudo loginctl lock-sessions")
         time.sleep(5 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("11-lock-screen")
         seen = color(100, 700)
-        check("The lock screen shows the own picture too", abs(int(seen[5:], 16) - 0xAA) < 60 and int(seen[5:], 16) > int(seen[1:3], 16) + 40, seen)
-        vm.run("loginctl unlock-session")
+        red, green, blue = bytes.fromhex(seen[1:])   # the lock screen may darken it
+        check("The lock screen shows the own picture too", red + 15 < green and green + 15 < blue, seen)
+        vm.run("sudo loginctl unlock-sessions")
         time.sleep(3 * SLOW)
         check("The Wallpapers page opens", page("wallpapers", "12-wallpapers-page"))
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
-        found = sum(row.count(bytes.fromhex("1B9366")) for row in vm.rows())   # a selected row, in KDE's shade of it
-        check("An open window follows the accent color", found > 2000, f"{found} pixels")
+        # The selected page in the list has KDE's shade of the accent color.
+        shade = vm.run("kreadconfig6 --file kdeglobals --group Colors:Selection --key BackgroundNormal")[1]
+        found = sum(row.count(bytes(map(int, shade.split(",")))) for row in vm.rows())
+        check("An open window follows the accent color", found > 2000, f"{found} pixels of {shade}")
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop bar-hiding; ls ~/.local/share/wallpapers | wc -l")
         check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "autohide", "1"], out.replace("\n", " "))
@@ -220,16 +267,17 @@ def main():
         rc, out = vm.run("valcon-desktop shortcuts | grep -c Meta; valcon-desktop shortcuts | grep 'Not set'")
         check("Every shortcut in the list has a key", rc == 1 and int(out) > 35, out)
         press("Meta+/ shows all shortcuts", ("meta_l", "slash"), "pgrep -f 'valcon-customize shortcuts'", "14-shortcuts")
-        press("Meta+W shows all windows", ("meta_l", "w"), "qdbus6 org.kde.KWin /Effects activeEffects | grep overview", "15-overview")
+        press("Meta+W shows all windows", ("meta_l", "w"), "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep overview", "15-overview")
         vm.key("esc")
         time.sleep(2 * SLOW)
         press("Meta+Esc opens the system monitor", ("meta_l", "esc"), "pgrep -f plasma-systemmonitor")
         press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin")
         press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector")
+        press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault")
         press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "16-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f plasma-systemmonitor; pkill -f valcon-customize")
+        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f plasma-systemmonitor; pkill -f valcon-customize")
         vm.settle(20 * SLOW)
         before = vm.rows()
         vm.key("meta_l", "v")
