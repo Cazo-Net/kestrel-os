@@ -55,7 +55,7 @@ SPEC = {
 }
 # Values that apply when the theme's profile does not say otherwise.
 FALLBACK = {"line-spacing": "0", "margin": "1", "opacity": "100", "blur": "off", "cursor": "block",
-            "cursor-blink": "off", "prompt": "valcon", "run-times": "on", "greeting": "on", "tab-bar": "auto",
+            "cursor-blink": "off", "prompt": "valcon", "run-times": "on", "greeting": "on", "tab-bar": "always",
             "tab-position": "top", "split-titles": "auto", "scroll-bar": "right", "history": "1000"}
 # Where Konsole keeps each setting: group, key and the values for our words.
 PROFILE = {
@@ -227,8 +227,20 @@ def changed():
 
 
 def write_config(group, key, value):
-    run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key,
-        *(["--delete"] if value is None else [value]))
+    """Set one of Konsole's own settings. None takes the user's value away, so that the default in /etc/xdg counts."""
+    if value is not None:
+        run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key, value)
+        return
+    path = (CONFIG / "konsolerc").resolve()   # kwriteconfig6 --delete would leave a mark that hides the default too
+    before, after, here = path.read_text().splitlines(True) if path.exists() else [], [], ""
+    for line in before:
+        here = line.strip() if line.startswith("[") else here
+        if here != f"[{group}]" or re.split(r"[\[=]", line)[0].strip() != key:
+            after.append(line)
+    if after != before:
+        temporary = path.with_suffix(".new")
+        temporary.write_text("".join(after))
+        temporary.replace(path)
 
 
 def text_of(parser):
