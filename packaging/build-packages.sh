@@ -24,6 +24,8 @@ export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%
 # package NAME DEPENDS DESCRIPTION: pack the files in $work/NAME
 package() {
 	mkdir -p "$work/$1/DEBIAN"
+	install -Dm644 "$top/desktop/common/includes/usr/share/doc/valcon/copyright" \
+		"$work/$1/usr/share/doc/$1/copyright"
 	cat > "$work/$1/DEBIAN/control" <<END
 Package: $1
 Version: $version
