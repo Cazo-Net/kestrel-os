@@ -102,6 +102,10 @@ def client_files(folder):
     (folder / "home.conf").write_text(wireguard("0.0.0.0/0, ::/0"))
     (folder / "ipv4only.conf").write_text(wireguard("0.0.0.0/0").replace(", fd77::2/64", ""))
     (folder / "office.conf").write_text(wireguard("10.77.0.0/24"))
+    # A file as Proton VPN makes it: comments, single addresses, and a name that is not a device's.
+    (folder / "wg-US-FREE#12 (1).conf").write_text(
+        f"[Interface]\n# Key for valcon\nPrivateKey = {key}\nAddress = 10.77.0.2/32, fd77::2/128\nDNS = 10.77.0.1, fd77::1\n\n"
+        f"[Peer]\n# US-FREE#12\nPublicKey = {server}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = {VPN}:51820\n")
     inline = "".join(f"<{tag}>\n{(DIR / name).read_text()}</{tag}>\n"
                      for tag, name in (("ca", "ca.crt"), ("cert", "client.crt"), ("key", "client.key")))
     (folder / "client.ovpn").write_text(CLIENT + inline)
