@@ -964,6 +964,18 @@ private Q_SLOTS:
 		}
 	}
 
+	void aTextThatComesBackTakesTheEmptyOne()
+	{
+		const QString left = Shelf::folder() + "/gone-1.txt";
+		write(left, "written down\nin a hurry");
+		Shown w;
+		QCOMPARE(w.tabs(), QStringList{"Untitled"});
+		QCOMPARE(w.text(), u"written down\nin a hurry"_s);
+		QCOMPARE(w->view()->cursorPosition(), Cursor(0, 0));
+		QVERIFY(w->document()->isModified());
+		QVERIFY(!QFile::exists(left));	// a file of this process has it now
+	}
+
 	void everythingInTheMenuIsThere()
 	{
 		Folder f;

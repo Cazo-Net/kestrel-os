@@ -762,13 +762,13 @@ Document *Window::make()
 
 Document *Window::newText(const QString &text)
 {
-	Document *old = text.isEmpty() ? nullptr : blank();
-	Document *d = make();
-	if (!text.isEmpty())
+	Document *d = text.isEmpty() ? nullptr : blank();
+	if (!d)
+		m_side->show(d = make());
+	if (!text.isEmpty()) {
 		d->setText(text);
-	m_side->show(d);
-	if (old)
-		drop(old);
+		view()->setCursorPosition(Cursor::start());
+	}
 	titles();
 	focusText();
 	return d;
