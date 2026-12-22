@@ -1,0 +1,149 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "accelerator": "tcg (no KVM)",
+  "stages": {
+    "first": {
+      "firmware": "bios",
+      "seconds": 533,
+      "checks": [
+        {
+          "check": "A stick without storage asks no passphrase, and starts after the setup",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "A partition named persistence on the computer's own disk is ignored",
+          "passed": true,
+          "detail": "ls: cannot access '/etc/trap': No such file or directory\nls: cannot access '/run/live/persistence': No such file or directory"
+        },
+        {
+          "check": "Without storage, no updates are installed into memory",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The stick is recognized",
+          "passed": true,
+          "detail": "{\"problem\": \"\", \"disk\": \"/dev/sda\", \"name\": \"QEMU QEMU HARDDISK\", \"size\": 16000000000, \"state\": \"none\", \"available\": 7410065408}"
+        },
+        {
+          "check": "A short passphrase is refused",
+          "passed": true,
+          "detail": "Use at least 12 characters. Four or more unrelated words work well."
+        },
+        {
+          "check": "A long passphrase that is easy to guess is refused",
+          "passed": true,
+          "detail": "This passphrase is too easy to guess. Four or more unrelated words work well."
+        },
+        {
+          "check": "The window sets the storage up",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "It is closed until the next start",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The storage is encrypted with LUKS2",
+          "passed": true,
+          "detail": "Version: 2 cipher: aes-xts-plain64 PBKDF: argon2id Memory: 524288"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "open": {
+      "firmware": "bios",
+      "seconds": 741,
+      "checks": [
+        {
+          "check": "A wrong passphrase is refused and asked again",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The desktop starts with the storage open, without the setup",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Files from the first session are there",
+          "passed": true,
+          "detail": "from-the-first-session\nvalcon 700"
+        },
+        {
+          "check": "The answers of the first-start setup are kept",
+          "passed": true,
+          "detail": "{\"language\": \"en_US\", \"layout\": \"us\", \"zone\": \"Europe/Vienna\"}root 700"
+        },
+        {
+          "check": "They are used again",
+          "passed": true,
+          "detail": "/usr/share/zoneinfo/Europe/Vienna"
+        },
+        {
+          "check": "A saved network is there",
+          "passed": true,
+          "detail": "Wired connection 1; lo; test-net"
+        },
+        {
+          "check": "The user has a password, the screen locks, text consoles ask",
+          "passed": true,
+          "detail": "/wallpapers/ValconDark/\n\n[Daemon]\nExecStart={ path=/sbin/agetty ; argv[]=/sbin/agetty --noclear tty3 $TERM ; ignore_errors=yes ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+        },
+        {
+          "check": "The passphrase unlocks the screen",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Security updates are on, except for the kernel",
+          "passed": true,
+          "detail": "APT::Periodic::Update-Package-Lists \"1\";; APT::Periodic::Unattended-Upgrade \"1\";; APT::Periodic::CleanInterval \"1\";; linux-image-6.12.122+deb13-amd64; linux-image-6.12.122+deb13-amd64-unsigned; linux-image-amd64; enabled; enabled; active"
+        },
+        {
+          "check": "The installer refuses to run beside an open storage",
+          "passed": true,
+          "detail": "2342 kdialog --icon valcon-install --title Install Valcon OS --msgbox Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
+        },
+        {
+          "check": "An open storage can't be deleted",
+          "passed": true,
+          "detail": "The storage is in use. Restart, press Enter at the passphrase without typing one, and delete it from there."
+        },
+        {
+          "check": "Changing the passphrase needs the old one",
+          "passed": true,
+          "detail": "The current passphrase is not right."
+        },
+        {
+          "check": "The passphrase changes, typed on a German keyboard",
+          "passed": true,
+          "detail": "The passphrase is changed."
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    }
+  }
+}
