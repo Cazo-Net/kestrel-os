@@ -18,6 +18,8 @@ import struct
 import sys
 import time
 
+from valcon_apps.wire import read_name
+
 from .ports import FIND, TLS, WEB
 
 WAIT = 1.0          # seconds for an answer
@@ -106,24 +108,6 @@ async def ask(address, port, data, wait=WAIT):
         return b""
     finally:
         s.close()
-
-
-def read_name(data, at, depth=0):
-    """A DNS name, and where it ends."""
-    parts = []
-    while True:
-        n = data[at]
-        if n == 0:
-            return ".".join(parts), at + 1
-        if n & 0xC0 == 0xC0:
-            if depth > 5:
-                raise ValueError
-            rest, _ = read_name(data, (n & 0x3F) << 8 | data[at + 1], depth + 1)
-            return ".".join([*parts, rest]), at + 2
-        parts.append(data[at + 1:at + 1 + n].decode(errors="replace"))
-        at += 1 + n
-        if len(parts) > 40:
-            raise ValueError
 
 
 async def mdns_name(address):

@@ -1,0 +1,5 @@
+# Needed to compile traffic/. Not installed in the image.
+clang
+gcc
+libbpf-dev
+make

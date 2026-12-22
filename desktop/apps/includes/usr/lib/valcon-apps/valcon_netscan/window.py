@@ -1,5 +1,4 @@
 """The scanner's window: approve a network, scan it, and look at its devices."""
-import csv
 import datetime
 import ipaddress
 import json
@@ -13,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
 
 from valcon_ai.cli import create
 from valcon_ai.scope import ScopeError
-from valcon_apps import sandbox, ui
+from valcon_apps import sandbox, tables, ui
 from valcon_apps.ui import box, button, label, plain
 
 from . import space
@@ -281,7 +280,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if path:
             try:
                 with open(path, "w", newline="") as f:
-                    csv.writer(f).writerows(self.net.table())
+                    tables.write(f, self.net.table())
             except OSError as e:
                 ui.tell(self, "The table could not be saved", plain(e.strerror))
 
