@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, Q
 
 import catalogue
 import inspector
+import malware
 import report as reports
 from sandbox import InspectorError, clean
 
@@ -31,6 +32,21 @@ class Work(QThread):
             self.failed.emit(str(e))
         except Exception as e:
             self.failed.emit(f"The Inspector itself failed, so there is no report ({type(e).__name__}).")
+
+
+class Update(QThread):
+    progress = Signal(str)
+    done = Signal()
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            malware.update(self.progress.emit, self.isInterruptionRequested)
+            self.done.emit()
+        except InspectorError as e:
+            self.failed.emit(str(e))
+        except Exception as e:
+            self.failed.emit(f"The malware database could not be updated ({type(e).__name__}).")
 
 
 def label(text, size=0, bold=False, dim=False, mono=False):
@@ -94,40 +110,86 @@ def finding_card(f):
 class Window(QWidget):
     def __init__(self, path):
         super().__init__()
-        self.report = None
+        self.path, self.report, self.work = path, None, None
         self.setWindowTitle(f"{clean(os.path.basename(path), 80)} - Valcon Inspector")
         self.resize(860, 720)
-        self.box = QVBoxLayout(self)
-        self.box.setContentsMargins(20, 18, 20, 16)
-        self.box.setSpacing(12)
-        self.title = label(breakable(clean(os.path.basename(path))), 5, bold=True)
-        self.status = label("Starting")
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 0)
-        self.bar.setTextVisible(False)
-        for w in (self.title, self.status, self.bar):
-            self.box.addWidget(w)
-        self.box.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
         QShortcut(QKeySequence.StandardKey.Close, self, self.close)
         QShortcut(QKeySequence("Esc"), self, self.close)
-        self.work = Work(path, self)
-        self.work.progress.connect(self.status.setText)
-        self.work.done.connect(self.show_report)
-        self.work.failed.connect(self.show_failure)
-        self.work.start()
+        self.inspect()
 
-    def finish(self):
-        self.bar.hide()
-        self.status.hide()
-        self.box.takeAt(self.box.count() - 1)
+    def page(self):
+        """Replace what the window shows with an empty page below the file's name."""
+        if old := self.layout().takeAt(0):
+            old.widget().hide()
+            old.widget().deleteLater()
+        body = QWidget()
+        self.box = QVBoxLayout(body)
+        self.box.setContentsMargins(20, 18, 20, 16)
+        self.box.setSpacing(12)
+        self.box.addWidget(label(breakable(clean(os.path.basename(self.path))), 5, bold=True))
+        self.layout().addWidget(body)
+
+    def busy(self, work, finished):
+        """Show the progress of a thread, then go on with `finished` or the failure."""
+        self.page()
+        status = label("Starting")
+        bar = QProgressBar()
+        bar.setRange(0, 0)
+        bar.setTextVisible(False)
+        self.box.addWidget(status)
+        self.box.addWidget(bar)
+        self.box.addStretch()
+        self.work = work
+        work.progress.connect(status.setText)
+        work.done.connect(finished)
+        work.start()
+
+    def inspect(self):
+        work = Work(self.path, self)
+        work.failed.connect(self.show_failure)
+        self.busy(work, self.show_report)
 
     def show_failure(self, text):
-        self.finish()
+        self.page()
         self.box.addWidget(card(catalogue.MEDIUM, label("No report", 1, bold=True), label(text)))
         self.box.addStretch()
 
+    def update_database(self):
+        ask = QMessageBox(QMessageBox.Icon.Question, "Malware database", malware.ABOUT_UPDATE, parent=self)
+        ask.setTextFormat(Qt.TextFormat.PlainText)
+        download = ask.addButton("Download", QMessageBox.ButtonRole.AcceptRole)
+        ask.addButton(QMessageBox.StandardButton.Cancel)
+        ask.exec()
+        if ask.clickedButton() is not download:
+            return
+        work = Update(self)
+        work.failed.connect(self.update_failed)
+        self.busy(work, self.inspect)
+        stop = QPushButton("Stop")
+        stop.clicked.connect(work.requestInterruption)
+        self.box.addWidget(stop, 0, Qt.AlignmentFlag.AlignRight)
+
+    def update_failed(self, text):
+        self.show_report(self.report)
+        QMessageBox.warning(self, "Malware database", text)
+
+    def database_row(self):
+        state = self.report["malware_database"]
+        text = f"Malware database: {malware.age_text(state)}." if state else \
+            "Known malware was not checked, because the malware database is not on this computer."
+        if state and state["old"]:
+            text += " Newer malware may be missed."
+        row = QHBoxLayout()
+        row.addWidget(label(text, -1), 1)
+        button = QPushButton("Update database" if state else "Download database")
+        button.clicked.connect(self.update_database)
+        row.addWidget(button)
+        return row
+
     def show_report(self, r):
-        self.finish()
+        self.page()
         self.report = r
         level = r["summary"]["level"]
         if level == catalogue.NOTE and r["summary"]["incomplete"]:
@@ -171,6 +233,7 @@ class Window(QWidget):
         tabs.addTab(gaps, "Not checked")
         self.box.addWidget(tabs, 1)
 
+        self.box.addLayout(self.database_row())
         row = QHBoxLayout()
         row.addWidget(label("Analyzed on this computer. The file was not opened, run, changed or sent.", -1, dim=True), 1)
         copy = QPushButton("Copy SHA-256")
@@ -200,6 +263,7 @@ class Window(QWidget):
 
     def closeEvent(self, event):
         self.hide()
+        self.work.requestInterruption()
         self.work.wait()        # every step has a time limit
         event.accept()
 

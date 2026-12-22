@@ -46,7 +46,7 @@ class Window(QWidget):
         super().__init__()
         self.setWindowTitle("Valcon Settings")
         self.resize(1040, 740)
-        self.setMinimumSize(560, 420)   # two windows fit side by side on a small screen
+        self.setMinimumSize(600, 420)   # two windows fit side by side on a small screen
         self.saved = QSettings("valcon", "settings")
         self.modules = system.modules()
 
@@ -153,6 +153,9 @@ class Window(QWidget):
             self.head.insertWidget(0, self.search)
         else:
             self.top.addWidget(self.search)
+        self.tabs.set_room(10 if self.narrow else 28)
+        if self.search.text().strip():
+            self.tabs.hide()
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge)
 

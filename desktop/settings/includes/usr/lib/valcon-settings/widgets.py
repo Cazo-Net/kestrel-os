@@ -235,15 +235,22 @@ class Tabs(Segments):
 
     def __init__(self):
         super().__init__(())
+        self.room = 28      # around the words of each tab
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_options(self, options):
         measure = QFontMetrics(QApplication.font())
         self.options = list(options)
-        self.widths = [measure.horizontalAdvance(words) + 28 for _value, words in self.options]
+        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
         self.at = -1
         self.setVisible(len(self.options) > 1)
         self.updateGeometry()
+
+    def set_room(self, room):
+        open_one = self.value() if self.at >= 0 else None
+        self.room = room
+        self.set_options(self.options)
+        self.show_value(open_one)
 
     def sizeHint(self):
         return QSize(sum(self.widths) + 2, 36)

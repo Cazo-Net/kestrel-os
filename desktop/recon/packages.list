@@ -1,0 +1,7 @@
+# Valcon Recon. The scan tools come from TOOLS=1, and explanations from AI=1.
+bubblewrap
+fonts-inter
+fonts-jetbrains-mono
+python3
+python3-pyside6.qtwidgets
+qt6-svg-plugins
