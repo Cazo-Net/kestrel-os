@@ -16,7 +16,9 @@ Rectangle {
     signal toggled
     signal more
 
-    readonly property color ink: on ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+    // What is on but needs a look must not pass for something that works: it stays dark, with a coloured edge.
+    readonly property bool lit: on && !warn
+    readonly property color ink: lit ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
 
     Layout.fillWidth: true
     Layout.preferredWidth: 1
@@ -31,7 +33,7 @@ Rectangle {
     Keys.onReturnPressed: toggled()
     Keys.onRightPressed: if (arrow) more()
 
-    color: on ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, hover.hovered ? 0.12 : 0.07)
+    color: lit ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, hover.hovered ? 0.12 : 0.07)
     border.width: activeFocus || warn ? 2 : 0
     border.color: warn ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
 
@@ -45,7 +47,7 @@ Rectangle {
         Kirigami.Icon {
             source: tile.icon
             isMask: true
-            color: tile.ink
+            color: tile.warn ? Kirigami.Theme.neutralTextColor : tile.ink
             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
         }
@@ -67,6 +69,8 @@ Rectangle {
                 color: tile.ink
                 opacity: 0.8
                 elide: Text.ElideRight
+                wrapMode: Text.Wrap
+                maximumLineCount: tile.warn ? 2 : 1
                 font: Kirigami.Theme.smallFont
             }
         }

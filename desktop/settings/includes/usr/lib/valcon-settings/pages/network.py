@@ -288,7 +288,7 @@ class Network(Page):
         if "privacy" in state:
             status = state["privacy"]
             switch = Switch("VPN")
-            switch.show_value(status.get("state") == "on")
+            switch.show_value(status.get("vpn") or status.get("state") == "unknown")
             switch.chosen.connect(lambda on: self.do(lambda: run("valcon-privacy", "on" if on else "off")))
             rows.append(Row(status.get("title", "VPN"), status.get("detail") or "", switch))
             rows.append(Row("Privacy settings", "Add a VPN, block traffic outside it, and private browsing.",

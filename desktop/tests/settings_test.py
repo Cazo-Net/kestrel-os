@@ -44,6 +44,18 @@ app.exec()
 """
 
 
+# A VPN whose server never answers. The switches must show it as on, with a warning, and turn it off again.
+SILENT_VPN = b"""printf '[Interface]\\nPrivateKey = %s\\nAddress = 10.9.0.2/32\\n[Peer]\\nPublicKey = %s\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = 192.0.2.1:51820\\n' \\
+	"$(head -c32 /dev/urandom | base64)" "$(head -c32 /dev/urandom | base64)" > /tmp/silent.conf
+valcon-privacy import /tmp/silent.conf > /dev/null
+for state in on off; do
+	python3 /usr/lib/valcon-settings/quick vpn $state | python3 -c 'import json, sys; vpn = json.load(sys.stdin)["vpn"]; print(vpn["on"], vpn["warn"])'
+	nmcli -t -f NAME connection show --active | grep -c silent
+done
+valcon-privacy remove silent
+"""
+
+
 class Done(Exception):
     """The part that was asked for is over."""
 
@@ -146,6 +158,11 @@ def main():
         check("A wrong Wi-Fi password is reported and not kept", "Check the password" in out and out2 == "0", out[-200:])
         rc, out = vm.run(f"{INSIDE} python3 -c '{join % 'correct-horse'}' 2>&1 | tail -1; nmcli -t -f DEVICE,STATE,CONNECTION device | grep wlan0", 120 * SLOW)
         check("Joins the Wi-Fi network with the right password", "connected:Test-Network" in out, out[-200:])
+
+        vm.run(f"curl -sf http://10.0.2.2:{serve(SILENT_VPN)}/ > /tmp/vpn.sh")
+        rc, out = vm.run(f"{INSIDE} sh /tmp/vpn.sh 2>&1", 60 * SLOW)
+        check("A VPN that doesn't answer shows a warning and can be turned off", out.split() == ["True", "True", "1", "False", "False", "0"],
+              out.replace("\n", "; ")[-200:])
 
         if a.quick:
             raise Done

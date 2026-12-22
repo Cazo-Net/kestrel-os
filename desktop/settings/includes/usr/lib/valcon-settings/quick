@@ -33,7 +33,9 @@ def vpn_state():
     if shutil.which(PRIVACY):
         try:
             state = json.loads(run(PRIVACY, "status", "--json"))
-            return {"there": True, "on": state["state"] == "on", "title": state["title"], "warn": state["state"] in ("partial", "waiting", "blocked")}
+            # A VPN that is on but doesn't protect everything must still offer "off", as in its own window.
+            return {"there": True, "on": bool(state["vpn"]) or state["state"] == "unknown", "title": state["title"],
+                    "warn": state["state"] not in ("on", "off")}
         except (ValueError, KeyError):
             return {"there": True, "on": False, "title": "Can't be read", "warn": True}
     known = tunnels()
