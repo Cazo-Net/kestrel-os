@@ -12,7 +12,7 @@ through the QEMU guest agent. Needs tesseract and Pillow, see install_test.py.
 import argparse, hashlib, json, os, pathlib, shutil, subprocess, sys, time
 
 from desktop_test import KVM, TOP, VERSION
-from install_test import HEIGHT, SLOW, WIDTH, VM as InstallVM, wait_desktop
+from install_test import HEIGHT, SLOW, WIDTH, VM as InstallVM, answer_setup, wait_desktop
 
 GIB = 1 << 30
 OFFSET = 8 * GIB
@@ -135,7 +135,8 @@ def first(vm, a, check):
     """A new stick: nothing is asked, nothing is kept. Set the storage up in the window."""
     vm.menu()
     vm.wait_agent()
-    check("A stick without storage starts without a question", wait_desktop(vm, "valcon"))
+    answer_setup(vm, "vienna")
+    check("A stick without storage asks no passphrase, and starts after the setup", wait_desktop(vm, "valcon"))
     rc, out = vm.sh("ls -d /etc/trap; ls /run/live/persistence")
     check("A partition named persistence on the computer's own disk is ignored", "evil" not in out and "/etc/trap\n" not in out + "\n", out)
     rc, out = vm.sh("cat /etc/apt/apt.conf.d/20auto-upgrades")
@@ -143,7 +144,6 @@ def first(vm, a, check):
     now = json.loads(vm.sh("valcon-storage status --json")[1])
     check("The stick is recognized", now["state"] == "none", json.dumps(now))
     vm.sh("echo from-the-first-session > ~/before.txt", user="valcon")
-    vm.sh("mkdir -m 700 -p /run/valcon-setup; echo test-answers > /run/valcon-setup/answers.json")
     vm.sh("printf '[connection]\\nid=test-net\\ntype=dummy\\ninterface-name=dummy7\\nautoconnect=false\\n' > /etc/NetworkManager/system-connections/t.nmconnection;"
           "chmod 600 /etc/NetworkManager/system-connections/t.nmconnection")
     rc, out = vm.valcon("create", "--stdin", lines=["too short"])
@@ -185,11 +185,13 @@ def open_(vm, a, check):
     check("A wrong passphrase is refused and asked again", True)
     vm.type(FIRST + "\n")
     vm.wait_agent()
-    check("The desktop starts with the storage open", wait_desktop(vm, "valcon", 400))
+    check("The desktop starts with the storage open, without the setup", wait_desktop(vm, "valcon", 400))
     rc, out = vm.sh("cat /home/valcon/before.txt; stat -c '%U %a' /home/valcon")
     check("Files from the first session are there", "from-the-first-session" in out and "valcon" in out, out)
     rc, out = vm.sh("cat /run/live/persistence/valcon-storage/setup/answers.json; stat -c '%U %a' /run/live/persistence/valcon-storage/setup")
-    check("The answers of the first-start setup are kept", "test-answers" in out and "root 700" in out, out)
+    check("The answers of the first-start setup are kept", "Europe/Vienna" in out and "root 700" in out, out)
+    rc, out = vm.sh("readlink /etc/localtime")
+    check("They are used again", out.endswith("Europe/Vienna"), out)
     rc, out = vm.sh("nmcli -t -f NAME connection")
     check("A saved network is there", "test-net" in out, out.replace("\n", "; "))
     rc, out = vm.sh("cat /etc/shadow | grep ^valcon: | cut -c1-12; cat /etc/xdg/kscreenlockerrc; systemctl show getty@tty3 -p ExecStart")
@@ -248,6 +250,7 @@ def without(vm, a, check):
     time.sleep(1 * SLOW)
     vm.key("ret")
     vm.wait_agent()
+    answer_setup(vm)
     check("Enter alone starts Valcon without the storage", wait_desktop(vm, "valcon", 400))
     rc, out = vm.sh("ls /home/valcon/later.txt; valcon-storage status --json")
     check("The storage stays closed", '"locked"' in out and "No such file" in out, out)
@@ -258,6 +261,7 @@ def nothing(vm, a, check):
     """The menu entry that keeps nothing."""
     vm.menu(4)
     vm.wait_agent()
+    answer_setup(vm)
     ok = wait_desktop(vm, "valcon", 400)
     rc, out = vm.sh("ls /home/valcon/later.txt; valcon-storage status --json")
     check("The menu entry that keeps nothing starts without a question", ok and '"locked"' in out and "No such file" in out, out)
@@ -276,6 +280,8 @@ def damaged(vm, a, check):
     vm.layout = "de"
     vm.type(SECOND + "\n")
     vm.wait_agent()
+    vm.layout = "us"
+    answer_setup(vm)
     check("Starts with a damaged storage", wait_desktop(vm, "valcon", 400))
     no_tour(vm)
     vm.wait_text("Your storage is closed", timeout=60)
@@ -292,7 +298,10 @@ def installer(vm, a, check):
     """The installer offers the computer's disk and not the stick. Nothing is installed."""
     vm.menu(1)
     vm.wait_agent()
+    answer_setup(vm, ask=False)
     wait_desktop(vm, "valcon", 400)
+    vm.wait_text("ready for Valcon", timeout=200)  # the hardware check
+    vm.key("ret")
     vm.wait_text("Next", timeout=120)
     check("The installer starts without asking for the storage's passphrase", '"locked"' in vm.sh("valcon-storage status --json")[1])
     vm.forward("Region")
@@ -328,6 +337,7 @@ def remove(vm, a, check):
     """Delete the storage from a session that did not open it."""
     vm.menu(4)
     vm.wait_agent()
+    answer_setup(vm)
     wait_desktop(vm, "valcon", 400)
     rc, out = vm.valcon("delete", "--yes")
     rc2, now = vm.sh("valcon-storage status --json")

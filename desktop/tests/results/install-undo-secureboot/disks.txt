@@ -1,0 +1,52 @@
+# /etc/fstab: static file system information.
+#
+# Use 'blkid' to print the universally unique identifier for a device; this may
+# be used with UUID= as a more robust way to name devices that works even if
+# disks are added and removed. See fstab(5).
+#
+# <file system>             <mount point>  <type>  <options>  <dump>  <pass>
+UUID=EB97-ECD8                            /boot/efi      vfat    defaults,umask=0077 0 2
+UUID=081e98a6-58f1-421d-9e65-92debeddfa75 /boot          ext4    defaults,noatime 0 2
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /              btrfs   subvol=/@,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /home          btrfs   subvol=/@home,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /root          btrfs   subvol=/@root,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /srv           btrfs   subvol=/@srv,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /var/cache     btrfs   subvol=/@cache,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /var/lib/flatpak btrfs   subvol=/@flatpak,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /var/lib/libvirt btrfs   subvol=/@libvirt,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /var/log       btrfs   subvol=/@log,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /var/tmp       btrfs   subvol=/@tmp,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 /swap          btrfs   subvol=/@swap,defaults,noatime 0 0
+/swap/swapfile                            swap           swap    defaults   0 0
+# /etc/crypttab: mappings for encrypted partitions.
+#
+# Each mapped device will be created in /dev/mapper, so your /etc/fstab
+# should use the /dev/mapper/<name> paths for encrypted devices.
+#
+# See crypttab(5) for the supported syntax.
+#
+# NOTE: You need not list your root (/) partition here, but it must be set up
+#       beforehand by the initramfs (/etc/mkinitcpio.conf). The same applies
+#       to encrypted swap, which should be set up with mkinitcpio-openswap
+#       for resume support.
+#
+# <name>               <device>                         <password> <options>
+luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 UUID=d3aba52e-feec-4eeb-8278-0941ca046ac0     none 
+NAME                                          FSTYPE       SIZE MOUNTPOINTS
+sr0                                                       1024M 
+zram0                                         swap         3.8G [SWAP]
+vda                                                         30G 
+├─vda1                                        vfat         300M /boot/efi
+├─vda2                                        ext4           2G /boot
+└─vda3                                        crypto_LUKS 27.7G 
+  └─luks-d3aba52e-feec-4eeb-8278-0941ca046ac0 btrfs       27.7G /var/log
+                                                                /var/lib/libvirt
+                                                                /var/cache
+                                                                /var/lib/flatpak
+                                                                /root
+                                                                /var/tmp
+                                                                /srv
+                                                                /swap
+                                                                /home
+                                                                /
+/dev/mapper/luks-d3aba52e-feec-4eeb-8278-0941ca046ac0[/@] btrfs

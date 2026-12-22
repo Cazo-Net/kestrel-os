@@ -1,0 +1,122 @@
+{
+  "file": "valcon-0.1.0-alpha-vmware.zip",
+  "kvm": false,
+  "seconds": 2383,
+  "checks": [
+    {
+      "check": "The setup opens before the desktop",
+      "passed": true,
+      "detail": "146 s after power on"
+    },
+    {
+      "check": "Nobody can log in before that",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The disk is ready to be encrypted",
+      "passed": true,
+      "detail": "Version: 2 cipher: cipher_null-ecb"
+    },
+    {
+      "check": "A short password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup finishes",
+      "passed": true,
+      "detail": "1114 s, the disk part had 7.2 GiB"
+    },
+    {
+      "check": "The disk is encrypted with AES and a new key",
+      "passed": true,
+      "detail": "Version: 2 cipher: aes-xts-plain64"
+    },
+    {
+      "check": "One password opens it, with a slow key derivation",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the new password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The backup opens after the welcome tour",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The time zone is the chosen one",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup, its account and the installer are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup refuses to run again",
+      "passed": true,
+      "detail": "The setup is finished already."
+    },
+    {
+      "check": "Administration needs the password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The network works",
+      "passed": true,
+      "detail": "connected reachable"
+    },
+    {
+      "check": "Updates write the boot menu to this disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The system has the whole disk",
+      "passed": true,
+      "detail": "61G"
+    },
+    {
+      "check": "No service failed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Nothing listens on the network, apart from address setup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Start 2 asks for the password and opens the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Start 3 asks for the password and opens the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files are still there after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

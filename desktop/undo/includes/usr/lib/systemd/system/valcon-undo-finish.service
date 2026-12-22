@@ -1,0 +1,19 @@
+[Unit]
+Description=Keep accounts and connections after going back to an earlier Valcon
+DefaultDependencies=no
+ConditionPathExists=|/var/lib/valcon-undo/result
+ConditionPathExists=|/run/valcon-undo/result
+RequiresMountsFor=/boot /var/log
+After=systemd-remount-fs.service local-fs.target
+Before=sysinit.target systemd-tmpfiles-setup.service
+# These look at once for the choices that this service brings over, and AppArmor for its cache.
+Before=valcon-privacy-block.service valcon-security.service apparmor.service
+Before=netfilter-persistent.service nftables.service ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/valcon-undo after-undo
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

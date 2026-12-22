@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "terminal.h"
 
+#include <KApplicationTrader>
 #include <KFileItemActions>
 #include <KFileItemListProperties>
 #include <KFilePlacesModel>
@@ -41,6 +42,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QPainter>
 #include <QProcess>
 #include <QStackedWidget>
@@ -352,7 +354,7 @@ QAction *Window::add(const QString &name, const QString &text, const QString &ic
 void Window::buildActions()
 {
 	const auto s = [](const char *text) {
-		return QString::fromLatin1(text);
+		return QString::fromUtf8(text);
 	};
 	const auto key = [](const char *text) {
 		return QKeySequence(QString::fromLatin1(text));
@@ -1078,6 +1080,14 @@ void Window::open(const KFileItemList &items)
 	openHere(items);
 }
 
+static bool forTheStore(const QString &type)
+{
+	if (!QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable")))
+		return false;
+	const KService::Ptr with = KApplicationTrader::preferredService(type);	// not if it is Wine, which runs the program
+	return with && with->desktopEntryName() == QLatin1String("valcon-store");
+}
+
 void Window::openHere(const KFileItemList &items)
 {
 	KFileItemList files;
@@ -1091,6 +1101,11 @@ void Window::openHere(const KFileItemList &items)
 	}
 	if (files.size() == 1) {
 		const KFileItem item = files.first();
+		// KIO asks whether to execute a program for Windows. The store only looks for the same app for Valcon
+		if (forTheStore(item.mimetype())) {
+			m_with->runPreferredApplications(files);
+			return;
+		}
 		auto *job = new KIO::OpenUrlJob(item.targetUrl(), item.mimetype());
 		job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
 		job->setShowOpenOrExecuteDialog(true);

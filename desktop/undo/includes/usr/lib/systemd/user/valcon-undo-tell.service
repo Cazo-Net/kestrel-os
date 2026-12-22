@@ -1,0 +1,13 @@
+[Unit]
+Description=Tell the owner that Valcon went back to an earlier system
+ConditionPathExists=/run/valcon-undo/result
+ConditionPathExists=!%t/valcon-undo-told
+After=graphical-session.target plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/valcon-undo tell
+ExecStartPost=/usr/bin/touch %t/valcon-undo-told
+
+[Install]
+WantedBy=graphical-session.target

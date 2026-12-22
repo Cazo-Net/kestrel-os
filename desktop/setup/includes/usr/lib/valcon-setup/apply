@@ -1,0 +1,216 @@
+#!/usr/bin/python3 -I
+"""Save the answers of the setup. The window starts this as root and writes the answers to it.
+
+Prints a line of JSON for each step: {"step": text} or {"percent": number}. A problem goes to
+stderr as one sentence, and the exit status says that nothing more was done.
+"""
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/valcon-setup")
+sys.dont_write_bytecode = True
+import disk
+import rules
+
+LIVE = Path("/run/live/medium").is_dir()
+DONE = Path("/run/valcon-setup-done")
+STORAGE = Path("/run/live/persistence/valcon-storage")
+OPEN = Path("/etc/sudoers.d/valcon-setup")     # there until the setup is finished
+CLEANUP = Path("/etc/systemd/system/valcon-setup-cleanup.service")
+LIVE_ANSWERS = Path("/run/valcon-setup/answers.json")
+GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth".split()
+
+
+def run(*command, **how):
+    return subprocess.run(command, check=True, text=True, stdout=subprocess.DEVNULL, **how)
+
+
+def tell(**what):
+    print(json.dumps(what), flush=True)
+
+
+def stop_if(problem):
+    if problem:
+        sys.exit(problem)
+
+
+def save_region(answers):
+    language, zone = answers["language"] + ".UTF-8", answers["zone"]
+    listed = Path("/etc/locale.gen")
+    text = listed.read_text()
+    if not re.search(rf"(?m)^{re.escape(language)} UTF-8$", text):
+        listed.write_text(re.sub(rf"(?m)^#\s*{re.escape(language)} UTF-8\s*$", f"{language} UTF-8", text))
+        run("locale-gen")
+    run("update-locale", f"LANG={language}")
+
+    link = Path("/etc/localtime")
+    link.unlink(missing_ok=True)
+    link.symlink_to(f"/usr/share/zoneinfo/{zone}")
+    Path("/etc/timezone").write_text(zone + "\n")
+    clock = Path("/etc/adjtime")
+    if clock.exists() and "LOCAL" in clock.read_text().split():  # beside Windows: read the clock again in the new zone
+        run("timedatectl", "set-local-rtc", "1", "--adjust-system-clock")
+
+    # Debian's file is for the login screen and the console, KDE's for the desktop.
+    layout, options = rules.keyboard(answers["layout"])
+    keyboard = Path("/etc/default/keyboard")
+    text = keyboard.read_text()
+    for key, value in (("XKBLAYOUT", layout), ("XKBVARIANT", ""), ("XKBOPTIONS", options)):
+        text = re.sub(f"(?m)^{key}=.*\n?", "", text).rstrip("\n") + f'\n{key}="{value}"\n'
+    keyboard.write_text(text)
+    Path("/etc/xdg/kxkbrc").write_text(
+        f"[Layout]\nUse=true\nModel=pc105\nLayoutList={layout}\nOptions={options}\nResetOldOptions=true\n")
+    subprocess.run(["udevadm", "trigger", "--subsystem-match=input", "--action=change"], check=False)
+
+
+def remember_for_login(home, owner, what):
+    folder = Path(home, ".local/state/valcon")
+    run("install", "-d", "-o", owner, "-g", owner, str(folder.parent.parent), str(folder.parent), str(folder))
+    (folder / "after-setup").write_text(what + "\n")
+    shutil.chown(folder / "after-setup", owner, owner)
+    return folder
+
+
+def forget_session(user):
+    """From here on SDDM shows the login screen, and offers the desktop only."""
+    Path("/etc/sddm.conf.d/90-valcon-setup.conf").unlink(missing_ok=True)
+    Path("/usr/share/wayland-sessions/valcon-setup.desktop").unlink(missing_ok=True)
+    OPEN.unlink(missing_ok=True)
+    Path("/var/lib/sddm/state.conf").write_text(
+        f"[Last]\nSession=/usr/share/wayland-sessions/plasma.desktop\nUser={user}\n")
+
+
+# The ready-made machine
+
+def machine(answers):
+    if disk.STATE.exists():
+        # The power went off while the disk was being encrypted. The owner exists already.
+        stop_if("" if disk.opens_with(answers["disk_password"]) else "That password does not open the disk.")
+        finish_machine(disk.STATE.read_text().strip(), answers["disk_password"])
+        return
+    user, name, password = answers["user"], " ".join(answers["name"].split()), answers["password"]
+    secret = answers.get("disk_password", "")
+    stop_if(rules.region_problem(answers) or rules.name_problem(name) or rules.user_problem(user, rules.taken_names())
+            or rules.password_problem(password, user) or (rules.disk_password_problem(secret, user) if secret else ""))
+
+    tell(step="Saving your language and keyboard")
+    save_region(answers)
+    tell(step="Making your account")
+    for left in [p.pw_name for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000]:  # an earlier try was cut off
+        subprocess.run(["userdel", "-r", left], check=True, stderr=subprocess.DEVNULL)
+    present = {l.split(":")[0] for l in Path("/etc/group").read_text().splitlines()}
+    run("useradd", "--create-home", "--shell", "/bin/bash", "--comment", name,
+        "--groups", ",".join(g for g in GROUPS if g in present), user)
+    try:
+        os.chmod(pwd.getpwnam(user).pw_dir, 0o700)
+        run("chpasswd", input=f"{user}:{password}\n")
+        if later := [what for what in ("backup", "games") if answers.get(what)]:
+            remember_for_login(pwd.getpwnam(user).pw_dir, user, "\n".join(later))
+        if secret:
+            tell(step="Preparing the disk")
+            disk.add_password(secret)
+    except BaseException:
+        subprocess.run(["userdel", "-r", user], check=False, stderr=subprocess.DEVNULL)
+        raise
+    if secret:
+        # From here on the disk asks for the password, whatever happens.
+        disk.STATE.write_text(user + "\n")
+        os.sync()
+    finish_machine(user, secret)
+
+
+def finish_machine(user, secret):
+    if secret:
+        tell(step="Encrypting the disk")
+        disk.encrypt(secret, lambda percent: tell(percent=percent))
+    tell(step="Using the whole disk")
+    disk.grow(secret)
+    forget_session(user)
+    disk.STATE.unlink(missing_ok=True)
+    DONE.touch()
+    # The account that ran the setup goes when its session has ended, or at the next start.
+    CLEANUP.write_text(f"""[Unit]
+Description=Remove the account of the first-start setup
+[Service]
+Type=exec
+ExecStart=/bin/sh -c 'while pgrep -u valcon-setup; do sleep 2; done; userdel -r valcon-setup; systemctl disable {CLEANUP.name}; rm {CLEANUP}'
+StandardOutput=null
+[Install]
+WantedBy=multi-user.target
+""")
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", "--quiet", CLEANUP.name)
+
+
+# The live system
+
+def live(answers):
+    stop_if(rules.region_problem(answers))
+    stop_if("" if answers["next"] in ("install", "try") else "Choose what to do next.")
+    kept = os.path.ismount(STORAGE)
+    password = answers.get("password", "")
+    if password:
+        # With Valcon Storage open, its passphrase is the password already.
+        stop_if("Valcon Storage already set a password." if kept else rules.password_problem(password, "valcon"))
+    tell(step="Saving your language and keyboard")
+    save_region(answers)
+    if password:
+        run("chpasswd", input=f"valcon:{password}\n")
+        lock = Path("/etc/xdg/kscreenlockerrc")
+        lock.write_text(re.sub("(?m)^(Autolock|LockOnResume)=false\n", "", lock.read_text()))
+        # The text consoles log in by themselves in a live system.
+        for number in range(1, 7):
+            folder = Path(f"/etc/systemd/system/getty@tty{number}.service.d")
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "zz-valcon-setup.conf").write_text(
+                "[Service]\nExecStart=\nExecStart=-/sbin/agetty --noclear %I $TERM\n")
+        run("systemctl", "daemon-reload")
+        run("systemctl", "try-restart", "getty@tty*.service")
+    if answers["next"] == "install":
+        start_installer_with(answers)
+        folder = remember_for_login("/home/valcon", "valcon", "install")
+        (folder / "welcome-seen").touch()  # the tour is for later, on the installed system
+    region = json.dumps({k: answers[k] for k in ("language", "layout", "zone")})
+    for file in [LIVE_ANSWERS] + [STORAGE / "setup/answers.json"] * kept:
+        file.parent.mkdir(mode=0o700, exist_ok=True)
+        file.write_text(region)
+    forget_session("valcon")
+    DONE.touch()
+
+
+def start_installer_with(answers):
+    """The installer opens with these answers chosen, so its first pages are only to confirm."""
+    folder = Path("/etc/calamares/modules")
+    region, _, zone = answers["zone"].partition("/")
+    if zone:
+        locale = folder / "locale.conf"
+        text = re.sub(r"(?m)^region:.*", f'region: "{region}"', locale.read_text())
+        locale.write_text(re.sub(r"(?m)^zone:.*", f'zone: "{zone}"', text))
+    keyboard = folder / "keyboard.conf"
+    keyboard.write_text(re.sub("(?m)^guessLayout:.*", "guessLayout: false", keyboard.read_text()))
+
+
+def main():
+    if sys.argv[1:] == ["--again"]:  # the live system, when Valcon Storage has the answers
+        answers = json.loads((STORAGE / "setup/answers.json").read_text())
+        stop_if(rules.region_problem(answers))
+        save_region(answers)
+        return
+    # On a finished computer, starting over would delete the owner's account.
+    stop_if("" if OPEN.exists() else "The setup is finished already.")
+    os.umask(0o022)
+    answers = json.load(sys.stdin)
+    (live if LIVE else machine)(answers)
+
+
+try:
+    main()
+except subprocess.CalledProcessError as error:
+    print(error, file=sys.stderr)
+    sys.exit("That did not work. Nothing is lost, so try again.")

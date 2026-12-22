@@ -12,14 +12,18 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
+A live session first asks for the language, keyboard and time zone, and then whether to install
+or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
+start. See [`setup/`](setup/README.md).
+
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the
 computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the start menu,
-which opens with F4 while the computer starts.
+Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions of
+the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 
@@ -28,7 +32,8 @@ location, a keyboard layout, a disk, and your name and password.
 - **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
   LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
   characters and must be hard to guess: four unrelated words work well. With manual
-  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+  partitioning, add an unencrypted `/boot` of 2 GiB, or the installer stops.
+  [Undo](undo/README.md) also needs that partition, with ext4, and Btrfs for the system.
 - The password you choose is the only one on the system. It needs at least 8 characters and
   can't be a common word. The root account has none; use `sudo`.
 
@@ -55,7 +60,8 @@ Windows for 10 seconds.
 - Valcon keeps the clock in local time, as Windows does.
 
 The installed system gets Debian's security updates every day by itself. Run
-`sudo apt update && sudo apt upgrade` for the rest.
+`sudo apt update && sudo apt upgrade` for the rest. If an update breaks something,
+[go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
@@ -183,7 +189,8 @@ serial log and screenshots of the virtual display in `tests/results/`.
 `tests/customize_test.py` does the same for everything that the user can change about the
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector, `tests/privacy_test.py` for Valcon
-Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/settings_test.py` works the
+Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` goes through
+Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
@@ -197,13 +204,15 @@ controls of Valcon Settings and asks the system whether each one took effect.
     python3 tests/install_test.py windows --work /tmp/vm --firmware secureboot --windows
 
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
-from that disk, logs in, checks the system, updates it and restarts again. It needs
+from that disk, logs in, checks the system, updates it and restarts again. Then it goes back
+to before the update, breaks the system, and repairs it from the boot menu. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
 `tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
 Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
-`mtools` and `dosfstools`. With `--encrypt --weak` the test only checks that the installer refuses
-a weak passphrase. `installer/tests/` has tests of that and of the hardware check that need no
-virtual machine.
+`mtools` and `dosfstools`. `--bitlocker` locks that Windows, and Valcon goes into the free space.
+With `--encrypt --weak` the test only checks that the installer refuses a weak passphrase.
+`installer/tests/` has tests of that and of the hardware check that need no virtual machine.
+`tests/undo_test.py` tries many more ways to break and undo an update, on a small system.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
 
@@ -250,14 +259,16 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
+| `undo/` | [Going back](undo/README.md) to how the system was before an update |
 | `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
+| `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG |
@@ -343,12 +354,14 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
-- Installing beside Windows has been tested on a virtual disk laid out like a Windows computer, not
-  with a real Windows, and not with BitLocker. "Replace a partition" and manual partitioning are untested.
+- Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
+  them locked with BitLocker's marks (before the Btrfs layout), but not with a real Windows. Replacing
+  a partition that has files and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
-- On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
-  Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+- Don't install Valcon beside another Debian on a UEFI computer yet. The "valcon" start entry
+  would open Debian's boot menu, which doesn't find Valcon on Btrfs. Debian's signed GRUB has
+  one fixed place for its settings, and Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.
 - On a slow computer the display is black for some seconds after the password, until the desktop's window

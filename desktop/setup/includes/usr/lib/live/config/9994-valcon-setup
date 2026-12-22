@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs at boot in the live system, after live-config has made SDDM log in the user "valcon".
+# Puts the setup in front of the desktop, unless its answers are in Valcon Storage.
+kept=/run/live/persistence/valcon-storage
+if mountpoint -q $kept && [ -s $kept/setup/answers.json ]; then
+	# A newer image on the same stick has a fresh /etc, so save them there again.
+	[ -e /var/lib/live/config/valcon-setup ] || /usr/lib/valcon-setup/apply --again
+	touch /var/lib/live/config/valcon-setup
+	exit 0
+fi
+! grep -qw 'valcon\.nosetup' /proc/cmdline || exit 0
+# Without SDDM or without its automatic login, somebody wants the login screen.
+grep -q '^User=valcon$' /etc/sddm.conf 2>/dev/null || exit 0
+echo " valcon-setup"
+# This file would win over the one that enable writes.
+rm /etc/sddm.conf
+/usr/lib/valcon-setup/enable valcon

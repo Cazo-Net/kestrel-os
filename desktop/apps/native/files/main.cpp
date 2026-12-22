@@ -1,4 +1,5 @@
 /* Valcon Files: one process for all its windows, so that the second one opens at once. */
+#include "quiet.h"
 #include "service.h"
 #include "window.h"
 
@@ -37,6 +38,7 @@ static void act(const QCommandLineParser &parser, const QString &here)
 
 int main(int argc, char **argv)
 {
+	leaveQuietly();
 	QApplication app(argc, argv);
 	app.setOrganizationDomain(QStringLiteral("cazonet.com"));
 	app.setApplicationName(QStringLiteral("valcon-files"));

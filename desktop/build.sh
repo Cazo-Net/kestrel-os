@@ -98,9 +98,10 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, undo for updates, the USB stick's storage, the chosen
+# desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -110,14 +111,14 @@ for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$de
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
-# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, and Valcon
-# Files. The tests of Valcon Files are for the finished system, so they stay out of the image.
+# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, Valcon Files
+# and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
 cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
-cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
+cp "$work/native/build/tests/files-test" "$work/native/build/tests/editor-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
@@ -214,6 +215,10 @@ cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
 	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
 	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
+
+# The picture behind the first-start setup.
+cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
+in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.

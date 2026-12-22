@@ -66,9 +66,10 @@ class Offer(Stage):
         elif state.startswith("not installed"):
             self.offer(note or ("Your games from last time are still here and come back." if "games kept" in state else ""))
         else:
-            self.fill(Words("Not finished", "title"), 14, Words("The last change was cut short. Clean up what it left behind, "
-                      "then you can add gaming again.", "lead"), 26,
-                      Main("Clean up", lambda: self.remove(gaming.load()["new_account"], True)))
+            deleted = gaming.load().get("finished")
+            what = "The gaming account was deleted" if deleted else "The last change was cut short"
+            self.fill(Words("Not finished", "title"), 14, Words(f"{what}. Clean up what is left, then you can add gaming again.",
+                      "lead"), 26, Main("Clean up", lambda: self.remove(gaming.load()["new_account"], not deleted)))
 
     def offer(self, note):
         if addon.is_live():

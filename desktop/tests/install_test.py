@@ -6,7 +6,7 @@ The target is a new virtual disk, a file in --work; no real disk is attached. Ch
 through the QEMU guest agent, so nothing on the installed system is changed for them.
 Needs tesseract and Pillow, and gdisk, mtools, ntfs-3g and xorriso for --windows. Results go to tests/results/install-<name>/.
 """
-import argparse, base64, hashlib, io, json, os, pathlib, shutil, subprocess, sys, time
+import argparse, base64, hashlib, io, json, os, pathlib, shutil, struct, subprocess, sys, time
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
@@ -37,7 +37,7 @@ class VM(LiveVM):
                "-device", "virtserialport,chardev=ga,name=org.qemu.guest_agent.0",
                "-drive", f"file={a.disk},if=none,id=d,format=qcow2,cache=unsafe",
                "-device", "virtio-blk-pci,drive=d,serial=valcontest,bootindex=2"]
-        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]
+        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Westmere"]
         if a.firmware != "bios":
             secure = a.firmware == "secureboot"
             code = "OVMF_CODE_4M.secboot.fd" if secure else "OVMF_CODE_4M.fd"
@@ -77,6 +77,8 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
+    button_area = .64, .8, 1, 1  # left, top, right and bottom end of where the button can be
+
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
         shot = self.sock / "eyes.png"
@@ -84,9 +86,10 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always at the bottom right, beside the dock's orange icons.
-        across, above = im.width * 3 // 5, im.height * 4 // 5
-        red, green, blue = (c.crop((across, above, im.width, im.height)) for c in im.split())
+        # On most pages it is at the bottom right, beside the dock's orange icons.
+        left, top, right, bottom = self.button_area
+        across, above = int(im.width * left), int(im.height * top)
+        red, green, blue = (c.crop((across, above, int(im.width * right), int(im.height * bottom))) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
         # Close the holes that the label makes, then leave out smaller orange things, such as
@@ -110,18 +113,23 @@ class VM(LiveVM):
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         return [(" ".join(w[0] for w in l), l) for l in lines.values()]
 
-    def find(self, text, whole=False):
-        """Centre of the text in the first line that contains it, or, with whole, that is it. Or None."""
-        want = text.split()
+    def places(self, text, whole=False):
+        """Centres of the text in all lines that contain it, or, with whole, that are it."""
+        want, found = text.lower().split(), []
         for _, line in self.words():
-            plain = [w[0].strip(".,:;&|?!>") for w in line]
+            # Tesseract sees the edge of a button as a mark beside its label.
+            plain = [w[0].strip(".,:;&|?!>\"'“”‘’").lower() for w in line]
             if whole and len(plain) != len(want):
                 continue
             for i in range(len(plain) - len(want) + 1):
-                if [p.lower() for p in plain[i:i + len(want)]] == [w.lower() for w in want]:
+                if plain[i:i + len(want)] == want:
                     hit = line[i:i + len(want)]
-                    return sum(w[1] for w in hit) / len(hit), hit[0][2]
-        return None
+                    found.append((sum(w[1] for w in hit) / len(hit), hit[0][2]))
+        return found
+
+    def find(self, text, whole=False):
+        """Centre of the text in the first of these lines, or None."""
+        return next(iter(self.places(text, whole)), None)
 
     def wait_text(self, *texts, timeout=60, pause=2):
         end = time.time() + timeout * SLOW
@@ -169,10 +177,11 @@ class VM(LiveVM):
         end = time.time() + timeout * SLOW
         while time.time() < end:
             number = int(time.time() * 1000)
-            self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
             self.agent.settimeout(5)
             data = b""
             try:
+                # Sending can wait too: nobody reads until the guest is up, and about 70 questions fill the pipe.
+                self.agent.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": number}}).encode() + b"\n")
                 # A slow guest answers earlier questions first, so read on to this one's answer.
                 while f'"return": {number}}}'.encode() not in data:
                     if not (more := self.agent.recv(1 << 20)):
@@ -226,7 +235,7 @@ def windows_disk(a):
     with open(raw, "wb") as f:
         f.truncate(60 * 1024 * mib)
     layout = (("EF00", 100, "EFI system partition"), ("0C01", 16, "Microsoft reserved partition"),
-              ("0700", 60 * 1024 - 718, "Basic data partition"), ("2700", 600, "Recovery"))
+              ("0700", 60 * 1024 - 718 - (30 * 1024 if a.bitlocker else 0), "Basic data partition"), ("2700", 600, "Recovery"))
     start, places, command = 1, {}, ["sgdisk", str(raw)]
     for n, (kind, size, name) in enumerate(layout, 1):
         command += [f"--new={n}:{start}M:+{size}M", f"--typecode={n}:{kind}", f"--change-name={n}:{name}"]
@@ -241,8 +250,9 @@ def windows_disk(a):
     subprocess.run(["unsquashfs", "-q", "-n", "-o", str(offset), "-d", str(files), str(a.iso), "usr/lib/shim"],
                    check=True, stdout=subprocess.DEVNULL)
     boot = files / "usr/lib/shim/mmx64.efi.signed"
+    noise = os.urandom(64 * mib)
     report = files / "report.bin"
-    report.write_bytes(os.urandom(64 * mib))
+    report.write_bytes(noise)
 
     for n in (1, 3, 4):
         first, size = places[n]
@@ -256,6 +266,15 @@ def windows_disk(a):
                 subprocess.run(["mcopy", "-i", str(part), str(boot), f"::/EFI/{place}"], check=True)
             # os-prober takes this for Windows only with its boot settings beside the boot file.
             subprocess.run(["mcopy", "-i", str(part), "-", "::/EFI/Microsoft/Boot/BCD"], input=b"regf", check=True)
+        elif n == 3 and a.bitlocker:  # looks locked to every tool: BitLocker's marks, then noise
+            head = bytearray(noise)
+            head[:11] = b"\xeb\x58\x90-FVE-FS-"
+            head[160:184] = bytes.fromhex("3bd67649 292ed84a 8399f6a3 39e3d001") + (mib).to_bytes(8, "little")
+            head[mib:mib + 112] = b"-FVE-FS-" + bytes((64, 0, 2, 0)) + bytes(52) + struct.pack("<4I", 48, 1, 48, 48) + os.urandom(16) + bytes(16)
+            with open(part, "r+b") as f:
+                f.write(head)
+                f.seek(-len(noise), os.SEEK_END)
+                f.write(noise)
         else:
             subprocess.run(["mkntfs", "-Q", "-F", "-q", "-s", str(sector), "-S", "63", "-H", "255", "-p", str(first * mib // sector),
                             "-L", "Windows" if n == 3 else "Recovery", str(part)], check=True, capture_output=True)
@@ -267,8 +286,8 @@ def windows_disk(a):
     part.unlink()
     subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(a.disk)], check=True)
     raw.unlink()
-    a.checksum = hashlib.sha256(report.read_bytes()).hexdigest()
-    (a.work / "checksum").write_text(a.checksum)
+    sums = [hashlib.sha256(data).hexdigest() for data in ((head, noise, noise) if a.bitlocker else (noise, noise))]
+    (a.work / "checksum").write_text("\n".join(sums))
 
 
 def bar_comes(vm):
@@ -283,6 +302,28 @@ def bar_comes(vm):
     return False
 
 
+def answer_setup(vm, zone="", ask=True):
+    """Go through the live system's setup: "Next", then "Try", unless the boot menu chose to install."""
+    vm.wait_text("Welcome to Valcon", timeout=200)
+    vm.button_area = 0, .7, .5, .9  # the setup's button, left of its falcon
+    if zone:
+        time.sleep(2 * SLOW)
+        vm.key("tab")
+        vm.key("tab")
+        vm.key("ctrl", "a")
+        vm.type(zone)
+        time.sleep(2 * SLOW)
+        vm.key("down")
+        vm.key("ret")
+        time.sleep(1 * SLOW)
+    vm.press("Next")
+    if ask:
+        vm.wait_text("or try it first", timeout=60)
+        vm.press("Try Valcon without installing")
+        vm.press("Continue")
+    del vm.button_area
+
+
 def install(vm, a, check):
     """From the boot menu to the end of the installer."""
     vm.start_menu(15 if KVM else 40)
@@ -292,7 +333,9 @@ def install(vm, a, check):
     time.sleep(1)
     vm.key("ret")
     vm.wait_agent()
-    check("The live desktop starts", wait_desktop(vm, "valcon"))
+    check("The menu's second entry installs", vm.sh("grep -w valcon.install /proc/cmdline")[0] == 0)
+    answer_setup(vm, ask=False)
+    check("The live desktop starts after the setup", wait_desktop(vm, "valcon"))
     # A slow guest takes a short key press for a held key. This changes the live session only.
     vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")
@@ -309,6 +352,8 @@ def install(vm, a, check):
         time.sleep(1 * SLOW)
         vm.screenshot("02-windows-note")
         check("The installer notices Windows and asks for a backup first", vm.find("Back up your files first") is not None)
+        if a.bitlocker:
+            check("It explains how to make room when BitLocker protects Windows", vm.find("BitLocker protects this") is not None and vm.find("Shrink Volume") is not None)
         vm.key("ret")  # Continue
     vm.wait_text("Next", timeout=120)
     check("'Install Valcon OS' in the boot menu opens the installer", True)
@@ -339,9 +384,13 @@ def install(vm, a, check):
     vm.forward("Erase disk")
     if a.windows:
         vm.screenshot("05-choices")
-        vm.press("Install beside Windows")
+        vm.press("Replace a partition" if a.bitlocker else "Install beside Windows")
         time.sleep(3 * SLOW)
-        vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
+        if a.bitlocker:
+            check("The installer doesn't offer to shrink a locked Windows", vm.find("Install beside Windows") is None)
+            vm.press("Select a partition to install", dx=WIDTH * 0.3, dy=34)  # the free space
+        else:
+            vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
     else:
         vm.press("Erase disk")
     time.sleep(2 * SLOW)
@@ -416,7 +465,7 @@ def install(vm, a, check):
 
 def boot_menu(vm):
     """Wait for the start menu, which opens by itself beside another system, and keep it from going on."""
-    for _ in range(5 if KVM else 16):
+    for _ in range(5 if KVM else 40):
         time.sleep(1)
         vm.key("up")
     vm.wait_text("Advanced options for", timeout=60)
@@ -479,6 +528,25 @@ def log_in(vm, a, number, check):
     vm.screenshot(f"2{number}-installed-desktop")
 
 
+def go_back_in_settings(vm, title):
+    """Plan the way back as the owner does it: in Valcon Settings, on the page Updates."""
+    vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
+    vm.wait_text("Undo an update", timeout=60)
+    time.sleep(1 * SLOW)
+    row, buttons = vm.find(title), vm.places("Go back")
+    button = min(buttons, key=lambda b: abs(b[1] - row[1]))
+    vm.click(*button)
+    vm.wait_text("At the next restart", timeout=30)
+    # The question's own button is to the left of those in the list, and the lowest text there.
+    vm.click(*max((b for b in vm.places("Go back") if b[0] < button[0] - 100), key=lambda b: b[1]))
+    vm.wait_text("Enter your password", timeout=30)
+    vm.screenshot("24-password-in-settings")
+    vm.type(PASSWORD)
+    vm.key("ret")
+    vm.wait_text("Goes back at the next restart", timeout=30)
+    vm.screenshot("24-planned-in-settings")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("name", help="name of this run, for its results folder")
@@ -487,6 +555,7 @@ def main():
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true")
     p.add_argument("--windows", action="store_true", help="install beside a disk laid out like Windows; needs UEFI firmware")
+    p.add_argument("--bitlocker", action="store_true", help="Windows is locked and has made room itself; use with --windows")
     p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
     p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
@@ -530,16 +599,32 @@ def main():
         log_in(vm, a, 1, check)
         rc, out = vm.sh("cat /etc/fstab /etc/crypttab; lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS; findmnt -no SOURCE,FSTYPE /")
         root = out.splitlines()[-1]
-        check("It runs from the disk", "ext4" in root and "overlay" not in root, root)
+        check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
+        rc, out = vm.sh("for p in $(lsblk -nro NAME,PARTLABEL /dev/vda | awk '$2 ~ /^valcon/ {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
+        check("Valcon's partitions start at full MiB, and the installer's sfdisk is gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
+        needs = [l for l in (TOP / "desktop/undo/packages.list").read_text().split("\n") if l and l[0] != "#"]
+        rc, out = vm.sh(f"apt-mark showmanual {' '.join(needs)} | wc -l; swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
+        undo = json.loads(out.splitlines()[-1])
+        check("Swap is on, and undo is ready with nothing saved yet", out.startswith(f"{len(needs)}\n") and "/swap/swapfile" in out
+              and undo["available"] and not undo["points"], out)
+        rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
+        check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
+        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
+        check("Valcon Settings shows the system's disk once", out.endswith("[('valcon', '/')]"), out)
         if a.windows:
-            a.checksum = (a.work / "checksum").read_text()
+            before = (a.work / "checksum").read_text().split()
             # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
-            rc, out = vm.sh("set -e; for n in 3 4; do ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
-                            "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; done; blockdev --getsize64 /dev/vda3")
-            sums = out.splitlines()
-            check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == [a.checksum] * 2, out[-300:])
-            check("The Windows partition gave space to Valcon", rc == 0 and 10 * 2**30 < int(sums[-1]) < 50 * 2**30, f"{int(sums[-1]) / 2**30:.1f} GiB of 59.3 left" if rc == 0 else "")
+            ntfs = ("ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
+                    "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; ")
+            if a.bitlocker:
+                rc, out = vm.sh("set -e; head -c 64M /dev/vda3 | sha256sum; tail -c 64M /dev/vda3 | sha256sum; n=4; " + ntfs)
+                check("The locked Windows partition and the one beside it are unchanged", rc == 0 and [s.split()[0] for s in out.splitlines()] == before, out[-300:])
+            else:
+                rc, out = vm.sh("set -e; for n in 3 4; do " + ntfs + "done; blockdev --getsize64 /dev/vda3")
+                sums = out.splitlines()
+                check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == before, out[-300:])
+                check("The Windows partition gave space to Valcon", rc == 0 and 10 * 2**30 < int(sums[-1]) < 50 * 2**30, f"{int(sums[-1]) / 2**30:.1f} GiB of 59.3 left" if rc == 0 else "")
             rc, out = vm.sh("tail -1 /etc/adjtime; ls /boot/efi/EFI /boot/efi/EFI/Microsoft/Boot")
             check("The clock works for both, and Microsoft's boot files are there", out.startswith("LOCAL") and "bootmgfw.efi" in out, out.replace("\n", " "))
         if a.encrypt:
@@ -582,12 +667,74 @@ def main():
                         f"apt-get {proxy} install -y --reinstall {grub} linux-image-$(uname -r) && echo kept > /home/{USER}/note", timeout=3600)
         (results / "update.log").write_text(out + "\n")
         check("Packages install and update, with GRUB and the kernel", rc == 0, out.splitlines()[-1][:200])
+        # As if the update had brought other AppArmor rules. Their cache doesn't go back with the system.
+        rules = "cat /sys/kernel/security/apparmor/policy/profiles/usr.bin.man.*/sha256"
+        rules_then = vm.sh(rules)[1]
+        vm.sh("f=/etc/apparmor.d/usr.bin.man; sed -i '0,/^}/s|^}|  deny /etc/later w,\\n}|' $f; apparmor_parser -r -W $f")
+        rules_later = vm.sh(rules)[1]
         stop(vm)
         vm = VM(a, results, None)
         vm.layout = a.layout
         log_in(vm, a, 3, check)
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree | grep Status")
         check("Files and updates are still there after a restart", "kept" in out and "install ok installed" in out, out.replace("\n", "; "))
+
+        # Go back to before "tree" was installed.
+        rc, out = vm.sh("valcon-undo list --json")
+        point = next(q for q in json.loads(out)["points"] if any(p[0] == "tree" for p in q["packages"]))
+        try:
+            go_back_in_settings(vm, point["title"].split(" (")[0])
+            rc, out = vm.sh("valcon-undo list --json")
+        except TimeoutError as e:  # go on without the page, because the rest is still worth knowing
+            out = str(e)
+            vm.screenshot("24-settings-failed")
+            vm.sh(f"valcon-undo back {point['id']}")
+        check("The updates can be undone in Valcon Settings", f'"planned": {point["id"]}' in out, out)
+        stop(vm)
+        vm = VM(a, results, None)
+        vm.layout = a.layout
+        log_in(vm, a, 4, check)
+        rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; cat /var/lib/valcon-undo/last.json; systemctl --failed --no-legend")
+        check("Going back removes the update and keeps the owner's files", "kept" in out and "is not installed" in out
+              and '"ok": true' in out and '"problems": []' in out and "failed" not in out, out.replace("\n", "; "))
+        rc, out = vm.sh(rules)
+        check("AppArmor has the rules of then", rules_then == out != rules_later, f"then {rules_then[:12]}, later {rules_later[:12]}, now {out[:12]}")
+        end = time.time() + 60 * SLOW
+        while not (said := vm.find("Valcon went back")) and time.time() < end:
+            time.sleep(3)
+        vm.screenshot("24-message-after-going-back")
+        check("A message on the desktop says so", said, vm.sh(f"ls /run/user/$(id -u {USER})/valcon-undo-told")[1])
+
+        # What the settings do: ask for the owner's password.
+        vm.sh(f"systemd-run --user -M {USER}@ --collect pkexec /usr/bin/valcon-undo save 'from the desktop'")
+        vm.wait_text("Enter your password to", timeout=60)
+        vm.screenshot("25-password-for-undo")
+        vm.type(PASSWORD)
+        vm.key("ret")
+        rc, out = vm.sh("for i in $(seq 120); do valcon-undo list | grep 'from the desktop' && break; sleep 1; done", timeout=300)
+        check("The owner's password is enough to use undo from the desktop", "from the desktop" in out, out)
+
+        # An update that leaves nothing to start: no init, and a broken initramfs. Like the real
+        # tools, it puts a new file in place of the old one.
+        vm.sh("until systemctl show -P SubState valcon-undo-started | grep -q exited; do sleep 1; done", timeout=600)
+        rc, out = vm.sh(f"apt-get {proxy} install -y tree && rm /usr/lib/systemd/systemd && cd /boot && "
+                        "for f in initrd.img-*; do echo broken > new && mv new $f || exit; done; sync", timeout=900)
+        check("The update that is meant to break the system installs", rc == 0, out[-200:] if rc else "")
+        vm.qmp("system_reset")
+        time.sleep(30 * SLOW)
+        vm.qmp("system_reset")
+        vm.wait_text("Valcon did not start", timeout=60)
+        check("After a start that failed, the menu offers the way back", True)
+        vm.screenshot("26-after-a-failed-start")
+        for key in ("down", "down", "ret"):
+            vm.key(key)
+            time.sleep(1)
+        vm.wait_text("from the desktop")  # the second entry, because the marked one is hard to read
+        vm.screenshot("27-undo-an-update")
+        vm.key("ret")
+        log_in(vm, a, 5, check)
+        rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; systemctl --failed --no-legend; valcon-undo list")
+        check("The menu entry repairs a system that no longer starts", "kept" in out and "is not installed" in out and "failed" not in out, out.replace("\n", "; "))
         stop(vm)
         check("It shuts down", vm.proc.returncode == 0)
     except Finished:
