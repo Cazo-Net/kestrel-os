@@ -21,7 +21,7 @@ window and its menu entry.
 | A Steam menu entry that locks the work desktop and then opens the login screen | So that Steam does not start in the work account. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
 
-The packages take about 650 MB (162 MB to download) on the preview image's package set.
+The packages take about 600 MB (150 MB to download) on the preview image's package set.
 Steam and the games come on top.
 
 ## What the gaming account does not keep apart

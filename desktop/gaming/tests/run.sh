@@ -10,7 +10,7 @@ ARG APT_PROXY
 RUN [ -z "$APT_PROXY" ] || echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/apt/apt.conf.d/99proxy; \
 	echo 'APT::Install-Recommends "false";' > /etc/apt/apt.conf.d/50valcon; \
 	echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/fast; \
-	apt-get update && apt-get install -y python3 systemd-sysv dbus-user-session mesa-vulkan-drivers procps cron && \
+	apt-get update && apt-get install -y python3 systemd-sysv dbus-user-session mesa-vulkan-drivers fontconfig procps cron && \
 	useradd --create-home worker && echo secret > /home/worker/client.txt && chmod 644 /home/worker/client.txt
 END
 tests=${*:-$(sed -n 's/^    def \(test_[a-z0-9_]*\).*/\1/p' "$here/tests/test_gaming.py")}

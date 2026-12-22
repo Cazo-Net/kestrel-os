@@ -296,7 +296,11 @@ def unneeded(packages):
     chosen = sorted(present & {plain(p) for p in re.findall(r"^Remv (\S+)", plan, re.M)})
     if chosen and not removes_only(chosen):
         say("Other software still uses some of the added libraries, so they stay.")
-        return [p for p in chosen if p == "steam-installer"]
+        chosen = []
+    # apt keeps a package that could stand in for another one, such as a second font.
+    for package in PACKAGES:
+        if package in present and package not in chosen and removes_only([*chosen, package]):
+            chosen.append(package)
     return chosen
 
 

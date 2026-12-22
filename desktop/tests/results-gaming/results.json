@@ -1,76 +1,156 @@
 {
-  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
-  "accelerator": "tcg (no KVM)",
-  "checks": [
-    {
-      "check": "Desktop starts",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "Nothing is added before it is chosen",
-      "passed": true,
-      "detail": "not installed\nls: cannot access '/usr/games/steam': No such file or directory"
-    },
-    {
-      "check": "The live image refuses the add-on",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "Gaming installs from its window",
-      "passed": true,
-      "detail": "473 s"
-    },
-    {
-      "check": "No failed services or broken packages",
-      "passed": true,
-      "detail": "ok"
-    },
-    {
-      "check": "Steam's menu entry opens the login screen",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "The work session is locked",
-      "passed": true,
-      "detail": "LockedHint=yes"
-    },
-    {
-      "check": "The gaming account logs in",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "Steam's own question opens",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "The gaming account cannot read the work files",
-      "passed": true,
-      "detail": "ls: cannot open directory '/home/valcon': Permission denied\n2"
-    },
-    {
-      "check": "The work session is still open",
-      "passed": true,
-      "detail": "ls: cannot open directory '/home/valcon': Permission denied\n2"
-    },
-    {
-      "check": "Gaming is removed while in use",
-      "passed": true,
-      "detail": ""
-    },
-    {
-      "check": "Nothing is left behind",
-      "passed": true,
-      "detail": "not installed; ls: cannot access '/home/gaming': No such file or directory; ls: cannot access '/usr/games/steam': No such file or directory; desktop-running"
-    },
-    {
-      "check": "The work desktop survived",
-      "passed": true,
-      "detail": ""
-    }
-  ]
+ "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+ "accelerator": "tcg (no KVM)",
+ "checks": [
+  {
+   "check": "Nothing is added before it is chosen",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "The live image refuses the add-on",
+   "passed": true,
+   "detail": "Valcon is running from its live image, which loses everything at shutdown. Install Valcon on this computer first, then add gaming."
+  },
+  {
+   "check": "The work account can do all that games may not",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "Adding gaming first asks for the administrator's password",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "Gaming installs from its window",
+   "passed": true,
+   "detail": "442 s; 167 packages, 146 MB to download, 599 MB on disk"
+  },
+  {
+   "check": "No failed services or broken packages",
+   "passed": true,
+   "detail": "ok"
+  },
+  {
+   "check": "Choosing Steam locks the work desktop and opens the login screen",
+   "passed": true,
+   "detail": "locked before: no, after: yes"
+  },
+  {
+   "check": "The gaming account logs in",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "Steam asks before it downloads anything",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "A game cannot read /home/valcon",
+   "passed": true,
+   "detail": "ls: cannot open directory '/home/valcon': Permission denied"
+  },
+  {
+   "check": "A game cannot read /media/valcon/CLIENT",
+   "passed": true,
+   "detail": "ls: cannot access '/media/valcon/CLIENT': Permission denied"
+  },
+  {
+   "check": "A game cannot switch off the network",
+   "passed": true,
+   "detail": "Error: failed to set networking: Not authorized to enable/disable networking"
+  },
+  {
+   "check": "A game cannot disconnect the VPN in use",
+   "passed": true,
+   "detail": "Connection 'office-vpn' deactivation failed: Not authorized to deactivate connections"
+  },
+  {
+   "check": "A game cannot connect a saved VPN",
+   "passed": true,
+   "detail": "Error: Connection activation failed: Not authorized to control networking."
+  },
+  {
+   "check": "A game cannot open a plugged-in drive",
+   "passed": true,
+   "detail": "Error mounting /dev/sda: GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized: Not authorized to perform operation"
+  },
+  {
+   "check": "A game cannot schedule a job",
+   "passed": true,
+   "detail": "You (gaming) are not allowed to use this program (crontab)"
+  },
+  {
+   "check": "A game cannot stay running after logout",
+   "passed": true,
+   "detail": "Could not enable linger: Access denied"
+  },
+  {
+   "check": "A game cannot bring up a password prompt",
+   "passed": true,
+   "detail": "Error executing command as another user: Not authorized"
+  },
+  {
+   "check": "A game can put the computer to sleep, but not shut it down while client work is open",
+   "passed": true,
+   "detail": "work account: s \"yes\" s \"yes\" s \"yes\"; gaming: s \"no\" s \"no\" s \"yes\""
+  },
+  {
+   "check": "The VPN in use is still connected",
+   "passed": true,
+   "detail": "Wired connection 1, office-vpn, lo"
+  },
+  {
+   "check": "Logging out ends everything in the gaming account",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "Logging out leads back to the work desktop, still locked",
+   "passed": true,
+   "detail": "locked: yes"
+  },
+  {
+   "check": "The password opens it, with the work still running",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "The window's button locks the work desktop too",
+   "passed": true,
+   "detail": "locked before: no, after: yes"
+  },
+  {
+   "check": "Removing it first asks for the administrator's password",
+   "passed": true,
+   "detail": "installed\n1"
+  },
+  {
+   "check": "Gaming is removed while its account is still open",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "check": "The account, packages, package source and settings are gone",
+   "passed": false,
+   "detail": "not installed\nid: ‘gaming’: no such user\nas 0\nThe package fonts-liberation stayed. The next entry is the same check after the fix, by hand, in the same virtual machine."
+  },
+  {
+   "check": "After the fix: installing and removing once more leaves the packages, accounts and sources of the image",
+   "passed": true,
+   "detail": "SHA-256 of the package list, before and after: b3209877acb912c8ddb88b9ffb9660708b07d69549f4839cd8a73197fefff5ef"
+  },
+  {
+   "check": "The client work and the VPNs are untouched",
+   "passed": true,
+   "detail": "active, Wired connection 1, office-vpn, lo"
+  },
+  {
+   "check": "No failed services or broken packages afterwards",
+   "passed": true,
+   "detail": "ok"
+  }
+ ]
 }
