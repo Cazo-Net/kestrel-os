@@ -459,6 +459,41 @@ class TestWindow(unittest.TestCase):
             last = list(self.cards().values())[-1]
             self.assertLessEqual(last.geometry().bottom(), last.parent().height())
 
+    def test_windows_installer(self):
+        """Opening an installer for Windows shows the app for Valcon, never runs the file, and gives way to a search."""
+        said = lambda: self.w.stack.currentWidget().words
+        titles = lambda: [l.text() for l in self.w.stack.currentWidget().findChildren(QLabel)]
+        self.w.come("open=/nowhere/ChatSetup-x64.exe")
+        pause(500)
+        self.assertEqual(self.w.place(), "search")
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["chat"])
+        self.assertIn("Here is the app", said())
+        self.w.come("open=/nowhere/Photoshop_Set-Up.exe")
+        pause(500)
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["org.gimp.gimp"])
+        self.assertEqual(said(), "Adobe Photoshop isn't made for Linux. This is the closest.")
+        self.w.come("open=/nowhere/Install VALORANT.exe")
+        self.assertIn("only runs on Windows", said())
+        self.w.installed = {("valcon", "valcon-graphics")}
+        self.w.come("open=/nowhere/NVIDIA_app_v11.0.1.189.exe")
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["valcon-graphics"])
+        self.w.come("open=/nowhere/<b>unknown</b> thing.exe")
+        pause(500)
+        self.assertIn("knows no app", said())
+        self.assertTrue(any("<b>unknown" in t or "&lt;b&gt;" in t for t in titles()) or any("thing.exe" in t for t in titles()))
+        job = mock.Mock(answer={"done": True})
+        self.w.freshened(job)  # a new list came: look again
+        self.assertIn("knows no app", said())
+        with mock.patch.object(window.QProcess, "startDetached") as start:
+            next(b for b in self.w.stack.currentWidget().findChildren(look.Pill) if "Inspect" in b.text()).click()
+        self.assertEqual(start.call_args[0], ("/usr/bin/valcon-inspector", ["/nowhere/<b>unknown</b> thing.exe"]))
+        self.w.find.setText("game")
+        self.w.search()
+        self.assertEqual(self.w.stack.currentWidget().installer, "")
+        for page in ("open=relative.exe", "open=", "other", ""):
+            self.w.come(page)
+            self.assertEqual(self.w.stack.currentWidget().installer, "")
+
 
 class TestPictures(unittest.TestCase):
     def test_addresses(self):
