@@ -1,0 +1,69 @@
+# Valcon Settings: the window
+python3-pyside6.qtwidgets
+python3-pyside6.qtdbus
+# What its pages control. live-build leaves recommended packages out, so they are named here.
+# Network: Wi-Fi, sharing a connection, firewall, mobile broadband
+wpasupplicant
+wireless-regdb
+dnsmasq-base
+firewalld
+plasma-firewall
+modemmanager
+rfkill
+# Bluetooth, and sending files over it
+bluez
+bluez-obexd
+libspa-0.2-bluetooth
+# Sound
+pulseaudio-utils
+wireplumber
+# Power, battery and brightness, also of external screens
+upower
+power-profiles-daemon
+ddcutil
+# Printers
+cups
+cups-pk-helper
+ipp-usb
+print-manager
+system-config-printer
+# Users, storage, tablets, Thunderbolt, color profiles
+accountsservice
+udisks2
+smartmontools
+plasma-disks
+partitionmanager
+kde-config-tablet
+plasma-thunderbolt
+colord
+colord-kde
+# Accessibility: screen reader
+orca
+speech-dispatcher
+speech-dispatcher-espeak-ng
+# Notifications from scripts
+libnotify-bin
+# Opening files and links in the chosen program
+xdg-utils
+# Printing from programs, and scanners
+cups-client
+sane-airscan
+sane-utils
+skanpage
+# VPNs that companies use
+network-manager-openvpn
+network-manager-openconnect
+# On-screen keyboard
+maliit-keyboard
+# Info Center: the programs that its pages read the hardware with
+aha
+clinfo
+dmidecode
+fwupd
+libdisplay-info-bin
+mesa-utils
+usbutils
+vulkan-tools
+wayland-utils
+# The password prompt before changes that need the administrator
+pkexec

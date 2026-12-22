@@ -1,0 +1,292 @@
+[
+  {
+    "check": "Firewall refuses a connection from outside",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "An opened port can be reached",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "A closed port can't be reached any more",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The administrator's helper refuses anything else",
+    "passed": true,
+    "detail": "A port is a number from 1 to 65535.; A port is a number from 1 to 65535.; The few changes of Valcon Settings that need root. Started by pkexec, which asks for the password.; ; firewall on|off; port al"
+  },
+  {
+    "check": "Opening a port asks for the password first",
+    "passed": true,
+    "detail": "4445/tcp"
+  },
+  {
+    "check": "A simulated Wi-Fi network is in range",
+    "passed": true,
+    "detail": "Test-Network"
+  },
+  {
+    "check": "A wrong Wi-Fi password is reported and not kept",
+    "passed": true,
+    "detail": "system.Failed: Test-Network did not let this computer in. Check the password."
+  },
+  {
+    "check": "Joins the Wi-Fi network with the right password",
+    "passed": true,
+    "detail": "wlan0:connected:Test-Network\np2p-dev-wlan0:disconnected:"
+  },
+  {
+    "check": "A VPN that doesn't answer shows a warning and can be turned off",
+    "passed": true,
+    "detail": "True True; 1; False False; 0"
+  },
+  {
+    "check": "The window opens",
+    "passed": true,
+    "detail": "4.0 s"
+  },
+  {
+    "check": "Page Home",
+    "passed": true,
+    "detail": "2.8 s"
+  },
+  {
+    "check": "Page Desktop",
+    "passed": true,
+    "detail": "8.6 s"
+  },
+  {
+    "check": "Page Screen",
+    "passed": true,
+    "detail": "8.1 s"
+  },
+  {
+    "check": "Page Internet",
+    "passed": true,
+    "detail": "7.0 s"
+  },
+  {
+    "check": "Page Bluetooth",
+    "passed": true,
+    "detail": "0.5 s"
+  },
+  {
+    "check": "Page Sound",
+    "passed": true,
+    "detail": "1.4 s"
+  },
+  {
+    "check": "Page Notifications",
+    "passed": true,
+    "detail": "0.4 s"
+  },
+  {
+    "check": "Page Power and battery",
+    "passed": true,
+    "detail": "2.7 s"
+  },
+  {
+    "check": "Page Energy use",
+    "passed": true,
+    "detail": "1.9 s"
+  },
+  {
+    "check": "Page Protection",
+    "passed": true,
+    "detail": "18.7 s"
+  },
+  {
+    "check": "Page Updates",
+    "passed": true,
+    "detail": "0.5 s"
+  },
+  {
+    "check": "Page Users",
+    "passed": true,
+    "detail": "0.7 s"
+  },
+  {
+    "check": "Page Keyboard",
+    "passed": true,
+    "detail": "0.5 s"
+  },
+  {
+    "check": "Page Mouse and touchpad",
+    "passed": true,
+    "detail": "1.2 s"
+  },
+  {
+    "check": "Page Printers and scanners",
+    "passed": true,
+    "detail": "0.8 s"
+  },
+  {
+    "check": "Page Storage",
+    "passed": true,
+    "detail": "0.4 s"
+  },
+  {
+    "check": "Page About Valcon",
+    "passed": true,
+    "detail": "0.6 s"
+  },
+  {
+    "check": "Page Apps",
+    "passed": true,
+    "detail": "10.0 s"
+  },
+  {
+    "check": "Page Time and language",
+    "passed": true,
+    "detail": "3.2 s"
+  },
+  {
+    "check": "Page Accessibility",
+    "passed": true,
+    "detail": "0.4 s"
+  },
+  {
+    "check": "Page All settings",
+    "passed": true,
+    "detail": "0.5 s"
+  },
+  {
+    "check": "Volume",
+    "passed": true,
+    "detail": "Volume: 0.70"
+  },
+  {
+    "check": "Mute",
+    "passed": true,
+    "detail": "Volume: 0.70"
+  },
+  {
+    "check": "Microphone volume",
+    "passed": true,
+    "detail": "Volume: 0.80"
+  },
+  {
+    "check": "Brightness 40 %",
+    "passed": true,
+    "detail": "4000 of 10000"
+  },
+  {
+    "check": "Brightness 100 %",
+    "passed": true,
+    "detail": "10000 of 10000"
+  },
+  {
+    "check": "Night light",
+    "passed": true,
+    "detail": "b false"
+  },
+  {
+    "check": "Repeat speed",
+    "passed": true,
+    "detail": "25"
+  },
+  {
+    "check": "Pointer size",
+    "passed": true,
+    "detail": "24"
+  },
+  {
+    "check": "Do not disturb",
+    "passed": true,
+    "detail": "b false"
+  },
+  {
+    "check": "Magnifier",
+    "passed": true,
+    "detail": "true"
+  },
+  {
+    "check": "Animations",
+    "passed": true,
+    "detail": "0.75"
+  },
+  {
+    "check": "Large text",
+    "passed": true,
+    "detail": "Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+  },
+  {
+    "check": "Snap windows side by side",
+    "passed": true,
+    "detail": "false"
+  },
+  {
+    "check": "Power mode",
+    "passed": true,
+    "detail": "balanced"
+  },
+  {
+    "check": "Screen lock time",
+    "passed": true,
+    "detail": "5"
+  },
+  {
+    "check": "Recent files",
+    "passed": true,
+    "detail": "true"
+  },
+  {
+    "check": "Search finds wifi",
+    "passed": true,
+    "detail": "Internet, Look for printers on the network"
+  },
+  {
+    "check": "Search finds firewall",
+    "passed": true,
+    "detail": "Firewall, Every firewall rule, Protection"
+  },
+  {
+    "check": "Search finds dark",
+    "passed": true,
+    "detail": "Desktop, Colors, wallpaper, terminal and lock screen"
+  },
+  {
+    "check": "Search finds microphone",
+    "passed": true,
+    "detail": "Microphone, Microphone volume, Mute the microphone, Sound"
+  },
+  {
+    "check": "Search finds watt",
+    "passed": true,
+    "detail": "Energy use"
+  },
+  {
+    "check": "Valcon Settings reports no errors",
+    "passed": true,
+    "detail": "Unknown type of change in KGlobalSettings::slotNotifyChange:  1\nUnknown type of change in KGlobalSettings::slotNotifyChange:  1"
+  },
+  {
+    "check": "No page asks for the password only to show itself",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "A second start uses the open window",
+    "passed": true,
+    "detail": "1 running"
+  },
+  {
+    "check": "Meta+X opens the quick panel",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "No errors from the quick panel",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Info Center's pages have the programs they need",
+    "passed": true,
+    "detail": ""
+  }
+]

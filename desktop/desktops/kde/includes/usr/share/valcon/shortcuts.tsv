@@ -7,6 +7,7 @@ services][valcon-files.desktop	_launch	Files
 services][firefox-esr.desktop	_launch	Browser
 services][org.kde.krunner.desktop	_launch	Search for anything
 services][valcon-customize.desktop	_launch	Customize the desktop
+services][valcon-settings.desktop	_launch	All settings
 services][valcon-shortcuts.desktop	_launch	Show all shortcuts
 == Security work
 services][valcon-recon.desktop	_launch	Recon: scan a client's systems

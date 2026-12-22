@@ -27,8 +27,12 @@ const tray = bar.addWidget("org.kde.plasma.systemtray");
 const trayItems = desktopById(tray.readConfig("SystrayContainmentId"));
 if (trayItems) {
     trayItems.currentConfigGroup = ["General"];
-    trayItems.writeConfig("shownItems", [
-        "org.kde.plasma.notifications", "org.kde.plasma.networkmanagement", "org.kde.plasma.volume", "org.kde.plasma.battery",
+    trayItems.writeConfig("shownItems", ["org.kde.plasma.notifications", "org.kde.kscreen"]);
+    // The quick panel shows these, so the tray does not show them again.
+    trayItems.writeConfig("hiddenItems", [
+        "org.kde.plasma.networkmanagement", "org.kde.plasma.bluetooth", "org.kde.plasma.volume",
+        "org.kde.plasma.brightness", "org.kde.plasma.battery",
     ]);
 }
+bar.addWidget("com.cazonet.valcon.controls").globalShortcut = "Meta+X";
 bar.addWidget("com.cazonet.valcon.clock");
