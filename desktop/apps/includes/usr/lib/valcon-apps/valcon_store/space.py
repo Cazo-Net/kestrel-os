@@ -840,6 +840,11 @@ class Space(QWidget):
             else:
                 wide = min(620, self.width() - 80)
                 left, top, where = (self.width() - wide) / 2, self.height() * .36 + 95, Flag.AlignHCenter
+            for scale in (1.6, 1.35):  # as among the results: smaller letters before the name is cut
+                if QFontMetricsF(big).horizontalAdvance(app["name"]) > wide:
+                    big = self.type(scale, QFont.Weight.Medium)
+            top += (m.height() - QFontMetricsF(big).height()) / 2
+            m = QFontMetricsF(big)
             for text, f, color, y in ((app["name"], big, TEXT, top), (app["summary"], small, QUIET, top + m.height() + 2)):
                 p.setFont(f)
                 p.setPen(color)
