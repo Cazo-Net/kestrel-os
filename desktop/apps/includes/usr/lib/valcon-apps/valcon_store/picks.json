@@ -56,7 +56,7 @@
     {"names": ["outlook", "microsoft outlook"], "title": "Microsoft Outlook", "use": ["org.mozilla.thunderbird", "org.gnome.evolution"]},
     {"names": ["onenote", "microsoft onenote"], "title": "Microsoft OneNote", "use": ["net.cozic.joplin_desktop", "com.github.xournalpp.xournalpp"]},
     {"names": ["visio", "microsoft visio"], "title": "Microsoft Visio", "use": ["com.jgraph.drawio"]},
-    {"names": ["notepad++", "npp"], "title": "Notepad++", "use": ["org.kde.kate", "org.geany.geany"]},
+    {"names": ["notepad++", "npp"], "title": "Notepad++", "use": ["org.kde.kate", "org.geany.geany"], "own": "valcon-editor"},
     {"names": ["winrar"], "title": "The WinRAR window", "use": ["org.kde.ark", "io.github.peazip.peazip"]},
     {"names": ["paint.net", "mspaint", "microsoft paint"], "title": "Paint", "use": ["org.kde.kolourpaint", "com.github.pintaproject.pinta"]},
     {"names": ["autocad"], "title": "AutoCAD", "use": ["org.librecad.librecad", "org.freecad.freecad"]},
