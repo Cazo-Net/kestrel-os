@@ -41,6 +41,12 @@ if [ "$firmware" = efi ]; then
 	else
 		grub-install --target=x86_64-efi
 	fi
+	# Debian's signed GRUB always reads its first file from EFI/debian. Point it at this
+	# system, but leave the file of a Debian that is already on the computer alone.
+	if [ ! -e /boot/efi/EFI/debian/grub.cfg ]; then
+		mkdir -p /boot/efi/EFI/debian
+		cp /boot/efi/EFI/valcon/grub.cfg /boot/efi/EFI/debian/grub.cfg
+	fi
 else
 	if [ -n "$disk" ]; then
 		# Updates write GRUB to the same disk, so name it in a way that can't change.

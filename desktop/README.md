@@ -106,5 +106,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - The installer has been tested with "Erase disk" only, not beside another system.
+- On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
+  Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
