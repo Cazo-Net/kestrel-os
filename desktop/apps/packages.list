@@ -21,3 +21,11 @@ python3-pyside6.qtwidgets
 python3-yaml
 qt6-svg-plugins
 udisks2
+# native/: Valcon Files, its small pictures and its terminal, and what programs call to open a folder
+kio-extras
+konsole-kpart
+libkf6dbusaddons6
+libkf6kiofilewidgets6
+libkf6parts6
+libpoppler-qt6-3t64
+xdg-utils
