@@ -295,6 +295,26 @@ class Play(ContainerCase):
                 steam.run([])
             self.assertEqual(asked, expected, f"{size} MB")
 
+    def test_the_screen_stays_on_until_the_game_ends(self):
+        load()
+        asked, game = self.power_service(), subprocess.Popen(["sleep", "60"])
+        self.holds(asked, ("Inhibit", "Steam", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
+
+    def test_the_computer_stays_awake_until_a_scan_ends(self):
+        load()
+        self.holds(self.power_service(), ("Inhibit", "Valcon", "A scan is running"),
+                   "/usr/lib/valcon-apps/valcon_apps/awake.py", "Valcon", "A scan is running")
+
+    def holds(self, asked, request, *command, ends=None):
+        program = subprocess.Popen([sys.executable, "-I", *command])
+        self.addCleanup(program.kill)
+        time.sleep(3)
+        self.assertEqual(asked, [request])
+        (ends or program).terminate()
+        program.wait(10)
+        time.sleep(1)
+        self.assertEqual(asked, [request, "Taken back"])
+
 
 class Download(ContainerCase):
     """The gaming account gets Steam. Each start of the stand-in adds the next text to Steam's log."""

@@ -27,7 +27,8 @@ def snapshot():
     }
 
 
-INHIBIT = "org.freedesktop.PowerManagement.Inhibit"
+# Where programs ask KDE to keep the computer awake, or the screen too.
+POWER = {"org.freedesktop.PowerManagement.Inhibit": "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.ScreenSaver": "/ScreenSaver"}
 
 
 class ContainerCase(unittest.TestCase):
@@ -41,36 +42,39 @@ class ContainerCase(unittest.TestCase):
         return pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def power_service(self):
-        """Stand in for KDE's power service on a session bus of its own. Returns the list of what it is asked."""
+        """Stand in for KDE's power service on a session bus of its own. Returns the list of what happens to it."""
         from gi.repository import Gio, GLib
-        asked, holder = [], [None]
+        from valcon_apps import awake
+        happened = []
         bus, loop = Gio.TestDBus.new(Gio.TestDBusFlags.NONE), GLib.MainLoop.new(GLib.MainContext.new(), False)
         bus.up()  # from here on, this is the session bus of this program
         self.addCleanup(bus.stop)
+        self.addCleanup(awake.bus.cache_clear)
 
-        def answer(_bus, sender, _path, _interface, method, arguments, call):
-            if method == "Inhibit":
-                holder[0] = sender
-            # KDE takes a request back when the connection that it came from closes.
-            asked.append((method, *arguments.unpack()) if sender == holder[0] else "The request was gone already")
+        def answer(own, sender, _path, _interface, method, arguments, call):
+            happened.append((method, *arguments.unpack()))
+            if method == "Inhibit":  # KDE takes it back when the connection that it came from closes
+                Gio.bus_watch_name_on_connection(own, sender, Gio.BusNameWatcherFlags.NONE, None, lambda *_: happened.append("Taken back"))
             call.return_value(GLib.Variant("(u)", (7,)) if method == "Inhibit" else None)
 
         def serve():
             loop.get_context().push_thread_default()
             own = Gio.DBusConnection.new_for_address_sync(
                 bus.get_bus_address(), Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
-            interface = Gio.DBusNodeInfo.new_for_xml(f"""<node><interface name="{INHIBIT}">
-                <method name="Inhibit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="u" direction="out"/></method>
-                <method name="UnInhibit"><arg type="u" direction="in"/></method></interface></node>""").interfaces[0]
-            own.register_object("/org/freedesktop/PowerManagement/Inhibit", interface, answer, None, None)
-            Gio.bus_own_name_on_connection(own, INHIBIT, Gio.BusNameOwnerFlags.NONE, lambda *_: ready.set(), None)
+            for name, path in POWER.items():
+                interface = Gio.DBusNodeInfo.new_for_xml(f"""<node><interface name="{name}">
+                    <method name="Inhibit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="u" direction="out"/></method>
+                    <method name="UnInhibit"><arg type="u" direction="in"/></method></interface></node>""").interfaces[0]
+                own.register_object(path, interface, answer, None, None)
+                Gio.bus_own_name_on_connection(own, name, Gio.BusNameOwnerFlags.NONE, lambda *_: ready.release(), None)
             loop.run()
 
-        ready = threading.Event()
+        ready = threading.Semaphore(0)
         threading.Thread(target=serve, daemon=True).start()
         self.addCleanup(loop.quit)
-        self.assertTrue(ready.wait(20))
-        return asked
+        for _ in POWER:
+            self.assertTrue(ready.acquire(timeout=20))
+        return happened
 
 
 class AddonCase(ContainerCase):
