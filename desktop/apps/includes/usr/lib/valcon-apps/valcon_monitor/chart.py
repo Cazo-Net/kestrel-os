@@ -37,6 +37,11 @@ class Chart(QWidget):
         self.setAccessibleDescription(", ".join(f"{n} {self.words(v)}".strip() for n, v in zip(self.names, values)))
         self.update()
 
+    def show_values(self, values):
+        self.values.clear()
+        self.values.extend(values)
+        self.update()
+
     def colors(self):
         return self.palette().color(Role.Highlight), ui.blend(.55)
 

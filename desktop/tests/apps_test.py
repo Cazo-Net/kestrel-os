@@ -4,7 +4,7 @@
 Runs each app's tests inside the system, starts the app the way the launcher does, uses it
 with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
-import argparse, http.server, io, json, pathlib, tarfile, threading, time
+import argparse, csv, http.server, io, json, pathlib, tarfile, threading, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
@@ -96,7 +96,7 @@ def monitor(vm, check):
     rc, out = vm.run("pgrep -af valcon-monitor")
     check("Monitor: Meta+Esc opens it", "/usr/bin/valcon-monitor" in out, out)
     vm.screenshot("monitor-1-overview")
-    vm.key("ctrl", "2")
+    vm.key("ctrl", "3")
     time.sleep(4 * SLOW)
     vm.key("ctrl", "f")
     write(vm, "konsole")
@@ -104,7 +104,7 @@ def monitor(vm, check):
     vm.key("down")
     time.sleep(3 * SLOW)
     vm.screenshot("monitor-2-programs")
-    vm.key("ctrl", "3")
+    vm.key("ctrl", "4")
     vm.key("esc")
     time.sleep(4 * SLOW)
     vm.screenshot("monitor-3-network")
@@ -114,7 +114,48 @@ def monitor(vm, check):
     vm.run("pkill -f /usr/bin/valcon-monitor; pkill konsole")
 
 
-APPS = {"vault": vault, "netscan": netscan, "monitor": monitor}
+def traffic(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_traffic.py > traffic.log 2>&1; {OUTCOME} traffic.log; grep -h ' takes\\? ' traffic.log", 200 * SLOW)
+    check("Traffic: the tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    size = 20_000_000
+    page = type("Page", (http.server.BaseHTTPRequestHandler,), {
+        "log_message": lambda *a: None,
+        "do_GET": lambda s: (s.send_response(200), s.send_header("Content-Length", size), s.end_headers(), s.wfile.write(bytes(size)))})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8124), page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state = "systemctl is-active valcon-traffic"
+    before = vm.run(state)[1]
+    launch(vm, "valcon-monitor")
+    vm.key("ctrl", "2")
+    time.sleep(5 * SLOW)
+    rc, out = vm.run(f"{state}; ps -o user=,args= -C valcon-traffic; journalctl -u valcon-traffic -b -o cat --no-pager | tail -5")
+    check("Traffic: the counter runs once the page is open, and not as root", before == "inactive" and out.startswith("active") and "root" not in out, out)
+    vm.key("ctrl", "r")
+    vm.run("curl -s -o /dev/null http://10.0.2.2:8124/; curl -s -m 5 --resolve shop.example.org:8124:10.0.2.2 https://shop.example.org:8124/")
+    time.sleep(3 * SLOW)
+    vm.screenshot("traffic-1-download")
+    vm.key("ctrl", "r")
+    rc, out = vm.run("sleep 2; stat -c %a ~/.local/share/valcon-monitor/traffic; cat ~/.local/share/valcon-monitor/traffic/*.csv")
+    rows = [r for r in csv.reader(out.split("\n")[1:]) if r[1:2] == ["curl"]]
+    got = sum(int(r[-2]) for r in rows)
+    check("Traffic: a download by a program that has ended is counted right", rows and size < got < size * 1.06, f"{got:,} of {size:,} bytes. {out}")
+    check("Traffic: the name in a TLS greeting is shown", any(r[4] == "shop.example.org" for r in rows))
+    check("Traffic: recordings are private", out.startswith("700"))
+    rc, out = vm.run("p=$(pgrep -f /usr/bin/valcon-monitor); q=$(pgrep -x valcon-traffic); use() { cut -d' ' -f14,15 /proc/$p/stat /proc/$q/stat; }; a=$(use); "
+                     "curl -s --limit-rate 300k -m 60 -o /dev/null http://10.0.2.2:8124/; b=$(use); "
+                     "echo $a $b | awk '{print ($5 + $6 - $1 - $2) / 60, ($7 + $8 - $3 - $4) / 60}'; grep -h VmRSS /proc/$p/status /proc/$q/status", 120)
+    print("Traffic, open with one download: percent of one processor and memory, of the monitor and of the counter:", " ".join(out.split()), flush=True)
+    vm.run("/usr/bin/valcon-monitor --memory")
+    time.sleep(6 * SLOW)
+    rc, out = vm.run("pgrep -c -f /usr/bin/valcon-monitor")
+    check("Monitor: a second start shows a page in the open window", out == "1", out)
+    vm.screenshot("monitor-4-memory")
+    vm.run("pkill -f /usr/bin/valcon-monitor; sleep 3")
+    check("Traffic: the counter ends with the monitor", vm.run(state)[1] == "inactive")
+    server.shutdown()
+
+
+APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic}
 
 
 def main():
