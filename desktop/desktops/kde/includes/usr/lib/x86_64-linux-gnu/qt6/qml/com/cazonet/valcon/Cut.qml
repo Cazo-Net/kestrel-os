@@ -1,6 +1,6 @@
 import QtQuick
 
-// A rectangle with its lower right corner cut off, the mark of Valcon's shapes.
+// A rectangle with its lower right corner cut off, the mark of Valcon's shapes. For solid colors.
 Item {
     id: cut
     property color color
@@ -17,14 +17,15 @@ Item {
         width: parent.width - cut.corner
         height: cut.corner
     }
-    // A picture, because the graphics card would leave the slope with steps.
-    Image {
-        x: parent.width - cut.corner
-        y: parent.height - cut.corner
-        width: cut.corner
-        height: cut.corner
-        sourceSize: Qt.size(cut.corner, cut.corner)
-        source: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>"
-              + `<path d='M0 0H8L0 8Z' fill='${String(cut.color).replace("#", "%23")}'/></svg>`
+    // The slope is one side of this square. A turned rectangle gets smooth edges from every way of
+    // drawing. A picture would not: the lock screen loads none that is written into the code.
+    Rectangle {
+        color: cut.color
+        width: Math.floor(cut.corner * Math.SQRT2)
+        height: width
+        x: parent.width - cut.corner - width / 2
+        y: parent.height - cut.corner - width / 2
+        rotation: 45
+        antialiasing: true
     }
 }

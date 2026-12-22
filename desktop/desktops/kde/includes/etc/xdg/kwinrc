@@ -14,6 +14,7 @@ ButtonsOnRight=HIAX
 krohnkiteEnabled=false
 blurEnabled=true
 desktopchangeosdEnabled=true
+screenedgeEnabled=false
 
 [Script-krohnkite]
 screenGapLeft=10

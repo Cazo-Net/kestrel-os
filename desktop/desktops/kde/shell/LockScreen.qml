@@ -1,5 +1,5 @@
 /*
-    The lock screen of Valcon, in the style of its login screen.
+    The lock screen of Valcon: the home screen's clock over the wallpaper, and the login screen's strip.
     How it talks to the authenticator follows Plasma's lock screen, by Aleix Pol Gonzalez,
     David Edmundson and others.
 
@@ -15,6 +15,7 @@ import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
 import org.kde.plasma.private.sessions
 import org.kde.plasma.workspace.components as Workspace
 import org.kde.plasma.workspace.keyboardlayout as Keyboards
+import com.cazonet.valcon as Valcon
 
 MouseArea {
     id: root
@@ -26,7 +27,7 @@ MouseArea {
     signal suspendToRam
     signal suspendToDisk
 
-    // At rest there is only the wallpaper and the clock. The card comes when someone is there.
+    // At rest there is only the wallpaper and the clock. The strip comes when someone is there.
     property bool awake
     property bool moved
     property string message
@@ -35,8 +36,14 @@ MouseArea {
     property bool passwordless
     readonly property bool busy: password.text.length > 0 || passwordless || Keyboards.KWinVirtualKeyboard.visible
 
+    // Sizes and margins of the home screen
+    readonly property bool small: width < 1500 || height < 860
+    readonly property int margin: small ? 48 : 94
+    readonly property string font: Kirigami.Theme.defaultFont.family
     readonly property color panel: Kirigami.Theme.backgroundColor
     readonly property color ink: Kirigami.Theme.textColor
+    readonly property color faint: Kirigami.ColorUtils.linearInterpolation(panel, ink, 0.65)
+    readonly property color line: Kirigami.ColorUtils.linearInterpolation(panel, ink, 0.14)
     readonly property color accent: Kirigami.Theme.highlightColor
 
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
@@ -153,51 +160,60 @@ MouseArea {
         key: Qt.Key_CapsLock
     }
 
-    component RoundButton: Controls.AbstractButton {
+    // A square button with a line icon.
+    component SquareButton: Controls.AbstractButton {
         id: button
-        property color fill: Qt.alpha(root.ink, 0.10)
-        property color sign: root.ink
-        property real size: 44
-        implicitWidth: size
-        implicitHeight: size
+        property alias line: drawing.line
+        implicitWidth: 44
+        implicitHeight: 44
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.name: text
         Keys.onReturnPressed: click()
         Keys.onEnterPressed: click()
         background: Rectangle {
-            radius: height / 2
-            color: button.down ? Qt.darker(button.fill, 1.3) : button.hovered ? Qt.lighter(button.fill, 1.25) : button.fill
-            border.width: button.visualFocus ? 2 : 1
-            border.color: button.visualFocus ? root.accent : Qt.alpha(button.sign, 0.14)
-            Behavior on color { ColorAnimation { duration: 120 } }
+            color: Qt.alpha(root.ink, button.down ? 0.2 : button.hovered ? 0.12 : 0)
+            border.width: button.visualFocus ? 2 : 0
+            border.color: root.accent
         }
         contentItem: Item {
-            Kirigami.Icon {
+            Valcon.LineIcon {
+                id: drawing
                 anchors.centerIn: parent
                 width: 22
                 height: 22
-                source: button.icon.name
-                color: button.sign
-                isMask: true
+                color: root.ink
             }
         }
-        Controls.ToolTip.visible: hovered && text
-        Controls.ToolTip.delay: 600
-        Controls.ToolTip.text: text
+        Controls.ToolTip {
+            visible: button.hovered && button.text
+            delay: 600
+            padding: 8
+            contentItem: Text {
+                text: button.text
+                color: root.ink
+                font { family: root.font; pixelSize: 14 }
+            }
+            background: Rectangle {
+                color: root.panel
+                border.color: root.line
+            }
+        }
     }
 
+    // Text has to be readable on every wallpaper.
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(root.panel, 0.45) }
-            GradientStop { position: 0.4; color: Qt.alpha(root.panel, 0) }
-            GradientStop { position: 1; color: Qt.alpha(root.panel, 0.25) }
+            GradientStop { position: 0; color: Qt.alpha(root.panel, 0.5) }
+            GradientStop { position: 0.45; color: Qt.alpha(root.panel, 0) }
+            GradientStop { position: 0.7; color: Qt.alpha(root.panel, 0) }
+            GradientStop { position: 1; color: Qt.alpha(root.panel, 0.6) }
         }
     }
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(root.panel, 0.2)
+        color: Qt.alpha(root.panel, 0.35)
         opacity: root.awake ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     }
@@ -206,37 +222,45 @@ MouseArea {
         id: clock
         property date now: new Date()
         visible: config.alwaysShowClock || root.awake
-        anchors { left: parent.left; top: parent.top; leftMargin: 56; topMargin: 44 }
-        spacing: 2
+        x: root.LayoutMirroring.enabled ? root.width - width - root.margin : root.margin
+        y: root.small ? 54 : 88
+        spacing: root.small ? 18 : 28
         Timer {
             interval: 1000; running: clock.visible; repeat: true
             onTriggered: clock.now = new Date()
         }
-        Text {
-            text: Qt.formatTime(clock.now, Qt.locale().timeFormat(Locale.ShortFormat))
-            color: root.ink
-            font { family: Kirigami.Theme.defaultFont.family; pixelSize: 64; weight: Font.DemiBold }
+        // As high as the digits, without the font's space above and below them
+        Item {
+            width: digits.width
+            height: digits.font.pixelSize * 0.693
+            Text {
+                id: digits
+                y: -font.pixelSize * 0.442
+                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                color: Kirigami.ColorUtils.linearInterpolation(root.ink, "white", 0.6)
+                font { family: "Saira Valcon Clock"; pixelSize: root.small ? 110 : 150; letterSpacing: -2 }
+            }
         }
         Text {
-            leftPadding: 4
-            // The long date of the language, without the year where that comes last.
-            text: clock.now.toLocaleDateString(Qt.locale(), Qt.locale().dateFormat(Locale.LongFormat).replace(/([^y])[,\s]*('[^']*')?[,\s]*y+.*$/, "$1"))
+            leftPadding: 6
+            text: Qt.formatDate(clock.now, "dddd d MMMM")
             color: root.ink
-            font { family: Kirigami.Theme.defaultFont.family; pixelSize: 20; weight: Font.Medium }
+            font { family: root.font; pixelSize: root.small ? 19 : 21 }
         }
     }
 
-    Rectangle {
-        id: card
+    Item {
+        id: strip
         property real slide: 0
+        // Name, password and arrow stand in this order in every language.
+        LayoutMirroring.enabled: false
+        LayoutMirroring.childrenInherit: true
         readonly property real keyboardHeight: Keyboards.KWinVirtualKeyboard.visible ? Qt.inputMethod.keyboardRectangle.height : 0
         x: (root.width - width) / 2 + slide
-        y: Math.min(root.height * 0.45, root.height - height - keyboardHeight - 24) + (root.awake ? 0 : 24)
-        width: 400
-        height: form.implicitHeight + 64
-        radius: 18
-        color: Qt.alpha(root.panel, 0.94)
-        border.color: Qt.alpha(root.ink, 0.18)
+        // At the login screen's height, and above the keyboard
+        y: Math.min(root.height / 2 + 274, root.height - (keyboardHeight ? keyboardHeight + 96 : 140)) + (root.awake ? 0 : 24)
+        width: Math.min(660, root.width - 48)
+        height: 56
         opacity: root.awake ? 1 : 0
         // Not hidden: a key pressed while the screen rests must already reach the password.
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -244,156 +268,197 @@ MouseArea {
 
         SequentialAnimation {
             id: shake
-            NumberAnimation { target: card; property: "slide"; to: 10; duration: 50 }
-            NumberAnimation { target: card; property: "slide"; to: -8; duration: 80 }
-            NumberAnimation { target: card; property: "slide"; to: 0; duration: 80; easing.type: Easing.OutCubic }
+            NumberAnimation { target: strip; property: "slide"; to: 10; duration: 50 }
+            NumberAnimation { target: strip; property: "slide"; to: -8; duration: 80 }
+            NumberAnimation { target: strip; property: "slide"; to: 0; duration: 80; easing.type: Easing.OutCubic }
         }
 
-        ColumnLayout {
-            id: form
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 32 }
-            spacing: 14
-
-            Kirigami.Icon {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 84
-                Layout.preferredHeight: 84
+        Rectangle {
+            anchors { fill: parent; rightMargin: enter.width }
+            color: root.panel
+            border.color: root.line
+        }
+        Item {
+            id: person
+            width: 232
+            height: parent.height
+            Valcon.LineIcon {
+                x: 18
+                anchors.verticalCenter: parent.verticalCenter
+                width: 22
+                height: 22
                 visible: !picture.visible
-                source: "valcon"
+                line: "user"
+                color: root.faint
             }
-            Kirigami.ShadowedImage {
+            Image {
                 id: picture
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 84
-                Layout.preferredHeight: 84
-                visible: kscreenlocker_userImage !== ""
-                radius: 42
-                source: visible ? "file://" + kscreenlocker_userImage.split("/").map(encodeURIComponent).join("/") : ""
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: 30
+                height: 30
+                visible: status === Image.Ready
+                source: kscreenlocker_userImage !== "" ? "file://" + kscreenlocker_userImage.split("/").map(encodeURIComponent).join("/") : ""
+                sourceSize: Qt.size(60, 60)
                 fillMode: Image.PreserveAspectCrop
-                border { width: 2; color: root.accent }
             }
             Text {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
+                anchors { left: parent.left; leftMargin: 52; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 text: kscreenlocker_userName
                 color: root.ink
-                font { family: Kirigami.Theme.defaultFont.family; pixelSize: 24; weight: Font.DemiBold }
+                font { family: root.font; pixelSize: 17; weight: Font.Medium }
             }
-
-            RowLayout {
-                Layout.topMargin: 6
-                spacing: 10
-                Controls.TextField {
-                    id: password
-                    Layout.fillWidth: true
-                    visible: !root.passwordless
-                    focus: true
-                    enabled: !pause.running
-                    implicitHeight: 46
-                    leftPadding: 14
-                    rightPadding: 14
-                    text: PasswordSync.password
-                    onTextEdited: PasswordSync.password = text
-                    placeholderText: i18nd("plasma_shell_org.kde.plasma.desktop", "Password")
-                    echoMode: TextInput.Password
-                    passwordCharacter: "•"
-                    // No blinking while nobody is looking.
-                    cursorVisible: root.awake && activeFocus
-                    color: root.ink
-                    placeholderTextColor: Qt.alpha(root.ink, 0.55)
-                    selectionColor: root.accent
-                    selectedTextColor: Kirigami.Theme.highlightedTextColor
-                    font { family: Kirigami.Theme.defaultFont.family; pixelSize: 15 }
-                    background: Rectangle {
-                        radius: 10
-                        color: Qt.alpha(root.ink, 0.06)
-                        border.width: password.activeFocus ? 1.5 : 1
-                        border.color: password.activeFocus ? root.accent : Qt.alpha(root.ink, 0.16)
-                    }
-                    Keys.priority: Keys.BeforeItem
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Escape) {
-                            // kscreenlocker switches the screen off.
-                            root.sleep();
-                        } else if (!root.awake) {
-                            // Return only brings the card. Anything else is the start of the password.
-                            event.accepted = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
-                            root.wake();
-                            return;
-                        }
-                        event.accepted = false;
-                    }
-                    onAccepted: root.unlock()
+        }
+        Rectangle {
+            x: person.width
+            y: 15
+            width: 1
+            height: parent.height - 30
+            color: root.line
+        }
+        Controls.TextField {
+            id: password
+            anchors { left: person.right; leftMargin: 1; right: enter.left }
+            height: parent.height
+            visible: !root.passwordless
+            focus: true
+            enabled: !pause.running
+            leftPadding: 52
+            rightPadding: 14
+            verticalAlignment: TextInput.AlignVCenter
+            text: PasswordSync.password
+            onTextEdited: PasswordSync.password = text
+            placeholderText: i18nd("plasma_shell_org.kde.plasma.desktop", "Password")
+            echoMode: TextInput.Password
+            passwordCharacter: "•"
+            // No blinking while nobody is looking.
+            cursorVisible: root.awake && activeFocus
+            color: root.ink
+            placeholderTextColor: root.faint
+            selectionColor: root.accent
+            selectedTextColor: Kirigami.Theme.highlightedTextColor
+            font { family: root.font; pixelSize: 17 }
+            background: Item {
+                Valcon.LineIcon {
+                    x: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22
+                    height: 22
+                    line: "lock"
+                    color: root.faint
                 }
-                Item {
-                    Layout.fillWidth: true
-                    visible: root.passwordless
-                }
-                RoundButton {
-                    size: 46
-                    text: i18nd("plasma_shell_org.kde.plasma.desktop", "Unlock")
-                    icon.name: root.passwordless ? "object-unlocked" : root.LayoutMirroring.enabled ? "valcon-enter-rtl" : "valcon-enter"
-                    fill: root.accent
-                    sign: Kirigami.Theme.highlightedTextColor
-                    enabled: !pause.running
-                    opacity: enabled ? 1 : 0.5
-                    onClicked: root.passwordless ? Qt.quit() : root.unlock()
-                }
-                Item {
-                    Layout.fillWidth: true
-                    visible: root.passwordless
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 2
+                    color: root.accent
+                    visible: password.activeFocus
                 }
             }
-            Text {
-                readonly property int kinds: authenticator.authenticatorTypes
-                Layout.fillWidth: true
-                Layout.minimumHeight: 20
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: root.message
-                      || (capsLock.locked ? i18nd("plasma_shell_org.kde.plasma.desktop", "Caps Lock is on") : "")
-                      || (kinds & ScreenLocker.Authenticator.Fingerprint
-                          ? i18nd("plasma_shell_org.kde.plasma.desktop", "(or scan your fingerprint on the reader)") : "")
-                      || (kinds & ScreenLocker.Authenticator.Smartcard
-                          ? i18nd("plasma_shell_org.kde.plasma.desktop", "(or scan your smartcard)") : "")
-                color: root.message && root.failed ? Kirigami.Theme.negativeTextColor : root.message ? root.ink : root.accent
-                font { family: Kirigami.Theme.defaultFont.family; pixelSize: 13 }
+            Keys.priority: Keys.BeforeItem
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Escape) {
+                    // kscreenlocker switches the screen off.
+                    root.sleep();
+                } else if (!root.awake) {
+                    // Return only brings the strip. Anything else is the start of the password.
+                    event.accepted = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
+                    root.wake();
+                    return;
+                }
+                event.accepted = false;
             }
-            Loader {
-                Layout.fillWidth: true
-                Layout.preferredHeight: item?.visible ? item.implicitHeight : 0
-                visible: item?.visible ?? false
-                active: config.showMediaControls
-                source: "MediaControls.qml"
-                // MediaControls.qml stops this timer of Plasma's lock screen when it is used.
-                readonly property Timer fadeoutTimer: rest
+            onAccepted: root.unlock()
+        }
+        Controls.AbstractButton {
+            id: enter
+            anchors.right: parent.right
+            width: 68
+            height: parent.height
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            enabled: !pause.running
+            text: i18nd("plasma_shell_org.kde.plasma.desktop", "Unlock")
+            Accessible.name: text
+            Keys.onReturnPressed: click()
+            Keys.onEnterPressed: click()
+            onClicked: root.passwordless ? Qt.quit() : root.unlock()
+            background: Valcon.Cut {
+                corner: 20
+                color: enter.down ? Qt.darker(root.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(root.accent, 1.15) : root.accent
             }
+            contentItem: Item {
+                Valcon.LineIcon {
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    line: root.passwordless ? "lock-open" : "arrow-right"
+                    color: Kirigami.Theme.highlightedTextColor
+                    opacity: enter.enabled ? 1 : 0.4
+                }
+            }
+        }
+        Text {
+            readonly property int kinds: authenticator.authenticatorTypes
+            anchors { top: parent.bottom; topMargin: 12; left: parent.left; right: parent.right }
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: root.message
+                  || (capsLock.locked ? i18nd("plasma_shell_org.kde.plasma.desktop", "Caps Lock is on") : "")
+                  || (kinds & ScreenLocker.Authenticator.Fingerprint
+                      ? i18nd("plasma_shell_org.kde.plasma.desktop", "(or scan your fingerprint on the reader)") : "")
+                  || (kinds & ScreenLocker.Authenticator.Smartcard
+                      ? i18nd("plasma_shell_org.kde.plasma.desktop", "(or scan your smartcard)") : "")
+            color: root.message && root.failed ? Kirigami.Theme.negativeTextColor : root.message ? root.ink : root.accent
+            font { family: root.font; pixelSize: 15 }
         }
     }
 
-    RowLayout {
-        anchors { left: parent.left; bottom: parent.bottom; margins: 28 }
-        spacing: 12
-        opacity: card.opacity
+    // What is playing, above the strip
+    Loader {
+        id: music
+        anchors { horizontalCenter: strip.horizontalCenter; bottom: strip.top; bottomMargin: 16 }
+        width: strip.width
+        height: item?.implicitHeight ?? 0
+        visible: item?.visible ?? false
+        opacity: strip.opacity
         enabled: root.awake
-        RoundButton {
+        active: config.showMediaControls
+        source: "MediaControls.qml"
+        // MediaControls.qml stops this timer of Plasma's lock screen when it is used.
+        readonly property Timer fadeoutTimer: rest
+    }
+
+    RowLayout {
+        anchors { left: parent.left; bottom: parent.bottom; leftMargin: root.margin - 12; bottomMargin: root.small ? 24 : 40 }
+        spacing: 4
+        opacity: strip.opacity
+        enabled: root.awake
+        SquareButton {
             visible: layouts.hasMultipleKeyboardLayouts
+            implicitWidth: 64
             text: layouts.layoutNames.longName
-            icon.name: "input-keyboard"
             onClicked: layouts.keyboardLayout.switchToNextLayout()
+            contentItem: Text {
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: (layouts.layoutNames.displayName || layouts.layoutNames.shortName).toUpperCase()
+                textFormat: Text.PlainText
+                color: root.ink
+                font { family: root.font; pixelSize: 15; weight: Font.Medium }
+            }
             Workspace.KeyboardLayoutSwitcher {
                 id: layouts
                 anchors.fill: parent
                 acceptedButtons: Qt.NoButton
             }
         }
-        RoundButton {
+        SquareButton {
             visible: Keyboards.KWinVirtualKeyboard.available
             text: i18ndc("plasma_shell_org.kde.plasma.desktop", "Button to show/hide virtual keyboard", "Virtual Keyboard")
-            icon.name: Keyboards.KWinVirtualKeyboard.visible ? "input-keyboard-virtual-on" : "input-keyboard-virtual"
+            line: "keyboard"
             onClicked: {
                 password.forceActiveFocus();
                 Keyboards.KWinVirtualKeyboard.enabled = true;
@@ -403,26 +468,26 @@ MouseArea {
         Breeze.Battery {}
     }
     RowLayout {
-        anchors { right: parent.right; bottom: parent.bottom; margins: 28 }
-        spacing: 12
-        opacity: card.opacity
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: root.margin - 11; bottomMargin: root.small ? 24 : 40 }
+        spacing: 4
+        opacity: strip.opacity
         enabled: root.awake
-        RoundButton {
+        SquareButton {
             visible: session.canSwitchUser
             text: i18nd("plasma_shell_org.kde.plasma.desktop", "Switch &User").replace("&", "")
-            icon.name: "system-switch-user"
+            line: "users"
             onClicked: session.switchUser()
         }
-        RoundButton {
+        SquareButton {
             visible: root.suspendToRamSupported
             text: i18nd("plasma_shell_org.kde.plasma.desktop", "Slee&p").replace("&", "")
-            icon.name: "system-suspend"
+            line: "moon"
             onClicked: root.suspendToRam()
         }
-        RoundButton {
+        SquareButton {
             visible: root.suspendToDiskSupported
             text: i18nd("plasma_shell_org.kde.plasma.desktop", "&Hibernate").replace("&", "")
-            icon.name: "system-suspend-hibernate"
+            line: "snowflake"
             onClicked: root.suspendToDisk()
         }
     }

@@ -1,5 +1,6 @@
 /*
-    What Valcon shows before it shuts down, restarts or logs out.
+    What Valcon shows before it shuts down, restarts or logs out: the picture of the startup, with the
+    choices where the login screen has its strip.
     Everything that is not drawn here follows Plasma's logout screen, by Aleix Pol Gonzalez.
 
     SPDX-License-Identifier: GPL-3.0-only
@@ -7,9 +8,9 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
-import org.kde.coreaddons as KCoreAddons
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.sessions
+import com.cazonet.valcon as Valcon
 import "countdown.js" as Countdown
 
 Item {
@@ -34,8 +35,7 @@ Item {
     readonly property bool restarts: sdtype === ShutdownType.ShutdownTypeReboot
     readonly property bool leaves: sdtype === ShutdownType.ShutdownTypeNone
     readonly property bool halts: !all && !restarts && !leaves
-    readonly property color panel: Kirigami.Theme.backgroundColor
-    readonly property color ink: Kirigami.Theme.textColor
+    readonly property color ink: "#DDE2E7"  // on black in every theme, like the startup
     readonly property color accent: Kirigami.Theme.highlightColor
     readonly property Item wanted: restarts ? restart : leaves ? logout : halt
     property int seconds: 30
@@ -45,7 +45,6 @@ Item {
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
-    KCoreAddons.KUser { id: user }
     SessionsModel {
         id: sessions
         includeUnusedSessions: false
@@ -72,9 +71,11 @@ Item {
 
     component Choice: Controls.AbstractButton {
         id: choice
+        property string line
         readonly property bool chosen: activeFocus || hovered
-        Layout.preferredWidth: Math.max(108, label.implicitWidth + 28)
-        Layout.preferredHeight: 96
+        readonly property color sign: chosen ? Kirigami.Theme.highlightedTextColor : root.ink
+        Layout.preferredWidth: Math.max(128, label.implicitWidth + 32)
+        Layout.preferredHeight: 92
         hoverEnabled: true
         Accessible.name: label.text
         Keys.onReturnPressed: click()
@@ -94,31 +95,28 @@ Item {
         function step(forward) {
             nextItemInFocusChain(forward).forceActiveFocus(Qt.TabFocusReason);
         }
-        background: Rectangle {
-            radius: 14
-            color: choice.chosen ? root.accent : Qt.alpha(root.ink, 0.06)
-            border.color: choice.chosen ? "transparent" : Qt.alpha(root.ink, 0.12)
-            scale: choice.down ? 0.97 : 1
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 80 } }
+        background: Item {
+            Valcon.Cut {
+                anchors.fill: parent
+                visible: choice.chosen
+                color: choice.down ? Qt.darker(root.accent, 1.2) : root.accent
+            }
         }
         contentItem: Item {
-            readonly property color sign: choice.chosen ? Kirigami.Theme.highlightedTextColor : root.ink
-            Kirigami.Icon {
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
-                width: 32
-                height: 32
-                source: choice.icon.name
-                color: parent.sign
-                isMask: true
+            Valcon.LineIcon {
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 18 }
+                width: 26
+                height: 26
+                line: choice.line
+                color: choice.sign
             }
             Text {
                 id: label
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 56 }
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 15 }
                 text: choice.Kirigami.MnemonicData.richTextLabel
                 textFormat: Text.StyledText
-                color: parent.sign
-                font { family: Kirigami.Theme.defaultFont.family; pixelSize: 14; weight: Font.Medium }
+                color: choice.sign
+                font { family: Kirigami.Theme.defaultFont.family; pixelSize: 15; weight: Font.Medium }
             }
         }
         Kirigami.MnemonicData.enabled: enabled && visible
@@ -132,117 +130,120 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(root.panel, 0.62)
+        color: "black"
     }
     MouseArea {
         anchors.fill: parent
         onClicked: root.cancelRequested()
     }
 
-    Rectangle {
+    // The loading screen's picture at its place. The pictures keep their size, whatever scale the
+    // desktop has.
+    Item {
         anchors.centerIn: parent
-        width: Math.max(420, body.implicitWidth + 72)
-        height: body.implicitHeight + 64
-        radius: 18
-        color: Qt.alpha(root.panel, 0.94)
-        border.color: Qt.alpha(root.ink, 0.18)
+        width: @WIDTH@
+        height: @HEIGHT@
+        scale: 1 / Screen.devicePixelRatio
+        Image { x: @STILL_X@; y: @STILL_Y@; source: "../splash/images/still.png" }
+    }
+
+    Rectangle {
+        id: strip
+        x: (root.width - width) / 2
+        y: Math.min(root.height / 2 + 302 / Screen.devicePixelRatio - 46, root.height - 190)
+        width: choices.implicitWidth
+        height: choices.implicitHeight
+        color: "#0E1114"
+        border.color: "#23272D"
         // The space between the buttons does not close the screen.
         MouseArea { anchors.fill: parent }
 
-        ColumnLayout {
-            id: body
-            anchors.centerIn: parent
-            spacing: 10
-
-            Kirigami.Icon {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 72
-                Layout.preferredHeight: 72
-                source: "valcon"
+        RowLayout {
+            id: choices
+            spacing: 0
+            Choice {
+                visible: root.all && spdMethods.SuspendState
+                line: "moon"
+                text: i18ndc(root.domain, "Suspend to RAM", "Slee&p")
+                onClicked: root.suspendRequested(2)
             }
-            Line {
-                font { pixelSize: 22; weight: Font.DemiBold }
-                text: root.all || !countdown.running ? user.fullName || user.loginName
-                    : root.restarts ? (softwareUpdatePending
-                        ? i18ndp(root.domain, "Installing software updates and restarting in 1 second", "Installing software updates and restarting in %1 seconds", root.seconds)
-                        : i18ndp(root.domain, "Restarting in 1 second", "Restarting in %1 seconds", root.seconds))
-                    : root.leaves ? i18ndp(root.domain, "Logging out in 1 second", "Logging out in %1 seconds", root.seconds)
-                    : softwareUpdatePending
-                        ? i18ndp(root.domain, "Installing software updates and shutting down in 1 second", "Installing software updates and shutting down in %1 seconds", root.seconds)
-                        : i18ndp(root.domain, "Shutting down in 1 second", "Shutting down in %1 seconds", root.seconds)
+            Choice {
+                visible: root.all && spdMethods.HibernateState
+                line: "snowflake"
+                text: i18nd(root.domain, "&Hibernate")
+                onClicked: root.suspendRequested(4)
             }
-            Line {
-                visible: sessions.count > 1 && !root.leaves
-                text: i18ndp(root.domain, "One other user is currently logged in. If the computer is shut down or restarted, that user may lose work.",
-                             "%1 other users are currently logged in. If the computer is shut down or restarted, those users may lose work.", sessions.count - 1)
+            Choice {
+                id: restart
+                visible: maysd && (root.all || root.restarts)
+                focus: root.wanted === restart
+                line: "refresh"
+                text: softwareUpdatePending ? i18ndc(root.domain, "@action:button Keep short", "Install Updates and Restart") : i18nd(root.domain, "&Restart")
+                onClicked: softwareUpdatePending ? root.rebootUpdateRequested() : root.rebootRequested()
             }
-            Line {
-                visible: rebootToFirmwareSetup
-                text: i18nd(root.domain, "When restarted, the computer will enter the firmware setup screen.")
+            Choice {
+                visible: restart.visible && softwareUpdatePending
+                line: "refresh"
+                text: i18nd(root.domain, "&Restart")
+                onClicked: root.rebootRequested()
             }
-            Line {
-                visible: rebootToBootLoaderMenu
-                text: i18nd(root.domain, "When restarted, the computer will enter the boot loader menu.")
+            Choice {
+                id: halt
+                visible: maysd && (root.all || root.halts)
+                focus: root.wanted === halt
+                line: "power"
+                text: softwareUpdatePending ? i18ndc(root.domain, "@action:button Keep short", "Install Updates and Shut Down") : i18nd(root.domain, "&Shut Down")
+                onClicked: softwareUpdatePending ? root.haltUpdateRequested() : root.haltRequested()
             }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 14
-                spacing: 12
-                Choice {
-                    visible: root.all && spdMethods.SuspendState
-                    icon.name: "system-suspend"
-                    text: i18ndc(root.domain, "Suspend to RAM", "Slee&p")
-                    onClicked: root.suspendRequested(2)
-                }
-                Choice {
-                    visible: root.all && spdMethods.HibernateState
-                    icon.name: "system-suspend-hibernate"
-                    text: i18nd(root.domain, "&Hibernate")
-                    onClicked: root.suspendRequested(4)
-                }
-                Choice {
-                    id: restart
-                    visible: maysd && (root.all || root.restarts)
-                    focus: root.wanted === restart
-                    icon.name: "system-reboot"
-                    text: softwareUpdatePending ? i18ndc(root.domain, "@action:button Keep short", "Install Updates and Restart") : i18nd(root.domain, "&Restart")
-                    onClicked: softwareUpdatePending ? root.rebootUpdateRequested() : root.rebootRequested()
-                }
-                Choice {
-                    visible: restart.visible && softwareUpdatePending
-                    icon.name: "system-reboot"
-                    text: i18nd(root.domain, "&Restart")
-                    onClicked: root.rebootRequested()
-                }
-                Choice {
-                    id: halt
-                    visible: maysd && (root.all || root.halts)
-                    focus: root.wanted === halt
-                    icon.name: "system-shutdown"
-                    text: softwareUpdatePending ? i18ndc(root.domain, "@action:button Keep short", "Install Updates and Shut Down") : i18nd(root.domain, "&Shut Down")
-                    onClicked: softwareUpdatePending ? root.haltUpdateRequested() : root.haltRequested()
-                }
-                Choice {
-                    visible: halt.visible && softwareUpdatePending
-                    icon.name: "system-shutdown"
-                    text: i18nd(root.domain, "&Shut Down")
-                    onClicked: root.haltRequested()
-                }
-                Choice {
-                    id: logout
-                    visible: canLogout && (root.all || root.leaves)
-                    focus: root.wanted === logout
-                    icon.name: "system-log-out"
-                    text: i18nd(root.domain, "&Log Out")
-                    onClicked: root.logoutRequested()
-                }
-                Choice {
-                    icon.name: "window-close"
-                    text: i18nd(root.domain, "&Cancel")
-                    onClicked: root.cancelRequested()
-                }
+            Choice {
+                visible: halt.visible && softwareUpdatePending
+                line: "power"
+                text: i18nd(root.domain, "&Shut Down")
+                onClicked: root.haltRequested()
             }
+            Choice {
+                id: logout
+                visible: canLogout && (root.all || root.leaves)
+                focus: root.wanted === logout
+                line: "logout"
+                text: i18nd(root.domain, "&Log Out")
+                onClicked: root.logoutRequested()
+            }
+            Choice {
+                line: "x"
+                text: i18nd(root.domain, "&Cancel")
+                onClicked: root.cancelRequested()
+            }
+        }
+    }
+    ColumnLayout {
+        anchors { top: strip.bottom; topMargin: 18; horizontalCenter: parent.horizontalCenter }
+        spacing: 8
+        Line {
+            font.pixelSize: 20
+            visible: countdown.running
+            text: root.restarts
+                ? softwareUpdatePending
+                    ? i18ndp(root.domain, "Installing software updates and restarting in 1 second", "Installing software updates and restarting in %1 seconds", root.seconds)
+                    : i18ndp(root.domain, "Restarting in 1 second", "Restarting in %1 seconds", root.seconds)
+                : root.leaves
+                    ? i18ndp(root.domain, "Logging out in 1 second", "Logging out in %1 seconds", root.seconds)
+                : softwareUpdatePending
+                    ? i18ndp(root.domain, "Installing software updates and shutting down in 1 second", "Installing software updates and shutting down in %1 seconds", root.seconds)
+                    : i18ndp(root.domain, "Shutting down in 1 second", "Shutting down in %1 seconds", root.seconds)
+        }
+        Line {
+            visible: sessions.count > 1 && !root.leaves
+            text: i18ndp(root.domain, "One other user is currently logged in. If the computer is shut down or restarted, that user may lose work.",
+                         "%1 other users are currently logged in. If the computer is shut down or restarted, those users may lose work.", sessions.count - 1)
+        }
+        Line {
+            visible: rebootToFirmwareSetup
+            text: i18nd(root.domain, "When restarted, the computer will enter the firmware setup screen.")
+        }
+        Line {
+            visible: rebootToBootLoaderMenu
+            text: i18nd(root.domain, "When restarted, the computer will enter the boot loader menu.")
         }
     }
 
@@ -254,7 +255,7 @@ Item {
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         color: root.ink
-        font { family: Kirigami.Theme.defaultFont.family; pixelSize: 14 }
+        font { family: Kirigami.Theme.defaultFont.family; pixelSize: 15 }
     }
 
     opacity: 0

@@ -1,16 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 
-// Round button with a line icon, given as an SVG path on a 24 by 24 grid.
+// A square button with a line icon.
 Controls.AbstractButton {
     id: button
-    property string path
-    property color ink: config.text
-    property color fill: Qt.alpha(ink, 0.08)
-    property real size: 44
+    property alias path: drawing.path
+    property bool on
 
-    implicitWidth: size
-    implicitHeight: size
+    implicitWidth: 44
+    implicitHeight: 44
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     Accessible.name: text
@@ -18,24 +16,29 @@ Controls.AbstractButton {
     Keys.onEnterPressed: click()
 
     background: Rectangle {
-        radius: height / 2
-        color: button.down ? Qt.darker(button.fill, 1.3) : button.hovered ? Qt.lighter(button.fill, 1.25) : button.fill
-        border.width: button.visualFocus ? 2 : 1
-        border.color: button.visualFocus ? config.accent : Qt.alpha(button.ink, 0.12)
-        Behavior on color { ColorAnimation { duration: 120 } }
+        color: Qt.alpha(config.text, button.down ? 0.16 : button.hovered ? 0.09 : 0)
+        border.width: button.visualFocus ? 2 : 0
+        border.color: config.accent
     }
     contentItem: Item {
-        Image {
+        Line {
+            id: drawing
             anchors.centerIn: parent
-            width: button.size * 0.46
-            height: width
-            sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
-            source: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='"
-                    + button.path + "' fill='none' stroke='" + String(button.ink).replace("#", "%23")
-                    + "' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/></svg>"
+            ink: button.on ? config.accent : button.hovered || button.visualFocus ? config.text : config.muted
         }
     }
-    Controls.ToolTip.visible: hovered && text
-    Controls.ToolTip.delay: 600
-    Controls.ToolTip.text: text
+    Controls.ToolTip {
+        visible: button.hovered && button.text
+        delay: 600
+        padding: 8
+        contentItem: Text {
+            text: button.text
+            color: config.text
+            font { family: config.font; pixelSize: 14 }
+        }
+        background: Rectangle {
+            color: config.sheet
+            border.color: config.line
+        }
+    }
 }

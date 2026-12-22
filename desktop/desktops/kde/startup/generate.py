@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draw Valcon's startup: the boot screen (a Plymouth theme), the loading screen between login and
-desktop, and the colors of the login screen. scene.py holds the animation.
+desktop, and the pictures of the login screen and of the question before leaving. scene.py holds the
+animation.
 
 The pictures of light are the same in every theme, only their palette differs. So the system holds
 each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
@@ -9,6 +10,7 @@ How it does that is in includes/usr/share/initramfs-tools/scripts/init-top/valco
 usage: generate.py OUTPUT_DIR LOGO_SVG HEADER, where HEADER is a file that boot-end.c includes
 """
 import pathlib
+import shutil
 import sys
 import tomllib
 from multiprocessing import Pool
@@ -55,7 +57,7 @@ def boot_picture(job):
 
 
 def field(accent):
-    """The frame for a disk's password. One corner is cut like Valcon's windows."""
+    """The frame for a disk's passphrase. One corner is cut like Valcon's windows."""
     w, h, corner = 380, 46, 14
     big = Image.new("RGBA", (4 * w, 4 * h))
     outline = [(2, 2), (4 * w - 3, 2), (4 * w - 3, 4 * (h - corner)), (4 * (w - corner), 4 * h - 3), (2, 4 * h - 3)]
@@ -91,8 +93,8 @@ def boot_screen(themes):
         picture.save(theme / f"{c}.png")
     text(*MAKER).save(theme / "maker.png")
     name().save(pieces / "name.png")
-    text("Enter the password for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
-    text("That password didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
+    text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
     field(LINE).save(theme / "entry.png")
     dot = Image.new("L", (40, 40))
@@ -124,7 +126,8 @@ def header(places):
 
 
 def loading_screen(slug, accent, places):
-    """The splash after login, inside the global theme that themes/generate.py wrote."""
+    """The splash after login and the question before leaving, inside the global theme that
+    themes/generate.py wrote. Returns the place of the still picture, which both show."""
     out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
     (out / "splash/images").mkdir(parents=True, exist_ok=True)
     (out / "previews").mkdir(exist_ok=True)
@@ -134,6 +137,9 @@ def loading_screen(slug, accent, places):
     name().save(out / "splash/images/name.png")
     qml = filled("Splash.qml", STILL_X=x, STILL_Y=y, PLACES=", ".join(f"[{x}, {y}]" for n, x, y in places if isinstance(n, int)))
     (out / "splash/Splash.qml").write_text(qml)
+    (out / "logout").mkdir(exist_ok=True)
+    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml", STILL_X=x, STILL_Y=y))
+    shutil.copy(HERE.parent / "shell/countdown.js", out / "logout")
 
     # A small picture of it for KDE's settings.
     light = together(scene.moving(scene.LOOP * .9, SHAPE), scene.radar() * (1 - SHAPE), LIT, HALO)
@@ -141,25 +147,21 @@ def loading_screen(slug, accent, places):
     picture.paste(Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8)), (0, 0))
     picture.alpha_composite(name(), (380, scene.NAME_Y - 22))
     picture.convert("RGB").resize((600, 338), Image.LANCZOS).quantize(255).save(out / "previews/splash.png", optimize=True)
+    return x, y
 
 
-def login_screen(slug, t):
-    u = t["ui"]
-    out = OUT / "sddm/themes/valcon/palettes"
-    out.mkdir(parents=True, exist_ok=True)
-    x, y = scene.WIDTH // 2, scene.MARK_Y
-    start, rest = png(levels(together(LIT, HALO)[y - 144:y + 144, x - 144:x + 144]))
-    (out / f"{slug}.png").write_bytes(start + palette(u["accent"]) + rest)
-    (out / f"{slug}.conf").write_text(f"""[General]
-background=/usr/share/wallpapers/Valcon{t["name"]}/contents/images/3840x2160.png
-logo=palettes/{slug}.png
-panel={u["window"]}
-text={u["text"]}
-muted={u["muted"]}
-accent={u["accent"]}
-onAccent={u["on_accent"]}
-error={t["ansi"]["red"]}
-clock={"#FFFFFF" if t["dark"] else u["text"]}
+def login_screen(slug, t, place):
+    """The colors of the login screen, which shows the loading screen's picture at the same place."""
+    out = OUT / "sddm/themes/valcon"
+    (out / "palettes").mkdir(parents=True, exist_ok=True)
+    (out / f"palettes/{slug}.png").symlink_to(
+        f"/usr/share/plasma/look-and-feel/com.cazonet.valcon.{slug}/contents/splash/images/still.png")
+    (out / f"palettes/{slug}.conf").write_text(f"""[General]
+picture=palettes/{slug}.png
+pictureX={place[0]}
+pictureY={place[1]}
+accent={t["ui"]["accent"]}
+onAccent={t["ui"]["on_accent"]}
 """)
 
 
@@ -168,8 +170,10 @@ def main():
     places = boot_screen(themes)
     pathlib.Path(sys.argv[3]).write_text(header(places))
     for slug, t in themes.items():
-        loading_screen(slug, t["ui"]["accent"], places)
-        login_screen(slug, t)
+        place = loading_screen(slug, t["ui"]["accent"], places)
+        login_screen(slug, t, place)
+    # Without a chosen theme, as in the live system
+    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 the package does not undo it: dpkg puts its new version beside ours, as FILE.distrib."""
 import json
 import pathlib
+import shutil
 import subprocess
 
 plasma = pathlib.Path("/usr/share/plasma")
@@ -20,11 +21,11 @@ def replace(path, change):
 # New users start with Valcon's home screen (see 0605-valcon-home).
 replace(shell / "defaults", lambda text: text.replace("Containment=org.kde.plasma.folder", "Containment=com.cazonet.valcon.home"))
 
-# The widgets panel, a third of the size of Plasma's.
-ours = pathlib.Path("/usr/share/valcon/shell/WidgetExplorer.qml")
-replace(shell / "explorer/WidgetExplorer.qml", lambda _: ours.read_text())
-ours.unlink()
-ours.parent.rmdir()
+# The widgets panel, the lock screen and the volume display are Valcon's own.
+ours = pathlib.Path("/usr/share/valcon/shell")
+for name in ("explorer/WidgetExplorer.qml", "lockscreen/LockScreen.qml", "osd/OsdItem.qml"):
+    replace(shell / name, lambda _: (ours / pathlib.Path(name).name).read_text())
+shutil.rmtree(ours)
 
 # "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
 for name in ("appmenubar", "defaultPanel", "emptyPanel"):
