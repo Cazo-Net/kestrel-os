@@ -42,10 +42,12 @@ if [ "$firmware" = efi ]; then
 		grub-install --target=x86_64-efi
 	fi
 	# Debian's signed GRUB always reads its first file from EFI/debian. Point it at this
-	# system, but leave the file of a Debian that is already on the computer alone.
-	if [ ! -e /boot/efi/EFI/debian/grub.cfg ]; then
+	# system. Replace the file of an earlier Valcon, whose partition can be gone, but leave
+	# the file of a Debian that is already on the computer alone.
+	first=/boot/efi/EFI/debian/grub.cfg
+	if [ ! -e $first ] || grep -q "^# Written by Valcon" $first; then
 		mkdir -p /boot/efi/EFI/debian
-		cp /boot/efi/EFI/valcon/grub.cfg /boot/efi/EFI/debian/grub.cfg
+		{ echo "# Written by Valcon's installer"; cat /boot/efi/EFI/valcon/grub.cfg; } > $first
 	fi
 else
 	if [ -n "$disk" ]; then
@@ -61,6 +63,13 @@ else
 	[ -z "$disk" ] || grub-install --target=i386-pc "$disk"
 fi
 
+# Beside Windows: more time to choose at the start, and the clock kept in local time as
+# Windows expects, or each system would show the wrong time after the other.
+if os-prober 2>/dev/null | grep -qi windows; then
+	echo GRUB_TIMEOUT=10 > /etc/default/grub.d/valcon_windows.cfg
+	printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
+fi
+
 # Install Debian's security updates every day. 52valcon-security says which ones.
 echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<-EOF
@@ -74,7 +83,7 @@ apt-get purge -y calamares live-boot live-boot-initramfs-tools live-config live-
 apt-get autoremove --purge -y
 dpkg-divert --local --rename --remove /usr/share/applications/calamares.desktop
 rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live /etc/live \
-	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin \
+	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin /usr/share/valcon/windows_disks.py /usr/share/valcon/hardware.py \
 	/etc/xdg/autostart/install-valcon.desktop /usr/share/valcon/finish-install
 
 update-initramfs -u -k all
