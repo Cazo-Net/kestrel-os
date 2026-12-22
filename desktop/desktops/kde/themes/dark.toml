@@ -3,9 +3,9 @@ description = "Amber light over a midnight ridge"
 dark = true
 
 [ui]
-window = "#151B26"
-view = "#0D121B"
-button = "#1E2837"
+window = "#10151D"
+view = "#0C1118"
+button = "#1C2430"
 text = "#E6EAF0"
 muted = "#8E9BAD"
 accent = "#F7931E"
@@ -20,8 +20,8 @@ magenta = "#C494EC"
 cyan = "#60C8D0"
 
 [wallpaper]
-sky = ["#5C3F3A", "#B9632F", "#F38E2C"]   # top, middle, horizon
+sky = ["#4E3734", "#B05D2D", "#F38E2C"]   # top, middle, horizon
 sun = ["#FFB52E", "#F4602A"]   # top, bottom
-hills = ["#6E4634", "#2A2B3A", "#161D2C", "#0C1220"]   # far to near
-lines = "#E8893A"
-falcon = "#0C1220"
+hills = ["#5C3C30", "#25242F", "#111825", "#090F1A"]   # far to near
+lines = "#C2743A"
+falcon = "#0B101A"
