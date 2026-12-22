@@ -116,6 +116,12 @@ class TestWindow(unittest.TestCase):
             time.sleep(.01)
         app.processEvents()
 
+    def until(self, true, limit=30):
+        """Wait for an answer. A slow computer needs seconds only to start Python."""
+        end = time.time() + limit
+        while not true() and time.time() < end:
+            pause(20)
+
     def rest(self, limit=8):
         """Wait until nothing moves."""
         end = time.time() + limit
@@ -238,8 +244,7 @@ class TestWindow(unittest.TestCase):
     def test_about_tells_the_truth(self):
         self.open("music")
         self.s.more.click()
-        pause(400)
-        self.wait()
+        self.until(lambda: "Looking this up" not in self.words())
         for part in ("Packaged by the community", "not confirmed", "Not open source", "Can read all your files", "2.0 GB", "<b>bold</b> text"):
             self.assertIn(part, self.words())
         self.assertFalse([b for b in self.s.panel.findChildren(QPushButton) if "website" in b.text()])  # it is not a web address
@@ -282,7 +287,7 @@ class TestWindow(unittest.TestCase):
     def test_queue_and_stop(self):
         self.open("slow")
         self.s.go.click()
-        pause(300)
+        self.until(lambda: self.s.ring.b)
         self.assertEqual(self.s.ring.b, .1)
         self.w.back()
         self.assertIn("Installing Slow  10 %", self.buttons())
@@ -304,7 +309,7 @@ class TestWindow(unittest.TestCase):
     def test_my_apps(self):
         self.w.installed = {("debian", "chat"), ("flathub", "app/a.Music/x86_64/stable")}
         self.w.show_mine()
-        pause(400)
+        self.until(lambda: "Update 1 app" in self.buttons())
         self.assertEqual(self.names(), ["Music", "Chat"])  # what the user added comes first
         self.assertIn("Update 1 app", self.buttons())
         self.s.row[0].click()
