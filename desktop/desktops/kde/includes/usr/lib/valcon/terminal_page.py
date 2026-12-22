@@ -26,11 +26,14 @@ class Preview(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(250)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMinimumHeight(130)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.setAccessibleName("Preview of the terminal")
         self.values, self.wallpaper, self.path = {}, QPixmap(), None
         self.logo = QIcon.fromTheme("valcon")
+
+    def sizeHint(self):
+        return QSize(500, 250)
 
     def show_values(self, values):
         self.values = values

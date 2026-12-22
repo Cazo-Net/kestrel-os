@@ -26,6 +26,9 @@ import terminal_page  # noqa: E402
 import wallpaper_page  # noqa: E402
 
 
+MENU = {False: 200, True: 44}   # width of the page list: with names, and with icons only
+
+
 def heading(title, text):
     box = QVBoxLayout()
     label = QLabel(title)
@@ -51,7 +54,6 @@ class Window(QWidget):
         self.later = QTimer(self, singleShot=True, interval=2000)
         self.later.timeout.connect(self.refresh)
         self.menu = QListWidget()
-        self.menu.setFixedWidth(200)
         self.menu.setIconSize(QSize(22, 22))
         self.pages = QStackedWidget()
         self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
@@ -73,13 +75,27 @@ class Window(QWidget):
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
                 ("more", "More", "configure", self.more_page())):
             names.append(name)
-            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
+            item = QListWidgetItem(QIcon.fromTheme(icon), title)
+            item.setToolTip(title)
+            item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
+            self.menu.addItem(item)
             self.pages.addWidget(page)
+        self.menu.setFixedWidth(MENU[False])
+        self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
         self.pages.currentChanged.connect(lambda i: names[i] == "dock" and self.load_dock())
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
         if sys.argv[1:] == ["shortcuts"]:
             self.search.setFocus()  # press Meta+/ and type what you look for
+
+    def resizeEvent(self, event):
+        """Show only the icons of the page list when there is no room for the names, as in half of a small screen."""
+        super().resizeEvent(event)
+        narrow = self.width() < self.minimumSizeHint().width() - self.menu.width() + MENU[False]
+        self.menu.setFixedWidth(MENU[narrow])
+        for i in range(self.menu.count()):
+            item = self.menu.item(i)
+            item.setText("" if narrow else item.toolTip())
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -282,8 +298,8 @@ class Window(QWidget):
         for i, (text, module) in enumerate((
                 ("Colors", "kcm_colors"), ("Wallpaper", "kcm_wallpaper"), ("Fonts", "kcm_fonts"),
                 ("Icons", "kcm_icons"), ("Pointer", "kcm_cursortheme"), ("Window borders", "kcm_kwindecoration"),
-                ("Animations and effects", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
-                ("Display and scaling", "kcm_kscreen"))):
+                ("Animations", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
+                ("Display", "kcm_kscreen"))):
             grid.addWidget(self.settings_button(text, module), i // 3, i % 3)
         box.addLayout(grid)
         box.addStretch()

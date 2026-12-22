@@ -1,13 +1,17 @@
 Krohnkite 0.9.9.2 keeps tiling after KWin unloads it, because its signal handlers stay
-connected. Give the windows back their own size and let go of the signals instead. Also take
+connected. Give the windows back their own size and place and let go of the signals instead.
+Windows with the same place would cover each other then, so let each title bar show. Also take
 over changed settings, such as the gaps, without a restart of the script.
+
+It also forgot the place of each window at every change of a setting: it put them in the middle
+of the screen. That is needed only for a window whose place is on another screen.
 
 KWin's keys for half of the screen, and dragging a window to the edge, did nothing to a tile.
 Let it change places with its neighbor on that side.
 
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
-@@ -1307,6 +1307,19 @@
+@@ -1307,6 +1307,27 @@
              this.addWindow(clients[i]);
          }
      }
@@ -18,7 +22,15 @@ Let it change places with its neighbor on that side.
 +        this.enter(() => this.control.onSurfaceUpdate(this));
 +    }
 +    stop() {
++        const places = [];
 +        Object.values(this.windowMap.items).filter((window) => window.tileable).forEach((window) => {
++            const place = window.floatGeometry;
++            const area = window.surface.workingArea;
++            while (places.some((other) => other.x === place.x && other.y === place.y)) {
++                place.x += Math.round(area.width / 48);
++                place.y += Math.round(area.height / 48);
++            }
++            places.push(place);
 +            window.state = WindowState.Floating;
 +            window.commit();
 +        });
@@ -27,7 +39,16 @@ Let it change places with its neighbor on that side.
      addWindow(client) {
          if (!client.deleted &&
              client.pid >= 0 &&
-@@ -1601,6 +1614,14 @@
+@@ -1315,6 +1336,8 @@
+             !client.hidden &&
+             client.width * client.height > 10) {
+             const window = this.windowMap.add(client);
++            if (!window.shouldIgnore && !window.shouldFloat)
++                client.tile = null;
+             this.control.onWindowAdded(this, window);
+             if (window.state !== WindowState.Unmanaged) {
+                 this.bindWindowEvents(window, client);
+@@ -1601,6 +1624,14 @@
                      this.control.onWindowResizeOver(this, window);
              }
          });
@@ -42,6 +63,23 @@ Let it change places with its neighbor on that side.
          this.connect(client.outputChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.outputChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId} output: ${client.output.name}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "screen=" + client.output.name);
+@@ -2074,10 +2105,12 @@
+             if (window.floatGeometry.height > workingArea.height) {
+                 window.floatGeometry.height = workingArea.height;
+             }
+-            window.floatGeometry.x =
+-                workingArea.x + (workingArea.width - window.floatGeometry.width) / 2;
+-            window.floatGeometry.y =
+-                workingArea.y + (workingArea.height - window.floatGeometry.height) / 2;
++            if (!workingArea.includesPoint(window.floatGeometry.center)) {
++                window.floatGeometry.x =
++                    workingArea.x + (workingArea.width - window.floatGeometry.width) / 2;
++                window.floatGeometry.y =
++                    workingArea.y + (workingArea.height - window.floatGeometry.height) / 2;
++            }
+             this.engine.arrange(ctx);
+         }
+     }
 --- a/contents/ui/main.qml
 +++ b/contents/ui/main.qml
 @@ -43,6 +43,13 @@
