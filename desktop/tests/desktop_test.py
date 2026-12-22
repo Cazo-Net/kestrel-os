@@ -363,7 +363,7 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
         check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
