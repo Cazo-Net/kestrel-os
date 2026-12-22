@@ -101,6 +101,7 @@ until the desktop is ready.
 | Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
 | Until the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c` |
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
+| Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
 - **Open the start menu:** press Esc right after the computer's own logo, or hold Shift.
@@ -118,9 +119,17 @@ until the desktop is ready.
   time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
   in the kernel's own picture, which needs no such right. It uses at most a quarter of one
   processor.
-- **The text console stays hidden** until the desktop runs, so that it can't cut into the
-  animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the console
-  back as soon as the desktop is up, or when a start fails.
+- **The text console stays hidden** also while the desktop runs, so that it can't cut into either
+  animation. The kernel option `fbcon=map:9` does that. `con2fbmap` brings the console
+  back when a start fails, or when someone opens a text console with Ctrl+Alt+F3.
+
+### Shutdown
+
+Shutdown and restart begin with the picture that the start ends with. The falcon circles the
+mark once more and flies away, and the mark goes out. `startup/shutdown.script` is the
+animation, and `valcon-shutdown-begin` prepares it. The system closes everything meanwhile;
+`valcon-shutdown-end.service` only keeps a fast computer from switching off before the
+falcon has left.
 
 
 - Konsole drops the logo from its greeting when the window is resized.
@@ -128,4 +137,3 @@ until the desktop is ready.
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
-- The boot screen shows only at startup; there is no shutdown screen.

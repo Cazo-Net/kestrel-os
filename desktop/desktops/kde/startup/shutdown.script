@@ -1,0 +1,56 @@
+
+// Shutdown and restart. It begins like the start ended, with the falcon circling the lit mark. Then
+// the falcon flies away, and the mark goes out like embers. The last picture stays until the power
+// is off. includes/usr/lib/systemd/system/plymouth-poweroff.service.d/valcon.conf starts it.
+
+LEAVING = @LEAVING@;                            // pictures until the falcon and its trail are gone
+
+fun leave() {
+    if (!width) return;
+    if (!ready) {
+        global.ready = load_still();
+        global.before = seconds;
+        return;
+    }
+    // Unlike the start this is short, so a computer that is busy closing everything may not skip
+    // ahead: it shows the whole flight, a little slower.
+    global.clock = clock + Math.Clamp(seconds - before, 0.02, 0.1);
+    global.before = seconds;
+    now = clock;
+    gone = LEAVING / PER_SECOND;
+    if (now < gone + 1.5 || moved) {
+        if (moved) {
+            for (i = 0; i < 4; i++) glow[still[i]].SetPosition(left + place_x[still[i]], top + place_y[still[i]], i + 1);
+            for (i = 0; i < LETTERS; i++) put(letter[i], centre_x + letter_x[i], name_y);
+            put(message, centre_x, name_y + 34);
+            global.moved = 0;
+        }
+        here = part(now, 0, 0.3);
+        out = part(now, gone - 0.5, gone + 0.7);
+        glow["radar"].SetOpacity(here * (1 - part(now, gone - 1.6, gone - 0.3)));
+        glow["dark"].SetOpacity(here);
+        glow["lit"].SetOpacity(here * (1 - out));
+        for (i = 0; i < LETTERS; i++) letter[i].SetOpacity(here * (1 - 0.6 * out));
+        message.SetOpacity(here);
+        if (now < gone) light.SetOpacity(here);
+        else light.SetOpacity(0);
+    }
+    if (now >= gone || clock < rest) return;
+    if (drawn) {                                // see refresh()
+        took = clock - drawn;
+        global.drawn = 0;
+        if (took > 0.1) { global.rest = clock + took; return; }
+    }
+    number = Math.Int(clock * PER_SECOND);
+    if (number != shown) {
+        show("leave" + number);
+        global.shown = number;
+        global.drawn = clock;
+    }
+}
+
+mode = Plymouth.GetMode();
+if (mode == "shutdown" || mode == "reboot") {
+    message = picture(mode, 5);
+    Plymouth.SetRefreshFunction(leave);
+}

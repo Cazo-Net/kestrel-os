@@ -4,6 +4,7 @@ set -e
 plymouth-set-default-theme valcon
 for theme in dark light arctic forest violet crimson; do
 	test -f /usr/share/valcon/startup/$theme.palette
+	test -f /usr/share/valcon/shutdown/$theme.palette
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.conf
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.png
 	test -f /usr/share/grub/themes/valcon/screen-$theme.png

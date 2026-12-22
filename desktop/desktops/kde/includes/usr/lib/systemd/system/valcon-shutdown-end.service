@@ -1,0 +1,12 @@
+# A fast computer would switch off while the falcon is still there. This gives it the time to leave.
+# Meanwhile everything else goes on, so a computer that needs this long anyway waits for nothing.
+[Unit]
+Description=Let the shutdown animation finish
+DefaultDependencies=no
+After=plymouth-poweroff.service plymouth-reboot.service plymouth-halt.service
+Before=systemd-poweroff.service systemd-reboot.service systemd-halt.service
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/plymouth --ping
+ExecStart=/usr/bin/sleep 2.9

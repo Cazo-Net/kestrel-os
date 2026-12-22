@@ -222,8 +222,9 @@ int main(void)
 		if ((screen = calloc(1, size)))
 			put(0, mode.yres);
 	}
-	/* The option fbcon=map:9 kept the text console off the screen. From now on Ctrl+Alt+F3 shows it. */
-	execl("/bin/sh", "sh", "-c", covered ? "plymouth quit --retain-splash; rm -rf /run/valcon-startup; con2fbmap 1 0"
+	/* The option fbcon=map:9 keeps the text console off the screen, also until the shutdown animation.
+	   getty@.service.d shows it when someone opens one. Without a desktop it has to come back now. */
+	execl("/bin/sh", "sh", "-c", covered ? "plymouth quit --retain-splash; rm -rf /run/valcon-startup"
 					     : "plymouth quit; rm -rf /run/valcon-startup; con2fbmap 1 0", NULL);
 	return 1;
 }
