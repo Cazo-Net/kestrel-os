@@ -38,7 +38,7 @@ class VM(InstallVM):
         self.proc = subprocess.Popen([
             "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none",
             "-device", f"virtio-vga,xres={SCREEN[0]},yres={SCREEN[1]}",
-            *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]),
+            *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Westmere"]),
             "-drive", f"file={disk},if=none,id=d,cache=unsafe", *DEVICES[machine],
             "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a", "-usb", "-device", "usb-tablet",
             "-qmp", f"unix:{q},server=on,wait=off", "-device", "virtio-serial",
