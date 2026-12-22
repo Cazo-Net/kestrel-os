@@ -1,0 +1,30 @@
+#!/bin/sh
+# Shorten the way to the login screen and to the desktop.
+set -e
+systemctl enable valcon-drawing.service
+
+# The login screen has a user of its own, who needs a session bus and nothing else. Sound, keys and
+# other helpers would start for that user too: an empty link in the same folder takes each one out.
+units=/var/lib/sddm/.config/systemd/user
+install -d -m 700 -o sddm -g sddm /var/lib/sddm/.config /var/lib/sddm/.config/systemd $units
+for target in default sockets timers; do
+	for link in /etc/systemd/user/$target.target.*/* /usr/lib/systemd/user/$target.target.*/*; do
+		[ -L "$link" ] && [ "${link##*/}" != dbus.socket ] || continue
+		folder=$units/$(basename "$(dirname "$link")")
+		mkdir -p "$folder"
+		ln -sf /dev/null "$folder/${link##*/}"
+	done
+done
+
+# The login screen doesn't wait for the network. The bars don't wait for the session service, and
+# neither of the two for the settings of X11 apps. The bars do wait for the password safe, so that
+# one doesn't wait for those settings either. A drop-in can't take a unit out of After=, so this
+# copies Debian's units and changes that line.
+after() { # FOLDER UNIT NEW-LINE
+	grep -q '^After=' "/usr/lib/systemd/$1/$2"
+	sed "s/^After=.*/After=$3/" "/usr/lib/systemd/$1/$2" > "/etc/systemd/$1/$2"
+}
+after system systemd-user-sessions.service "remote-fs.target nss-user-lookup.target home.mount"
+after user plasma-ksmserver.service plasma-kwin_wayland.service
+after user plasma-plasmashell.service plasma-kwin_wayland.service
+after user plasma-kwallet-pam.service plasma-kwin_wayland.service
