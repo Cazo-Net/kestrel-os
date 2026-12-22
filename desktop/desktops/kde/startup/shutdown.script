@@ -9,8 +9,8 @@ fun leave() {
     if (!width) return;
     if (!ready) {
         global.ready = load_still();
+        if (!ready) return;
         global.before = seconds;
-        return;
     }
     // Unlike the start this is short, so a computer that is busy closing everything may not skip
     // ahead: it shows the whole flight, a little slower.
@@ -25,12 +25,14 @@ fun leave() {
             put(message, centre_x, name_y + 34);
             global.moved = 0;
         }
+        // The lit mark is there at once: often it is on the screen already, because the kernel shows
+        // the last picture of the start again when the desktop ends.
         here = part(now, 0, 0.3);
         out = part(now, gone - 0.5, gone + 0.7);
-        glow["radar"].SetOpacity(here * (1 - part(now, gone - 1.6, gone - 0.3)));
-        glow["dark"].SetOpacity(here);
-        glow["lit"].SetOpacity(here * (1 - out));
-        for (i = 0; i < LETTERS; i++) letter[i].SetOpacity(here * (1 - 0.6 * out));
+        glow["radar"].SetOpacity(1 - part(now, gone - 1.6, gone - 0.3));
+        glow["dark"].SetOpacity(1);
+        glow["lit"].SetOpacity(1 - out);
+        for (i = 0; i < LETTERS; i++) letter[i].SetOpacity(1 - 0.6 * out);
         message.SetOpacity(here);
         if (now < gone) light.SetOpacity(here);
         else light.SetOpacity(0);

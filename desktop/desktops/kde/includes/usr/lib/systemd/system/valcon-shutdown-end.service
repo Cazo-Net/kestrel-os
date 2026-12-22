@@ -10,3 +10,7 @@ Before=systemd-poweroff.service systemd-reboot.service systemd-halt.service
 Type=oneshot
 ExecCondition=/usr/bin/plymouth --ping
 ExecStart=/usr/bin/sleep 2.9
+# When the power goes off, the kernel can show its own picture once more. It still holds the lit mark
+# from the start, so empty it. The animation doesn't draw there.
+ExecStart=-/bin/sh -c 'cat /dev/zero > /dev/fb0'
+StandardError=null
