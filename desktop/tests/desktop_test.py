@@ -113,8 +113,10 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        time.sleep(5 if KVM else 12)
-        vm.key("up")   # any key stops the countdown
+        for _ in range(5 if KVM else 16):
+            time.sleep(1)
+            vm.key("up")   # any key stops the countdown, once the menu is there
+        time.sleep(1)
         vm.screenshot("1-boot-menu")
         for k in ("home", "down", "down", "ret"):
             vm.key(k)

@@ -1,6 +1,12 @@
 desktop-image: "../splash.png"
 title-text: ""
 terminal-font: "Unifont Regular 16"
+terminal-left: "15%"
+terminal-top: "46%"
+terminal-width: "70%"
+terminal-height: "46%"
+terminal-border: "0"
+terminal-box: "menu_*.png"
 
 + image {
 	left = 50%-66

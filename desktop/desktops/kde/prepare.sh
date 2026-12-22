@@ -15,7 +15,9 @@ cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Relea
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
 
-rsvg-convert -w 1920 "$out/usr/share/wallpapers/ValconDark/contents/images/3840x2160.svg" -o config/wallpaper.png
+# The boot menu shows the logo where the falcon flies, so its background goes without.
+grep -v 'translate(1573 140)' "$out/usr/share/wallpapers/ValconDark/contents/images/3840x2160.svg" \
+	| rsvg-convert -w 1920 -o config/wallpaper.png
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"
