@@ -1,0 +1,3 @@
+# The menu of a file. Valcon has no activities to link it to.
+[Show]
+kactivitymanagerd_fileitem_linking_plugin=false
