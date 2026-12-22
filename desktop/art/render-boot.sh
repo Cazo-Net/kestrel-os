@@ -60,4 +60,6 @@ line() { # TEXT COLOR FILE
 	echo "<text x='200' y='18' text-anchor='middle' font-family='Inter' font-size='15' fill='$2'>$1</text>" | svg 400 26 "$plymouth/$3"
 }
 line "Enter the passphrase for this disk" "#C3CBD7" prompt.png
+line "Enter the passphrase of your Valcon storage" "#C3CBD7" storage.png
+line "Or press Enter to start without it. Nothing will be kept." "#9AA6B8" skip.png
 line "That passphrase didn’t work. Try again." "$amber" wrong.png
