@@ -2,6 +2,7 @@
 """Measure how long the Valcon OS desktop takes to start, and what it uses when idle.
 
     python3 boot_time.py [--iso FILE] [--runs N] [--cpus 0-1] [--performance]
+    python3 boot_time.py --compare OLD.iso     # speed check: is the new image slower?
 
 Boots the ISO's kernel with the options of its first menu entry, plus a serial console to
 read the numbers from, and prints one line of JSON per run. The clock is the guest's own
@@ -105,6 +106,25 @@ def measure(iso, cpus, performance):
             vm.log.close()
 
 
+LIMITS = {"login screen or session": 1.10, "desktop": 1.10, "memory MiB": 1.10, "size MB": 1.10}
+
+
+def compare(old, new, runs, cpus):
+    """Start both images in turn, and report what got more than its limit worse."""
+    results = {old: [], new: []}
+    for _ in range(runs):
+        for iso in (new, old):
+            results[iso].append(measure(iso, cpus, False) | {"size MB": iso.stat().st_size / 1e6})
+            print(f"{iso}: " + ", ".join(f"{k} {results[iso][-1][k]:.0f}" for k in LIMITS), flush=True)
+    worse = 0
+    for name, limit in LIMITS.items():
+        before, after = (sum(r[name] for r in results[iso]) / runs for iso in (old, new))
+        bad = after > before * limit
+        worse += bad
+        print(f"{'SLOWER' if bad else 'ok    '} {name}: {before:.0f} -> {after:.0f} ({after / before - 1:+.0%})")
+    return min(worse, 1)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--iso", type=pathlib.Path,
@@ -112,7 +132,11 @@ def main():
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--cpus", help="host processors to use, such as 0-1; the guest gets as many")
     p.add_argument("--performance", action="store_true", help="turn Performance mode on before measuring memory")
+    p.add_argument("--compare", type=pathlib.Path, metavar="OLD.iso",
+                   help="start this image too, and fail if the new one is over 10%% worse")
     a = p.parse_args()
+    if a.compare:
+        return compare(a.compare, a.iso, a.runs, a.cpus)
     for _ in range(a.runs):
         print(json.dumps(measure(a.iso, a.cpus, a.performance)), flush=True)
 

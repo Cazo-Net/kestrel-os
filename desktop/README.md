@@ -51,7 +51,10 @@ serial log and screenshots of the virtual display in `tests/results/`.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
-    python3 tests/boot_time.py --iso FILE --runs 3
+    python3 tests/boot_time.py --iso NEW.iso --compare OLD.iso
+
+It fails if startup, idle memory or size got more than 10% worse. Run nothing else on the
+machine meanwhile.
 
 ## Keep it fast
 
