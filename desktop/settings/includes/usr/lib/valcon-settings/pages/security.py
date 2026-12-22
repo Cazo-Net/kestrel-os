@@ -4,7 +4,7 @@ import json
 from PySide6.QtWidgets import QHBoxLayout, QSpinBox, QWidget
 
 from system import Failed, as_admin, call, has, open_app, owner_agrees, read_bool, read_int, run, write
-from widgets import Choice, Page, Row, Switch, button
+from widgets import Choice, Page, Row, Switch, button, in_background
 
 LOCK_TIMES = ((1, "1 minute"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"), (0, "Never"))
 
@@ -58,7 +58,7 @@ def reload_lock():
 
 
 class Security(Page):
-    name, title, icon, again = "security", "Protection", "lock-symbolic", 0
+    name, title, icon, again = "security", "Protection", "lock-symbolic", 30
     also = ("firewall", "privacy", "lock")
     note = "Firewall, screen lock and what this computer remembers. Changes that make it less safe ask for your password."
     words = "firewall lock privacy password protection port safe"
@@ -100,30 +100,35 @@ class Security(Page):
         self.recent.control.chosen.connect(lambda on: self.do(lambda: self.set_recent(on)))
         self.clips = card.row("Clipboard after a restart", "Keeps what you copied, passwords too.", Switch(), words="copy paste klipper history", advanced=True)
         self.clips.control.chosen.connect(lambda on: self.do(lambda: write("klipperrc", "General", "KeepClipboardContents", on)))
-        self.shown = None
+        self.shown = self.mode = None
+        self.asking = self.held = False
+        self.strict.set_available(has("valcon-security"))
 
     def set_recent(self, on):
         write("kactivitymanagerdrc", "Plugins", "org.kde.ActivityManager.ResourceScoringEnabled", on)
         run("systemctl", "--user", "restart", "plasma-kactivitymanagerd.service")
 
     def load(self):
-        return {"strict": strict(), "privacy": has("valcon-privacy"), "wall": firewall(), "ports": ports(), "lock": lock_after(),
+        return {"privacy": has("valcon-privacy"), "wall": firewall(), "ports": ports(), "lock": lock_after(),
                 "wake": read_bool("kscreenlockerrc", "Daemon", "LockOnResume", default=True),
                 "recent": read_bool("kactivitymanagerdrc", "Plugins", "org.kde.ActivityManager.ResourceScoringEnabled", default=True),
                 "clips": read_bool("klipperrc", "General", "KeepClipboardContents", default=True)}
 
     def show_state(self, state):
-        self.strict.set_available(state["strict"] is not None)
-        self.held = bool(state["strict"] and state["strict"].get("mode") == "on")
+        self.held = self.mode == "on"
+        if not self.asking:
+            self.asking = True
+            in_background(strict, self.show_strict)     # it looks at every protection, so nothing waits for it
         self.private.set_available(state["privacy"])
         self.wall.control.show_value(state["wall"])
         self.wall.set_note("On. Other computers can't connect to this one, except to the ports below." if state["wall"] else
                            "Off. Other computers can reach every program that listens on this one.")
         self.add.set_available(state["wall"])
         self.open_ports.set_available(state["wall"])
-        if state["ports"] != self.shown or self.held:
-            self.shown = state["ports"]
-            note = "Closed while security mode is on" if self.held else "Open to other computers"
+        unknown = self.strict.available and self.mode is None
+        if (state["ports"], self.held, unknown) != self.shown:
+            self.shown = state["ports"], self.held, unknown
+            note = "Closed while security mode is on" if self.held else "" if unknown else "Open to other computers"
             self.open_ports.replace_rows([Row(f"Port {port.replace('/', ', ').upper()}", note, button(
                 "Close", lambda p=port: self.do(lambda: as_admin("port", "remove", p)))) for port in state["ports"]])
         self.lock.control.show_value(state["lock"], f"{state['lock']} minutes")
@@ -132,6 +137,15 @@ class Security(Page):
         self.wake.control.show_value(state["wake"])
         self.recent.control.show_value(state["recent"])
         self.clips.control.show_value(state["clips"])
+
+    def show_strict(self, found, _error):
+        self.asking = False
+        self.strict.set_available(found is not None)
+        mode = (found or {}).get("mode", "unknown")
+        self.strict.set_note({"on": "On", "off": "Off", "paused": "Paused"}.get(mode, "Unknown") + ". Turns on every protection at once.")
+        if mode != self.mode:
+            self.mode = mode
+            self.refresh()
 
     def turn_wall(self, on):
         if on or self.sure("Turn the firewall off?", "Every program on this computer that listens for connections can then be reached "
