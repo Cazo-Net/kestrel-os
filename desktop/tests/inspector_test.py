@@ -83,6 +83,8 @@ def main():
         rc, out = vm.run("systemctl is-enabled clamav-freshclam.service clamav-freshclam-once.timer; pgrep -x freshclam; valcon-inspect --database")
         check("Nothing updates the malware database by itself, and none is in the image",
               out.count("masked") == 2 and "No malware database" in out, out)
+        rc, out = vm.run("clamscan --version")
+        check("ClamAV has the fixes of 1.4.7", rc == 0 and tuple(map(int, out.split()[1].split("/")[0].split("."))) >= (1, 4, 7), out)
         vm.run(SESSION)
         vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
                "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")

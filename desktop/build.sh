@@ -110,6 +110,19 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/ap
 done
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
 
+# ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
+# packages are kept in output-desktop/clamav/ for the next build.
+clamav=$(sed -n 's/^version=//p' "$here/inspector/clamav/build.sh")
+if [ ! -f "$out/clamav/clamav_${clamav}_amd64.deb" ]; then
+	rm -rf "$out/clamav" "$work/clamav"
+	cp -r "$here/inspector/clamav" "$work/clamav"
+	in_builder "sh clamav/build.sh /work/clamav/debs"
+	mv "$work/clamav/debs" "$out/clamav"
+	rm -rf "$work/clamav"
+fi
+mkdir -p "$c/packages.chroot"
+cp "$out"/clamav/*.deb "$c/packages.chroot/"
+
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
 if [ "${TOOLS:-0}" = 1 ]; then

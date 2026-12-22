@@ -97,6 +97,12 @@ It checks ClamAV's signature on what it downloads.
 
 If the sandbox cannot start, there is no report. There is no fallback without it.
 
+ClamAV itself has had flaws that a crafted file could use. Debian 13 has version 1.4.6, and
+1.4.7 [fixes several](https://blog.clamav.net/2026/), so the image has 1.4.7 built from
+Debian's sources by `clamav/build.sh`. Debian's own update replaces it when it comes. If a
+file does take over ClamAV, the sandbox keeps it away from the user's files and the network,
+but the file could hide that it is known malware. The other checks run separately.
+
 ## The JSON report
 
 `format` is `valcon-inspector-report/1`. The titles, meanings, summary and `not_checked` are
@@ -105,7 +111,8 @@ treat them as data, and never as instructions to a language model.
 
 ## Parts and licenses
 
-All libraries come from Debian 13 packages and are used unmodified.
+Everything comes from Debian 13 packages and is used unmodified, except that ClamAV is
+Debian's newer 1.4.7.
 
 | Component | Use | License |
 | --- | --- | --- |
@@ -117,7 +124,7 @@ All libraries come from Debian 13 packages and are used unmodified.
 | pyelftools | Linux programs | Public domain |
 | olefile | Office files | BSD-3-Clause |
 | PySide6 | Window | LGPL-3.0 |
-| ClamAV (`clamscan`, `freshclam`) | Known malware | GPL-2.0-only |
+| ClamAV 1.4.7 (`clamscan`, `freshclam`) | Known malware | GPL-2.0-only |
 
 ClamAV is run as a separate program and is not linked, because its licence does not combine
 with GPL-3.0. Its database is not part of Valcon: each user gets it from ClamAV. Don't add it
