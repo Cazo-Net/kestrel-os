@@ -266,7 +266,7 @@ def main():
 
         state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
                  " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"
-                 " kreadconfig6 --file baloofilerc --group 'Basic Settings' --key Indexing-Enabled --default unset")
+                 " kreadconfig6 --file baloofilerc --group 'Basic Settings' --key Indexing-Enabled --default true")
         rc, before = vm.run("true" + state)
         rc, out = vm.run("valcon-desktop performance on >/dev/null" + state)
         check("Performance mode turns effects and indexing off", out.split("\n") == ["Performance mode is on", "false", "0", "false"],
