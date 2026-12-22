@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Editor
+GenericName=Text Editor
+Comment=Write texts and code, and search all files of a folder
+Exec=/usr/bin/valcon-editor %U
+Icon=valcon-editor
+Categories=Qt;Utility;TextEditor;Development;
+MimeType=text/plain;application/x-zerosize;
+X-KDE-Protocols=KIO
+Keywords=text;txt;code;write;notes;edit;notepad;programming;development;script;log;config;search;replace;kate;

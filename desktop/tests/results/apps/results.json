@@ -203,5 +203,25 @@
     "check": "Files: a program that wants to show a file starts it",
     "passed": true,
     "detail": "active"
+  },
+  {
+    "check": "Editor: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : EditorTest::searchManyFiles() 3000 files searched after 1171 ms QINFO  : EditorTest::largeTextsAreQuick() 20 MB opened after 1864 ms, a key took 118 ms, the end 10370 ms Totals: 48 passed, 0 failed, 2 skipped, 0 blacklisted, 122832ms"
+  },
+  {
+    "check": "Editor: other programs open texts with it",
+    "passed": true,
+    "detail": "1973 /usr/bin/valcon-editor /home/valcon/recon/reach.py"
+  },
+  {
+    "check": "Editor: after a crash the text is there again",
+    "passed": true,
+    "detail": "700\n1\nwritten down in a hurry"
+  },
+  {
+    "check": "Editor: a file of the system is saved after the password",
+    "passed": true,
+    "detail": "644 root"
   }
 ]
