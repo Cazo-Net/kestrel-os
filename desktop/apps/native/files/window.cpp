@@ -952,6 +952,14 @@ void Window::sort(int column, Qt::SortOrder order)
 	changed();
 }
 
+bool Window::event(QEvent *event)
+{
+	// Who chooses a file and presses a key at once must not find that key still off
+	if (event->type() == QEvent::ShortcutOverride && m_soon.isActive())
+		count();
+	return QMainWindow::event(event);
+}
+
 /** In a narrow window, the files need the room themselves. */
 void Window::arrange()
 {
@@ -1149,7 +1157,7 @@ QMenu *Window::menu(bool onFile)
 		if (items.size() == 1)
 			menu->addAction(act("terminal-here"));
 	}
-	if (items.size() == 1 && (p->isSearch() || p->url() != KIO::upUrl(items.first().url())))
+	if (items.size() == 1 && (p->isSearch() || !p->url().matches(KIO::upUrl(items.first().url()), QUrl::StripTrailingSlash)))
 		menu->addAction(act("show-folder"));
 	m_with->insertOpenWithActionsTo(nullptr, menu, {DESKTOP_FILE});
 	menu->addSeparator();

@@ -30,6 +30,7 @@ qdbus-qt6
 # live-build runs with recommended packages off, so these are named here
 baloo6
 kde-cli-tools
+libnotify-bin
 kde-config-screenlocker
 kio-extras
 ksystemstats

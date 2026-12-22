@@ -27,6 +27,7 @@
 #include <QDir>
 #include <QDropEvent>
 #include <QImage>
+#include <QLibraryInfo>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
@@ -99,6 +100,14 @@ private:
 	QTemporaryDir m_dir;
 };
 
+/** Wayland only says that a window is there, not that keys go to it already. */
+static bool waitForKeys(QWidget *window)
+{
+	return QTest::qWaitFor([window] {
+		return QApplication::activeWindow() == window;
+	}, 10000);
+}
+
 /** A window that is closed at the end of a test. */
 class Shown
 {
@@ -108,7 +117,7 @@ public:
 	{
 		w->show();
 		w->activateWindow();
-		(void)QTest::qWaitForWindowActive(w);
+		(void)waitForKeys(w);
 		wait();
 	}
 	~Shown()
@@ -148,7 +157,7 @@ public:
 			if (box->buttonRole(b) == QDialogButtonBox::AcceptRole || box->buttonRole(b) == QDialogButtonBox::YesRole) {
 				b->click();
 				w->activateWindow();
-				QVERIFY(QTest::qWaitForWindowActive(w));
+				QVERIFY(waitForKeys(w));
 				return;
 			}
 		}
@@ -355,7 +364,7 @@ private Q_SLOTS:
 		qInfo("20,000 files: the first after %lld ms, all after %lld ms, sorted twice in %lld ms, all chosen in %lld ms", first, all, sorted, chosen);
 		QCOMPARE(names(w->pane()->model()).first(), "file 19999.txt");
 		QCOMPARE(w->pane()->view()->chosen().size(), n);
-		QVERIFY(all < 6000);
+		QVERIFY(all < 6000 * std::max(1, qEnvironmentVariableIntValue("SLOW")));	// for a computer that is only emulated
 	}
 
 	// Small pictures
@@ -590,6 +599,17 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_VERIFY(!QFile::exists(f("from/a.txt")));
 	}
 
+	void keysRightAfterChoosing()
+	{
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		w->pane()->view()->choose({url(f("a.txt"))});
+		QVERIFY(!w->action("cut")->isEnabled());
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		QTRY_VERIFY(w->pane()->model()->find(url(f("a.txt"))).data(FolderModel::CutRole).toBool());
+	}
+
 	void renaming()
 	{
 		Folder f;
@@ -814,16 +834,15 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 
 	void theTerminal()
 	{
-		if (!QFile::exists(Terminal::plugin))
-			QSKIP("the plugin with the terminal is not installed");
+		if (!QFile::exists(Terminal::plugin) || !QFile::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + "/kf6/parts/konsolepart.so"))
+			QSKIP("Konsole or the plugin with the terminal is not installed");
 		Folder f;
 		write(f("a.txt"));
 		QDir().mkpath(f("it's a \"folder\""));
 		Shown w(url(f()));
 		w.choose({"a.txt"});
 		w.key(Qt::Key_F4);
-		if (!w->terminal())
-			QSKIP("Konsole is not installed");
+		QVERIFY(w->terminal());
 		QTRY_VERIFY(w->terminal()->isAncestorOf(QApplication::focusWidget()));
 		QTest::qWait(500);
 		w.key(Qt::Key_Delete);	// belongs to the shell
@@ -895,15 +914,12 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		Folder f;
 		Shown w(url(f()));
 		w->resize(1120, 680);
-		QTest::qWait(100);
-		QVERIFY(w->details()->isVisible());
+		QTRY_VERIFY(w->details()->isVisible());
 		w->resize(700, 500);
-		QTest::qWait(100);
-		QVERIFY(!w->details()->isVisible());
+		QTRY_VERIFY(!w->details()->isVisible());
 		QVERIFY(w->places()->isVisible());
 		w->resize(500, 400);
-		QTest::qWait(100);
-		QVERIFY(!w->places()->isVisible());
+		QTRY_VERIFY(!w->places()->isVisible());
 		QVERIFY2(w->width() == 500, qPrintable(QString::number(w->width())));
 		w.key(Qt::Key_F11);	// opens in a narrow window as well, if someone wants that
 		QTRY_VERIFY(w->details()->isVisible());
@@ -953,6 +969,7 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		std::unique_ptr<QMenu> menu(w->menu(true));
 		for (const char *name : {"cut", "copy", "copy-path", "rename", "trash", "properties"})
 			QVERIFY2(menu->actions().contains(w->action(name)) && w->action(name)->isEnabled(), name);
+		QVERIFY(!menu->actions().contains(w->action("show-folder")));	// it is what the window shows
 		w.choose({"folder"});
 		menu.reset(w->menu(true));
 		for (const char *name : {"open", "open-tab", "terminal-here"})
