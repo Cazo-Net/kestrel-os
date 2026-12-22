@@ -3,22 +3,22 @@
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "firmware": "bios",
-  "seconds": 654,
+  "seconds": 1304,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "145 s after power on"
+      "detail": "130 s after power on"
     },
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 363 MiB used of 3921 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 374 MiB used of 3921 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "203 s after power on"
+      "detail": "189 s after power on"
     },
     {
       "check": "Session is Wayland, user valcon",
@@ -48,7 +48,7 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1179 MiB used of 3921 MiB"
+      "detail": "1177 MiB used of 3921 MiB"
     },
     {
       "check": "Terminal opens",
@@ -58,7 +58,67 @@
     {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 09:42:09] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [22/Dec/2026 10:30:24] \"GET / HTTP/1.1\" 200 -"
+    },
+    {
+      "check": "Meta+T turns tiling on",
+      "passed": true,
+      "detail": "true"
+    },
+    {
+      "check": "Meta+Return opens a terminal",
+      "passed": true,
+      "detail": "2 open"
+    },
+    {
+      "check": "Windows tile side by side",
+      "passed": false,
+      "detail": "js: GEOM 10,42,1809,977"
+    },
+    {
+      "check": "Meta+2 goes to workspace 2",
+      "passed": true,
+      "detail": "2"
+    },
+    {
+      "check": "Meta+C opens Valcon Customize",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Theme switches to light",
+      "passed": true,
+      "detail": "Valcon Light"
+    },
+    {
+      "check": "Theme switches to arctic",
+      "passed": true,
+      "detail": "Valcon Arctic"
+    },
+    {
+      "check": "Theme switches to forest",
+      "passed": true,
+      "detail": "Valcon Forest"
+    },
+    {
+      "check": "Theme switches to violet",
+      "passed": true,
+      "detail": "Valcon Violet"
+    },
+    {
+      "check": "Theme switches to crimson",
+      "passed": true,
+      "detail": "Valcon Crimson"
+    },
+    {
+      "check": "Meta+Shift+T switches to the next theme",
+      "passed": false,
+      "detail": "* crimson    Red dusk, high contrast"
+    },
+    {
+      "check": "Reset returns to the defaults",
+      "passed": true,
+      "detail": "Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
     },
     {
       "check": "Password login at the login screen",
@@ -68,7 +128,7 @@
     {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "72 s"
+      "detail": "75 s"
     }
   ]
 }

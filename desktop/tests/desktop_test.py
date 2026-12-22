@@ -163,7 +163,7 @@ def main():
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
         # Applications: start each in the session, then look at it.
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
-        time.sleep(5 * slow)
+        time.sleep(8 * slow)
         rc, _ = vm.run("pgrep -x konsole")
         check("Terminal opens", rc == 0)
         vm.screenshot("3-terminal")
@@ -193,15 +193,20 @@ def main():
         keys("meta_l", "ret", wait=6)
         rc, out = vm.run("pgrep -xc konsole")
         check("Meta+Return opens a terminal", out == "2", f"{out} open")
-        vm.screenshot("6-tiling")
-        rc, out = vm.run("cat > /tmp/w.js <<< 'const w = workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\");"
-                         " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));';"
-                         " id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript /tmp/w.js);"
-                         " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
-                         " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
-        boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
-        tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
+        vm.run("cat > /tmp/w.js <<< 'const w = workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\");"
+               " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));'")
+        for _ in range(12):  # a terminal takes a while to show its window without KVM
+            rc, out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
+                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
+                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
+            boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
+            tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
+            if tiled:
+                break
+            time.sleep(5)
         check("Windows tile side by side", tiled, out)
+        vm.screenshot("6-tiling")
         keys("meta_l", "2")
         rc, out = vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop")
         check("Meta+2 goes to workspace 2", out == "2", out)
@@ -212,6 +217,7 @@ def main():
         vm.run("pkill -f valcon-customize")
         keys("meta_l", "1")
         for name in ("light", "arctic", "forest", "violet", "crimson"):
+            vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
             time.sleep(5 * slow)
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
