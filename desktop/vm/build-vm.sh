@@ -3,7 +3,8 @@
 #
 #   sudo ./build-vm.sh [ISO]     default: the image that ../build.sh made
 #
-# Both machines get the same disk: the system of the image, installed, without a password.
+# Both machines get the same disk: the system of the image, installed, without an account.
+# The first start makes the owner's account and encrypts the disk, see ../setup/README.md.
 # Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.ova to output-desktop/.
 #
 # For a quick test, ISO may be the folder that the image was packed from
@@ -25,15 +26,16 @@ for t in xorriso unsquashfs sfdisk mkfs.ext4 qemu-img zip; do
 	command -v $t >/dev/null || { echo "Install $t first" >&2; exit 1; }
 done
 
-disk='' part=''
+disk='' part='' boot=''
 cleanup() {
 	for m in $(awk -v r="$root" '$2 == r || index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r); do
 		umount "$m" || umount -l "$m"
 	done
-	rm -f /dev/valcon-root
+	rm -f /dev/valcon-root /dev/valcon-boot
+	[ -z "$boot" ] || losetup -d "$boot"
 	[ -z "$part" ] || losetup -d "$part"
 	[ -z "$disk" ] || losetup -d "$disk"
-	disk='' part=''
+	disk='' part='' boot=''
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
@@ -42,25 +44,46 @@ cleanup
 rm -rf --one-file-system "$work"
 mkdir -p "$root" "$work/Valcon"
 
-# One partition, starting at 1 MiB. It gets a loop device of its own, because loop devices
-# don't show partitions everywhere.
+if [ -d "$iso" ]; then
+	files=$(du -sm --apparent-size "$iso" | cut -f1)
+else
+	xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
+	files=$(unsquashfs -lln "$work/filesystem.squashfs" | awk '/^-/ {n += $3} END {print int(n / 1048576)}')
+fi
+# In MiB: the start files, then the system. The first start encrypts all of the second
+# partition and then lets it grow to the end of the disk, so it is only as large as the
+# system needs. An empty space in front of its file system is for the header of the encryption.
+boot_size=2048 header=16
+root_size=$((files * 112 / 100 + 2048))
+root_start=$((1 + boot_size))
 truncate -s $size "$work/disk.raw"
-echo 'start=2048, type=83, bootable' | sfdisk -q --label dos "$work/disk.raw"
+sfdisk -q --label dos "$work/disk.raw" <<-EOF
+	label-id: 0x$(cut -d- -f1 "$here/includes/etc/valcon-disk/partition")
+	start=1MiB, size=${boot_size}MiB, type=83, bootable
+	start=${root_start}MiB, size=$((header + root_size))MiB, type=83
+EOF
 disk=$(losetup --find --show "$work/disk.raw")
-part=$(losetup --find --show --offset 1048576 "$work/disk.raw")
+# The partitions get loop devices of their own, because loop devices don't show them everywhere.
+loop() { losetup --find --show --offset $(($1 * 1048576)) --sizelimit $(($2 * 1048576)) "$work/disk.raw"; }
+boot=$(loop 1 $boot_size)
+part=$(loop $((root_start + header)) $root_size)
 # Write the empty tables now. Linux would do it in the machine, which makes its disk file grow.
+mkfs.ext4 -q -L valcon-boot -E lazy_itable_init=0,lazy_journal_init=0 "$boot"
 mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$part"
 # GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
 mknod /dev/valcon-root b $(stat -c '0x%t 0x%T' "$part")
+mknod /dev/valcon-boot b $(stat -c '0x%t 0x%T' "$boot")
 mount /dev/valcon-root "$root"
+mkdir "$root/boot"
+mount /dev/valcon-boot "$root/boot"
 if [ -d "$iso" ]; then
 	cp -a "$iso/." "$root/"
 else
-	xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
 	unsquashfs -quiet -no-progress -force -dest "$root" "$work/filesystem.squashfs"
 	rm "$work/filesystem.squashfs"
 fi
 [ -x "$root/usr/share/valcon/finish-install" ] || { echo "This image has no installer: $iso" >&2; exit 1; }
+[ -x "$root/usr/lib/valcon-setup/enable" ] || { echo "This image has no setup: $iso" >&2; exit 1; }
 cp -r "$here/includes/." "$root/"
 cp "$here/setup-disk.sh" "$root/tmp/"
 
@@ -70,13 +93,16 @@ mount --bind /dev "$root/dev"
 mount -t devpts devpts "$root/dev/pts"
 mount -t tmpfs tmpfs "$root/run"
 # GRUB names the disk by its UUID only if this link exists. udev makes it, where there is one.
-uuid=$(blkid -s UUID -o value "$part")
-[ -e "/dev/disk/by-uuid/$uuid" ] || { mkdir -p /dev/disk/by-uuid; ln -s "$part" "/dev/disk/by-uuid/$uuid"; }
-chroot "$root" env -i /tmp/setup-disk.sh "$disk" "$uuid" > "$out/build-vm.log" 2>&1 &&
+uuid=$(blkid -s UUID -o value "$part") boot_uuid=$(blkid -s UUID -o value "$boot")
+mkdir -p /dev/disk/by-uuid
+[ -e "/dev/disk/by-uuid/$uuid" ] || ln -s "$part" "/dev/disk/by-uuid/$uuid"
+[ -e "/dev/disk/by-uuid/$boot_uuid" ] || ln -s "$boot" "/dev/disk/by-uuid/$boot_uuid"
+chroot "$root" env -i /tmp/setup-disk.sh "$disk" "$uuid" "$boot_uuid" > "$out/build-vm.log" 2>&1 &&
 	grep -q "root=UUID=$uuid" "$root/boot/grub/grub.cfg" ||
 	{ tail -n 20 "$out/build-vm.log" >&2; echo "Setting up the disk failed, see $out/build-vm.log" >&2; exit 1; }
-rm -f "/dev/disk/by-uuid/$uuid" "$root/tmp/setup-disk.sh"
+rm -f "/dev/disk/by-uuid/$uuid" "/dev/disk/by-uuid/$boot_uuid" "$root/tmp/setup-disk.sh"
 fstrim "$root"
+fstrim "$root/boot"
 cleanup
 
 # VMware opens a folder with a settings file and a disk.

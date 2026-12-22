@@ -97,9 +97,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the chosen desktop, Valcon Inspector and Valcon's own apps.
+# Assemble the configuration: shared parts, the installer, the chosen desktop, Valcon Inspector, Valcon's own apps and the first-start setup.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/apps"; do
+for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -175,6 +175,10 @@ cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
 	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
 	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
+
+# The picture behind the first-start setup.
+cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
+in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
 # Let the desktop generate its own files, such as themes. It must also draw
 # config/wallpaper.png, which the boot menu uses.

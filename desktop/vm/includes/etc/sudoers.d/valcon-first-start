@@ -1,2 +1,0 @@
-# Lets the first start save the owner's password. It deletes this file when it is done.
-valcon ALL=(root) NOPASSWD: /usr/share/valcon/first-start/apply ""

@@ -1,0 +1,69 @@
+# First-start setup
+
+A few questions before the desktop, in Valcon's own look. Nobody answers one twice.
+
+| How Valcon starts | What it asks | What comes next |
+| --- | --- | --- |
+| Ready-made machine, first start | Language, keyboard, time zone, Wi-Fi if needed, name, user name, password, disk encryption, backup | The login screen, with the new account |
+| From a USB stick or the ISO | Language, keyboard, time zone, Wi-Fi if needed, then install or try | The installer with these answers chosen, or the desktop |
+| Installed with the installer | Nothing: the installer asked | The login screen |
+
+The live system asks at every start, because it keeps nothing. With Valcon Storage open on the
+stick, it asks once and keeps the answers there. "Try" can lock the session with a password.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `background.py` | Draws the picture behind the questions |
+| `includes/usr/lib/valcon-setup/window` | The questions. Runs without rights of its own |
+| `.../apply` | Checks the answers again and saves them, as root |
+| `.../disk.py` | Encrypts and grows the disk of a ready-made machine |
+| `.../rules.py`, `languages.tsv` | What is accepted, and the languages offered |
+| `.../enable` | Puts the setup in front of the desktop. The machine's build and the live system's start call it |
+| `.../session`, `.../after-login` | Run the window, and open the installer or the backup at the first login |
+| `includes/usr/lib/live/config/9994-valcon-setup` | Turns it on in the live system |
+
+`apply` takes no arguments, and the account that runs the window may start nothing else as
+root. In a ready-made machine that account, `valcon-setup`, has no password and is deleted at
+the end, together with its right.
+
+`valcon.nosetup` on the kernel's command line skips the setup of the live system.
+
+## Encryption of a ready-made machine
+
+Everybody downloads the same disk, so it can't be encrypted with a secret beforehand, and
+encrypted data would double the download. Instead:
+
+1. The download has 16 empty MiB in front of the root file system. At the first start,
+   `vm/includes/.../local-top/valcon-disk` puts a LUKS2 header there, with the `null` cipher. The
+   data stays as it is, and the key is public.
+2. `disk.py` adds the owner's password and makes the start files ask for it.
+3. `cryptsetup reencrypt` writes the partition again with AES-256 in XTS mode, while the system runs. The
+   new key is made on this machine, and only the owner's password opens it.
+4. Then the partition grows to the whole disk. The space it gains never held plain data.
+
+If the power goes off during step 3, the password opens the disk and the setup goes on where
+it stopped. `/boot` stays readable, as on an installed system.
+
+An owner who turns encryption off gets a disk that opens by itself. Encrypting it later is not
+offered: it would write the whole disk, and the virtual disk's file would grow to its full 64 GB.
+
+A forgotten password can't be recovered.
+
+## Languages
+
+`languages.tsv` lists them. The choice applies to KDE's programs, dates and numbers. The setup
+itself and Valcon's own apps are in English so far, and so is Firefox. Languages without a font
+in the image are left out.
+
+For keyboards with another script, such as Arabic or Russian, the US layout comes first, because
+user names, passwords and commands need its letters. Alt+Shift changes between the two.
+
+## Test
+
+    python3 tests/test_setup.py                                        # the rules
+    tests/vm_test.py vmware --work /tmp/vm                             # a ready-made machine
+    tests/vm_test.py vmware --power-cut --work /tmp/vm                 # switched off while encrypting
+    tests/vm_test.py vmware --no-encrypt --work /tmp/vm
+    tests/setup_test.py --work /tmp/live                               # the live system

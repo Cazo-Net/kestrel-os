@@ -12,13 +12,18 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
+A live session first asks for the language, keyboard and time zone, and then whether to install
+or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
+start. See [`setup/`](setup/README.md).
+
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the
 computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Choose **Install Valcon OS** in the boot menu, or click it in the dock of the live desktop.
+Choose **Install Valcon OS** in the boot menu or in the first questions of the live system, or
+click it in the dock of the live desktop.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 

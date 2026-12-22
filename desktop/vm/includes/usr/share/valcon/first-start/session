@@ -1,6 +1,0 @@
-#!/bin/sh
-# Runs in place of the desktop until the owner has chosen a password.
-while [ -e /etc/sddm.conf.d/90-first-start.conf ]; do
-	kwin_wayland --no-lockscreen --no-global-shortcuts --exit-with-session /usr/share/valcon/first-start/window
-	sleep 1
-done

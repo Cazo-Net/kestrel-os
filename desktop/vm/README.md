@@ -14,13 +14,15 @@ is touched.
 
 ## First start
 
-The disk is the same for everyone, so it holds no password. At the first start, a window
-asks the owner for a password, a keyboard layout and a time zone. It runs before the
-desktop, from `includes/`. When the owner is done, `apply` saves the answers and deletes all
-files of the first start. From then on the machine asks for the password.
+The disk is the same for everyone, so it holds no account and no secret. At the first start,
+[the setup](../setup/README.md) asks for the language, the keyboard, the time zone, a name and
+a password. It makes the owner's account, encrypts the disk with that password unless the
+owner turns that off, and then gives Valcon the whole disk. After that the machine asks for the
+password at every start.
 
-Until then the user `valcon` is locked, and may run only `apply` as root. Every copy makes
-its own machine ID and random seed.
+Encrypting writes the second partition once, which takes minutes and makes the disk's file
+grow to that partition's size. That is why the partition starts small. `includes/` holds what
+opens the disk until then. Every copy makes its own machine ID and random seed.
 
 ## The machines
 
@@ -29,7 +31,7 @@ its own machine ID and random seed.
 | Memory, processors | 4 GB, 4 | Fits a computer with 8 GB. The assistant's larger model needs 8 GB in the machine |
 | 3D graphics | On in VMware, off in VirtualBox | Without it, the processor draws the whole screen |
 | Disk | Up to 64 GB | It grows with use |
-| Start | BIOS, one ext4 partition | Works in every version of both programs |
+| Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
 | Network | NAT | The machine is not reachable from the network |
 
 `Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
@@ -51,9 +53,11 @@ still draws with the processor.
 
     ../tests/vm_test.py vmware --work /tmp/vmware
     ../tests/vm_test.py virtualbox --work /tmp/virtualbox
+    ../tests/vm_test.py vmware --power-cut --work /tmp/power-cut    # off while it encrypts
+    ../tests/vm_test.py vmware --no-encrypt --work /tmp/plain
 
 Each test unpacks the finished download and starts its disk in QEMU, with the kinds of
-disk and network devices that the machine uses. It goes through the first start, logs in,
+disk and network devices that the machine uses. It goes through the setup, logs in,
 checks the system, restarts and looks for a file it left. Results go to
 `../tests/results/vm-<machine>/`.
 

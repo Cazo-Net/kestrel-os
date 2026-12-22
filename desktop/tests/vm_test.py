@@ -16,7 +16,7 @@ from PIL import Image, ImageStat
 from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, VM as InstallVM, wait_desktop
 
-PASSWORD = "Kestrel-flies-42"
+USER, PASSWORD = "robin", "Kestrel-flies-42"
 DEVICES = {
     "vmware": ["-device", "pvscsi,id=s", "-device", "scsi-hd,drive=d,bus=s.0", "-nic", "user,model=e1000-82545em"],
     "virtualbox": ["-device", "ich9-ahci,id=s", "-device", "ide-hd,drive=d,bus=s.0", "-nic", "user,model=e1000"],
@@ -65,10 +65,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("machine", choices=DEVICES)
     p.add_argument("--file", type=pathlib.Path, help="default: the one in output-desktop/")
+    p.add_argument("--no-encrypt", dest="encrypt", action="store_false", help="turn encryption off in the setup")
+    p.add_argument("--power-cut", action="store_true", help="switch the machine off while its disk is encrypted")
     p.add_argument("--work", type=pathlib.Path, required=True, help="new folder for the virtual disk")
     a = p.parse_args()
     package = a.file or TOP / f"output-desktop/valcon-{VERSION}-{a.machine}.{'zip' if a.machine == 'vmware' else 'ova'}"
-    results = pathlib.Path(__file__).resolve().parent / f"results/vm-{a.machine}"
+    results = pathlib.Path(__file__).resolve().parent / f"results/vm-{a.machine}{'' if a.encrypt else '-plain'}{'-power-cut' if a.power_cut else ''}"
     results.mkdir(parents=True, exist_ok=True)
     a.work.mkdir(parents=True)
     checks = []
@@ -97,10 +99,20 @@ def main():
         vm.screenshot(f"{number}-login")
         vm.type(PASSWORD)
         vm.key("ret")
-        ok = wait_desktop(vm, "valcon") and drawn()
+        ok = wait_desktop(vm, USER) and drawn()
         time.sleep(10 * SLOW)
         vm.screenshot(f"{number + 1}-desktop")
         return ok
+
+    def header(vm):
+        return " ".join(vm.sh("cryptsetup luksDump /dev/sda2 | grep -E '^Version|cipher:'")[1].split())
+
+    def open_disk(number):
+        """The boot screen asks for the disk's password."""
+        vm.wait_text("Enter the passphrase for this disk", timeout=180)
+        vm.screenshot(f"disk-password-{number}")
+        vm.type(PASSWORD)
+        vm.key("ret")
 
     disk = unpack(a.machine, package, a.work)
     started = time.time()
@@ -108,46 +120,95 @@ def main():
     try:
         vm.wait_agent()
         vm.wait_text("Welcome to Valcon", timeout=120)
-        check("The first start asks for a password", True, f"{time.time() - started:.0f} s after power on")
-        vm.screenshot("1-first-start")
-        check("Nobody can log in before that", vm.sh("passwd -S valcon")[1].split()[1] == "L")
+        check("The setup opens before the desktop", True, f"{time.time() - started:.0f} s after power on")
+        vm.screenshot("1-region")
+        rc, out = vm.sh("getent shadow | grep -v ':[!*]'; getent passwd 1000")
+        check("Nobody can log in before that", not out, out)
+        old = header(vm)
+        check("The disk is ready to be encrypted", "cipher_null" in old, old)
 
-        vm.type("short")
+        # Language, keyboard, time zone
+        for _ in range(2):
+            vm.key("tab")
+        vm.key("ctrl", "a")
+        vm.type("kuala")
+        time.sleep(1 * SLOW)
+        vm.key("down")
+        vm.key("ret")
+        time.sleep(1 * SLOW)
+        vm.screenshot("2-region-chosen")
+        vm.press("Next")
+
+        # The account
+        vm.wait_text("Make your account", timeout=30)
+        vm.type("Robin Tester")
+        vm.key("tab")
         vm.key("tab")
         vm.type("short")
         vm.key("ret")
         vm.wait_text("needs at least 8", timeout=20)
         check("A short password is refused", True)
-        # The error put the cursor back in the first password field. The time zone is before it.
-        vm.key("ctrl", "a")
-        vm.key("shift", "tab")
-        vm.type("kuala")
-        time.sleep(1 * SLOW)
-        vm.screenshot("2-time-zone")
-        vm.key("down")
-        vm.key("ret")
-        time.sleep(1 * SLOW)
-        vm.key("tab")
         vm.key("ctrl", "a")
         vm.type(PASSWORD)
         vm.key("tab")
-        vm.key("ctrl", "a")
         vm.type(PASSWORD)
-        vm.screenshot("3-filled-in")
+        time.sleep(1 * SLOW)
+        vm.screenshot("3-account")
         vm.key("ret")
 
-        check("The owner logs in with the new password", log_in(4))
+        # The disk
+        vm.wait_text("Protect your files", timeout=30)
+        time.sleep(1 * SLOW)
+        vm.screenshot("4-protect")
+        if not a.encrypt:
+            vm.key("spc")
+        size = int(vm.sh("lsblk -bdno SIZE /dev/sda2")[1])
+        asked = time.time()
+        vm.press("Set up Valcon")
+        if a.encrypt:
+            vm.wait_text("Encrypting the disk", timeout=120)
+            vm.screenshot("5-encrypting")
+        if a.power_cut:
+            time.sleep(30 * SLOW)
+            vm.sh("sync")
+            vm.proc.kill()
+            vm.proc.wait()
+            vm = VM(a.machine, disk, a.work, results)
+            open_disk(1)
+            vm.wait_agent()
+            vm.wait_text("Finish protecting the disk", timeout=120)
+            check("After a power cut, the password opens the disk and the setup goes on", True)
+            vm.screenshot("6-after-power-cut")
+            vm.type(PASSWORD)
+            vm.key("ret")
+        text, _ = vm.wait_text("Valcon is yours", "did not work", timeout=900)
+        check("The setup finishes", text == "Valcon is yours", f"{time.time() - asked:.0f} s, the disk part had {size / 2**30:.1f} GiB")
+        vm.screenshot("7-ready")
+        new = header(vm)
+        if a.encrypt:
+            check("The disk is encrypted with AES and a new key", "aes-xts-plain64" in new and "null" not in new
+                  and vm.sh("printf valcon | cryptsetup open --test-passphrase --key-file - /dev/sda2")[0] != 0
+                  and vm.sh(f"printf %s '{PASSWORD}' | cryptsetup open --test-passphrase --key-file - /dev/sda2")[0] == 0, new)
+            rc, out = vm.sh("cryptsetup luksDump --dump-json-metadata /dev/sda2")
+            slots = json.loads(out)["keyslots"]
+            check("One password opens it, with a slow key derivation", [s["kdf"]["type"] for s in slots.values()] == ["argon2id"])
+        vm.key("ret")
+
+        check("The owner logs in with the new password", log_in(8))
         check("The time zone is the chosen one", vm.sh("date +%Z%z; readlink /etc/localtime")[1].endswith("Asia/Kuala_Lumpur"))
-        rc, left = vm.sh("ls -d /usr/share/valcon/first-start /etc/sudoers.d/valcon-first-start /etc/sddm.conf.d/90-* "
-                         "/usr/share/wayland-sessions/valcon-* /etc/calamares /usr/lib/live 2>/dev/null")
-        check("The first start and the installer are gone", not left, left)
-        check("Administration needs the password", vm.sh("sudo -n true", user="valcon")[0] != 0
-              and vm.sh(f"echo {PASSWORD} | sudo -S -p '' id -u", user="valcon")[1].endswith("0"))
+        rc, left = vm.sh("ls -d /etc/sudoers.d/valcon-setup /etc/sddm.conf.d/90-* /etc/valcon-disk/state /run/valcon-setup-keys/* "
+                         "/usr/share/wayland-sessions/valcon-* /etc/calamares /usr/lib/live /var/lib/valcon-setup 2>/dev/null; "
+                         "getent passwd valcon-setup valcon")
+        check("The setup, its account and the installer are gone", not left, left)
+        check("Administration needs the password", vm.sh("sudo -n true", user=USER)[0] != 0
+              and vm.sh(f"echo {PASSWORD} | sudo -S -p '' id -u", user=USER)[1].endswith("0"))
         rc, out = vm.sh("nmcli -g STATE general; ping -c1 -W5 10.0.2.2 >/dev/null && echo reachable")
         check("The network works", "connected" in out and "reachable" in out, out.replace("\n", " "))
         check("Updates write the boot menu to this disk",
               vm.sh("debconf-show grub-pc | grep install_devices:")[1].endswith("/dev/sda") and
-              vm.sh("findmnt -no SOURCE /")[1] == "/dev/sda1", vm.sh("findmnt -no SOURCE,SIZE /")[1])
+              vm.sh("findmnt -no SOURCE /boot")[1] == "/dev/sda1", vm.sh("findmnt -no SOURCE,SIZE / /boot")[1])
+        rc, out = vm.sh("df --output=size -BG / | tail -1")
+        check("The system has the whole disk", int(out.strip(" G")) > 55, out)
         rc, failed = vm.sh("systemctl --failed --plain --no-legend")
         check("No service failed", not failed, failed)
         rc, out = vm.sh("ss -Hltun | grep -v '127\\.0\\.0\\.\\|\\[::1\\]'")
@@ -156,12 +217,14 @@ def main():
         rc, first = vm.sh("cat /etc/machine-id; lspci -k | grep -A3 VGA; cat /sys/class/drm/*/modes | head -1; systemd-detect-virt")
         (results / "system.txt").write_text(first + "\n")
 
-        vm.sh("echo kept > ~/kept.txt; sync", user="valcon")
-        vm.sh("systemctl reboot")
+        vm.sh("echo kept > ~/kept.txt; sync", user=USER)
+        vm.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
         time.sleep(10 * SLOW)
+        if a.encrypt:
+            open_disk(2)
         vm.wait_agent()
-        check("It starts again and asks for the password", log_in(6))
-        check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user="valcon")[1] == "kept")
+        check("It starts again and asks for the password", log_in(10))
+        check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")
         vm.sh("systemctl poweroff")
         vm.proc.wait(timeout=90 * SLOW)
         check("It shuts down", True)

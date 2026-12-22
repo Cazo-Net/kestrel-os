@@ -216,7 +216,9 @@ def install(vm, a, check):
     time.sleep(1)
     vm.key("ret")
     vm.wait_agent()
-    check("The live desktop starts", wait_desktop(vm, "valcon"))
+    vm.wait_text("Welcome to Valcon", timeout=200)
+    vm.press("Next")
+    check("The live desktop starts after the setup", wait_desktop(vm, "valcon"))
     # A slow guest takes a short key press for a held key. This changes the live session only.
     vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")

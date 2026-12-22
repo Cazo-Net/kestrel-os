@@ -1,25 +1,25 @@
 #!/bin/sh
 # Turn the files of the live image into an installed system. build-vm.sh runs this inside
 # the new disk, where the installer's last step does most of the work.
-# usage: setup-disk.sh DISK ROOT_UUID
+# usage: setup-disk.sh DISK ROOT_UUID BOOT_UUID
 set -eu
-disk=$1 uuid=$2
+disk=$1 uuid=$2 boot_uuid=$3
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 echo valcon > /etc/hostname
 printf '127.0.0.1\tlocalhost\n127.0.1.1\tvalcon\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
-echo "UUID=$uuid / ext4 errors=remount-ro 0 1" > /etc/fstab
+printf 'UUID=%s / ext4 errors=remount-ro 0 1\nUUID=%s /boot ext4 defaults 0 2\n' "$uuid" "$boot_uuid" > /etc/fstab
 sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 locale-gen
 update-locale LANG=en_US.UTF-8
 
-# No password yet: nobody can log in with one until the owner chooses it at the first start.
-groups=$(for g in sudo users audio video cdrom dip plugdev netdev bluetooth; do
-	! getent group $g >/dev/null || printf '%s,' $g
-done)
-useradd --create-home --shell /bin/bash --comment Valcon --groups "${groups%,}" valcon
-chmod 700 /home/valcon
-chmod 440 /etc/sudoers.d/valcon-first-start
+# No account yet: the setup makes the owner's. It runs as a user of its own, which has no
+# password, may join Wi-Fi networks, and is deleted afterwards.
+useradd --system --create-home --home-dir /var/lib/valcon-setup --shell /bin/sh --groups video,netdev valcon-setup
+/usr/lib/valcon-setup/enable valcon-setup
+chmod 600 /etc/valcon-disk/key
+# This is the live system's.
+rm -f /usr/lib/live/config/9994-valcon-setup
 
 # Firmware for hardware that a virtual machine never has. It would make the download and every
 # start slower. The firmware for USB Wi-Fi adapters stays.
@@ -32,7 +32,7 @@ cat > /etc/default/grub.d/virtual-machine.cfg <<-EOF
 	GRUB_TIMEOUT=2
 	GRUB_DISABLE_OS_PROBER=true
 EOF
-/usr/share/valcon/finish-install bios valcon "$disk"
+/usr/share/valcon/finish-install bios valcon-setup "$disk"
 # While building, the partition is a device of its own, so GRUB can't tell that it needs
 # to read a partition table. In the virtual machine the disk is /dev/sda.
 grub-install --target=i386-pc --modules=part_msdos "$disk"

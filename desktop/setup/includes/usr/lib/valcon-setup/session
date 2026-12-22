@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs in place of the desktop until the setup is done.
+# On a ready-made machine the login screen follows. In the live system the desktop does.
+here=/usr/lib/valcon-setup
+done=/run/valcon-setup-done
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+while [ ! -e $done ]; do
+	kwin_wayland --no-lockscreen --no-global-shortcuts --exit-with-session "$here/window"
+	sleep 1
+done
+[ -d /run/live/medium ] || exit 0
+[ ! -r /etc/default/locale ] || . /etc/default/locale
+export LANG XDG_SESSION_DESKTOP=KDE DESKTOP_SESSION=plasma
+exec $(sed -n 's/^Exec=//p' /usr/share/wayland-sessions/plasma.desktop)
