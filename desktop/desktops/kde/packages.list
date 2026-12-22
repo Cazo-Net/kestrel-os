@@ -3,7 +3,6 @@ plasma-desktop
 plasma-workspace
 plasma-nm
 plasma-pa
-plasma-systemmonitor
 bluedevil
 kscreen
 powerdevil
@@ -23,6 +22,8 @@ ark
 okular
 gwenview
 kde-spectacle
+kcalc
+haruna
 kinfocenter
 kmenuedit
 python3-pyside6.qtwidgets
@@ -38,8 +39,10 @@ libcanberra-pulse
 libkf6kcmutils-bin
 pkexec
 qt6-image-formats-plugins
+sonnet6-plugins
 qt6-svg-plugins
 qt6-virtualkeyboard-plugin
 qt6-wayland
 sound-theme-freedesktop
 xdg-desktop-portal-gtk
+mesa-utils

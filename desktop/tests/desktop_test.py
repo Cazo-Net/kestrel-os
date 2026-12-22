@@ -215,6 +215,13 @@ def main():
         rc, out = vm.run(". /etc/os-release; echo $VERSION_CODENAME; . /usr/lib/os-release.debian; echo $VERSION_CODENAME")
         names = out.split()
         check("Debian's update tools recognize the system", len(names) == 2 and names[0] == names[1], " ".join(names))
+        # Debian loads the AppArmor profiles on installed systems only, not in a live session.
+        rc, out = vm.run("systemctl is-active systemd-timesyncd; systemctl is-enabled apparmor; cat /sys/module/apparmor/parameters/enabled")
+        check("The clock service runs and AppArmor is ready for an installed system",
+              out.split() == ["active", "enabled", "Y"], out.replace("\n", "; "))
+        rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
+                         " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
+        check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
