@@ -1,0 +1,12 @@
+[Unit]
+Description=Valcon security mode: refuse new USB devices
+ConditionPathExists=/var/lib/valcon-security/state.json
+# Late on purpose: the keyboard and mouse must have been found before.
+After=display-manager.service valcon-security.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/valcon-security lock-usb
+
+[Install]
+WantedBy=graphical.target

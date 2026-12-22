@@ -114,7 +114,8 @@ serial log and screenshots of the virtual display in `tests/results/`.
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector and `tests/welcome_test.py` for the
 welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and needs
-only PySide6.
+only PySide6. `tests/security_test.py` attacks an installed system with security mode on
+and off.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -155,6 +156,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
