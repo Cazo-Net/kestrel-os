@@ -5,7 +5,7 @@
   <kcfgfile name=""/>
   <group name="General">
     <entry name="launchers" type="StringList">
-      <default>applications:org.kde.konsole.desktop,applications:firefox-esr.desktop,applications:org.kde.dolphin.desktop</default>
+      <default>applications:org.kde.konsole.desktop,applications:firefox-esr.desktop,applications:valcon-files.desktop</default>
     </entry>
   </group>
 </kcfg>

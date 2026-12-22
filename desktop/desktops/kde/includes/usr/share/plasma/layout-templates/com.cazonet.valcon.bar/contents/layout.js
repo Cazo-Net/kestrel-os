@@ -15,7 +15,7 @@ const tasks = bar.addWidget("com.cazonet.valcon.tasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [
     "io.calamares.calamares",  // the installer, only in the live system
-    "org.kde.konsole", "valcon-recon", "firefox-esr", "org.kde.dolphin", "valcon-ai", "valcon-vault",
+    "org.kde.konsole", "valcon-recon", "firefox-esr", "valcon-files", "valcon-ai", "valcon-vault",
 ].filter(name => applicationExists(name)).map(name => `applications:${name}.desktop`));
 bar.addWidget("com.cazonet.valcon.desks");
 bar.addWidget("org.kde.plasma.panelspacer");

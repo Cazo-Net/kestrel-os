@@ -130,8 +130,8 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 The shield in the side bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
-all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
-[privacy/README.md](privacy/README.md).
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
+comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
 
 ## When something freezes or crashes
 
@@ -165,9 +165,9 @@ serial log and screenshots of the virtual display in `tests/results/`.
 `tests/customize_test.py` does the same for everything that the user can change about the
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector, `tests/privacy_test.py` for Valcon
-Privacy and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py` checks
-the tour without a virtual machine and needs only PySide6.
-`tests/rescue_test.py` crashes, freezes and overfills the system.
+Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py` checks
+the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py` crashes,
+freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
 
     python3 tests/install_test.py bios --work /tmp/vm
@@ -223,7 +223,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the app store, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |

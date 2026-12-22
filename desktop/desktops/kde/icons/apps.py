@@ -40,7 +40,7 @@ def apps(falcon):
     """The first name is the file, the others are links to it."""
     return {
         "utilities-terminal org.kde.konsole konsole terminal": tile(line("M18 23 L27 32 L18 41") + line("M32 42 H46", AMBER)),
-        "system-file-manager org.kde.dolphin file-manager": folder(color="#F08A24"),
+        "system-file-manager valcon-files org.kde.dolphin file-manager": folder(color="#F08A24"),
         "systemsettings preferences-system org.kde.systemsettings":
             tile(line("M16 25 H48") + line("M16 39 H48") + dot(40, 25, 5) + dot(25, 39, 5)),
         "valcon-ai":

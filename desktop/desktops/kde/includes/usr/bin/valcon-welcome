@@ -72,6 +72,7 @@ APPS = (
     ("valcon-client", "Client mode", "Open a sealed workspace for one client's job."),
     ("valcon-ai", "Valcon AI", "Ask about this computer and your tests. Works offline."),
     ("valcon-vault", "Vault", "Keep encrypted notes and evidence for each client."),
+    ("valcon-backup", "Backup", "Copy your files, encrypted, to a USB disk or your server."),
     ("valcon-privacy", "Privacy", "Use your own VPN, and see whether it really works."),
     ("valcon-inspector", "Inspector", "Check a suspicious file safely, or right-click it in Files."),
 )
@@ -233,7 +234,8 @@ class Tour(ui.ThemeWatch, QDialog):
         self.setLayout(ui.box(self.pages, foot, gap=0))
         self.layout().setStretch(0, 1)
         self.show_page(0)
-        self.resize(900, 580)
+        # The page of the apps needs more height when all of them are installed.
+        self.resize(900, max(580, self.layout().heightForWidth(900)))
 
     # Moving through the tour
     def go(self, step):

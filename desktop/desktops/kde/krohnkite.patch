@@ -6,12 +6,15 @@ over changed settings, such as the gaps, without a restart of the script.
 It also forgot the place of each window at every change of a setting: it put them in the middle
 of the screen. That is needed only for a window whose place is on another screen.
 
+KWin doesn't tell scripts when a bar takes or gives back space. Tiles then slid off the screen,
+or left the space empty. Look at it whenever a bar changes, and arrange the windows again.
+
 KWin's keys for half of the screen, and dragging a window to the edge, did nothing to a tile.
 Let it change places with its neighbor on that side.
 
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
-@@ -1307,6 +1307,27 @@
+@@ -1307,7 +1307,42 @@
              this.addWindow(clients[i]);
          }
      }
@@ -36,10 +39,25 @@ Let it change places with its neighbor on that side.
 +        });
 +        this.workspace = undefined; // each signal handler disconnects itself when it sees this
 +    }
++    watchBar(bar) {
++        [bar.hiddenChanged, bar.frameGeometryChanged].forEach((signal) => this.connect(signal, () => this.checkArea()));
++        this.checkArea();
++    }
++    checkArea() { // twice, because the area changes shortly after the bar
++        [100, 1000].forEach((wait) => this.setTimeout(() => {
++            const area = this.screens.map((screen) => screen.workingArea).join();
++            if (area !== this.area)
++                this.control.onSurfaceUpdate(this);
++            this.area = area;
++        }, wait));
++    }
      addWindow(client) {
++        if (client.dock)
++            this.watchBar(client);
          if (!client.deleted &&
              client.pid >= 0 &&
-@@ -1315,6 +1336,8 @@
+             !client.popupWindow &&
+@@ -1315,6 +1350,8 @@
              !client.hidden &&
              client.width * client.height > 10) {
              const window = this.windowMap.add(client);
@@ -48,7 +66,28 @@ Let it change places with its neighbor on that side.
              this.control.onWindowAdded(this, window);
              if (window.state !== WindowState.Unmanaged) {
                  this.bindWindowEvents(window, client);
-@@ -1601,6 +1624,14 @@
+@@ -1526,6 +1563,8 @@
+             if (!client)
+                 return;
+             LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.windowRemoved, "eventFired", `window: caption:${client.caption} internalID:${client.internalId}`, { winClass: [`${client.resourceClass}`] });
++            if (client.dock)
++                this.checkArea();
+             const window = this.windowMap.get(client);
+             if (window) {
+                 this.control.onWindowRemoved(this, window);
+@@ -1547,8 +1586,10 @@
+             else if (resizing)
+                 this.control.onWindowResize(this, window);
+             else {
+-                if (!window.actualGeometry.equals(window.geometry))
++                if (!window.actualGeometry.equals(window.geometry)) {
+                     this.control.onWindowGeometryChanged(this, window);
++                    this.checkArea();
++                }
+             }
+         });
+         this.connect(client.desktopsChanged, () => {
+@@ -1601,6 +1642,14 @@
                      this.control.onWindowResizeOver(this, window);
              }
          });
@@ -63,7 +102,7 @@ Let it change places with its neighbor on that side.
          this.connect(client.outputChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.outputChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId} output: ${client.output.name}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "screen=" + client.output.name);
-@@ -2074,10 +2105,12 @@
+@@ -2074,10 +2123,12 @@
              if (window.floatGeometry.height > workingArea.height) {
                  window.floatGeometry.height = workingArea.height;
              }

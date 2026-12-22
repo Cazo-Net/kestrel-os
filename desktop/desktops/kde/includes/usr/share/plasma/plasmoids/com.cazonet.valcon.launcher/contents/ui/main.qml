@@ -62,6 +62,8 @@ PlasmoidItem {
         id: processRunner
     }
 
+    Recolor {}
+
     // A hidden bar comes out while the sheet is open, also when the Windows key opened it.
     Plasmoid.status: window.visible ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
     Plasmoid.icon: "valcon"

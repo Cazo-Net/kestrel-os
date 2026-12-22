@@ -274,7 +274,10 @@ def set_bar(side):
 def set_bar_hiding(mode):
     if mode not in ("none", "autohide"):
         sys.exit("Choose none or autohide")
-    bar(f'p.hiding = "{mode}";')
+    # Without 3D, KWin only learns that the bar takes or leaves space when it draws itself again.
+    # A change of its size makes it do that.
+    bar(f'p.hiding = "{mode}"; p.height += 1;')
+    bar("p.height -= 1;")
 
 
 def sound():

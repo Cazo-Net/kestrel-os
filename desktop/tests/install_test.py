@@ -70,9 +70,7 @@ class VM(LiveVM):
             time.sleep(0.15 if KVM else 0.3)
 
     def click(self, x, y):
-        move = [{"type": "abs", "data": {"axis": n, "value": int(v * 32767 / size)}}
-                for n, v, size in (("x", x, WIDTH), ("y", y, HEIGHT))]
-        self.qmp("input-send-event", events=move)
+        self.point(x, y)
         time.sleep(0.3)
         for down in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])

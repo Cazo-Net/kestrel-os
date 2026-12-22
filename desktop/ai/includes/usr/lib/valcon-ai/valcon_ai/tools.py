@@ -60,7 +60,7 @@ TOOLS = {
         "Sends the domain name to public search services, not to the client.",
         ["-dL", "{list}", "-rl", "{rate}", *PD], targets="domain", passive=True),
     "dnsx": Tool(
-        "Check which names resolve, and read DNS records.",
+        "Check which names exist in DNS, and read their records. It does not show web servers: httpx does.",
         "Sends DNS queries for these names.",
         ["-l", "{list}", "-rl", "{rate}", "-re", *PD],
         {"cname": Option("CNAME records", "-cname"), "mx": Option("mail servers", "-mx"),
@@ -78,7 +78,7 @@ TOOLS = {
         "Connects to each port and exchanges a few messages.",
         ["-l", "{list}", "--json"], targets="hostport"),
     "httpx": Tool(
-        "Identify web servers: status, title, server and technologies.",
+        "Find live web servers: status, title, server and technologies.",
         "Sends a few web requests to each target.",
         ["-l", "{list}", "-rl", "{rate}", "-sc", "-title", "-server", "-td", "-location", "-no-stdin", *PD],
         {"ports": Option("ports to try", "-p", PORTS), "ip": Option("show the address", "-ip"),
@@ -141,7 +141,7 @@ def build(name, targets, options, scope, list_file, rate):
         hint = " The tester runs it by hand." if name in MANUAL else ""
         raise ToolError(f"{name!r} is not a tool that can be run here.{hint}")
     if not targets:
-        raise ToolError("no targets were given")
+        raise ToolError('no targets were given. Give approved targets, or ["run 1"] for all hosts that run 1 printed')
     if tool.single and len(targets) > 1:
         raise ToolError(f"{name} takes one target at a time")
     scope.check_open()

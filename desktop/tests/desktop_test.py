@@ -62,6 +62,11 @@ class VM:
     def key(self, *names):
         self.qmp("send-key", keys=[{"type": "qcode", "data": n} for n in names])
 
+    def point(self, x, y):
+        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
+                                             for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
+
     def screenshot(self, name):
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
@@ -78,6 +83,10 @@ class VM:
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
         width, start = int(head[1]) * 3, head.end()
         return [data[start + y * width + left * 3:start + y * width + right * 3] for y in range(top, min(bottom, int(head[2])))]
+
+    def black(self):
+        """What rows() returns while nothing is on the display."""
+        return [bytes(len(row)) for row in self.rows()]
 
     @staticmethod
     def differ(a, b):
@@ -205,11 +214,12 @@ def main():
         # Wait for the desktop: shell and compositor running, splash gone.
         rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
-        vm.wait_for_change([bytes(3 * 1920)] * 1040, 60 * slow)   # black until the wallpaper is drawn
+        vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         desktop = vm.rows()
+        check("The desktop shows", vm.differ(desktop, vm.black()))
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -363,6 +373,7 @@ def main():
         vm.run("pkill -f valcon-customize")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
+        dock = {}
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
@@ -371,6 +382,8 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
+            dock[name] = sum(vm.rows(960, 992, 961, 993)[0]) // 3   # above its icons
+        check("The dock takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in dock.items()), dock)
         vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)
@@ -397,7 +410,9 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        # systemd-run starts it with its full path.
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600';"
+                         " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
         check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
