@@ -3,6 +3,7 @@
 #include "pane.h"
 
 #include <KFileItem>
+#include <KIO/AskUserActionInterface>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSplitter>
@@ -86,6 +87,7 @@ private:
 	void copy(bool cut);
 	void paste(const QUrl &folder);
 	void drop(QDropEvent *event, const QUrl &folder);
+	KJob *erase(const QList<QUrl> &urls, KIO::AskUserActionInterface::DeletionType how);
 	void remove(bool forGood);
 	void restore();
 	void rename();
@@ -120,4 +122,5 @@ private:
 	QTimer m_soon;
 	QUrl m_measured;
 	bool m_wantsPlaces, m_wantsDetails;
+	int m_erasing = 0;	// jobs
 };

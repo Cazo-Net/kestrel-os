@@ -35,6 +35,7 @@
 #include <QBoxLayout>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
@@ -394,7 +395,10 @@ void Window::buildActions()
 		m_bar->setCurrentIndex((m_bar->currentIndex() + m_bar->count() - 1) % m_bar->count());
 	});
 	add(s("quit"), s("Close all windows"), s("application-exit"), {key("Ctrl+Q")}, [] {
-		QApplication::closeAllWindows();
+		for (Window *w : QList(s_windows)) {	// not also the one that shows how far a copy is: that would stop it
+			if (!w->close())
+				return;
+		}
 	});
 
 	add(s("open"), s("Open"), s("document-open"), none, [this] {
@@ -460,7 +464,7 @@ void Window::buildActions()
 		restore();
 	});
 	add(s("empty-trash"), s("Empty the trash …"), s("trash-empty"), none, [this] {
-		(new KIO::DeleteOrTrashJob({}, Ask::EmptyTrash, Ask::DefaultConfirmation, this))->start();
+		erase({}, Ask::EmptyTrash)->start();
 	});
 	add(s("all"), s("Choose all"), s("edit-select-all"), {key("Ctrl+A")}, [this] {
 		pane()->view()->chooseAll();
@@ -968,6 +972,12 @@ void Window::resizeEvent(QResizeEvent *event)
 
 void Window::closeEvent(QCloseEvent *event)
 {
+	for (const auto *dialog : findChildren<QDialog *>()) {
+		if (dialog->isVisible() && dialog->isModal()) {	// the work behind an open question would wait forever
+			event->ignore();
+			return;
+		}
+	}
 	const QString running = m_terminal ? m_terminal->running() : QString();
 	if (!running.isEmpty()) {
 		const QString text = QStringLiteral("“%1” is still running in the terminal of this window. If you close the window, it ends.").arg(Look::plain(running, 60));
@@ -987,6 +997,11 @@ void Window::closeEvent(QCloseEvent *event)
 	if (m_terminal && !m_terminal->isHidden())
 		settings.setValue(QStringLiteral("terminalHeight"), m_down->sizes().at(1));
 	QMainWindow::closeEvent(event);
+	s_windows.removeOne(this);
+	if (m_erasing) {	// without the window, the files would only be deleted in part
+		setAttribute(Qt::WA_DeleteOnClose, false);
+		delete m_terminal;
+	}
 }
 
 void Window::raiseHere()
@@ -1010,7 +1025,7 @@ void Window::go(const QUrl &url)
 			return;
 		}
 	} else if (!KProtocolManager::supportsListing(url)) {	// such as the address of a website
-		auto *job = new KIO::OpenUrlJob(url, this);
+		auto *job = new KIO::OpenUrlJob(url);
 		job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
 		job->start();
 		moved();
@@ -1059,7 +1074,7 @@ void Window::openHere(const KFileItemList &items)
 	}
 	if (files.size() == 1) {
 		const KFileItem item = files.first();
-		auto *job = new KIO::OpenUrlJob(item.targetUrl(), item.mimetype(), this);
+		auto *job = new KIO::OpenUrlJob(item.targetUrl(), item.mimetype());
 		job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
 		job->setShowOpenOrExecuteDialog(true);
 		job->start();
@@ -1217,6 +1232,18 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 	});
 }
 
+/** The job belongs to the window, which stays in the background until it is done. See closeEvent(). */
+KJob *Window::erase(const QList<QUrl> &urls, Ask::DeletionType how)
+{
+	auto *job = new KIO::DeleteOrTrashJob(urls, how, Ask::DefaultConfirmation, this);
+	++m_erasing;
+	connect(job, &KJob::finished, this, [this] {
+		if (!--m_erasing && !testAttribute(Qt::WA_DeleteOnClose))
+			deleteLater();
+	});
+	return job;
+}
+
 void Window::remove(bool forGood)
 {
 	QPointer<Pane> p = pane();
@@ -1229,7 +1256,7 @@ void Window::remove(bool forGood)
 		last = std::max(last, i.row());
 	const QUrl next = p->model()->item(p->model()->index(last + 1, 0)).url();
 	const QList<QUrl> urls = items.urlList();
-	auto *job = new KIO::DeleteOrTrashJob(urls, forGood || p->isTrash() ? Ask::Delete : Ask::Trash, Ask::DefaultConfirmation, this);
+	KJob *job = erase(urls, forGood || p->isTrash() ? Ask::Delete : Ask::Trash);
 	connect(job, &KJob::result, this, [p, next, urls, job] {
 		if (!p || job->error() || !next.isValid())
 			return;

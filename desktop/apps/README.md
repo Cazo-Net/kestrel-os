@@ -196,7 +196,8 @@ folders for all other programs.
   asks first. The same goes for names with invisible characters that hide the real ending.
 - **Search** finds names below the folder, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
-- Copying, moving, deleting and renaming can be undone. A deletion for good can't.
+- Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
+  go on when you close the window.
 
 | Key | Action |
 | --- | --- |
@@ -225,7 +226,8 @@ details and the search are Valcon's own.
   direction of a name are made visible.
 - The name of a folder never becomes a command: the terminal gets it in quotes, and not at all
   if it holds control characters.
-- One process has all windows, so the next one opens faster. It ends with the last window.
+- One process has all windows, so the next one opens faster. It ends with the last window, once
+  no file is being copied or deleted any more.
 
 **Limits:** archives open in Ark, not as folders. KIO's own parts for network folders and
 for the search in files run with your rights, outside of a sandbox.

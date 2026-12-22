@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusReply>
 #include <QDialogButtonBox>
@@ -645,6 +646,64 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		w.run("restore");
 		QTRY_COMPARE_WITH_TIMEOUT(read(f("c.txt")), "c.txt", 15000);
 		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 0, 15000);
+	}
+
+	void aCopyGoesOnWithoutTheWindow()
+	{
+		if (QDBusConnection::sessionBus().interface()->isServiceRegistered("org.kde.kuiserver"))
+			QSKIP("The desktop shows how far a copy is, so that is not a window of this program");
+		Folder f;
+		const int many = 600;
+		for (int i = 0; i < many; ++i)
+			write(f("from/" + QString::number(i)));
+		QDir().mkpath(f("to"));
+		const auto there = [&f] {
+			return int(QDir(f("to/from")).entryList(QDir::Files).size());
+		};
+		QPointer<QPushButton> pause;
+		{
+			Shown w(url(f())), second(url(f()));
+			w.choose({"from"});
+			w.run("copy");
+			w->go(url(f("to")));
+			w.wait();
+			w.run("paste");
+			QTRY_VERIFY(pause = [] {
+				for (const QWidget *x : QApplication::topLevelWidgets()) {
+					for (auto *b : x->findChildren<QPushButton *>()) {
+						if (x->inherits("KWidgetJobTrackerPrivate::ProgressWidget") && b->text() == "&Pause")
+							return b;
+					}
+				}
+				return static_cast<QPushButton *>(nullptr);
+			}());
+			pause->click();
+			QTRY_VERIFY(pause->isVisible());
+			w.run("quit");
+			QTRY_VERIFY(!w.w && !second.w);
+			QVERIFY(Window::all().isEmpty());
+		}
+		QVERIFY2(there() < many, "The copy was too quick for this test");
+		QVERIFY(pause);
+		pause->click();
+		QTRY_COMPARE_WITH_TIMEOUT(there(), many, 60000);
+	}
+
+	void aDeletionGoesOnWithoutTheWindow()
+	{
+		Folder f;
+		for (int i = 0; i < 600; ++i)
+			write(f("old/" + QString::number(i)));
+		Shown w(url(f()));
+		w.choose({"old"});
+		w.run("delete");
+		QTRY_VERIFY(QApplication::activeModalWidget());
+		QVERIFY(!w->close());	// not before the question has an answer
+		w.confirm();
+		QVERIFY(w->close());
+		QVERIFY(Window::all().isEmpty());
+		QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f("old")), 60000);
+		QTRY_VERIFY(!w.w);
 	}
 
 	void sideBySide()
