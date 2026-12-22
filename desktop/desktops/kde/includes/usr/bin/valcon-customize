@@ -177,7 +177,7 @@ class Window(QWidget):
         switch.toggled.connect(lambda on: self.apply("performance", "on" if on else "off"))
         box.addWidget(switch)
         lines = ["Turns off animations.", "Turns off the blur behind panels and menus.",
-                 "Stops indexing your files in the background. Searching inside files gets slower."]
+                 "Stops indexing your files in the background, if you had turned that on."]
         light = desktop.light_model()
         if light is not None:
             lines.append("Uses the smaller AI model. It answers faster, but makes more mistakes.")

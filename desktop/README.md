@@ -42,8 +42,8 @@ hides when a window needs the space.
 ### Performance mode
 
 One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
-off animations, the blur behind panels, and the background indexing of your files, and it
-makes the Valcon AI assistant use its smaller model if that is on the computer. It changes
+off animations, the blur behind panels, and the background indexing of your files (which is
+off unless you turn it on), and it makes the Valcon AI assistant use its smaller model if that is on the computer. It changes
 only your own settings, no security setting, and turning it off restores what you had.
 
 During a game or a heavy scan, background work waits by itself: file indexing pauses, no new
