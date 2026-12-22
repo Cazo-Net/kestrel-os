@@ -1,10 +1,12 @@
 """valcon-inspect --self-test: check on this computer that the isolation holds."""
+import json
 import os
 import shutil
 import socket
 import tempfile
 
 import catalogue
+import malware
 import probes
 import sandbox
 
@@ -35,6 +37,21 @@ def main():
                 label = "Sandbox" if step == "probe-sandbox" else "Sandbox with system call filter"
                 for name in tried:
                     check(f"{label} stops an attempt to {name}", name not in escaped)
+            # The malware check's sandbox, with Python in place of ClamAV. It may write to its
+            # own temporary folder and needs to load its libraries, which ClamAV does late.
+            own = {"write to the temporary folder", "make memory executable"}
+            with malware.call_filter() as f:
+                problem, out, code = sandbox.launch(
+                    malware.command(f.fileno(), "/usr/bin/python3", "-I", "-B", "/inspector/worker.py", "probe-malware", target,
+                                    extra=("--ro-bind", sandbox.HERE, "/inspector"), database=d),
+                    snapshot, 60, (f.fileno(),))
+            escaped = json.loads(out)["escaped"] if problem is None and code == 0 else None
+            if escaped is None:
+                check("Malware sandbox", False, f"could not run ({problem or code})")
+            else:
+                for name in {**probes.SANDBOX, **probes.FILTERED}:
+                    if name not in own:
+                        check(f"Malware sandbox stops an attempt to {name}", name not in escaped)
             problem, _ = sandbox.execute("probe-memory", snapshot)
             check("Memory limit", problem == "memory", str(problem))
             problem, _ = sandbox.execute("probe-time", snapshot, seconds=2)

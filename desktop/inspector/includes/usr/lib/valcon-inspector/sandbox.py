@@ -91,31 +91,36 @@ class Snapshot:
         os.close(self.fd)
 
 
+# Libraries, all read-only. No /proc, /dev, /etc, /home or shell. Callers add the one
+# program they need and end with "--remount-ro /".
+BASE = [
+    "/usr/bin/bwrap",
+    "--unshare-all", "--unshare-user", "--disable-userns",
+    "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--hostname", "inspector",
+    "--clearenv", "--setenv", "LC_ALL", "C.UTF-8",
+    "--ro-bind", "/usr/lib", "/usr/lib",
+    "--ro-bind", "/usr/lib64", "/usr/lib64",
+    "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+]
+PYTHON = [
+    "--uid", "65534", "--gid", "65534",
+    "--ro-bind", "/usr/bin/python3", "/usr/bin/python3",
+    "--ro-bind-try", "/usr/share/misc", "/usr/share/misc",
+    "--ro-bind", HERE, "/inspector",
+]
+
+
 def command(step, argument=""):
-    return [
-        "/usr/bin/bwrap",
-        "--unshare-all", "--unshare-user", "--disable-userns",
-        "--die-with-parent", "--new-session", "--cap-drop", "ALL",
-        "--uid", "65534", "--gid", "65534", "--hostname", "inspector",
-        "--clearenv", "--setenv", "LC_ALL", "C.UTF-8",
-        # Libraries and one program, all read-only. No /proc, /dev, /etc, /home or shell.
-        "--ro-bind", "/usr/lib", "/usr/lib",
-        "--ro-bind", "/usr/lib64", "/usr/lib64",
-        "--ro-bind", "/usr/bin/python3", "/usr/bin/python3",
-        "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--ro-bind-try", "/usr/share/misc", "/usr/share/misc",
-        "--ro-bind", HERE, "/inspector",
-        "--remount-ro", "/", "--chdir", "/",
-        "/usr/bin/python3", "-I", "-B", "/inspector/worker.py", step, argument,
-    ]
+    return [*BASE, *PYTHON, "--remount-ro", "/", "--chdir", "/",
+            "/usr/bin/python3", "-I", "-B", "/inspector/worker.py", step, argument]
 
 
-def execute(step, snapshot, seconds=STEP_SECONDS, argument=""):
-    """Run one step. Returns (problem or None, what it printed, not yet checked)."""
+def launch(argv, snapshot, seconds, pass_fds=()):
+    """Run a sandboxed program on the copy. Returns (problem or None, output, exit status)."""
     os.lseek(snapshot.fd, 0, os.SEEK_SET)
     debug = os.environ.get("VALCON_INSPECTOR_DEBUG")
     try:
-        p = subprocess.Popen(command(step, argument), stdin=snapshot.fd, stdout=subprocess.PIPE,
+        p = subprocess.Popen(argv, stdin=snapshot.fd, stdout=subprocess.PIPE, pass_fds=pass_fds,
                              stderr=None if debug else subprocess.DEVNULL, env={}, cwd="/")
     except OSError as e:
         raise InspectorError(f"The isolated environment could not start ({e.strerror}), "
@@ -140,12 +145,17 @@ def execute(step, snapshot, seconds=STEP_SECONDS, argument=""):
                 problem = "time"
         if problem:
             p.kill()        # --die-with-parent ends everything inside as well
-    if problem:
-        return problem, {}
-    if p.returncode:
-        # bwrap reports a signal inside the sandbox as 128 + its number.
-        stopped = p.returncode - 128 in (signal.SIGXCPU, signal.SIGKILL)
-        return "time" if stopped else "crash", {}
+    # bwrap reports a signal inside the sandbox as 128 + its number.
+    if problem is None and p.returncode - 128 in (signal.SIGXCPU, signal.SIGKILL):
+        problem = "time"
+    return problem, b"" if problem else bytes(out), p.returncode
+
+
+def execute(step, snapshot, seconds=STEP_SECONDS, argument=""):
+    """Run one step. Returns (problem or None, what it printed, not yet checked)."""
+    problem, out, code = launch(command(step, argument), snapshot, seconds)
+    if problem or code:
+        return problem or "crash", {}
     try:
         result = json.loads(out)
     except (ValueError, RecursionError):
