@@ -369,7 +369,8 @@ class Browser:
     id = "browser"
     title = "Firefox locked in"
     changes = ("Firefox sees only its own settings and your Downloads folder, and so do programs it opens. "
-               "That makes it much harder for a website that breaks into Firefox to reach your client files.")
+               "That makes it much harder for a website that breaks into Firefox to reach your client files. "
+               "It doesn't protect what you copy: Firefox can still read the clipboard.")
     stops = ("Opening or uploading files in Firefox from outside Downloads: copy them there first. "
              "Plug in a camera or security key before you start Firefox.")
 

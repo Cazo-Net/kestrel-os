@@ -58,8 +58,9 @@ A settings application can show the page with `SecurityPage` from
 
 - User namespaces stay on: Firefox and the sandboxes of Valcon's own tools need them, and
   they are a common way to attack the kernel.
-- Firefox still talks to the Wayland display and the sound server directly. A skilled
-  attacker who controls it completely could try to get out through those.
+- Firefox still talks to the Wayland display and the sound server directly. An attacker who
+  controls it completely can read and change the clipboard in the background, cover the
+  screen, and could try to get out through those. Don't copy passwords while it is open.
 - `/usr/lib/firefox-esr/firefox-esr` started by its full path is not locked in. `check`
   reports it while it runs.
 - Someone who can hold the computer can plug a device in while it is off, or use the boot

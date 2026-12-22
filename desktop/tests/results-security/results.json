@@ -2,7 +2,7 @@
   "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
-  "seconds": 1160,
+  "seconds": 1110,
   "checks": [
     {
       "check": "Everyone has basic kernel protection",
@@ -32,7 +32,7 @@
     {
       "check": "Outgoing connections work",
       "passed": true,
-      "detail": "PING 10.0.2.2 (10.0.2.2) 56(84) bytes of data.\n64 bytes from 10.0.2.2: icmp_seq=1 ttl=255 time=7.46 ms\n\n--- 10.0.2.2 pin"
+      "detail": "PING 10.0.2.2 (10.0.2.2) 56(84) bytes of data.\n64 bytes from 10.0.2.2: icmp_seq=1 ttl=255 time=6.56 ms\n\n--- 10.0.2.2 pin"
     },
     {
       "check": "A new USB stick stays off",
@@ -97,7 +97,7 @@
     {
       "check": "The screen locks after two idle minutes",
       "passed": true,
-      "detail": "123 s"
+      "detail": "122 s"
     },
     {
       "check": "The owner's password opens it",
