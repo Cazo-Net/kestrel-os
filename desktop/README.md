@@ -32,6 +32,12 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## Use a VPN
+
+**Valcon Privacy** turns your own WireGuard or OpenVPN connection on and off, can block
+everything outside it, and opens a separate browser over Tor. See
+[privacy/README.md](privacy/README.md).
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -39,7 +45,8 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector.
+`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/privacy_test.py` for
+Valcon Privacy.
 
 ## Change it
 
@@ -56,6 +63,7 @@ serial log and screenshots of the virtual display in `tests/results/`.
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |

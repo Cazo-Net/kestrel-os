@@ -1,0 +1,9 @@
+# Valcon Privacy: the VPN switch and the private browser
+network-manager-openvpn
+wireguard-tools
+nftables
+pkexec
+gir1.2-nm-1.0
+python3-gi
+bubblewrap
+tor

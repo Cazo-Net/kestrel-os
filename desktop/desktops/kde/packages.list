@@ -33,6 +33,7 @@ kde-config-screenlocker
 kio-extras
 ksystemstats
 libkf6kcmutils-bin
+libpam-kwallet5
 qt6-image-formats-plugins
 qt6-svg-plugins
 qt6-virtualkeyboard-plugin
