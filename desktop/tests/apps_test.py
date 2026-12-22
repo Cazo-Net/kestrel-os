@@ -21,9 +21,18 @@ def write(vm, text):
         time.sleep(0.05 * SLOW)
 
 
+def wait_for_window(vm, name):
+    """Wait until an app has a window, so that no key goes to another one. KWin lists the windows for the search."""
+    rc, _ = vm.wait(f"busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {name} | grep -q ') [1-9]'", 60 * SLOW)
+    if rc:
+        vm.screenshot(f"no-window-{name}")
+        raise TimeoutError(f"{name} has no window")
+    time.sleep(3 * SLOW)
+
+
 def launch(vm, name):
     vm.run(f"(kstart --application {name} >/dev/null 2>&1 &)")
-    time.sleep(8 * SLOW)
+    wait_for_window(vm, name)
 
 
 def vault(vm, check):
@@ -149,6 +158,8 @@ def main():
         rc, out = vm.run(f"cd && curl -sf http://10.0.2.2:{port}/ | tar xz")
         check("Test files reach the system", rc == 0, out)
         vm.run(SESSION)
+        # A sleeping computer answers no more, and the kernel's messages would end up in the answers.
+        vm.run("sudo systemctl mask --runtime suspend.target; sudo dmesg --console-level alert")
         for name in a.apps:
             APPS[name](vm, check)
         vm.serial.sendall(b"sudo systemctl poweroff\n")
