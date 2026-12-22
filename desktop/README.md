@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It is a preview: it has no security tools and no CAZO engines, and it is
+it on a disk. It is a preview: it has no scanning tools and no CAZO engines, and it is
 tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
@@ -62,6 +62,7 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
+`tests/inspector_test.py` does the same for Valcon Inspector.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
@@ -86,6 +87,7 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `bootloader/` | Boot menu and its theme |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
