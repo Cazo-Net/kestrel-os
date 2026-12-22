@@ -4,8 +4,8 @@ import json
 from PySide6.QtCore import QTime, QTimer
 from PySide6.QtWidgets import QMessageBox, QTimeEdit
 
-from system import Failed, call, get, get_all, read, read_bool, read_int, run, write
-from widgets import Choice, Page, Row, Slider, Switch
+from system import Failed, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
+from widgets import Choice, Page, Row, Slider, Switch, button
 
 BRIGHT = "org.kde.ScreenBrightness"
 BRIGHT_PATH = "/org/kde/ScreenBrightness"
@@ -14,6 +14,10 @@ TURNS = ((1, "Normal"), (2, "Turned left"), (4, "Upside down"), (8, "Turned righ
 TURN_NAMES = {1: "none", 2: "left", 4: "inverted", 8: "right"}
 SCALES = (1, 1.25, 1.5, 1.75, 2, 2.5, 3)
 MODES = (("off", "Off"), ("Times", "At set times"), ("Constant", "Always on"), ("Automatic", "Sunset to sunrise"))
+
+GRAPHICS = "/usr/bin/valcon-graphics"
+VARY = (("never", "Off"), ("automatic", "Full-screen programs"), ("always", "Always"))
+VARY_NAMES = {0: "never", 1: "always", 2: "automatic"}
 
 
 def screens():
@@ -86,6 +90,9 @@ class Display(Page):
             field.wheelEvent = lambda event: event.ignore()
             self.hours[key] = card.row(words, "", field, words="schedule time")
             field.editingFinished.connect(lambda k=key: self.set_hour(k))
+        self.graphics = self.card("").row("Graphics and 3D", "Graphics cards, their drivers and programs for 3D work.",
+                                          button("Open", lambda: self.do(lambda: open_app(GRAPHICS, "window"))), words="gpu nvidia amd intel driver video card blender")
+        self.graphics.set_available(has(GRAPHICS))
         self.screens = []
         self.end_preview = QTimer(self, singleShot=True, interval=2500)
         self.end_preview.timeout.connect(lambda: self.do(lambda: call("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "stopPreview")))
@@ -146,7 +153,9 @@ class Display(Page):
                     "on": card.row("Use this screen", "", Switch(), words="enable disable external"),
                     "main": card.row("Main screen", "Shows the top bar and the dock.", Switch(), words="primary"),
                     "size": card.row("Resolution", "", Choice(), words="pixels size"),
-                    "rate": card.row("Refresh rate", "", Choice(), words="hertz hz fps", advanced=True),
+                    "rate": card.row("Refresh rate", "Higher is smoother and uses more power.", Choice(), words="hertz hz fps"),
+                    "vary": card.row("Variable refresh rate", "The screen waits for each picture, so movement does not tear.", Choice(VARY),
+                                     words="vrr freesync gsync adaptive sync tearing", advanced=True),
                     "scale": card.row("Size of everything", "", Choice(), words="scale zoom dpi hidpi bigger text"),
                     "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
             name = screen["name"]
@@ -154,6 +163,7 @@ class Display(Page):
             rows["main"].control.chosen.connect(lambda _on, n=name: self.do(lambda: run("kscreen-doctor", f"output.{n}.primary")))
             rows["size"].control.chosen.connect(lambda v, n=name: self.set_size(n, v))
             rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.mode.{v}"))
+            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.vrrpolicy.{v}"))
             rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.scale.{v}"))
             rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.rotation.{TURN_NAMES[v]}"))
             self.screens.append(rows)
@@ -169,10 +179,13 @@ class Display(Page):
         rows["main"].set_available(len(everything) > 1 and on)
         rows["main"].control.show_value(screen["priority"] == 1)
         rows["main"].control.setEnabled(screen["priority"] != 1)
-        for key in ("size", "rate", "scale", "turn"):
+        for key in ("size", "scale", "turn"):
             rows[key].set_available(on)
+        rows["vary"].set_available(on and screen.get("vrrPolicy") in VARY_NAMES)   # missing where the screen can't do it
         if not on:
+            rows["rate"].set_available(False)
             return
+        rows["vary"].control.show_value(VARY_NAMES.get(screen.get("vrrPolicy")))
         sizes = sorted({size(mode) for mode in screen["modes"]}, reverse=True)
         rows["size"].control.set_options((s, f"{s[0]} × {s[1]}") for s in sizes)
         rows["size"].control.show_value(size(now))
@@ -183,6 +196,7 @@ class Display(Page):
         rates[f"{now['refreshRate'] or 0:.2f} Hz"] = now["id"]
         rows["rate"].control.set_options((mode, words) for words, mode in rates.items())
         rows["rate"].control.show_value(now["id"])
+        rows["rate"].set_available(len(rates) > 1)
         rows["scale"].control.set_options((s, f"{s:.0%}") for s in sorted({*SCALES, round(screen["scale"], 4)}))
         rows["scale"].control.show_value(round(screen["scale"], 4))
         rows["turn"].control.show_value(screen["rotation"], "Mirrored")
@@ -201,6 +215,8 @@ class Display(Page):
                 name = f"output.{old['name']}"
                 before += [f"{name}.enable", f"{name}.mode.{old['currentModeId']}", f"{name}.scale.{old['scale']}",
                            f"{name}.rotation.{TURN_NAMES.get(old['rotation'], 'none')}", f"{name}.position.{old['pos']['x']},{old['pos']['y']}"]
+                if old.get("vrrPolicy") in VARY_NAMES:
+                    before.append(f"{name}.vrrpolicy.{VARY_NAMES[old['vrrPolicy']]}")
         self.do(lambda: run("kscreen-doctor", change), then=lambda _done: self.confirm(before))
 
     def confirm(self, before):
