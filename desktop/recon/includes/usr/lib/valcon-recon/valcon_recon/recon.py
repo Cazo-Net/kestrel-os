@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
+from . import bounty
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
@@ -68,7 +69,9 @@ class Recon:
     """The state of one client's scan, kept in recon.json in the client's folder."""
 
     def __init__(self, space, rate=50):
-        self.space, self.rate = space, rate
+        self.space = space
+        self.program = bounty.load(space.folder)      # the rules of a bug bounty program, if this is one
+        self.rate = self.program["rate"] if self.program else rate
         self.path = space.folder / "recon.json"
         self.depth, self.ports = "quick", "100"
         self.clear()
@@ -141,6 +144,7 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
+        header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
         ask = ["-r", ",".join(dns)] if dns else []
@@ -160,18 +164,21 @@ class Recon:
             return ["fingerprintx", "-l", TARGETS, "--json"], [scope.check(join(h, p)).text for h, p in open_ports]
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         if stage.key == "web":
-            return ["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *quiet], web
+            return ["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet], web
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", "-rl", rate, "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *quiet], web + rest)
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *quiet], web + rest)
 
     # CAZO EASM
 
     def cazo_domains(self):
         """Domains that CAZO's server may scan. It takes only a domain, and tests all of it.
 
-        So the client must have approved the domain and its subdomains, and excluded none of them.
+        So the client must have approved the domain and its subdomains, and excluded none of them. A bug bounty
+        program approves the hunter's own tests, with its own header and speed, which that server doesn't know.
         """
+        if self.program:
+            return []
         scope, found = self.space.scope, []
         for d in self.domains():
             inside = [e for e in scope.exclude if (e.removeprefix("*.") + ".").startswith(d + ".") or e.endswith("." + d)]

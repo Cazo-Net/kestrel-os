@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWi
 
 from valcon_apps import ui
 
-from . import catalog, look, pictures, ratings
+from . import catalog, look, pictures, ratings, windows
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
@@ -185,7 +185,8 @@ class Window(QMainWindow):
         if self.place() == "Discover" and not self.behind and before != self.discover_keys():
             self.show_tab("Discover")
         elif self.place() == "search":
-            self.search()
+            page = self.stack.currentWidget()
+            self.open_installer(page.installer) if page.installer else self.search()
 
     def look_for_updates(self):
         if not self.looked and any(s == "flathub" for s, _ in self.installed):
@@ -420,23 +421,49 @@ class Window(QMainWindow):
         found = self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
         note = "" if found or self.own(text) else "Nothing has this name."
-        if other:
+        if other and not any(a["name"].lower().startswith(text.lower()) for a in found):  # "Visual Studio Code" isn't "Visual Studio"
             use = self.catalog.by_keys(other["use"])
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
-            note = f"{other['title']} isn't made for Linux. These are the closest."
+            note = self.instead(other, use)
         self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
 
-    def own(self, text):
-        """Valcon's own programs that this search is about."""
+    @staticmethod
+    def instead(entry, apps):
+        """What to say about an app that the store doesn't have."""
+        lead = {0: "", 1: " This is the closest."}.get(len(apps), " These are the closest.")
+        return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
+
+    def open_installer(self, path):
+        """Someone opened an installer for Windows: offer the app for Valcon. The file is only read."""
+        kind, name, found = windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
+        entry = found if kind == "known" else {}
+        apps = self.own(entry["own"], key=True) if "own" in entry else []
+        apps += self.catalog.by_keys(entry.get("use", []) if entry else found)
+        if entry:
+            note = self.instead(entry, apps)
+        elif not apps:
+            note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
+        elif kind == "same":
+            note = "This file is for Windows. Here is the app for Valcon."
+        else:
+            note = f"This program is for Windows. {'This app has' if len(apps) == 1 else 'These apps have'} a similar name."
+        self.typing.stop()
+        self.find.clear()
+        self.show_found(apps, note, look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path])),
+                        title=os.path.basename(path), installer=path)
+
+    def own(self, text, key=False):
+        """Valcon's own programs that this search is about, or the one with this key."""
         icons = "/usr/share/icons/hicolor/scalable/apps"
         return [{"key": o["key"], "name": o["name"], "summary": o["summary"], "about": "", "icon": f"{icons}/{o['key']}.svg", "launch": f"{o['key']}.desktop",
                  "kind": "desktop-application", "categories": o["categories"], "shots": ""}
-                for o in self.picks["own"] if ("valcon", o["key"]) in self.installed and any(len(text) > 2 and n.startswith(text.lower()) for n in o["names"])]
+                for o in self.picks["own"] if ("valcon", o["key"]) in self.installed
+                and (o["key"] == text if key else any(len(text) > 2 and n.startswith(text.lower()) for n in o["names"]))]
 
-    def show_found(self, apps, note, *below):
+    def show_found(self, apps, note, *below, title="", installer=""):
         page = look.Page("search")
-        page.words = note
-        page.add(8, self.title(f"“{ui.plain(self.find.text().strip(), 60)}”", large=True), 4)
+        page.words, page.installer = note, installer
+        page.add(8, self.title(f"“{ui.plain(title or self.find.text().strip(), 60)}”", large=True), 4)
         if note:
             page.add(self.note(note))
         page.add(12)
@@ -868,8 +895,10 @@ class Window(QMainWindow):
             job.process.terminate()
             QTimer.singleShot(5000, lambda: job is self.job and job.process.kill())
 
-    def come(self, _page="", token=""):
+    def come(self, page="", token=""):
         """The store was started again: one window, so that two never install at the same time."""
+        if page.startswith("open=/"):
+            self.open_installer(page[5:])
         ui.to_front(self, token)
 
     def closeEvent(self, event):

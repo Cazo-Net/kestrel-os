@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>CAZO NET</vendor>
+  <!-- Whoever sits at the computer may choose which of the Valcon themes the boot and login screens show. -->
+  <action id="net.cazonet.valcon.startup-theme">
+    <description>Match the boot and login screens to the desktop theme</description>
+    <message>Authentication is required to change the look of the boot and login screens</message>
+    <icon_name>valcon</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/valcon-startup-theme</annotate>
+  </action>
+</policyconfig>

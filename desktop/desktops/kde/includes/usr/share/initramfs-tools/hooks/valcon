@@ -1,0 +1,12 @@
+#!/bin/sh
+# Put the pictures of the boot screen in the initramfs, for scripts/init-top/valcon, and what the
+# other scripts need to give the text console back.
+case ${1-} in
+prereqs) exit 0 ;;
+esac
+set -e
+. /usr/share/initramfs-tools/hook-functions
+mkdir -p "$DESTDIR/usr/share/valcon" "$DESTDIR/usr/libexec"
+cp -r /usr/share/valcon/startup "$DESTDIR/usr/share/valcon/"
+cp /usr/libexec/valcon-startup-pictures "$DESTDIR/usr/libexec/"
+copy_exec /usr/bin/con2fbmap

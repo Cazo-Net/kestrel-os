@@ -29,6 +29,7 @@ PAGES = {   # address: (title, Server header, extra paths)
     "10.77.0.66": ("Payroll", "nginx", {}), "192.168.50.9": ("Intranet", "nginx", {})}
 PORTS = {"10.77.0.12": [(8080, 0)], "10.77.0.15": [(80, 0)]}
 seen = open("/tmp/contacted.txt", "a", buffering=1)   # which addresses anything connected to
+requests = open("/tmp/requests.txt", "a", buffering=1)   # the bug bounty header of each web request, and its path
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -40,6 +41,7 @@ class Site(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         title, _, extra = PAGES[self.server.server_address[0]]
+        print(self.headers.get("X-Bug-Bounty", "-"), self.path, file=requests)
         kind, body = extra.get(self.path.split("?")[0], ("text/html", None))
         found = body is not None or self.path.split("?")[0] == "/"
         body = body or (f"<title>{title}</title><h1>{title}</h1>" if found else "<h1>Not found</h1>").encode()
