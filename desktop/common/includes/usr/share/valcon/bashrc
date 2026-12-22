@@ -14,10 +14,12 @@ done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
 # The sign turns red when the last command failed. For root, the folder is on red too.
 __valcon_prompt() {
 	local status=$? now=${EPOCHREALTIME//[^0-9]/} dir=$PWD git line text= label=
-	local columns=${COLUMNS:-80} style=${__valcon_style:-valcon} sign=▸ arrow=❯
-	# A text or serial console has neither these characters nor a window that names the computer.
+	local columns=${COLUMNS:-80} style=${__valcon_style:-valcon} sign=▸ arrow=❯ more=…
+	# Without UTF-8, bash counts these characters wrong and garbles long commands.
+	[ ${#sign} = 1 ] || sign=\> arrow=\> more=...
+	# A text or serial console has neither them nor a window that names the computer.
 	case $TERM in
-		linux | vt* | dumb) style=classic __valcon_start= ;;
+		linux | vt* | dumb) style=classic __valcon_start= more=... ;;
 	esac
 	case $style in
 		valcon | short) label=yes ;;
@@ -54,7 +56,7 @@ __valcon_prompt() {
 	__valcon_dir=$line
 	while [ ${#line} -gt $((columns / 2)) ] && [ "$line" != "${line#*/}" ]; do
 		line=${line#*/}
-		__valcon_dir=…/$line
+		__valcon_dir=$more/$line
 	done
 	__valcon_branch=
 	while [ -n "$dir" ] && [ ! -e "$dir/.git" ]; do
