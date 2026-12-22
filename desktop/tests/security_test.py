@@ -52,6 +52,7 @@ def make_disk(iso, folder):
     subprocess.run(["chroot", root, "sh", "-ec", """
         useradd -m -s /bin/bash -c Valcon -G sudo,audio,video valcon
         echo valcon:valcon | chpasswd
+        su valcon -c 'mkdir -p ~/.local/state/valcon && touch ~/.local/state/valcon/welcome-seen'  # no tour over the windows
         echo 'valcon ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/test
         systemctl enable avahi-daemon.service serial-getty@ttyS0.service
         systemctl disable live-config.service"""], check=True, capture_output=True)
