@@ -5,6 +5,11 @@ if [ "${1:-}" = --if-asked ]; then
 	grep -qw valcon.install /proc/cmdline || exit 0
 fi
 [ -d /run/live/medium ] || { echo "The installer runs only from the Valcon live system." >&2; exit 1; }
+if [ -d /run/live/persistence/valcon-storage ]; then
+	# The installer closes encrypted devices before it changes a disk.
+	kdialog --icon valcon-install --title "Install Valcon OS" --msgbox "Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
+	exit 0
+fi
 exec 9> "$XDG_RUNTIME_DIR/install-valcon.lock"
 flock -n 9 || exit 0
 
