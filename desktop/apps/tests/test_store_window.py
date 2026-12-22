@@ -36,7 +36,8 @@ log = pathlib.Path(sys.argv[0]).with_name("log")
 with log.open("a") as f: f.write(" ".join(sys.argv[1:]) + "\\n")
 if "slow" in "".join(refs): say(percent=10); time.sleep(3 if "short" in refs[0] else 20)
 if "broken" in "".join(refs): say(error="<b>No space left</b>"); sys.exit(1)
-if "dismissed" in "".join(refs): sys.exit(126)
+if "dismissed" in "".join(refs): print("Error executing command as another user: Not authorized", file=sys.stderr); sys.exit(127)
+if "nobody" in "".join(refs): print("Error executing command as another user: No authentication agent found.", file=sys.stderr); sys.exit(127)
 if job == "updates": say(done=True, updates=["app/a.Music/x86_64/stable", "runtime/b.B/x86_64/1"])
 elif job == "about": say(done=True, download=5e6, installed=2e9, permissions=[[True, "Can read all your files"]], old="")
 else: say(percent=50, bytes=5e6); say(done=True)
@@ -63,7 +64,7 @@ def entry(key, name, source="debian", ref="", verified=None, free=True, categori
 
 
 SHOTS_OF = json.dumps([["https://dl.flathub.org/media/1.png", 752, 408], ["https://dl.flathub.org/media/2.png", 600, 600]])
-ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub", "app/a.Chat/x86_64/stable", True), entry("dismissed", "Dismissed"),
+ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub", "app/a.Chat/x86_64/stable", True), entry("dismissed", "Dismissed"), entry("nobody", "Nobody"),
            entry("music", "Music", "flathub", "app/a.Music/x86_64/stable", False, False, ["Audio"], homepage="file:///etc/passwd", about="<b>bold</b> text"),
            entry("broken", "Broken"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
            entry("short", "Short", "flathub", "app/a.slowshort/x86_64/stable", True), entry("plain", "Plain"),
@@ -273,6 +274,10 @@ class TestWindow(unittest.TestCase):
         self.s.go.click()
         self.wait()
         self.assertEqual((self.s.place, self.s.failed), ("app", False))  # closing the password box is not an error
+        self.open("nobody")
+        self.s.go.click()
+        self.wait()
+        self.assertEqual((self.s.place, self.s.failed), ("install", True))  # but it is one if no box can open
 
     def test_queue_and_stop(self):
         self.open("slow")

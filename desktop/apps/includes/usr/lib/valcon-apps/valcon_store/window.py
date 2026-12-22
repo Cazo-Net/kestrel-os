@@ -534,7 +534,8 @@ class Window(QMainWindow):
 
     def run(self, job):
         p = job.process = QProcess(self)
-        p.setStandardErrorFile(QProcess.nullDevice())
+        if job.argv[0] != ROOT[0]:
+            p.setStandardErrorFile(QProcess.nullDevice())
         p.readyReadStandardOutput.connect(lambda: self.hear(job))
         p.finished.connect(lambda code, _status: self.finish(job, code))
         p.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and self.finish(job, 127))
@@ -558,7 +559,8 @@ class Window(QMainWindow):
 
     def finish(self, job, code):
         self.hear(job)
-        dismissed = job.argv[0] == ROOT[0] and code == 126
+        # pkexec says 126 when the password box was closed, but with KDE's box it is 127 and these words.
+        dismissed = job.argv[0] == ROOT[0] and (code == 126 or code == 127 and b"Not authorized" in bytes(job.process.readAllStandardError()))
         if not job.answer:
             job.answer = {"stopped": True} if job.stopping or dismissed else {"error": "It stopped before it was finished."}
         if job is self.job:
