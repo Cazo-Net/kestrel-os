@@ -12,7 +12,7 @@ You need a stick of 16 GB or more, written with a tool that copies the image as 
 as balenaEtcher.
 
 1. Start Valcon, open **Valcon Storage** from the launcher and choose a passphrase of at least
-   12 characters. Files from the session so far are copied into the storage.
+   12 characters that is hard to guess. Files from the session so far are copied into the storage.
 2. Restart. Valcon asks for the passphrase each time it starts, and the same passphrase
    unlocks the screen.
 3. To start without the storage, press Enter without typing a passphrase, or choose "keep

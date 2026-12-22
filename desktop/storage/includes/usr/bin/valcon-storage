@@ -26,7 +26,6 @@ import sys
 GIB = 1 << 30
 OFFSET = 8 * GIB       # the same number is in /usr/lib/live/boot/9995-valcon-storage
 SMALLEST = 4 * GIB     # anything less fills up with security updates
-SHORTEST = 12          # characters: whoever finds the stick can try passphrases forever
 LABEL = "valcon-storage"
 MEDIUM = "/run/live/medium"
 STORE = pathlib.Path("/run/live/persistence/valcon-storage")
@@ -163,8 +162,13 @@ def as_on_us_keyboard(text, layout, variant=""):
 
 def check_passphrase(text, layout, variant):
     """The passphrases to accept: as typed, and as the boot screen will see it."""
-    if len(text) < SHORTEST:
-        raise Problem(f"The passphrase needs at least {SHORTEST} characters. Four or more random words work well.")
+    # Whoever finds the stick can try passphrases forever, so the rule is the same as for Valcon Vault.
+    sys.path.insert(0, "/usr/lib/valcon-apps")
+    from valcon_vault import store
+    try:
+        store.check_password(text)
+    except store.VaultError as error:
+        raise Problem(str(error).replace("password", "passphrase")) from None
     if text != text.strip():
         raise Problem("The passphrase can't start or end with a space.")
     return list(dict.fromkeys([text, as_on_us_keyboard(text, layout, variant)]))
@@ -180,8 +184,9 @@ def save_password(folder, text):
         f.write(password_hash(text))
 
 
-# Memory is limited so that a computer with less of it can open the storage too.
-PBKDF = ("--pbkdf", "argon2id", "--pbkdf-memory", "524288")
+# The cost of one guess. It is fixed, because cryptsetup measures too little on a busy computer,
+# and half a gigabyte is what a computer with little memory can still spare at the start.
+PBKDF = ("--pbkdf", "argon2id", "--pbkdf-memory", "524288", "--pbkdf-parallel", "4", "--pbkdf-force-iterations", "4")
 
 
 # Commands

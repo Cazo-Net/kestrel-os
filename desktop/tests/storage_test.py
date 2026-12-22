@@ -142,6 +142,8 @@ def first(vm, a, check):
           "chmod 600 /etc/NetworkManager/system-connections/t.nmconnection")
     rc, out = vm.valcon("create", "--stdin", lines=["too short"])
     check("A short passphrase is refused", rc != 0 and "at least 12" in out, out)
+    rc, out = vm.valcon("create", "--stdin", lines=["P@ssw0rd2026"])
+    check("A long passphrase that is easy to guess is refused", rc != 0 and "easy to guess" in out, out)
     vm.sh("WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE setsid -f valcon-storage-window >/tmp/window.log 2>&1", user="valcon")
     vm.wait_text("Keep your files on this USB stick", timeout=60)
     time.sleep(3 * SLOW)
@@ -160,7 +162,7 @@ def first(vm, a, check):
     check("The window sets the storage up", True)
     check("It is closed until the next start", json.loads(vm.sh("valcon-storage status --json")[1])["state"] == "locked")
     rc, out = vm.sh("cryptsetup luksDump $(losetup -f --show -r -o 8589934592 $(valcon-storage status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"disk\"])')) | grep -E 'Version|PBKDF|cipher|Memory'")
-    check("The storage is encrypted with LUKS2", "aes-xts" in out and "argon2id" in out, " ".join(out.split()))
+    check("The storage is encrypted with LUKS2", "aes-xts" in out and "argon2id" in out and "524288" in out, " ".join(out.split()))
     vm.off()
 
 
