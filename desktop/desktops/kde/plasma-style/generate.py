@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the Valcon Plasma style: rounder panels, menus and dock entries.
+"""Write the Valcon Plasma style: rounder panels, menus, dock entries and controls.
 
 usage: generate.py OUTPUT_DIR
 
@@ -46,7 +46,7 @@ class Drawing:
         self.hint(f"{prefix}hint-left-margin", left, 8)
         self.hint(f"{prefix}hint-right-margin", right, 8)
 
-    def frame(self, prefix, r, fill, fill_opacity, stroke=None, stroke_opacity=0.0):
+    def frame(self, prefix, r, fill, fill_opacity, stroke=None, stroke_opacity=0.0, width=1):
         """A rounded box in the nine parts that Plasma stretches."""
         size, mid = 2 * r + 20, 20
 
@@ -55,10 +55,10 @@ class Drawing:
 
         # Corner drawn for the top left, then mirrored into place.
         quarter = f"M0 {r} A{r} {r} 0 0 1 {r} 0 V{r} Z"
-        ring = f"M0 {r} A{r} {r} 0 0 1 {r} 0 V1 A{r - 1} {r - 1} 0 0 0 1 {r} Z"
+        ring = f"M0 {r} A{r} {r} 0 0 1 {r} 0 V{width} A{r - width} {r - width} 0 0 0 {width} {r} Z"
         corner = ink(quarter, fill, fill_opacity) + (ink(ring, stroke, stroke_opacity) if stroke else "")
-        edge = ink(f"M0 0 H{mid} V{r} H0 Z", fill, fill_opacity) + (ink(f"M0 0 H{mid} V1 H0 Z", stroke, stroke_opacity) if stroke else "")
-        side = ink(f"M0 0 V{mid} H{r} V0 Z", fill, fill_opacity) + (ink(f"M0 0 V{mid} H1 V0 Z", stroke, stroke_opacity) if stroke else "")
+        edge = ink(f"M0 0 H{mid} V{r} H0 Z", fill, fill_opacity) + (ink(f"M0 0 H{mid} V{width} H0 Z", stroke, stroke_opacity) if stroke else "")
+        side = ink(f"M0 0 V{mid} H{r} V0 Z", fill, fill_opacity) + (ink(f"M0 0 V{mid} H{width} V0 Z", stroke, stroke_opacity) if stroke else "")
         for name, x, y, sx, sy, body in (
                 ("topleft", 0, 0, 1, 1, corner), ("topright", size, 0, -1, 1, corner),
                 ("bottomleft", 0, size, 1, -1, corner), ("bottomright", size, size, -1, -1, corner),
@@ -90,6 +90,12 @@ class Drawing:
                 ("left", 0, c, 1, 1, side), ("right", size, c, -1, 1, side),
                 ("center", c, c, 1, 1, ink(f"M0 0 H{mid} V{mid} H0 Z"))):
             self.parts.append(f'<g id="{prefix}{name}" transform="translate({x} {self.y + y}) scale({sx} {sy})">{body}</g>')
+        self.y += size + 4
+
+    def knob(self, name, size, body):
+        """A round part of a slider or a switch, drawn around its center."""
+        half = size / 2
+        self.parts.append(f'<g id="{name}" transform="translate({half} {self.y + half})"><circle r="{half}" fill="none"/>{body}</g>')
         self.y += size + 4
 
     def shadow(self, reach, r, strength):
@@ -152,6 +158,80 @@ for side, arrow in (("bottom", "M2 5 L5 2 L8 5"), ("top", "M2 2 L5 5 L8 2"), ("l
                        'class="ColorScheme-Text" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></g>')
     tasks.y += 14
 tasks.save("widgets/tasks.svg")
+
+# Controls in menus and pop-ups, with the shapes that applications get from style/style.cpp.
+buttons = Drawing()
+for state, fill, line, margin in (("normal", .07, .14, 6), ("pressed", .18, .22, 6), ("hover", .05, .12, 0),
+                                  ("toolbutton-hover", .09, 0, 4), ("toolbutton-pressed", .17, 0, 4)):
+    buttons.frame(f"{state}-", 7, "Text", fill, "Text", line)
+    buttons.margins(f"{state}-", *[margin or .001] * 4)
+for state in ("focus", "toolbutton-focus"):
+    buttons.frame(f"{state}-", 9, "Highlight", 0, "Highlight", 1, 1.5)
+    buttons.margins(f"{state}-", 2, 2, 2, 2)
+buttons.frame("shadow-", 7, "Background", 0)
+buttons.margins("shadow-", 1, 1, 1, 1)
+buttons.frame("mask-normal-", 7, "Background", 1)
+buttons.save("widgets/button.svg")
+
+field = Drawing()
+field.frame("base-", 7, "Text", .05, "Text", .16)
+field.margins("base-", 6, 6, 6, 6)
+for state, *line in (("hover", "Text", .14), ("focus", "Highlight", 1, 1.5)):
+    field.frame(f"{state}-", 7, "Text", 0, *line)
+    field.margins(f"{state}-", .001, .001, .001, .001)
+field.frame("focusframe-", 7, "Text", 0)
+field.margins("focusframe-", 2, 2, 2, 2)
+field.hint("hint-focus-over-base", 4, 4)
+field.hint("hint-tile-center", 4, 4)
+field.save("widgets/lineedit.svg")
+
+rows = Drawing()
+for state, *look in (("normal", "Text", 0), ("hover", "Text", .09), ("selected", "Highlight", .30), ("selected+hover", "Highlight", .38)):
+    rows.frame(f"{state}-", 7, *look)
+rows.hint("hint-tile-center", 4, 4)
+rows.save("widgets/viewitem.svg")
+
+tabs = Drawing()
+for side in ("north", "south", "west", "east"):
+    tabs.entry(f"{side}-active-tab-", "Text", .08, line=True)
+    tabs.margins(f"{side}-active-tab-", 10, 6, 10, 6)
+tabs.hint("hint-tile-center", 4, 4)
+tabs.save("widgets/tabbar.svg")
+
+meter = Drawing()
+meter.frame("bar-inactive-", 3, "Text", .16)
+meter.frame("bar-active-", 3, "Highlight", 1)
+meter.hint("hint-bar-size", 6, 6)
+meter.hint("hint-tile-center", 4, 4)
+meter.save("widgets/bar_meter_horizontal.svg")
+
+SHADOW = ('<radialGradient id="ks"><stop offset=".55" stop-color="#000" stop-opacity=".38"/><stop offset="1" stop-color="#000" stop-opacity="0"/>'
+          "</radialGradient>")
+WHITE = '<circle r="{}" fill="#FFF"/>'
+RING = '<circle r="{}" class="ColorScheme-{}" fill="none" stroke="currentColor" stroke-width="{}" stroke-opacity="{}"/>'
+slider = Drawing()
+slider.defs = SHADOW
+slider.frame("groove-", 3, "Text", .16)
+slider.frame("groove-highlight-", 3, "Highlight", 1)
+for way in ("horizontal", "vertical"):
+    slider.knob(f"{way}-slider-handle", 16, WHITE.format(8))
+    slider.knob(f"{way}-slider-hover", 24, RING.format(10, "Highlight", 4, .35))
+    slider.knob(f"{way}-slider-focus", 24, RING.format(10, "Highlight", 2, 1))
+    slider.knob(f"{way}-slider-shadow", 24, '<circle cy="1" r="11" fill="url(#ks)"/>')
+slider.hint("hint-handle-size", 16, 16)
+slider.hint("hint-tile-center", 4, 4)
+slider.save("widgets/slider.svg")
+
+switch = Drawing()
+switch.defs = SHADOW
+switch.frame("inactive-", 10, "Text", .16, "Text", .18)
+switch.frame("active-", 10, "Highlight", 1)
+for state in ("handle", "handle-hover", "handle-pressed"):
+    switch.knob(state, 20, WHITE.format(7))
+switch.knob("handle-focus", 24, RING.format(10, "Text", 2, .9))
+switch.knob("handle-shadow", 24, '<circle cy="1" r="10" fill="url(#ks)"/>')
+switch.hint("hint-bar-size", 38, 20)
+switch.save("widgets/switch.svg")
 
 (OUT / "metadata.json").write_text(json.dumps({"KPlugin": {
     "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Rounded panels, menus and dock",
