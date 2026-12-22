@@ -1,0 +1,75 @@
+#!/bin/sh
+# Last step of the installation. The installer runs it inside the new system.
+# usage: finish-install efi|bios USER [DISK]
+set -eu
+firmware=$1 user=$2 disk=${3:-}
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+packages=/usr/share/valcon/grub-packages
+
+# The keyboard layout chosen in the installer. Plasma does not read Debian's file.
+(
+	. /etc/default/keyboard
+	cat > /etc/xdg/kxkbrc <<-EOF
+		[Layout]
+		Use=true
+		Model=${XKBMODEL:-pc105}
+		LayoutList=${XKBLAYOUT:-us}
+		VariantList=${XKBVARIANT:-}
+		Options=${XKBOPTIONS:-}
+	EOF
+)
+
+# Let the login screen offer the new user the first time too.
+install -d -o sddm -g sddm -m 750 /var/lib/sddm
+printf '[Last]\nUser=%s\n' "$user" > /var/lib/sddm/state.conf
+chown sddm:sddm /var/lib/sddm/state.conf
+
+# GRUB goes in while the installer's packages are still here, because apt removes what
+# nothing needs any more at the end.
+apt-mark manual cryptsetup-initramfs efibootmgr os-prober >/dev/null
+mkdir -p /boot/grub/themes
+cp -r /usr/share/grub/themes/valcon /boot/grub/themes/
+if [ "$firmware" = efi ]; then
+	# Some machines only start EFI/BOOT/BOOTX64.EFI. Fill it unless another system has it.
+	extra=false
+	[ -e /boot/efi/EFI/BOOT/BOOTX64.EFI ] || extra=true
+	echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean $extra" | debconf-set-selections
+	apt-get install -y --no-download "$packages"/grub-efi-amd64_*.deb
+	apt-mark manual grub-efi-amd64-signed shim-signed >/dev/null
+	if $extra; then
+		grub-install --target=x86_64-efi --force-extra-removable
+	else
+		grub-install --target=x86_64-efi
+	fi
+else
+	if [ -n "$disk" ]; then
+		# Updates write GRUB to the same disk, so name it in a way that can't change.
+		for link in /dev/disk/by-id/*; do
+			if [ "$(readlink -f "$link")" = "$disk" ]; then disk=$link; break; fi
+		done
+		echo "grub-pc grub-pc/install_devices multiselect $disk" | debconf-set-selections
+	else
+		echo "grub-pc grub-pc/install_devices_empty boolean true" | debconf-set-selections
+	fi
+	apt-get install -y --no-download "$packages"/grub-pc_*.deb
+	[ -z "$disk" ] || grub-install --target=i386-pc "$disk"
+fi
+
+# Install Debian's security updates every day. 52valcon-security says which ones.
+echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<-EOF
+	APT::Periodic::Update-Package-Lists "1";
+	APT::Periodic::Unattended-Upgrade "1";
+EOF
+
+# Remove what only the live system needs.
+apt-get purge -y calamares live-boot live-boot-initramfs-tools live-config live-config-systemd user-setup
+apt-get autoremove --purge -y
+dpkg-divert --local --rename --remove /usr/share/applications/calamares.desktop
+rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live /etc/live \
+	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin \
+	/etc/xdg/autostart/install-valcon.desktop /usr/share/valcon/finish-install
+
+update-initramfs -u -k all
+update-grub
+sync
