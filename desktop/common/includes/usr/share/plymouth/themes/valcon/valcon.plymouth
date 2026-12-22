@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Valcon
+Description=Valcon OS boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/valcon
+ScriptFile=/usr/share/plymouth/themes/valcon/valcon.script

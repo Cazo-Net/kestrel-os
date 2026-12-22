@@ -5,7 +5,7 @@ live-config-systemd
 user-setup
 sudo
 locales
-# Kestrel boot screen
+# Valcon boot screen
 plymouth
 # Network, sound, virtual machine support
 network-manager

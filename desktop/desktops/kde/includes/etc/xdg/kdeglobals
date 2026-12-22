@@ -1,8 +1,8 @@
 [KDE]
-LookAndFeelPackage=com.cazonet.kestrel.dark
+LookAndFeelPackage=com.cazonet.valcon.dark
 
 [General]
-ColorScheme=KestrelDark
+ColorScheme=ValconDark
 font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
