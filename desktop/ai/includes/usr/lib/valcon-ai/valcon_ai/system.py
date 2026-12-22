@@ -56,7 +56,7 @@ def commands(topic, name=""):
     if not name:
         return TOPICS[topic][1]
     if topic not in ONE:
-        raise ValueError(f"{topic} does not take a name")
+        return TOPICS[topic][1]  # a name the topic has no use for is left out, not refused
     if not UNIT.match(name):
         raise ValueError(f"{name!r} is not a valid name")
     return [[a.replace("{name}", name) for a in c] for c in ONE[topic]]
