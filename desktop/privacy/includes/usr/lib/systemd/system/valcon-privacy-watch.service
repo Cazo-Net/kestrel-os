@@ -1,0 +1,13 @@
+[Unit]
+Description=Report whether the VPN and its block really work
+
+[Service]
+ExecStart=/usr/libexec/valcon-privacy-block watch
+Restart=on-failure
+RuntimeDirectory=valcon-privacy
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX AF_INET AF_INET6

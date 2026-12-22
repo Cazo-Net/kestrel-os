@@ -15,6 +15,11 @@ cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Relea
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
 
+# So is the part of crash recovery that lives in the window manager.
+cmake -S "$part/rescue" -B "$part/rescue/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$part/rescue/build" --parallel
+DESTDIR=$(realpath "$out") cmake --install "$part/rescue/build" --strip
+
 # The boot menu shows the logo where the falcon flies, so its background goes without.
 grep -v 'translate(1573 140)' "$out/usr/share/wallpapers/ValconDark/contents/images/3840x2160.svg" \
 	| rsvg-convert -w 1920 -o config/wallpaper.png
