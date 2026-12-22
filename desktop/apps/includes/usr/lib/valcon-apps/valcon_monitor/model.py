@@ -1,4 +1,5 @@
 """Reads the state of the computer from the kernel. Nothing here needs special rights or changes anything."""
+import contextlib
 import ipaddress
 import os
 import pwd
@@ -13,7 +14,8 @@ import psutil
 CORES = psutil.cpu_count() or 1
 TEMPORARY = ("/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/")
 SESSION = {"systemd", "dbus-daemon", "dbus-broker", "dbus-broker-launch", "kwin_wayland", "kwin_wayland_wrapper", "plasmashell", "Xwayland",
-           "startplasma-wayland", "ksmserver", "plasma_session", "pipewire", "wireplumber", "kded6", "sddm-helper", "valcon-monitor"}
+           "startplasma-wayland", "ksmserver", "plasma_session", "pipewire", "wireplumber", "kded6"}
+LANGUAGE = re.compile(r"/usr/bin/(python|perl|ruby|bash|dash|node)[\d.]*$").match   # programs that run scripts
 
 
 def size(n, each=""):
@@ -108,13 +110,43 @@ def unit(text):
 
 
 class Process:
-    """One running process, as of the last look."""
+    """One running process, as of the last look.
 
-    __slots__ = ("pid", "parent", "name", "uid", "started", "exe", "command", "unit", "memory", "cpu", "kernel", "mine", "_ticks", "_when")
+    Only the program file is certain, and only if the process sees the same disk as we do. A program
+    can choose its name and its command line itself.
+    """
+
+    __slots__ = ("path", "pid", "parent", "name", "uid", "started", "exe", "command", "unit", "memory", "cpu", "kernel", "mine",
+                 "_name", "_stack", "_ticks", "_when")
+
+    @property
+    def script(self):
+        """The script that it says it runs."""
+        words = self.command[1:3] if LANGUAGE(self.exe) else ()
+        return next((w for w in words if w.startswith("/") and os.path.basename(w) == self.name), "")
+
+    @property
+    def elsewhere(self):
+        """Whether its program file is not the one that has this path here, as in a container."""
+        if not self.exe or self.exe.endswith(" (deleted)"):
+            return False
+        try:
+            return not os.path.samefile(f"{self.path}/exe", self.exe)
+        except OSError:
+            return os.path.lexists(f"{self.path}/exe")   # not if it has just ended
+
+    @property
+    def session(self):
+        """Whether the desktop needs it, or it says so and hides its program file, as KWin does."""
+        return self.name in SESSION and (not self.exe or self.exe.startswith("/usr/") and not self.elsewhere)
 
     def notes(self, listening=False):
         """What is unusual about it, as facts. None of them proves anything."""
         found = []
+        if self.elsewhere:
+            found.append("It has its own view of the disk, as in a container. Its program file is not the one that has this path here.")
+        if self.mine and not self.exe and self.command:
+            found.append("It does not let other programs look into it, so its program file is unknown. Programs that hold passwords do this, and so does malware.")
         if self.exe.endswith(" (deleted)"):
             found.append("Its program file was deleted or replaced after it started. That is normal after an update; start it again to use the new version.")
         if self.exe.startswith(TEMPORARY):
@@ -126,14 +158,14 @@ class Process:
         return found
 
 
-def nice_name(name, command):
+def nice_name(name, command, exe=""):
     """The kernel cuts names at 15 characters, and scripts run under the name of their language."""
     if not command:
         return name
     first = os.path.basename(command[0].split(" ")[0]).lstrip("-") or name
     if len(name) == 15 and first.startswith(name):
         name = first
-    if re.match(r"(python|perl|ruby|bash|sh|node)[\d.]*$", name):
+    if re.match(r"(python|perl|ruby|bash|sh|node)[\d.]*$", name) and (not exe or LANGUAGE(exe)):
         for word in command[1:]:
             if not word.startswith("-"):
                 return os.path.basename(word) or name
@@ -149,6 +181,14 @@ def small_file(path):
         return os.read(file, 4096).decode(errors="replace")
     finally:
         os.close(file)
+
+
+def program_file(path):
+    """What a process runs. Empty where the kernel does not tell: for those of others, and for those that hide it."""
+    try:
+        return os.readlink(f"{path}/exe")
+    except OSError:
+        return ""
 
 
 class Programs:
@@ -167,16 +207,7 @@ class Programs:
             if not entry.name.isdigit():
                 continue
             try:
-                text = small_file(f"{entry.path}/stat")
-                at = text.rindex(")")
-                name, rest = text[text.index("(") + 1:at], text[at + 2:].split()
-                started = int(rest[19])
-                p = self.all.get(int(entry.name))
-                if p is None or p.started != started:
-                    p = self.meet(entry, name, rest, started)
-                    p._ticks, p._when = int(rest[11]) + int(rest[12]), None
-                elif p.name[:15] != name and not p.kernel and p.command and len(p.command) < 2:
-                    p.name = name
+                p, rest = self.see(entry.path)
             except (OSError, ValueError, IndexError):
                 continue   # it ended while we looked
             ticks = int(rest[11]) + int(rest[12])
@@ -186,22 +217,37 @@ class Programs:
         self.all = found
         return found
 
-    def meet(self, entry, name, rest, started):
+    def see(self, path):
+        """A process, and the values in its stat file. It is a new object once it runs another program."""
+        text = small_file(f"{path}/stat")
+        at = text.rindex(")")
+        name, rest = text[text.index("(") + 1:at], text[at + 2:].split()
+        p = self.all.get(int(os.path.basename(path)))
+        if p is None or p.started != int(rest[19]):
+            p = self.meet(path, name, rest)
+        elif p.mine and (p._stack != rest[25] or p.exe != program_file(path)):   # exec keeps the number and the start time
+            old, p = p, self.meet(path, name, rest)
+            p._ticks, p._when = old._ticks, old._when
+        elif p._name != name:
+            p._name, p.name = name, nice_name(name, p.command, p.exe)
+        return p, rest
+
+    def meet(self, path, name, rest):
         p = Process()
-        p.pid, p.parent, p.started = int(entry.name), int(rest[1]), started
-        p.uid = entry.stat().st_uid
+        p.path, p.pid, p.parent, p.started = path, int(os.path.basename(path)), int(rest[1]), int(rest[19])
+        p._name, p._stack = name, rest[25]     # the stack starts at another place each time a program starts
+        p._ticks, p._when = int(rest[11]) + int(rest[12]), None
+        p.uid = os.stat(path).st_uid
         p.mine = p.uid == self.me
         p.kernel = p.pid == 2 or p.parent == 2
         p.command, p.unit, p.exe = [], "", ""
         if not p.kernel:
-            with open(f"{entry.path}/cmdline", "rb") as f:
+            with open(f"{path}/cmdline", "rb") as f:
                 p.command = [c.decode(errors="replace") for c in f.read(100_000).rstrip(b"\0").split(b"\0") if c]
-            try:
-                p.unit = unit((Path(entry.path) / "cgroup").read_text())
-                p.exe = os.readlink(f"{entry.path}/exe")
-            except OSError:
-                pass   # another user's process
-        p.name = nice_name(name, p.command)
+            p.exe = program_file(path)
+            with contextlib.suppress(OSError):
+                p.unit = unit(small_file(f"{path}/cgroup"))
+        p.name = nice_name(name, p.command, p.exe)
         return p
 
     def began(self, p):
@@ -216,7 +262,7 @@ class Programs:
         result = []
         for key, group in found.items():
             pids = {p.pid for p in group}
-            main = min((p for p in group if p.parent not in pids), key=lambda p: (p.started, p.pid))
+            main = min(group, key=lambda p: (p.parent in pids, p.started, p.pid))
             result.append((key, main, sorted(group, key=lambda p: p.pid)))
         return result
 

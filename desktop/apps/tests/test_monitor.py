@@ -3,6 +3,7 @@
 import contextlib
 import os
 import pathlib
+import shutil
 import signal
 import socket
 import subprocess
@@ -87,19 +88,37 @@ class TestReading(unittest.TestCase):
         self.assertEqual({k: len(v) for k, v in groups.items()}, {"firefox": 2, "other": 1, "kthreadd": 2})
         self.assertGreater(groups["firefox"][0].cpu, 0)
         self.assertEqual(groups["other"][0].cpu, 0)
-        self.process(20, "new", started=999, ticks=5)   # the same number, another program
+        self.process(20, "new", started=999, ticks=5)   # the same number, another process
         self.assertEqual((programs.look()[20].name, programs.all[20].cpu), ("new", 0))
+        self.process(20, "newer", started=999, ticks=10 ** 6, exe="/usr/bin/false")   # the same process, another program
+        self.assertEqual(programs.look()[20].name, "newer")
+        self.assertGreater(programs.all[20].cpu, 0)
 
     def test_notes(self):
         self.process(30, "x", ["/tmp/x"], exe="/tmp/x")
         self.process(31, "y", ["/usr/bin/y"], exe="/usr/bin/y (deleted)")
-        self.process(32, "kworker/3:1", ["[kworker/3:1]"], exe="/home/me/.cache/k")
-        self.process(33, "fine", ["/usr/bin/fine"], exe="/usr/bin/fine")
+        self.process(32, "kworker/3:1", ["[kworker/3:1]"])
+        self.process(33, "true", ["/usr/bin/true"])
         found = {p.pid: " ".join(p.notes()) for p in model.Programs(self.root).look().values()}
         for pid, word in ((30, "temporary"), (31, "update"), (32, "kernel process")):
             self.assertIn(word, found[pid])
         self.assertEqual(found[33], "")
         self.assertIn("other computers", model.Programs(self.root).look()[33].notes(True)[0])
+
+    def test_parents_in_a_circle(self):
+        for pid, parent in ((60, 61), (61, 60)):   # the number of a parent that ended was used again
+            self.process(pid, "x", cgroup="/system.slice/x.service", parent=parent, started=100 + pid)
+        programs = model.Programs(self.root)
+        programs.look()
+        self.assertEqual([(main.pid, len(all_)) for _, main, all_ in programs.groups(True)], [(60, 2)])
+
+    def test_parts_of_the_desktop(self):
+        self.process(70, "kwin_wayland", exe="/usr/bin/kwin_wayland")
+        self.process(71, "kwin_wayland", exe="/tmp/kwin_wayland")
+        self.process(72, "kwin_wayland")
+        (self.root / "72/exe").unlink()
+        found = model.Programs(self.root).look()
+        self.assertEqual([found[pid].session for pid in (70, 71, 72)], [True, False, True])
 
     def test_processes_that_vanish(self):
         self.process(40, "a")
@@ -141,6 +160,75 @@ class TestReading(unittest.TestCase):
         self.assertEqual([chart.round_up(n, 1) for n in (0, 1, 1.2, 3, 7, 1100)], [1, 1, 2, 5, 10, 2000])
 
 
+class TestDisguises(unittest.TestCase):
+    """Programs that pretend to be another one."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.programs = model.Programs()
+
+    def copy(self, name, of="sleep"):
+        return shutil.copy(f"/usr/bin/{of}", f"{self.tmp.name}/{name}")
+
+    def start(self, *command, **more):
+        p = subprocess.Popen(command, stdin=subprocess.PIPE, **more)
+        for step in (p.wait, p.kill, p.stdin.close):
+            self.addCleanup(step)
+        return p
+
+    def look(self, p, until):
+        """The process once it is what the test waits for."""
+        end = time.time() + 30
+        while not until(found := self.programs.look()[p.pid]) and time.time() < end:
+            time.sleep(.02)
+        self.assertTrue(until(found), (found.name, found.exe, found.command))
+        return found
+
+    def test_it_turns_into_another_program(self):
+        p = self.start("/usr/bin/bash", "-c", f"read x; exec -a bash '{self.copy('bash')}' 100")
+        before = self.look(p, lambda q: q.exe == "/usr/bin/bash")
+        self.assertEqual(before.notes(), [])
+        p.stdin.write(b"\n")
+        p.stdin.flush()
+        after = self.look(p, lambda q: q.exe == f"{self.tmp.name}/bash")
+        self.assertIn("temporary", after.notes()[0])
+        self.assertEqual(after.started, before.started)
+
+    def test_a_script_starts_another_script(self):
+        for name, text in (("first", "read x; exec bash " + self.tmp.name + "/second"), ("second", "read x")):
+            pathlib.Path(self.tmp.name, name).write_text(text)
+        p = self.start("/usr/bin/bash", f"{self.tmp.name}/first")
+        self.look(p, lambda q: q.name == "first")
+        p.stdin.write(b"\n")
+        p.stdin.flush()
+        self.assertEqual(self.look(p, lambda q: q.name == "second").script, f"{self.tmp.name}/second")
+
+    def test_its_file_is_deleted(self):
+        p = self.start(self.copy("x"), "100")
+        self.look(p, lambda q: q.exe.endswith("/x"))
+        os.unlink(f"{self.tmp.name}/x")
+        self.assertIn("deleted", self.look(p, lambda q: q.exe.endswith(" (deleted)")).notes()[0])
+
+    def test_it_is_not_really_python(self):
+        p = self.start("python3", "-f", "/usr/bin/true", executable=self.copy("python3", of="tail"), stdout=subprocess.DEVNULL)
+        found = self.look(p, lambda q: q.exe.endswith("/python3"))
+        self.assertEqual((found.name, found.script), ("python3", ""))
+
+    def test_it_has_its_own_view_of_the_disk(self):
+        p = self.start("/usr/bin/bwrap", "--die-with-parent", "--dev-bind", "/", "/", "--ro-bind", self.copy("x"), "/usr/bin/sort", "/usr/bin/sort", "100")
+        end = time.time() + 30
+        found = []
+        while not found and time.time() < end:
+            found = [q for q in self.programs.look().values() if q.exe == "/usr/bin/sort"]
+        self.assertIn("own view", found[0].notes()[0])
+        self.assertIsNone(p.poll())
+
+    def test_it_hides(self):
+        p = self.start(sys.executable, "-c", "import ctypes; ctypes.CDLL(None).prctl(4, 0); input()")
+        self.assertIn("look into it", self.look(p, lambda q: not q.exe).notes()[0])
+
+
 class TestWindow(unittest.TestCase):
     def setUp(self):
         self.w = window.Window()
@@ -159,8 +247,8 @@ class TestWindow(unittest.TestCase):
             SHOTS.mkdir(exist_ok=True)
             self.w.grab().save(str(SHOTS / f"{name}.png"))
 
-    def child(self, code="import time; time.sleep(100)"):
-        p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+    def child(self, code="import time; time.sleep(100)", **more):
+        p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, **more)
         self.addCleanup(p.stdout.close)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
@@ -199,6 +287,20 @@ class TestWindow(unittest.TestCase):
         self.w.refresh()
         self.assertIsNone(self.w.shown)
         self.assertIsNone(self.row(p.pid))
+
+    def test_details_follow_a_program_that_changes(self):
+        p = self.child("import os; print('ready', flush=True); input(); os.execv('/usr/bin/sleep', ['python3', '100'])", stdin=subprocess.PIPE)
+        self.addCleanup(p.stdin.close)
+        p.stdout.readline()
+        self.w.tabs.setCurrentIndex(1)
+        self.w.refresh()
+        self.w.tree.setCurrentItem(self.row(p.pid))
+        self.wait(30, lambda: self.w.origin.text() != "…")
+        self.assertIn("Package python3", self.w.origin.text())
+        p.stdin.write(b"\n")
+        p.stdin.flush()
+        self.wait(30, lambda: self.w.refresh() or "coreutils" in self.w.origin.text())
+        self.assertEqual(self.w.origin.text(), "Package coreutils")
 
     def test_a_program_that_refuses(self):
         p = self.child("import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(100)")

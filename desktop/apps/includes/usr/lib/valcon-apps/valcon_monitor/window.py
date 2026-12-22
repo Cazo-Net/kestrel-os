@@ -336,7 +336,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_program(self, key):
         self.shown = key
         ui.clear(self.details)
-        self.live = None
+        self.live = self.described = None
         found = self.chosen() if key else None
         if not found:
             self.shown = None
@@ -348,7 +348,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.details.addWidget(self.live)
         if main.kernel:
             self.details.addWidget(label("These are parts of the Linux kernel and not programs.", muted=True))
-            self.update_details()
+            self.show_load(all_)
             return
         pids = {p.pid for p in all_}
         links = [s for s in model.sockets() if s.pid in pids]
@@ -361,7 +361,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.origin = label("", select=True)
         self.details.addWidget(Card(ui.facts(
             ("User", model.user(main.uid)), ("Started", self.date(self.programs.began(main))),
-            ("Program file", file or "Only its owner can see this"), ("Comes from", self.origin)), margins=12))
+            ("Program file", file or ("Hidden by the program" if main.mine else "Only its owner can see this")),
+            *([("Script", main.script)] if main.script else ()), ("Comes from", self.origin)), margins=12))
         self.look_up(main, file)
         if main.command:
             command = label(plain(" ".join(main.command), 1500), "fixed", select=True)
@@ -372,27 +373,36 @@ class Window(ui.ThemeWatch, QMainWindow):
                 rows.append(label(f"and {len(links) - 8} more", muted=True))
             self.details.addWidget(Card(label("Network", "strong"), *rows, margins=12, gap=4))
         acts = [button("End", self.end, "process-stop")] if main.mine else []
-        if file and os.path.isfile(file) and os.path.isfile(INSPECTOR):
+        if file and not main.elsewhere and os.path.isfile(file) and os.path.isfile(INSPECTOR):
             acts.append(button("Inspect its file", lambda: QProcess.startDetached(INSPECTOR, [file])))
         if acts:
             self.details.addLayout(box(*acts, 1, across=True))
-        self.update_details()
+        self.described = self.facts_of(main, all_)
+        self.show_load(all_)
+
+    @staticmethod
+    def facts_of(main, all_):
+        """What the details say that can change while they are shown, as when a program turns into another one."""
+        return main, main.name, {n for p in all_ for n in p.notes()}
 
     def update_details(self):
         found = self.chosen()
-        if found and self.live:
-            _, _, all_ = found
-            many = f"  ·  {len(all_)} processes" if len(all_) > 1 else f"  ·  process {all_[0].pid}"
-            self.live.setText(f"{percent(sum(p.cpu for p in all_))} of the processor  ·  {size(sum(p.memory for p in all_))}{many}")
+        if found and self.described and self.described != self.facts_of(*found[1:]):
+            self.show_program(self.shown)
+        elif found and self.live:
+            self.show_load(found[2])
+
+    def show_load(self, all_):
+        many = f"  ·  {len(all_)} processes" if len(all_) > 1 else f"  ·  process {all_[0].pid}"
+        self.live.setText(f"{percent(sum(p.cpu for p in all_))} of the processor  ·  {size(sum(p.memory for p in all_))}{many}")
 
     def look_up(self, main, file):
         """Which package a program belongs to."""
-        script = next((c for c in main.command[1:3] if c.startswith("/") and os.path.basename(c) == main.name), "")
-        file = script or file
-        if not file:
+        file, unsure = main.script or file, ", if its command line is true" if main.script else ""
+        if not file or main.elsewhere:
             self.origin.setText("Unknown")
         elif re.match(r"/usr/(bin|lib|libexec)/valcon-", file):
-            self.origin.setText("Valcon")
+            self.origin.setText(f"Valcon{unsure}")
         else:
             self.origin.setText("…")
             ask, origin = QProcess(self), self.origin
@@ -401,7 +411,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 try:
                     package = bytes(ask.readAllStandardOutput().data()).decode(errors="replace").split(":")[0].split(",")[0]
                     ask.deleteLater()
-                    origin.setText(f"Package {plain(package, 60)}" if code == 0 and package else "No package. It was put there by hand or by another program.")
+                    origin.setText(f"Package {plain(package, 60)}{unsure}" if code == 0 and package else "No package. It was put there by hand or by another program.")
                 except RuntimeError:
                     pass   # another program is shown by now, or the window is closed
             ask.finished.connect(answered)
@@ -416,8 +426,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not found:
             return
         title, main, all_ = found
-        risky = any(p.name in model.SESSION for p in all_)
-        text = ("It is a part of your desktop. Ending it can close your session and everything in it." if risky else
+        needed = [p for p in all_ if p.session]
+        text = ("It is a part of your desktop. Ending it can close your session and everything in it." if any(p.exe for p in needed) else
+                "It calls itself a part of your desktop. If that is true, ending it can close your session and everything in it." if needed else
                 "Work in it that is not saved will be lost.")
         if ui.ask(self, f"End {plain(title, 60)}?", text, "End", danger=True):
             targets = [(p.pid, p.started) for p in all_ if p.mine]
@@ -499,6 +510,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         else:
             self.doors.setText("No program accepts connections from other computers")
             self.doors_note.setText("Programs on this computer can still open connections themselves, and get answers.")
+        if waiting := sum(k[2] == "Waits for answers" for k in merged):
+            self.doors_note.setText(f"{self.doors_note.text()} Answers over UDP come in at {waiting} port{'s' * (waiting > 1)}, where strangers can send something too "
+                                    "unless the firewall blocks them.")
         t, seen = self.links_table, set()
         t.setSortingEnabled(False)
         t.setColumnHidden(4, not everything)
