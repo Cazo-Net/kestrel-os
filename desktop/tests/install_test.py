@@ -110,18 +110,23 @@ class VM(LiveVM):
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         return [(" ".join(w[0] for w in l), l) for l in lines.values()]
 
-    def find(self, text, whole=False):
-        """Centre of the text in the first line that contains it, or, with whole, that is it. Or None."""
-        want = text.split()
+    def places(self, text, whole=False):
+        """Centres of the text in all lines that contain it, or, with whole, that are it."""
+        want, found = text.lower().split(), []
         for _, line in self.words():
-            plain = [w[0].strip(".,:;&|?!>") for w in line]
+            # Tesseract sees the edge of a button as a mark beside its label.
+            plain = [w[0].strip(".,:;&|?!>\"'“”‘’").lower() for w in line]
             if whole and len(plain) != len(want):
                 continue
             for i in range(len(plain) - len(want) + 1):
-                if [p.lower() for p in plain[i:i + len(want)]] == [w.lower() for w in want]:
+                if plain[i:i + len(want)] == want:
                     hit = line[i:i + len(want)]
-                    return sum(w[1] for w in hit) / len(hit), hit[0][2]
-        return None
+                    found.append((sum(w[1] for w in hit) / len(hit), hit[0][2]))
+        return found
+
+    def find(self, text, whole=False):
+        """Centre of the text in the first of these lines, or None."""
+        return next(iter(self.places(text, whole)), None)
 
     def wait_text(self, *texts, timeout=60, pause=2):
         end = time.time() + timeout * SLOW
@@ -475,6 +480,25 @@ def log_in(vm, a, number, check):
     vm.screenshot(f"2{number}-installed-desktop")
 
 
+def go_back_in_settings(vm, title):
+    """Plan the way back as the owner does it: in Valcon Settings, on the page Updates."""
+    vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
+    vm.wait_text("Undo an update", timeout=60)
+    time.sleep(1 * SLOW)
+    row, buttons = vm.find(title), vm.places("Go back")
+    button = min(buttons, key=lambda b: abs(b[1] - row[1]))
+    vm.click(*button)
+    vm.wait_text("At the next restart", timeout=30)
+    # The question's own button is to the left of those in the list, and the lowest text there.
+    vm.click(*max((b for b in vm.places("Go back") if b[0] < button[0] - 100), key=lambda b: b[1]))
+    vm.wait_text("Enter your password", timeout=30)
+    vm.screenshot("24-password-in-settings")
+    vm.type(PASSWORD)
+    vm.key("ret")
+    vm.wait_text("Goes back at the next restart", timeout=30)
+    vm.screenshot("24-planned-in-settings")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("name", help="name of this run, for its results folder")
@@ -604,8 +628,14 @@ def main():
         # Go back to before "tree" was installed.
         rc, out = vm.sh("valcon-undo list --json")
         point = next(q for q in json.loads(out)["points"] if any(p[0] == "tree" for p in q["packages"]))
-        rc, out = vm.sh(f"valcon-undo back {point['id']}")
-        check("The updates can be undone", rc == 0 and "next restart" in out, out.replace("\n", " "))
+        try:
+            go_back_in_settings(vm, point["title"].split(" (")[0])
+            rc, out = vm.sh("valcon-undo list --json")
+        except TimeoutError as e:  # go on without the page, because the rest is still worth knowing
+            out = str(e)
+            vm.screenshot("24-settings-failed")
+            vm.sh(f"valcon-undo back {point['id']}")
+        check("The updates can be undone in Valcon Settings", f'"planned": {point["id"]}' in out, out)
         stop(vm)
         vm = VM(a, results, None)
         vm.layout = a.layout
