@@ -177,9 +177,9 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        for _ in range(40 if KVM else 80):   # opens the start menu, once the system is loaded
+        for _ in range(40 if KVM else 80):   # opens the start menu, once the firmware is done
             time.sleep(0.2)
-            vm.key("esc")
+            vm.key("f4")
         time.sleep(1)
         vm.screenshot("1-boot-menu")
         vm.serial_console()

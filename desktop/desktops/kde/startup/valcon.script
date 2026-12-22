@@ -207,3 +207,10 @@ fun carry_on() {
     light.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(carry_on);
+
+// Esc would put this screen away for the messages of the system. Nobody would see them, because
+// the text console is off, so the display would stay black.
+fun accept(typed, key) {
+    return key != "\e";
+}
+Plymouth.SetValidateInputFunction(accept);

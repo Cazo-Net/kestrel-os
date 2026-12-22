@@ -175,11 +175,11 @@ until the desktop is ready.
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
-- **Open the start menu:** press Esc right after the computer's own logo, or hold Shift.
-  Otherwise Valcon starts without waiting. In VMware, hold Shift, because Esc opens
-  VMware's own menu. An installed Valcon beside another system shows the menu for 10
-  seconds at every start.
-- **See the messages:** press M in place of Esc, or choose "Start messages" in the start menu.
+- **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
+  together with Fn. Otherwise Valcon starts without waiting. Esc does the same, but many
+  computers and VMware open a menu of their own with it. An installed Valcon beside another
+  system shows the menu for 10 seconds at every start.
+- **See the messages:** press M in place of F4, or choose "Start messages" in the start menu.
   They also go to the first serial port, with a console there.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
