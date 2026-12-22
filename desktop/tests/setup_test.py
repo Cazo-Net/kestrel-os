@@ -38,7 +38,7 @@ def main():
         vm.wait_text("Welcome to Valcon", timeout=200)
         check(f"{name}: the setup opens before the desktop", vm.sh("pgrep -x plasmashell")[0] != 0)
         time.sleep(2 * SLOW)
-        vm.type("De")
+        vm.type("D")  # one letter: slow typing starts the search again
         time.sleep(2 * SLOW)
         vm.key("tab")
         vm.key("tab")
