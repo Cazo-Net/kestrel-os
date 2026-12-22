@@ -174,7 +174,7 @@ class TestWindow(unittest.TestCase):
         return None
 
     def test_overview(self):
-        self.wait(3.2)
+        self.wait(30, lambda: len(self.w.cpu.values) > 2)
         self.assertGreaterEqual(len(self.w.cpu.values), 3)
         self.assertRegex(self.w.values["Memory"][0].text(), r"[\d.]+ [GM]B")
         self.w.cpu.pointer = self.w.network.pointer = 400
@@ -184,7 +184,7 @@ class TestWindow(unittest.TestCase):
         p = self.child()
         self.w.tabs.setCurrentIndex(1)
         self.w.tree.setCurrentItem(self.row(p.pid))
-        self.wait(1)
+        self.wait(30, lambda: self.w.origin.text() != "…")
         self.assertIn(f"process {p.pid}", self.w.live.text())
         self.assertIn("Package python3", self.w.origin.text())
         self.shot("monitor-programs")
@@ -253,15 +253,22 @@ class TestWindow(unittest.TestCase):
         for _ in range(20):
             self.w.refresh()
         cost = (time.process_time() - before) / 20
-        print(f"\nOne update of the program list takes {cost * 1000:.1f} ms for {len(self.w.programs.all)} processes")
-        self.assertLess(cost, .1)
+        before = time.process_time()
+        sum(i * i for i in range(300_000))
+        slow = max(1, (time.process_time() - before) / .03)   # next to a normal computer. A virtual one without KVM is far slower
+        print(f"\nOne update of the program list takes {cost * 1000:.1f} ms for {len(self.w.programs.all)} processes, "
+              f"on a computer {slow:.1f} times slower than usual")
+        self.assertLess(cost, .02 * slow)
 
     def test_nothing_runs_while_hidden(self):
         self.w.hide()
         self.assertFalse(self.w.clock.isActive())
         self.w.show()
         self.assertTrue(self.w.clock.isActive())
-        self.wait(.2)
+        self.w.clock.stop()   # from here on, the test is the clock
+        self.wait(30, self.w.windowHandle().isExposed)
+        self.w.cpu.values.clear()
+        self.w.at = time.monotonic() - 1
         self.w.tick()
         self.assertEqual(len(self.w.cpu.values), 1)
         self.w.at -= 60
