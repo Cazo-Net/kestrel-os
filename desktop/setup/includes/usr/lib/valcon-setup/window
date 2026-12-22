@@ -304,7 +304,8 @@ class Account(Page):
     def build(self):
         self.name = self.field("Your name", QLineEdit())
         self.user = self.field("User name", QLineEdit())
-        self.password = self.field("Password, at least 8 characters", secret())
+        self.password = self.field("Password, at least 8 characters" + (", or 12 to encrypt the disk with it" if disk.available() else ""),
+                                   secret())
         self.again = self.field("Password again", secret())
         self.own_user = False
         self.name.textEdited.connect(lambda name: self.own_user or self.user.setText(rules.user_name_from(name)))
@@ -336,7 +337,7 @@ class Protect(Page):
         fields = QHBoxLayout(self.disk_fields)
         fields.setContentsMargins(34, 0, 0, 6)
         self.password, self.again = secret(), secret()
-        for field, name in ((self.password, "Disk password"), (self.again, "Disk password again")):
+        for field, name in ((self.password, "At least 12 characters"), (self.again, "Disk password again")):
             field.setPlaceholderText(name)
             field.setAccessibleName(name)
             field.textEdited.connect(self.setup.clear_error)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the rules of the first-start setup and its languages. Needs X11's keyboard files, no Valcon."""
+"""Check the rules of the first-start setup and its languages. Needs X11's keyboard files and libzxcvbn0, no Valcon."""
 import pathlib
 import re
 import sys
@@ -52,6 +52,12 @@ class Rules(unittest.TestCase):
             self.assertTrue(rules.password_problem(wrong, "robin"), wrong)
         self.assertEqual(rules.password_problem("Пароль-длинный"), "")
         self.assertTrue(rules.disk_password_problem("Пароль-длинный"))
+
+    def test_disk_passwords(self):
+        for good in ("Kestrel-flies-42", "blue-tiger-lamp-42", "correct horse battery"):
+            self.assertEqual(rules.disk_password_problem(good, "robin"), "", good)
+        for wrong in ("Summer2026", "liverpool2026", "P@ssw0rd2026", "MyDogRex2019!", "Kestrel-42", "robin-1234-x"):
+            self.assertTrue(rules.disk_password_problem(wrong, "robin"), wrong)
 
 
 if __name__ == "__main__":

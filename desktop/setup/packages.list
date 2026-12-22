@@ -1,5 +1,6 @@
 # The first-start setup. Most of what it needs is on every Valcon.
 fdisk
+libzxcvbn0
 locales
 # The words of Qt's own dialogs, for the languages that the setup offers.
 qt6-translations-l10n

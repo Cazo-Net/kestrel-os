@@ -49,6 +49,14 @@ it stopped. `/boot` stays readable, as on an installed system.
 An owner who turns encryption off gets a disk that opens by itself. Encrypting it later is not
 offered: it would write the whole disk, and the virtual disk's file would grow to its full 64 GB.
 
+Whoever has a copy of the disk can guess its password without end. So that password needs 12
+characters and about 40 bits by zxcvbn's estimate, also when it is the login password too. A
+password that only logs in needs 8 characters. Each guess at the disk takes 1 GB of memory, a fixed
+amount, because cryptsetup would measure less on a machine that is busy with its first start.
+
+While encryption is off, `/etc/valcon-disk/key` stays on the disk. `lsblk` calls such a disk
+"crypt" as well, so programs that show whether the disk is encrypted must look for that file.
+
 A forgotten password can't be recovered.
 
 ## Languages

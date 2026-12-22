@@ -1,4 +1,5 @@
 """What the setup accepts. The window checks it for the person, apply checks it again as root."""
+import ctypes
 import re
 import unicodedata
 import zoneinfo
@@ -11,6 +12,7 @@ RULES = Path("/usr/share/X11/xkb/rules/evdev.lst")
 # so these come second, after the US layout, and Alt+Shift changes between the two.
 OTHER_SCRIPTS = set("af am ara bd bg bt by et ge gr il in iq ir kg kh kr kz la lk ma mk mm mn mv np pk rs ru sy th tj ua".split())
 SWITCH = "grp:alt_shift_toggle"
+DISK_BITS = 40        # someone with a copy of the disk can guess without end
 EASY = ("valcon", "password", "qwerty", "letmein", "welcome")
 
 
@@ -93,7 +95,21 @@ def password_problem(password, user=""):
     return ""
 
 
+def bits(password, *known):
+    """How many guesses find the password, as a power of two. The words are what a guesser knows."""
+    guesses = ctypes.CDLL("libzxcvbn.so.0").ZxcvbnMatch
+    guesses.argtypes, guesses.restype = (ctypes.c_char_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_void_p), ctypes.c_double
+    words = [w.encode() for w in known if w]
+    return guesses(password[:200].encode(), (ctypes.c_char_p * (len(words) + 1))(*words), None)
+
+
 def disk_password_problem(password, user=""):
     if not password.isascii():
         return "The disk opens before your keyboard is fully set up. Use only a to z, numbers and common symbols."
-    return password_problem(password, user)
+    if len(password) < 12:
+        return "The disk's password needs at least 12 characters. Four unrelated words work well."
+    if problem := password_problem(password, user):
+        return problem
+    if bits(password, user, "valcon") < DISK_BITS:
+        return "That password is too easy to guess for the disk. Four unrelated words work well."
+    return ""

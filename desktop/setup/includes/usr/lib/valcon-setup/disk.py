@@ -18,6 +18,8 @@ STATE = Path("/etc/valcon-disk/state")               # the owner, while the disk
 OPENER = [Path("/etc/initramfs-tools", p, "valcon-disk") for p in ("scripts/local-top", "hooks")]
 CRYPTTAB = Path("/etc/crypttab")
 SECRETS = Path("/run/valcon-setup-keys")         # in memory
+# How much work each guess is. cryptsetup would measure the computer, which is busy at a first start.
+COST = ["--pbkdf", "argon2id", "--pbkdf-memory", "1048576", "--pbkdf-parallel", "4", "--pbkdf-force-iterations", "4"]
 CIPHER = ["--cipher", "aes-xts-plain64", "--key-size", "512"]
 
 
@@ -72,7 +74,7 @@ def add_password(secret):
     """Let the password open the disk, and make the next start ask for it."""
     if not opens_with(secret):
         with Key(secret) as key:
-            cryptsetup("luksAddKey", "--key-file", str(SHIPPED_KEY), "--new-keyfile", key, device())
+            cryptsetup("luksAddKey", *COST, "--key-file", str(SHIPPED_KEY), "--new-keyfile", key, device())
     uuid = cryptsetup("luksUUID", device(), stdout=subprocess.PIPE).stdout.strip()
     aside = [(path, path.with_name(".valcon-disk")) for path in OPENER if path.exists()]  # such names are left out
     for path, hidden in aside:
@@ -97,7 +99,7 @@ def encrypt(secret, progress):
     if not running and all(s["encryption"].startswith("aes") for s in header["segments"].values()):
         return
     with Key(secret) as key:
-        how = ["--resume-only"] if running else ["--key-slot", slot_of(secret), "--resilience", "checksum", *CIPHER]
+        how = ["--resume-only"] if running else ["--key-slot", slot_of(secret), "--resilience", "checksum", *CIPHER, *COST]
         job = subprocess.Popen(["cryptsetup", "reencrypt", "--batch-mode", *how, "--key-file", key,
                                 "--progress-json", "--progress-frequency", "1", device()], stdout=subprocess.PIPE, text=True)
         for line in job.stdout:

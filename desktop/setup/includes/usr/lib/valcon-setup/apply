@@ -21,6 +21,7 @@ import rules
 LIVE = Path("/run/live/medium").is_dir()
 DONE = Path("/run/valcon-setup-done")
 STORAGE = Path("/run/live/persistence/valcon-storage")
+CLEANUP = Path("/etc/systemd/system/valcon-setup-cleanup.service")
 LIVE_ANSWERS = Path("/run/valcon-setup/answers.json")
 GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth".split()
 
@@ -132,9 +133,18 @@ def finish_machine(user, secret):
     forget_session(user)
     disk.STATE.unlink(missing_ok=True)
     DONE.touch()
-    # The account that ran the setup goes when its session has ended.
-    run("systemd-run", "--quiet", "--collect", "/bin/sh", "-c",
-        "while pgrep -u valcon-setup >/dev/null; do sleep 2; done; userdel -r valcon-setup")
+    # The account that ran the setup goes when its session has ended, or at the next start.
+    CLEANUP.write_text(f"""[Unit]
+Description=Remove the account of the first-start setup
+[Service]
+Type=exec
+ExecStart=/bin/sh -c 'while pgrep -u valcon-setup; do sleep 2; done; userdel -r valcon-setup; systemctl disable {CLEANUP.name}; rm {CLEANUP}'
+StandardOutput=null
+[Install]
+WantedBy=multi-user.target
+""")
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", "--quiet", CLEANUP.name)
 
 
 # The live system
@@ -187,7 +197,9 @@ def start_installer_with(answers):
 
 def main():
     if sys.argv[1:] == ["--again"]:  # the live system, when Valcon Storage has the answers
-        save_region(json.loads((STORAGE / "setup/answers.json").read_text()))
+        answers = json.loads((STORAGE / "setup/answers.json").read_text())
+        stop_if(rules.region_problem(answers))
+        save_region(answers)
         return
     os.umask(0o022)
     answers = json.load(sys.stdin)
