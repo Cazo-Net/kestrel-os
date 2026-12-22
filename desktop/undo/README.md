@@ -5,7 +5,8 @@ breaks, go back. This also works when Valcon no longer starts.
 
 ## Go back
 
-From the running system:
+From the running system, open Valcon Settings, choose **Security**, then **Updates**, and press
+**Go back** beside the update. In a terminal:
 
     valcon-undo list          # what you can go back to
     sudo valcon-undo back     # before the last change, or give a number from the list

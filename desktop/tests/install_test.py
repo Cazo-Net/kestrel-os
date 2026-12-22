@@ -84,8 +84,8 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always at the bottom right, beside the dock's orange icons.
-        across, above = im.width * 3 // 5, im.height * 4 // 5
+        # It is always at the bottom right, to the right of the dock and its orange icons.
+        across, above = im.width * 16 // 25, im.height * 4 // 5
         red, green, blue = (c.crop((across, above, im.width, im.height)) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
