@@ -111,6 +111,12 @@ MouseArea {
         onTriggered: root.message = ""
     }
     Timer {
+        // A missing fingerprint reader counts as present until the first question to it fails.
+        id: readers
+        interval: 1000
+        onTriggered: hint.kinds = authenticator.authenticatorTypes
+    }
+    Timer {
         // Wait before the next attempt, as Plasma does.
         id: pause
         interval: 3000
@@ -137,6 +143,9 @@ MouseArea {
                 root.passwordless = true;
                 root.wake();
             }
+        }
+        function onAuthenticatorTypesChanged() {
+            readers.restart();
         }
         function onInfoMessageChanged() {
             root.say(authenticator.infoMessage, false);
@@ -400,7 +409,8 @@ MouseArea {
             }
         }
         Text {
-            readonly property int kinds: authenticator.authenticatorTypes
+            id: hint
+            property int kinds
             anchors { top: parent.bottom; topMargin: 12; left: parent.left; right: parent.right }
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap

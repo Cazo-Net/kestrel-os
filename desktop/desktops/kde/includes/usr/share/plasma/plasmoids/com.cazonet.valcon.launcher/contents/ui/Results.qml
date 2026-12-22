@@ -97,8 +97,8 @@ ListView {
             line: Valcon.Apps.line(result.app)
             picture: result.model.decoration
             color: result.ink
-            // Icons of file types have colors of their own, and one of them can be that of the selection.
-            mask: result.current && /^(application|audio|font|image|inode|package|text|video|x-office)-|^folder/.test(result.model.decoration)
+            // Icons of files and settings are made for the window's color, and could vanish on the selection.
+            mask: result.current && !result.app
         }
         Column {
             anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
