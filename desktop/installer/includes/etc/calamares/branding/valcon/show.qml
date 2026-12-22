@@ -61,7 +61,7 @@ Presentation {
     }
     Page {
         heading: "Make it yours"
-        body: "Press Meta+C after the restart to change the theme, the dock and the shortcuts. Meta is the Windows key."
+        body: "Press Meta+C after the restart to change the theme, the side bar and the shortcuts. Meta is the Windows key."
     }
     Page {
         heading: "Only you have the password"

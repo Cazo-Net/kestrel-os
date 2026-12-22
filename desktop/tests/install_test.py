@@ -86,7 +86,7 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always just above the dock.
+        # It is always in this part of the screen.
         above = im.height * 4 // 5
         red, green, blue = (c.crop((0, above, im.width, im.height * 9 // 10)) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
@@ -357,9 +357,9 @@ def log_in(vm, a, number, check):
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
     end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while not (panel := any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words())) and time.time() < end:
+    while not (home := vm.find("Open an app")) and time.time() < end:
         time.sleep(3)
-    check("The desktop shows its top bar", panel)
+    check("The desktop shows its home screen", home)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
