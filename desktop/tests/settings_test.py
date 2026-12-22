@@ -29,6 +29,22 @@ nmcli device wifi rescan ifname wlan0; sleep 8; nmcli -t -f SSID device wifi lis
 """
 
 
+# The screen would lock after five idle minutes, and then nothing here could be seen.
+AWAKE = b"""import signal
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtDBus import QDBusConnection, QDBusInterface
+app = QCoreApplication([])
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+for service, path in (("org.freedesktop.ScreenSaver", "/ScreenSaver"), ("org.freedesktop.PowerManagement.Inhibit", "/org/freedesktop/PowerManagement/Inhibit")):
+    print(QDBusInterface(service, path, service, QDBusConnection.sessionBus()).call("Inhibit", "test", "test").arguments(), flush=True)
+app.exec()
+"""
+
+
+class Done(Exception):
+    """The part that was asked for is over."""
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -50,6 +66,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/settings")
+    p.add_argument("--quick", action="store_true", help="only the firewall, the password prompt and Wi-Fi")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -79,6 +96,7 @@ def main():
         vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
         vm.run(SESSION)
         vm.run("export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)=')")
+        vm.run(f"curl -sf http://10.0.2.2:{serve(AWAKE)}/ > /tmp/awake.py; systemd-run --user --quiet --unit=awake python3 /tmp/awake.py")
         time.sleep(5 * SLOW)
 
         # Firewall: a program listens, another computer tries to reach it.
@@ -115,6 +133,7 @@ def main():
         check("Opening a port asks for the password first", shown and rc != 0 and rc2 == 0, out)
         vm.run(f"sudo -n {HELPER} port remove 4445/tcp")
 
+        vm.run("sudo -n dmesg -n 1")   # the kernel writes about each network into this console
         # Wi-Fi, with radios that the kernel simulates. The second one is the access point.
         rc, out = vm.run(f"curl -sf http://10.0.2.2:{serve(ACCESS_POINT)}/ > /tmp/ap.sh; sudo -n sh /tmp/ap.sh 2>&1 | tail -3", 120 * SLOW)
         check("A simulated Wi-Fi network is in range", "Test-Network" in out, out.replace("\n", "; ")[-200:])
@@ -125,6 +144,8 @@ def main():
         rc, out = vm.run(f"{INSIDE} python3 -c '{join % 'correct-horse'}' 2>&1 | tail -1; nmcli -t -f DEVICE,STATE,CONNECTION device | grep wlan0", 120 * SLOW)
         check("Joins the Wi-Fi network with the right password", "connected:Test-Network" in out, out[-200:])
 
+        if a.quick:
+            raise Done
         vm.run(f"curl -sf http://10.0.2.2:{session}/ > /tmp/session.py")
         vm.key("shift")
         vm.run("(systemd-run --user --quiet --unit=session sh -c 'python3 /tmp/session.py > /tmp/session.log 2> /tmp/session.err' &)")
@@ -141,6 +162,9 @@ def main():
         rc, out = vm.run("grep -v 'kf\\.\\|qt\\.' /tmp/session.err | tail -4")
         check("Valcon Settings reports no errors", "Traceback" not in out and "Error" not in out, out[-300:])
 
+        rc, out = vm.run("sudo -n journalctl -b -u polkit --no-pager -o cat | grep 'FAILED to authenticate' | sed 's/.*for action //; s/ for .*//' | sort -u")
+        check("No page asks for the password only to show itself", not out, out.replace("\n", ", "))
+
         vm.run("(systemd-run --user --quiet valcon-settings overview &)")
         time.sleep(6 * SLOW)
         vm.settle(20 * SLOW)
@@ -155,7 +179,9 @@ def main():
 
         before = vm.rows()
         vm.key("meta_l", "a")
-        check("Meta+A opens the quick panel", vm.wait_for_change(before, 30 * SLOW))
+        opened = vm.wait_for_change(before, 30 * SLOW)
+        rc, out = vm.run("busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive")
+        check("Meta+A opens the quick panel", opened and out == "b false", "" if out == "b false" else f"the screen is locked: {out}")
         vm.settle(15 * SLOW)
         vm.screenshot("quick-panel")
         vm.key("esc")
@@ -171,6 +197,8 @@ def main():
         check("Info Center's pages have the programs they need", not missing, ", ".join(missing))
         vm.serial.sendall(b"sudo systemctl poweroff\n")
         vm.proc.wait(90 * SLOW)
+    except Done:
+        pass
     except (TimeoutError, RuntimeError) as e:
         check("Test run completed", False, str(e))
         vm.screenshot("failure")

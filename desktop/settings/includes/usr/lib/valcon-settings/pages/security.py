@@ -3,7 +3,7 @@ import json
 
 from PySide6.QtWidgets import QHBoxLayout, QSpinBox, QWidget
 
-from system import Failed, as_admin, has, open_app, owner_agrees, read_bool, read_int, run, write
+from system import Failed, as_admin, call, has, open_app, owner_agrees, read_bool, read_int, run, write
 from widgets import Choice, Page, Row, Switch, button
 
 LOCK_TIMES = ((1, "1 minute"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"), (0, "Never"))
@@ -14,9 +14,11 @@ def firewall():
 
 
 def ports():
-    """Ports that other computers may reach. Reading them needs no password in the user's own session."""
+    """Ports that other computers may reach. firewall-cmd would ask for the password only to show them."""
+    wall = "org.fedoraproject.FirewallD1"
     try:
-        return run("firewall-cmd", "--list-ports").split()
+        zone = call(wall, "/org/fedoraproject/FirewallD1", wall, "getDefaultZone", system=True)
+        return ["/".join(port) for port in call(wall, "/org/fedoraproject/FirewallD1", f"{wall}.zone", "getPorts", "s", zone, system=True)]
     except Failed:
         return []
 
