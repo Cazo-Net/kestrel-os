@@ -265,8 +265,8 @@ def reset():
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
     reload_kwin()
-    for key in (SOUND, SPLASH):
-        run("kwriteconfig6", *key, "--delete")
+    set_sound("on")
+    set_splash("on")
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
