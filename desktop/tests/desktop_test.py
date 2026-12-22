@@ -218,8 +218,9 @@ def main():
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
-        desktop = vm.rows()
-        check("The desktop shows", vm.differ(desktop, vm.black()))
+        check("The desktop shows", vm.differ(vm.rows(), vm.black()))
+        # The wallpaper and the search field. The clock and the values on the home screen change.
+        desktop = [(part, vm.rows(**part)) for part in (dict(left=400, bottom=730), dict(left=110, top=980, right=1800, bottom=1030))]
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -432,7 +433,7 @@ def main():
         check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow
-        while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:
+        while not (same := all(vm.same(vm.rows(**part), before) for part, before in desktop)) and time.time() < end:
             time.sleep(2)
         vm.screenshot("9-after-login")
         check("The desktop looks the same after login", same)
