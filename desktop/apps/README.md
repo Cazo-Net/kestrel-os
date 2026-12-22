@@ -27,6 +27,9 @@ or drop files on the window, to add them. Text is saved as you type.
   The old password then opens only copies of the vault that were made before.
 - Whoever made a vault knows its key. If someone else gave you one, change its password before
   you add anything.
+- `valcon-vault --folder PATH --title NAME` has the vaults in that folder and no others, for
+  the workspace of one client. It refuses a folder that is a link or belongs to another user,
+  and does the same if the folder above it is one.
 
 | Key | Action |
 | --- | --- |
