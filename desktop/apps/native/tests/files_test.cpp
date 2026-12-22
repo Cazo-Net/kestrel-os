@@ -16,6 +16,7 @@
 #include <KDirWatch>
 #include <KIO/FileUndoManager>
 #include <KIO/Paste>
+#include <KJob>
 #include <KUrlNavigator>
 #include <QApplication>
 #include <QClipboard>
@@ -27,6 +28,7 @@
 #include <QDir>
 #include <QDropEvent>
 #include <QImage>
+#include <QLabel>
 #include <QLibraryInfo>
 #include <QLineEdit>
 #include <QListView>
@@ -37,6 +39,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -124,8 +127,23 @@ public:
 	{
 		if (!w)
 			return;
+		if (QTest::currentTestFailed())
+			say();
 		w->close();
 		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+	/** What was open when it failed: a question that nobody answered, for example. */
+	static void say()
+	{
+		for (const QWidget *w : QApplication::topLevelWidgets()) {
+			QStringList texts;
+			for (const QLabel *label : w->findChildren<QLabel *>()) {
+				if (label->isVisible())
+					texts += label->text();
+			}
+			if (w->isVisible())
+				qInfo() << w->metaObject()->className() << w->windowTitle() << texts;
+		}
 	}
 	void wait() const
 	{
@@ -144,6 +162,10 @@ public:
 	}
 	void key(int key, Qt::KeyboardModifiers with = {}) const
 	{
+		if (!QApplication::activeWindow() && QGuiApplication::platformName() == "offscreen") {
+			w->activateWindow();	// KDE's progress window was there for a moment, and without a desktop nobody gives the keys back
+			QTest::qWait(1);
+		}
 		QWidget *to = QApplication::focusWidget();
 		QTest::keyClick(to ? to : w, Qt::Key(key), with);
 	}
@@ -635,6 +657,54 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"result.tar.gz"}), 10000);
 	}
 
+	void undoWaitsForTheLastStep()
+	{
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		const auto rename = [&](const char *from, const char *to) {
+			w->pane()->rename(KFileItem(url(f(from))), to);
+		};
+		QSignalSpy done(KIO::FileUndoManager::self(), &KIO::FileUndoManager::jobRecordingFinished);
+		rename("a.txt", "b.txt");
+		QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+		rename("b.txt", "c.txt");
+		w.run("undo");
+		w.run("undo");	// this is still one step
+		QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"b.txt"}), 10000);
+		QTest::qWait(300);
+		QCOMPARE(f.list(), QStringList({"b.txt"}));
+	}
+
+	void undoDoesNotWaitForLong()
+	{
+		struct Long : KJob {
+			void start() override {}
+			using KJob::emitResult;
+		};
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		QSignalSpy done(KIO::FileUndoManager::self(), &KIO::FileUndoManager::jobRecordingFinished);
+		QSignalSpy undone(KIO::FileUndoManager::self(), &KIO::FileUndoManager::undoJobFinished);
+		w->pane()->rename(KFileItem(url(f("a.txt"))), "b.txt");
+		QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+		w->pane()->rename(KFileItem(url(f("b.txt"))), "c.txt");
+		QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
+		auto *job = new Long;
+		Window::latest(job);
+		w.run("undo");
+		QTRY_VERIFY(w->pane()->notice()->text().contains("not done yet"));
+		QCOMPARE(undone.size(), 0);
+		w.run("undo");	// once more, just before it is done
+		job->emitResult();
+		QTRY_COMPARE_WITH_TIMEOUT(undone.size(), 1, 10000);
+		QTest::qWait(300);
+		QCOMPARE(undone.size(), 1);
+		QCOMPARE(f.list(), QStringList({"b.txt"}));
+	}
+
 	void trash()
 	{
 		Folder f;
@@ -699,6 +769,8 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			}());
 			pause->click();
 			QTRY_VERIFY(pause->isVisible());
+			w.run("undo");	// it doesn't wait for long, and forgets it then
+			QTRY_VERIFY(w->pane()->notice()->text().contains("not done yet"));
 			w.run("quit");
 			QTRY_VERIFY(!w.w && !second.w);
 			QVERIFY(Window::all().isEmpty());

@@ -46,6 +46,8 @@ public:
 	~Window() override;
 
 	static QList<Window *> all();
+	/** "Undo" waits for this job, the last thing that the user did. */
+	static void latest(KJob *job);
 	Pane *pane() const;
 	Tab *tab() const;
 	int tabs() const;
@@ -92,6 +94,7 @@ private:
 	void remove(bool forGood);
 	void restore();
 	void rename();
+	void undo();
 	void toOther(bool move);
 	void properties();
 	void analyze(const QStringList &paths);

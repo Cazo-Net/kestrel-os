@@ -45,6 +45,7 @@
 #include <QProcess>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTimer>
 #include <QToolButton>
 #include <QWindow>
 
@@ -56,6 +57,9 @@ static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
 static QList<Window *> s_windows;
+
+// The last thing that someone did, while it goes on. And that same job, when "Undo" waits for it
+static QPointer<KJob> s_latest, s_unwanted;
 
 // A tab
 
@@ -441,12 +445,10 @@ void Window::buildActions()
 		paste(pane()->folder());
 	}, true);
 	QAction *undo = add(s("undo"), s("Undo"), s("edit-undo"), {key("Ctrl+Z")}, [this] {
-		auto *manager = KIO::FileUndoManager::self();
-		manager->uiInterface()->setParentWidget(this);
-		manager->undo();
+		this->undo();
 	}, true);
 	const auto *manager = KIO::FileUndoManager::self();
-	undo->setEnabled(manager->isUndoAvailable());
+	undo->setEnabled(s_latest || manager->isUndoAvailable());
 	connect(manager, &KIO::FileUndoManager::undoAvailable, undo, &QAction::setEnabled);
 	connect(manager, &KIO::FileUndoManager::undoTextChanged, undo, [undo](const QString &text) {
 		undo->setText(text);
@@ -1190,6 +1192,48 @@ QMenu *Window::menu(bool onFile)
 
 // Work on files. KIO does it, asks before it replaces something, and keeps it for "Undo"
 
+void Window::latest(KJob *job)
+{
+	const auto offer = [] {
+		for (const Window *w : std::as_const(s_windows))
+			w->action(QStringLiteral("undo"))->setEnabled(s_latest || KIO::FileUndoManager::self()->isUndoAvailable());
+	};
+	s_latest = job;
+	offer();
+	connect(job, &KJob::finished, qApp, [job, offer] {
+		if (s_latest == job) {
+			s_latest = nullptr;
+			offer();
+		}
+	});
+}
+
+void Window::undo()
+{
+	auto *manager = KIO::FileUndoManager::self();
+	if (s_latest) {
+		// KIO only knows what is done, so it would undo what was before this
+		if (s_unwanted == s_latest)
+			return;
+		s_unwanted = s_latest;
+		connect(s_latest, &KJob::result, this, [this](KJob *job) {
+			if (s_unwanted != job || job->error())
+				return;
+			s_unwanted = nullptr;
+			QMetaObject::invokeMethod(this, &Window::undo, Qt::QueuedConnection);
+		});
+		QTimer::singleShot(2s, this, [this, job = s_latest] {
+			if (!job || s_unwanted != job)
+				return;
+			s_unwanted = nullptr;	// a long copy that vanishes in the end would be a surprise
+			pane()->notice()->say(QStringLiteral("The last step is not done yet. You can stop it in its message, or undo it when it is done."));
+		});
+	} else if (manager->isUndoAvailable()) {
+		manager->uiInterface()->setParentWidget(this);
+		manager->undo();
+	}
+}
+
 void Window::copy(bool cut)
 {
 	const KFileItemList items = pane()->view()->chosen();
@@ -1219,6 +1263,7 @@ void Window::clipboard()
 void Window::paste(const QUrl &folder)
 {
 	KIO::PasteJob *job = KIO::paste(QApplication::clipboard()->mimeData(), folder);
+	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
@@ -1231,6 +1276,7 @@ void Window::paste(const QUrl &folder)
 void Window::drop(QDropEvent *event, const QUrl &folder)
 {
 	KIO::DropJob *job = KIO::drop(event, folder);
+	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
@@ -1244,6 +1290,8 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 KJob *Window::erase(const QList<QUrl> &urls, Ask::DeletionType how)
 {
 	auto *job = new KIO::DeleteOrTrashJob(urls, how, Ask::DefaultConfirmation, this);
+	if (how == Ask::Trash)
+		latest(job);
 	++m_erasing;
 	connect(job, &KJob::finished, this, [this] {
 		if (!--m_erasing && !testAttribute(Qt::WA_DeleteOnClose))
@@ -1312,6 +1360,7 @@ void Window::toOther(bool move)
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	KIO::FileUndoManager::self()->recordCopyJob(job);
+	latest(job);
 }
 
 // The terminal

@@ -2,6 +2,7 @@
 
 #include "look.h"
 #include "previews.h"
+#include "window.h"
 
 #include <KIO/CopyJob>
 #include <KIO/FileUndoManager>
@@ -361,6 +362,7 @@ void Pane::rename(const KFileItem &item, const QString &name)
 	KJobWidgets::setWindow(job, window());
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	KIO::FileUndoManager::self()->recordJob(KIO::FileUndoManager::Rename, {item.url()}, to, job);
+	Window::latest(job);
 	chooseLater({to});
 }
 
