@@ -10,6 +10,7 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
 | Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
+| Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 | Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
@@ -233,6 +234,32 @@ about 5,000 together.
   an app that can reach all your files protects little.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
+
+## Move from Windows
+
+Open **Move from Windows** from the launcher and choose the disk. It finds Windows on this
+computer, on a second disk and on a USB disk. A folder with a copy works too. Choose the person,
+then what should come along: documents, pictures, desktop, downloads, music, videos, OneDrive,
+and the bookmarks of Chrome, Edge, Brave, Vivaldi, Opera, Chromium and Firefox.
+
+- **Nothing on the Windows disk changes.** It is opened read-only, and closed again with the app.
+- A disk that is locked with BitLocker needs its password or its recovery key. Windows often
+  turns BitLocker on by itself, and the key is then at <https://account.microsoft.com/devices/recoverykey>.
+  Valcon doesn't keep it.
+- Files go into the folders with the same name. A file that is there already stays, and the other
+  one gets a number. If you stop, or run it again, files that arrived are not copied twice.
+- Some files are only in OneDrive's cloud, and Windows keeps just their names. They are counted,
+  not copied. Get them at <https://onedrive.com>.
+- Bookmarks go into folders in Firefox's bookmarks bar, such as "Chrome on Windows". Close Firefox
+  first. Only web addresses are taken.
+- Saved passwords, programs, and settings stay behind. Windows encrypts the passwords for itself:
+  sign in to the browser's sync, or export them there and import the file in Firefox. For
+  programs, open their installer: the store offers the same app or one like it.
+
+`valcon_move/disk.py` finds and opens the disk through udisks, `files.py` copies, and
+`bookmarks.py` reads the browsers' files inside bubblewrap, because they come from another system.
+`firefox.py` starts Firefox once without a window or a network, and lets Firefox itself add the
+bookmarks. It doesn't use Firefox's remote control, which leaves settings for tests in the profile.
 
 ## Valcon Network Scanner
 
@@ -485,6 +512,7 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
     python3 tests/test_store.py                    # the list of apps and the safety checks
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
+    xvfb-run python3 tests/test_move.py            # Move from Windows, on a made-up disk
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
     xvfb-run python3 tests/test_traffic.py         # its traffic page

@@ -6,6 +6,8 @@ the mark hides. The falcon arrives from -ARRIVAL to 0 and draws the radar on its
 passes the front and lights the mark, and for IGNITION seconds a wave of light runs outwards. From
 then on it circles, and everything repeats after LOOP seconds. radar() and mark() are the parts
 that stay.
+
+The shutdown shows how it leaves: it passes the front once more at LEAVE, and after DEPARTURE nothing of it is left.
 """
 import io
 import subprocess
@@ -26,6 +28,8 @@ ARRIVAL, IGNITION, LOOP, BEATS = 1.92, .8, 2.4, 5
 TURN = 2 * np.pi / LOOP        # radians per second
 ON_CIRCLE = .6                 # seconds before 0 when the falcon joins the circle
 FRONT = -np.pi / 2
+LEAVE, DEPARTURE = 2 * LOOP, 1.6  # the shutdown: when the falcon passes the front for the last time, and when its trail is gone
+OFF_CIRCLE, FLIGHT = .35, 1.57    # seconds after LEAVE when it leaves the circle, and its flight from there
 
 random = np.random.default_rng(3)
 sin, cos = np.sin(CAMERA_ANGLE), np.cos(CAMERA_ANGLE)
@@ -119,7 +123,20 @@ def _arrival():
 COME = _arrival()
 
 
+def _departure():
+    """A curve from the circle up and away over the edge of the picture, with the circle's speed at its start."""
+    angle = FRONT + TURN * OFF_CIRCLE
+    leave, heading = np.array([np.cos(angle), np.sin(angle), 0]), np.array([-np.sin(angle), np.cos(angle), 0])
+    return np.array([leave, leave + heading * TURN * FLIGHT / 3, [.6, 4.5, 1.3], [-1.6, 11.5, 5.2]])
+
+
+GO = _departure()
+
+
 def place(t):
+    if t > LEAVE + OFF_CIRCLE:
+        s = (t - LEAVE - OFF_CIRCLE) / FLIGHT
+        return np.array([(1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3]) @ GO + [0, 0, .02]
     if t >= -ON_CIRCLE:
         angle = FRONT + TURN * t
         return np.array([np.cos(angle), np.sin(angle), .02])
@@ -130,7 +147,8 @@ def place(t):
 def bird(t):
     here = place(t)
     x, y, z = place(t + .012) - here
-    far = np.clip((-t - ON_CIRCLE) / (ARRIVAL - ON_CIRCLE), 0, 1)
+    far = max(np.clip((-t - ON_CIRCLE) / (ARRIVAL - ON_CIRCLE), 0, 1),
+              np.clip((t - LEAVE - OFF_CIRCLE) / FLIGHT, 0, 1))
     angle = FRONT + TURN * t
     points = falcon(t * BEATS / LOOP, .70 + .30 * np.sin(angle + .3) + .25 * far)
     roll = -(.70 - .12 * np.sin(angle)) * (1 - far) ** .7  # It leans into the turn, more in front.
@@ -189,17 +207,18 @@ def moving(t, shape, ignite=False):
 
     angle = FRONT + TURN * t
     drawn = np.inf if t >= 0 else (t + ON_CIRCLE) * TURN  # How much of the radar the falcon has drawn yet.
+    left = np.clip((LEAVE + DEPARTURE - .1 - t) / 1.1, 0, 1)   # The radar goes out while the falcon leaves.
     since = np.mod(angle - ANGLE, 2 * np.pi)
-    sweep = (.50 * np.exp(-since / .48) + .12 * np.exp(-since / 1.1)) * DISC * np.clip((drawn - since) / .5, 0, 1)
+    sweep = left * (.50 * np.exp(-since / .48) + .12 * np.exp(-since / 1.1)) * DISC * np.clip((drawn - since) / .5, 0, 1)
     if drawn > 0:  # The lines light up behind the falcon.
         since = np.mod(angle - LINES[:, 1], 2 * np.pi)
-        light = LINES[:, 2] * ((.45 if t < 0 else 0) + 1.6 * np.exp(-since / .5)) * (since < drawn)
+        light = LINES[:, 2] * ((.45 if t < 0 else 0) + 1.6 * np.exp(-since / .5)) * (since < drawn) * left
         seen = light > .01
         shine(on_radar(LINES[seen, 0], LINES[seen, 1]), light[seen])
     for radius, where, strength in CONTACTS:
         since = np.mod(angle - where, 2 * np.pi)
         if since < min(drawn, 4.5):
-            strength *= np.exp(-since / 1.3) * min(1, since * 6)
+            strength *= np.exp(-since / 1.3) * min(1, since * 6) * left
             shine(on_radar(radius, where) + np.pad(CLOUD, [(0, 0), (0, 1)]), strength * .8)
             shine(on_radar(radius, where) + on_radar(.03 + .10 * min(1, since / 1.6), np.linspace(0, 2 * np.pi, 220)), strength * .5)
     if ignite:
