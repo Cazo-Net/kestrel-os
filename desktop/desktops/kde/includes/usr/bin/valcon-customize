@@ -72,9 +72,9 @@ class Window(QWidget):
                 ("wallpapers", "Wallpapers", "preferences-desktop-wallpaper", self.wallpapers),
                 ("windows", "Windows", "preferences-system-windows", self.windows_page()),
                 ("bar", "Side bar", "preferences-desktop-taskbar", self.bar_page()),
-                ("terminal", "Terminal", "utilities-terminal", self.terminal),
+                ("terminal", "Terminal", "system-run", self.terminal),
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
-                ("startup", "Startup", "system-run", self.startup_page()),
+                ("startup", "Startup", "preferences-system-splash", self.startup_page()),
                 ("performance", "Performance", "preferences-system-performance", self.performance_page()),
                 ("more", "More", "configure", self.more_page())):
             names.append(name)
@@ -184,7 +184,8 @@ class Window(QWidget):
         self.themes.mark(desktop.current_theme())
         color = desktop.accent()
         self.accent_reset.setVisible(color != "theme")
-        self.accent.set_color(self.palette().color(QPalette.ColorRole.Highlight).name().upper() if color == "theme" else color)
+        own = self.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight).name().upper()
+        self.accent.set_color(own if color == "theme" else color)
 
     def windows_page(self):
         widget, box = self.page("Windows and workspaces", "Snapped windows share the screen: each new one takes a part of the free space.")

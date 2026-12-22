@@ -34,6 +34,9 @@ ListView {
     interactive: vertical ? contentHeight > height : contentWidth > width
     boundsBehavior: Flickable.StopAtBounds
     keyNavigationEnabled: true
+    // With a first entry chosen, Qt keeps drawing the entry of a window that was open when the bar
+    // started, also after that window is closed.
+    currentIndex: -1
 
     // Meta and a number. Plasma looks for this function here.
     function activateTaskAtIndex(index) {

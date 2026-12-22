@@ -40,7 +40,9 @@ def write(directory, names, size, body):
     first, *others = names.split()
     folder_ = THEME / directory
     folder_.mkdir(parents=True, exist_ok=True)
-    (folder_ / f"{first}.svg").write_text(
+    icon = folder_ / f"{first}.svg"
+    icon.unlink(missing_ok=True)   # it may be a link to an icon that keeps its drawing
+    icon.write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">{body}</svg>\n')
     for other in others:
         link = folder_ / f"{other}.svg"

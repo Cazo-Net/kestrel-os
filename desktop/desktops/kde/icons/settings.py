@@ -4,6 +4,7 @@ SETTINGS = {
     "sliders": "preferences-desktop preferences-system systemsettings-symbolic",
     "palette": "preferences-desktop-theme-global preferences-desktop-color preferences-desktop-theme",
     "brush": "preferences-desktop-plasma-theme preferences-desktop-theme-applications applications-graphics",
+    "sidebar": "preferences-desktop-taskbar",
     "window": "preferences-system-windows preferences-desktop-theme-windowdecorations xorg",
     "bolt": "preferences-system-windows-actions preferences-desktop-thunderbolt",
     "wand": "preferences-desktop-effects",

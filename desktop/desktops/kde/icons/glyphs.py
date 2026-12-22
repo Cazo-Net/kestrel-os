@@ -107,6 +107,7 @@ GLYPHS = {
     "shapes": ring(7.5, 7.5, 3.6) + "M11.5 11.5 H18 V18 H11.5 Z",
     "share": ring(5.7, 11, 2.2) + ring(16, 5.6, 2.2) + ring(16, 16.4, 2.2) + "M7.7 10 L14 6.7 M7.7 12 L14 15.3",
     "shield": SHIELD + "M8 10.8 L10.3 13 L14 8.8",
+    "sidebar": WINDOW + "M9 4.5 V17.5" + point((6.2, 8), (6.2, 11)),
     "sliders": "M3.5 7 H18.5 M3.5 15 H18.5" + ring(14, 7, 2) + ring(8, 15, 2),
     "slides": "M3 4.5 H19 M4.5 4.5 V14 H17.5 V4.5 M11 14 V18.5 M7.5 18.5 H14.5",
     "sound": SPEAKER + "".join(WAVES[:2]),

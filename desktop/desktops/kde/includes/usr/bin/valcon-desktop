@@ -95,10 +95,6 @@ def set_theme(name):
         sys.exit(f"No theme called {name}. Available: {', '.join(available)}")
     theme = available[name]
     follows = wallpaper() == "theme"
-    # The colors go first. Without 3D, Plasma draws each frame of the new style once, in the colors
-    # it knows at that moment, and keeps the picture. Its answer means that the colors have arrived.
-    run("plasma-apply-colorscheme", theme["scheme"])
-    plasma("", check=False)
     run("plasma-apply-lookandfeel", "--apply", theme["id"])
     run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     if follows:

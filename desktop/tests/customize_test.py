@@ -149,6 +149,8 @@ def main():
         vm.run("valcon-desktop tiling off")   # so that the window has a size of its own
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
+        lines, size = map(int, vm.run("valcon-info --greeting | wc -lc")[1].split())
+        check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
         open_terminal("3-terminal")
         x, y, width, height = place("org.kde.konsole")
         title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
@@ -253,7 +255,7 @@ def main():
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
-        vm.run("valcon-desktop tiling off")
+        vm.run("valcon-desktop tiling off; pkill -f valcon-customize; pkill -x konsole; sleep 2")
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * SLOW)
@@ -261,6 +263,12 @@ def main():
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
         check("Snapping puts windows side by side", ok, str(found))
+        vm.run("for n in 3 4 5; do (konsole --separate >/dev/null 2>&1 &); done")
+        ok, many = windows(lambda w: len(w) == 5 and sorted(x < w[-1][0] for x, *_ in w) == [False] * 3 + [True] * 2, 60 * SLOW)
+        check("Five windows share both halves, two and three", ok, str(many))
+        vm.run("pgrep -x konsole | tail -n 3 | xargs kill")
+        ok, found = windows(lambda w: w == found)
+        check("With the last two they are side by side again", ok, str(found))
         first = 'workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[0]'
         kwin(f"[workspace.activeWindow = {first}, {first}.fullScreen = true].length")
         time.sleep(SLOW)
