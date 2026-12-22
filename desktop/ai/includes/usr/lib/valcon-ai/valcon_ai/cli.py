@@ -9,8 +9,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from . import config
-from .chat import Chat
+from . import config, look
+from .chat import PERSONAL, Chat
 from .engagement import Engagement
 from .model import Model, ModelError
 from .scope import ScopeError
@@ -54,6 +54,9 @@ class Terminal:
 
     def ran(self, what):
         self.say(f"[{line(what)}]")
+
+    def can_undo(self, title):
+        self.say('Type "undo" to go back.')
 
     def confirm(self, p):
         self.say(f"\n  {p.title}")
@@ -176,6 +179,22 @@ def model_command(args):
     say(f'Done. To use it, put this line in {config.USER}:\nmodel = "{args.name}"')
 
 
+def look_command(args):
+    """Change the look straight from the terminal. No model is needed for this."""
+    if not look.available():
+        raise ValueError("This system has no Valcon desktop to change.")
+    changer = look.Look(PERSONAL)
+    if args.action_name == "look" and not args.setting:
+        say(f"Settings: {', '.join(look.settings())}\n{look.describe()}")
+        return
+    setting = "undo" if args.action_name == "undo" else args.setting
+    change = changer.plan(setting, " ".join(getattr(args, "value", [])))
+    changer.apply(change)
+    say(f"Done: {change.title}")
+    if setting not in ("undo", "settings"):
+        say("Undo it with: valcon-ai undo")
+
+
 def find_engagement(name):
     if name:
         for folder in (Path(name), HOME / name):
@@ -196,6 +215,10 @@ def parse(argv):
     c.add_argument("name")
     c = sub.add_parser("ask", help="answer one question and stop")
     c.add_argument("question", nargs="+")
+    c = sub.add_parser("look", help="change the desktop's look, for example: valcon-ai look theme light")
+    c.add_argument("setting", nargs="?")
+    c.add_argument("value", nargs="*")
+    sub.add_parser("undo", help="undo the last change of look")
     c = sub.add_parser("model", help="list the models, or download one")
     c.add_argument("action", nargs="?", choices=["list", "get"], default="list")
     c.add_argument("name", nargs="?")
@@ -211,6 +234,9 @@ def main(argv=None):
         settings = config.load()
         if args.action_name == "model":
             model_command(args)
+            return 0
+        if args.action_name in ("look", "undo"):
+            look_command(args)
             return 0
         engagement = None
         if args.action_name == "new":
@@ -254,6 +280,6 @@ def main(argv=None):
     except KeyboardInterrupt:
         say()
         return 130
-    except (config.ConfigError, ScopeError, ModelError, OSError) as e:
+    except (config.ConfigError, ScopeError, ModelError, OSError, ValueError) as e:
         print(f"valcon-ai: {clean(str(e))}", file=sys.stderr)
         return 1

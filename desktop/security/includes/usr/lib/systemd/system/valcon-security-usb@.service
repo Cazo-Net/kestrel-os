@@ -1,0 +1,6 @@
+[Unit]
+Description=Decide about the refused USB device %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/valcon-security usb-arrived %i

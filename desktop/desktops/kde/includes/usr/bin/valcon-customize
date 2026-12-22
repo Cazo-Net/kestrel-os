@@ -74,6 +74,7 @@ class Window(QWidget):
                 ("bar", "Side bar", "preferences-desktop-taskbar", self.bar_page()),
                 ("terminal", "Terminal", "utilities-terminal", self.terminal),
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
+                ("performance", "Performance", "preferences-system-performance", self.performance_page()),
                 ("more", "More", "configure", self.more_page())):
             names.append(name)
             item = QListWidgetItem(QIcon.fromTheme(icon), title)
@@ -84,7 +85,8 @@ class Window(QWidget):
         self.menu.setFixedWidth(MENU[False])
         self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
-        self.loaders = {names.index("windows"): self.load_windows, names.index("bar"): self.load_bar}
+        self.loaders = {names.index("windows"): self.load_windows, names.index("bar"): self.load_bar,
+                        names.index("performance"): lambda: self.performance.setChecked(desktop.performance())}
         self.pages.currentChanged.connect(self.load_page)
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
         if sys.argv[1:] == ["shortcuts"]:
@@ -300,6 +302,38 @@ class Window(QWidget):
             found = found or shown
         self.table.setRowHidden(heading, not found)
 
+    def performance_page(self):
+        widget, box = self.page("Performance", "For older computers. It changes only your own settings, "
+                                               "and turning it off brings them back.")
+        self.performance = switch = QCheckBox("Performance mode")
+        switch.setChecked(desktop.performance())
+        switch.clicked.connect(lambda on: self.apply("performance", "on" if on else "off"))
+        box.addWidget(switch)
+        lines = ["Turns off animations.", "Turns off the blur behind panels and menus.",
+                 "Stops indexing your files in the background, if you had turned that on."]
+        light = desktop.light_model()
+        if light is not None:
+            lines.append("Uses the smaller AI model. It answers faster, but makes more mistakes.")
+        text = QLabel("<ul>" + "".join(f"<li>{line}</li>" for line in lines) + "</ul>")
+        text.setWordWrap(True)
+        box.addWidget(text)
+        note = QLabel("During games and heavy scans, background work such as file indexing and new backups "
+                      "always waits, whether this is on or off. It carries on afterwards.")
+        note.setWordWrap(True)
+        box.addWidget(note)
+        if light is False:
+            note = QLabel("The smaller AI model is not on this computer yet. It is a 1.3 GB download.")
+            note.setWordWrap(True)
+            button = QPushButton("Download the smaller model")
+            # In a terminal, which shows the progress. Performance mode picks the model up once it is there.
+            get = ("valcon-ai model get light && { valcon-desktop performance status | grep -q off || "
+                   "valcon-desktop performance on; }; read -p 'Press Enter to close. ' _")
+            button.clicked.connect(lambda: subprocess.Popen(["konsole", "-e", "bash", "-c", get], stderr=subprocess.DEVNULL))
+            box.addWidget(note)
+            box.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addStretch()
+        return widget
+
     def settings_button(self, text, module):
         button = QPushButton(text)
         button.clicked.connect(lambda: subprocess.Popen(["systemsettings", module], stderr=subprocess.DEVNULL))
@@ -324,7 +358,8 @@ class Window(QWidget):
     def reset(self):
         answer = QMessageBox.question(self, "Reset the desktop?",
                                       "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and "
-                                      "side bar. Your files, pictures and desktop shortcuts are not changed.")
+                                      "side bar, and turns Performance mode off. Your files, pictures and desktop shortcuts are "
+                                      "not changed.")
         if answer == QMessageBox.StandardButton.Yes:
             self.apply("reset")
 
