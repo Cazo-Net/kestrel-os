@@ -1,0 +1,10 @@
+[Unit]
+Description=Looks after login and twice a day whether a backup is due
+
+[Timer]
+# Not while the desktop starts. The fixed times are for computers that are never switched off.
+OnStartupSec=10min
+OnCalendar=*-*-* 12,17:30
+
+[Install]
+WantedBy=timers.target

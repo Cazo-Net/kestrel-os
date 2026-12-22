@@ -96,6 +96,18 @@ class OnlyWhatIsThere(Case):
         for title, there in (("Customize", True), ("Inspector", True), ("Recon", False), ("Valcon AI", False), ("Security tools", False)):
             self.assertEqual(title in text, there, title)
 
+    def test_no_text_is_cut_when_every_app_is_there(self):
+        self.install(*(name for name, _title, _text in welcome.APPS))
+        welcome.TOOLS.write_text("Discover|amass|go\n")
+        tour = welcome.Tour()
+        tour.show()
+        for number in range(tour.pages.count()):
+            tour.show_page(number)
+            self.app.processEvents()
+            for label in tour.pages.widget(number).findChildren(QLabel):
+                if label.wordWrap():
+                    self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()), label.text())
+
     def test_tools_are_counted_without_data(self):
         welcome.TOOLS.write_text("# stage | command\nDiscover|amass|go\nScan|nuclei|go\nData|seclists|git\n")
         self.assertIn("2 tools", self.text(welcome.Tour(), 3))
