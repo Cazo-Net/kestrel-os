@@ -42,7 +42,7 @@ PAGE = '<path d="M20 15 H37 L45 23 V46 a3 3 0 0 1 -3 3 H20 a3 3 0 0 1 -3 -3 V18 
 ICONS = {
     ("utilities-terminal", "org.kde.konsole", "konsole", "terminal"):
         tile(line("M18 23 L27 32 L18 41") + line("M32 42 H46", AMBER)),
-    ("system-file-manager", "org.kde.dolphin", "file-manager"):
+    ("system-file-manager", "valcon-files", "org.kde.dolphin", "file-manager"):
         '<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F08A24"/><stop offset="1" stop-color="#D96F12"/></linearGradient>'
         '<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBC07A"/><stop offset="1" stop-color="#EFA04C"/></linearGradient></defs>'
         '<path d="M6 16 a5 5 0 0 1 5 -5 H23 a5 5 0 0 1 3.6 1.5 L30 16 H53 a5 5 0 0 1 5 5 V40 H6 Z" fill="url(#b)"/>'

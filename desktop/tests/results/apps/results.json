@@ -183,5 +183,25 @@
     "check": "Backup: nothing on the USB disk is readable",
     "passed": true,
     "detail": "0 matches in the disk's image"
+  },
+  {
+    "check": "Files: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 174 ms, all after 16088 ms, sorted twice in 99 ms, all chosen in 1144 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2129 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 83476ms"
+  },
+  {
+    "check": "Files: Meta+E opens it",
+    "passed": true,
+    "detail": "4612 /usr/bin/valcon-files\n4630 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesoSzFrD.1.kioworker.socket"
+  },
+  {
+    "check": "Files: other programs open folders with it",
+    "passed": true,
+    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@7a4eb789f40b455daefdb938a4bc13e0.service"
+  },
+  {
+    "check": "Files: a program that wants to show a file starts it",
+    "passed": true,
+    "detail": "active"
   }
 ]

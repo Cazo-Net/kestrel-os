@@ -3,10 +3,11 @@
 # Two actions that do the same, each with a key of its own, share a line with | between them.
 == Open
 services][org.kde.konsole.desktop	_launch	Terminal
-services][org.kde.dolphin.desktop	_launch	Files
+services][valcon-files.desktop	_launch	Files
 services][firefox-esr.desktop	_launch	Browser
 services][org.kde.krunner.desktop	_launch	Search for anything
 services][valcon-customize.desktop	_launch	Customize the desktop
+services][valcon-settings.desktop	_launch	All settings
 services][valcon-shortcuts.desktop	_launch	Show all shortcuts
 == Security work
 services][valcon-recon.desktop	_launch	Recon: scan a client's systems

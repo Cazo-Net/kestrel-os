@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for zenity while Valcon Gaming gets Steam, so that everything stays in its window.
+text=
+for part; do
+    case $part in
+        --question) exit 0 ;; # "Shall I install Steam?" The button in that window asked the same.
+        --progress) cat > /dev/null; exit 0 ;;
+        --text=*) text=${part#--text=} ;;
+    esac
+done
+printf '%s\n' "$text" > "$STEAM_SAYS"

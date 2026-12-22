@@ -1,0 +1,9 @@
+# Added by Valcon Graphics with AMD's rendering runtime, and deleted when it is removed.
+# Take only AMD's own packages from AMD.
+Package: amdrocm-*
+Pin: origin stable.repo.amd.com
+Pin-Priority: 500
+
+Package: *
+Pin: origin stable.repo.amd.com
+Pin-Priority: -1
