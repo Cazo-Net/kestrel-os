@@ -1,4 +1,4 @@
-"""The monitor's window: an overview, the programs, and the network connections."""
+"""The monitor's window: an overview, the live traffic, the programs, and the network connections."""
 import datetime
 import os
 import re
@@ -7,82 +7,31 @@ import sys
 import time
 from pathlib import Path
 
+import psutil
 from PySide6.QtCore import QLocale, QProcess, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout, QHeaderView, QLineEdit, QMainWindow,
-                               QScrollArea, QSplitter, QStackedWidget, QTabBar, QTreeWidget, QTreeWidgetItem)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QLineEdit, QMainWindow, QMenu, QScrollArea, QSplitter,
+                               QStackedWidget, QSystemTrayIcon, QTabBar)
 
 from valcon_apps import ui
 from valcon_apps.ui import Card, box, button, label, plain
 from valcon_netscan.ports import KNOWN
 
-from . import model
+from . import ending, live, model
 from .chart import Chart, Key, Meter
 from .model import size
+from .rows import Role, Row, table
+from .windows import Windows
 
-PAGES = ("overview", "programs", "network")
+PAGES = ("overview", "traffic", "programs", "network")
+OVERVIEW, TRAFFIC, PROGRAMS, NETWORK = range(4)
+MEMORY = "memory"        # the programs, those with the most memory first
+SOON = 15                # seconds that a program may take to show its first window
 INSPECTOR = "/usr/bin/valcon-inspector"
-Role = Qt.ItemDataRole
 
 
 def percent(n):
     return f"{n:.0f} %" if n >= 9.95 or n < .05 else f"{n:.1f} %"
-
-
-class Row(QTreeWidgetItem):
-    """A row that sorts by its values and not by their text."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.values = ()
-
-    def show(self, values, texts):
-        self.values = values
-        for i, text in enumerate(texts):
-            if self.text(i) != text:
-                self.setText(i, text)
-
-    def __lt__(self, other):
-        i = self.treeWidget().sortColumn()
-        a, b = self.values[i], other.values[i]
-        return a < b if a != b else self.values[0] > other.values[0]
-
-
-def table(columns, wide=0):
-    t = QTreeWidget()
-    t.setHeaderLabels(columns)
-    t.setFrameShape(QFrame.Shape.NoFrame)
-    t.setUniformRowHeights(True)
-    t.setAllColumnsShowFocus(True)
-    t.setSortingEnabled(True)
-    t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-    t.header().setStretchLastSection(False)
-    for i in range(len(columns)):
-        t.header().setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i == wide else QHeaderView.ResizeMode.Interactive)
-    return t
-
-
-class Apps:
-    """Names and icons of installed apps, from their desktop files."""
-
-    FOLDERS = (Path.home() / ".local/share/applications", Path("/usr/local/share/applications"), Path("/usr/share/applications"),
-               Path("/var/lib/flatpak/exports/share/applications"))
-
-    def __init__(self):
-        self.known = {}
-
-    def find(self, unit):
-        if unit not in self.known:
-            self.known[unit] = ("", "")
-            for folder in self.FOLDERS if unit and "/" not in unit else ():
-                try:
-                    text = (folder / f"{unit}.desktop").read_text(errors="replace").split("\n[", 1)[0]
-                except OSError:
-                    continue
-                name, icon = (re.search(rf"^{key}=(.+)$", text, re.M) for key in ("Name", "Icon"))
-                self.known[unit] = (name[1].strip() if name else "", icon[1].strip() if icon else "")
-                break
-        return self.known[unit]
 
 
 class Window(ui.ThemeWatch, QMainWindow):
@@ -90,62 +39,99 @@ class Window(ui.ThemeWatch, QMainWindow):
         super().__init__()
         self.setWindowTitle("Valcon Monitor")
         self.resize(1120, 740)
-        self.load, self.programs, self.apps = model.Load(), model.Programs(), Apps()
+        self.load, self.programs, self.apps = model.Load(), model.Programs(), model.Apps()
         self.shown = None        # key of the program in the details
         self.rows, self.links = {}, {}
+        self.groups, self.alone = {}, {}     # programs in the list, and the memory of those without a window
         self.beat, self.at = 0, time.monotonic()
+        self.busy = False        # whether the processor has little time to spare
+        self.tray = None
         self.tabs = QTabBar()
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
-        for text, icon in (("Overview", "utilities-system-monitor"), ("Programs", "view-list-details"), ("Network", "network-wired")):
+        for text, icon in (("Overview", "utilities-system-monitor"), ("Traffic", "network-wireless"), ("Programs", "view-list-details"),
+                           ("Connections", "network-wired")):
             self.tabs.addTab(QIcon.fromTheme(icon), text)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search")
         self.search.setClearButtonEnabled(True)
         self.search.addAction(QIcon.fromTheme("edit-find"), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setMaximumWidth(300)
-        self.search.textChanged.connect(lambda: self.refresh())
+        self.search.textChanged.connect(self.search_changed)
         self.everything = QCheckBox("Show system programs")
         self.everything.setToolTip("Also show programs of the system and of other users")
         self.everything.toggled.connect(lambda: self.refresh())
+        self.no_window = QCheckBox()
+        self.no_window.setToolTip("Only show programs that you started and that go on without a window")
+        self.no_window.toggled.connect(lambda: self.refresh())
+        self.windows = Windows(lambda: self.pages.currentIndex() == PROGRAMS and self.refresh())
         self.pages = QStackedWidget()
-        for page in (self.make_overview(), self.make_programs(), self.make_network()):
+        self.traffic = live.Page(self)
+        for page in (self.make_overview(), self.traffic, self.make_programs(), self.make_network()):
             self.pages.addWidget(page)
-        self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
+        self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.no_window, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
                                       self.pages, gap=0))
         self.tabs.currentChanged.connect(self.turn)
-        for i in range(3):
+        for i in range(len(PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, lambda i=i: self.tabs.setCurrentIndex(i))
         QShortcut(QKeySequence("Ctrl+F"), self, self.find)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.search.clear)
+        for keys, action in (("Ctrl+R", self.traffic.toggle_record), ("Ctrl+S", self.traffic.save_table)):
+            QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and action())
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.escape)
         self.clock = QTimer(self, interval=1000)
         self.clock.timeout.connect(self.tick)
         self.programs.look()
-        chosen = next((a.removeprefix("--") for a in sys.argv[1:] if a.removeprefix("--") in PAGES), "overview")
-        self.tabs.setCurrentIndex(PAGES.index(chosen))
-        self.turn(PAGES.index(chosen))
+        self.open(next((a.removeprefix("--") for a in sys.argv[1:]), ""))
+        self.turn(self.tabs.currentIndex())
+
+    def open(self, page):
+        if page == MEMORY:
+            self.tree.sortByColumn(2, Qt.SortOrder.DescendingOrder)
+            page = PAGES[PROGRAMS]
+        if page in PAGES:
+            self.tabs.setCurrentIndex(PAGES.index(page))
 
     def find(self):
-        if not self.pages.currentIndex():
-            self.tabs.setCurrentIndex(1)
+        if self.pages.currentIndex() == OVERVIEW:
+            self.tabs.setCurrentIndex(PROGRAMS)
         self.search.setFocus()
         self.search.selectAll()
 
+    def search_changed(self):
+        self.traffic.search()
+        self.refresh()
+
+    def escape(self):
+        if self.pages.currentIndex() == TRAFFIC and not self.search.text():
+            self.traffic.choose(None, None, None)
+        self.search.clear()
+
     def turn(self, i):
         self.pages.setCurrentIndex(i)
-        self.search.setVisible(i > 0)
-        self.everything.setVisible(i > 0)
+        self.search.setVisible(i != OVERVIEW)
+        self.everything.setVisible(i in (PROGRAMS, NETWORK))
+        self.no_window.hide()   # the programs show it once they know about windows
+        self.watch_windows()
         self.refresh()
+
+    def watch_windows(self):
+        """Hear about windows only while the programs are shown, because KWin has better things to do."""
+        if self.isVisible() and self.pages.currentIndex() == PROGRAMS:
+            self.windows.start()
+        else:
+            self.windows.stop()
 
     # Only a window that can be seen does any work
 
     def showEvent(self, event):
         super().showEvent(event)
         self.clock.start()
+        self.watch_windows()
 
     def hideEvent(self, event):
         super().hideEvent(event)
         self.clock.stop()
+        self.watch_windows()
 
     def tick(self):
         if not self.windowHandle().isExposed():
@@ -159,18 +145,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.beat += 1
         self.take_load()
         page = self.pages.currentIndex()
-        if self.beat % 2 == 0 and page < 2 or self.beat % 3 == 0 and page == 2:
+        if self.beat % (3 if page == NETWORK else 2) == 0:
             self.refresh()
 
     def refresh(self):
+        """Update the page that is shown. The traffic updates itself, once the counter has something new."""
         page = self.pages.currentIndex()
-        if page == 0:
+        if page == OVERVIEW:
             self.programs.look()
             self.fill_overview()
-        elif page == 1:
+        elif page == PROGRAMS:
             self.programs.look()
             self.fill_programs()
-        else:
+        elif page == NETWORK:
             self.fill_network()
 
     # Overview
@@ -193,7 +180,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         lines = box(gap=6)
         for name, value in self.busy_rows:
             lines.addLayout(box(name, 1, value, across=True))
-        busy = Card(box(label("Busiest programs", "heading"), 1, button("All programs", lambda: self.tabs.setCurrentIndex(1)), across=True), lines, 1)
+        busy = Card(box(label("Busiest programs", "heading"), 1, button("All programs", lambda: self.open("programs")), across=True), lines, 1)
         self.disks = box(gap=10)
         disks = Card(label("Storage", "heading"), self.disks, 1)
         grid.addWidget(busy, 2, 0)
@@ -214,6 +201,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def take_load(self):
         cpu, memory, received, sent, read, written = self.load.read()
+        self.busy = cpu > 70
         used = memory.total - memory.available
         self.cpu.add(cpu)
         self.memory.add(used / memory.total * 100)
@@ -243,20 +231,23 @@ class Window(ui.ThemeWatch, QMainWindow):
                                          across=True), meter, gap=4))
 
     def fill_overview(self):
-        groups = [(sum(p.cpu for p in all_), sum(p.memory for p in all_), key, main) for key, main, all_ in self.programs.groups(True) if not main.kernel]
+        groups = [(sum(p.cpu for p in all_), sum(p.memory for p in all_), main, all_) for _, main, all_ in self.programs.groups(True) if not main.kernel]
         groups.sort(key=lambda g: (round(g[0], 1), g[1]), reverse=True)
-        for (name, value), (cpu, memory, _key, main) in zip(self.busy_rows, groups):
+        self.programs.weigh([p for *_, all_ in groups[:len(self.busy_rows)] for p in all_])
+        for (name, value), (cpu, _, main, all_) in zip(self.busy_rows, groups):
             name.setText(plain(self.title_of(main), 40))
-            value.setText(f"{percent(cpu)}  ·  {size(memory)}")
+            value.setText(f"{percent(cpu)}  ·  {size(sum(p.memory for p in all_))}")
 
     # Programs
 
     def make_programs(self):
         self.tree = table(("Program", "Processor", "Memory", "User", "Process"))
-        for i, w in ((1, 110), (2, 100), (3, 100), (4, 120)):
+        for i, w in ((1, 100), (2, 100), (3, 100), (4, 190)):
             self.tree.setColumnWidth(i, w)
         self.tree.sortByColumn(1, Qt.SortOrder.DescendingOrder)
         self.tree.currentItemChanged.connect(lambda item, _old: self.show_program(item.data(0, Role.UserRole) if item else None))
+        QShortcut(QKeySequence(Qt.Key.Key_Delete), self.tree, self.end, context=Qt.ShortcutContext.WidgetShortcut)
+        self.in_use = label("", muted=True, wrap=False)
         self.details = box(margins=16, gap=10)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
         area = QScrollArea()
@@ -266,7 +257,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         area.setWidget(ui.page(self.details))
         area.setMinimumWidth(320)
         split = QSplitter()
-        split.addWidget(self.tree)
+        split.addWidget(ui.page(ui.page(self.in_use, margins=(16, 10, 16, 10)), ui.Line(), self.tree, gap=0))
         split.addWidget(area)
         split.setSizes([740, 380])
         split.setStretchFactor(0, 1)
@@ -274,7 +265,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         return split
 
     def title_of(self, main):
-        return self.apps.find(main.unit)[0] or main.name
+        return main.name if main.is_game else self.apps.find(main.unit)[0] or main.name
+
+    def goes_on_without_a_window(self, main, all_):
+        """Whether the user started a program that holds memory but has no window to close it with. Unknown is no."""
+        return self.windows.pids is not None and main.by_user and time.time() - self.programs.began(main) > SOON and \
+            not any(p.pid in self.windows.pids or p.terminal or p.session or p.pid == os.getpid() for p in all_)
 
     def fill_programs(self):
         """Update the list in place, so that the selection and the scroll position stay."""
@@ -283,13 +279,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.tree.setSortingEnabled(False)
         self.tree.setColumnHidden(3, not self.everything.isChecked())
         self.groups, seen = {}, set()
-        for key, main, all_ in self.programs.groups(self.everything.isChecked()):
+        groups = self.programs.groups(self.everything.isChecked())
+        self.programs.weigh([p for *_, all_ in groups for p in all_])
+        self.alone = {key: sum(p.memory for p in all_) for key, main, all_ in groups if self.goes_on_without_a_window(main, all_)}
+        self.show_memory()
+        for key, main, all_ in groups:
+            if self.no_window.isChecked() and key not in self.alone:
+                continue
             title = "Kernel" if main.kernel else self.title_of(main)
             hay = f"{title} {main.name} {main.pid} {' '.join(p.name for p in all_)} {model.user(main.uid)}".casefold()
             if not all(w in hay for w in words):
                 continue
             self.groups[key] = (title, main, all_)
-            self.put(key, None, title, main, all_, self.apps.find(main.unit)[1])
+            self.put(key, None, title, main, all_, f"steam_icon_{main.is_game}" if main.is_game else self.apps.find(main.unit)[1])
             seen.add(key)
             if len(all_) > 1:
                 for p in all_:
@@ -310,6 +312,14 @@ class Window(ui.ThemeWatch, QMainWindow):
         elif self.shown:
             self.update_details()
 
+    def show_memory(self):
+        """How full the memory is, and what holds it for no visible reason."""
+        memory, many = psutil.virtual_memory(), len(self.alone)
+        self.in_use.setText(f"{size(memory.total - memory.available)} of {size(memory.total)} of memory in use" + (
+            f"  ·  {many} program{'s' * (many > 1)} without a window hold{'s' * (many == 1)} {size(sum(self.alone.values()))}" if many else ""))
+        self.no_window.setText(f"Without a window ({many})")
+        self.no_window.setVisible(self.windows.pids is not None and (many > 0 or self.no_window.isChecked()))
+
     def put(self, key, parent, title, main, all_, icon):
         row = self.rows.get(key)
         if row is None:
@@ -318,10 +328,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             for i in (1, 2, 4):
                 row.setTextAlignment(i, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if not parent:
-                row.setIcon(0, QIcon.fromTheme(icon or "application-x-executable") if not icon.startswith("/") else QIcon(icon))
+                row.setIcon(0, ui.program_icon(icon))
         cpu, memory = sum(p.cpu for p in all_), sum(p.memory for p in all_)
         row.show((title.casefold(), cpu, memory, main.uid, main.pid),
-                 (plain(title, 80), percent(cpu), size(memory), model.user(main.uid), str(main.pid) if len(all_) == 1 else f"{len(all_)} processes"))
+                 (plain(title, 80), percent(cpu), size(memory), model.user(main.uid),
+                  ("No window  ·  " if key in self.alone else "") + (str(main.pid) if len(all_) == 1 else f"{len(all_)} processes")))
 
     def chosen(self):
         """The name, main process and processes of what is shown in the details."""
@@ -355,6 +366,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         notes = []
         for p in all_:
             notes += [n for n in p.notes(any(s.open_to_network for s in links if s.pid == p.pid)) if n not in notes]
+        if key in self.alone:
+            notes.insert(0, "You started it, and it goes on without a window. Some programs do that on purpose, such as those with an icon in the panel.")
         if notes:
             self.details.addWidget(Card(label("Worth knowing", "strong"), *(label(n) for n in notes), margins=12))
         file = main.exe.removesuffix(" (deleted)")
@@ -380,10 +393,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.described = self.facts_of(main, all_)
         self.show_load(all_)
 
-    @staticmethod
-    def facts_of(main, all_):
+    def facts_of(self, main, all_):
         """What the details say that can change while they are shown, as when a program turns into another one."""
-        return main, main.name, {n for p in all_ for n in p.notes()}
+        return main, main.name, self.shown in self.alone, {n for p in all_ for n in p.notes()}
 
     def update_details(self):
         found = self.chosen()
@@ -437,36 +449,12 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def insist(self, title, targets):
         """Offer force to a program that did not end by itself."""
-        left = [t for t in targets if self.alive(*t)]
+        left = [t for t in targets if ending.alive(*t)]
         if left and ui.ask(self, f"{plain(title, 60)} is still running", "Force it to end? It gets no chance to save anything.", "Force it", danger=True):
             self.send(left, signal.SIGKILL)
 
-    @staticmethod
-    def alive(pid, started):
-        try:
-            text = Path(f"/proc/{pid}/stat").read_text(errors="replace")
-        except OSError:
-            return False
-        rest = text[text.rindex(")") + 2:].split()
-        return int(rest[19]) == started and rest[0] not in "ZX"
-
     def send(self, targets, number):
-        failed = 0
-        for pid, started in targets:
-            try:
-                fd = os.pidfd_open(pid)   # holds on to this process, so that a new one with the same number is safe
-            except OSError:
-                continue
-            try:
-                if self.alive(pid, started):
-                    signal.pidfd_send_signal(fd, number)
-            except ProcessLookupError:
-                pass
-            except OSError:
-                failed += 1
-            finally:
-                os.close(fd)
-        if failed:
+        if ending.send(targets, number):
             ui.tell(self, "Not everything could be ended", "Some of its processes belong to another user.")
         self.refresh()
 
@@ -525,7 +513,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             row = self.links.get(key)
             if row is None:
                 row = self.links[key] = Row(t)
-                row.setIcon(0, QIcon.fromTheme(self.apps.find(p.unit)[1] if p and self.apps.find(p.unit)[1] else "application-x-executable"))
+                row.setIcon(0, ui.program_icon(self.apps.find(p.unit)[1] if p else ""))
                 row.setToolTip(2, f"{kind}, port {port}")
             row.setData(0, Role.UserRole, (p.pid, p.started) if p else None)
             texts = (plain(name, 60), what + (f" ({count})" if count > 1 else ""), f"{remote}" if remote else f"Port {port}",
@@ -542,7 +530,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not p or p.started != who[1]:
             return
         self.search.clear()
-        self.tabs.setCurrentIndex(1)
+        self.no_window.setChecked(False)
+        self.open("programs")
+        self.programs.look()
+        self.fill_programs()
         key = (p.uid, p.unit) if p.unit else (p.uid, p.pid)
         if key not in self.rows:
             self.everything.setChecked(True)
@@ -550,6 +541,47 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.tree.setCurrentItem(self.rows[key])
             self.tree.scrollToItem(self.rows[key])
 
+    # Recording goes on without the window
+
+    def show_recording(self, on):
+        if on and self.tray is None and QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(QIcon.fromTheme("media-record"), self)
+            self.tray.setToolTip("Valcon Monitor keeps a table of this computer's traffic")
+            menu = QMenu(self)
+            menu.addAction("Show the traffic", lambda: self.come("traffic"))
+            menu.addAction("Stop recording", self.traffic.end_record)
+            self.tray.setContextMenu(menu)
+            self.tray.activated.connect(lambda why: why == QSystemTrayIcon.ActivationReason.Trigger and self.come("traffic"))
+            self.tray.show()
+        elif not on and self.tray:
+            self.tray.hide()
+            self.tray.deleteLater()
+            self.tray = None
+            if not self.isVisible():
+                QApplication.quit()
+
+    def come(self, page, token=""):
+        """Show the window that is already open, or that was closed while it records."""
+        if token:
+            os.environ["XDG_ACTIVATION_TOKEN"] = token   # the desktop's permission to come to the front
+        self.open(page)
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event):
+        if self.tray:
+            self.tray.showMessage("The recording goes on", "This icon shows the traffic again, and stops the recording.", self.tray.icon())
+            self.hide()
+            event.ignore()
+            return
+        self.traffic.end_record()
+        self.traffic.stop()
+        self.windows.stop()
+        super().closeEvent(event)
+
     def restyle(self):
+        self.traffic.restyle()
         for chart in self.charts:
             chart.update()

@@ -209,5 +209,4 @@ class Network(Engagement):
         rows = [("Address", "Name", "Your name for it", "Hardware address", "Maker", "Open ports", "Last seen")]
         for _, d in self.listed():
             rows.append((d["address"], d["name"], d["label"], d["mac"], d["maker"], " ".join(map(str, self.ports(d))), d["seen"]))
-        # A device could call itself =CMD(...), which a spreadsheet would run.
-        return [tuple("'" + c if c[:1] in "=+-@\t" and c[:1] else c for c in row) for row in rows]
+        return rows

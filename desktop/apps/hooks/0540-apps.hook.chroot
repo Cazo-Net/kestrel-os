@@ -1,0 +1,5 @@
+#!/bin/sh
+# Services of Valcon's own apps
+set -e
+
+systemctl enable valcon-traffic.socket
