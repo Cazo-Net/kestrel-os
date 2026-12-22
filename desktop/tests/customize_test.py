@@ -6,7 +6,7 @@ display, presses the shortcuts and moves the pointer to the bar. Results go to
 tests/results/customize/. It takes about 40 minutes without KVM; --only repeats single parts,
 without writing results.json.
 """
-import argparse, json, pathlib, re, time
+import argparse, base64, json, pathlib, re, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
@@ -36,6 +36,21 @@ def main():
         vm.qmp("input-send-event", events=[
             {"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
             for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
+
+    def send(kind, what, *states):
+        """Press (True) and release (False) a mouse button or a key."""
+        data = {"button": what} if kind == "btn" else {"key": {"type": "qcode", "data": what}}
+        vm.qmp("input-send-event", events=[{"type": kind, "data": {"down": down} | data} for down in states])
+        time.sleep(.2 * SLOW)
+
+    def kwin(expression):
+        """What KWin says about its windows, with a script that prints it."""
+        script = base64.b64encode(f'print("ANSWER " + ({expression}))'.encode()).decode()
+        return vm.run(f"echo {script} | base64 -d > /tmp/ask.js; s=org.kde.kwin.Scripting;"
+                      " qdbus6 org.kde.KWin /Scripting $s.unloadScript ask >/dev/null;"
+                      " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/ask.js ask >/dev/null;"
+                      " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
+                      " journalctl --user -b --no-pager -o cat | grep -o 'ANSWER .*' | tail -1")[1].removeprefix("ANSWER ")
 
     def page(name, screenshot):
         """Open a page of Valcon Customize."""
@@ -94,6 +109,12 @@ def main():
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         open_terminal("3-terminal")
+        before = vm.rows()
+        vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
+        time.sleep(2 * SLOW)
+        vm.settle(10 * SLOW)
+        moved = sum(x != y for x, y in zip(before, vm.rows()))
+        check("The title bar stays as it is when a setting changes", moved < 5, f"{moved} rows differ")
         for _ in range(3):   # after two, each part is higher than wide at the latest
             vm.key("ctrl", "shift", "ret")
             time.sleep(4 * SLOW)
@@ -152,6 +173,15 @@ def main():
         check("Values that make no sense are refused", rc != 0 and len(out.splitlines()) == 5, out.replace("\n", "; "))
         vm.run("pkill -x konsole")
         check("The Terminal page opens", page("terminal", "9-terminal-page"))
+        before = vm.run("valcon-terminal")[1]
+        x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "valcon-customize")'
+                                            '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
+        pointer(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
+        for _ in range(15):
+            send("btn", "wheel-down", True, False)
+        time.sleep(3 * SLOW)
+        vm.screenshot("9-terminal-page-end")
+        check("Scrolling the page changes no setting", vm.run("valcon-terminal")[1] == before)
         vm.run("valcon-terminal reset; valcon-desktop theme dark")
         rc, out = vm.run("ls ~/.local/share/konsole/*.profile ~/.local/share/konsole/*.colorscheme 2>/dev/null;"
                          " kreadconfig6 --file konsolerc --group 'Desktop Entry' --key DefaultProfile;"
@@ -169,18 +199,14 @@ def main():
 
     def tiling():
         """On, other gaps while it runs, and off again."""
-        vm.run("cat > /tmp/w.js <<< 'print(\"GEOM \" + workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\")"
-               ".map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(\",\")).join(\" \"));'")
+        places = ('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
+                  '.map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(",")).join(" ")')
 
         def windows(expected, seconds=20 * SLOW):
             """Place, size and "below others" of each terminal window, once they are as expected."""
             end = time.time() + seconds
             while True:
-                out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
-                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
-                             " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")[1]
-                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", out)]
+                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", kwin(places))]
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
@@ -264,14 +290,26 @@ def main():
         rc, out = vm.run("valcon-desktop shortcuts | grep -c Meta; valcon-desktop shortcuts | grep 'Not set'")
         check("Every shortcut in the list has a key", rc == 1 and int(out) > 35, out)
         press("Meta+/ shows all shortcuts", ("meta_l", "slash"), "pgrep -f 'valcon-customize shortcuts'", "14-shortcuts")
-        press("Meta+W shows all windows", ("meta_l", "w"), "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep overview", "15-overview")
+        # Without 3D graphics there is no overview, and the search lists the windows.
+        press("Meta+W shows all windows", ("meta_l", "w"), "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep overview"
+              " || { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectSupported overview | grep false; pgrep -x krunner; }", "15-overview")
         vm.key("esc")
         time.sleep(2 * SLOW)
         press("Meta+Esc opens Valcon Monitor", ("meta_l", "esc"), "pgrep -f valcon-monitor", "16-monitor")
         press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin", "17-files")
         press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector", "18-inspector")
         press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault", "19-vault")
-        press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "20-area")
+        first = kwin("workspace.activeWindow.resourceClass")
+        send("key", "meta_l", True)
+        for _ in range(2):
+            send("key", "tab", True, False)
+        time.sleep(2 * SLOW)
+        vm.screenshot("20-switcher")
+        send("key", "meta_l", False)
+        time.sleep(2 * SLOW)
+        now = kwin("workspace.activeWindow.resourceClass")
+        check("Meta+Tab goes on to the third window", first.endswith("vault") and now.endswith("dolphin"), f"{first}, then {now}")
+        press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "21-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
         vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor; pkill -f valcon-customize")
@@ -280,7 +318,7 @@ def main():
         vm.key("meta_l", "v")
         check("Meta+V shows what was copied", vm.wait_for_change(before, 20 * SLOW))
         vm.settle(20 * SLOW)
-        vm.screenshot("21-copied")
+        vm.screenshot("22-copied")
         vm.key("esc")
 
     try:
