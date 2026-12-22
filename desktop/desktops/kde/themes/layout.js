@@ -4,10 +4,7 @@ top.location = "top";
 top.height = 2 * Math.round(gridUnit * 1.7 / 2);
 top.floating = false;
 
-const menu = top.addWidget("org.kde.plasma.kickoff");
-menu.currentConfigGroup = ["General"];
-menu.writeConfig("icon", "valcon");
-menu.writeConfig("menuLabel", "Valcon OS");
+top.addWidget("com.cazonet.valcon.launcher");
 top.addWidget("org.kde.plasma.panelspacer");
 const clock = top.addWidget("org.kde.plasma.digitalclock");
 clock.currentConfigGroup = ["Appearance"];
@@ -19,7 +16,16 @@ clock.writeConfig("fontFamily", "Inter");
 clock.writeConfig("fontSize", 10);
 clock.writeConfig("fontWeight", 500);
 top.addWidget("org.kde.plasma.panelspacer");
-top.addWidget("org.kde.plasma.systemtray");
+const tray = top.addWidget("org.kde.plasma.systemtray");
+// The tray keeps its settings in a containment of its own.
+const trayItems = desktopById(tray.readConfig("SystrayContainmentId"));
+if (trayItems) {
+    trayItems.currentConfigGroup = ["General"];
+    trayItems.writeConfig("shownItems", [
+        "org.kde.plasma.notifications", "org.kde.plasma.brightness", "org.kde.kscreen",
+        "org.kde.plasma.networkmanagement", "org.kde.plasma.bluetooth", "org.kde.plasma.volume",
+    ]);
+}
 const power = top.addWidget("org.kde.plasma.lock_logout");
 power.currentConfigGroup = ["General"];
 power.writeConfig("show_lockScreen", false);
@@ -29,7 +35,7 @@ power.writeConfig("show_requestShutDown", true);
 // Floating dock at the bottom.
 const dock = new Panel;
 dock.location = "bottom";
-dock.height = 2 * Math.round(gridUnit * 3.2 / 2);
+dock.height = 2 * Math.round(gridUnit * 3.9 / 2);
 dock.alignment = "center";
 dock.lengthMode = "fit";
 dock.floating = true;

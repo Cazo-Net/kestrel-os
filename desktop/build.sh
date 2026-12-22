@@ -52,10 +52,15 @@ if [ ! -f "$builder/.ready" ]; then
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
-if ! chroot "$builder" dpkg -s live-build librsvg2-bin libsixel-bin python3 >/dev/null 2>&1; then
+# What the build itself needs. A desktop can add its own, such as a compiler.
+tools="live-build librsvg2-bin libsixel-bin python3 fonts-inter grub-common"
+if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
+	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
+fi
+if ! chroot "$builder" dpkg -s $tools >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
-		live-build librsvg2-bin libsixel-bin python3
+		$tools
 fi
 
 mount -t proc proc "$builder/proc"
@@ -110,7 +115,6 @@ cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.sv
 # A tight crop of the logo for the terminal greeting.
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
 	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && img2sixel -p 16 art/logo.png > config/includes.chroot/usr/share/valcon/logo.six"
-in_builder "rsvg-convert -w 256 art/logo.svg -o config/includes.chroot/usr/share/plymouth/themes/valcon/logo.png"
 
 # Let the desktop generate its own files, such as themes. It must also draw
 # config/wallpaper.png, which the boot menu uses.
@@ -132,7 +136,8 @@ mkdir -p "$c/bootloaders"
 cp -r "$builder/usr/share/live/build/bootloaders/grub-pc" "$c/bootloaders/"
 cp -r "$here/bootloader/." "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
-mv "$c/wallpaper.png" "$c/bootloaders/grub-pc/splash.png"
+in_builder "art/render-boot.sh config/wallpaper.png config/bootloaders/grub-pc config/includes.chroot/usr/share/plymouth/themes/valcon"
+rm -f "$c/wallpaper.png"
 rm -f "$c/bootloaders/grub-pc/splash.svg"
 
 in_builder "lb build" 2>&1 | tee "$out/build.log"

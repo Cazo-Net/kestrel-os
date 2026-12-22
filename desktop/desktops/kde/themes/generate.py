@@ -127,7 +127,7 @@ def preview(t):
 def color_scheme(t, scheme):
     u, ansi = t["ui"], t["ansi"]
     alternate = mix(u["window"], u["text"], .06)
-    header = mix(u["window"], "#000000", .2 if t["dark"] else .05)
+    header = mix(u["window"], "#000000", .04 if t["dark"] else .05)
 
     def group(name, background, alt, text=u["text"], muted=u["muted"], accent=u["accent"], link=ansi["blue"]):
         values = {"BackgroundNormal": background, "BackgroundAlternate": alt,
@@ -165,8 +165,8 @@ def konsole(t, scheme):
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
     write(f"konsole/{scheme}.profile",
-          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11,-1,5,400,0,0,0,0,0\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=30\n\n"
+          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=24\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 
@@ -187,7 +187,7 @@ def main():
             "KPlugin": {"Authors": [{"Name": "CAZO NET"}], "Category": "", "Id": ident, "Version": "0.1.0",
                         "Name": f"Valcon {t['name']}", "Description": t["description"]},
             "X-Plasma-APIVersion": "2"}, indent=4) + "\n")
-        icons = "breeze-dark" if t["dark"] else "breeze"
+        icons = "ValconDark" if t["dark"] else "ValconLight"
         write(f"{package}/contents/defaults", f"""[kdeglobals][KDE]
 widgetStyle=Breeze
 
@@ -198,7 +198,7 @@ ColorScheme={scheme}
 Theme={icons}
 
 [plasmarc][Theme]
-name=default
+name=valcon
 
 [Wallpaper]
 Image={scheme}
@@ -207,15 +207,15 @@ Image={scheme}
 cursorTheme=breeze_cursors
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
+library=com.cazonet.valcon
+theme=Valcon
 
 [KSplash]
 Theme={ident}
 """)
         write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", scheme))
         write(f"{package}/contents/splash/Splash.qml",
-              splash.replace("@BACKGROUND@", t["wallpaper"]["sky"][0]).replace("@TEXT@", t["ui"]["text"])
+              splash.replace("@BACKGROUND@", t["ui"]["window"]).replace("@TEXT@", t["ui"]["text"])
               .replace("@ACCENT@", t["ui"]["accent"]))
         write(f"{package}/contents/previews/preview.svg", preview(t))
 
