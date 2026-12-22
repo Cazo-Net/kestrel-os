@@ -403,8 +403,10 @@ def install(vm, a, check):
 
 
 def boot_menu(vm):
-    """Open the installed system's start menu. Beside another system it shows by itself, and the key stops its countdown."""
-    vm.start_menu(15 if KVM else 40)
+    """Wait for the start menu, which opens by itself beside another system, and keep it from going on."""
+    for _ in range(5 if KVM else 16):
+        time.sleep(1)
+        vm.key("up")
     vm.wait_text("Advanced options for", timeout=60)
 
 
@@ -426,8 +428,12 @@ def start_windows(vm, check):
 
 def log_in(vm, a, number, check):
     """From power-on to the desktop of the installed system."""
-    if number == 1:  # later the menu stays closed
-        boot_menu(vm)
+    if number == 1:  # later nobody asks for the menu
+        if a.windows:
+            boot_menu(vm)
+        else:
+            vm.start_menu(15 if KVM else 40)
+            vm.wait_text("Advanced options for", timeout=60)
         vm.screenshot(f"2{number}-installed-boot-menu")
         vm.key("ret")
     if a.encrypt:
