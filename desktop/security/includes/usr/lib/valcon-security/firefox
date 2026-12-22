@@ -22,18 +22,23 @@ OWN = [".mozilla", ".config/mozilla", ".cache/mozilla"]
 LOOKS = [".config/gtk-3.0", ".config/gtk-4.0", ".config/fontconfig", ".config/kdeglobals", ".config/kdedefaults",
          ".config/mimeapps.list", ".config/user-dirs.dirs", ".local/share/fonts", ".local/share/icons",
          ".local/share/themes", ".icons", ".themes", ".fonts", ".gtkrc-2.0", ".XCompose"]
-# Opening a link in the running Firefox, media keys, notifications, the desktop's light or
-# dark setting and screen readers. Anything else, such as asking systemd to start a
-# program, is refused.
+# Opening a link in the running Firefox, media keys, notifications and the desktop's light or
+# dark setting. Anything else, such as asking systemd to start a program, is refused.
 PORTAL = "org.freedesktop.portal.Desktop"
+NOTES = "org.freedesktop.Notifications=org.freedesktop.Notifications.*@/org/freedesktop/Notifications"
 BUS = ["--own=org.mozilla.*", "--talk=org.mozilla.*", "--own=org.mpris.MediaPlayer2.firefox.*",
-       "--talk=org.freedesktop.Notifications", "--talk=org.a11y.Bus",
+       f"--call={NOTES}", f"--broadcast={NOTES}",
        "--call=org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.Inhibit@/*",
        "--call=org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.UnInhibit@/*",
        *(f"--call={PORTAL}={name}@/org/freedesktop/portal/*" for name in (
            "org.freedesktop.portal.Settings.*", "org.freedesktop.portal.Inhibit.*", "org.freedesktop.portal.Request.*",
            "org.freedesktop.DBus.Properties.*")),
        f"--broadcast={PORTAL}=org.freedesktop.portal.*@/org/freedesktop/portal/*"]
+# What Firefox gets from the person's environment. The rest can hold passwords and access keys.
+KEEP = re.compile(r"""HOME|USER|LOGNAME|SHELL|PATH|TZ|LANG|LANGUAGE|LC_\w+|WAYLAND_DISPLAY|DESKTOP_SESSION|DESKTOP_STARTUP_ID
+    |XDG_(RUNTIME_DIR|SESSION_TYPE|SESSION_DESKTOP|CURRENT_DESKTOP|DATA_DIRS|CONFIG_DIRS|ACTIVATION_TOKEN)
+    |KDE_(FULL_SESSION|SESSION_VERSION)|XCURSOR_(THEME|SIZE)|GTK_(THEME|IM_MODULE)|XMODIFIERS|LIBGL_ALWAYS_SOFTWARE
+    |MOZ_ENABLE_WAYLAND|(https?|ftp|all|no)_proxy|(HTTPS?|FTP|ALL|NO)_PROXY""", re.X)
 
 
 def downloads():
@@ -63,7 +68,8 @@ def main():
     for device in ("/dev/dri", *glob.glob("/dev/video*"), *glob.glob("/dev/hidraw*")):
         args += ["--dev-bind-try", device, device]
     display = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
-    for name in (display, "pipewire-0", "pulse/native"):
+    # Sound goes through pulse/native only, which can't load modules here. pipewire-0 has no such limit.
+    for name in (display, "pulse/native"):
         if "/" not in name.replace("pulse/native", ""):
             args += ["--ro-bind-try", str(RUN / name), str(RUN / name)]
 
@@ -88,10 +94,11 @@ def main():
     if os.read(ready, 1) != b"x":
         sys.exit("Firefox was not started: the message bus filter failed.")
     os.set_inheritable(ready, True)
-    args += ["--sync-fd", str(ready), "--bind", str(socket), str(RUN / "bus"),
-             "--setenv", "DBUS_SESSION_BUS_ADDRESS", f"unix:path={RUN}/bus", "--unsetenv", "DBUS_SYSTEM_BUS_ADDRESS",
-             "--unsetenv", "DISPLAY", "--unsetenv", "SSH_AUTH_SOCK", "--unsetenv", "XAUTHORITY"]
-    os.execvp("bwrap", [*args, "--", FIREFOX, *sys.argv[1:]])
+    args += ["--sync-fd", str(ready), "--bind", str(socket), str(RUN / "bus")]
+    # bwrap stays visible inside as the first process, so it must not get the rest of the environment either.
+    clean = {k: v for k, v in os.environ.items() if KEEP.fullmatch(k)}
+    clean |= {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUN}/bus", "XDG_RUNTIME_DIR": str(RUN), "NO_AT_BRIDGE": "1"}
+    os.execvpe("bwrap", [*args, "--", FIREFOX, *sys.argv[1:]], clean)
 
 
 main()

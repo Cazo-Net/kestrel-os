@@ -23,6 +23,8 @@ RUN = pathlib.Path("/run/valcon-security")
 DATA = pathlib.Path("/usr/share/valcon-security")
 WINDOW = "/usr/lib/valcon-security/window.py"
 ESCAPE = "valcon.security=off"
+# The ready-made virtual machines come with this key to their own disk. While it is there, anyone can open the disk.
+SHIPPED_KEY = pathlib.Path("/etc/valcon-disk/key")
 
 TABLE = "inet valcon_security"
 USB = pathlib.Path("/sys/bus/usb/devices")
@@ -191,7 +193,9 @@ def usb_blocked():
 def usb_interfaces(device):
     """The (class, subclass, protocol) of each interface, from what the device says about itself."""
     data, found, i = (device / "descriptors").read_bytes(), [], 0
-    while i + 1 < len(data) and data[i] >= 2:
+    while i < len(data):
+        if data[i] < 2 or i + data[i] > len(data):
+            raise ValueError("The device describes itself wrongly, so something may be hidden.")
         if data[i + 1] == 4 and data[i] >= 9:
             found.append(tuple(data[i + 5:i + 8]))
         i += data[i]
@@ -202,9 +206,10 @@ def usb_kind(device):
     try:
         classes = {c for c, _, _ in usb_interfaces(device)}
         keyboard = any(c == 3 and p == 1 for c, _, p in usb_interfaces(device))
-    except OSError:
+    except (OSError, ValueError):
         return "unknown"
-    if read(device / "bDeviceClass") == "09" or classes == {9}:
+    # Hubs are let in without asking, so one that is also something else doesn't count.
+    if classes == {9}:
         return "hub"
     if classes == {3}:
         return "keyboard" if keyboard else "mouse or other input"
@@ -548,7 +553,7 @@ def always():
         {"title": "Automatic security updates", "on": "'1'" in periodic and works("systemctl", "is-active", "--quiet",
                                                                                    "apt-daily-upgrade.timer"),
          "detail": "Installs Debian's security fixes every day."},
-        {"title": "Disk encryption", "on": "crypt" in disk.split(),
+        {"title": "Disk encryption", "on": "crypt" in disk.split() and not SHIPPED_KEY.exists(),
          "detail": "Protects your files if the computer is lost. It can be chosen only when Valcon is installed."},
         {"title": "Program limits (AppArmor)", "on": bool(profiles),
          "detail": "Limits what some programs can do."},
@@ -630,7 +635,8 @@ def main():
     os.umask(0o022)
     if args.command == "lock-usb":
         settle()
-    with open("/run/valcon-security.lock", "w") as lock:
+    # Only root may open it: anyone who can open a file can also hold its lock.
+    with open(os.open("/run/valcon-security.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = load()
         if args.command == "check":

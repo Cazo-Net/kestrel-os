@@ -34,6 +34,29 @@ systemctl is-enabled bluetooth avahi-daemon; find /etc /usr/local /run/systemd/s
 ls -A /var/lib/valcon-security 2>/dev/null"""
 
 
+# QEMU has no USB device that pretends to be a hub, and this disk is not encrypted, so these run on made-up ones.
+UNIT = r"""import importlib.machinery, importlib.util, os, pathlib, tempfile
+loader = importlib.machinery.SourceFileLoader("tool", "/usr/bin/valcon-security")
+tool = importlib.util.module_from_spec(importlib.util.spec_from_loader("tool", loader))
+loader.exec_module(tool)
+folder = pathlib.Path(tempfile.mkdtemp())
+def kind(*interfaces, end=b""):
+    (folder / "bDeviceClass").write_text("09")
+    (folder / "descriptors").write_bytes(bytes([18, 1] + [0] * 16 + [9, 2] + [0] * 7) + b"".join(
+        bytes([9, 4, 0, 0, 1, *i, 0]) for i in interfaces) + end)
+    return tool.usb_kind(folder)
+assert kind((9, 0, 0)) == kind((9, 0, 1), (9, 0, 2)) == "hub"
+assert "hub" not in (kind(), kind((9, 0, 0), (3, 1, 1)), kind((9, 0, 0), end=bytes([0, 9, 4])), kind((9, 0, 0), end=bytes([9, 4])))
+(folder / "lsblk").write_text("#!/bin/sh\necho crypt\n")
+(folder / "lsblk").chmod(0o755)
+os.environ["PATH"] = f"{folder}:{os.environ['PATH']}"
+disk = lambda: next(a["on"] for a in tool.always() if a["title"] == "Disk encryption")
+tool.SHIPPED_KEY = folder / "key"
+assert disk()
+tool.SHIPPED_KEY.touch()
+assert not disk()"""
+
+
 def make_disk(iso, folder):
     """An installed Valcon: the image's files on a disk, with a user who has a password."""
     root = folder / "root"
@@ -263,6 +286,12 @@ def attack(vm, check):
     rc, _ = vm.run("bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev true")
     check("Valcon's own sandboxes still work", rc == 0)
 
+    rc, out = vm.run("flock -n /run/valcon-security.lock true 2>&1")
+    check("Only an administrator can hold the tool's lock", rc != 0 and "denied" in out, out)
+    vm.run(f"cat > /tmp/unit.py <<'END'\n{UNIT}\nEND")
+    rc, out = vm.run("python3 -I /tmp/unit.py 2>&1")
+    check("False hubs and an open disk are not trusted", rc == 0, out[-200:])
+
     firefox(vm, check)
 
     vm.wake()
@@ -317,10 +346,29 @@ def firefox(vm, check):
                     "/org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetDefaultTarget 2>&1; "
                     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetDefaultTarget")
     check("It can't ask systemd to start programs", 's "' not in out.split("\n")[0] and 's "' in out.split("\n")[-1], out.replace("\n", "; "))
+    talk = "busctl --address=unix:path=/run/user/$(id -u)/bus call org.freedesktop.Notifications "
+    note = talk + ("/org/freedesktop/Notifications org.freedesktop.Notifications Notify 'susssasa{sv}i' "
+                   "Firefox 0 firefox-esr Test Test 0 0 3000 2>&1")
+    # Plasma shows the notifications, and the same program runs scripts for whoever may talk to it.
+    script = talk + "/PlasmaShell org.kde.PlasmaShell evaluateScript s 'print(6*7)' 2>&1"
+    _, sent = vm.run(f"{inside} {note}")
+    _, refused = vm.run(f"{inside} {script}")
+    _, control = vm.run(script)
+    check("It can show notifications, but not control the desktop",
+          sent.startswith("u ") and "42" not in refused and "42" in control, "; ".join((sent, refused, control)))
+    _, out = vm.run(f"{inside} sh -c 'cd /run/user/*; ls -d pipewire-0 pulse/native; pactl info | grep ^Server.Name' 2>&1")
+    check("It has sound, but not PipeWire's own socket", "\npulse/native" in "\n" + out and "cannot access 'pipewire-0'" in out,
+          out.replace("\n", "; "))
     vm.run("kde-open ~/Downloads/page.html >/dev/null 2>&1")
     time.sleep(3 * SLOW)
     _, out = vm.run("pgrep -xc firefox-esr")
     check("A link opens in the same Firefox", out == "1", f"{out} running")
+    vm.run("pkill -x firefox-esr; sleep 3; (CLIENT_KEY=hidden firefox >/dev/null 2>&1 &)")
+    ran = vm.wait_for("pgrep -x firefox-esr", 20 * SLOW)
+    time.sleep(SLOW)
+    _, out = vm.run(f"{inside} sh -c 'cat /proc/[0-9]*/environ' 2>/dev/null | tr '\\0' '\\n' | sort -u")
+    check("It gets no keys from the environment", ran and "WAYLAND_DISPLAY=" in out and "CLIENT_KEY" not in out,
+          " ".join(line.split("=")[0] for line in out.split("\n")))
     vm.run("pkill -x firefox-esr; sleep 3; (/usr/lib/firefox-esr/firefox-esr >/dev/null 2>&1 &)")
     vm.wait_for("pgrep -x firefox-esr", 10 * SLOW)
     time.sleep(SLOW)

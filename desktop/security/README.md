@@ -61,6 +61,10 @@ A settings application can show the page with `SecurityPage` from
 - Firefox still talks to the Wayland display and the sound server directly. An attacker who
   controls it completely can read and change the clipboard in the background, cover the
   screen, and could try to get out through those. Don't copy passwords while it is open.
+- Firefox uses the same settings folder with and without the mode. An add-on or setting that
+  an attacker plants there stays after the mode is turned off.
+- Firefox can still reach services on this computer's own address, 127.0.0.1.
+- Screen readers can't read a locked-in Firefox. Leave this part out if you need one.
 - `/usr/lib/firefox-esr/firefox-esr` started by its full path is not locked in. `check`
   reports it while it runs.
 - Someone who can hold the computer can plug a device in while it is off, or use the boot
