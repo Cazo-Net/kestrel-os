@@ -109,21 +109,20 @@ def main():
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         open_terminal("3-terminal")
-        vm.key("ctrl", "shift", "ret")
-        time.sleep(4 * SLOW)
-        vm.key("ctrl", "shift", "ret")
-        time.sleep(4 * SLOW)
+        for _ in range(3):   # after two, each part is higher than wide at the latest
+            vm.key("ctrl", "shift", "ret")
+            time.sleep(4 * SLOW)
         views = konsole("/Windows/1 viewHierarchy")   # [side by side], {one above the other}, one line for each tab
         vm.screenshot("4-splits")
         check("Ctrl+Shift+Enter splits the terminal, each time in the direction that fits",
-              konsole("/Windows/1 sessionCount") == "3" and "[" in views and "{" in views, views)
+              konsole("/Windows/1 sessionCount") == "4" and "[" in views and "{" in views, views)
         vm.key("ctrl", "shift", "w")
         time.sleep(4 * SLOW)
         vm.key("ctrl", "shift", "t")
         time.sleep(4 * SLOW)
         views = konsole("/Windows/1 viewHierarchy")
         check("Konsole's own shortcuts still work beside it",
-              konsole("/Windows/1 sessionCount") == "3" and len(views.splitlines()) == 2, views.replace("\n", " "))
+              konsole("/Windows/1 sessionCount") == "4" and len(views.splitlines()) == 2, views.replace("\n", " "))
 
         # A change must reach the terminal that is already open.
         open_terminal("5-terminal-again")
