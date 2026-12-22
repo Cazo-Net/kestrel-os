@@ -27,8 +27,8 @@ CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE app (id INTEGER PRIMARY KEY, name TEXT, summary TEXT, about TEXT, categories TEXT, icon TEXT,
                   key TEXT UNIQUE, keywords TEXT, launch TEXT, kind TEXT, shots TEXT);
 CREATE TABLE offer (app INTEGER, source TEXT, ref TEXT, maker TEXT, license TEXT, free INTEGER,
-                    verified INTEGER, homepage TEXT, version TEXT, PRIMARY KEY (source, ref)) WITHOUT ROWID;
-CREATE INDEX offer_app ON offer (app);
+                    verified INTEGER, homepage TEXT, version TEXT, PRIMARY KEY (app, source, ref)) WITHOUT ROWID;
+CREATE INDEX offer_ref ON offer (source, ref);
 CREATE VIRTUAL TABLE words USING fts5 (name, keywords, summary, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
 """
 # The headings in the store, and the AppStream categories under each.

@@ -55,6 +55,12 @@ Package: "-o=Dir::Etc=x evil"
 Name: {C: Evil}
 Summary: {C: Name that apt would read as an option}
 ---
+Type: desktop-application
+ID: org.gimp.Second
+Package: gimp
+Name: {C: Second app in the same package}
+Summary: {C: x}
+---
 Type: font
 ID: a.font
 Package: fonts-x
@@ -87,10 +93,12 @@ class TestCatalog(unittest.TestCase):
         listed.write_bytes(gzip.compress(FLATHUB.encode()))
 
     def test_1_debian_only(self):
-        self.assertEqual(self.shipped, 1)  # not the font, and not the package with a hostile name
+        self.assertEqual(self.shipped, 2)  # not the font, and not the package with a hostile name
         c = catalog.Catalog()
         self.assertEqual(c.path, catalog.SHIPPED)
         gimp = c.search("gim")[0]
+        for a in c.rows("SELECT id FROM app"):
+            self.assertEqual([o["ref"] for o in c.offers(a["id"])], ["gimp"])  # both can be installed
         self.assertEqual(gimp["about"], "Edit photos.\n\n• Layers")
         self.assertEqual(gimp["icon"], "/icons/gimp_gimp.png")
         self.assertEqual(gimp["launch"], "gimp.desktop")
@@ -99,7 +107,7 @@ class TestCatalog(unittest.TestCase):
     def test_newer_pictures(self):
         d = pathlib.Path(home.name)
         (d / "new.yml").write_text(DEBIAN.replace("g/1.png", "h/1.png").replace("Package: gimp", "Package: other").replace("{C: GIMP,", "{C: Fake,"))
-        new, = catalog.debian([d / "c.yml"], pictures=d / "new.yml")
+        new = next(catalog.debian([d / "c.yml"], pictures=d / "new.yml"))
         self.assertIn("trixie/h/1.png", new["shots"])
         self.assertEqual((new["ref"], new["name"]), ("gimp", "GIMP"))  # nothing else comes from the newer list
         self.assertEqual(next(catalog.debian([d / "c.yml"], pictures=d / "missing.yml"))["shots"], "")
@@ -108,7 +116,7 @@ class TestCatalog(unittest.TestCase):
         self.assertTrue(catalog.refresh())
         self.assertFalse(catalog.refresh())  # nothing newer
         c = catalog.Catalog()
-        self.assertEqual(c.count(), 2)
+        self.assertEqual(c.count(), 3)
         gimp = c.search("photoshop")[0]
         self.assertEqual([(o["source"], o["verified"]) for o in c.offers(gimp["id"])], [("debian", None), ("flathub", 1)])
         self.assertEqual([s[0][-5:] for s in json.loads(gimp["shots"])], ["a.png", "b.png"])
@@ -131,7 +139,7 @@ class TestCatalog(unittest.TestCase):
         path.write_bytes(b"not a database")
         self.assertEqual(catalog.Catalog().path, catalog.SHIPPED)
         self.assertTrue(catalog.refresh())
-        self.assertEqual(catalog.Catalog().count(), 2)
+        self.assertEqual(catalog.Catalog().count(), 3)
         self.assertEqual(sorted(p.name for p in catalog.CACHE.iterdir()), ["catalog.db", "lock"])
 
     def test_instead(self):

@@ -75,7 +75,7 @@ sandbox without network or files, only when you choose **Show**.
 
 A quiet place in space. Type an app's name, look at its pictures, and choose **Install**. The
 ring around the app, the stars and the sunrise move as far as the install really is. It covers
-the apps in Debian and on [Flathub](https://flathub.org), about 4,900 together.
+the apps in Debian and on [Flathub](https://flathub.org), about 5,000 together.
 
 - **About this app** says who packaged it, what it can reach, its size, licence and version.
   An app that both sources have can be taken from the other one there.
@@ -120,7 +120,7 @@ the apps in Debian and on [Flathub](https://flathub.org), about 4,900 together.
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
   an app that can reach all your files protects little.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
-- About a quarter of the apps have no pictures, and reviews are not shown.
+- About a third of the apps have no pictures, and reviews are not shown.
 
 ## Build on the shared base
 
