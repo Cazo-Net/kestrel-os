@@ -263,6 +263,12 @@ def main():
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
         check("Snapping puts windows side by side", ok, str(found))
+        vm.run("for n in 3 4 5; do (konsole --separate >/dev/null 2>&1 &); done")
+        ok, many = windows(lambda w: len(w) == 5 and sorted(x < w[-1][0] for x, *_ in w) == [False] * 3 + [True] * 2, 60 * SLOW)
+        check("Five windows share both halves, two and three", ok, str(many))
+        vm.run("pgrep -x konsole | tail -n 3 | xargs kill")
+        ok, found = windows(lambda w: w == found)
+        check("With the last two they are side by side again", ok, str(found))
         first = 'workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[0]'
         kwin(f"[workspace.activeWindow = {first}, {first}.fullScreen = true].length")
         time.sleep(SLOW)

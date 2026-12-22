@@ -21,6 +21,9 @@ starts maximized stays so.
 "Below" was the layer of all tiles. The user can choose the normal one, but the script then also
 took back what the user set, such as "keep above others". Let it take back only its own changes.
 
+One window had half of the screen and all others shared the rest, so eight terminals left seven
+with two lines each. From the fifth window on, both halves hold as many.
+
 When a display came back, its windows stayed on the other one, because they were arranged
 before KWin had put them back. Wait half a second for it.
 
@@ -315,6 +318,30 @@ before KWin had put them back. Wait half a second for it.
  class MonocleLayout {
      constructor() {
          this.description = "Monocle";
+@@ -4702,12 +4814,21 @@
+             }
+         }
+     }
++    evenly(tiles, arrange) { // from the fifth window on, both halves have as many
++        const half = this.parts.inner;
++        const masters = half.primarySize;
++        if (tiles.length > 4)
++            half.primarySize = Math.max(masters, Math.floor(tiles.length / 2));
++        const result = arrange();
++        half.primarySize = masters;
++        return result;
++    }
+     adjust(area, tiles, basis, delta, gap) {
+-        this.parts.adjust(area, tiles, basis, delta, gap);
++        this.evenly(tiles, () => this.parts.adjust(area, tiles, basis, delta, gap));
+     }
+     apply(ctx, tileables, area, gap) {
+         tileables.forEach((tileable) => (tileable.state = WindowState.Tiled));
+-        this.parts.apply(area, tileables, gap).forEach((geometry, i) => {
++        this.evenly(tileables, () => this.parts.apply(area, tileables, gap)).forEach((geometry, i) => {
+             tileables[i].geometry = geometry;
+         });
+     }
 --- a/contents/ui/main.qml
 +++ b/contents/ui/main.qml
 @@ -43,6 +43,13 @@
