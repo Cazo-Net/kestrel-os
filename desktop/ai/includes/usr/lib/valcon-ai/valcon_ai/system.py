@@ -12,6 +12,7 @@ from . import sandbox
 UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9@:._-]{0,100}\Z")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,60}\Z")
 READ_LIMIT = 4_000_000
+FAILED = "THIS COMMAND FAILED"
 
 # Fixed commands. {name} is a service or package name that has passed a check.
 TOPICS = {
@@ -43,7 +44,7 @@ def run(argv):
         text = p.stdout[:READ_LIMIT].decode(errors="replace").strip()
         # systemctl status uses 1 to 4 for a service that is not running, which is an answer.
         failed = p.returncode and not (argv[0] == "systemctl" and "status" in argv and p.returncode < 5)
-        return f"{text}\n(THIS COMMAND FAILED, exit {p.returncode}: it says nothing about the state)" if failed else text or "(nothing listed)"
+        return f"{text}\n({FAILED}, exit {p.returncode}: it says nothing about the state)" if failed else text or "(nothing listed)"
     except subprocess.TimeoutExpired:
         return "(took too long)"
 
