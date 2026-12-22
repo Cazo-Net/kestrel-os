@@ -27,6 +27,8 @@ SCREEN = 1280, 800
 
 
 class VM(InstallVM):
+    button_area = 0, .7, .54, .92  # left of the setup's falcon, on a smaller screen
+
     def __init__(self, machine, disk, work, results):
         self.results, self.layout = results, "us"
         self.sock = work / "sock"

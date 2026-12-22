@@ -1,7 +1,7 @@
 {
-  "iso": "live2.iso",
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
   "kvm": false,
-  "seconds": 1290,
+  "seconds": "two runs",
   "checks": [
     {
       "check": "try: the setup opens before the desktop",
