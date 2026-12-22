@@ -154,7 +154,7 @@ class Graphics(AddonCase):
         self.assertIn("license:        NVIDIA", module)  # its closed kernel part, which these cards need
         self.assertRegex(module, "signer: +DKMS")
         self.assertEqual(sh("ls -d /var/cache/valcon-*").stdout, "")
-        sleep = sh("systemctl --root=/ cat systemd-suspend.service").stdout  # this driver refuses to sleep without its own services
+        sleep = sh("cat /etc/systemd/system/systemd-suspend.service.d/*").stdout  # this driver refuses to sleep without its own services
         for service in re.search("^Wants=(nvidia-suspend.*)", sleep, re.M)[1].split():
             self.assertTrue(pathlib.Path("/usr/lib/systemd/system", service).exists(), service)
         self.works(sh("which chvt fgconsole"))  # which these services need

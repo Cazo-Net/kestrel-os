@@ -7,7 +7,6 @@ logged in, KDE goes by the one whose desktop is in front.
     python3 awake.py WHO WHY    # until it is stopped
 """
 import functools
-import signal
 import sys
 
 from gi.repository import Gio, GLib
@@ -37,6 +36,19 @@ class Awake:
             self.ask("UnInhibit", "(u)", self.number)
             self.number = None
 
+    def keep(self, why, until=None):
+        """Hold until this file can be read or, without one, until the program is stopped. KDE's power service forgets
+        who asked when it starts again, for example after a crash, so this asks it again then."""
+        def again(*_):
+            self.number = None
+            self.hold(why)
+
+        loop = GLib.MainLoop()
+        Gio.bus_watch_name_on_connection(bus(), SLEEP, Gio.BusNameWatcherFlags.NONE, again, None)
+        if until is not None:
+            GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, until, GLib.IOCondition.IN, lambda *_: loop.quit())
+        loop.run()
+
     def ask(self, method, types, *values):
         try:
             answer = bus().call_sync(self.what, PLACES[self.what], self.what, method, GLib.Variant(types, values), None,
@@ -47,5 +59,4 @@ class Awake:
 
 
 if __name__ == "__main__":
-    Awake(sys.argv[1]).hold(sys.argv[2])
-    signal.pause()
+    Awake(sys.argv[1]).keep(sys.argv[2])
