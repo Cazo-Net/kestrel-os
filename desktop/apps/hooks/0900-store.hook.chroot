@@ -32,10 +32,11 @@ python3 -I -B - "$lists"/*.yml <<'EOF'
 import sys
 sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_store import catalog
-count = catalog.build(catalog.SHIPPED, catalog.debian(sys.argv[1:]))
+count = catalog.build(catalog.SHIPPED, catalog.debian(sys.argv[1:], pictures="/usr/share/valcon-store/pictures.yml.xz"))
 print("Valcon Store:", count, "apps from Debian")
 sys.exit(count < 1000)
 EOF
+rm -f "$store/pictures.yml.xz"
 chmod -R a+rX "$store"
 rm -r "$lists"
 # The packages that make up Valcon: the store refuses to remove an app when others here would go with it.

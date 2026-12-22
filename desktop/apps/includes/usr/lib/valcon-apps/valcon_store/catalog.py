@@ -89,8 +89,16 @@ def _open(path):
     return lzma.open(path, "rb") if path.endswith(".xz") else gzip.open(path, "rb") if path.endswith(".gz") else open(path, "rb")
 
 
-def debian(paths, icons=DEBIAN_ICONS):
-    """Yield the apps in Debian's own lists. Used while the image is built."""
+def debian(paths, icons=DEBIAN_ICONS, pictures=None):
+    """Yield the apps in Debian's own lists. Used while the image is built.
+
+    pictures is a newer list that is not signed: only the addresses of pictures are taken from it.
+    """
+    if pictures is not None:
+        fresh = {e["key"]: e["shots"] for e in debian([pictures])} if Path(pictures).exists() else {}
+        for e in debian(paths, icons):
+            yield {**e, "shots": fresh.get(e["key"], "")}
+        return
     import yaml
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     for path in sorted(paths):

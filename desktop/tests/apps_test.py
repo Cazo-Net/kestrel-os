@@ -66,7 +66,7 @@ def store(vm, check):
     time.sleep(3 * SLOW)
     vm.screenshot("store-2-instead")
     write(vm, "\n")
-    time.sleep(3 * SLOW)
+    time.sleep(6 * SLOW)
     vm.screenshot("store-3-app")
     rc, out = vm.run("pkaction --action-id com.cazonet.valcon.store.debian --verbose | grep implicit; /usr/lib/valcon-apps/valcon_store/debian.py remove plasma-desktop")
     check("Store: installing needs a password, and Valcon's own parts stay", out.count("auth_admin") == 3 and "part of Valcon" in out, " ".join(out.split()))

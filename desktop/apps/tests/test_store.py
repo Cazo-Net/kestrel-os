@@ -96,6 +96,14 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(gimp["launch"], "gimp.desktop")
         self.assertEqual(json.loads(gimp["shots"]), [["https://appstream.debian.org/media/trixie/g/1.png", 752, 423]])
 
+    def test_newer_pictures(self):
+        d = pathlib.Path(home.name)
+        (d / "new.yml").write_text(DEBIAN.replace("g/1.png", "h/1.png").replace("Package: gimp", "Package: other").replace("{C: GIMP,", "{C: Fake,"))
+        new, = catalog.debian([d / "c.yml"], pictures=d / "new.yml")
+        self.assertIn("trixie/h/1.png", new["shots"])
+        self.assertEqual((new["ref"], new["name"]), ("gimp", "GIMP"))  # nothing else comes from the newer list
+        self.assertEqual(next(catalog.debian([d / "c.yml"], pictures=d / "missing.yml"))["shots"], "")
+
     def test_2_both(self):
         self.assertTrue(catalog.refresh())
         self.assertFalse(catalog.refresh())  # nothing newer
