@@ -45,7 +45,7 @@ class ContainerCase(unittest.TestCase):
         """Stand in for KDE's power service on a session bus of its own. Returns the list of what happens to it."""
         from gi.repository import Gio, GLib
         from valcon_apps import awake
-        happened = []
+        happened, owned = [], []
         bus, loop = Gio.TestDBus.new(Gio.TestDBusFlags.NONE), GLib.MainLoop.new(GLib.MainContext.new(), False)
         bus.up()  # from here on, this is the session bus of this program
         self.addCleanup(bus.stop)
@@ -57,6 +57,12 @@ class ContainerCase(unittest.TestCase):
                 Gio.bus_watch_name_on_connection(own, sender, Gio.BusNameWatcherFlags.NONE, None, lambda *_: happened.append("Taken back"))
             call.return_value(GLib.Variant("(u)", (7,)) if method == "Inhibit" else None)
 
+        def begin(own):
+            for number in owned:
+                Gio.bus_unown_name(number)
+            owned[:] = [Gio.bus_own_name_on_connection(own, name, Gio.BusNameOwnerFlags.NONE, lambda *_: ready.release(), None)
+                        for name in POWER]
+
         def serve():
             loop.get_context().push_thread_default()
             own = Gio.DBusConnection.new_for_address_sync(
@@ -66,7 +72,9 @@ class ContainerCase(unittest.TestCase):
                     <method name="Inhibit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="u" direction="out"/></method>
                     <method name="UnInhibit"><arg type="u" direction="in"/></method></interface></node>""").interfaces[0]
                 own.register_object(path, interface, answer, None, None)
-                Gio.bus_own_name_on_connection(own, name, Gio.BusNameOwnerFlags.NONE, lambda *_: ready.release(), None)
+            begin(own)
+            # Call this to let it start again, like KDE does after a crash.
+            self.power_starts_again = lambda: loop.get_context().invoke_full(GLib.PRIORITY_DEFAULT, begin, own)
             loop.run()
 
         ready = threading.Semaphore(0)

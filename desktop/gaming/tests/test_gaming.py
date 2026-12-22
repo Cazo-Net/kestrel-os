@@ -310,10 +310,13 @@ class Play(ContainerCase):
         self.addCleanup(program.kill)
         time.sleep(3)
         self.assertEqual(asked, [request])
+        self.power_starts_again()
+        time.sleep(1)
+        self.assertEqual(asked, [request] * 2)
         (ends or program).terminate()
         program.wait(10)
         time.sleep(1)
-        self.assertEqual(asked, [request, "Taken back"])
+        self.assertEqual(asked, [request] * 2 + ["Taken back"] * 2)
 
 
 class Download(ContainerCase):
