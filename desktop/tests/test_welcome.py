@@ -29,7 +29,7 @@ loader.exec_module(welcome)
 
 THEMES = {name: {"title": f"Valcon {name.title()}", "description": name, "scheme": f"Valcon{name.title()}"}
           for name in ("dark", "light", "forest")}
-KEYS = [("Open a terminal", "Meta+Return"), ("Search and run", "Meta+Space or Alt+Space"), ("Close the window", "Not set")]
+KEYS = [("Terminal", "Meta+Return"), ("Search for anything", "Meta+Space or Alt+Space"), ("Close the window", "Not set")]
 
 
 class Case(unittest.TestCase):
@@ -102,7 +102,7 @@ class OnlyWhatIsThere(Case):
 
     def test_shortcuts_are_the_users_own_and_unset_ones_are_left_out(self):
         text = self.text(welcome.Tour(), 2)
-        self.assertIn("Open a terminal\nMeta\nEnter", text)
+        self.assertIn("Terminal\nMeta\nEnter", text)
         self.assertNotIn("Close the window", text)
 
     def test_the_installer_is_named_only_in_a_live_system_that_has_it(self):

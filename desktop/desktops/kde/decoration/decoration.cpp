@@ -252,6 +252,12 @@ bool ValconDecoration::init()
     connect(w, &DecoratedWindow::widthChanged, this, geometry);
     connect(w, &DecoratedWindow::maximizedChanged, this, geometry);
     connect(w, &DecoratedWindow::adjacentScreenEdgesChanged, this, geometry);
+    // New borders count a moment after they are set. When KWin replaces the frame of an open window
+    // nothing else follows, and the buttons would stay where they were without a title bar.
+    connect(this, &Decoration::bordersChanged, this, [this] {
+        updateButtons();
+        update();
+    });
     connect(w, &DecoratedWindow::captionChanged, this, repaint);
     connect(w, &DecoratedWindow::paletteChanged, this, repaint);
     connect(w, &DecoratedWindow::activeChanged, this, [this] {

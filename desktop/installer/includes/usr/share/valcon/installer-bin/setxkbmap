@@ -1,0 +1,26 @@
+#!/bin/sh
+# The installer runs setxkbmap when a keyboard layout is chosen, which does nothing on
+# Wayland. Change the layout of the live desktop instead, so that a password is typed in
+# the installer with the same layout as later at the login screen.
+model=pc105 layout=us variant='' options=''
+while [ $# -gt 0 ]; do
+	case $1 in
+		-model) model=$2; shift ;;
+		-layout) layout=$2; shift ;;
+		-variant) variant=$2; shift ;;
+		-option) options=$2; shift ;;
+		-print|-query) exit 0 ;;
+	esac
+	shift
+done
+exec runuser -u "$SUDO_USER" -- env HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)" \
+	XDG_CONFIG_HOME= DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \
+	sh -c '
+		set_key() { kwriteconfig6 --file kxkbrc --group Layout --key "$1" -- "$2"; }
+		set_key Use true
+		set_key Model "$1"
+		set_key LayoutList "$2"
+		set_key VariantList "$3"
+		set_key Options "$4"
+		dbus-send --session --type=signal /Layouts org.kde.keyboard.reloadConfig
+	' sh "$model" "$layout" "$variant" "$options"

@@ -1,0 +1,63 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following NEW packages will be installed:
+  tree
+0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+Need to get 59.4 kB of archives.
+After this operation, 132 kB of additional disk space will be used.
+Get:1 http://deb.debian.org/debian trixie/main amd64 tree amd64 2.2.1-1 [59.4 kB]
+Fetched 59.4 kB in 0s (197 kB/s)
+Selecting previously unselected package tree.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 121441 files and directories currently installed.)
+Preparing to unpack .../tree_2.2.1-1_amd64.deb ...
+Unpacking tree (2.2.1-1) ...
+Setting up tree (2.2.1-1) ...
+Processing triggers for man-db (2.13.1-1) ...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+0 upgraded, 0 newly installed, 2 reinstalled, 0 to remove and 0 not upgraded.
+Need to get 109 MB/109 MB of archives.
+After this operation, 0 B of additional disk space will be used.
+Get:1 http://deb.debian.org/debian-security trixie-security/main amd64 linux-image-6.12.122+deb13-amd64 amd64 6.12.122-1 [109 MB]
+Preconfiguring packages ...
+Fetched 109 MB in 4s (27.0 MB/s)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 121449 files and directories currently installed.)
+Preparing to unpack .../linux-image-6.12.122+deb13-amd64_6.12.122-1_amd64.deb ...
+Unpacking linux-image-6.12.122+deb13-amd64 (6.12.122-1) over (6.12.122-1) ...
+Preparing to unpack .../grub-efi-amd64_2.12-9+deb13u4_amd64.deb ...
+Unpacking grub-efi-amd64 (2.12-9+deb13u4) over (2.12-9+deb13u4) ...
+Setting up grub-efi-amd64 (2.12-9+deb13u4) ...
+Installing for x86_64-efi platform.
+Installation finished. No error reported.
+Generating grub configuration file ...
+Found theme: /boot/grub/themes/valcon/theme.txt
+Found linux image: /boot/vmlinuz-6.12.122+deb13-amd64
+Found initrd image: /boot/initrd.img-6.12.122+deb13-amd64
+Warning: os-prober will be executed to detect other bootable partitions.
+Its output will be used to detect bootable binaries on them and create new boot entries.
+Adding boot menu entry for UEFI Firmware Settings ...
+done
+Setting up linux-image-6.12.122+deb13-amd64 (6.12.122-1) ...
+I: /vmlinuz.old is now a symlink to boot/vmlinuz-6.12.122+deb13-amd64
+I: /initrd.img.old is now a symlink to boot/initrd.img-6.12.122+deb13-amd64
+/etc/kernel/postinst.d/initramfs-tools:
+update-initramfs: Generating /boot/initrd.img-6.12.122+deb13-amd64
+W: plymouth: The plugin label-pango.so is missing, the selected theme might not work as expected.
+W: plymouth: You might want to install the plymouth-themes package to fix this.
+/etc/kernel/postinst.d/zz-update-grub:
+Generating grub configuration file ...
+Found theme: /boot/grub/themes/valcon/theme.txt
+Found linux image: /boot/vmlinuz-6.12.122+deb13-amd64
+Found initrd image: /boot/initrd.img-6.12.122+deb13-amd64
+Warning: os-prober will be executed to detect other bootable partitions.
+Its output will be used to detect bootable binaries on them and create new boot entries.
+Adding boot menu entry for UEFI Firmware Settings ...
+done
+Processing triggers for shim-signed:amd64 (1.51~1+deb13u1+16.1-2~deb13u1) ...
