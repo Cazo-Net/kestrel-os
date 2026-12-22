@@ -32,7 +32,7 @@ undone with `valcon-desktop reset`.
     valcon-desktop shortcuts         # list the shortcuts
 
 A theme changes the wallpaper, colors and terminal together. Any shortcut can be
-changed in System Settings, which Valcon Customize opens for you.
+changed in Valcon Settings, under Devices, Keyboard.
 
 The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it. The dock below
