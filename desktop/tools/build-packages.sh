@@ -1,0 +1,345 @@
+#!/bin/bash
+# Build the attack surface tools in tools.list as Debian packages.
+#
+#   build-packages.sh OUTPUT_DIR [TOOL...]
+#
+# Run it as root on a clean Debian 13 system: a container, or the chroot that
+# ../build.sh makes. It installs compilers there, so don't run it on your own machine.
+#
+# OUTPUT_DIR gets one valcon-TOOL package for each tool, a valcon-tools package that
+# depends on all of them, and in sources/ the source code that the GPL requires for
+# the programs compiled here. With TOOL arguments, only those packages are built.
+# Downloads and compiler output are kept in $CACHE (default /var/cache/valcon-tools).
+#
+# Every download is checked against the pin in tools.list. Go also checks each module
+# and its dependencies against the public checksum database.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -ge 1 ] || { sed -n '2,18s/^# \?//p' "$0"; exit 2; }
+mkdir -p "$1"
+out=$(cd "$1" && pwd)
+shift
+only=" $* "
+cache=${CACHE:-/var/cache/valcon-tools}
+work=$(mktemp -d)
+trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+
+. /etc/os-release
+[ "$(id -u)" = 0 ] && [ "${VERSION_CODENAME:-}" = trixie ] ||
+	{ echo "Run this as root on Debian 13 (trixie)" >&2; exit 1; }
+
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+export SOURCE_DATE_EPOCH=1798000000            # fixed file times, for repeatable packages
+export GOTOOLCHAIN=go1.27.5 GOFLAGS="-trimpath -buildvcs=false" CGO_ENABLED=1
+export GOPATH=$cache/go GOCACHE=$cache/go-build
+mkdir -p "$cache"
+
+# Compiler for BloodHound's web interface; Debian 13's own is too old for it.
+node_url=https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz
+node_pin=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+
+wanted() { [ "$only" = "  " ] || [[ $only == *" $1 "* ]]; }
+say() { echo "=== $*"; }
+die() { echo "build-packages.sh: $*" >&2; exit 1; }
+
+# tool NAME: read its line of tools.list into $source $version $pin $licence $origin $purpose
+tool() {
+	local line
+	line=$(awk -F'|' -v n="$1" '!/^#/ && $2 == n' "$here/tools.list")
+	[ -n "$line" ] || die "$1 is not in tools.list"
+	IFS='|' read -r _ _ source version pin licence origin purpose <<<"$line"
+}
+
+# package NAME VERSION DEPENDS ROOT: make valcon-NAME from the files in ROOT
+package() {
+	local name=$1 version=$2 depends=$3 root=$4 clash=
+	# Debian has its own, older packages of these two, with the same command.
+	case $name in ffuf|gobuster) clash=$name ;; esac
+	mkdir -p "$root/DEBIAN"
+	{
+		echo "Package: valcon-$name"
+		echo "Version: $version"
+		echo "Architecture: amd64"
+		echo "Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>"
+		echo "Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)"
+		[ -z "$depends" ] || echo "Depends: $depends"
+		[ -z "$clash" ] || printf 'Provides: %s\nConflicts: %s\nReplaces: %s\n' $clash $clash $clash
+		echo "Section: net"
+		echo "Priority: optional"
+		echo "Homepage: ${homepage:-https://github.com/Cazo-Net/valcon-os}"
+		echo "Description: $purpose"
+		echo " Packaged for Valcon OS. Licence: $licence."
+	} > "$root/DEBIAN/control"
+	chmod -R u+rwX,go+rX,go-w "$root"
+	find "$root" -newermt "@$SOURCE_DATE_EPOCH" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+	rm -f "$out/valcon-${name}_"*.deb
+	dpkg-deb --root-owner-group -Zxz --build "$root" "$out" >/dev/null
+	say "built valcon-$name $version"
+}
+
+# licences FROM TO: copy every licence and notice file in FROM to TO, keeping the paths
+licences() {
+	(cd "$1" && find . -type f -size -300k \( -iname 'licen[sc]e*' -o -iname 'copying*' \
+		-o -iname 'notice*' -o -iname 'copyright*' \) ! -name '*.go' -print0 |
+		cpio --quiet -0pdm "$2")
+}
+
+# checkout NAME PATH...: fetch the pinned commit of a git tool into $cache/NAME-VERSION
+checkout() {
+	local name=$1 dir
+	shift
+	tool "$name"
+	dir=$cache/$name-$version
+	if [ ! -f "$dir/.complete" ]; then
+		rm -rf "$dir"
+		git clone -q --depth 1 --filter=blob:none --no-checkout --branch "$version" \
+			-c advice.detachedHead=false "$origin" "$dir"
+		[ "$(git -C "$dir" rev-parse HEAD)" = "$pin" ] || die "$name $version is not commit $pin"
+		[ $# = 0 ] || git -C "$dir" sparse-checkout set --no-cone "$@"
+		git -C "$dir" checkout -q "$pin"
+		touch "$dir/.complete"
+	fi
+	src=$dir
+}
+
+# download URL SHA256: fetch a file into $cache, check it and set $archive to its path
+download() {
+	archive=$cache/$(basename "$1")
+	[ -f "$archive" ] || { curl -fsSL -o "$archive.part" "$1" && mv "$archive.part" "$archive"; }
+	echo "$2  $archive" | sha256sum -c --quiet || { rm -f "$archive"; die "$1 does not match its pin"; }
+}
+
+# go_licences BINARY DIR TO: copy the licences of every module compiled into BINARY to TO
+go_licences() {
+	local m v d
+	go version -m "$1" | awk '$1 == "dep" || $1 == "=>" {print $2, $3}' |
+	while read -r m v; do
+		d=$(cd "$2" && go mod download -json "$m@$v" 2>/dev/null | jq -r '.Dir // empty')
+		[ -n "$d" ] || continue
+		mkdir -p "$3/$m"
+		licences "$d" "$3/$m"
+	done
+	cp "$(go env GOROOT)/LICENSE" "$3/LICENSE.go"
+	find "$3" -type d -empty -delete
+}
+
+build_go() {
+	local name=$1 module sub dir root docs deps=libc6
+	tool "$name"
+	# "origin" is the module path plus the directory of the command inside it.
+	module=${origin%%/cmd/*}
+	sub=.${origin#"$module"}
+	dir=$work/src-$name root=$work/root-$name
+	docs=$root/usr/share/doc/valcon-$name
+	homepage=https://$(cut -d/ -f1-3 <<<"$module")
+
+	go mod download -json "$module@$version" > "$work/$name.json"
+	[ "$(jq -r .Sum "$work/$name.json")" = "$pin" ] || die "$name $version does not match its pin"
+	cp -r "$(jq -r .Dir "$work/$name.json")" "$dir"
+	chmod -R u+w "$dir"
+	mkdir -p "$root/usr/bin" "$docs/licences"
+	(cd "$dir" && go build -mod=readonly -ldflags='-s -w' -o "$root/usr/bin/$name" "$sub")
+
+	# Licences of the tool and of every module compiled into it.
+	licences "$dir" "$docs/licences"
+	go_licences "$root/usr/bin/$name" "$dir" "$docs/licences"
+
+	if [[ $licence == GPL* ]]; then
+		(cd "$dir" && go mod vendor)
+		mkdir -p "$out/sources"
+		tar -C "$work" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
+			-cJf "$out/sources/$name-${version#v}.tar.xz" "src-$name"
+	fi
+
+	version=${version#v}
+	case $name in
+		naabu) deps="$deps, libpcap0.8t64" ;;
+		gowitness)
+			version=3.2.2    # the release that the pinned commit is tagged with
+			deps="$deps, chromium" ;;
+		nuclei)
+			# Use the packaged templates unless the user chose a folder, and don't
+			# contact the update server at every start.
+			deps="$deps, valcon-nuclei-templates"
+			mkdir -p "$root/usr/lib/valcon"
+			mv "$root/usr/bin/nuclei" "$root/usr/lib/valcon/nuclei"
+			install -m 755 "$here/nuclei.sh" "$root/usr/bin/nuclei" ;;
+	esac
+	package "$name" "$version" "$deps" "$root"
+	chmod -R u+w "$dir"
+	rm -rf "$dir" "$root"
+}
+
+build_nuclei_templates() {
+	local root=$work/root-templates
+	checkout nuclei-templates
+	homepage=$origin
+	mkdir -p "$root/usr/share/nuclei-templates"
+	tar -C "$src" --exclude=./.git --exclude=./.github --exclude=./.complete -c . |
+		tar -x -C "$root/usr/share/nuclei-templates"
+	package nuclei-templates "${version#v}" "" "$root"
+	rm -rf "$root"
+}
+
+build_seclists() {
+	local root=$work/root-seclists
+	checkout seclists /LICENSE /Discovery/DNS/ /Discovery/Web-Content/
+	homepage=$origin
+	mkdir -p "$root/usr/share/seclists"
+	cp -r "$src/LICENSE" "$src/Discovery" "$root/usr/share/seclists/"
+	# The largest lists would add hundreds of megabytes and take days to run.
+	find "$root" -type f -size +10M -printf 'left out: %P (%s bytes)\n' -delete
+	package seclists "$version" "" "$root"
+	rm -rf "$root"
+}
+
+build_zaproxy() {
+	local root=$work/root-zaproxy
+	tool zaproxy
+	homepage=https://www.zaproxy.org
+	download "$origin" "$pin"
+	mkdir -p "$root/opt/zaproxy" "$root/usr/bin"
+	tar -xzf "$archive" -C "$root/opt/zaproxy" --strip-components=1
+	ln -s /opt/zaproxy/zap.sh "$root/usr/bin/zaproxy"
+	package zaproxy "$version" default-jre "$root"
+	rm -rf "$root"
+}
+
+build_msfconsole() {
+	local root=$work/root-msfconsole app sums command
+	checkout msfconsole
+	homepage=https://www.metasploit.com
+	app=$root/opt/metasploit-framework
+	mkdir -p "$app" "$root/usr/bin"
+	tar -C "$src" --exclude=./.git --exclude=./.github --exclude=./.complete \
+		--exclude=./spec --exclude=./test --exclude=./docs --exclude=./documentation -c . | tar -x -C "$app"
+	(
+		cd "$app"
+		export BUNDLE_APP_CONFIG=$app/.bundle BUNDLE_USER_HOME=$cache/bundle
+		bundle config set --local without 'development test coverage'
+		bundle config set --local deployment true
+		bundle config set --local path vendor/bundle
+		bundle config set --local clean true
+		bundle package --no-install --quiet
+		sums=$(cd vendor/cache && sha256sum -- *.gem | sha256sum | cut -d' ' -f1)
+		[ "$sums" = "$(cat "$here/metasploit-gems.sha256")" ] ||
+			die "the Ruby libraries of Metasploit do not match metasploit-gems.sha256 (got $sums)"
+		bundle install --local --quiet --jobs "$(nproc)"
+	)
+	# Leave out compiler output and downloaded archives, which are not used at run time.
+	rm -rf "$app/vendor/cache" "$app"/vendor/bundle/ruby/*/cache
+	find "$app/vendor/bundle" \( -name '*.o' -o -name gem_make.out -o -name mkmf.log \) -delete
+	for command in msfconsole msfvenom msfdb msfrpcd; do
+		sed "s/@COMMAND@/$command/" "$here/metasploit.sh" > "$root/usr/bin/$command"
+		chmod 755 "$root/usr/bin/$command"
+	done
+	package msfconsole "$version" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
+	rm -rf "$root"
+}
+
+build_bloodhound() {
+	local root=$work/root-bloodhound dir=$work/src-bloodhound pkg v lib
+	tool sharphound
+	download "$origin" "$pin"
+	lib=$root/usr/lib/bloodhound
+	mkdir -p "$lib/collectors/sharphound" "$root/usr/bin" "$root/usr/lib/systemd/system" "$root/usr/lib/sysusers.d"
+	cp "$archive" "$lib/collectors/sharphound/sharphound-v$version.zip"
+	(cd "$lib/collectors/sharphound" && sha256sum "sharphound-v$version.zip" > "sharphound-v$version.zip.sha256")
+	download "$node_url" "$node_pin"
+	mkdir -p "$work/node"
+	tar -xJf "$archive" -C "$work/node" --strip-components=1
+
+	# The repository includes its JavaScript libraries, so the pinned commit covers them.
+	checkout bloodhound
+	homepage=https://bloodhound.specterops.io
+	cp -r "$src" "$dir"
+	(
+		cd "$dir"
+		export PATH=$work/node/bin:$PATH YARN_ENABLE_NETWORK=0 YARN_ENABLE_TELEMETRY=0 HOME=$work
+		yarn="node $(echo .yarn/releases/yarn-*.cjs)"
+		$yarn install --immutable
+		$yarn build
+		mkdir -p cmd/api/src/api/static/assets
+		cp -r cmd/ui/dist/. cmd/api/src/api/static/assets/
+		pkg=github.com/specterops/bloodhound/cmd/api/src
+		IFS=. read -r -a v <<<"${version#v}"
+		CGO_ENABLED=0 go build -mod=readonly -o "$lib/bhapi" -ldflags "-s -w \
+			-X $pkg/version.majorVersion=${v[0]} -X $pkg/version.minorVersion=${v[1]} \
+			-X $pkg/version.patchVersion=${v[2]}" "./cmd/api/src/cmd/bhapi"
+		mkdir -p "$root/usr/share/doc/valcon-bloodhound/licences"
+		cp LICENSE "$root/usr/share/doc/valcon-bloodhound/licences/"
+		go_licences "$lib/bhapi" "$dir" "$root/usr/share/doc/valcon-bloodhound/licences"
+	)
+	install -m 755 "$here/bloodhound/bloodhound.sh" "$root/usr/bin/bloodhound"
+	install -m 755 "$here/bloodhound/setup.sh" "$lib/setup"
+	install -m 644 "$here/bloodhound/config.json" "$lib/config.json"
+	install -m 644 "$here/bloodhound/bloodhound.service" "$root/usr/lib/systemd/system/"
+	echo 'u bloodhound - "BloodHound" /var/lib/bloodhound' > "$root/usr/lib/sysusers.d/bloodhound.conf"
+	mkdir -p "$root/DEBIAN"
+	printf '#!/bin/sh\nset -e\nsystemd-sysusers bloodhound.conf\n' > "$root/DEBIAN/postinst"
+	chmod 755 "$root/DEBIAN/postinst"
+	package bloodhound "${version#v}" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
+	rm -rf "$root" "$dir"
+}
+
+# valcon-tools: depends on everything, and adds the "tools" list and the menu entries.
+build_meta() {
+	local root=$work/root-tools stage name source depends= run
+	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
+		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
+	cp "$here/tools.list" "$root/usr/share/valcon-tools/"
+	install -m 755 "$here/valcon-tools.sh" "$root/usr/bin/valcon-tools"
+	cp "$here/valcon-tools.menu" "$root/etc/xdg/menus/applications-merged/"
+	while IFS='|' read -r stage name source _ _ _ origin purpose; do
+		[[ $stage =~ ^[A-Z] ]] && [ "$name" != sharphound ] || continue    # inside valcon-bloodhound
+		case $source in debian) depends="$depends, $origin" ;; *) depends="$depends, valcon-$name" ;; esac
+		[ "$stage" != Data ] || continue
+		case $name in
+			zaproxy) run=zaproxy ;;
+			bloodhound) run="konsole -e bloodhound" ;;
+			msfconsole) run="konsole -e msfconsole" ;;
+			*) run="konsole --hold -e $name --help" ;;
+		esac
+		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=utilities-terminal\nCategories=X-Valcon-%s;\n' \
+			"$name" "$purpose" "$run" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
+	done < "$here/tools.list"
+	# Maltego's licence does not allow others to distribute it.
+	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
+		"Download Maltego from its maker and install it under your own account" \
+		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
+	for stage in Discover Scan Validate; do
+		printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=folder\n' "$stage" \
+			> "$root/usr/share/desktop-directories/valcon-$stage.directory"
+	done
+	purpose="Attack surface tools for Valcon OS" licence="see each package" homepage=
+	package tools "$(cat "$here/../../VERSION" | tr - '~')" "${depends#, }" "$root"
+	rm -rf "$root"
+}
+
+say "installing compilers"
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends golang-go gcc g++ make git ca-certificates curl jq \
+	cpio xz-utils libpcap-dev ruby ruby-dev ruby-bundler libpq-dev libsqlite3-dev libyaml-dev \
+	zlib1g-dev libssl-dev libffi-dev pkgconf >/dev/null
+
+# The large downloads don't need the compiler, so they run beside the Go builds.
+jobs=()
+for name in zaproxy seclists nuclei_templates msfconsole bloodhound; do
+	wanted "${name/_/-}" || continue
+	"build_$name" > "$work/$name.log" 2>&1 &
+	jobs+=("$!:$name")
+done
+while IFS='|' read -r stage name source _; do
+	[ "$source" = go ] && wanted "$name" || continue
+	say "compiling $name"
+	build_go "$name" </dev/null
+done < <(grep -v '^#' "$here/tools.list")
+failed=
+for job in "${jobs[@]}"; do
+	wait "${job%%:*}" || failed="$failed ${job#*:}"
+	cat "$work/${job#*:}.log"
+done
+[ -z "$failed" ] || die "failed:$failed"
+wanted tools && build_meta
+ls -lh "$out"
