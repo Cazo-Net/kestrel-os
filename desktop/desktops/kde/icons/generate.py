@@ -78,19 +78,93 @@ ICONS = {
         tile("".join(bar(17 + 11 * (i % 3), 17 + 11 * (i // 3), 8, 8, AMBER if i == 4 else WHITE, 2) for i in range(9))),
 }
 
+# Line icons for the top bar and toolbars, on a grid of 22. They follow the text colour.
+def wire(*paths, faint=()):
+    def stroke(d, opacity=1):
+        return (f'<path class="ColorScheme-Text" d="{d}" fill="none" stroke="currentColor" stroke-opacity="{opacity}" '
+                'stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>')
+    return "".join(stroke(d) for d in paths) + "".join(stroke(d, .35) for d in faint)
+
+
+def ring(x, y, r):
+    return f"M{x - r} {y} a{r} {r} 0 1 0 {2 * r} 0 a{r} {r} 0 1 0 {-2 * r} 0"
+
+
+SPEAKER = "M3.5 8.8 H6.2 L10.3 5.3 V16.7 L6.2 13.2 H3.5 Z"
+WAVES = ("M12.9 9 a3 3 0 0 1 0 4", "M15 7 a6 6 0 0 1 0 8", "M17.1 5 a9 9 0 0 1 0 12")
+BELL = "M5 15.5 H17 C15.6 14 15.4 12.6 15.4 10 a4.4 4.4 0 0 0 -8.8 0 C6.6 12.6 6.4 14 5 15.5 Z"
+CLAPPER = "M9.4 18 a1.8 1.8 0 0 0 3.2 0"
+SCREEN = "M4.5 4.5 H17.5 a1.5 1.5 0 0 1 1.5 1.5 V13 a1.5 1.5 0 0 1 -1.5 1.5 H4.5 A1.5 1.5 0 0 1 3 13 V6 A1.5 1.5 0 0 1 4.5 4.5 Z"
+LAN = ("M9 3.5 H13 V7.5 H9 Z", "M3.5 14.5 H7.5 V18.5 H3.5 Z", "M14.5 14.5 H18.5 V18.5 H14.5 Z", "M11 7.5 V11 M5.5 14.5 V11 H16.5 V14.5")
+RADIO = ("M9.3 14.5 a2.5 2.5 0 0 1 3.4 0", "M6.6 11.6 a6.4 6.4 0 0 1 8.8 0", "M3.8 8.6 a10.4 10.4 0 0 1 14.4 0")
+POINT = "M11 17.2 V17.3"
+RUNE = "M6.5 7 L15 14.5 L11 18.5 V3.5 L15 7.5 L6.5 15"
+SLASH = "M4 4 L18 18"
+
+
+def radio(bars):
+    return wire(POINT, *RADIO[:bars], faint=RADIO[bars:])
+
+
+SMALL = {
+    ("audio-volume-muted",): wire(SPEAKER, "M13.5 9 L17.5 13 M17.5 9 L13.5 13"),
+    ("audio-volume-low",): wire(SPEAKER, WAVES[0], faint=WAVES[1:]),
+    ("audio-volume-medium",): wire(SPEAKER, *WAVES[:2], faint=WAVES[2:]),
+    ("audio-volume-high",): wire(SPEAKER, *WAVES),
+    ("notification-inactive", "preferences-desktop-notification-bell"): wire(BELL, CLAPPER),
+    ("notification-active",): wire(BELL, CLAPPER, "M3.2 8 a8 8 0 0 1 2 -4.2", "M18.8 8 a8 8 0 0 0 -2 -4.2"),
+    ("notifications-disabled",): wire(BELL, CLAPPER, SLASH),
+    ("video-display-brightness", "brightness-high"):
+        wire(ring(11, 11, 3.4), "M11 3 V4.6 M11 17.4 V19 M3 11 H4.6 M17.4 11 H19 "
+             "M5.35 5.35 L6.5 6.5 M15.5 15.5 L16.65 16.65 M16.65 5.35 L15.5 6.5 M6.5 15.5 L5.35 16.65"),
+    ("video-display", "preferences-desktop-display-randr"): wire(SCREEN, "M11 14.5 V18 M7.5 18 H14.5"),
+    ("network-wired-activated", "network-wired"): wire(*LAN),
+    ("network-wired-available", "network-wired-disconnected"): wire(faint=LAN),
+    ("network-wired-unavailable", "network-unavailable"): wire(SLASH, faint=LAN),
+    ("network-wireless-0", "network-wireless-connected-00", "network-wireless-signal-none",
+     "network-wireless-available", "network-wireless-disconnected"): radio(0),
+    ("network-wireless-20", "network-wireless-40", "network-wireless-connected-20", "network-wireless-connected-25",
+     "network-wireless-connected-40", "network-wireless-signal-weak"): radio(1),
+    ("network-wireless-60", "network-wireless-connected-50", "network-wireless-connected-60",
+     "network-wireless-signal-ok"): radio(2),
+    ("network-wireless-80", "network-wireless-100", "network-wireless-connected-75", "network-wireless-connected-80",
+     "network-wireless-connected-100", "network-wireless-signal-good", "network-wireless-signal-excellent",
+     "network-wireless-on"): radio(3),
+    ("network-wireless-off",): wire(SLASH, faint=(POINT, *RADIO)),
+    ("network-bluetooth", "network-bluetooth-activated", "preferences-system-bluetooth"): wire(RUNE),
+    ("network-bluetooth-inactive", "preferences-system-bluetooth-inactive"): wire(faint=(RUNE,)),
+    ("system-shutdown",): wire("M7 5.6 a7 7 0 1 0 8 0", "M11 3 V10.5"),
+    ("system-reboot",): wire("M17.5 11 a6.5 6.5 0 1 1 -2 -4.7", "M17.8 3.5 V7.2 H14.1"),
+    ("system-log-out",): wire("M12 4 H6 a1.5 1.5 0 0 0 -1.5 1.5 V16.5 A1.5 1.5 0 0 0 6 18 H12", "M9.5 11 H18.5 M15.3 7.8 L18.5 11 L15.3 14.2"),
+    ("system-lock-screen",): wire("M6.5 10 H15.5 a1.5 1.5 0 0 1 1.5 1.5 V17 a1.5 1.5 0 0 1 -1.5 1.5 H6.5 A1.5 1.5 0 0 1 5 17 V11.5 A1.5 1.5 0 0 1 6.5 10 Z",
+                                  "M7.5 10 V7 a3.5 3.5 0 0 1 7 0 V10"),
+    ("tab-new",): wire("M5 3.5 H17 a1.5 1.5 0 0 1 1.5 1.5 V17 a1.5 1.5 0 0 1 -1.5 1.5 H5 A1.5 1.5 0 0 1 3.5 17 V5 A1.5 1.5 0 0 1 5 3.5 Z", "M11 7.5 V14.5 M7.5 11 H14.5"),
+    ("view-split-left-right",): wire("M4.5 4 H9 V18 H4.5 A1 1 0 0 1 3.5 17 V5 A1 1 0 0 1 4.5 4 Z", "M13 4 H17.5 a1 1 0 0 1 1 1 V17 a1 1 0 0 1 -1 1 H13 Z"),
+    ("edit-copy",): wire("M8 6.5 H14 L17.5 10 V17.5 a1 1 0 0 1 -1 1 H8 a1 1 0 0 1 -1 -1 V7.5 a1 1 0 0 1 1 -1 Z", "M14 6.5 V10 H17.5", "M4.5 14.5 V4.5 a1 1 0 0 1 1 -1 H12"),
+    ("edit-paste",): wire("M8 5 H5.5 a1 1 0 0 0 -1 1 V17.5 a1 1 0 0 0 1 1 H16.5 a1 1 0 0 0 1 -1 V6 a1 1 0 0 0 -1 -1 H14", "M8 3.5 H14 V6.8 H8 Z", "M8 10.5 H14 M8 14 H12"),
+    ("edit-find", "search"): wire(ring(9.5, 9.5, 5.5), "M13.6 13.6 L18.5 18.5"),
+}
+
 INDEX = """[Icon Theme]
 Name=Valcon {name}
 Comment=Valcon application icons on top of Breeze
 Inherits={base},hicolor
 Example=utilities-terminal
 FollowsColorScheme=true
-Directories=apps/scalable,places/small,places/scalable
+Directories=apps/scalable,symbolic,places/small,places/scalable
 
 [apps/scalable]
 Size=64
 MinSize=22
 MaxSize=512
 Context=Applications
+Type=Scalable
+
+[symbolic]
+Size=22
+MinSize=16
+MaxSize=31
+Context=Actions
 Type=Scalable
 
 [places/small]
@@ -131,3 +205,12 @@ for name, base in (("Dark", "breeze-dark"), ("Light", "breeze")):
             link = apps / f"{other}.svg"
             link.unlink(missing_ok=True)
             link.symlink_to(f"{first}.svg")
+    small = theme / "symbolic"
+    small.mkdir(exist_ok=True)
+    for names, body in SMALL.items():
+        for name in names:
+            for file in (name, f"{name}-symbolic"):
+                (small / f"{file}.svg").write_text(
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">'
+                    '<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#E6EAF0; }</style>'
+                    f'{body}</svg>\n')

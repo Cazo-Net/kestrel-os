@@ -11,6 +11,8 @@ import org.kde.plasma.private.kicker as Kicker
 PlasmoidItem {
     id: launcher
 
+    preloadFullRepresentation: true // opens at once, also the first time
+
     property string query
     readonly property alias rootModel: rootModel
     readonly property alias runnerModel: runnerModel

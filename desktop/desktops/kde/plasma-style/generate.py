@@ -117,7 +117,7 @@ class Drawing:
         self.margins("shadow-", reach, reach, reach, reach)
 
 
-def background(radius, opacity, margins, thick=None):
+def background(radius, opacity, margins, thick=None, gap=None):
     d = Drawing()
     d.frame("", radius, "Background", opacity, "Text", .16)
     d.margins("", *margins)
@@ -125,13 +125,16 @@ def background(radius, opacity, margins, thick=None):
     if thick:
         d.hint("thick-center", 8, 8)
         d.margins("thick-", *thick)
+    if gap:  # between a floating panel and the edges of the screen
+        d.frame("floating-", radius, "Background", 0)
+        d.margins("floating-", *gap)
     d.shadow(18, radius, .30)
     d.hint("hint-tile-center", 8, 8)
     return d
 
 
-background(16, .94, (2, 4, 2, 4), (8, 12, 8, 12)).save("widgets/panel-background.svg", "translucent/widgets/panel-background.svg")
-background(16, 1, (2, 4, 2, 4), (8, 12, 8, 12)).save("solid/widgets/panel-background.svg", "opaque/widgets/panel-background.svg")
+background(16, .94, (2, 4, 2, 4), (8, 12, 8, 12), (8, 8, 18, 8)).save("widgets/panel-background.svg", "translucent/widgets/panel-background.svg")
+background(16, 1, (2, 4, 2, 4), (8, 12, 8, 12), (8, 8, 18, 8)).save("solid/widgets/panel-background.svg", "opaque/widgets/panel-background.svg")
 background(14, .97, (8, 8, 8, 8)).save("dialogs/background.svg", "translucent/dialogs/background.svg")
 background(14, 1, (8, 8, 8, 8)).save("solid/dialogs/background.svg", "opaque/dialogs/background.svg")
 background(8, 1, (6, 8, 6, 8)).save("widgets/tooltip.svg")

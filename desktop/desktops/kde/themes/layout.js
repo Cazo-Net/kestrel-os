@@ -35,7 +35,7 @@ power.writeConfig("show_requestShutDown", true);
 // Floating dock at the bottom.
 const dock = new Panel;
 dock.location = "bottom";
-dock.height = 2 * Math.round(gridUnit * 3.9 / 2);
+dock.height = 2 * Math.round(gridUnit * 4.2 / 2);
 dock.alignment = "center";
 dock.lengthMode = "fit";
 dock.floating = true;
