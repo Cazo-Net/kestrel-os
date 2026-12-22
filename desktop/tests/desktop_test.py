@@ -185,9 +185,12 @@ def main():
             vm.key(*names)
             time.sleep(wait * slow)
 
-        vm.run("pkill firefox; sleep 2")
-        keys("meta_l", "ret")
-        keys("meta_l", "ret")
+        vm.run("pkill firefox; pkill konsole; sleep 2")
+        keys("meta_l", "t")
+        rc, out = vm.run("kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled")
+        check("Meta+T turns tiling on", out == "true", out)
+        keys("meta_l", "ret", wait=6)
+        keys("meta_l", "ret", wait=6)
         rc, out = vm.run("pgrep -xc konsole")
         check("Meta+Return opens a terminal", out == "2", f"{out} open")
         vm.screenshot("6-tiling")
@@ -218,7 +221,7 @@ def main():
         rc, out = vm.run("valcon-desktop theme | grep '^\\*'")
         check("Meta+Shift+T switches to the next theme", "crimson" not in out and rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")

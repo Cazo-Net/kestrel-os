@@ -5,9 +5,9 @@ import importlib.util
 import subprocess
 import sys
 
-from PyQt6.QtCore import QProcess, QSize, Qt
-from PyQt6.QtGui import QIcon, QPixmap
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QProcess, QSize, Qt
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -87,7 +87,7 @@ class Window(QWidget):
         return widget, box
 
     def themes_page(self):
-        widget, box = self.page("Themes", "Choose one to change the colours, wallpaper, terminal and lock screen together.")
+        widget, box = self.page("Themes", "Choose one to change the colors, wallpaper, terminal and lock screen together.")
         grid = QGridLayout()
         grid.setSpacing(14)
         group = QButtonGroup(widget)
@@ -177,7 +177,7 @@ class Window(QWidget):
         widget, box = self.page("More", "Open a settings page for finer control.")
         grid = QGridLayout()
         for i, (text, module) in enumerate((
-                ("Colours", "kcm_colors"), ("Wallpaper", "kcm_wallpaper"), ("Fonts", "kcm_fonts"),
+                ("Colors", "kcm_colors"), ("Wallpaper", "kcm_wallpaper"), ("Fonts", "kcm_fonts"),
                 ("Icons", "kcm_icons"), ("Pointer", "kcm_cursortheme"), ("Window borders", "kcm_kwindecoration"),
                 ("Animations and effects", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
                 ("Display and scaling", "kcm_kscreen"))):

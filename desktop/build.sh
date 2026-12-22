@@ -52,10 +52,10 @@ if [ ! -f "$builder/.ready" ]; then
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
-if ! chroot "$builder" dpkg -s live-build librsvg2-bin libsixel-bin python3 >/dev/null 2>&1; then
+if ! chroot "$builder" dpkg -s live-build librsvg2-bin python3 >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
-		live-build librsvg2-bin libsixel-bin python3
+		live-build librsvg2-bin python3
 fi
 
 mount -t proc proc "$builder/proc"
@@ -107,9 +107,11 @@ i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
-# A tight crop of the logo for the terminal greeting.
+# A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
+cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
-	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && img2sixel -p 16 art/logo.png > config/includes.chroot/usr/share/valcon/logo.six"
+	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
+	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
 in_builder "rsvg-convert -w 256 art/logo.svg -o config/includes.chroot/usr/share/plymouth/themes/valcon/logo.png"
 
 # Let the desktop generate its own files, such as themes. It must also draw

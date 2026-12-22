@@ -1,0 +1,11 @@
+#!/bin/sh
+# The top bar's clock: Plasma's own, without the line between the date and the time.
+set -e
+cd /usr/share/plasma/plasmoids
+clock=com.cazonet.valcon.clock
+rm -rf $clock
+cp -r org.kde.plasma.digitalclock $clock
+sed -i 's/"Id": "org.kde.plasma.digitalclock"/"Id": "'$clock'"/; s/"Name": "Digital Clock"/"Name": "Valcon Clock"/' $clock/metadata.json
+sed -i '/id: separator$/a\            opacity: 0' $clock/contents/ui/DigitalClock.qml
+grep -q '"'$clock'"' $clock/metadata.json
+grep -A1 'id: separator$' $clock/contents/ui/DigitalClock.qml | grep -q 'opacity: 0'

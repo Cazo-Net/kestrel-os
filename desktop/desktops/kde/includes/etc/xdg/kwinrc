@@ -7,7 +7,7 @@ Name_3=Workspace 3
 Name_4=Workspace 4
 
 [Plugins]
-krohnkiteEnabled=true
+krohnkiteEnabled=false
 blurEnabled=true
 desktopchangeosdEnabled=true
 

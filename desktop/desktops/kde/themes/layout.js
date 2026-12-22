@@ -9,7 +9,7 @@ menu.currentConfigGroup = ["General"];
 menu.writeConfig("icon", "valcon");
 menu.writeConfig("menuLabel", "Valcon OS");
 top.addWidget("org.kde.plasma.panelspacer");
-const clock = top.addWidget("org.kde.plasma.digitalclock");
+const clock = top.addWidget("com.cazonet.valcon.clock");
 clock.currentConfigGroup = ["Appearance"];
 clock.writeConfig("dateDisplayFormat", "BesideTime");
 clock.writeConfig("dateFormat", "custom");
@@ -23,13 +23,13 @@ top.addWidget("org.kde.plasma.systemtray");
 const power = top.addWidget("org.kde.plasma.lock_logout");
 power.currentConfigGroup = ["General"];
 power.writeConfig("show_lockScreen", false);
-power.writeConfig("show_requestLogout", false);
+power.writeConfig("show_requestLogoutScreen", false);
 power.writeConfig("show_requestShutDown", true);
 
 // Floating dock at the bottom.
 const dock = new Panel;
 dock.location = "bottom";
-dock.height = 2 * Math.round(gridUnit * 3.2 / 2);
+dock.height = 2 * Math.round(gridUnit * 3.9 / 2);
 dock.alignment = "center";
 dock.lengthMode = "fit";
 dock.floating = true;

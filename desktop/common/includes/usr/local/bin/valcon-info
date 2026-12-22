@@ -4,8 +4,8 @@
 . /etc/os-release
 if [ "${1:-}" = --greeting ]; then
 	# Make room first, so that drawing the image does not scroll the text away.
-	printf '\n\n\n\n\n\n\033[6A\0337  '
-	cat /usr/share/valcon/logo.six
+	printf '\n\n\n\n\n\n\n\033[6A\0337  '
+	cat /usr/share/valcon/logo.kitty
 	printf '\0338'
 	bar='\033[14C\033[33m│\033[0m  '
 	printf "$bar"'\033[1m%s\033[0m %s\n' "${NAME%% *}" "${PRETTY_NAME#* }"

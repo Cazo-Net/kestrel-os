@@ -3,7 +3,7 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a colour scheme, a Konsole profile, a wallpaper (SVG) and
+For every NAME.toml this writes a color scheme, a Konsole profile, a wallpaper (SVG) and
 a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
@@ -28,7 +28,7 @@ def kde(color):
 
 
 def mix(a, b, amount):
-    """Colour a with the given share of colour b."""
+    """Color a with the given share of color b."""
     return "#" + "".join(f"{round(x + (y - x) * amount):02X}" for x, y in zip(rgb(a), rgb(b)))
 
 
@@ -160,17 +160,85 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        bright = c if name == "Background" else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
+        # Yellow stays the same because the prompt uses it in bold.
+        bright = c if name in ("Background", "Color3") else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
     write(f"konsole/{scheme}.profile",
-          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11,-1,5,400,0,0,0,0,0\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=30\n\n"
+          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 
+def frame(r, prefix="", fill="Background", opacity=1.0, outline=.16, x=0, y=0):
+    """Nine-part SVG frame with corner radius r, as Plasma's styles need it.
+
+    The outline is made of filled paths: strokes reach over the edge of a part and would
+    show as seams.
+    """
+    far, q = r + 32, r - 1
+    size = far + r
+    end = size - 1
+    parts = {
+        "topleft": (f"M0 {r} A{r} {r} 0 0 1 {r} 0 V{r} Z", f"M0 {r} A{r} {r} 0 0 1 {r} 0 V1 A{q} {q} 0 0 0 1 {r} Z"),
+        "topright": (f"M{far} 0 A{r} {r} 0 0 1 {size} {r} H{far} Z",
+                     f"M{far} 0 A{r} {r} 0 0 1 {size} {r} H{end} A{q} {q} 0 0 0 {far} 1 Z"),
+        "bottomright": (f"M{size} {far} A{r} {r} 0 0 1 {far} {size} V{far} Z",
+                        f"M{size} {far} A{r} {r} 0 0 1 {far} {size} V{end} A{q} {q} 0 0 0 {end} {far} Z"),
+        "bottomleft": (f"M{r} {size} A{r} {r} 0 0 1 0 {far} H{r} Z",
+                       f"M{r} {size} A{r} {r} 0 0 1 0 {far} H1 A{q} {q} 0 0 0 {r} {end} Z"),
+        "top": (f"M{r} 0 H{far} V{r} H{r} Z", f"M{r} 0 H{far} V1 H{r} Z"),
+        "bottom": (f"M{r} {far} H{far} V{size} H{r} Z", f"M{r} {end} H{far} V{size} H{r} Z"),
+        "left": (f"M0 {r} H{r} V{far} H0 Z", f"M0 {r} H1 V{far} H0 Z"),
+        "right": (f"M{far} {r} H{size} V{far} H{far} Z", f"M{end} {r} H{size} V{far} H{end} Z"),
+        "center": (f"M{r} {r} H{far} V{far} H{r} Z", ""),
+    }
+    text = ""
+    for name, (area, line) in parts.items():
+        text += (f'<g id="{prefix}{name}" transform="translate({x} {y})">'
+                 f'<path class="ColorScheme-{fill}" d="{area}" fill="currentColor" fill-opacity="{opacity}"/>')
+        if line and outline:
+            text += f'<path class="ColorScheme-Text" d="{line}" fill="currentColor" fill-opacity="{outline}"/>'
+        text += "</g>\n"
+    return text
+
+
+def hints(names, size, y):
+    """Marker rectangles: Plasma reads margins and options from their ids and sizes."""
+    return "".join(f'<rect id="{name}" x="{i * 12}" y="{y}" width="{size}" height="{size}" fill="#f0f"/>\n'
+                   for i, name in enumerate(names))
+
+
+def style_svg(path, body):
+    write(f"plasma/desktoptheme/valcon/{path}.svg",
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">\n'
+          '<defs><style type="text/css" id="current-color-scheme">\n.ColorScheme-Text { color:#e8e8e8; }\n'
+          '.ColorScheme-Background { color:#151b26; }\n.ColorScheme-Highlight { color:#f7931e; }\n'
+          f'</style></defs>\n{body}</svg>\n')
+
+
+def plasma_style():
+    """Rounded panels with a thin outline and softer dock highlights; the rest is Breeze."""
+    write("plasma/desktoptheme/valcon/metadata.json", json.dumps({
+        "KPlugin": {"Authors": [{"Name": "CAZO NET"}], "Id": "valcon", "Name": "Valcon", "Version": "0.1.0"},
+        "X-Plasma-API-Minimum-Version": "6.0"}, indent=4) + "\n")
+    edges = ("top", "bottom", "left", "right")
+    for folder, opacity in (("widgets", .88), ("solid/widgets", 1)):
+        style_svg(f"{folder}/panel-background",
+                  frame(16, opacity=opacity) + frame(16, "mask-", outline=0, x=80)
+                  + hints([f"hint-{e}-margin" for e in edges], 4, 300)
+                  + hints([f"thick-hint-{e}-margin" for e in edges], 8, 320)
+                  + hints(("hint-stretch-borders", "thick-center"), 10, 340))
+    states = (("normal-", "Text", .05), ("hover-", "Text", .12), ("focus-", "Text", .14),
+              ("minimized-", "Text", .03), ("attention-", "Highlight", .45), ("progress-", "Highlight", .3))
+    style_svg("widgets/tasks", "".join(
+        frame(12, prefix, fill, opacity, 0, x=i * 60) + hints([f"{prefix}hint-{e}-margin" for e in edges], 4, 300 + i * 6)
+        for i, (prefix, fill, opacity) in enumerate(states)) + hints(("hint-stretch-borders",), 10, 340))
+
+
 def main():
+    plasma_style()
     layout = (HERE / "layout.js").read_text()
     splash = (HERE / "Splash.qml").read_text()
     for path in sorted(HERE.glob("*.toml")):
@@ -198,7 +266,7 @@ ColorScheme={scheme}
 Theme={icons}
 
 [plasmarc][Theme]
-name=default
+name=valcon
 
 [Wallpaper]
 Image={scheme}
