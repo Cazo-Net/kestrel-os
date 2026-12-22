@@ -63,6 +63,7 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 - **BloodHound** starts with `bloodhound`, and `bloodhound stop` stops it. It listens on this
   machine only. It analyses data that SharpHound collects on a Windows computer in the
   client's network; download SharpHound from its web page.
+  Its database came with a certificate key, so each copy of Valcon makes its own when it starts.
 - **Maltego** is not included, because its licence does not allow others to distribute it. The
   menu entry opens the official download page.
 

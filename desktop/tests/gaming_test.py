@@ -26,11 +26,12 @@ SLOW = 1 if desktop.KVM else 6
 PASSWORD = "correct horse"
 
 # Make the live session behave like an installed system: a disk boot, where administrators type
-# their password. The screen may not dim or lock by itself, so that a lock is the add-on's doing.
-# KDE's password store may not ask for a password of its own when a VPN is used.
+# their password, and where the welcome tour greets new accounts. The screen may not dim or lock by
+# itself, so that a lock is the add-on's doing. KDE's password store may not ask for a password of
+# its own when a VPN is used.
 # Then save two VPNs, connect one of them, and prepare the USB drive.
 SETUP = """(set -e
-sed s/boot=live/boot=disk/ /proc/cmdline > /tmp/cmdline
+sed 's/boot=live/boot=disk/; s/ valcon.nowelcome//' /proc/cmdline > /tmp/cmdline
 sudo mount --bind /tmp/cmdline /proc/cmdline
 sudo rm /usr/share/polkit-1/rules.d/sudo_on_live.rules
 systemd-run --user --quiet kde-inhibit --power --screenSaver sleep infinity
@@ -62,6 +63,10 @@ POWER = "; ".join(f"busctl call org.freedesktop.login1 /org/freedesktop/login1 o
 REFUSED = re.compile("not authorized|not allowed|denied", re.I)  # nmcli can say this and still exit with 0
 LOCKED = "loginctl show-session $(loginctl show-user $USER -p Display --value) -p LockedHint --value"
 SCREEN = "cat /sys/class/tty/tty0/active"
+LOGIN = "pgrep sddm-greeter"
+# Succeeds while the work desktop has a window with this title.
+WINDOW = "busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {0} | grep -qF {0}"
+BLACK = [bytes(3 * 1920)] * 1040
 PACKAGES = "dpkg-query -W -f '${binary:Package} ${Version} ${db:Status-Abbrev}\\n' | sha256sum"
 SIZE = r"""P=$(python3 -c "import json; print(*json.load(open('/var/lib/valcon-gaming/state.json'))['packages'])")
 MB='{s += $NF} END {printf "%.0f MB", s * unit / 1000000}'
@@ -105,46 +110,31 @@ class Person:
     def write(self, text):
         self.press(*("spc" if character == " " else character for character in text))
 
-    def picture(self):
-        """What the virtual display shows, in rows of pixels."""
-        with tempfile.NamedTemporaryFile(suffix=".ppm") as file:
-            self.vm.qmp("screendump", filename=file.name, format="ppm")
-            data = file.read()
-        width = 3 * int(data.split(None, 2)[1])
-        return [data[i:i + width] for i in range(0, len(data), width)]
-
-    def look(self, since=None):
-        """Wait until the display is on and stands still, and differs from an earlier picture if one is given.
-
-        A few rows may keep changing, as a blinking cursor makes them.
-        """
-        def differ(a, b):
-            return sum(x != y for x, y in zip(a, b))
-        end, last = time.time() + 10 * SLOW, self.picture()
-        while time.time() < end:
-            time.sleep(SLOW / 3)
-            now = self.picture()
-            lit = sum(row.count(0) < len(row) for row in now)
-            if lit > len(now) / 2 and differ(last, now) < 50 and (since is None or differ(since, now) > 100):
-                return
-            last = now
+    def look(self, since=BLACK):
+        """Wait until the display differs from an earlier picture and then stands still."""
+        self.vm.wait_for_change(since, 10 * SLOW)
+        self.vm.settle(10 * SLOW)
 
     def window(self, title):
         """Wait until the work desktop shows a window with this title."""
-        match = f"busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {shlex.quote(title)}"
-        found = self.wait(f"{match} | grep -qF {shlex.quote(title)}")
+        found = self.wait(WINDOW.format(shlex.quote(title)))
         self.look()
         return found
 
-    def open(self, name):
-        """Open something from the applications menu."""
-        before = self.picture()
-        self.press("meta_l")
-        self.look(since=before)
-        before = self.picture()
-        self.write(name)
-        self.look(since=before)
-        self.press("ret")
+    def open(self, name, shown):
+        """Open something from the applications menu. The command shown succeeds once it is there."""
+        for _ in range(2):
+            before = self.vm.rows()
+            self.press("meta_l")
+            self.look(since=before)
+            before = self.vm.rows()
+            self.write(name)
+            self.look(since=before)
+            self.press("ret")
+            if self.wait(shown, 30):
+                return
+            self.press("esc", "esc")
+        raise RuntimeError(f"{name} did not open")
 
     def work(self, command):
         """Run a command in the work desktop, as a program started there would."""
@@ -155,7 +145,7 @@ class Person:
         return self.run(f"{AS_GAMING} systemd-run --user --quiet --pipe --wait --collect sh -c {shlex.quote(command)} 2>&1")
 
     def log_in_to_gaming(self):
-        self.wait("pgrep sddm-greeter")
+        self.wait(LOGIN)
         self.look()
         self.press("shift+tab", "ctrl+a")
         self.write("gaming")
@@ -193,6 +183,8 @@ def exercise(vm, check):
     if proxy := os.environ.get("APT_PROXY"):
         me.run(f"echo 'Acquire::http::Proxy \"{proxy}\";' | sudo tee /etc/apt/apt.conf.d/99proxy")
     packages, desk = me.run(PACKAGES)[1], me.run(SCREEN)[1]
+    me.look()
+    me.press("esc")  # the desktop may show that it found the USB drive
     broken = []
     for what, (command, undo) in FORBIDDEN.items():
         rc, out = me.work(f"{command} && {undo}")
@@ -203,8 +195,8 @@ def exercise(vm, check):
     me.work(f"udisksctl mount -b {DRIVE} && echo secret > /media/$USER/CLIENT/client.txt")
     me.run("systemd-run --user --quiet --unit=scan sleep infinity")  # client work that is still running
 
-    me.open("valcon gaming")
-    me.window("Valcon Gaming")
+    me.open("valcon gaming", WINDOW.format("'Valcon Gaming'"))
+    me.look()
     me.write(PASSWORD)
     me.press("tab")
     me.write(PASSWORD)
@@ -227,14 +219,12 @@ def exercise(vm, check):
     me.press("alt+f4")
 
     before = me.run(LOCKED)[1]
-    me.open("steam")
-    shown = me.wait("pgrep sddm-greeter")
+    me.open("steam", LOGIN)
     after = me.run(LOCKED)[1]
-    check("Choosing Steam locks the work desktop and opens the login screen", shown and (before, after) == ("no", "yes"),
+    check("Choosing Steam locks the work desktop and opens the login screen", (before, after) == ("no", "yes"),
           f"locked before: {before}, after: {after}")
     check("The gaming account logs in", me.log_in_to_gaming())
     asked = me.wait("pgrep -u gaming -x zenity", 120)
-    time.sleep(2 * SLOW)
     me.look()
     vm.screenshot("3-gaming-account")
     rc, out = me.run("sudo find /home/gaming/.steam -type f")
@@ -270,11 +260,11 @@ def exercise(vm, check):
     check("The password opens it, with the work still running", opened and me.run("systemctl --user is-active scan")[0] == 0)
 
     # Once more, by the button in the window. This time leave the gaming account open.
-    me.open("valcon gaming")
-    me.window("Valcon Gaming")
+    me.open("valcon gaming", WINDOW.format("'Valcon Gaming'"))
+    me.look()
     before = me.run(LOCKED)[1]
     me.press("spc")
-    shown, after = me.wait("pgrep sddm-greeter"), me.run(LOCKED)[1]
+    shown, after = me.wait(LOGIN), me.run(LOCKED)[1]
     check("The window's button locks the work desktop too", shown and (before, after) == ("no", "yes"),
           f"locked before: {before}, after: {after}")
     me.log_in_to_gaming()
@@ -323,7 +313,7 @@ def start(vm):
     time.sleep(2)
     if not Person(vm).wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300):
         raise RuntimeError("the desktop did not start")
-    time.sleep(10 * SLOW)
+    Person(vm).look()
     vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
 
 

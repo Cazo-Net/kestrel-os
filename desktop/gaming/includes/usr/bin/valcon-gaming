@@ -262,6 +262,10 @@ def install(password, live=False):
             autostart = home / ".config/autostart"
             autostart.mkdir(parents=True, exist_ok=True)
             shutil.copy(DATA / "steam.desktop", autostart / "steam.desktop")
+            # The welcome tour is about work, and it would open on top of Steam.
+            seen = home / ".local/state/valcon/welcome-seen"
+            seen.parent.mkdir(parents=True, exist_ok=True)
+            seen.touch()
             run("chown", "-R", f"{USER}:{USER}", str(home))
         else:
             run("usermod", "--expiredate", "", USER)
