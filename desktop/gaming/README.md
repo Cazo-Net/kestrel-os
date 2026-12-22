@@ -90,7 +90,8 @@ The window says most of this before anything is installed.
 
 While Steam runs, it also listens for other computers on the local network. Valve lists UDP
 27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB).
-This was not tested.
+Valcon's firewall refuses those connections. To play on another device in your network, open
+these ports in Valcon Settings, under **Security**, **Protection**. This was not tested.
 
 ## When something goes wrong
 
