@@ -16,9 +16,10 @@ mkdir -p /usr/share/valcon/grub
 dpkg-divert --quiet --local --rename --divert /usr/share/valcon/grub/10_linux --add /etc/grub.d/10_linux
 cat > /etc/grub.d/10_linux <<'END'
 #!/bin/sh
-# Debian's entries for Linux, without the lines that would write "Loading ..." over the picture.
+# Debian's entries for Linux, called "Valcon OS" and not "Valcon OS GNU/Linux", and without the lines
+# that would write "Loading ..." over the picture.
 set -e
 entries=$(/usr/share/valcon/grub/10_linux)
-printf '%s\n' "$entries" | sed '/^[[:space:]]*echo[[:space:]]/d'
+printf '%s\n' "$entries" | sed '/^[[:space:]]*echo[[:space:]]/d; s| GNU/Linux||'
 END
 chmod 755 /etc/grub.d/10_linux

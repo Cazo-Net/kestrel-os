@@ -136,7 +136,8 @@ Rectangle {
                 height: parent.height
                 path: "M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"
                 placeholderText: strings.userName
-                text: userModel.lastUser
+                // Whoever logged in last. On a new system nobody did, but there is often only one user.
+                text: userModel.lastUser || (userModel.count === 1 ? userModel.data(userModel.index(0, 0), Qt.UserRole + 1) : "")
                 KeyNavigation.tab: password
                 onAccepted: password.forceActiveFocus()
             }

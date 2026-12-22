@@ -337,16 +337,27 @@ int main(int arguments, char **argument)
 		usleep(wait * 1e6);
 	}
 
-	if (login)
+	/* The lit mark, without the falcon, waits behind everything that comes and goes from now on. */
+	if (flying)
+		memcpy(screen, still, size);
+	if (login) {
+		/* The login screen closes as soon as the password is right. The server then shows the background
+		   of its root window, until the desktop takes the display. */
+		Window root = DefaultRootWindow(server);
+		GC pen = DefaultGC(server, DefaultScreen(server));
+		Pixmap background = XCreatePixmap(server, root, mode.xres, mode.yres, image->depth);
+		XPutImage(server, background, pen, image, 0, 0, 0, 0, mode.xres, mode.yres);
+		XSetWindowBackgroundPixmap(server, root, background);
+		XCloseDisplay(server);
 		return execl("/usr/bin/rm", "rm", "-rf", LOGIN, NULL);
-	/* The kernel shows this framebuffer again whenever a display server ends. */
-	if (flying) {
-		free(screen);
-		if ((screen = calloc(1, size)))
-			put(0, mode.yres);
 	}
-	/* The option fbcon=map:9 kept the text console off the screen. From now on Ctrl+Alt+F3 shows it. */
-	execl("/bin/sh", "sh", "-c", covered ? "plymouth quit --retain-splash; rm -rf /run/valcon-startup; con2fbmap 1 0"
+	/* The kernel shows this framebuffer again when a display server has ended. */
+	if (flying)
+		put(0, mode.yres);
+	/* The option fbcon=map:9 keeps the text console off the screen. It stays off, because it would paint
+	   over the mark as soon as the desktop starts; getty@.service.d turns it on when someone opens one.
+	   Without a login screen or a desktop it has to come back now. */
+	execl("/bin/sh", "sh", "-c", covered ? "plymouth quit --retain-splash; rm -rf /run/valcon-startup"
 					     : "plymouth quit; rm -rf /run/valcon-startup; con2fbmap 1 0", NULL);
 	return 1;
 }

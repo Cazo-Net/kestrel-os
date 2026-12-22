@@ -17,16 +17,27 @@ SIZES = {"title": (1.7, QFont.Weight.DemiBold), "heading": (1.2, QFont.Weight.De
 Role = QPalette.ColorRole
 
 
-def start(name, title, window):
-    """Run an app whose command and desktop file are both called name. window makes its window."""
+def start(name, title, window, single=False):
+    """Run an app whose command and desktop file are both called name. window makes its window.
+
+    A second start of a single app only calls come(page, token) of the window that is already open.
+    """
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    token = os.environ.get("XDG_ACTIVATION_TOKEN", "")
     app = QApplication(sys.argv[:1])
+    if single:
+        from .single import Door
+        door = Door()
+        if door.shown_by_another(name, token):
+            return
     app.setApplicationName(name)
     app.setApplicationDisplayName(title)
     app.setDesktopFileName(name)
     app.setWindowIcon(QIcon.fromTheme(name))
     w = window()
     w.show()
+    if single:
+        door.lead_to(w)
     code = app.exec()
     sys.stdout.flush()
     os._exit(code)  # Python and Qt can crash when they take each other apart at exit
@@ -52,6 +63,11 @@ def blend(opacity):
     return QColor(*(round(x * opacity + y * (1 - opacity)) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
 
 
+def warning():
+    """The color for a warning in the text, readable on dark and on light themes."""
+    return QColor("#F18A59" if QApplication.palette().color(Role.Window).lightness() < 128 else "#A8400A")
+
+
 def font(kind=""):
     f = QFont(QApplication.font())
     if kind == "fixed":
@@ -61,6 +77,15 @@ def font(kind=""):
         f.setPointSizeF(f.pointSizeF() * scale)
         f.setWeight(weight)
     return f
+
+
+def program_icon(name):
+    """A program's icon from the theme or from a file, or a general one if there is none."""
+    general = QIcon.fromTheme("application-x-executable")
+    if name.startswith("/"):
+        found = QIcon(name)
+        return found if found.availableSizes() else general
+    return QIcon.fromTheme(name, general)
 
 
 def label(text="", kind="", muted=False, wrap=True, select=False):
