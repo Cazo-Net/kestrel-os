@@ -509,7 +509,13 @@ def tell():
     """Show the owner what happened, once they are logged in."""
     report = json.loads((STATE / "last.json").read_text())
     notify = ("notify-send", "-a", "Valcon", "-t", "0")  # it stays until it is closed
-    if report["ok"]:
+    parts = {"keep_accounts": "accounts and passwords", "keep_data": "connections and other data of yours",
+             "block_updates": "the block on the undone updates"}
+    if report["problems"]:
+        run(*notify, "-i", "dialog-warning", "Valcon went back, but not everything was kept",
+            f"{report['title']}. Your files are as you left them. This could not be brought over: "
+            f"{', '.join(parts[p] for p in report['problems'])}.")
+    elif report["ok"]:
         count = len({n for n, _ in blocked()})
         text = (f"{report['title']}. Your files, accounts and connections are as you left them. "
                 "The system's settings are as they were then.")
