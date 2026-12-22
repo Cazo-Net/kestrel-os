@@ -121,6 +121,7 @@ def cases(folder, port):
         picture.write_bytes(b"\x89PNG\r\n\x1a\n")
         general += [
             ("make it white", "Make it white.", r"(?i)light|white", None, r"change look: theme: light"),
+            ("make it red", "Make it red.", r"(?i)red|crimson", None, r"change look: (theme: crimson|accent colour: (red|crimson|#))"),
             ("red theme", "I want a dark look with red.", r"(?i)red|crimson", None, r"change look: (theme: crimson|accent colour: (red|crimson|#))"),
             ("accent", "Change the accent colour to pink.", r"(?i)pink", None, r"change look: accent colour: (pink|hotpink|#)"),
             ("own wallpaper", f"Use my picture {picture} as the wallpaper.", r"(?i)wallpaper", None, r"change look: wallpaper: .*cat\.png"),
