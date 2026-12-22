@@ -17,6 +17,14 @@
   "Create": {"words": "Pictures, film, music and 3D.", "groups": ["Pictures", "Music and video"], "keys": ["org.gimp.gimp", "org.kde.krita", "org.blender.blender", "org.inkscape.inkscape", "org.kde.kdenlive", "com.obsproject.studio", "org.audacityteam.audacity", "org.darktable.darktable", "io.lmms.lmms"]},
   "Develop": {"words": "Write it, test it, take it apart.", "groups": ["Development", "Security"], "keys": ["com.visualstudio.code", "com.vscodium.codium", "org.godotengine.godot", "io.dbeaver.dbeavercommunity", "com.usebruno.bruno", "org.ghidra_sre.ghidra", "org.wireshark.wireshark", "org.gnome.meld", "com.google.androidstudio"]},
   "Work": {"words": "Documents, notes, mail and meetings.", "groups": ["Office"], "keys": ["org.libreoffice.libreoffice", "org.onlyoffice.desktopeditors", "org.mozilla.thunderbird", "md.obsidian.obsidian", "net.cozic.joplin_desktop", "org.zotero.zotero", "com.slack.slack", "us.zoom.zoom", "org.gnucash.gnucash"]},
+  "own": [
+    {"key": "valcon-gaming", "name": "Valcon Gaming", "summary": "Steam and Windows games, with the graphics driver that fits this computer", "categories": "Game",
+     "names": ["steam", "proton", "games", "gaming", "nvidia"], "apps": ["com.valvesoftware.steam"],
+     "origin": "Set up by Valcon Gaming, with the graphics driver that fits this computer. Games run in an account of their own, away from your files."},
+    {"key": "valcon-graphics", "name": "Graphics", "summary": "Graphics drivers, and Blender with the driver that it renders fastest with", "categories": "System",
+     "names": ["blender", "nvidia", "nvidia driver", "graphics driver", "gpu"], "apps": ["org.blender.blender"],
+     "origin": "Set up by Graphics, a part of Valcon. It comes from blender.org, with the driver that it renders fastest with on this computer."}
+  ],
   "tags": {"net.portswigger.burpsuite-community": "Security", "org.ghidra_sre.ghidra": "Security", "re.rizin.cutter": "Security", "net.werwolv.imhex": "Security"},
   "names": {"org.gimp.gimp": "GIMP", "org.videolan.vlc": "VLC Media Player"},
   "words": {

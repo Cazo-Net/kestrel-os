@@ -20,6 +20,7 @@ WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.ar
           str(HERE.parent)]
 ROOT = ["/usr/bin/pkexec", "/usr/lib/valcon-apps/valcon_store/debian.py"]
 LIVE = Path("/run/live/medium")
+PROGRAMS = Path("/usr/share/applications")
 DAY = 86400
 TABS = ("Discover", "Create", "Develop", "Work", "Updates")
 PORTION = 36  # cards that are made at once; more follow while the user scrolls
@@ -209,6 +210,7 @@ class Window(QMainWindow):
                         found.add(("debian", name))
         except OSError:
             pass
+        found |= {("valcon", o["key"]) for o in self.picks["own"] if (PROGRAMS / f"{o['key']}.desktop").exists()}
         for base in (catalog.FLATPAK, Path("/var/lib/flatpak")):
             for active in base.glob("app/*/x86_64/*/active"):
                 found.add(("flathub", f"app/{active.parts[-4]}/x86_64/{active.parts[-2]}"))
@@ -228,6 +230,10 @@ class Window(QMainWindow):
         for a in apps:
             offers = [dict(o) for o in self.catalog.offers(a["id"])] if "id" in a.keys() else [
                 {"source": "debian", "ref": a["name"], "maker": "", "license": "", "free": 1, "verified": None, "homepage": "", "version": ""}]
+            own = next((o for o in self.picks["own"] if a["key"] in (o["key"], *o["apps"]) and ("valcon", o["key"]) in self.installed), None)
+            if own and not self.has(offers):  # Valcon's own way brings the right driver along
+                offers = [{"source": "valcon", "ref": own["key"], "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
+                           "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
             item = Item(a, offers, self.icon(a), self.picks["names"].get(a["key"], ""), self.picks["words"].get(a["key"], ""))
             item.tag = self.picks["tags"].get(a["key"], item.tag)
             item.verified = bool(self.chosen(item)["verified"])
@@ -407,7 +413,7 @@ class Window(QMainWindow):
             if self.place() == "search":
                 self.back()
             return
-        found = self.catalog.search(text)
+        found = self.own(text) + self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
         note = "" if found else "Nothing has this name."
         if other:
@@ -415,6 +421,13 @@ class Window(QMainWindow):
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
             note = f"{other['title']} isn't made for Linux. These are the closest."
         self.show_found(found, note, look.Pill("Search every Debian package", self.search_debian))
+
+    def own(self, text):
+        """Valcon's own programs that this search is about."""
+        icons = "/usr/share/icons/hicolor/scalable/apps"
+        return [{"key": o["key"], "name": o["name"], "summary": o["summary"], "about": "", "icon": f"{icons}/{o['key']}.svg", "launch": f"{o['key']}.desktop",
+                 "kind": "desktop-application", "categories": o["categories"], "shots": ""}
+                for o in self.picks["own"] if ("valcon", o["key"]) in self.installed and any(len(text) > 2 and n.startswith(text.lower()) for n in o["names"])]
 
     def show_found(self, apps, note, *below):
         page = look.Page("search")
@@ -529,7 +542,7 @@ class Window(QMainWindow):
         page.go.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def opens(self, item, o):
-        return o["source"] == "flathub" or bool(item.app["launch"]) and item.app["kind"] != "console-application"
+        return o["source"] != "debian" or bool(item.app["launch"]) and item.app["kind"] != "console-application"
 
     def job_of(self, item):
         return next((j for j in [self.job, *self.queue] if j and j.item and j.item.key == item.key), None)
@@ -542,6 +555,8 @@ class Window(QMainWindow):
         if job:
             words = "Stopping" if job.stopping else f"{job.percent} %" if job.percent else {"install": "Installing", "remove": "Removing", "update": "Updating"}[job.kind]
             return words, job.percent / 100, job.can_stop() and not job.stopping, job.can_stop() and not job.stopping
+        if o["source"] == "valcon" and item.key != o["ref"]:
+            return "Set up", None, False, True
         if self.has([o]):
             if o["ref"] in (self.updates or ()):
                 return "Update", None, False, True
@@ -563,7 +578,8 @@ class Window(QMainWindow):
         if self.head:
             word, *rest = self.state(self.item)
             page.go.say(word, *rest, name=self.item.name)
-            here = self.has([self.chosen(self.item)]) and not self.job_of(self.item)
+            o = self.chosen(self.item)
+            here = o["source"] != "valcon" and self.has([o]) and not self.job_of(self.item)
             page.gone.setVisible(bool(here))
             page.gone.say("Yes, remove it" if self.sure else "Remove", name=self.item.name)
         if page.tab == "Updates" and self.job and self.job.kind == "update" and not self.job.item:
@@ -608,7 +624,8 @@ class Window(QMainWindow):
         if o["source"] == "flathub":
             QProcess.startDetached("/usr/bin/flatpak", ["run", app_id(o["ref"])])
         else:
-            QProcess.startDetached("/usr/bin/kstart", ["--application", item.app["launch"].removesuffix(".desktop")])
+            program = o["ref"] if o["source"] == "valcon" else item.app["launch"].removesuffix(".desktop")
+            QProcess.startDetached("/usr/bin/kstart", ["--application", program])
         self.notice.say(f"Opening {ui.plain(item.name, 40)}")
 
     # What is known about an app.
@@ -619,7 +636,7 @@ class Window(QMainWindow):
     def learn(self, item):
         """Find an app's version and size, and show them once they are known."""
         o = self.chosen(item)
-        if o["ref"] not in self.facts:
+        if o["source"] != "valcon" and o["ref"] not in self.facts:
             self.facts[o["ref"]] = None
             if o["source"] == "flathub":
                 self.run(Job([*WORKER, "about", o["ref"]], then=lambda j: self.got_facts(o["ref"], j.answer if j.answer.get("done") else {"error": True})))
@@ -659,6 +676,8 @@ class Window(QMainWindow):
 
     @staticmethod
     def origin(o):
+        if o["source"] == "valcon":
+            return o["origin"]
         if o["source"] == "debian":
             return "Packaged by Debian and updated together with the system. Installing asks for your password."
         if o["verified"]:
@@ -683,7 +702,7 @@ class Window(QMainWindow):
     def show_about(self):
         page, item, o = self.stack.currentWidget(), self.item, self.chosen(self.item)
         facts = self.facts.get(o["ref"])
-        reach, sizes = "Everything that you can reach yourself, as all apps from Debian", ""
+        reach, sizes = "" if o["source"] == "valcon" else "Everything that you can reach yourself, as all apps from Debian", ""
         if o["source"] == "flathub":
             reach = "Looking this up" if facts is None else "This could not be looked up. Is the internet connected?" if facts.get("error") else \
                 "\n".join(words for _, words in facts["permissions"])
@@ -694,7 +713,7 @@ class Window(QMainWindow):
         rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
-                ("Package" if o["source"] == "debian" else "App ID", o["ref"] if o["source"] == "debian" else app_id(o["ref"]))]
+                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", o["ref"])]
         parts = []
         for name, words in rows:
             if words:

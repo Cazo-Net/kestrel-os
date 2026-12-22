@@ -295,6 +295,22 @@ class TestWindow(unittest.TestCase):
         self.wait()
         self.assertIn("root install chat", self.log())
 
+    def test_valcons_own_way(self):
+        self.w.catalog.db.close()
+        catalog.build(pathlib.Path(home.name) / "test.db", [entry("com.valvesoftware.steam", "Steam", "flathub", "app/com.a.Steam/x86_64/stable", False)])
+        self.w.catalog = catalog.Catalog(pathlib.Path(home.name) / "test.db")
+        self.type("steam")
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Steam": "Install"})  # without Valcon Gaming in the image
+        self.w.installed = {("valcon", "valcon-gaming")}
+        self.type("steam")
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Valcon Gaming": "Open", "Steam": "Set up"})
+        self.cards()["Steam"].pill.click()
+        self.assertEqual((self.launched, self.log()), (["valcon-gaming"], []))
+        self.w.open_app(self.cards()["Steam"].item)
+        self.pill("About this app").click()
+        self.assertIn("Set up by Valcon Gaming", self.words())
+        self.assertNotIn("Remove", self.pills())
+
     def test_failures(self):
         self.open("Broken")
         self.page.go.click()

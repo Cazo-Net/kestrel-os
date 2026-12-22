@@ -185,6 +185,8 @@ about 5,000 together.
   for you only: **Updates** shows when they have a new version, above all of your apps.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
   ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
+- Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
+  [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
 - **Search every Debian package** also finds tools for the terminal.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
