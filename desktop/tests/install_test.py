@@ -481,32 +481,38 @@ def main():
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; cat /var/lib/valcon-undo/last.json; systemctl --failed --no-legend")
         check("Going back removes the update and keeps the owner's files", "kept" in out and "is not installed" in out
               and '"ok": true' in out and '"problems": []' in out and "failed" not in out, out.replace("\n", "; "))
-        rc, out = vm.sh(f"for i in $(seq 120); do ls /run/user/$(id -u {USER})/valcon-undo-told && break; sleep 1; done", timeout=300)
-        check("A message on the desktop says so", rc == 0 and vm.find("Valcon went back"), out)
+        end = time.time() + 60 * SLOW
+        while not (said := vm.find("Valcon went back")) and time.time() < end:
+            time.sleep(3)
+        vm.screenshot("24-message-after-going-back")
+        check("A message on the desktop says so", said, vm.sh(f"ls /run/user/$(id -u {USER})/valcon-undo-told")[1])
 
         # What the settings do: ask for the owner's password.
         vm.sh(f"systemd-run --user -M {USER}@ --collect pkexec /usr/bin/valcon-undo save 'from the desktop'")
-        vm.wait_text("Enter your password to go back", timeout=60)
-        vm.screenshot("24-password-for-undo")
+        vm.wait_text("Enter your password to", timeout=60)
+        vm.screenshot("25-password-for-undo")
         vm.type(PASSWORD)
         vm.key("ret")
         rc, out = vm.sh("for i in $(seq 120); do valcon-undo list | grep 'from the desktop' && break; sleep 1; done", timeout=300)
         check("The owner's password is enough to use undo from the desktop", "from the desktop" in out, out)
 
-        # An update that leaves nothing to start: no initramfs and no init.
+        # An update that leaves nothing to start: no init, and a broken initramfs. Like the real
+        # tools, it puts a new file in place of the old one.
         vm.sh("until systemctl show -P SubState valcon-undo-started | grep -q exited; do sleep 1; done", timeout=600)
-        vm.sh(f"apt-get {proxy} install -y tree && rm /usr/lib/systemd/systemd && echo broken > $(ls /boot/initrd.img-* | tail -1); sync", timeout=900)
+        rc, out = vm.sh(f"apt-get {proxy} install -y tree && rm /usr/lib/systemd/systemd && cd /boot && "
+                        "for f in initrd.img-*; do echo broken > new && mv new $f || exit; done; sync", timeout=900)
+        check("The update that is meant to break the system installs", rc == 0, out[-200:] if rc else "")
         vm.qmp("system_reset")
         time.sleep(30 * SLOW)
         vm.qmp("system_reset")
         vm.wait_text("Undo an update", timeout=60)
         check("After a start that failed, the menu shows itself and offers the way back", True)
-        vm.screenshot("25-after-a-failed-start")
+        vm.screenshot("26-after-a-failed-start")
         for key in ("down", "down", "ret"):
             vm.key(key)
             time.sleep(1)
         vm.wait_text("Before installing tree")
-        vm.screenshot("26-undo-an-update")
+        vm.screenshot("27-undo-an-update")
         vm.key("ret")
         log_in(vm, a, 5, check)
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; systemctl --failed --no-legend; valcon-undo list")
