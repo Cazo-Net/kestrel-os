@@ -42,3 +42,4 @@ rtkit
 unzip
 xdg-user-dirs
 zstd
+systemd-zram-generator

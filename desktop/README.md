@@ -90,6 +90,10 @@ start is set up again at every start. The hooks `0900-valcon-fast-boot` and
 back, or if a new service runs in the background without being on its list. Security
 tools and applications must start when they are opened.
 
+Memory: `zram-generator.conf` adds compressed memory, as large as the computer's own up to
+8 GB. It stays in memory and is never written to a disk. With a program filling 3.4 GB of a
+4 GB test machine, the desktop answered within 0.6 s; without it the machine hung for minutes.
+
 ## Change it
 
 | Path | Contents |
