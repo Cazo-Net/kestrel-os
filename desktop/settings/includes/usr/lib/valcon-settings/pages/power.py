@@ -83,7 +83,7 @@ def mode():
 
 
 class Power(Page):
-    name, title, icon = "power", "Power and battery", "battery-profile-powersave-symbolic"
+    name, title, icon = "power", "Power and battery", "battery-good-symbolic"
     also = ("battery", "sleep")
     note = "Battery, power mode and when the computer goes to sleep."
     words = "battery energy suspend hibernate sleep lid laptop charge performance"

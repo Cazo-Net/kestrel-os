@@ -65,6 +65,19 @@ def apps(falcon):
             tile('<rect x="21" y="21" width="22" height="22" rx="4" fill="none" stroke="#F2F4F7" stroke-width="3"/>'
                  + line("M27 15 V18 M37 15 V18 M27 46 V49 M37 46 V49 M15 27 H18 M15 37 H18 M46 27 H49 M46 37 H49", WHITE, 2.5)
                  + bar(28, 28, 8, 8, AMBER)),
+        "accessories-calculator org.kde.kcalc kcalc":
+            tile('<rect x="18.5" y="13.5" width="27" height="37" rx="4" fill="#F2F4F7"/>' + bar(22.5, 17.5, 19, 9, AMBER, 2)
+                 + "".join(bar(22.5 + 7 * (i % 3), 30.5 + 6 * (i // 3), 5, 4, "#5A6474", 1) for i in range(9))),
+        "haruna org.kde.haruna":
+            tile('<rect x="13.5" y="18" width="37" height="28" rx="4" fill="#F2F4F7"/>'
+                 f'<path d="M28 25.5 L39 32 L28 38.5 Z" fill="{AMBER}" stroke="{AMBER}" stroke-width="2.5" stroke-linejoin="round"/>'),
+        "partitionmanager org.kde.partitionmanager":
+            tile('<path d="M30.5 17 A16.5 16.5 0 1 0 47 33.5 H30.5 Z" fill="#F2F4F7"/>'
+                 f'<path d="M34.5 13 A16.5 16.5 0 0 1 51 29.5 H34.5 Z" fill="{AMBER}"/>'),
+        "skanpage org.kde.skanpage": tile(PAGE + line("M12.5 34 H49.5", AMBER, 3.5)),
+        "preferences-desktop-emoticons org.kde.plasma.emojier":
+            tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0") + dot(25.5, 27.5, 2.6) + dot(38.5, 27.5, 2.6) + line("M23 36.5 a10.5 10.5 0 0 0 18 0", AMBER)),
+        "gvim vim": tile(line("M17 21 H37 M17 32 H26 M17 43 H33", "#B9C0CC") + bar(30, 26, 7, 12, AMBER, 1)),
         # Valcon's own apps.
         "valcon-inspector": tile('<g transform="translate(-2 -1)">'
                                  '<path d="M19 14 H34 L42 22 V31 A11 11 0 0 0 30 47 L30.5 48 H19 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>'
