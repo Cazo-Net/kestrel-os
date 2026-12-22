@@ -75,8 +75,8 @@ def setting(page, name, title, value, ask, wanted, back):
         else:
             report(name + step, False, f"asked for {choose}, the system says {said!r}. {page.message.text()}")
             return
-    while page.jobs or page.loading:
-        spin(0.1)
+        while page.jobs or page.loading:    # the control waits for this too
+            spin(0.1)
     shown = control.value()
     report(name, shown == back[0], f"{said}" if shown == back[0] else f"the page shows {shown}, the system {said}")
 
@@ -124,7 +124,8 @@ setting("notifications", "Do not disturb", "Do not disturb", "on", "busctl --use
 setting("accessibility", "Magnifier", "Magnifier", False, "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded zoom", "false", (True, "true"))
 setting("look", "Animations", "Animations", False, kde("kdeglobals", "KDE", "AnimationDurationFactor"), lambda s: float(s or 1) == 0, (True, lambda s: float(s or 1) == 0.75))
 setting("look", "Large text", "Large text", True, kde("kdeglobals", "General", "font"), lambda s: s.split(",")[1:2] == ["13"], (False, lambda s: s.split(",")[1:2] in (["11"], [])))
-setting("look", "Snap windows side by side", "Snap windows side by side", True, kde("kwinrc", "Plugins", "krohnkiteEnabled"), "true", (False, "false"))
+setting("look", "Snap windows side by side", "Snap windows side by side", True,
+        "qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded krohnkite", "true", (False, "false"))
 setting("power", "Power mode", "Power mode", "power-saver", "powerprofilesctl get", "power-saver", ("balanced", "balanced"))
 setting("security", "Screen lock time", "Lock the screen after", 15, kde("kscreenlockerrc", "Daemon", "Timeout"), "15", (5, "5"))
 setting("security", "Recent files", "Recent files", False, kde("kactivitymanagerdrc", "Plugins", "org.kde.ActivityManager.ResourceScoringEnabled"), "false", (True, "true"))

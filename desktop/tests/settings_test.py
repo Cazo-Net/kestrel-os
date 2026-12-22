@@ -18,6 +18,14 @@ TOOLS = {"glxinfo -B": "OpenGL", "eglinfo -B": "EGL", "vulkaninfo --summary": "V
          "sudo -n dmidecode -t memory": "Memory Device", "clinfo --version": "clinfo", "fwupdmgr --version": "fwupd", "lsusb": "Bus", "lspci": "VGA",
          "di-edid-decode --help 2>&1": ""}
 
+ACCESS_POINT = b"""modprobe mac80211_hwsim radios=2; sleep 6; nmcli radio wifi on; nmcli device set wlan1 managed no; sleep 2
+printf 'network={\\n ssid="Test-Network"\\n mode=2\\n frequency=2437\\n key_mgmt=WPA-PSK\\n proto=RSN\\n pairwise=CCMP\\n psk="correct-horse"\\n}\\n' > /run/ap.conf
+wpa_supplicant -B -i wlan1 -c /run/ap.conf -D nl80211 > /dev/null; sleep 4
+ip addr add 10.77.0.1/24 dev wlan1; firewall-cmd -q --zone=trusted --add-interface=wlan1
+dnsmasq --interface=wlan1 --bind-interfaces --port=0 --dhcp-range=10.77.0.10,10.77.0.50 --conf-file=/dev/null
+nmcli device wifi rescan ifname wlan0; sleep 8; nmcli -t -f SSID device wifi list ifname wlan0
+"""
+
 
 def free_port():
     with socket.socket() as s:
@@ -68,6 +76,7 @@ def main():
         time.sleep(2)
         vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
         vm.run(SESSION)
+        vm.run("export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)=')")
         time.sleep(5 * SLOW)
 
         # Firewall: a program listens, another computer tries to reach it.
@@ -81,30 +90,32 @@ def main():
         rc, out = vm.run(f"sudo -n {HELPER} port allow '4444/tcp --panic-on'; sudo -n {HELPER} port allow 99999/tcp; sudo -n {HELPER} firewall maybe")
         check("The administrator's helper refuses anything else", rc != 0 and out.count("A port is a number") == 2, out.replace("\n", "; ")[:200])
 
-        # The password prompt, answered as a user does.
+        # The password prompt, answered as a user does. The live system asks for no password, an installed one does.
+        vm.run("sudo -n rm -f /usr/share/polkit-1/rules.d/sudo_on_live.rules; sudo -n systemctl restart polkit; systemctl --user restart plasma-polkit-agent")
+        time.sleep(5 * SLOW)
+        vm.key("shift")
         before = vm.rows()
         vm.run("rm -f /tmp/done; (systemd-run --user --quiet sh -c 'pkexec " + HELPER + " port allow 4445/tcp; echo $? > /tmp/done' &)")
         shown = vm.wait_for_change(before, 60 * SLOW)
+        time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("password")
         rc, _ = vm.run("test -e /tmp/done")
         for k in (*"valcon", "ret"):
             vm.key(k)
-            time.sleep(0.3)
+            time.sleep(0.5)
         rc2, out = vm.wait("grep -q 0 /tmp/done && sudo -n firewall-cmd --list-ports | grep 4445", 30 * SLOW)
         check("Opening a port asks for the password first", shown and rc != 0 and rc2 == 0, out)
         vm.run(f"sudo -n {HELPER} port remove 4445/tcp")
 
         # Wi-Fi, with radios that the kernel simulates. The second one is the access point.
-        vm.run("sudo -n modprobe mac80211_hwsim radios=2; sleep 6; nmcli radio wifi on")
-        rc, out = vm.run("nmcli device wifi hotspot ifname wlan1 con-name test-ap ssid Test-Network password correct-horse; sleep 8; "
-                         "nmcli device wifi rescan ifname wlan0; sleep 6; nmcli -t -f SSID device wifi list ifname wlan0")
+        rc, out = vm.run(f"curl -sf http://10.0.2.2:{serve(ACCESS_POINT)}/ > /tmp/ap.sh; sudo -n sh /tmp/ap.sh 2>&1 | tail -3", 120 * SLOW)
         check("A simulated Wi-Fi network is in range", "Test-Network" in out, out.replace("\n", "; ")[-200:])
-        code = ("import sys; sys.path.insert(0, \"/usr/lib/valcon-settings\"); from pages.network import *; ")
-        rc, out = vm.run(f"python3 -c '{code} join(\"Test-Network\", \"wrong-password\")' 2>&1 | tail -1", 120 * SLOW)
+        join = "import sys; sys.path.insert(0, \"/usr/lib/valcon-settings\"); from pages.network import *; join(\"Test-Network\", \"%s\")"
+        rc, out = vm.run(f"python3 -c '{join % 'wrong-password'}' 2>&1 | tail -1", 120 * SLOW)
         rc2, out2 = vm.run("nmcli -t -f NAME connection show | grep -c Test-Network")
-        check("A wrong Wi-Fi password is reported and not kept", "Failed" in out and out2 == "0", out[-200:])
-        rc, out = vm.run(f"python3 -c '{code} join(\"Test-Network\", \"correct-horse\")' 2>&1 | tail -1; nmcli -t -f DEVICE,STATE,CONNECTION device | grep wlan0", 120 * SLOW)
+        check("A wrong Wi-Fi password is reported and not kept", "Check the password" in out and out2 == "0", out[-200:])
+        rc, out = vm.run(f"python3 -c '{join % 'correct-horse'}' 2>&1 | tail -1; nmcli -t -f DEVICE,STATE,CONNECTION device | grep wlan0", 120 * SLOW)
         check("Joins the Wi-Fi network with the right password", "connected:Test-Network" in out, out[-200:])
 
         vm.run(f"curl -sf http://10.0.2.2:{session}/ > /tmp/session.py")
@@ -146,6 +157,7 @@ def main():
 
         missing = []
         for tool, word in TOOLS.items():
+            vm.key("shift")
             rc, out = vm.run(f"{tool} 2>&1 | head -200", 60 * SLOW)
             if "not found" in out or word.lower() not in out.lower():
                 missing.append(tool)
