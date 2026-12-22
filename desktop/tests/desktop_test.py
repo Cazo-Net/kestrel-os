@@ -353,7 +353,7 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-            dock[name] = sum(vm.rows(960, 1000, 961, 1001)[0]) // 3   # above its icons
+            dock[name] = sum(vm.rows(960, 992, 961, 993)[0]) // 3   # above its icons
         check("The dock takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in dock.items()), dock)
         vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
