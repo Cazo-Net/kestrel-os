@@ -1,0 +1,141 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "bios",
+  "encrypted": false,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 4628,
+  "checks": [
+    {
+      "check": "The menu's second entry installs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live desktop starts after the setup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer finishes",
+      "passed": true,
+      "detail": "2521 s"
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It runs from the disk",
+      "passed": true,
+      "detail": "/dev/vda2 ext4"
+    },
+    {
+      "check": "Only the owner can log in",
+      "passed": true,
+      "detail": "accounts with a password: ['robin']"
+    },
+    {
+      "check": "sudo takes the owner's password and not the old one",
+      "passed": true,
+      "detail": "0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt"
+    },
+    {
+      "check": "The installer and live packages are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services in the session",
+      "passed": true,
+      "detail": "plasma-ksplash.service loaded failed failed Splash screen shown during boot"
+    },
+    {
+      "check": "Valcon theme and the chosen keyboard layout",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; us"
+    },
+    {
+      "check": "Identity and network",
+      "passed": true,
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; 43890a1d0d0746db8785ade0fbd62726; ens2:connected; lo:connected (externally)"
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": "Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security; enabled; APT::Periodic::Unattended-Upgrade \"1\";"
+    },
+    {
+      "check": "Package lists update from Debian",
+      "passed": true,
+      "detail": "Get:4 http://deb.debian.org/debian-security trixie-security/main Sources [280 kB]; Get:5 http://deb.debian.org/debian-security trixie-security/main amd64 Packages [323 kB]; Fetched 647 kB in 5s (121 kB/s); Reading package lists..."
+    },
+    {
+      "check": "Packages install and update, with GRUB and the kernel",
+      "passed": true,
+      "detail": "Processing triggers for man-db (2.13.1-1) ..."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files and updates are still there after a restart",
+      "passed": true,
+      "detail": "kept; Status: install ok installed"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

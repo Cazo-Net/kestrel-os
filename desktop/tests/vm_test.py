@@ -224,6 +224,8 @@ def main():
         rc, out = vm.sh("ss -Hltun | grep -v '127\\.0\\.0\\.\\|\\[::1\\]'")
         check("Nothing listens on the network, apart from address setup", all(":68 " in l or ":546 " in l or ":5353 " in l
               for l in out.splitlines()), out)
+        check("Security updates install by themselves", vm.sh(
+            "systemctl is-enabled unattended-upgrades apt-daily-upgrade.timer && grep 'Unattended-Upgrade \"1\"' /etc/apt/apt.conf.d/20auto-upgrades")[0] == 0)
         rc, first = vm.sh("cat /etc/machine-id; lspci -k | grep -A3 VGA; cat /sys/class/drm/*/modes | head -1; systemd-detect-virt")
         (results / "system.txt").write_text(first + "\n")
 
