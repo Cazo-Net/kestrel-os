@@ -1,9 +1,31 @@
 #!/bin/sh
-# When the start menu shows itself. This comes behind all entries, so it knows about them.
+# How the start menu looks, and when it shows itself. This comes behind all entries and writes to the
+# file that already holds them, so it knows about them.
 set -e
-# Another system on this computer: offer the choice at every start. This script writes to the file
-# that already holds the other entries.
-if [ -f /proc/self/fd/1 ] && grep -q osprober- /proc/self/fd/1; then
+menu=/proc/$$/fd/1       # the new grub.cfg
+[ -f $menu ] || exit 0
+
+# GRUB's own letters are coarse, and with Secure Boot it takes no better ones from the disk. So when
+# each entry has a picture with its name, by its first class, the menu shows those. GRUB writes the
+# entries of submenus itself. The user's custom.cfg can hold anything, so with it GRUB writes all.
+names=/boot/grub/themes/valcon/names
+classes=$(awk '
+	/^}/ { inside = 0 }
+	/^submenu |^[ \t]*menuentry / && !inside {
+		class = match($0, / --class [^ ]+/) ? substr($0, RSTART + 9, RLENGTH - 9) : ""
+		print class == "" || seen[class]++ ? "unknown" : class
+	}
+	/^submenu / { inside = 1 }' $menu)
+known=true
+for class in ${classes:-unknown}; do
+	[ -f "$names/icons/$class.png" ] || known=false
+done
+if $known && [ "$GRUB_THEME" = /boot/grub/themes/valcon/theme.txt ]; then
+	echo 'if [ ! -f $prefix/custom.cfg ]; then set theme=$prefix/themes/valcon/names/theme.txt; fi'
+fi
+
+# Another system on this computer: offer the choice at every start.
+if grep -q osprober- $menu; then
 	cat <<-END
 		set timeout_style=menu
 		set timeout=10

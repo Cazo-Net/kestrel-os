@@ -7,6 +7,8 @@ if systemd-detect-virt --quiet --vm; then size=virtual; else size=screen; fi
 cat <<END
 if [ -z "\$valcon_theme" ] ; then set valcon_theme=dark ; fi
 export valcon_theme
+set valcon_letters=\$theme
+export valcon_letters
 insmod gfxterm_background
 insmod png
 set color_normal=black/black

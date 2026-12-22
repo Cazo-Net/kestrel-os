@@ -4,7 +4,7 @@
 GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT modprobe.blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm systemd.wants=valcon-free-graphics.service" \
 	/etc/grub.d/10_linux 2>/dev/null |
 	sed -n '/^menuentry /,/^}/ {
-		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS with the free graphics driver'\''/
+		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS with the free graphics driver'\'' --class free-graphics/
 		s/gnulinux-simple-[^'\'']*/&-free-graphics/
 		p
 		/^}/q

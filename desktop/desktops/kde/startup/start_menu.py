@@ -3,8 +3,9 @@
 
 Normally nobody sees the menu itself. GRUB only shows the dark mark, in the place where the boot
 screen will light it. The picture names no key for the menu, because GRUB has read the keys when it
-appears. GRUB's letters are coarse, so in the menu of the ISO each entry's text is part of its icon.
-An installed system has entries that nobody knows beforehand, so there GRUB writes them.
+appears. GRUB's letters are coarse, and with Secure Boot it even falls back to its built-in thin
+ones, so each entry that is known beforehand has its text as part of its icon. When an installed
+system has an entry that nobody knows, /etc/grub.d/45_valcon lets GRUB write all of them.
 
 usage: start_menu.py LOGO_SVG INSTALLED_DIR LIVE_DIR
 """
@@ -27,9 +28,9 @@ THEMES = {path.stem: tomllib.loads(path.read_text())["ui"]["accent"] for path in
 ACCENT = THEMES["dark"]
 SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[1])
 QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
-ROW, WIDTH, GAP, ROWS = 62, 500, 4, 7
+ROW, WIDTH, GAP, ROWS = 62, 556, 4, 7
 EDGE, CORNER = 6, 16          # what GRUB does not stretch of the chosen row
-WORDS = 390                   # of the icon with words. GRUB wants room for a few letters beside it.
+WORDS = 410                   # of the icon with words. GRUB wants room for a few letters beside it.
 SIZES = {"virtual": (1280, 800), "screen": (1920, 1080)}  # bootloader/config.cfg says which is for what
 
 # Icons on a grid of 24 lines
@@ -44,6 +45,7 @@ ICONS = {
     "undo": "M4 10h11a5 5 0 0 1 0 10H9M8 5.5L3.5 10 8 14.5",
     "windows": "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
     "os": "M4 5h16v11H4zM8 20h8M12 16v4",
+    "list": "M4 6h16M4 12h16M4 18h10",
 }
 LIVE = {
     "start": ("Start Valcon OS", "Nothing on this computer changes"),
@@ -54,7 +56,16 @@ LIVE = {
     "firmware": ("Firmware settings", "Start order, Secure Boot and more"),
     "off": ("Power off", "Turn this computer off"),
 }
-INSTALLED = {"valcon": "start"} | {name: name for name in ("undo", "windows", "os", "firmware")}  # by GRUB's classes
+# What an installed system can start, by the first of GRUB's classes.
+KNOWN = {
+    "valcon": ("start", "Valcon OS", "Start this computer"),
+    "free-graphics": ("os", "Valcon OS with the free graphics driver", "When NVIDIA's leaves the screen black"),
+    "advanced": ("list", "Advanced options for Valcon OS", "An older kernel or the recovery mode"),
+    "undo": ("undo", "Undo an update", "Go back to the system before it"),
+    "windows": ("windows", "Windows", "The other system on this computer"),
+    "firmware": ("firmware", "UEFI firmware settings", "Start order, Secure Boot and more"),
+}
+INSTALLED = {"valcon": "start"} | {name: name for name in ("undo", "windows", "os", "firmware")}  # where GRUB writes the text
 
 
 def icon(name):
@@ -72,10 +83,9 @@ def write(picture, words, x, y, color, size, weight):
     picture.alpha_composite(ink)
 
 
-def live_entry(slug):
-    title, explanation = LIVE[slug]
+def entry(sign, title, explanation):
     picture = Image.new("RGBA", (WORDS, ROW))
-    picture.alpha_composite(icon(slug), (25 - EDGE, 19))
+    picture.alpha_composite(icon(sign), (25 - EDGE, 19))
     write(picture, title, 70 - EDGE, 28, INK, 19, 500)
     write(picture, explanation, 70 - EDGE, 47, QUIET, 13, 400)
     return picture
@@ -133,30 +143,31 @@ def falcon():
     return picture.crop((200, 80, 1000, 676)).convert("RGB").resize((576, 429), Image.LANCZOS)
 
 
-def theme(live):
-    # GRUB's own words in the live menu have the color of their background, because the icon says them.
-    ink, chosen, width, height, space = ("#000000", CHOSEN, WORDS, ROW, 10) if live else (INK, INK, 70 - EDGE, 24, 0)
-    # Entries of an installed system can be long, such as those of the systems before an update.
-    falcon, left, right = (27, "53%", f"53%+{WIDTH}") if live else (24, "48%", "98%")
+def theme(words, folder=""):
+    """GRUB's description of the menu: whether icons say the words, and where the other pictures are."""
+    # GRUB's own words then have the color of their background.
+    ink, chosen, width, height, space = ("#000000", CHOSEN, WORDS, ROW, 10) if words else (INK, INK, 70 - EDGE, 24, 0)
+    # Entries that GRUB writes can be long, such as those of the systems before an update.
+    falcon, left = (27, "53%") if words else (24, "48%")
     return f"""# Drawn by startup/start_menu.py
 title-text: ""
 desktop-color: "#000000"
 terminal-font: "Unifont Regular 16"
-terminal-left: "8%"
-terminal-top: "10%"
-terminal-width: "84%"
-terminal-height: "80%"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
 terminal-border: "0"
 
 + image {{
 	left = {falcon}%-288
 	top = 50%-214
-	file = "falcon.png"
+	file = "{folder}falcon.png"
 }}
 + boot_menu {{
 	left = {left}
 	top = 50%-{ROWS * (ROW + GAP) // 2}
-	width = {WIDTH if live else "50%"}
+	width = {WIDTH if words else "50%"}
 	height = {ROWS * (ROW + GAP)}
 	item_height = {ROW}
 	item_spacing = {GAP}
@@ -167,29 +178,27 @@ terminal-border: "0"
 	item_font = "Saira Medium 20"
 	item_color = "{ink}"
 	selected_item_color = "{chosen}"
-	selected_item_pixmap_style = "chosen_*.png"
+	selected_item_pixmap_style = "{folder}chosen_*.png"
 	scrollbar = true
 	scrollbar_slice = "center"
 	scrollbar_width = 4
 	scrollbar_left_pad = 10
-	scrollbar_frame = "track_*.png"
-	scrollbar_thumb = "thumb_*.png"
+	scrollbar_frame = "{folder}track_*.png"
+	scrollbar_thumb = "{folder}thumb_*.png"
 }}
 + image {{
 	left = {left}
 	top = 50%+{ROWS * (ROW + GAP) // 2 + 26}
-	file = "keys.png"
+	file = "{folder}keys.png"
 }}
-# Only when the menu waits: on a computer with a second system.
-+ label {{
+# Only when the menu waits: on a computer with a second system. The line is full when it starts.
++ progress_bar {{
 	id = "__timeout__"
-	left = {right}-160
-	top = 50%+{ROWS * (ROW + GAP) // 2 + 27}
-	width = 160
-	align = "right"
-	font = "Saira Medium 20"
-	color = "{QUIET}"
-	text = "Starts in %d s"
+	left = {left}
+	top = 50%+{ROWS * (ROW + GAP) // 2 - 2}
+	width = {WIDTH if words else "50%"}
+	bar_style = "{folder}wait_*.png"
+	highlight_style = "{folder}waited_*.png"
 }}
 """
 
@@ -200,20 +209,25 @@ def main():
     pictures |= {"chosen_w": row.crop((0, 0, EDGE, ROW)), "chosen_c": row.crop((EDGE, 0, 2 * EDGE, ROW)),
                  "chosen_e": row.crop((WIDTH - CORNER, 0, WIDTH, ROW))}
     pictures |= {name: Image.new("RGB", (4, 4), color) for name, color in (("track_c", "#16191D"), ("thumb_c", QUIET))}
+    for name, color in (("wait_c", LINE), ("waited_c", ACCENT)):    # GRUB makes no bar lower than 28 pixels
+        pictures[name] = Image.new("RGB", (4, 28))
+        pictures[name].paste(color, (0, 13, 4, 15))
     live = {kind: first_picture(size, ACCENT) for kind, size in SIZES.items()}
-    live |= {f"icons/{slug}": live_entry(slug) for slug in LIVE}
+    live |= {f"icons/{slug}": entry(slug, *words) for slug, words in LIVE.items()}
     installed = {f"{kind}-{slug}": first_picture(size, accent) for kind, size in SIZES.items() for slug, accent in THEMES.items()}
     installed |= {f"icons/{slug}": installed_entry(slug) for slug in INSTALLED}
+    installed |= {f"names/icons/{slug}": entry(*words) for slug, words in KNOWN.items()}
 
     with tempfile.NamedTemporaryFile(suffix=".ttf") as medium:
         instantiateVariableFont(TTFont(SAIRA), {"wght": 500, "wdth": 100}).save(medium.name)
         for folder, own in ((pathlib.Path(sys.argv[2]), installed), (pathlib.Path(sys.argv[3]), live)):
-            (folder / "icons").mkdir(parents=True, exist_ok=True)
             for file, picture in (pictures | own).items():
+                (folder / file).parent.mkdir(parents=True, exist_ok=True)
                 picture.save(folder / f"{file}.png", optimize=True)
             (folder / "theme.txt").write_text(theme(own is live))
             subprocess.run(["grub-mkfont", "-n", "Saira Medium", "-s", "20", "-r", "0x20-0x7E,0xA0-0x17F,0x2013-0x2026",
                             "-o", folder / "saira-20.pf2", medium.name], check=True)
+    (pathlib.Path(sys.argv[2]) / "names/theme.txt").write_text(theme(True, "../"))
 
 
 if __name__ == "__main__":

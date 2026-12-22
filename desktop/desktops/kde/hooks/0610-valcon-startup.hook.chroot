@@ -16,14 +16,28 @@ test -s /usr/share/sounds/valcon/stereo/desktop-login.oga
 
 # Debian's GRUB script writes "Loading Linux ..." over the picture. Ours takes its place and leaves
 # that out. dpkg puts Debian's into our folder, also when the installer adds GRUB later or updates it.
+# A class of its own gives an entry its picture in the start menu, see /etc/grub.d/45_valcon.
 mkdir -p /usr/share/valcon/grub
-dpkg-divert --quiet --local --rename --divert /usr/share/valcon/grub/10_linux --add /etc/grub.d/10_linux
+for script in 10_linux 30_uefi-firmware; do
+	dpkg-divert --quiet --local --rename --divert /usr/share/valcon/grub/$script --add /etc/grub.d/$script
+done
 cat > /etc/grub.d/10_linux <<'END'
 #!/bin/sh
 # Debian's entries for Linux, called "Valcon OS" and not "Valcon OS GNU/Linux", and without the lines
-# that would write "Loading ..." over the picture.
+# that would write "Loading ..." over the picture. GRUB itself writes the names of the kernels.
 set -e
 entries=$(/usr/share/valcon/grub/10_linux)
-printf '%s\n' "$entries" | sed '/^[[:space:]]*echo[[:space:]]/d; s| GNU/Linux||'
+printf '%s\n' "$entries" | sed '/^[[:space:]]*echo[[:space:]]/d; s| GNU/Linux||
+	/^submenu / {
+		s/ \$menuentry_id_option/ --class advanced&/
+		a\	if [ -n "$valcon_letters" ]; then set theme=$valcon_letters; fi
+	}'
 END
-chmod 755 /etc/grub.d/10_linux
+cat > /etc/grub.d/30_uefi-firmware <<'END'
+#!/bin/sh
+# Debian's entry for the settings of the computer's firmware, with a picture.
+set -e
+entry=$(/usr/share/valcon/grub/30_uefi-firmware)
+printf '%s\n' "$entry" | sed 's/ \$menuentry_id_option/ --class firmware&/'
+END
+chmod 755 /etc/grub.d/10_linux /etc/grub.d/30_uefi-firmware

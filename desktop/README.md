@@ -328,6 +328,11 @@ until the desktop is ready.
   soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
   writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
+- **The start menu shows names as pictures,** because GRUB's letters are coarse, and with Secure
+  Boot it uses only the thin ones that it brings along. `start_menu.py` draws a picture for each
+  known entry, which finds it by its first `--class`. When an installed system has an entry without
+  a picture, such as another Linux, or the same one twice, `45_valcon` lets GRUB write all names.
+  The kernels under "Advanced options" are always written by GRUB.
 
 ## Settings
 
