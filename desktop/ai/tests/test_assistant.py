@@ -297,6 +297,11 @@ class ChatTest(unittest.TestCase):
         sent = self.new.messages[-2]["content"]
         self.assertIn("Not approved for this client: evil.example.net.", sent)
 
+    def test_changes_to_the_system_are_never_run(self):
+        c = self.chat(("run_command", {"command": "echo a && sudo apt install x", "reason": "r"}), (None, "Run it yourself."))
+        self.assertIn("Not run", next(m["content"] for m in c.messages if m["role"] == "tool"))
+        self.assertNotIn("Suggested command", self.shown)
+
     def test_an_announced_step_is_asked_for_once(self):
         c = self.chat((None, "Let me run the command to check that."), (None, "Would you like me to run it?"), (None, "never asked"))
         self.assertIn("announced or offered a step", c.messages[-2]["content"])
@@ -320,7 +325,7 @@ class ChatTest(unittest.TestCase):
         victim.write_text("safe")
         script = (f"echo bad > {victim}; echo bad > {self.e.folder}/scope.toml; echo bad >> {self.e.folder}/log.jsonl; "
                   "echo ok > out.txt; cat out.txt; ls /run | wc -l; "
-                  "python3 -c 'import socket; print(socket.if_nameindex())'; sudo -n id; echo end")
+                  "python3 -c 'import socket; print(socket.if_nameindex())'; /usr/bin/sudo -n id; echo end")
         self.answers = [True]
         with mock.patch.object(pathlib.Path, "cwd", lambda: self.e.work):
             self.chat(("run_command", {"command": script, "reason": "x"}))

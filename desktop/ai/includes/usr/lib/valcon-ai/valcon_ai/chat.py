@@ -64,6 +64,7 @@ PASSIVE = """- No client folder is open, so scans cannot run. To scan, the user 
 STEP = "(run|check|look|use|read|search|execute|analy[sz]e|count|call|start|view|open|see)"
 PROMISE = re.compile(rf"\b(?:(let me|let's|I will|I'll|I am going to|I'm going to) (now |first |then )?{STEP}\b[^.!?\n]*[.:!]*"
                      rf"|(would you like me|do you want me|shall I|should I)( to)? {STEP}\b[^\n]*\?)\s*$", re.I)
+CHANGES = re.compile(r"(^|[;&|]\s*)(sudo|su|apt|apt-get|reboot|poweroff|shutdown)\b")  # the sandbox cannot change the system
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
 
 
@@ -264,6 +265,10 @@ class Chat:
         if not text or clean(text) != text:
             raise ValueError("the command is empty or has hidden characters in it")
         w = self.space
+        if CHANGES.search(text):
+            w.log("refused", request="run_command", command=text[:2000], reason="it would change the system")
+            return ("Not run: this would change the system, and run_command cannot. Do not call it again for this. Answer the "
+                    "user's question now, and write the command in your answer for them to run in a terminal.")
         number = w.next_run()
         w.log("suggested", run=number, command=text)
         rows = [("Why", line(args.get("reason", "not given"))),
