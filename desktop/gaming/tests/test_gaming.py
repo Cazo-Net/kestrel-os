@@ -4,9 +4,11 @@
 It changes packages and accounts, so run it only in a throwaway Debian 13 container, as
 root, with the add-on's files in place. tests/run.sh does that. Steam itself is not started.
 """
+import json
 import os
 import pathlib
 import pwd
+import shutil
 import subprocess
 import unittest
 
@@ -20,6 +22,11 @@ def sh(command, **options):
 
 def tool(*args, secret="", env=None):
     return subprocess.run([TOOL, *args], input=secret, capture_output=True, text=True, env=env)
+
+
+def script(path, text):
+    path.write_text("#!/bin/sh\n" + text)
+    path.chmod(0o755)
 
 
 def snapshot():
@@ -73,15 +80,22 @@ class Gaming(unittest.TestCase):
         self.assertNotEqual(sh("runuser -u gaming -- cat /home/worker/client.txt").returncode, 0)
         self.assertEqual(sh("runuser -u worker -- cat /home/worker/client.txt").stdout, "secret\n")
         self.assertNotEqual(sh("runuser -u worker -- ls /home/gaming").returncode, 0)
+        # It may not schedule jobs, which would run while it is logged out. Others still may.
+        self.assertIn("not allowed", sh("runuser -u gaming -- crontab -l").stderr)
+        self.assertIn("no crontab for worker", sh("runuser -u worker -- crontab -l").stderr)
         self.assertIn("already installed", tool("install", secret="correct horse\n").stderr)
         # A routine cleanup must not take libraries that Steam needs.
         self.assertEqual(sh("apt-get -s autoremove | grep ^Remv").stdout, "")
 
+        # Removal must not depend on anything in the account's home folder, where a game can delete it.
+        self.assertEqual(sh("runuser -u gaming -- find /home/gaming -mindepth 1 -delete").returncode, 0)
         result = tool("remove", "--delete-games")
         self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr)
         self.compare(self.before, snapshot())
 
     def test_games_are_kept_unless_deletion_is_asked_for(self):
+        pathlib.Path("/etc/cron.deny").write_text("someone\n")  # the user's own list, which must come back unchanged
+        self.before = snapshot()
         self.assertEqual(tool("install", secret="correct horse\n").returncode, 0)
         save = pathlib.Path("/home/gaming/save.dat")
         save.write_text("level 9")
@@ -133,6 +147,38 @@ class Gaming(unittest.TestCase):
             self.assertEqual(sh(f"dpkg-query -W -f '${{db:Status-Abbrev}}' {package}").stdout, "ii ", package)
         self.assertNotEqual(sh("dpkg-query -W -f '${db:Status-Abbrev}' steam-installer").stdout, "ii ")
         self.assertEqual(sh("apt-get check").returncode, 0)
+
+    def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
+        # Stand-ins for logind and the display manager, which a container does not have.
+        fakes = pathlib.Path("/tmp/fakes")
+        fakes.mkdir()
+        shutil.chown(fakes, "worker")
+        script(fakes / "loginctl", """cd /tmp/fakes
+            case $1 in
+            show-user) echo $SESSION ;;
+            lock-session) echo lock $2 >> calls ;;
+            show-session) echo >> asked; [ $(wc -l < asked) -ge $LOCKS_AT ] && echo yes || echo no ;;
+            esac""")
+        script(fakes / "dbus-send", "echo switch >> /tmp/fakes/calls")
+
+        def play(session, locks_at):
+            for name in ("asked", "calls"):
+                (fakes / name).unlink(missing_ok=True)
+            result = sh(f"runuser -u worker -- env PATH={fakes}:$PATH SESSION={session} LOCKS_AT={locks_at} {TOOL} play")
+            return result, sh(f"cat {fakes}/calls").stdout.splitlines()
+
+        STATE.mkdir()
+        (STATE / "state.json").write_text(json.dumps({"finished": True}))
+        try:
+            result, calls = play(session="7", locks_at=3)
+            self.assertEqual((result.returncode, calls), (0, ["lock 7", "switch"]), result.stderr)
+            for session, expected in (("7", ["lock 7"]), ("", [])):
+                result, calls = play(session, locks_at=1000)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("did not lock", result.stderr)
+                self.assertEqual(calls, expected)
+        finally:
+            shutil.rmtree(STATE)
 
     def test_refusals_change_nothing(self):
         self.assertIn("at least 8", tool("install", secret="short\n").stderr)

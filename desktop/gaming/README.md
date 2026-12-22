@@ -16,15 +16,31 @@ window and its menu entry.
 | The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
 | Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
-| A polkit rule that stops that account from changing the network or installing software | Steam asks for both | Removed |
-| A Steam menu entry that locks the screen and opens the login screen | So that Steam does not start in the work account | Removed |
+| A polkit rule for that account: no network settings, no saved VPNs, no drives you plug in, no installing software | Debian allows the first three to anyone at the screen | Removed |
+| A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
+| A Steam menu entry that locks the work desktop and then opens the login screen | So that Steam does not start in the work account. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
 
 The packages take about 650 MB (162 MB to download) on the preview image's package set.
 Steam and the games come on top.
 
-The account separates files, not the network: a game can reach whatever this computer can,
-including a client's VPN. The window says so before anything is installed.
+## What the gaming account does not keep apart
+
+The window says most of this before anything is installed.
+
+- **The network.** A game can reach whatever this computer can, including a client's network
+  over a VPN that is connected.
+- **Names of running programs and their options.** Linux shows them to every account.
+- **Files outside home folders**, such as in `/tmp` or `/opt`, if their permissions let every
+  account read them.
+- **Devices that Debian gives to whoever is at the screen:** the microphone, cameras, phones,
+  CDs, security keys and the switch that turns Wi-Fi off.
+
+While Steam runs, it also listens for other computers on the local network. Valve lists UDP
+27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB),
+and Valcon has no firewall. This was not tested.
+
+## When something goes wrong
 
 An install that fails is undone. One that is cut short, such as by a power failure, is
 cleaned up by `valcon-gaming remove`. The live image refuses the add-on, because it would
@@ -48,6 +64,6 @@ its SHA-256. The user accepts Valve's terms with Valve.
 ## Test
 
     tests/run.sh                       # installs and removes it in throwaway containers
-    python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU
+    python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU, and tries what games may not do
 
 Neither test signs in to Steam or runs a game.

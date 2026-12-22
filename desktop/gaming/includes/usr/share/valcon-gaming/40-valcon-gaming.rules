@@ -1,11 +1,19 @@
 // Added by the Valcon Gaming add-on, and deleted when it is removed.
-// Games run as "gaming". That account may not change the network or install software,
-// and is refused without a password prompt.
+// Games run as "gaming". These are refused there without a password prompt:
+//   NetworkManager   or a game could drop the network, or connect a VPN saved on this computer
+//   udisks2          or a game could open, or even erase, a drive that is plugged in
+//   lingering        or a game could keep running after logout, and start with the computer
+//   PackageKit       or Steam asks for a password to install system software
+//   Valcon's tools   or a game could ask for a password to change this computer
 polkit.addRule(function(action, subject) {
     if (subject.user !== "gaming")
         return polkit.Result.NOT_HANDLED;
-    if (action.id.indexOf("org.freedesktop.NetworkManager.settings.modify.") === 0 ||
-        action.id.indexOf("org.freedesktop.packagekit.") === 0)
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+        action.id.indexOf("org.freedesktop.udisks2.") === 0 ||
+        action.id.indexOf("org.freedesktop.packagekit.") === 0 ||
+        action.id.indexOf("com.cazonet.valcon.") === 0 ||
+        action.id === "org.freedesktop.login1.set-self-linger" ||
+        action.id === "org.freedesktop.login1.set-user-linger")
         return polkit.Result.NO;
     return polkit.Result.NOT_HANDLED;
 });

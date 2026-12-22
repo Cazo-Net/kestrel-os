@@ -15,16 +15,22 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 USER = "gaming"
 DATA = pathlib.Path("/usr/share/valcon-gaming")
 STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
+# Root's own note that this add-on made the account. It can't be kept in the account's home
+# folder, where a game could delete it.
+MADE = STATE.with_name("account-made")
 WINDOW = "/usr/lib/valcon-gaming/window.py"
 TERMS = "https://store.steampowered.com/subscriber_agreement/"
 SOURCES = "/etc/apt/sources.list.d/valcon-gaming.sources"
 PIN = "/etc/apt/preferences.d/valcon-gaming.pref"
+CRON_DENY = pathlib.Path("/etc/cron.deny")
 FILES = {
     "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
+    "logind.conf": "/etc/systemd/logind.conf.d/valcon-gaming.conf",
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
@@ -42,11 +48,16 @@ CHANGES = [
     ("One more Debian package source", "Debian's \"contrib\" section, limited to the Steam installer package."),
     ("Steam, which is closed source", "It is downloaded from Valve the first time you start it, and it updates itself. "
      "Neither CAZO NET nor Debian can check what it does."),
-    ("A separate account named \"gaming\"", "Steam and your games run there, without administrator rights and "
-     "without access to your home folder. If your home folder is open to other accounts, it is made private."),
+    ("A separate account named \"gaming\"", "Steam and your games run there. They have no administrator rights, and "
+     "can't open your home folder, open a drive you plug in, change network settings or connect a saved VPN. If "
+     "your home folder is open to other accounts, it is made private."),
 ]
 WARNINGS = [
     "Games share this computer's network. Don't play while you are connected to a client's network or VPN.",
+    "Close your client work first. Games can see which programs are running and the options they were given, "
+    "such as a client's name or a password.",
+    "Keep client files in your home folder. Games may be able to read files that you store anywhere else.",
+    "While you play, games can use the microphone, the camera, and a phone or security key that is plugged in.",
     "Log out of the gaming account when you finish. Until then, Steam keeps running in the background.",
     "Valve's terms allow personal, non-commercial use only, and you accept them with Valve, not with CAZO NET.",
     "If a client's rules forbid games or closed software on this computer, don't add this.",
@@ -116,6 +127,33 @@ def account():
         return None
 
 
+def reload_logind():
+    """Apply or drop the rule that ends everything in the gaming account when it logs out."""
+    if subprocess.run(["systemctl", "reload", "systemd-logind"]).returncode:
+        say("The change to logging out takes effect after a restart.")
+
+
+def allow_cron(allowed, keep_file=True):
+    """Say whether the gaming account may schedule jobs, which would run while it is logged out."""
+    lines = CRON_DENY.read_text().splitlines() if CRON_DENY.exists() else []
+    lines = [line for line in lines if line != USER] + ([] if allowed else [USER])
+    if lines or keep_file:
+        CRON_DENY.write_text("".join(line + "\n" for line in lines))
+    else:
+        CRON_DENY.unlink(missing_ok=True)
+
+
+def close_account():
+    """End everything that runs as the gaming account."""
+    subprocess.run(["loginctl", "terminate-user", USER], stderr=subprocess.DEVNULL)
+    # That only asks. This waits until its desktop has closed.
+    subprocess.run(["systemctl", "stop", f"user-{account().pw_uid}.slice"], stderr=subprocess.DEVNULL)
+    for _ in range(50):
+        if subprocess.run(["pkill", "-KILL", "-u", USER]).returncode:  # nothing is left to stop
+            return
+        time.sleep(0.2)
+
+
 def is_live():
     return "boot=live" in pathlib.Path("/proc/cmdline").read_text().split()
 
@@ -179,13 +217,13 @@ def install(password, live=False):
     if len(password) < 8 or not password.isprintable():
         raise Problem("The password for the gaming account needs at least 8 characters.")
     kept = account()
-    marker = pathlib.Path(kept.pw_dir, ".valcon-gaming") if kept else None
-    if kept and not marker.exists():
+    if kept and not MADE.exists():
         raise Problem(f'This computer already has an account named "{USER}" that this add-on did not make.')
     if shutil.disk_usage("/var").free < FREE_GB * 10**9:
         raise Problem(f"At least {FREE_GB} GB of free disk space is needed, before any games.")
 
-    state = {"finished": False, "added_i386": "i386" not in foreign(), "packages": [], "new_account": not kept}
+    state = {"finished": False, "added_i386": "i386" not in foreign(), "packages": [], "new_account": not kept,
+             "had_cron_deny": CRON_DENY.exists()}
     save(state)
     try:
         say("\n== Adding the package source")
@@ -212,12 +250,14 @@ def install(password, live=False):
         say("\n== Preparing the gaming account")
         for name, target in FILES.items():
             put(name, target)
+        reload_logind()
+        allow_cron(False)
         make_homes_private()
         if not kept:
+            MADE.touch()
             run("useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--comment", "Games", USER)
             home = pathlib.Path(account().pw_dir)
             home.chmod(0o700)
-            (home / ".valcon-gaming").touch()
             autostart = home / ".config/autostart"
             autostart.mkdir(parents=True, exist_ok=True)
             shutil.copy(DATA / "steam.desktop", autostart / "steam.desktop")
@@ -264,8 +304,8 @@ def remove(delete_games=False):
     say("\n== Closing the gaming account")
     if account():
         # An expired account cannot log in. Its files stay unless their deletion was asked for.
-        subprocess.run(["loginctl", "terminate-user", USER], stderr=subprocess.DEVNULL)
         run("usermod", "--expiredate", "1", USER)
+        close_account()
     say("\n== Removing packages")
     if not state["finished"]:
         # Let dpkg and apt finish or undo what an interruption left halfway.
@@ -276,6 +316,8 @@ def remove(delete_games=False):
         apt("purge", "-y", *packages)
     for target in (SOURCES, PIN, *FILES.values()):
         pathlib.Path(target).unlink(missing_ok=True)
+    reload_logind()
+    allow_cron(True, keep_file=state["had_cron_deny"])
     left = sorted(p for p in installed() if p.endswith(":i386"))
     if left and set(left) <= set(state["packages"]) and removes_only(left):
         # Debian marks the base 32-bit libraries as essential even when nothing uses them, so
@@ -289,34 +331,52 @@ def remove(delete_games=False):
             run("dpkg", "--remove-architecture", "i386")
     subprocess.run(["apt-get", "-q", "update"], stdin=subprocess.DEVNULL)  # drop the old package lists
     STATE.unlink()
-    shutil.rmtree(STATE.parent, ignore_errors=True)
-    if delete_games:
+    if delete_games or not account():
         delete_account()
-    elif account():
+    else:
         say(f"Your games and saves are still in {account().pw_dir}. That account can no longer log in.\n"
-            "To delete them too, run: valcon-gaming remove --delete-games")
+            "To delete them too, run: sudo valcon-gaming remove --delete-games")
     say("\nGaming was removed.")
 
 
 def delete_account():
-    entry = account()
-    if not entry:
-        return
-    if not pathlib.Path(entry.pw_dir, ".valcon-gaming").exists():
-        raise Problem(f'The account "{USER}" was not made by this add-on, so it was left alone.')
-    say("\n== Deleting the gaming account, its games and its saves")
-    subprocess.run(["loginctl", "terminate-user", USER], stderr=subprocess.DEVNULL)
-    subprocess.run(["pkill", "-KILL", "-u", USER])
-    run("userdel", "--remove", USER)
+    if account():
+        if not MADE.exists():
+            raise Problem(f'The account "{USER}" was not made by this add-on, so it was left alone.')
+        say("\n== Deleting the gaming account, its games and its saves")
+        close_account()
+        run("userdel", "--remove", USER)
+    shutil.rmtree(STATE.parent, ignore_errors=True)
+
+
+def lock_screen():
+    """Lock this user's desktop and wait until it is locked.
+
+    Logging out of the gaming account leads back to it, so an open desktop would be left to
+    whoever is playing.
+    """
+    session = output("loginctl", "show-user", str(os.getuid()), "--property=Display", "--value").strip()
+    if session:
+        subprocess.run(["loginctl", "lock-session", session])
+        for _ in range(40):
+            if output("loginctl", "show-session", session, "--property=LockedHint", "--value").strip() == "yes":
+                return
+            time.sleep(0.5)
+    raise Problem("Your screen did not lock, so the gaming account was not opened.")
 
 
 def play(links):
-    if getpass.getuser() == USER:
+    if account() and os.getuid() == account().pw_uid:
         os.execv("/usr/games/steam", ["steam", *links])
     if not (load() or {}).get("finished"):
         raise Problem("The Gaming add-on is not installed.")
-    # Lock this session, then show the login screen on a new display beside it.
-    subprocess.run(["loginctl", "lock-session"])
+    try:
+        lock_screen()
+    except Problem as problem:
+        if shutil.which("zenity"):  # the menu entry has no terminal to print to
+            subprocess.run(["zenity", "--error", "--text", str(problem)])
+        raise
+    # Show the login screen on a new display beside this one.
     seat = os.environ.get("XDG_SEAT_PATH", "/org/freedesktop/DisplayManager/Seat0")
     run("dbus-send", "--system", "--print-reply", "--dest=org.freedesktop.DisplayManager", seat,
         "org.freedesktop.DisplayManager.Seat.SwitchToGreeter", stdout=subprocess.DEVNULL)
@@ -338,7 +398,7 @@ NVIDIA = ("This computer has an NVIDIA graphics card. Many games need NVIDIA's o
 def status():
     state = load()
     if not state:
-        kept = account() and pathlib.Path(account().pw_dir, ".valcon-gaming")
+        kept = account() and MADE.exists()
         return "not installed" + (", games kept" if kept else "")
     return "installed" if state["finished"] else "incomplete: run valcon-gaming remove"
 

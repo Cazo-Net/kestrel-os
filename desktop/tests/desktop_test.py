@@ -14,7 +14,7 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi, memory="4G"):
+    def __init__(self, iso, results, uefi, memory="4G", extra=()):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
@@ -28,6 +28,7 @@ class VM:
                ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
         if uefi:
             cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
+        cmd += extra
         self.proc = subprocess.Popen(cmd)
         self.qmp_file = self.connect(q).makefile("rw")
         self.qmp_file.readline()
