@@ -37,7 +37,6 @@ host's bootloader or disks.
 | `docs/` | Design notes |
 | `desktop/` | The separate Debian-based desktop preview |
 | `cli/` | The `valcon` command: scans a domain through a CAZO server |
-| `server/` | The website, download server and signed update repository |
 | `packaging/` | Builds the `valcon-cli` and `valcon-archive-keyring` packages, and collects the image's source code |
 | `core/`, `ui/`, `runtime/` | Reserved, not implemented yet |
 
@@ -52,9 +51,9 @@ Valcon OS's own code, artwork and documentation in this repository are free soft
 redistribute and modify them under the terms of version 3 of the GNU General Public License,
 in [`LICENSE`](LICENSE). They come without any warranty. Copyright 2026 CAZO NET.
 
-This does not include `server/`, which runs CAZO's website and update server and is not part
-of the operating system. CAZO NET keeps all rights to it, and it is moving to a private
-repository.
+CAZO's website and update server are not part of the operating system. They are in a private
+repository, and CAZO NET keeps all rights to them, also to the older copies of `server/` in
+this repository's history.
 
 These files are by others and keep their own licenses:
 
