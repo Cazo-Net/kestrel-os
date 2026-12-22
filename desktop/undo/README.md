@@ -45,8 +45,8 @@ Going back can be undone too: the system you left is in the list.
 - It is not a backup. The earlier systems are on the same disk.
 - `dpkg -i` bypasses it. Use `apt install ./file.deb`.
 - An update of the boot loader itself (GRUB) stays in place.
-- When the boot menu of another Linux starts Valcon, undo is off until Valcon's own menu
-  starts it again.
+- The boot menu of another Linux may not find Valcon, as most don't look inside Btrfs. When it
+  does start Valcon, undo is off until Valcon's own menu starts it again.
 - It keeps the last 6 changes, and the first change of each of 4 days before those. When less
   than 10% of the disk is free (on a large disk, 10 GB), or `/boot` fills up, the oldest go.
 - An earlier system also has its old security holes. Install the next updates soon.
