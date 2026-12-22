@@ -44,7 +44,8 @@ SPEC = {
     "blur": ("Blur what is behind the window", ("on", "off")),
     "cursor": ("Cursor shape", ("block", "bar", "underline")),
     "cursor-blink": ("Blinking cursor", ("on", "off")),
-    "prompt": ("Prompt style", ("valcon", "short", "two-line", "minimal")),
+    "prompt": ("Prompt style", ("valcon", "short", "classic", "two-line", "minimal")),
+    "run-times": ("Show how long each command took", ("on", "off")),
     "greeting": ("Falcon and system details in a new terminal", ("on", "off")),
     "tab-bar": ("Tab bar", ("auto", "always", "never")),
     "tab-position": ("Position of the tab bar", ("top", "bottom")),
@@ -54,7 +55,7 @@ SPEC = {
 }
 # Values that apply when the theme's profile does not say otherwise.
 FALLBACK = {"line-spacing": "0", "margin": "1", "opacity": "100", "blur": "off", "cursor": "block",
-            "cursor-blink": "off", "prompt": "valcon", "greeting": "on", "tab-bar": "auto",
+            "cursor-blink": "off", "prompt": "valcon", "run-times": "on", "greeting": "on", "tab-bar": "auto",
             "tab-position": "top", "split-titles": "auto", "scroll-bar": "right", "history": "1000"}
 # Where Konsole keeps each setting: group, key and the values for our words.
 PROFILE = {

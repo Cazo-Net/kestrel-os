@@ -19,7 +19,8 @@ blue = "#1860B0"
 magenta = "#7A3FB0"
 cyan = "#0F7480"
 
-[wallpaper]
+[wallpaper]   # the picture beside the theme's own, which has the accent color
+name = "Daylight"
 sky = ["#CFE0EC", "#F2E6D4", "#FFD49A"]   # top, middle, horizon
 sun = ["#FFE08A", "#FFA650"]   # top, bottom
 hills = ["#D9C9BC", "#B4BDCB", "#8C9DB4", "#64788F"]   # far to near

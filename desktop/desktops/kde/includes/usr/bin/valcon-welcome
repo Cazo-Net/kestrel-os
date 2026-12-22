@@ -65,7 +65,7 @@ Role = QPalette.ColorRole
 
 # The shortcuts worth learning first, by their description in shortcuts.tsv.
 SHORTCUTS = ("Terminal", "Browser", "Files", "Search for anything", "Show all shortcuts", "See all windows",
-             "Close the window", "Turn tiling on or off", "Lock the screen")
+             "Close the window", "Snap windows side by side, or stop", "Lock the screen")
 
 # Valcon's own apps, by desktop file. Only those in this system are shown.
 APPS = (

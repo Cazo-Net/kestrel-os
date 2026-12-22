@@ -15,7 +15,8 @@ _loader = importlib.machinery.SourceFileLoader("valcon_terminal", TOOL)
 terminal = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_terminal", _loader))
 _loader.exec_module(terminal)
 
-LABELS = {"valcon": "user@computer:folder$", "short": "folder $", "two-line": "On two lines", "minimal": "Only an arrow",
+LABELS = {"valcon": "Folder on a label", "short": "Folder on a label, short", "classic": "user@computer:folder$",
+          "two-line": "On two lines", "minimal": "Only an arrow",
           "block": "Block", "bar": "Bar", "underline": "Underline", "auto": "When needed", "always": "Always",
           "never": "Never", "top": "Top", "bottom": "Bottom", "hidden": "Hidden", "left": "Left", "right": "Right"}
 
@@ -97,8 +98,12 @@ class Preview(QWidget):
         bold.setBold(True)
         metrics = QFontMetricsF(font)
         line = metrics.height() + int(v["line-spacing"])
-        left, y = window.x() + int(v["margin"]), window.y() + int(v["margin"]) + metrics.ascent()
+        margin, label = int(v["margin"]), v["prompt"] in ("valcon", "short")
         text, accent = QColor(v["text"]), QColor(v["accent"])
+        # What does not fit scrolls out at the top, as in a real terminal.
+        lines = 3.5 * (v["greeting"] == "on") + 2 * (1 + (v["prompt"] == "two-line")) + (label or v["run-times"] == "on")
+        left, y = window.x() + margin, window.y() + margin + metrics.ascent()
+        y -= max(0, lines * line - (window.height() - 2 * margin))
 
         def draw(x, content, color, face=font):
             p.setFont(face)
@@ -120,18 +125,31 @@ class Preview(QWidget):
             y += line
             draw(x + 14, "Developed by CAZO NET", text)
             y += line * 1.5
-        prompts = {"valcon": (("valcon@valcon", accent, bold), (":", text, font), ("~", text, bold), ("$ ", text, font)),
-                   "short": (("~", accent, bold), (" $ ", text, font)),
-                   "minimal": (("❯ ", accent, bold),)}
-        x = left
-        if v["prompt"] == "two-line":
-            draw(draw(x, "valcon@valcon ", accent, bold), "~", text, bold)
+        def prompt(x):
+            """Draws the prompt and returns where the text after it starts."""
+            nonlocal y
+            if label:
+                name = " ~/Reports " if v["prompt"] == "valcon" else " Reports "
+                p.fillRect(QRectF(x, y - metrics.ascent(), QFontMetricsF(bold).horizontalAdvance(name), metrics.height()), accent)
+                return draw(draw(x, name, QColor(v["background"]), bold), "▸ ", accent)
+            if v["prompt"] == "minimal":
+                return draw(x, "❯ ", accent)
+            x = draw(x, "valcon@valcon", accent, bold)
+            if v["prompt"] == "classic":
+                return draw(draw(draw(x, ":", text), "~/Reports", text, bold), "$ ", text)
+            draw(x, " ~/Reports", text, bold)
             y += line
-            x = draw(x, "❯ ", accent)
-        else:
-            for content, color, face in prompts[v["prompt"]]:
-                x = draw(x, content, color, face)
-        x = draw(x, "ls Reports", text)
+            return draw(left, "❯ ", accent)
+
+        draw(prompt(left), "nmap 192.0.2.10", text, bold if label else font)
+        y += line
+        if v["run-times"] == "on":
+            faint = QColor(text)
+            faint.setAlphaF(.55)
+            draw(window.right() - margin - metrics.horizontalAdvance("2.4 s"), "2.4 s", faint)
+        if label or v["run-times"] == "on":
+            y += line
+        x = prompt(left)
         width, top = metrics.averageCharWidth(), y - metrics.ascent()
         p.fillRect({"block": QRectF(x, top, width, metrics.height()), "bar": QRectF(x, top, 2, metrics.height()),
                     "underline": QRectF(x, y + 2, width, 2)}[v["cursor"]], text)
@@ -295,6 +313,7 @@ class TerminalPage(QWidget):
     def prompt(self):
         page, form = self.form("The prompt and the greeting change in terminals that you open from now on.")
         self.words(form, "prompt", "Prompt")
+        self.switch(form, "run-times", "Show how long each command took")
         self.switch(form, "greeting", "Show the falcon and system details in a new terminal")
         self.words(form, "cursor", "Cursor")
         self.switch(form, "cursor-blink", "Blinking cursor")

@@ -29,14 +29,14 @@ kwin	Switch Window Left	Go to the window on the left
 kwin	Switch Window Right	Go to the window on the right
 kwin	Switch Window Up	Go to the window above
 kwin	Switch Window Down	Go to the window below
-== Tiling
-services][valcon-toggle-tiling.desktop	_launch	Turn tiling on or off
-kwin	KrohnkiteToggleFloat	Float or tile this window
-kwin	KrohnkiteNextLayout	Next tiling layout
-kwin	KrohnkiteShiftLeft	Move the tiled window left
-kwin	KrohnkiteShiftRight	Move the tiled window right
-kwin	KrohnkiteShiftUp	Move the tiled window up
-kwin	KrohnkiteShiftDown	Move the tiled window down
+== Snapped windows
+services][valcon-toggle-tiling.desktop	_launch	Snap windows side by side, or stop
+kwin	KrohnkiteToggleFloat	Let this window float, or snap it
+kwin	KrohnkiteNextLayout	Arrange the snapped windows in another way
+kwin	KrohnkiteShiftLeft	Move the snapped window left
+kwin	KrohnkiteShiftRight	Move the snapped window right
+kwin	KrohnkiteShiftUp	Move the snapped window up
+kwin	KrohnkiteShiftDown	Move the snapped window down
 == Workspaces
 kwin	Switch to Desktop 1	Go to workspace 1
 kwin	Switch to Desktop 2	Go to workspace 2

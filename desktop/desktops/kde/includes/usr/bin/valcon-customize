@@ -171,9 +171,9 @@ class Window(QWidget):
         self.accent.set_color(self.palette().color(QPalette.ColorRole.Highlight).name().upper() if color == "theme" else color)
 
     def windows_page(self):
-        widget, box = self.page("Windows and workspaces", "Tiling arranges your windows side by side for you.")
+        widget, box = self.page("Windows and workspaces", "Snapped windows share the screen: each new one takes a part of the free space.")
         form = QFormLayout()
-        tiling = QCheckBox("Arrange windows automatically")
+        tiling = QCheckBox("Snap windows side by side")
         tiling.setChecked(desktop.tiling())
         tiling.toggled.connect(lambda on: self.apply("tiling", "on" if on else "off"))
         gaps = QSpinBox()
@@ -187,7 +187,7 @@ class Window(QWidget):
         count.setValue(desktop.workspaces())
         count.setKeyboardTracking(False)
         count.valueChanged.connect(lambda n: self.apply("workspaces", n))
-        form.addRow("Tiling:", tiling)
+        form.addRow("New windows:", tiling)
         form.addRow("Space between windows:", gaps)
         form.addRow("Workspaces:", count)
         box.addLayout(form)
@@ -308,7 +308,7 @@ class Window(QWidget):
 
     def reset(self):
         answer = QMessageBox.question(self, "Reset the desktop?",
-                                      "This restores the default theme, wallpaper, colors, terminal, tiling, workspaces, dock and "
+                                      "This restores the default theme, wallpaper, colors, terminal, windows, workspaces, dock and "
                                       "top bar. Your files, pictures and desktop shortcuts are not changed.")
         if answer == QMessageBox.StandardButton.Yes:
             self.apply("reset")
