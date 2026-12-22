@@ -3,3 +3,11 @@
 set -e
 
 systemctl enable valcon-traffic.socket
+
+# A library that only came along with another package is gone together with it, and then a program
+# doesn't start any more. Stop the build in that case: packages.list has to name the library.
+cd /usr/lib/valcon-apps
+if ldd /usr/bin/valcon-files /usr/bin/valcon-editor valcon-picture valcon-terminal.so valcon-traffic | grep 'not found'; then
+	echo "Valcon's own apps: a library is missing in the image" >&2
+	exit 1
+fi

@@ -31,4 +31,5 @@ libkf6parts6
 libkf6texteditor-bin
 libkf6texteditor6
 libpoppler-qt6-3t64
+libqt6concurrent6
 xdg-utils
