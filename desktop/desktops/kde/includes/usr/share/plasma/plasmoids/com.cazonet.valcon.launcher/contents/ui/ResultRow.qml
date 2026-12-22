@@ -9,12 +9,12 @@ PC3.AbstractButton {
     required property int index
     required property var model
     readonly property bool current: ListView.isCurrentItem
+    readonly property bool pointed: hovered && menu.pointing
 
     text: model.display ?? ""
     padding: Kirigami.Units.largeSpacing
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
-    onHoveredChanged: if (hovered) ListView.view.currentIndex = index
     onClicked: {
         ListView.view.model.trigger(index, "", null);
         launcher.expanded = false;
