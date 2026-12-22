@@ -43,6 +43,16 @@ def start(name, title, window, single=False):
     os._exit(code)  # Python and Qt can crash when they take each other apart at exit
 
 
+def to_front(window, token=""):
+    """Show an open window before all others. token is the desktop's permission for that."""
+    if token:
+        os.environ["XDG_ACTIVATION_TOKEN"] = token
+    window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+    window.show()
+    window.raise_()
+    window.activateWindow()
+
+
 def plain(text, limit=300):
     """Put text from outside on one line, without characters that hide or reorder it."""
     text = " ".join("".join(c if c.isspace() or unicodedata.category(c)[0] != "C" else " " for c in str(text)).split())
