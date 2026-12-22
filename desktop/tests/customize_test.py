@@ -138,7 +138,8 @@ def main():
         left = comes(0, 400, right=30, top=200, bottom=600)
         vm.screenshot("2-small-screen")
         check("With another size of the screen the bar comes up at its edge", rc == 0 and left, out)
-        vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
+        # The new state, or the next terminal opens maximized.
+        vm.run("pkill -x konsole; sleep 2; cp /etc/skel/.local/state/konsolestaterc ~/.local/state/;"
                " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
         vm.point(960, 500)
         vm.settle(20 * SLOW)
@@ -232,7 +233,7 @@ def main():
                          " kreadconfig6 --file konsolerc --group 'Desktop Entry' --key DefaultProfile;"
                          " kreadconfig6 --file konsolerc --group TabBar --key TabBarVisibility;"
                          " valcon-terminal | grep '^\\* [a-z]'")
-        check("Terminal reset leaves nothing behind", out == "ValconDark.profile", out)
+        check("Terminal reset leaves nothing behind", out.split() == ["ValconDark.profile", "AlwaysShowTabBar"], out)
 
         # A folder from a client can hold a branch name with codes for the terminal, or a pipe.
         rc, out = vm.run("mkdir -p /tmp/client/.git /tmp/pipe/.git; mkfifo /tmp/pipe/.git/HEAD;"
