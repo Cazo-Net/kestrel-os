@@ -38,6 +38,11 @@ EOF
 # With this, /etc/xdg/autostart/valcon-basic-picture.desktop explains the slow screen after the login.
 ln -sf /usr/bin/valcon-graphics $here/explain
 
+# Only a driver can turn a card on again after sleep. Without one the screen would stay black.
+mkdir -p /run/systemd/sleep.conf.d
+printf '[Sleep]\nAllow%s=no\nAllow%s=no\nAllow%s=no\nAllow%s=no\n' Suspend Hibernation HybridSleep SuspendThenHibernate \
+	> /run/systemd/sleep.conf.d/valcon-basic-picture.conf
+
 # systemd waits for a card with a driver before it allows a login screen. It makes this
 # exception by itself only if the computer was started with "nomodeset".
 mkdir -p /run/udev/rules.d

@@ -1,7 +1,8 @@
 """Keep the computer awake for work that goes on without the user.
 
 After 15 minutes without keyboard and mouse, KDE puts a computer to sleep, but never a virtual
-machine. This holds off only that: pressing Sleep or closing a laptop still works.
+machine. This holds off only that: pressing Sleep or closing a laptop still works. With two people
+logged in, KDE goes by the one whose desktop is in front.
 
     python3 awake.py WHO WHY    # until it is stopped
 """

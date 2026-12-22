@@ -40,7 +40,8 @@ the older display server X.Org can. Before the login screen, `valcon-basic-pictu
 whether the firmware's picture is still there. If so, no driver has taken over the card with the display,
 and the desktop runs in one window of X.Org that fills the screen. A second card with a driver, such as the
 processor's own graphics, only counts if a display is connected to it. A message after the login says
-why the screen is slow and opens **Graphics**. This happens
+why the screen is slow and opens **Graphics**. The computer doesn't go to sleep then, because only a
+driver can turn a card on again. This happens
 
 - on a card that is newer than the kernel,
 - when Secure Boot refuses NVIDIA's driver, or when that driver can't be built for a new kernel,
@@ -60,8 +61,7 @@ normal desktop doesn't allow that.
 | `amd` | AMD's package source for ROCm, limited to its runtime | 230 MB to download, 1.2 GB on disk | Whoever is at the screen may use the card for computing |
 | `blender` | blender.org, compared with its checksum file | 384 MB to download, 1.2 GB on disk | In the user's home folder. **Update** in the window gets a newer one |
 
-NVIDIA's packages also bring an X.Org server, which Valcon does not start, and
-`nvidia-modprobe`, a small program that runs as root for every user.
+NVIDIA's packages also bring `nvidia-modprobe`, a small program that runs as root for every user.
 
 Both NVIDIA drivers are built on the computer, now and after each kernel update. That needs a
 compiler. The build is signed with a key that is made the first time, in `/var/lib/dkms`.
@@ -82,6 +82,9 @@ its checksum. NVIDIA fixes security problems in this driver now and then, and th
 reach a computer only with an update of Valcon. To make the list again:
 
     graphics/pin-nvidia-580.py > graphics/includes/usr/share/valcon-graphics/nvidia-580.list
+
+This driver refuses to sleep unless its own services tell it first, and NVIDIA's packages leave those
+off. `nvidia-580-sleep.conf` turns them on. The newer driver doesn't need them.
 
 ## When something goes wrong
 
@@ -105,5 +108,5 @@ built, signed and complete, not that a card works with them.
 
     ../tests/basic_picture_test.py --iso ISO
 
-This starts the image in QEMU on graphics cards without a driver: a new one, one that was started from
-that boot menu entry, and one next to a second card, with the display on either of them.
+This starts the image in QEMU on graphics cards without a driver: a new one, one whose driver was left
+out in the start menu, and one next to a second card, with the display on either of them.
