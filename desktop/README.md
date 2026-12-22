@@ -162,10 +162,15 @@ A live system forgets that you have seen it, so there it opens at every start. I
 closed when you choose the installer in the boot menu. To turn it off, add
 `valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
-## Add gaming
+## Add gaming and 3D
 
-Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
-account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
+removed again:
+
+- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
+  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
+  [graphics/README.md](graphics/README.md).
 
 ## Test
 
@@ -177,10 +182,13 @@ serial log and screenshots of the virtual display in `tests/results/`.
 `tests/customize_test.py` does the same for everything that the user can change about the
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector, `tests/privacy_test.py` for Valcon
-Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py` checks
-the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py` crashes,
-freezes and overfills the system.
+Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/settings_test.py` works the
+controls of Valcon Settings and asks the system whether each one took effect.
+`tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
+`tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
+`tests/containers.py` installs and removes the optional parts in Docker, and
+`tests/gaming_test.py` does it on the desktop.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
@@ -238,8 +246,10 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
-| `gaming/` | The optional Gaming add-on |
+| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
@@ -252,11 +262,23 @@ To add a theme, copy a file in `desktops/kde/themes/`, change its name and color
 build again. Window frames, icons and panels take their colors from the theme, so they
 need no change.
 
-To give an application a shortcut, put `X-KDE-Shortcuts=Meta+X` in its `.desktop` file and a
+To give an application a shortcut, put `X-KDE-Shortcuts=Meta+Y` in its `.desktop` file and a
 line in `desktops/kde/includes/usr/share/valcon/shortcuts.tsv`, which `Meta+/` shows.
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
+
+## Settings
+
+Valcon Settings has eight groups, each with a few tabs. It writes to Plasma's own settings, so
+System Settings and Valcon Settings always agree. A row marked `advanced=True` shows only in the
+advanced view, and search finds it in both. To add a setting, add a row to the page in
+`settings/includes/usr/lib/valcon-settings/pages/`. `valcon-settings NAME` opens a page.
+
+Changes that need the administrator go through `settings/includes/usr/lib/valcon-settings/admin`,
+which accepts a fixed list of requests and asks for the password.
+
+The firewall refuses every connection from outside. Ports are opened in Security, Protection.
 
 ## Known gaps
 
@@ -274,3 +296,4 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
+- Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

@@ -157,7 +157,7 @@ def graphics(c):
         if not card["driver"]:
             state, text = PARTLY, "Only a basic picture, without 3D: no driver fits this card."
         elif card["driver"] == "nouveau":
-            state, text = PARTLY, "The picture works. Games and other 3D can be slow, because NVIDIA's own driver is not included."
+            state, text = PARTLY, "The picture works. For fast games and 3D, add NVIDIA's own driver in the Graphics app after installing."
         elif card["slot"] in fast or any(name.startswith("virtio") for name in fast):
             state, text = WORKS, "With 3D."
         else:

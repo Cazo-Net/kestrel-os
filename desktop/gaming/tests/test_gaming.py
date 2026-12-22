@@ -1,27 +1,45 @@
 #!/usr/bin/env python3
 """Install and remove the Gaming add-on for real, and compare the system before and after.
 
-It changes packages and accounts, so run it only in a throwaway Debian 13 container, as
-root, with the add-on's files in place. tests/run.sh does that. Steam itself is not started.
+../../tests/containers.py runs it in throwaway containers. Steam itself is not started: a script
+stands in for it, and says what Steam says while it updates itself.
 """
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import pathlib
 import pwd
+import re
 import shutil
+import signal
 import subprocess
+import sys
+import tempfile
+import time
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
+from addon_case import AddonCase, ContainerCase, WindowCase, sh, snapshot
 
 TOOL = "/usr/bin/valcon-gaming"
 STATE = pathlib.Path("/var/lib/valcon-gaming")
 
 
-def sh(command, **options):
-    return subprocess.run(command, shell=True, capture_output=True, text=True, **options)
-
-
 def tool(*args, secret="", env=None):
     return subprocess.run([TOOL, *args], input=secret, capture_output=True, text=True, env=env)
+
+
+def load():
+    """The tool as a module, for trying it with graphics cards that a container does not have."""
+    loader = importlib.machinery.SourceFileLoader("valcon_gaming", TOOL)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_gaming", loader))
+    loader.exec_module(module)
+    module.addon.prepare_root()
+    return module
 
 
 def script(path, text):
@@ -29,33 +47,10 @@ def script(path, text):
     path.chmod(0o755)
 
 
-def snapshot():
-    """Everything the add-on may change, except apt's own logs and caches."""
-    return {
-        "packages": sh("dpkg-query -W -f '${binary:Package} ${Version} ${db:Status-Abbrev}\\n'").stdout,
-        "manual": sh("apt-mark showmanual").stdout,
-        "architectures": sh("dpkg --print-foreign-architectures").stdout,
-        "accounts": sh("cat /etc/passwd /etc/group; ls /home").stdout,
-        "etc": sh("find /etc /usr/local /var/lib/valcon-gaming -type f ! -name '*-' ! -name ld.so.cache"
-                  " -exec sha256sum {} + | sort -k2").stdout,
-    }
-
-
-class Gaming(unittest.TestCase):
-    maxDiff = None
-
-    @classmethod
-    def setUpClass(cls):
-        assert pathlib.Path("/.dockerenv").exists(), "run this only in a throwaway container"
-
+class Gaming(AddonCase):
     def tearDown(self):
         if STATE.exists():
             tool("remove", "--delete-games")
-
-    def compare(self, before, after):
-        for key in before:
-            changed = set(before[key].splitlines()) ^ set(after[key].splitlines())
-            self.assertEqual(changed, set(), key)
 
     def test_nothing_is_added_before_it_is_chosen(self):
         self.assertEqual(tool("status").stdout.strip(), "not installed")
@@ -65,8 +60,11 @@ class Gaming(unittest.TestCase):
 
     def test_install_then_remove_restores_the_system(self):
         os.chmod("/home/worker", 0o755)
-        result = tool("install", secret="correct horse\n")
-        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr)
+        said = self.works(tool("--progress", "install", secret="correct horse\n")).partition("== Making the gaming account")[0]
+        shares = [float(share) for share in re.findall(r"%% ([\d.]+) ", said)]
+        # apt itself goes back a little at times. The window leaves that out.
+        self.assertGreater(min(after - before for before, after in zip(shares, shares[1:])), -.01)
+        self.assertTrue(shares[0] < .1 and shares[-1] > .9, shares)
         self.assertEqual(tool("status").stdout.strip(), "installed")
         self.assertEqual(sh("dpkg-query -W -f '${db:Status-Abbrev}' steam-installer").stdout, "ii ")
         self.assertEqual(sh("dpkg -s steam-devices").returncode, 1)
@@ -89,9 +87,8 @@ class Gaming(unittest.TestCase):
 
         # Removal must not depend on anything in the account's home folder, where a game can delete it.
         self.assertEqual(sh("runuser -u gaming -- find /home/gaming -mindepth 1 -delete").returncode, 0)
-        result = tool("remove", "--delete-games")
-        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr)
-        self.compare(self.before, snapshot())
+        self.works(tool("remove", "--delete-games"))
+        self.same_as(self.before)
 
     def test_games_are_kept_unless_deletion_is_asked_for(self):
         pathlib.Path("/etc/cron.deny").write_text("someone\n")  # the user's own list, which must come back unchanged
@@ -106,7 +103,7 @@ class Gaming(unittest.TestCase):
         self.assertEqual(save.read_text(), "level 9")
         self.assertEqual(sh("getent shadow gaming").stdout.split(":")[7], "")
         self.assertEqual(tool("remove", "--delete-games").returncode, 0)
-        self.compare(self.before, snapshot())
+        self.same_as(self.before)
 
     def test_a_failed_install_is_undone(self):
         pathlib.Path("/usr/sbin/chpasswd").rename("/usr/sbin/chpasswd.off")
@@ -116,37 +113,101 @@ class Gaming(unittest.TestCase):
             pathlib.Path("/usr/sbin/chpasswd.off").rename("/usr/sbin/chpasswd")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Gaming was not added", result.stderr)
-        self.compare(self.before, snapshot())
+        self.same_as(self.before)
 
     def test_an_interrupted_install_can_be_removed(self):
-        process = subprocess.Popen([TOOL, "install"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                   start_new_session=True)
-        process.stdin.write("correct horse\n")
-        process.stdin.close()
-        unpacked = 0
-        for line in process.stdout:
-            unpacked += line.startswith("Unpacking")
-            if unpacked == 10:
-                os.killpg(process.pid, 9)
-                break
-        process.wait()
+        self.cut_short(TOOL, "install", after=10, secret="correct horse\n")
         self.assertIn("incomplete", tool("status").stdout)
         self.assertNotEqual(sh("dpkg --audit").stdout, "")
         self.assertIn("cut short", tool("install", secret="correct horse\n").stderr)
-        result = tool("remove", "--delete-games")
-        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr)
-        self.compare(self.before, snapshot())
+        self.works(tool("remove", "--delete-games"))
+        self.same_as(self.before)
+
+    def test_an_interrupted_removal_can_be_finished(self):
+        self.works(tool("install", secret="correct horse\n"))
+        for word, after in (("Removing", 20), ("Purging", 5)):  # apt removes all packages first, and then their settings
+            self.cut_short(TOOL, "remove", after=after, word=word)
+            self.assertIn("incomplete", tool("status").stdout)
+            self.assertFalse(load().load()["new_account"])  # so that the games stay
+        self.works(tool("remove"))
+        self.assertEqual(sh("ls /home/gaming/.config/autostart").stdout, "valcon-gaming.desktop\n")
+        self.works(tool("remove", "--delete-games"))
+        self.same_as(self.before)
 
     def test_software_the_user_added_later_survives(self):
         self.assertEqual(tool("install", secret="correct horse\n").returncode, 0)
         self.assertEqual(sh("apt-get install -y --no-install-recommends mesa-utils-bin:i386 zenity").returncode, 0)
-        result = tool("remove", "--delete-games")
-        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr)
-        self.assertIn("32-bit support stays", result.stdout)
+        self.assertIn("32-bit support stays", self.works(tool("remove", "--delete-games")))
         for package in ("mesa-utils-bin:i386", "zenity"):
             self.assertEqual(sh(f"dpkg-query -W -f '${{db:Status-Abbrev}}' {package}").stdout, "ii ", package)
         self.assertNotEqual(sh("dpkg-query -W -f '${db:Status-Abbrev}' steam-installer").stdout, "ii ")
         self.assertEqual(sh("apt-get check").returncode, 0)
+
+    def with_card(self, vendor, device, driver):
+        gaming = load()
+        card = gaming.cards.Card("Test card", vendor, device, driver)
+        self.enterContext(mock.patch("valcon_graphics.cards.cards", return_value=[card]))
+        return gaming
+
+    def test_one_click_brings_newer_drivers_for_an_amd_card(self):
+        gaming = self.with_card(0x1002, 0x744c, "amdgpu")
+        self.assertIn("Test card: Newer drivers for games will be added.", gaming.information())
+        gaming.install("correct horse")
+        for package in ("mesa-vulkan-drivers", "mesa-vulkan-drivers:i386"):
+            self.assertIn("~bpo13", sh(f"dpkg-query -W -f '${{Version}}' {package}").stdout)
+        gaming.remove(delete_games=True, with_drivers=True)
+        self.same_as(self.before)
+
+    def test_one_click_brings_nvidia_s_driver_for_an_rtx_2060(self):
+        gaming = self.with_card(0x10de, 0x1f08, "nouveau")
+        self.assertIn("NVIDIA's terms: https://", gaming.information())
+        gaming.install("correct horse")
+        self.assertEqual(sh("dpkg-query -W -f '${db:Status-Abbrev}' nvidia-driver nvidia-driver-libs:i386").stdout, "ii ii ")
+        gaming.remove(delete_games=True)
+        self.assertEqual(sh("dpkg-query -W -f '${db:Status-Abbrev}' nvidia-driver").stdout, "ii ")  # Blender may use it
+        gaming.drivers.remove(gaming.drivers.NVIDIA)
+        self.same_as(self.before)
+
+    def test_a_driver_that_fails_takes_gaming_with_it(self):
+        gaming = self.with_card(0x10de, 0x1f08, "nouveau")
+        with (mock.patch("valcon_graphics.drivers.check_module", side_effect=gaming.Problem("It could not be built.")),
+              self.assertRaisesRegex(gaming.Problem, "Gaming was not added.*could not be built")):
+            gaming.install("correct horse")
+        self.same_as(self.before)
+
+    def test_frames_and_monitors(self):
+        load()
+        import frames
+        folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.multiple(frames, HUD=folder / "MangoHud/MangoHud.conf", SEEN=folder / "seen"))
+        self.assertEqual(frames.hud(), (0, False))
+        frames.set_hud(60, True)
+        self.assertEqual(frames.hud(), (60, True))
+        frames.HUD.write_text(frames.HUD.read_text() + "gpu_temp\n")
+        frames.set_hud(0, False)
+        self.assertEqual(frames.hud(), (0, False))
+        self.assertIn("gpu_temp\n", frames.HUD.read_text())  # the user's own lines stay
+        frames.HUD.write_text("fps_limit=30,60\nposition=top-right\n")  # a file without Valcon's lines
+        self.assertEqual(frames.hud(), (30, True))
+
+        def mode(name, width, height, speed):
+            return {"id": name, "size": {"width": width, "height": height}, "refreshRate": speed}
+        outputs = [
+            {"name": "DP-1", "connected": True, "enabled": True, "currentModeId": "a", "vrrPolicy": 0,
+             "modes": [mode("a", 2560, 1440, 59.95), mode("b", 2560, 1440, 143.97), mode("c", 1920, 1080, 239.8)]},
+            {"name": "HDMI-1", "connected": True, "enabled": True, "currentModeId": "a", "modes": [mode("a", 1920, 1080, 60)]},
+            {"name": "DP-2", "connected": False, "enabled": False, "currentModeId": "", "modes": []}]
+        script(folder / "kscreen-doctor", f"""echo "$@" >> {folder}/calls
+            [ "$1" = --json ] && cat <<'EOF' || true\n{json.dumps({"outputs": outputs})}\nEOF\n""")
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}"))
+        first, second = frames.monitors(json.dumps({"outputs": outputs}))
+        self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
+        self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        frames.prepare()
+        frames.prepare()  # must not switch it on again, if the user switched it off
+        first.use_fastest()
+        calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
+        self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
@@ -191,10 +252,257 @@ class Gaming(unittest.TestCase):
         finally:
             sh("userdel --remove gaming")
         self.assertIn("administrator", sh(f"runuser -u worker -- {TOOL} install").stderr)
-        self.compare(self.before, snapshot())
+        self.same_as(self.before)
+
+
+class Play(ContainerCase):
+    def test_each_game_has_the_computer_to_itself(self):
+        load()
+        import steam
+        place = self.folder()
+        script(place / "reaper", "sleep 7")  # stands in for what Steam starts for a game
+        script(place / "steam", f"{place}/reaper SteamLaunch AppId=10 -- a & {place}/reaper SteamLaunch AppId=20 -- b & wait; exit 3")
+        with mock.patch.object(steam, "COMMAND", str(place / "steam")), mock.patch("steam.start_unit") as start:
+            self.assertEqual(steam.run([]), 3)
+        self.assertEqual([call.args[0] for call in start.mock_calls], ["valcon-game"] * 2)
+        self.assertEqual(len({call.args[1] for call in start.mock_calls}), 2)
+
+
+class Download(ContainerCase):
+    """The gaming account gets Steam. Each start of the stand-in adds the next text to Steam's log."""
+    STARTS = "[2026-12-22 17:33:06] Startup - Steam Client launched with: 'steam' '-textmode' '-exitsteam'\n"
+    INSTALLS = "".join(f"[2026-12-22 17:33:59] {line}...\n" for line in ("Extracting package", "Installing update", "Cleaning up"))
+    UPDATES = STARTS + "[2026-12-22 17:33:07] Downloading update (252463 of 504927 KB)...\n" + INSTALLS
+    NOTHING_NEW = STARTS + "[2026-12-22 17:35:17] Verification complete\n"
 
     def setUp(self):
-        self.before = snapshot()
+        load()
+        import steam
+        self.steam, self.home = steam, self.folder()
+        place = self.home / ".steam/debian-installation"
+        self.enterContext(mock.patch.multiple(steam, HOME=self.home, STEAM=place, LOG=place / "logs/bootstrap_log.txt",
+                                              READY=self.home / "ready", COMMAND=str(self.home / "steam")))
+
+    def fetch(self, *texts, then=""):
+        """Get Steam from the stand-in, and return what the window would be told."""
+        for number, text in enumerate(texts):
+            (self.home / f"start{number}").write_text(text)
+        (self.home / "started").unlink(missing_ok=True)
+        script(self.home / "steam", f"""cd {self.home}; number=$(cat started 2>/dev/null || echo 0); echo $((number + 1)) > started
+            mkdir -p .steam/debian-installation/logs; cat start$number >> .steam/debian-installation/logs/bootstrap_log.txt\n{then}""")
+        told = io.StringIO()
+        with mock.patch("valcon_apps.addon._told", ()), redirect_stdout(told):
+            self.steam.fetch()
+        self.assertTrue(self.steam.READY.exists())
+        self.assertEqual((self.home / "started").read_text(), f"{len(texts)}\n")
+        return told.getvalue()
+
+    def fails(self, reason, *texts, then=""):
+        with self.assertRaisesRegex(load().Problem, reason):
+            self.fetch(*texts, then=then)
+        self.assertFalse(self.steam.READY.exists())
+
+    def test_steam_is_ready_once_it_finds_nothing_more_to_update(self):
+        told = self.fetch(self.UPDATES, self.UPDATES, self.NOTHING_NEW)
+        self.assertIn("Downloading, 252 of 504 MB", told)
+        shares = [float(share) for share in re.findall("^%% ([0-9.]+)", told, re.M)]
+        self.assertEqual(shares, sorted(shares))
+        self.assertGreater(shares[-1], .9)
+
+    def test_a_download_that_was_stopped_goes_on(self):
+        self.fetch(self.STARTS + self.INSTALLS, self.UPDATES, self.NOTHING_NEW)  # everything was here already, but not installed
+
+    def test_steam_is_not_ready_when_it_could_not_start_or_update(self):
+        self.fails("^Valve's download did not arrive", "", then="exit 60")
+        self.fails("^Steam now needs more room.$", "", then="zenity --error --text='Steam now needs\nmore room.\n\nRead on.'; exit 71")
+        self.fails("^Steam needs to be online", self.STARTS + "[2026-12-22 17:33:07] Error: Steam needs to be online to update.\n")
+        self.fails("does not finish", *[self.UPDATES] * 4)
+
+    def test_stopping_the_download_stops_steam_too(self):
+        place = pathlib.Path("/usr/games/steam")
+        place.parent.mkdir(exist_ok=True)
+        script(place, "sleep 1000 &\nsleep 1000")
+        sh("useradd --create-home gaming")
+        try:
+            tool = subprocess.Popen([TOOL, "fetch"], user="gaming", env={**os.environ, "HOME": "/home/gaming"})
+            while len(sh("pgrep -u gaming sleep").stdout.split()) < 2:
+                time.sleep(.1)
+            tool.terminate()
+            self.assertEqual(tool.wait(20), 1)
+            self.assertEqual(sh("ps -u gaming -o stat=,args= | grep -v ^Z").stdout, "")
+        finally:
+            place.unlink()
+            sh("pkill -KILL -u gaming; userdel --remove gaming")
+
+
+class Window(WindowCase):
+    PASSWORD = "correct horse"
+
+    def setUp(self):
+        super().setUp()
+        import window
+        self.code = window
+        self.enterContext(mock.patch.multiple(window, TOOL=str(self.tool), AS_ROOT="env"))
+
+    def open(self, status="not installed"):
+        self.status = self.enterContext(mock.patch.object(self.code.gaming, "status", return_value=status))
+        self.window = self.code.Offer()
+        self.window.show()
+        self.addCleanup(self.window.deleteLater)
+
+    def choose_a_password(self):
+        self.press("Add gaming")
+        self.write("At least 8 characters", self.PASSWORD)
+        self.write("The same again", self.PASSWORD)
+        self.press("Add gaming")
+
+    def test_the_window_adds_and_removes_gaming(self):
+        self.open()
+        self.press("What it changes")
+        self.assertIn("32-bit software support", self.reads())
+        self.press("Back")
+
+        self.press("Add gaming")
+        for first, second, right in (("short", "short", False), (self.PASSWORD, "corr", False), (self.PASSWORD, "correct cow", False),
+                                     (self.PASSWORD, self.PASSWORD, True)):
+            self.write("At least 8 characters", first)
+            self.write("The same again", second)
+            self.assertEqual(self.button("Add gaming").isEnabled(), right, second)
+            self.assertEqual("The two are not the same." in self.reads(), second == "correct cow")
+        self.answers("Reading\rpackages", "== Getting Steam", "%% 0.5 Installing", "== Making the gaming account", "..%% 0.0 Starting",
+                     then=f"while [ ! -e {self.place}/seen ]; do sleep .1; done")
+        self.press("Add gaming")
+        self.until("Making the gaming account")
+        self.assertIn("97%", self.reads())
+        self.window.close()
+        self.assertTrue(self.window.isVisible())  # an installation can't stop halfway
+        self.assertIn("This can't stop halfway", self.reads())
+        self.status.return_value = "installed"
+        (self.place / "seen").touch()
+        self.until("Your screen locks")
+        self.assertEqual(self.window.log[0], "packages")
+        self.assertEqual(self.called(), ["--progress install", self.PASSWORD])
+
+        self.answers()
+        self.press("Remove gaming")
+        self.button("Delete the games and saves too").click()
+        self.assertIn("deleted for good", self.reads())
+        self.status.return_value = "not installed"
+        self.press("Remove gaming")
+        self.until("Gaming was removed.")
+        self.assertEqual(self.called()[0], "--progress remove --delete-games")
+
+    def test_the_window_says_why_gaming_was_not_added(self):
+        self.open()
+        with mock.patch.object(self.code.gaming, "FREE_GB", 10**6):
+            self.press("Add gaming")
+            self.assertIn("1000000 GB of free disk space is needed", self.reads())
+        self.answers("Error executing command", code=126)
+        self.choose_a_password()
+        self.until("the password was not given")
+        self.answers("== Getting Steam", "%% 0.5 Installing", "== Removing Steam", "Gaming was not added. The disk is full.", code=1)
+        self.choose_a_password()
+        self.until("That didn't work")
+        self.assertIn("Gaming was not added. The disk is full.", self.reads())
+        self.press("Back")
+        self.until("Adds Steam")
+
+    def test_an_install_that_was_cut_short_is_cleaned_up(self):
+        self.open(status="incomplete: run valcon-gaming remove")
+        self.answers()
+        self.enterContext(mock.patch.object(self.code.gaming, "load", return_value={"new_account": True}))
+        self.status.return_value = "not installed"
+        self.press("Clean up")
+        self.until("Gaming was removed.")
+        self.assertEqual(self.called()[0], "--progress remove --delete-games --with-drivers")
+
+    def test_the_boot_code_for_secure_boot_is_shown(self):
+        self.open()
+        self.answers("== Getting NVIDIA's driver", "Code: 12345678")
+        self.choose_a_password()
+        self.until("12345678")
+        self.assertIn("Restart now", self.reads())
+
+    def go_home(self):
+        import frames
+        import steam
+        self.steam = steam
+        self.enterContext(mock.patch.multiple(steam, HOME=self.place, STEAM=self.place, READY=self.place / "ready"))
+        self.enterContext(mock.patch.multiple(frames, HUD=self.place / "MangoHud.conf"))
+        self.window = self.code.Home()
+        self.window.looking.setInterval(5)
+        self.window.show()
+        self.addCleanup(self.window.deleteLater)
+
+    def test_the_gaming_home_gets_steam_and_makes_room_for_it(self):
+        self.go_home()
+        self.answers("== Getting Steam", "Valve's download did not arrive. Check your connection and try again.", code=1)
+        self.press("Get Steam")
+        self.until("Valve's download did not arrive")
+        self.answers("== Getting Steam", "%% 0.3 Downloading, 250 of 504 MB", then=f"touch {self.place}/ready {self.place}/steam.sh")
+        self.assertEqual(self.called(), ["--progress fetch", ""])
+        self.press("Try again")
+        self.until("Opening Steam")
+        self.until(lambda: (self.place / "called").exists() and "play" in (self.place / "called").read_text())
+        self.assertEqual(self.called()[0], "--progress fetch\nplay")
+        self.assertFalse(self.button("Opening Steam").isEnabled())
+        self.assertTrue(self.window.isVisible())
+        with mock.patch.object(self.steam, "showing", return_value=True):  # its window has come
+            self.until(lambda: not self.window.isVisible())
+
+    def test_the_gaming_home_says_when_steam_does_not_come(self):
+        for name in ("ready", "steam.sh"):
+            (self.place / name).touch()
+        self.go_home()
+        self.press("Open Steam")
+        self.until("Steam did not open.")
+        self.window.come("steam-stopped")
+        self.until("Steam stopped right after it started.")
+        self.press("Open Steam")
+        self.until(lambda: (self.place / "called").read_text().count("play") == 2)  # else it writes while the folder goes
+
+    def test_the_gaming_home_says_what_security_mode_stops(self):
+        usb = self.place / "authorized_default"
+        with mock.patch.object(self.code, "NEW_USB", usb):
+            usb.write_text("0\n")
+            self.go_home()
+            self.until("Security mode is on.")
+            usb.write_text("1\n")
+            self.window.come()  # started from the menu again
+            self.assertNotIn("Security mode", self.reads())
+
+    def test_the_gaming_home_knows_when_steam_ends(self):
+        running = subprocess.Popen(["sleep", "1000"])
+        with mock.patch("steam.running", side_effect=lambda: running.pid if running.poll() is None else None):
+            self.go_home()
+            self.until("Go to Steam")
+            running.kill()
+            running.wait()
+            self.until("Get Steam")
+
+    def test_closing_the_gaming_home_stops_the_download(self):
+        self.go_home()
+        self.answers("== Getting Steam", "%% 0.3 Downloading, 250 of 504 MB", then="exec sleep 1000")
+        self.press("Get Steam")
+        self.until("Downloading, 250 of 504 MB")
+        number = self.window.job.processId()
+        self.window.close()
+        self.assertFalse(self.window.isVisible())
+        self.assertFalse(pathlib.Path(f"/proc/{number}").exists())
+
+    def test_the_frames_are_set_at_once(self):
+        import frames
+        self.go_home()
+        self.assertEqual(frames.hud(), (0, False))
+        self.press("60 frames a second")
+        self.assertEqual(frames.hud(), (60, False))
+        self.press("Show it in games")
+        self.assertEqual(frames.hud(), (60, True))
+        self.write("Another limit, in frames a second", "75").returnPressed.emit()
+        self.assertEqual(frames.hud(), (75, True))
+        self.assertTrue(self.button("75 frames a second").isChecked())
+        self.press("No limit")
+        self.assertEqual(frames.hud(), (0, True))
 
 
 if __name__ == "__main__":

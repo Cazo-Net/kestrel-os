@@ -9,7 +9,6 @@ import subprocess
 import time
 
 HOME = pathlib.Path.home()
-STEAM = HOME / ".local/share/Steam/steamapps"
 # Ending one of these ends the session, so they are never taken for a frozen app.
 DESKTOP = {"kwin_wayland", "kwin_wayland_wrapper", "Xwayland", "plasmashell", "ksmserver", "kded6", "startplasma-wayland",
            "systemd", "(sd-pam)", "dbus-daemon", "pipewire", "wireplumber", "pipewire-pulse", "sddm-helper",
@@ -138,7 +137,8 @@ class App:
         if game:
             self.top = game.pid, game.started
             number = next((a[6:] for a in game.args if re.fullmatch(r"AppId=[0-9]+", a)), "")
-            m = re.search(r'"name"\s+"([^"]+)"', read(STEAM / f"appmanifest_{number}.acf")) if number else None
+            steam = pathlib.Path(game.args[0]).parent.parent  # Debian's Steam has its own place for this folder
+            m = re.search(r'"name"\s+"([^"]+)"', read(steam / f"steamapps/appmanifest_{number}.acf")) if number else None
             self.name = m[1] if m else "the game"
             if number:
                 self.again = ["steam", "-applaunch", number]
