@@ -21,3 +21,7 @@ rate_limit = 50
 
 # Stop a tool that runs longer than this many minutes.
 tool_timeout = 60
+
+# Take the model out of memory after this many minutes without a question. The next answer
+# then has to wait until it is loaded again. 0 keeps it loaded while the window is open.
+free_memory = 10

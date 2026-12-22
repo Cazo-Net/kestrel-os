@@ -9,6 +9,12 @@ against using it directly in production or public-facing commercial applications
 - https://huggingface.co/huihui-ai/Huihui-Qwen3-4B-abliterated-v2
 - https://huggingface.co/Qwen/Qwen3-4B
 
+**Optional smaller model: Qwen3.5-2B**, by the Qwen team at Alibaba Cloud. Apache License 2.0. It is not in the
+image. `valcon-ai model get light` downloads Ollama's Q4_K_M file, unchanged.
+
+- https://huggingface.co/Qwen/Qwen3.5-2B
+- https://ollama.com/library/qwen3.5
+
 **Chat template: `templates/qwen3.jinja`**, from Qwen/Qwen3-4B, unchanged. Apache License 2.0.
 
 **Model server: llama.cpp**, by the ggml authors. MIT License. Built from Debian's source package; see

@@ -10,8 +10,9 @@ MODEL_DIRS = [Path("/usr/share/valcon-ai/models"),
               Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "valcon-ai/models"]
 
 DEFAULTS = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0,
-            "thinking": False, "rate_limit": 50, "tool_timeout": 60}
-LIMITS = {"context": (4096, 262144), "threads": (0, 1024), "rate_limit": (1, 10000), "tool_timeout": (1, 1440)}
+            "thinking": False, "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+LIMITS = {"context": (4096, 262144), "threads": (0, 1024), "rate_limit": (1, 10000), "tool_timeout": (1, 1440),
+          "free_memory": (0, 1440)}
 
 
 class ConfigError(Exception):

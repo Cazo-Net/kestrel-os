@@ -167,6 +167,12 @@ class TestWindow(unittest.TestCase):
         self.w.back()
         self.assertEqual((self.s.place, self.s.find.text()), ("home", ""))
 
+    def test_enter_opens_the_chosen_app(self):
+        self.type("game")
+        body = self.s.bodies[1]
+        press_key(body.hit, Qt.Key.Key_Return)
+        self.assertEqual((self.s.place, self.w.body.app["name"]), ("app", body.app["name"]))
+
     def test_typing_goes_to_the_field(self):
         self.type("chat")
         self.w.open_app(self.s.bodies[0])
@@ -209,7 +215,7 @@ class TestWindow(unittest.TestCase):
 
     def test_install(self):
         self.open("chat")
-        self.s.go.click()
+        press_key(self.s.go, Qt.Key.Key_Return)
         self.assertEqual(self.s.place, "install")
         self.wait()
         self.assertEqual(self.log()[0], "flathub install app/a.Chat/x86_64/stable")  # the maker's own comes first

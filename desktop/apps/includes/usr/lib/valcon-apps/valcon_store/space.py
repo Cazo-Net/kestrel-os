@@ -73,7 +73,17 @@ class Body:
         return self.x, self.y, self.size, self.light, self.depth, self.words
 
 
-class Button(QAbstractButton):
+class Pressed(QAbstractButton):
+    def keyPressEvent(self, event):
+        if event.isAutoRepeat():  # a key that is held down must not press what appears later
+            event.accept()
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):  # Qt only does this in dialogs
+            self.click()
+        else:
+            super().keyPressEvent(event)
+
+
+class Button(Pressed):
     """A real button, so that the keyboard and screen readers work, painted to fit in."""
 
     def __init__(self, space, text, action, main=False):
@@ -85,12 +95,6 @@ class Button(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.clicked.connect(lambda: action())
         self.hide()
-
-    def keyPressEvent(self, event):
-        if event.isAutoRepeat():  # a key that is held down must not press what appears later
-            event.accept()
-        else:
-            super().keyPressEvent(event)
 
     def fit(self):
         self.setFont(self.parent().type(1.12 if self.main else 1, QFont.Weight.DemiBold if self.main else QFont.Weight.Normal))
@@ -117,7 +121,7 @@ class Button(QAbstractButton):
             p.fillRect(QRectF(8, h - 3, w - 16 - (11 if self.main else 0), 1), INK if self.main else AMBER)
 
 
-class Hit(QAbstractButton):
+class Hit(Pressed):
     """The place of an app or a picture that can be clicked. The space paints what is seen there."""
 
     def __init__(self, space, name, action):
