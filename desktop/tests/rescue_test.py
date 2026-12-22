@@ -171,10 +171,10 @@ def main():
         vm.run("mkdir -p ~/.local/share/applications; cp /tmp/hog.desktop ~/.local/share/applications/; kbuildsycoca6 2>/dev/null")
         for swap in (True, False):
             if swap:
-                rc, out = vm.run("swapon --show=NAME --noheadings")
+                rc, out = vm.run("tail -n +2 /proc/swaps")
             else:
-                rc, out = vm.run("sudo swapoff -a; swapon --show=NAME --noheadings")
-            check("Compressed memory is " + ("on" if swap else "off for the second round"), bool(out) == swap, out)
+                rc, out = vm.run("sudo swapoff -a; tail -n +2 /proc/swaps")
+            check("Compressed memory is " + ("on" if swap else "off for the second round"), ("zram" in out) if swap else not out, " ".join(out.split()))
             vm.run("rm -f /tmp/probe-done /run/user/1000/valcon-rescue/*.told; pkill notify-send")
             kwin, bar = pid("kwin_wayland"), pid("plasmashell")
             vm.run(f"systemd-run --user -q --slice=session.slice python3 /tmp/probe.py {40 * SLOW}")

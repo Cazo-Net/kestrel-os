@@ -60,7 +60,9 @@ def question(app):
             self.work = Work(self)
             self.work.finished.connect(self.done_)
             if app:
-                self.say(f"Close {name}?", "Everything in it that is not saved is lost. Your other apps stay open.",
+                # The window manager can't tell the windows of a client's sealed workspace apart.
+                what = "This closes every window of this client. What" if app.unit.startswith("app-valcon\\x2dclient@") else "What"
+                self.say(f"Close {name}?", f"{what} is not saved is lost. Your other apps stay open.",
                          ("Keep it open", self.reject), (f"Close {name}" if len(name) < 20 else "Close it", self.go))
             else:
                 self.say("Restart the bar and the desktop?", "Your apps stay open and nothing in them is lost. To close a frozen app "

@@ -7,6 +7,7 @@ runs in the background, except for one sleeping thread in the window manager.
 | --- | --- |
 | An app freezes | `Meta+Shift+Q` asks, then ends it with everything it started, and offers to open it again |
 | A Steam game freezes | The same. The game and its Windows helpers end, Steam stays open |
+| An app in Client mode freezes | The question says that all windows of this client close, and then ends the workspace |
 | An app crashes | One sentence says so, with an **Open again** button |
 | The bar crashes | It comes back. If it keeps crashing, it comes back with the standard layout, and yours is kept |
 | The bar freezes | `Meta+Shift+Q` with no app active, or **Restart the Bar and Desktop** in the launcher |
