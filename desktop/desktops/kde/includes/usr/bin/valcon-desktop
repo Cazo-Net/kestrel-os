@@ -97,6 +97,8 @@ def set_theme(name):
     theme = available[name]
     follows = wallpaper() == "theme"
     run("plasma-apply-lookandfeel", "--apply", theme["id"])
+    if accent() != "theme":
+        fill_with_accent()
     run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     if follows:
         show_picture(WALLPAPERS / theme["scheme"])
@@ -212,10 +214,25 @@ def set_accent(color):
     else:
         sys.exit("Write the color like #4F8CFF, or theme for the theme's own")
     run("plasma-apply-colorscheme", "--accent-color", color)
-    # That tells the running programs before the color is saved, so they are told again.
-    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
-        "int32:0", "int32:0")
+    fill_with_accent()
     run("valcon-terminal", "apply")
+
+
+def fill_with_accent():
+    """Use the user's accent color as it is. KDE mixes it with the background, which makes bright ones dull."""
+    color = accent()
+    if color != "theme":
+        red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        bright = .2126 * (red / 255) ** 2.2 + .7152 * (green / 255) ** 2.2 + .0722 * (blue / 255) ** 2.2 > .18
+        ink = [round(part * .1) if bright else 255 for part in (red, green, blue)]     # what is easier to read on it
+        soft = [round(a + (b - a) * .3) for a, b in zip(ink, (red, green, blue))]
+        for value, keys in ((ink, ("ForegroundNormal", "ForegroundActive", "ForegroundLink")), (soft, ("ForegroundInactive", "ForegroundVisited")),
+                            ((red, green, blue), ("BackgroundAlternate", "BackgroundNormal"))):
+            for key in keys:
+                run("kwriteconfig6", "--file", "kdeglobals", "--group", "Colors:Selection", "--key", key, ",".join(map(str, value)),
+                    *(["--notify"] if key == "BackgroundNormal" else []))      # the last one tells KWin, which draws the title bars
+    # The running programs were told before the color was saved, so they are told again.
+    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0")
 
 
 def tiling():
