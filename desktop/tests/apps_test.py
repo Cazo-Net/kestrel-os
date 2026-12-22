@@ -11,7 +11,7 @@ from inspector_test import SESSION, serve
 
 SLOW = 1 if KVM else 6
 SHIFTED = {" ": ("spc",), ".": ("dot",), "-": ("minus",), "\n": ("ret",), "\t": ("tab",)}
-OUTCOME = "grep -hE '^(Ran|OK|FAILED|FAIL:|ERROR:)'"
+OUTCOME = "grep -hE '^(Ran|OK|FAILED|FAIL:|ERROR:|[A-Za-z]+Error:)'"
 
 
 def write(vm, text):
