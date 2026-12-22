@@ -621,12 +621,13 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search_timer.timeout.connect(self.fill)
         self.search.textChanged.connect(lambda: self.search_timer.start())
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Name", "Size", "Changed"])
+        self.tree.setHeaderLabels(["Name", "Size", "Changed", "Folder"])
         self.tree.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.tree.setUniformRowHeights(True)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        for column in range(4):
+            wide = column in (0, 3)
+            self.tree.header().setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch if wide else QHeaderView.ResizeMode.ResizeToContents)
+        self.tree.header().moveSection(3, 1)
         self.tree.header().setStretchLastSection(False)
         self.tree.itemExpanded.connect(self.expand)
         self.tree.itemSelectionChanged.connect(self.selected)
@@ -750,6 +751,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search_timer.stop()
         self.tree.clear()
         words = self.search.text().casefold().split()
+        home = (self.archive or {}).get("home", "").strip("/")
+        self.tree.setColumnHidden(3, not words)
         if words:
             vaults = [p + "/" for p, found in self.children.items() if any(f[0] == "vault.json" for f in found)]
             hits = 0
@@ -759,7 +762,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                 for f in found:
                     if all(w in f[0].casefold() for w in words):
                         path = f"{above}/{f[0]}" if above else f[0]
-                        self.add_file(self.tree, path, *f).setToolTip(0, "/" + ui.plain(path))
+                        item = self.add_file(self.tree, path, *f)
+                        item.setText(3, "Home folder" if above == home else ui.plain(f"/{above}".removeprefix(f"/{home}/")))
+                        item.setToolTip(0, "/" + ui.plain(path))
+                        item.setToolTip(3, item.toolTip(0))
                         hits += 1
                         if hits == FOUND:
                             self.restore_note.setText(f"The first {FOUND} matches. Add letters to see fewer.")
@@ -767,7 +773,6 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.restore_note.setText("" if hits else "No file has this name in this backup.")
             return
         self.restore_note.setText("")
-        home = (self.archive or {}).get("home", "").strip("/")
         known = {f"{above}/{f[0]}" if above else f[0]: (above, f) for above, found in self.children.items() for f in found}
         for path, (above, f) in known.items():
             if above not in known:
