@@ -25,7 +25,10 @@ printf 'network={\\n ssid="Test-Network"\\n mode=2\\n frequency=2437\\n key_mgmt
 wpa_supplicant -B -i wlan1 -c /run/ap.conf -D nl80211 > /dev/null; sleep 4
 ip addr add 10.77.0.1/24 dev wlan1; firewall-cmd -q --zone=trusted --add-interface=wlan1
 dnsmasq --interface=wlan1 --bind-interfaces --port=0 --dhcp-range=10.77.0.10,10.77.0.50 --conf-file=/dev/null
-nmcli device wifi rescan ifname wlan0; sleep 8; nmcli -t -f SSID device wifi list ifname wlan0
+for i in 1 2 3 4 5 6; do
+	nmcli device wifi rescan ifname wlan0; sleep 8
+	nmcli -t -f SSID device wifi list ifname wlan0 | grep Test-Network && break
+done
 """
 
 

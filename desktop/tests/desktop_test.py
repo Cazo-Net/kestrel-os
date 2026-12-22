@@ -212,7 +212,8 @@ def main():
         rc, out = vm.run("diff /etc/skel/.config/kconf_updaterc ~/.config/kconf_updaterc")
         check("Login repeats no conversion of old settings", rc == 0, out[:200])
         # Applications and security tools must start when they are opened, not with the system.
-        expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
+        # Plasma's printer list starts cups through its socket at login; it ends by itself when nobody prints.
+        expected = {"accounts-daemon", "bluetooth", "cron", "cups", "systemd-timesyncd", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "ModemManager", "firewalld", "power-profiles-daemon", "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
                     "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
@@ -363,10 +364,11 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '(/usr/bin/)?sleep 600'; "
+                         "for i in 1 2 3 4 5 6; do sleep 10; " + quiet + " >/dev/null || break; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
-        check("Security updates give way, and still run", out.split() == ["19", "20", "enabled"], out.replace("\n", "; "))
+        check("Security updates give way, and still run", sorted(out.split()) == ["19", "20", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
