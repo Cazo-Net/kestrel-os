@@ -105,7 +105,9 @@ if [ "${AI:-0}" = 1 ]; then
 	cp "$here/ai/packages.list" "$c/package-lists/ai.list.chroot"
 	cp -r "$here/ai/includes/." "$c/includes.chroot/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" -name __pycache__ -prune -exec rm -r {} +
-	mkdir -p "$out/ai" "$c/packages.chroot" "$c/includes.chroot/usr/share/valcon-ai/models"
+	mkdir -p "$out/ai" "$c/packages.chroot" "$c/includes.chroot/usr/share/valcon-ai/models" \
+		"$c/includes.chroot/usr/share/icons/hicolor/scalable/apps"
+	cp "$here/art/logo.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-ai.svg"  # an icon theme can replace it
 	if ! ls "$out"/ai/valcon-ai-runtime_*.deb >/dev/null 2>&1; then
 		rm -rf "$work/ai-runtime"
 		cp -r "$here/ai/runtime" "$work/ai-runtime"
