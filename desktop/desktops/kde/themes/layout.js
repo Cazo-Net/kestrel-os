@@ -3,6 +3,7 @@ const top = new Panel;
 top.location = "top";
 top.height = 2 * Math.round(gridUnit * 1.6 / 2);
 top.floating = false;
+top.hiding = "autohide";   // until the pointer touches the top edge
 
 top.addWidget("com.cazonet.valcon.launcher");
 top.addWidget("org.kde.plasma.panelspacer");
@@ -29,7 +30,7 @@ if (trayItems) {
         "org.kde.plasma.brightness", "org.kde.plasma.battery",
     ]);
 }
-top.addWidget("com.cazonet.valcon.controls").globalShortcut = "Meta+A";
+top.addWidget("com.cazonet.valcon.controls").globalShortcut = "Meta+X";
 const power = top.addWidget("org.kde.plasma.lock_logout");
 power.currentConfigGroup = ["General"];
 power.writeConfig("show_lockScreen", false);
@@ -45,8 +46,9 @@ dock.lengthMode = "fit";
 dock.floating = true;
 dock.hiding = "dodgewindows";
 const launchers = [
+    "io.calamares.calamares",  // the installer, only in the live system
     "firefox-esr", "org.kde.konsole", "org.kde.dolphin", "valcon-customize", "valcon-ai", "valcon-settings",
-].filter(name => name != "valcon-ai" || applicationExists(name));
+].filter(name => !["io.calamares.calamares", "valcon-ai"].includes(name) || applicationExists(name));
 const tasks = dock.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", launchers.map(name => "applications:" + name + ".desktop"));

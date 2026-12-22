@@ -98,12 +98,10 @@ def main():
         for _ in range(5 if KVM else 16):
             time.sleep(1)
             vm.key("up")
-        for k in ("home", "down", "down", "ret"):
+        for k in ("home", "down", "down", "down", "ret"):
             vm.key(k)
             time.sleep(0.5)
         vm.expect(r"valcon login:", 200 * SLOW)
-        vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * SLOW)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
@@ -125,7 +123,8 @@ def main():
         rc, out = vm.run(f"sudo -n {HELPER} port allow '4444/tcp --panic-on'; sudo -n {HELPER} port allow 99999/tcp; sudo -n {HELPER} firewall maybe")
         check("The administrator's helper refuses anything else", rc != 0 and out.count("A port is a number") == 2, out.replace("\n", "; ")[:200])
 
-        # The password prompt, answered as a user does. The live system asks for no password, an installed one does.
+        # The password prompt, answered as a user does. The live user has no password, an installed one does.
+        vm.run("echo valcon:valcon | sudo -n chpasswd")
         vm.run("sudo -n rm -f /usr/share/polkit-1/rules.d/sudo_on_live.rules; sudo -n systemctl restart polkit; systemctl --user restart plasma-polkit-agent")
         time.sleep(5 * SLOW)
         vm.key("shift")
@@ -198,10 +197,10 @@ def main():
         vm.run("pkill -f valcon-settings/main.py; sleep 3")
 
         before = vm.rows()
-        vm.key("meta_l", "a")
+        vm.key("meta_l", "x")
         opened = vm.wait_for_change(before, 30 * SLOW)
         rc, out = vm.run("busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive")
-        check("Meta+A opens the quick panel", opened and out == "b false", "" if out == "b false" else f"the screen is locked: {out}")
+        check("Meta+X opens the quick panel", opened and out == "b false", "" if out == "b false" else f"the screen is locked: {out}")
         vm.settle(15 * SLOW)
         vm.screenshot("quick-panel")
         vm.key("esc")

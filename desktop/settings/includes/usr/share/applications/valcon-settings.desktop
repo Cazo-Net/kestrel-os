@@ -7,7 +7,7 @@ Exec=valcon-settings
 Icon=valcon-settings
 Categories=Qt;KDE;Settings;
 Keywords=settings;preferences;options;control panel;system;configure;internet;volume;brightness;screen;light;wifi;vpn;bluetooth;night light;notifications;energy;updates;keyboard;mouse;touchpad;theme;accessibility;storage;users;hotspot;microphone;speaker;resolution;battery;sleep;lock;password;firewall;port;printer;scanner;date;time;language;
-X-KDE-Shortcuts=Meta+I
+X-KDE-Shortcuts=Meta+Shift+X
 StartupWMClass=valcon-settings
 Actions=wifi;sound;display;energy;security;updates;about;
 

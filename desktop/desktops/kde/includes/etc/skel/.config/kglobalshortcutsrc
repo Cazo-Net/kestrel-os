@@ -2,7 +2,7 @@
 _launch=Meta+Return
 
 [services][firefox-esr.desktop]
-_launch=Meta+Shift+Return
+_launch=Meta+B
 
 [services][org.kde.dolphin.desktop]
 _launch=Meta+E
@@ -14,15 +14,24 @@ _launch=Meta+Space\tAlt+Space
 _launch=Meta+C
 
 [services][valcon-next-theme.desktop]
-_launch=Meta+Shift+T
+_launch=Meta+Shift+C
 
 [services][valcon-toggle-tiling.desktop]
 _launch=Meta+T
 
+[services][valcon-shortcuts.desktop]
+_launch=Meta+/
+
+[services][org.kde.spectacle.desktop]
+_launch=Print
+RectangularRegionScreenShot=Meta+S\tMeta+Shift+S
+ActiveWindowScreenShot=Meta+Print
+RecordRegion=Meta+Shift+R
+
 [kwin]
 Window Close=Meta+Q\tAlt+F4,Meta+Q\tAlt+F4,Close Window
-Window Fullscreen=Meta+Shift+F,Meta+Shift+F,Make Window Fullscreen
-KrohnkiteToggleFloat=Meta+F,Meta+F,Krohnkite: Toggle Float
+Window Fullscreen=Meta+F,Meta+F,Make Window Fullscreen
+KrohnkiteToggleFloat=Meta+Shift+F,Meta+Shift+F,Krohnkite: Toggle Float
 KrohnkiteNextLayout=Meta+\\\\,Meta+\\\\,Krohnkite: Next Layout
 Switch Window Left=Meta+Alt+Left,Meta+Alt+Left,Switch to Window to the Left
 Switch Window Right=Meta+Alt+Right,Meta+Alt+Right,Switch to Window to the Right
@@ -40,6 +49,12 @@ Window to Desktop 1=Meta+Ctrl+1,Meta+Ctrl+1,Window to Desktop 1
 Window to Desktop 2=Meta+Ctrl+2,Meta+Ctrl+2,Window to Desktop 2
 Window to Desktop 3=Meta+Ctrl+3,Meta+Ctrl+3,Window to Desktop 3
 Window to Desktop 4=Meta+Ctrl+4,Meta+Ctrl+4,Window to Desktop 4
+Show Desktop=Meta+D,Meta+D,Peek at Desktop
+Walk Through Windows=Alt+Tab,Alt+Tab,Walk Through Windows
+Walk Through Windows Alternative=Meta+Tab,Meta+Tab,Walk Through Windows Alternative
+Walk Through Windows Alternative (Reverse)=Meta+Shift+Tab,Meta+Shift+Tab,Walk Through Windows Alternative (Reverse)
+Window Quick Tile Left=Meta+Left,Meta+Left,Quick Tile Window to the Left
+Window Quick Tile Right=Meta+Right,Meta+Right,Quick Tile Window to the Right
 Overview=Meta+W,Meta+W,Toggle Overview
 KrohnkiteFocusNext=none,none,Krohnkite: FocusNext
 KrohnkiteFocusPrev=none,none,Krohnkite: FocusPrev
@@ -65,6 +80,7 @@ Lock Session=Meta+L\tScreensaver,Meta+L\tScreensaver,Lock Session
 [plasmashell]
 next activity=none,none,Walk through activities
 previous activity=none,none,Walk through activities (Reverse)
+show-on-mouse-pos=Meta+V,Meta+V,Show Clipboard Items at Mouse Position
 manage activities=none,none,Show Activity Switcher
 activate task manager entry 1=none,none,Activate Task Manager Entry 1
 activate task manager entry 2=none,none,Activate Task Manager Entry 2
