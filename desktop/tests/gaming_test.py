@@ -26,11 +26,12 @@ SLOW = 1 if desktop.KVM else 6
 PASSWORD = "correct horse"
 
 # Make the live session behave like an installed system: a disk boot, where administrators type
-# their password, and where the welcome tour greets new accounts. The screen may not dim or lock by
+# their password (the live user has none, so it gets one here), and where the welcome tour greets new accounts. The screen may not dim or lock by
 # itself, so that a lock is the add-on's doing. KDE's password store may not ask for a password of
 # its own when a VPN is used.
 # Then save two VPNs, connect one of them, and prepare the USB drive.
 SETUP = """(set -e
+echo valcon:valcon | sudo chpasswd
 sed 's/boot=live/boot=disk/; s/ valcon.nowelcome//' /proc/cmdline > /tmp/cmdline
 sudo mount --bind /tmp/cmdline /proc/cmdline
 sudo rm /usr/share/polkit-1/rules.d/sudo_on_live.rules
@@ -66,7 +67,6 @@ SCREEN = "cat /sys/class/tty/tty0/active"
 LOGIN = "pgrep sddm-greeter"
 # Succeeds while the work desktop has a window with this title.
 WINDOW = "busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {0} | grep -qF {0}"
-BLACK = [bytes(3 * 1920)] * 1040
 PACKAGES = "dpkg-query -W -f '${binary:Package} ${Version} ${db:Status-Abbrev}\\n' | sha256sum"
 SIZE = r"""P=$(python3 -c "import json; print(*json.load(open('/var/lib/valcon-gaming/state.json'))['packages'])")
 MB='{s += $NF} END {printf "%.0f MB", s * unit / 1000000}'
@@ -110,9 +110,9 @@ class Person:
     def write(self, text):
         self.press(*("spc" if character == " " else character for character in text))
 
-    def look(self, since=BLACK):
-        """Wait until the display differs from an earlier picture and then stands still."""
-        self.vm.wait_for_change(since, 10 * SLOW)
+    def look(self, since=None):
+        """Wait until the display differs from an earlier picture, or from black, and then stands still."""
+        self.vm.wait_for_change(since or self.vm.black(), 10 * SLOW)
         self.vm.settle(10 * SLOW)
 
     def window(self, title):
@@ -314,12 +314,10 @@ def start(vm):
     for _ in range(5 if desktop.KVM else 16):
         time.sleep(1)
         vm.key("up")
-    for key in ("home", "down", "down", "ret"):
+    for key in ("home", "down", "down", "down", "ret"):
         vm.key(key)
         time.sleep(0.5)
     vm.expect(r"valcon login:", 200 * SLOW)
-    vm.serial.sendall(b"valcon\n")
-    vm.expect(r"[Pp]assword:", 60 * SLOW)
     vm.serial.sendall(b"valcon\n")
     vm.expect(r"\$ ", 60 * SLOW)
     vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")

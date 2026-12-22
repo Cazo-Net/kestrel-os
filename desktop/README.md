@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
-A Debian 13 live image with a Valcon-themed KDE Plasma desktop. It is a preview: it
-has no CAZO engines and no installer, and it is tested only in QEMU.
+A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
+it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -12,8 +12,31 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
-The live session logs in as `valcon` by itself. The password is `valcon`, which you need
-at the lock screen. It is public, so do not expose the preview to a network you don't trust.
+The live session logs in as `valcon` by itself. That user has no password: press Enter if
+the login screen asks for one, and `sudo` does not ask. An empty password works only at the
+computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
+
+## Install it
+
+Choose **Install Valcon OS** in the boot menu, or click it in the dock of the live desktop.
+You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
+location, a keyboard layout, a disk, and your name and password.
+
+- **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
+  when there is room, installing beside another system are the alternatives.
+- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
+  characters and must be hard to guess: four unrelated words work well. With manual
+  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+- The password you choose is the only one on the system. It needs at least 8 characters and
+  can't be a common word. The root account has none; use `sudo`.
+
+The installed system gets Debian's security updates every day by itself. Run
+`sudo apt update && sudo apt upgrade` for the rest.
+
+The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
+`installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
+installer and the live system's packages.
 
 ## Attack surface tools
 
@@ -28,14 +51,35 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
+    valcon-desktop wallpaper radar   # one of the 15 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper ~/Pictures/holiday.jpg
+    valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling on         # arrange windows side by side (Meta+T)
-    valcon-desktop shortcuts         # list the shortcuts
+    valcon-desktop bar-hiding none   # always show the top bar
     valcon-desktop performance on    # for older computers
+    valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
-A theme changes the wallpaper, colors and terminal together. Any shortcut can be
-changed in System Settings, which Valcon Customize opens for you.
+A theme changes the wallpaper, colors and terminal together, but keeps a wallpaper or accent
+color that you chose. To follow the theme again, use `theme` as the value. Your own pictures
+are copied to `~/.local/share/wallpapers`, so they stay when the original is gone.
 
-The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
+`Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
+`Ctrl+Shift` keys the terminal. You can change them all from there.
+
+The terminal has its own page in Valcon Customize: colors, font, transparency, cursor, prompt,
+greeting, tabs, split views and shortcuts. It follows the desktop theme except for what you
+change. `valcon-terminal` does the same from a terminal.
+
+    valcon-terminal                  # list the settings
+    valcon-terminal font-size 15     # change one; "default" undoes it
+    valcon-terminal keys new-tab Ctrl+T
+    valcon-terminal reset
+
+`Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
+puts the new part below.
+
+The top bar appears when the pointer touches the top edge of the screen, and hides again
+after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
@@ -59,8 +103,9 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
 the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
-processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
-in `/etc/environment` and log in again.
+processor time. `Meta+W` then lists the open windows in the search, because KWin cannot draw
+its overview. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in
+`/etc/environment` and log in again.
 
 The lighter drawing has two limits with the screen's scale:
 
@@ -77,8 +122,8 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
-all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
-[privacy/README.md](privacy/README.md).
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
+comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
 
 ## When something freezes or crashes
 
@@ -109,11 +154,22 @@ account of its own, and removes it again. See [gaming/README.md](gaming/README.m
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, `tests/privacy_test.py` for
-Valcon Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py`
-checks the tour without a virtual machine and needs only PySide6.
-`tests/rescue_test.py` crashes, freezes and overfills the system.
+`tests/customize_test.py` does the same for everything that the user can change about the
+look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
+`tests/inspector_test.py` is for Valcon Inspector, `tests/privacy_test.py` for Valcon
+Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py` checks
+the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py` crashes,
+freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
+
+    python3 tests/install_test.py bios --work /tmp/vm
+    python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
+
+This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
+from that disk, logs in, checks the system, updates it and restarts again. It needs
+`tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
+`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
+refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -139,16 +195,20 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | Path | Contents |
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
+| `installer/` | The installer: its packages, settings, look and last step |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
+| `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the top bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
@@ -163,6 +223,9 @@ To add a theme, copy a file in `desktops/kde/themes/`, change its name and color
 build again. Window frames, icons and panels take their colors from the theme, so they
 need no change.
 
+To give an application a shortcut, put `X-KDE-Shortcuts=Meta+X` in its `.desktop` file and a
+line in `desktops/kde/includes/usr/share/valcon/shortcuts.tsv`, which `Meta+/` shows.
+
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
 
@@ -172,7 +235,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - Versions are not pinned: each build takes the current Debian 13 packages.
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
-- Firmware for physical hardware is not included.
+- Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- The installer has been tested with "Erase disk" only, not beside another system.
+- On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
+  Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
