@@ -227,11 +227,14 @@ class VM(install_test.VM):
         shown = False
         if self.passphrase:
             shown = self.expect("Advanced options", "unlock disk") == "Advanced options"
-            if shown:
-                self.expect("unlock disk")
-            self.serial.sendall(self.passphrase.encode() + b"\n")
+            self.unlock(asked=not shown)
         self.wait_agent()
         return shown or "Advanced options" in self.seen
+
+    def unlock(self, asked=False):
+        if self.passphrase:
+            asked or self.expect("unlock disk")
+            self.serial.sendall(self.passphrase.encode() + b"\n")
 
     def restart(self):
         self.seen = ""
@@ -340,9 +343,7 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         check("After a start that failed, the menu shows itself and offers the way back",
               vm.expect("Valcon did not start? Undo an update", timeout=5))
         vm.choose_undo()
-        if vm.passphrase:
-            vm.expect("unlock disk")
-            vm.serial.sendall(vm.passphrase.encode() + b"\n")
+        vm.unlock()
         vm.wait_agent()
         rc, out = vm.sh("dpkg-query -W demo-app demo-boot; uname -r; ls /boot; cat /home/robin/later; systemctl --failed --no-legend")
         check("The menu entry repairs a system that no longer starts",
@@ -371,11 +372,20 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
               and "valcon_updating" not in out, out)
         vm.settled()
 
-        # Discover installs updates through PackageKit.
-        rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update; dpkg-query -W 'demo-*'", timeout=900)
+        # Discover installs updates through PackageKit, at once or during a restart.
+        rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update demo-tool; dpkg-query -W 'demo-*'", timeout=900)
+        found = vm.undo_list()["points"][0]["title"]
+        check("Newer versions install as usual, also with PackageKit", "demo-tool\t3.0" in out and "demo-app\t1.0" in out
+              and "Before updating demo-tool (" in found, found + "\n" + out[-300:])
+        rc, out = vm.sh("pkcon -y --only-download update; pkcon offline-trigger", timeout=900)
+        vm.restart()
+        vm.unlock()
+        vm.expect("Restarting system", timeout=300)  # by itself, when the updates are in
+        shown = vm.wait_up()
+        rc, out = vm.sh("dpkg-query -W 'demo-*'; dpkg --audit")
         found = vm.undo_list()
-        check("Newer versions install as usual, also with PackageKit", all(f"{n}\t3.0" in out for n in undone)
-              and "and 2 more" in found["points"][0]["title"], found["points"][0]["title"] + "\n" + out[-300:])
+        check("Updates that install during a restart can be undone too", all(f"{n}\t3.0" in out for n in undone) and not shown
+              and "and 1 more" in found["points"][0]["title"], found["points"][0]["title"] + "\n" + out)
 
         # Undo the undo: the system that was put aside first.
         first = [q for q in found["points"] if q["kind"] == "undo"][-1]

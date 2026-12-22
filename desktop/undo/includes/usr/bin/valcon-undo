@@ -21,7 +21,7 @@ PINS = "etc/apt/preferences.d/valcon-undo"
 STATE = pathlib.Path("/var/lib/valcon-undo")
 RUN = pathlib.Path("/run/valcon-undo")
 UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
-STARTED_BY = RUN / "started-by"  # "valcon" or "other": the boot menu that started this system
+STARTED_BY = RUN / "started-by"  # see started_by()
 KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
 NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
@@ -58,13 +58,6 @@ def in_chroot():
         return not os.path.samefile("/proc/1/root", "/")
     except PermissionError:
         return False
-
-
-def started_by():
-    try:
-        return STARTED_BY.read_text()
-    except OSError:
-        return ""  # not known yet
 
 
 def problem():
@@ -150,6 +143,14 @@ def grub_value(name):
     except (OSError, subprocess.CalledProcessError):
         return ""
     return found[1] if found else ""
+
+
+def started_by():
+    """Whose boot menu started this system: "valcon" or "other". Only Valcon's own sets the mark."""
+    try:
+        return STARTED_BY.read_text()
+    except OSError:
+        return "valcon" if grub_value("valcon_starting") else "other"
 
 
 def planned():
@@ -325,9 +326,9 @@ def before_apt():
         write_menu(points(top))
     # If the computer goes off before after_apt, its next start goes back to this point. So
     # dpkg need not wait for the disk after every file, see /usr/lib/valcon-undo/dpkg. It does
-    # when going back could fail: with another boot menu, or an update of the boot loader.
+    # for an update of the boot loader, because going back needs that.
     run("grub-editenv", GRUBENV, "set", f"valcon_updating={number}")
-    careful = started_by() != "valcon" or any(name.startswith(("grub", "shim")) for name, *_ in packages)
+    careful = any(name.startswith(("grub", "shim")) for name, *_ in packages)
     UPDATING.write_text("" if careful else "fast\n")
 
 
@@ -486,15 +487,19 @@ def after_undo():
 def started():
     """Tell the boot menu that this start worked. Waits until someone can log in."""
     RUN.mkdir(exist_ok=True)
-    if not STARTED_BY.exists():  # only Valcon's own menu sets the mark
-        STARTED_BY.write_text("valcon" if grub_value("valcon_starting") else "other")
+    STARTED_BY.write_text(started_by())  # before the mark goes
     if subprocess.run(["systemctl", "is-active", "--quiet", "display-manager"]).returncode == 0:
         steady = 0
         while steady < 3:  # a login screen that keeps crashing is not a working start
             time.sleep(5)
             sessions = [s.split() for s in run("loginctl", "list-sessions", "--no-legend").splitlines()]
             steady = steady + 1 if any("seat0" in s for s in sessions) else 0
-    run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if UPDATING.exists() else ["valcon_updating"]))
+    # The other mark stays while apt works, and when another menu left an update that was cut off as it is.
+    keep = UPDATING.exists() or started_by() == "other"
+    run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if keep else ["valcon_updating"]))
+    if why := problem():
+        print(f"Undo is off: {why}.")
+        return
     with disk() as top:
         write_menu(clean(top))
 
@@ -555,11 +560,9 @@ def main():
         except Exception as error:
             print(f"valcon-undo: {failed}: {getattr(error, 'stderr', None) or error}", file=sys.stderr)
         return
-    if a.command == "stopping":
-        stopping()
-        return
-    if a.command == "tell":
-        tell()
+    for_systemd = {"after-undo": after_undo, "started": started, "stopping": stopping, "tell": tell}
+    if a.command in for_systemd:
+        for_systemd[a.command]()
         return
     if a.command == "list":
         why = problem()
@@ -586,11 +589,7 @@ def main():
         print("The updates that were undone can install again.")
         return
     available()
-    if a.command == "after-undo":
-        after_undo()
-    elif a.command == "started":
-        started()
-    elif a.command == "cancel":
+    if a.command == "cancel":
         run("grub-editenv", GRUBENV, "unset", "next_entry")
         print("The next restart is a normal one.")
     elif a.command == "back":
