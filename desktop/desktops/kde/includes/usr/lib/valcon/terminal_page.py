@@ -1,9 +1,10 @@
 """The Terminal page of Valcon Customize. valcon-terminal does the work; this only calls it."""
 import importlib.machinery
 import importlib.util
+import os
 import subprocess
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QIcon, QKeySequence, QPainter, QPainterPath,
                            QPixmap)
 from PySide6.QtWidgets import (
@@ -252,19 +253,28 @@ class TerminalPage(QWidget):
         form.addRow(label + ":" if label else "", holder)
         self.setters[name], self.resets[name] = setter, back
 
+    def eventFilter(self, control, event):
+        """The wheel scrolls the page. It would also change the control that is under the pointer by then."""
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(control, event)
+
     def choice(self, form, name, label, choices):
         combo = QComboBox()
         for value, text in choices:
             combo.addItem(text, value)
         combo.activated.connect(lambda i: self.change(name, combo.itemData(i)))
+        combo.installEventFilter(self)
         combo.setMinimumWidth(230)
         self.row(form, name, label, combo, lambda v: combo.setCurrentIndex(combo.findData(v)))
 
     def words(self, form, name, label):
         self.choice(form, name, label, [(v, LABELS[v]) for v in terminal.SPEC[name][1]])
 
-    def switch(self, form, name, text):
+    def switch(self, form, name, text, works=True):
         box = QCheckBox(text)
+        box.setEnabled(works)
         box.toggled.connect(lambda on: self.change(name, "on" if on else "off"))
         self.row(form, name, "", box, lambda v: box.setChecked(v == "on"))
 
@@ -278,6 +288,7 @@ class TerminalPage(QWidget):
             bar.setRange(low, high)
             bar.setFixedWidth(220)
             bar.setAccessibleName(label)
+            bar.installEventFilter(self)
             text.setMinimumWidth(48)
             line.addWidget(bar)
             line.addWidget(text)
@@ -288,6 +299,7 @@ class TerminalPage(QWidget):
             spin.setRange(low, high)
             spin.setSuffix(unit)
             spin.setKeyboardTracking(False)
+            spin.installEventFilter(self)
             spin.valueChanged.connect(lambda n: self.change(name, str(n)))
             self.row(form, name, label, spin, lambda v: spin.setValue(int(v)))
 
@@ -310,7 +322,9 @@ class TerminalPage(QWidget):
         self.number(form, "line-spacing", "Space between lines", " px")
         self.number(form, "margin", "Space around the text", " px")
         self.number(form, "opacity", "Solid background", " %", slider=True)
-        self.switch(form, "blur", "Blur what is behind the window")
+        # The login decides this, see valcon-graphics.sh. Without 3D graphics, KWin draws no blur.
+        blur = os.environ.get("VALCON_GRAPHICS") != "software"
+        self.switch(form, "blur", "Blur what is behind the window" + ("" if blur else " (needs 3D graphics)"), blur)
         return page
 
     def prompt(self):

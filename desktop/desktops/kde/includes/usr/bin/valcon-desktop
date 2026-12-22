@@ -314,16 +314,17 @@ def grouped_shortcuts():
         if line.startswith("== "):
             group = line[3:]
         elif line and not line.startswith("#"):
-            section, action, text = line.split("\t")
-            keys = config.get(section, action, fallback=None)
+            section, actions, text = line.split("\t")
+            keys = [config.get(section, action, fallback=None) for action in actions.split("|")]
             if section.startswith("services]["):
                 entry = next(pathlib.Path("/usr/share").glob("*/" + section.removeprefix("services][")), None)
                 if not entry:
                     continue
-                if keys is None:  # the application brings its own key
-                    keys = "".join(re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1])
-            keys = (keys or "").split(",")[0].replace("\\\\\\\\", "\\")   # escaped twice
-            rows.append((group, text, " or ".join(k for k in keys.split("\\t") if k not in ("", "none", "Screensaver")) or "Not set"))
+                if keys == [None]:  # the application brings its own key
+                    keys = re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1]
+            keys = [key.replace("\\\\\\\\", "\\")   # escaped twice
+                    for value in keys if value for key in value.split(",")[0].split("\\t")]
+            rows.append((group, text, " or ".join(k for k in keys if k not in ("", "none", "Screensaver")) or "Not set"))
     return rows
 
 

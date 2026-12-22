@@ -1,5 +1,6 @@
 # Shown in Valcon Customize: section in kglobalshortcutsrc, action, description.
 # "== Title" starts a group. Applications that are not installed are left out.
+# Two actions that do the same, each with a key of its own, share a line with | between them.
 == Open
 services][org.kde.konsole.desktop	_launch	Terminal
 services][org.kde.dolphin.desktop	_launch	Files
@@ -15,10 +16,10 @@ services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
 services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report
 services][org.kde.spectacle.desktop	RecordRegion	Record an area of the screen
 plasmashell	show-on-mouse-pos	Everything you copied lately
-services][org.kde.plasma-systemmonitor.desktop	_launch	Running programs and network use
+services][valcon-monitor.desktop	_launch	Monitor: running programs and network use
 ksmserver	Lock Session	Lock the screen
 == Windows
-kwin	Walk Through Windows	Switch between windows
+kwin	Walk Through Windows|Walk Through Windows Alternative	Switch between windows
 kwin	Overview	See all windows
 kwin	Window Close	Close the window
 kwin	Window Fullscreen	Full screen
