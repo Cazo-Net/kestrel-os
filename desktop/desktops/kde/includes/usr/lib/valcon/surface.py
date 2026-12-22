@@ -155,7 +155,7 @@ def words(text="", factor=1., weight=None, tone="text", wrap=True):
 
 
 class Words(QLabel):
-    """A label that takes its color from the window's tones, also after a change of theme."""
+    """A label that takes its color from the tones of what it stands on, also after a change of theme."""
 
     def __init__(self, tone):
         super().__init__()
@@ -163,7 +163,7 @@ class Words(QLabel):
         self.recolor()
 
     def recolor(self):
-        tones, colors = Tones(QApplication.instance()), self.palette()
+        tones, colors = Tones(self.parentWidget() or QApplication.instance()), self.palette()
         color = getattr(tones, self.tone)
         if colors.color(QPalette.ColorGroup.Active, Role.WindowText) != color:
             colors.setColor(Role.WindowText, color)
@@ -172,7 +172,7 @@ class Words(QLabel):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == event.Type.ApplicationPaletteChange:
+        if event.type() in (event.Type.ParentChange, event.Type.PaletteChange, event.Type.ApplicationPaletteChange):
             self.recolor()
 
 
@@ -369,8 +369,10 @@ class Row(QWidget):
         self.note.setVisible(bool(note))
         self.lines = QVBoxLayout()
         self.lines.setSpacing(2)
+        self.lines.addStretch(1)        # in a row that is higher than it needs to be, the words stay together
         self.lines.addWidget(self.title)
         self.lines.addWidget(self.note)
+        self.lines.addStretch(1)
         self.line = QHBoxLayout(self)
         self.line.setContentsMargins(18, 13, 18, 13)
         self.line.setSpacing(16)

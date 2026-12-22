@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
                                QTreeWidget, QTreeWidgetItem)
 
 from valcon_apps import ui
-from valcon_apps.ui import box, button, label
+from valcon_apps.ui import box, button, label, surface
 
 from . import borg, places, restore, settings
 from .settings import HOME
@@ -166,7 +166,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Step 1: where
 
     def make_place(self):
-        self.places = ui.rows()
+        self.places = ui.rows(large=True)
         self.places.itemSelectionChanged.connect(self.choose_place)
         self.places.itemActivated.connect(lambda _item: self.check_place())
         self.server, self.folder, self.port = QLineEdit(), QLineEdit("valcon-backup"), QSpinBox()
@@ -178,7 +178,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         form.setSpacing(8)
         for name, field in (("Name and address:", self.server), ("Port:", self.port), ("Folder on it:", self.folder)):
             form.addRow(name, field)
-        self.server_card = ui.Card(
+        self.server_card = ui.page(
             label("Your server", "heading"),
             label("It needs SSH and BorgBackup, version 1.2 or newer. On Debian: apt install borgbackup", muted=True), form,
             label("The first time, allow this computer: a terminal shows the server's key and asks for its password once.", muted=True),
@@ -186,10 +186,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.place_note = label("", muted=True, select=True)
         self.place_button = button("Continue", self.check_place, main=True)
         self.place_back = button("Back", self.show_overview)
-        return in_middle(label("Valcon Backup", "title"),
-                         label("Copies of your files on your own disk or server. They are encrypted before they leave this computer.", muted=True),
-                         label("Where do you want to keep them?", "heading"), self.places, self.server_card, self.place_note,
-                         box(self.place_back, 1, self.place_button, across=True))
+        where = ui.Card(label("Where do you want to keep them?", "heading"), self.places, self.server_card, self.place_note, 1,
+                        box(self.place_back, 1, self.place_button, across=True), gap=10)
+        return ui.Opening("stack", "Keep a safe copy of your files", "On your own disk or server, encrypted before anything leaves this computer.",
+                          ui.Sides(where, ui.points(("lock", "Only you can read it", "Neither Valcon nor the owner of the server can open a backup."),
+                                                    ("history", "Go back in time", "Get one file or all of them back, from any backup."),
+                                                    ("calendar", "It runs by itself", "Every day or every week, or only when you start it."))))
 
     def show_place(self):
         self.setWindowTitle("Valcon Backup")
@@ -215,8 +217,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             t = places.disk_target(v)
             kind = ui.plain(v["model"]) if v["model"] and v["model"] != t["name"] else "USB disk" if v["tran"] == "usb" else "Disk"
             free = f"  ·  {size(v['fsavail'])} free" if v.get("fsavail") else ""
-            self.add_place("drive-removable-media", t["name"], f"{kind}, {size(v['size'])}{free}", t)
-        self.add_place("network-server", "My own server", "Over SSH, with BorgBackup on it", "server")
+            self.add_place("device-usb" if v["tran"] == "usb" else "device-floppy", t["name"], f"{kind}, {size(v['size'])}{free}", t)
+        self.add_place("server-2", "My own server", "Over SSH, with BorgBackup on it", "server")
         for i in range(self.places.count()):
             if self.places.item(i).data(DATA) == chosen:
                 self.places.setCurrentRow(i)
@@ -226,10 +228,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.choose_place()
 
     def add_place(self, icon, name, note, data):
-        item = QListWidgetItem(QIcon.fromTheme(icon), ui.plain(name))
-        item.setData(ui.Rows.NOTE, note)
-        item.setData(DATA, data)
-        self.places.addItem(item)
+        self.places.addItem(ui.row(name, note, icon, data))
 
     def choose_place(self):
         item = self.places.currentItem()

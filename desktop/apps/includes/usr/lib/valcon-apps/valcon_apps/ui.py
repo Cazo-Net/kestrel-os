@@ -7,7 +7,7 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QListWidget, QMessageBox, QPushButton, QScrollArea,
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
                                QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 sys.path.append("/usr/lib/valcon")      # what all of Valcon's windows are made of
@@ -232,7 +232,7 @@ class Opening(Scroll):
 
     def __init__(self, picture, title, note, *parts, actions=(), wide=1000, least=228, most=330):
         """The large card is from least to most pixels high, depending on the window."""
-        self.least, self.most = least, most
+        self.least, self.most, self.wide = least, most, wide
         self.title, self.note = surface.words(title, 1.9, 600, "loud"), surface.words(note, 1.04, tone="soft")
         self.hero = surface.Hero(picture, least)
         self.speech = page(1, self.title, self.note, *([box(*actions, 1, across=True, margins=(0, 12, 0, 0), gap=10)] if actions else []), 1, gap=8)
@@ -247,8 +247,9 @@ class Opening(Scroll):
 
     def resizeEvent(self, event):
         self.hero.setMinimumHeight(min(self.most, max(self.least, round(self.height() * .34))))
-        width = min(self.hero.maximumWidth(), self.widget().width() - 56)
-        self.speech.setFixedWidth(max(240, min(width - 68, 470 if width > 700 else 9999)))
+        width = min(self.wide, self.widget().width() - 56)
+        self.title.setFont(surface.sized(2.35 if width > 760 else 1.75, 600))
+        self.speech.setFixedWidth(max(240, min(width - 68, 500) if width > 760 else width - 68))
         super().resizeEvent(event)
 
 
@@ -268,12 +269,12 @@ class Rows(QStyledItemDelegate):
     NOTE = Qt.ItemDataRole.UserRole + 1
 
     def __init__(self, parent, large=False):
-        """In a large list, each icon stands on a square of its own."""
+        """In a large list, each item stands behind one of Valcon's line drawings, and has its name instead of an icon."""
         super().__init__(parent)
         self.large = large
 
     def sizeHint(self, option, index):
-        return QSize(120, option.fontMetrics.height() * 2 + (28 if self.large else 18))
+        return QSize(120, option.fontMetrics.height() * 2 + (22 if self.large else 18))
 
     def paint(self, p, option, index):
         p.save()
@@ -288,19 +289,28 @@ class Rows(QStyledItemDelegate):
         inside = area.adjusted(12 if self.large else 10, 7, -10, -7).toRect()
         icon = index.data(Qt.ItemDataRole.DecorationRole)
         if icon and self.large:
-            surface.badge(p, QRectF(inside.x(), round(area.center().y() - 17), 34, 34), icon.name(), tones)
+            surface.badge(p, QRectF(inside.x(), round(area.center().y() - 17), 34, 34), icon, tones)
         elif icon:
             icon.paint(p, inside.x(), inside.y(), 22, inside.height())
         if icon:
             inside.setLeft(inside.left() + (50 if self.large else 34))
         if self.large:
-            inside.adjust(0, 5, 0, -5)
+            inside.adjust(0, 3, 0, -3)
         for part, kind, color, where in ((index.data(), "strong", tones.loud, Qt.AlignmentFlag.AlignTop),
                                          (index.data(self.NOTE), "note", tones.quiet, Qt.AlignmentFlag.AlignBottom)):
             p.setFont(font(kind))
             p.setPen(color)
             p.drawText(inside, where, p.fontMetrics().elidedText(part or "", Qt.TextElideMode.ElideRight, inside.width()))
         p.restore()
+
+
+def row(name, note, icon, data):
+    """An item for a large list. icon is one of Valcon's line drawings."""
+    item = QListWidgetItem(plain(name, 80))
+    item.setData(Qt.ItemDataRole.DecorationRole, icon)
+    item.setData(Qt.ItemDataRole.UserRole, data)
+    item.setData(Rows.NOTE, note)
+    return item
 
 
 def rows(large=False):

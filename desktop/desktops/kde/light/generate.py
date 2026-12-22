@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pictures of light for the large cards of Valcon's windows: the falcon of the startup, close up.
+"""Pictures of light for the large cards of Valcon's windows: the falcon of the startup, close up, and what the apps are for.
 
 usage: generate.py OUTPUT
 
@@ -15,6 +15,7 @@ from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "startup"))
 import falcon  # noqa: E402
+import things  # noqa: E402
 
 FINE = 4                        # how many times as many points as in the startup
 WIDTH, HEIGHT = 1440, 540
@@ -67,14 +68,18 @@ class Picture:
         small = blurred(light.reshape(rows, scale, columns, scale).mean((1, 3)), radius)
         return np.asarray(Image.fromarray(small.astype(np.float32)).resize((WIDTH, HEIGHT), Image.BICUBIC))
 
-    def finish(self):
+    def finish(self, x, y, dark, whole):
+        """The picture, with lit air around the point x, y. It is black before dark, and complete from whole on."""
         light = .75 * self.sum.reshape(HEIGHT, WIDTH)
         for scale, radius, strength in ((2, 1, .8), (4, 3, 1.1), (8, 6, 1.1), (16, 9, 1.2), (32, 11, 1.1)):
             light = light + self.glow(scale, radius) * strength
-        return 1 - np.exp(-1.2 * light)
+        row, column = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
+        warm = np.exp(-((column - x) / 470) ** 2 - ((row - y) / 290) ** 2)
+        fade = np.clip((column - dark) / (whole - dark), 0, 1)
+        return (1 - np.exp(-1.2 * light) * (1 - .13 * warm)) * fade * fade * (3 - 2 * fade)
 
 
-def draw(yaw, pitch, roll, beat, strength, size, at):
+def fly(yaw, pitch, roll, beat, strength, size, at):
     random = np.random.default_rng(5)
     picture, at = Picture(), np.array(at)
     bird = falcon.falcon(beat, strength)
@@ -91,19 +96,22 @@ def draw(yaw, pitch, roll, beat, strength, size, at):
         picture.shine(thread + aside * bend * .7 * (np.sin(way * 3 + .6) - np.sin(.6)), light * (1 - way[:, 0]) ** 1.7)
     sparks = at + back * random.random((420, 1)) ** .6 * 2.6 + random.normal(0, 1, (420, 3)) * (.26, .26, .2)
     picture.shine(sparks, random.random(420) ** 3 * 9)
-    row, column = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
     x, y, _near = picture.project(at[None])
-    warm = np.exp(-((column - x) / 470) ** 2 - ((row - y) / 290) ** 2)      # the air around it
-    fade = np.clip(column / 600, 0, 1)
-    return (1 - (1 - picture.finish()) * (1 - .13 * warm)) * fade * fade * (3 - 2 * fade)
+    return picture.finish(x, y, 0, 600)
+
+
+def show(name):
+    picture = Picture()
+    picture.shine(*things.thing(name))
+    return picture.finish(1030, 250, 130, 790)
 
 
 def main():
     out = pathlib.Path(sys.argv[1]) / "usr/share/valcon/light"
     out.mkdir(parents=True, exist_ok=True)
     falcon.build(FINE)
-    for name, pose in PICTURES.items():
-        light = np.clip(draw(**pose), 0, 1)
+    for name in [*PICTURES, *things.THINGS]:
+        light = np.clip(fly(**PICTURES[name]) if name in PICTURES else show(name), 0, 1)
         Image.fromarray((light * 255 + .5).astype(np.uint8)).save(out / f"{name}.webp", quality=88, method=6)
 
 
