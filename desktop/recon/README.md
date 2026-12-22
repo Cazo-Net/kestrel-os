@@ -14,6 +14,8 @@ Use it only on systems that you have written permission to test.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, fingerprintx names the services, httpx describes the web servers, and Nuclei
    checks for known weaknesses.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
+5. **Report.** Press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
+   You can then change the summary, or add your name and logo, and create it again. Read it before you send it.
 
 ## What the code enforces
 
