@@ -74,7 +74,7 @@ Item {
         id: choice
         readonly property bool chosen: activeFocus || hovered
         Layout.preferredWidth: Math.max(108, label.implicitWidth + 28)
-        Layout.preferredHeight: 108
+        Layout.preferredHeight: 96
         hoverEnabled: true
         Accessible.name: label.text
         Keys.onReturnPressed: click()
@@ -105,16 +105,16 @@ Item {
         contentItem: Item {
             readonly property color sign: choice.chosen ? Kirigami.Theme.highlightedTextColor : root.ink
             Kirigami.Icon {
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
-                width: 34
-                height: 34
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
+                width: 32
+                height: 32
                 source: choice.icon.name
                 color: parent.sign
                 isMask: true
             }
             Text {
                 id: label
-                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 10 }
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 56 }
                 text: choice.Kirigami.MnemonicData.richTextLabel
                 textFormat: Text.StyledText
                 color: parent.sign
