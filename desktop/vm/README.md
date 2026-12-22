@@ -29,7 +29,7 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 | Setting | Value | Why |
 | --- | --- | --- |
 | Memory, processors | 4 GB, 4 | Fits a computer with 8 GB. The assistant's larger model needs 8 GB in the machine |
-| 3D graphics | On in VMware, off in VirtualBox | Without it, the processor draws the whole screen |
+| 3D graphics | Off | The desktop then draws in a lighter way by itself, see below |
 | Disk | Up to 64 GB | It grows with use |
 | Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
 | Network | NAT | The machine is not reachable from the network |
@@ -40,8 +40,12 @@ package for VirtualBox, so there the screen size is set in System Settings.
 
 The VMware machine uses hardware version 18, so it opens in
 [Workstation 16 or newer](https://knowledge.broadcom.com/external/article/315655/virtual-machine-hardware-versions.html).
-If its screen stays black or the mouse lags with 3D graphics on, switch it off under
-**Display** in the machine's settings.
+
+3D graphics is off there, because typing and the mouse lag with it on some computers
+([report with Workstation 17.6](https://community.broadcom.com/vmware-cloud-foundation/discussion/vmware-workstation-1764-input-lag-with-3d-acceleration-on-linux-guest-which-vmx-keys-actually-take-effect)).
+`valcon-graphics.sh` notices at every login whether there is 3D graphics, and chooses how
+the desktop draws. So the owner can try it: turn on **Accelerate 3D graphics** under
+**Display** in the machine's settings. It brings transparency and animations.
 
 In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then stays black
 ([KDE bug 481937](https://bugs.kde.org/show_bug.cgi?id=481937));

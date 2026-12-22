@@ -4,6 +4,9 @@
 here=/usr/lib/valcon-setup
 done=/run/valcon-setup-done
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+# How to draw without 3D graphics, the same as the desktop.
+graphics=/etc/xdg/plasma-workspace/env/valcon-graphics.sh
+[ ! -e "$graphics" ] || . "$graphics"
 while [ ! -e $done ]; do
 	kwin_wayland --no-lockscreen --no-global-shortcuts --exit-with-session "$here/window"
 	sleep 1
