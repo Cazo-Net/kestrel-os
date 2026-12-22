@@ -1,0 +1,6 @@
+#!/bin/sh
+# What scripts/local-premount/valcon-undo needs in the initramfs.
+[ "$1" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/bin/btrfs /bin
+manual_add_modules btrfs ext4
