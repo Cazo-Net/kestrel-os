@@ -7,6 +7,7 @@ services][valcon-customize.desktop	_launch	Customize the desktop
 services][valcon-next-theme.desktop	_launch	Switch to the next theme
 services][valcon-toggle-tiling.desktop	_launch	Turn tiling on or off
 kwin	Window Close	Close the window
+kwin	Valcon Rescue	Close a frozen app
 kwin	Window Fullscreen	Full screen
 kwin	KrohnkiteToggleFloat	Float or tile this window
 kwin	KrohnkiteNextLayout	Next tiling layout
