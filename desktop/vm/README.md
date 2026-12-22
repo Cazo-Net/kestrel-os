@@ -59,7 +59,7 @@ still draws with the processor.
 on a real computer with UEFI and leaves that computer's own system alone, so people can try Valcon
 and its games on their own graphics card without touching Windows.
 
-    sudo apt install xorriso squashfs-tools fdisk dosfstools xz-utils
+    sudo apt install xorriso squashfs-tools fdisk dosfstools mtools xz-utils
     sudo ./build-ssd.sh
 
 balenaEtcher or Rufus writes `valcon-<version>-ssd.img.xz` to the SSD and erases what was on it.

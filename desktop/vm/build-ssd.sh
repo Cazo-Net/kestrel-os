@@ -18,7 +18,7 @@ root=$work/root
 image=valcon-$version-ssd.img
 
 [ "$(id -u)" = 0 ] || { echo "build-ssd.sh needs root, to mount the new disk" >&2; exit 1; }
-for t in xorriso unsquashfs sfdisk mkfs.ext4 mkfs.vfat xz; do
+for t in xorriso unsquashfs sfdisk mkfs.ext4 mkfs.vfat mcopy xz; do
 	command -v $t >/dev/null || { echo "Install $t first" >&2; exit 1; }
 done
 
@@ -52,12 +52,13 @@ sfdisk -q --label gpt "$work/$image" <<-EOF
 	start=${boot_start}MiB, size=${boot_size}MiB, type=linux, name=valcon-boot
 	start=${root_start}MiB, size=$((header + root_size))MiB, type=linux, name=valcon, uuid=$(cat "$here/includes-ssd/etc/valcon-disk/partition")
 EOF
+# 4 KiB clusters, because mkfs.vfat goes by the size of the whole file, and FAT32 needs at least 65525 of them.
+mkfs.vfat -F 32 -s 8 -n VALCON --offset 2048 "$work/$image" $((efi_size * 1024)) >/dev/null
 # Loop devices of their own, because loop devices don't show partitions everywhere.
 loop() { losetup --find --show --offset $(($1 * 1048576)) --sizelimit $(($2 * 1048576)) "$work/$image"; }
 efi=$(loop 1 $efi_size)
 boot=$(loop $boot_start $boot_size)
 system=$(loop $((root_start + header)) $root_size)
-mkfs.vfat -n VALCON "$efi" >/dev/null
 mkfs.ext4 -q -L valcon-boot -E lazy_itable_init=0,lazy_journal_init=0 "$boot"
 mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$system"
 # GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
@@ -72,8 +73,10 @@ rm "$work/filesystem.squashfs"
 [ -x "$root/usr/lib/valcon-setup/enable" ] || { echo "This image has no setup: $iso" >&2; exit 1; }
 cp -r "$here/includes/." "$here/includes-ssd/." "$root/"
 cp "$here/setup-disk.sh" "$here/setup-ssd.sh" "$root/tmp/"
+# The kernel that builds this may not know FAT, so the boot loader's files are first put in memory. GRUB
+# only accepts a place that is on a FAT partition, and goes by the name of the device that is mounted there.
 mkdir -p "$root/boot/efi"
-mount "$efi" "$root/boot/efi"
+mount -t tmpfs "$efi" "$root/boot/efi"
 
 mount -t proc proc "$root/proc"
 mount -t sysfs sysfs "$root/sys"
@@ -94,6 +97,7 @@ chroot "$root" env -i /tmp/setup-disk.sh ssd "$(uuid "$system")" "$(uuid "$boot"
 	grep -q "root=UUID=$(uuid "$system")" "$root/boot/grub/grub.cfg" && [ -e "$root/boot/efi/EFI/BOOT/BOOTX64.EFI" ] ||
 	{ tail -n 20 "$out/build-ssd.log" >&2; echo "Setting up the disk failed, see $out/build-ssd.log" >&2; exit 1; }
 rm -f $links "$root/tmp/setup-disk.sh" "$root/tmp/setup-ssd.sh"
+mcopy -s -i "$work/$image@@1M" "$root/boot/efi/EFI" ::
 fstrim "$root"
 fstrim "$root/boot"
 cleanup
