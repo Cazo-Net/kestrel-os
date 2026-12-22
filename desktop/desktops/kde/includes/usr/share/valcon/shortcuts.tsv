@@ -22,6 +22,7 @@ ksmserver	Lock Session	Lock the screen
 kwin	Walk Through Windows|Walk Through Windows Alternative	Switch between windows
 kwin	Overview	See all windows
 kwin	Window Close	Close the window
+kwin	Valcon Rescue	Close a frozen app
 kwin	Window Fullscreen	Full screen
 kwin	Show Desktop	Show the desktop
 kwin	Window Quick Tile Left	Fill the left half of the screen

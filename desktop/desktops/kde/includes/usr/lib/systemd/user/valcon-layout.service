@@ -1,0 +1,9 @@
+[Unit]
+Description=Bring back a bar that keeps crashing
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/valcon-rescue layout
+Slice=session.slice
+# It waits for the message's button. After this time the message stays, without one.
+RuntimeMaxSec=30min
