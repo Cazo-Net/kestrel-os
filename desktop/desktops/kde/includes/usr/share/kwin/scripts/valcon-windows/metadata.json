@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Lists the open windows where KWin cannot draw its overview",
+        "EnabledByDefault": true,
+        "Id": "valcon-windows",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Window List"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

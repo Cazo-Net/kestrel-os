@@ -9,6 +9,7 @@ out=$1
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
+python3 "$part/wallpapers/generate.py" "$out"
 
 # The window decoration is a compiled plugin.
 cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -28,8 +29,17 @@ for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	rsvg-convert "$f" -o "${f%.svg}.png"
 	rm "$f"
 done
+# Small versions, for the list in Valcon Customize.
+python3 -I - "$out" <<-'EOF'
+	import pathlib, sys
+	from PIL import Image
+	for picture in pathlib.Path(sys.argv[1]).glob("usr/share/wallpapers/*/contents/images/*.png"):
+	    small = Image.open(picture).convert("RGB").resize((640, 360), Image.Resampling.LANCZOS)
+	    small.save(picture.parent.parent / "screenshot.jpg", quality=88)
+EOF
 
 mkdir -p "$out/usr/share/kwin/scripts/krohnkite"
 python3 -m zipfile -e "$part/downloads/krohnkite.kwinscript" "$out/usr/share/kwin/scripts/krohnkite"
+patch -d "$out/usr/share/kwin/scripts/krohnkite" -p1 < "$part/krohnkite.patch"
 mkdir -p "$out/usr/share/doc/krohnkite"
 mv "$out/usr/share/valcon/krohnkite-LICENSE" "$out/usr/share/doc/krohnkite/copyright"

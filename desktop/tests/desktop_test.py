@@ -66,14 +66,22 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1920, bottom=1080):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out."""
+    def rows(self, left=0, top=40, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
+
+        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
+        without 3D Qt then draws one line too little, so what was there before shines through.
+        """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
         data = pathlib.Path(path).read_bytes()
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
         width, start = int(head[1]) * 3, head.end()
         return [data[start + y * width + left * 3:start + y * width + right * 3] for y in range(top, min(bottom, int(head[2])))]
+
+    def black(self):
+        """What rows() returns while nothing is on the display."""
+        return [bytes(len(row)) for row in self.rows()]
 
     @staticmethod
     def differ(a, b):
@@ -188,11 +196,12 @@ def main():
         # Wait for the desktop: shell and compositor running, splash gone.
         rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
-        vm.wait_for_change([bytes(3 * 1920)] * 1040, 60 * slow)   # black until the wallpaper is drawn
+        vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         desktop = vm.rows()
+        check("The desktop shows", vm.differ(desktop, vm.black()))
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -304,8 +313,8 @@ def main():
                " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));'")
         for _ in range(12):  # a terminal takes a while to show its window without KVM
             rc, out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
-                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
+                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                              " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
             boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
             tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
@@ -329,6 +338,7 @@ def main():
         vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
+        dock = {}
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
@@ -337,9 +347,11 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-        vm.key("meta_l", "shift", "t")
+            dock[name] = sum(vm.rows(960, 992, 961, 993)[0]) // 3   # above its icons
+        check("The dock takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in dock.items()), dock)
+        vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
-        check("Meta+Shift+T switches to the next theme", rc == 0, out)
+        check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
         check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
@@ -363,7 +375,9 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        # systemd-run starts it with its full path.
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600';"
+                         " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
         check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))

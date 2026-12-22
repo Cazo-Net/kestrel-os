@@ -8,3 +8,4 @@ Icon=valcon-vault
 Categories=Qt;Office;Security;
 X-Valcon-Folder=true
 Keywords=notes;evidence;encrypted;password;secret;client;screenshot;secure;
+X-KDE-Shortcuts=Meta+N
