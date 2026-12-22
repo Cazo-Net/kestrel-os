@@ -1,0 +1,173 @@
+"""Run the local model and talk to it.
+
+llama-server runs only while the assistant is open. It listens on a socket file that only
+this user can reach, in a sandbox with no network and no access to the user's files.
+"""
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+SERVER = "/usr/lib/valcon-ai/llama-server"
+STALL = 300  # seconds of loading with no progress before giving up; a slow drive can take far longer in all
+
+
+class ModelError(Exception):
+    pass
+
+
+class Connection(http.client.HTTPConnection):
+    def __init__(self, path, timeout):
+        super().__init__("localhost", timeout=timeout)
+        self.path = str(path)
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self.path)
+
+
+def resident(pid):
+    """Memory in use, in bytes, by a process and everything it started."""
+    total, found = 0, [str(pid)]
+    while found:
+        p = found.pop()
+        try:
+            found += Path(f"/proc/{p}/task/{p}/children").read_text().split()
+            total += int(Path(f"/proc/{p}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, IndexError, ValueError):
+            pass
+    return total
+
+
+def physical_cores():
+    cores = set()
+    for cpu in os.sched_getaffinity(0):
+        try:
+            cores.add(Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text())
+        except OSError:
+            return os.cpu_count() or 1
+    return len(cores) or 1
+
+
+class Model:
+    def __init__(self, path, config, template=None):
+        self.config, self.active, self.stopped = config, None, False
+        self.size = Path(path).stat().st_size if Path(path).is_file() else 0
+        self.dir = tempfile.TemporaryDirectory(prefix="valcon-ai-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+        self.socket = Path(self.dir.name) / "s.sock"
+        self.log = open(Path(self.dir.name) / "server.log", "w+b")
+        self.proc = subprocess.Popen(self.command(Path(path).resolve(), template), stdin=subprocess.DEVNULL,
+                                     stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def command(self, path, template):
+        bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+        if not bwrap:
+            raise ModelError("bubblewrap is not installed, so the model cannot be isolated")
+        threads = self.config["threads"] or physical_cores()
+        return [bwrap, "--unshare-all", "--die-with-parent", "--clearenv", "--cap-drop", "ALL",
+                "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--setenv", "HOME", "/tmp",
+                "--ro-bind", str(path), "/model.gguf", "--bind", self.dir.name, "/run/valcon-ai",
+                SERVER, "--host", "/run/valcon-ai/s.sock", "--model", "/model.gguf", "--alias", "valcon",
+                "--ctx-size", str(self.config["context"]), "--parallel", "1", "--threads", str(threads),
+                "--jinja", "--offline", "--load-mode", "none", "--no-slots", "--no-ui", "--cache-ram", "0",
+                *(["--chat-template-file", str(template)] if template else [])]
+
+    def wait(self, progress=lambda percent: None):
+        """Block until the model is loaded, however long that takes while it still gets on."""
+        most, end = 0, time.monotonic() + STALL
+        while time.monotonic() < end:
+            used = resident(self.proc.pid)
+            if used > most + 8_000_000:
+                most, end = used, time.monotonic() + STALL
+                if self.size:
+                    progress(min(99, used * 100 // self.size))
+            if self.proc.poll() is not None:
+                raise ModelError(f"The model could not start.\n{self.tail()}")
+            try:
+                c = Connection(self.socket, 5)
+                c.request("GET", "/health")
+                if c.getresponse().status == 200:
+                    return self
+            except OSError:
+                pass
+            time.sleep(0.2)
+        raise ModelError("The model stopped loading and did not start.")
+
+    def tail(self):
+        self.log.flush()
+        return Path(self.log.name).read_text(errors="replace")[-1500:]
+
+    def chat(self, messages, tools=None, on_text=lambda s: None, max_tokens=1000):
+        """Send a conversation. Returns (text, tool calls); on_text gets the text as it comes."""
+        body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": 0.3, "top_p": 0.9,
+                "chat_template_kwargs": {"enable_thinking": self.config["thinking"]}}
+        if tools:
+            body |= {"tools": tools, "parallel_tool_calls": False}
+        c = self.active = Connection(self.socket, 1800)
+        self.stopped = False
+        try:
+            c.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
+            r = c.getresponse()
+            if r.status != 200:
+                raise ModelError(f"The model refused the request: {r.read(1000).decode(errors='replace')}")
+            text, calls = [], {}
+            for raw in r:
+                if not raw.startswith(b"data: ") or raw.strip() == b"data: [DONE]":
+                    continue
+                event = json.loads(raw[6:])
+                if "error" in event:
+                    raise ModelError(f"The model stopped: {event['error']}")
+                for choice in event.get("choices", []):
+                    delta = choice.get("delta", {})
+                    if delta.get("content"):
+                        text.append(delta["content"])
+                        on_text(delta["content"])
+                    for part in delta.get("tool_calls") or []:
+                        call = calls.setdefault(part.get("index", 0), {"name": "", "arguments": ""})
+                        f = part.get("function", {})
+                        call["name"] += f.get("name") or ""
+                        call["arguments"] += f.get("arguments") or ""
+            if self.stopped:  # a closed connection can also look like a normal end
+                raise KeyboardInterrupt
+            return "".join(text), [calls[i] for i in sorted(calls)]
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            if self.stopped:
+                raise KeyboardInterrupt from None
+            raise ModelError(f"Lost contact with the model: {e}\n{self.tail()}") from e
+        finally:
+            self.active = None
+            c.close()
+
+    def stop(self):
+        """End the answer in progress, from another thread. chat() raises KeyboardInterrupt."""
+        c = self.active
+        if c and c.sock:
+            self.stopped = True
+            try:
+                c.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.log.close()
+        self.dir.cleanup()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

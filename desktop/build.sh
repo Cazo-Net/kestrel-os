@@ -7,6 +7,7 @@
 #   sudo ./build.sh              build with KDE Plasma
 #   sudo DESKTOP=name ./build.sh build with desktops/name/ instead
 #
+# AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
@@ -106,6 +107,33 @@ for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/in
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+
+# The Valcon AI assistant: its files, our own build of the model server, and the model.
+# The server and the model are kept in output-desktop/ai/ for the next build.
+if [ "${AI:-0}" = 1 ]; then
+	cp "$here/ai/packages.list" "$c/package-lists/ai.list.chroot"
+	cp -r "$here/ai/includes/." "$c/includes.chroot/"
+	find "$c/includes.chroot/usr/lib/valcon-ai" -name __pycache__ -prune -exec rm -r {} +
+	mkdir -p "$out/ai" "$c/packages.chroot" "$c/includes.chroot/usr/share/valcon-ai/models" \
+		"$c/includes.chroot/usr/share/icons/hicolor/scalable/apps"
+	cp "$here/art/logo.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-ai.svg"  # an icon theme can replace it
+	if ! ls "$out"/ai/valcon-ai-runtime_*.deb >/dev/null 2>&1; then
+		rm -rf "$work/ai-runtime"
+		cp -r "$here/ai/runtime" "$work/ai-runtime"
+		in_builder "sh ai-runtime/build.sh /work/ai-runtime/debs"
+		cp "$work"/ai-runtime/debs/*.deb "$out/ai/"
+	fi
+	cp "$out"/ai/*.deb "$c/packages.chroot/"
+	model() { sed -n "/^\[standard\]/,/^\[/s/^$1 = \"\(.*\)\"/\1/p" "$here/ai/includes/usr/share/valcon-ai/models.toml"; }
+	file=$(model file)
+	if [ ! -f "$out/ai/$file" ]; then
+		curl -fL --retry 3 -C - -o "$out/ai/$file.part" "$(model url)"
+		echo "$(model sha256)  $out/ai/$file.part" | sha256sum -c || { rm "$out/ai/$file.part"; exit 1; }
+		mv "$out/ai/$file.part" "$out/ai/$file"
+	fi
+	ln "$out/ai/$file" "$c/includes.chroot/usr/share/valcon-ai/models/" 2>/dev/null ||
+		cp "$out/ai/$file" "$c/includes.chroot/usr/share/valcon-ai/models/"
+fi
 
 # Render the artwork.
 i=$c/includes.chroot/usr/share
