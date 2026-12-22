@@ -1,0 +1,62 @@
+{
+  "iso": "live2.iso",
+  "kvm": false,
+  "seconds": 1290,
+  "checks": [
+    {
+      "check": "try: the setup opens before the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "try: the desktop opens without a second login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "try: language, time zone and keyboard are the chosen ones",
+      "passed": true,
+      "detail": "LANG=de_DE.UTF-8 XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE /usr/share/zoneinfo/Europe/Vienna [Layout] Use=true Model=pc105 LayoutList=de Options= ResetOldOptions=true"
+    },
+    {
+      "check": "try: the session has the password and locks",
+      "passed": true,
+      "detail": "[Greeter][Wallpaper][org.kde.image][General] Image=file:///usr/share/wallpapers/ValconDark/  [Daemon]"
+    },
+    {
+      "check": "try: the setup is gone and no service failed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the setup opens before the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the desktop opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the installer opens by itself",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the welcome tour stays away",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the time zone is chosen already",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "install: the keyboard is still the chosen one",
+      "passed": true,
+      "detail": "[Layout] LayoutList=de Options= ResetOldOptions=true Use=true VariantList="
+    }
+  ]
+}
