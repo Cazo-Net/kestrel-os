@@ -415,9 +415,11 @@ def main():
         root = out.splitlines()[-1]
         check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
-        rc, out = vm.sh("swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
+        needs = [l for l in (TOP / "desktop/undo/packages.list").read_text().split("\n") if l and l[0] != "#"]
+        rc, out = vm.sh(f"apt-mark showmanual {' '.join(needs)} | wc -l; swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
         undo = json.loads(out.splitlines()[-1])
-        check("Swap is on, and undo is ready with nothing saved yet", "/swap/swapfile" in out and undo["available"] and not undo["points"], out)
+        check("Swap is on, and undo is ready with nothing saved yet", out.startswith(f"{len(needs)}\n") and "/swap/swapfile" in out
+              and undo["available"] and not undo["points"], out)
         if a.encrypt:
             rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:|cipher: |Cipher key:'")
             check("The disk is encrypted with LUKS2, AES-XTS and a 512-bit key", rc == 0 and root.startswith("/dev/mapper/luks") and all(

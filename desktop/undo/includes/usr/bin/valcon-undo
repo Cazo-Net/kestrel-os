@@ -28,7 +28,9 @@ NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # The same goes for what they put in /opt themselves. Home folders are on a subvolume of their own.
 OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/valcon-privacy", "usr/local", "var/mail",
                "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containers", "var/lib/docker",
-               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/spool/cron", "var/www")
+               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/spool/cron", "var/www",
+               # Accounts stay, so what limits the gaming account must stay with it.
+               "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/cron.deny", "var/lib/valcon-gaming/account-made")
 
 
 def run(*command, **options):
@@ -81,7 +83,8 @@ def disk():
     os.unshare(os.CLONE_NEWNS)
     run("mount", "--make-rprivate", "/")
     RUN.mkdir(exist_ok=True)
-    lock = open(RUN / "lock", "w")
+    # Only for root: anyone who can open a lock can hold it, and updates would wait forever.
+    lock = open(RUN / "lock", "w", opener=lambda path, flags: os.open(path, flags, 0o600))
     fcntl.flock(lock, fcntl.LOCK_EX)
     top = pathlib.Path(tempfile.mkdtemp(prefix="valcon-undo-", dir="/run"))
     try:

@@ -47,7 +47,7 @@ Going back can be undone too: the system you left is in the list.
 - When the boot menu of another Linux starts Valcon, undo is off until Valcon's own menu
   starts it again.
 - It keeps the last 6 changes, and the first change of each of 4 days before those. When less
-  than 10 GB or 10% of the disk is free, or `/boot` fills up, the oldest go first.
+  than 10% of the disk is free (on a large disk, 10 GB), or `/boot` fills up, the oldest go.
 - An earlier system also has its old security holes. Install the next updates soon.
 
 ## How it works
