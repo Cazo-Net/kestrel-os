@@ -1,0 +1,11 @@
+[Unit]
+Description=Traffic counter for Valcon Monitor
+
+[Socket]
+ListenSequentialPacket=/run/valcon-traffic
+# Who may manage the network connections may also see what goes through them.
+SocketGroup=netdev
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target
