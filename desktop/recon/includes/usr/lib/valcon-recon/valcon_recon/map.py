@@ -56,7 +56,7 @@ class Map(QWidget):
         places, links = {}, []
         count = max(1, sum(len(m) for m in groups.values()))
         two = count > 12                                    # hosts on two rings, so that names have room
-        radius = max(190, count * (34 if two else 52) / (2 * math.pi))
+        radius = max(190, count * (46 if two else 52) / (2 * math.pi))
         named = [g for g in groups if g not in alone]
         single = named[0] if len(named) == 1 else None      # one domain takes the middle itself
         places[("root", single or "")] = QPointF(0, 0)
@@ -72,7 +72,7 @@ class Map(QWidget):
                 root = key
             for name in members:
                 key = ("host", name)
-                places[key] = self.point(i / count, radius + (46 if two and i % 2 else 0))
+                places[key] = self.point(i / count, radius + (112 if two and i % 2 else 0))
                 if not single or group == single:
                     links.append((root, key))
                 i += 1
@@ -187,7 +187,7 @@ class Map(QWidget):
             p.setPen(QPen(c.view, 1.5))
             p.setBrush(QColor(SEVERITY[hit][0]) if hit else c.accent if info.get("url") else c.muted)
             p.drawEllipse(dot, 4.5, 4.5)
-            if self.zoom > .62:
+            if self.zoom > .5:
                 p.setFont(self.font(7.5))
                 p.setPen(c.muted)
                 far = at + QPointF(math.cos(turn), math.sin(turn)) * 56
@@ -218,12 +218,13 @@ class Map(QWidget):
             p.drawText(QRectF(at.x() - 12, at.y() - 12, 24, 24), Qt.AlignmentFlag.AlignCenter, worst[0].upper())
         parent = self.recon.parent(name)
         short = name.removesuffix("." + parent) if name != parent else name
-        p.setFont(self.font(9))
+        size = min(12.0, 9 / min(1, self.zoom))      # names stay readable when the map is zoomed out
+        p.setFont(self.font(size))
         short = p.fontMetrics().elidedText(short, Qt.TextElideMode.ElideMiddle, 130)
         half = p.fontMetrics().horizontalAdvance(short) / 2 + 5
         gap = 17 + min(half / max(abs(out.x()), .01), 10 / max(abs(out.y()), .01))   # just clear of the mark
         inward = at - out * gap
-        self.tag(p, inward, short, c.text if live else c.muted, 9, bold=name == self.selected)
+        self.tag(p, inward, short, c.text if live else c.muted, size, bold=name == self.selected)
         self.dots.append((at, name))
 
     # Mouse

@@ -45,6 +45,7 @@ because the server cannot be given exceptions. Nothing found on this computer is
 
     python3 tests/test_recon.py          # rules, isolation, window and report; no scanners needed
     tests/company_test.py                # real scanners against a made-up company in a sealed container
+    ../tests/recon_test.py               # boots an image built with RECON=1 in QEMU
 
 The top of `company_test.py` says how to start the container.
 

@@ -153,6 +153,8 @@ def main():
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
         (a.results / "report.pdf").write_bytes(pdf.read_bytes())
+    for name in ("scope.toml", "recon.json"):       # for ../../tests/recon_test.py
+        (a.results / name).write_bytes((space.folder / name).read_bytes())
     w.close()
     (a.results / "results.json").write_text(json.dumps(checks, indent=2) + "\n")
     print(f"{sum(c['passed'] for c in checks)} of {len(checks)} checks passed")

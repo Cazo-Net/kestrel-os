@@ -32,11 +32,11 @@ def block(value):
 
 
 def table(heads, rows, widths):
-    out = "<table width='100%' cellspacing='0' cellpadding='5'><thead><tr>"
-    out += "".join(f"<td width='{w}%' style='color:{MUTED}; border-bottom:1px solid {MUTED}'>{h}</td>" for h, w in zip(heads, widths))
-    out += "</tr></thead>"
+    out = "<table width='100%' cellspacing='0' cellpadding='5' style='margin-top:8px; margin-bottom:8px'>"
+    if any(heads):
+        out += "<thead><tr>" + "".join(f"<td style='color:{MUTED}; border-bottom:1px solid {MUTED}'>{h}</td>" for h in heads) + "</tr></thead>"
     for row in rows:
-        out += "<tr>" + "".join(f"<td style='border-bottom:1px solid {RULE}'>{c}</td>" for c in row) + "</tr>"
+        out += "<tr>" + "".join(f"<td width='{w}%' style='border-bottom:1px solid {RULE}'>{c}</td>" for c, w in zip(row, widths)) + "</tr>"
     return out + "</table>"
 
 
@@ -81,11 +81,12 @@ def body(space, recon, summary, brand):
         h = recon.hosts[name]
         tested = h["chosen"] and h["state"] == "live" and "ports" in recon.done
         state = "Tested" if tested else "Not tested" if h["state"] == "live" else STATES[h["state"]]
-        rows.append([text(name), state, text(", ".join(sorted(h["ports"], key=int))) or "None found" if tested else ""])
+        ports = text(", ".join(sorted(h["ports"], key=int))) or ("Listed by host" if h.get("network") else "None found")
+        rows.append([text(name), state, ports if tested else ""])
     out.append(table(["Host", "State", "Open ports"], rows, [45, 30, 25]))
 
     out += ["<h1>What was run</h1>", "<p>Times are the tester's local time. The full output of each run is kept with the tester.</p>"]
-    rows = [[str(r["run"]), text(r["started"][:16].replace("T", " ")), text(Path(r["command"][0]).name), str(len(r["targets"])), text(r["result"])]
+    rows = [[str(r["run"]), text(r["started"][:16].replace("T", " ")), text(Path(r["command"][0]).name), str(len(r["targets"])), "Completed" if r["result"] == "exit 0" else text(r["result"])]
             for r in space.runs() if r["targets"]]
     out.append(table(["Run", "Started", "Tool", "Targets", "Result"], rows, [8, 26, 26, 14, 26]))
     unfinished = [f"{x.title}: {recon.done[x.key]}" for x in STAGES if recon.done.get(x.key, "done") not in ("done", "nothing to do")]
@@ -154,7 +155,7 @@ def make(space, recon, summary, brand, path=None):
     doc.setDefaultStyleSheet(
         f"body {{ color: {INK}; }} h1 {{ color: {brand['colour']}; font-size: 17pt; font-weight: 600; margin-top: 30px; margin-bottom: 8px; }}"
         "h2 { font-size: 12.5pt; font-weight: 600; margin-top: 22px; margin-bottom: 4px; }"
-        "h3 { font-size: 10pt; font-weight: 600; margin-top: 8px; margin-bottom: 0px; } p { margin-top: 4px; margin-bottom: 8px; }")
+        "h3 { font-size: 10pt; font-weight: 600; margin-top: 8px; margin-bottom: 0px; } p, td { font-size: 10pt; } p { margin-top: 4px; margin-bottom: 8px; }")
     doc.setHtml(f"<body>{body(space, recon, summary, brand)}</body>")
     wide, high = WIDE - 2 * EDGE, HIGH - TOP - BOTTOM
     doc.setPageSize(QSizeF(wide, high))
