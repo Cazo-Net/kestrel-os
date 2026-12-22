@@ -181,7 +181,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
@@ -213,11 +213,11 @@ until the desktop is ready.
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
-- **Open the start menu:** press Esc right after the computer's own logo, or hold Shift.
-  Otherwise Valcon starts without waiting. In VMware, hold Shift, because Esc opens
-  VMware's own menu. An installed Valcon beside another system shows the menu for 10
-  seconds at every start.
-- **See the messages:** press M in place of Esc, or choose "Start messages" in the start menu.
+- **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
+  together with Fn. Otherwise Valcon starts without waiting. Esc does the same, but many
+  computers and VMware open a menu of their own with it. An installed Valcon beside another
+  system shows the menu for 10 seconds at every start.
+- **See the messages:** press M in place of F4, or choose "Start messages" in the start menu.
   They also go to the first serial port, with a console there.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.

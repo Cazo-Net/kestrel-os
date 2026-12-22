@@ -9,10 +9,3 @@ if [ -f /proc/self/fd/1 ] && grep -q osprober- /proc/self/fd/1; then
 		set timeout=10
 	END
 fi
-# Esc opens the menu without help, Shift doesn't.
-cat <<END
-if keystatus --shift ; then
-	set timeout_style=menu
-	set timeout=-1
-fi
-END

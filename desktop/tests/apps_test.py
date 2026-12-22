@@ -62,6 +62,26 @@ def vault(vm, check):
     vm.run("pkill -f /usr/bin/valcon-vault")
 
 
+def store(vm, check):
+    for name, what in (("store", "the list and safety checks"), ("store_window", "the window tests")):
+        rc, out = vm.run(f"python3 -B apps/tests/test_{name}.py > {name}.log 2>&1; {OUTCOME} {name}.log", 120 * SLOW)
+        check(f"Store: {what} pass", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    rc, out = vm.run("python3 -c \"import sqlite3; print(sqlite3.connect('/usr/share/valcon-store/catalog.db').execute('select count(*) from app').fetchone()[0])\"; "
+                     "ls /usr/share/valcon-store/icons | wc -l")
+    check("Store: the image has Debian's apps and their icons", rc == 0 and all(int(n) > 1000 for n in out.split()), out.replace("\n", " "))
+    launch(vm, "valcon-store")
+    vm.screenshot("store-1-start")
+    write(vm, "photoshop")
+    time.sleep(3 * SLOW)
+    vm.screenshot("store-2-instead")
+    write(vm, "\n")
+    time.sleep(6 * SLOW)
+    vm.screenshot("store-3-app")
+    rc, out = vm.run("pkaction --action-id com.cazonet.valcon.store.debian --verbose | grep implicit; /usr/lib/valcon-apps/valcon_store/debian.py remove plasma-desktop")
+    check("Store: installing needs a password, and Valcon's own parts stay", out.count("auth_admin") == 3 and "part of Valcon" in out, " ".join(out.split()))
+    vm.run("pkill -f /usr/bin/valcon-store")
+
+
 def netscan(vm, check):
     rc, out = vm.run(f"python3 -B apps/tests/test_netscan.py > netscan.log 2>&1; {OUTCOME} netscan.log; grep took netscan.log", 300 * SLOW)
     check("Network Scanner: the tests pass on a made-up network", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
@@ -155,7 +175,7 @@ def traffic(vm, check):
     server.shutdown()
 
 
-APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic}
+APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic, "store": store}
 
 
 def main():

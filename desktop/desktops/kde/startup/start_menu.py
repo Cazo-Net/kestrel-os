@@ -2,9 +2,9 @@
 """Draw the start menu, a theme for GRUB and the first thing Valcon shows.
 
 Normally nobody sees the menu itself. GRUB only shows the dark mark, in the place where the boot
-screen will light it. The menu opens with Esc or Shift. GRUB's letters are coarse, so in the menu
-of the ISO each entry's text is part of its icon. An installed system has entries that nobody knows
-beforehand, so there GRUB writes them.
+screen will light it. The picture names no key for the menu, because GRUB has read the keys when it
+appears. GRUB's letters are coarse, so in the menu of the ISO each entry's text is part of its icon.
+An installed system has entries that nobody knows beforehand, so there GRUB writes them.
 
 usage: start_menu.py LOGO_SVG INSTALLED_DIR LIVE_DIR
 """
@@ -114,13 +114,11 @@ def colored(light, accent):
     return Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8))
 
 
-def first_picture(size, accent, hint=None):
+def first_picture(size, accent):
     """The dark mark, where the boot screen begins with it."""
     picture = Image.new("RGB", size)
     x, y = (size[0] - scene.WIDTH) // 2, (size[1] - scene.HEIGHT) // 2
     picture.paste(colored(DARK, accent), (x, y))
-    if hint:
-        picture.paste(hint, ((size[0] - hint.width) // 2, y + scene.NAME_Y - 14), hint)
     return picture.quantize(255)
 
 
@@ -190,8 +188,7 @@ def main():
     pictures = {"falcon": falcon(), "keys": keys((("↑", "↓"), "Choose"), (("Enter",), "Start"), (("E",), "Edit"))}
     row = chosen_row()        # Its right edge is a picture of its own, so that GRUB's words end before it.
     pictures |= {"chosen_c": row.crop((0, 0, WIDTH - 2, ROW)), "chosen_e": row.crop((WIDTH - 2, 0, WIDTH, ROW))}
-    hint = keys((("Esc", "Shift"), "Options"))
-    live = {kind: first_picture(size, ACCENT, hint) for kind, size in SIZES.items()}
+    live = {kind: first_picture(size, ACCENT) for kind, size in SIZES.items()}
     live |= {f"icons/{slug}": live_entry(slug) for slug in LIVE}
     installed = {f"{kind}-{slug}": first_picture(size, accent) for kind, size in SIZES.items() for slug, accent in THEMES.items()}
     installed |= {f"icons/{slug}": installed_entry(slug) for slug in INSTALLED}

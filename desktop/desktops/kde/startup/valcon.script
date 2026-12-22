@@ -207,3 +207,10 @@ fun carry_on() {
     light.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(carry_on);
+
+// Esc would end the boot screen for the messages of the system. Nobody would see them, because the
+// text console is off, and the falcon would stop in the air.
+fun accept(typed, key) {
+    return key != "\e";
+}
+Plymouth.SetValidateInputFunction(accept);

@@ -88,5 +88,25 @@
     "check": "Vault: the text is nowhere on the disk in the clear",
     "passed": true,
     "detail": ""
+  },
+  {
+    "check": "Store: the list and safety checks pass",
+    "passed": true,
+    "detail": "Ran 10 tests in 1.197s OK"
+  },
+  {
+    "check": "Store: the window tests pass",
+    "passed": true,
+    "detail": "Segmentation fault Ran 16 tests in 79.945s OK"
+  },
+  {
+    "check": "Store: the image has Debian's apps and their icons",
+    "passed": true,
+    "detail": "2063 2104"
+  },
+  {
+    "check": "Store: installing needs a password, and Valcon's own parts stay",
+    "passed": true,
+    "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
   }
 ]
