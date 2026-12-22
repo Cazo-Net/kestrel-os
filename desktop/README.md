@@ -174,12 +174,16 @@ until the desktop is ready.
   time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
   in the kernel's own picture, which needs no such right. It uses at most a quarter of one
   processor.
-- **The text console stays hidden** until the desktop runs, so that it can't cut into the
-  animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the console
-  back as soon as the desktop is up, or when a start fails.
+- **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
+  cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
+  console back: from `getty@.service.d/valcon.conf`, or when a start fails.
+- **The lit mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
+  picture and as the background of the login screen's X server. SDDM closes the login screen as
+  soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
   writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
 
+## Known limits
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
