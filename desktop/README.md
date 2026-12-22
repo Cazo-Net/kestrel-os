@@ -305,9 +305,9 @@ The firewall refuses every connection from outside. Ports are opened in Security
   a partition that has files and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
-- Don't install Valcon beside another Debian on a UEFI computer yet. The "valcon" start entry
-  would open Debian's boot menu, which doesn't find Valcon on Btrfs. Debian's signed GRUB has
-  one fixed place for its settings, and Valcon leaves that file alone.
+- Valcon can't be installed beside another Debian on a UEFI computer yet, and the installer says so
+  before it changes the disk. The "valcon" start entry would open Debian's boot menu, which doesn't
+  find Valcon on Btrfs: Debian's signed GRUB has one fixed place for its settings.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
