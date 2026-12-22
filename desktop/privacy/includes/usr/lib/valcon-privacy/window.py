@@ -3,126 +3,71 @@ import threading
 
 import vpn  # before Qt, so that both use the same GLib main loop
 import state
-from PySide6.QtCore import QObject, QProcess, QSize, Qt, QTimer, Signal
+import sys
+
+from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
-    QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QComboBox, QFileDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
+
+sys.path.append("/usr/lib/valcon-apps")
+from valcon_apps import ui  # noqa: E402
+from valcon_apps.ui import surface  # noqa: E402
 
 TOOL = "/usr/bin/valcon-privacy"
-ICONS = {"on": "security-high", "partial": "security-medium", "waiting": "security-medium", "unknown": "security-low",
-         "blocked": "security-medium"}
 
 
-def text(body, scale=1.0, bold=False):
-    label = QLabel(body)
-    label.setWordWrap(True)
-    label.setTextFormat(Qt.TextFormat.PlainText)
-    font = label.font()
-    font.setPointSizeF(font.pointSizeF() * scale)
-    font.setBold(bold)
-    label.setFont(font)
-    return label
-
-
-def card():
-    frame = QFrame()
-    frame.setFrameShape(QFrame.Shape.StyledPanel)
-    box = QVBoxLayout(frame)
-    box.setContentsMargins(20, 16, 20, 16)
-    box.setSpacing(10)
-    return frame, box
-
-
-class Window(QWidget):
+class Window(ui.ThemeWatch, QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Valcon Privacy")
-        self.resize(700, 800)
+        self.resize(820, 860)
         self.job = None
         self.switch = None
-        inner = QWidget()
-        box = QVBoxLayout(inner)
-        box.setContentsMargins(24, 20, 24, 20)
-        box.setSpacing(16)
-        box.addWidget(self.status_card())
-        box.addWidget(self.vpn_card())
-        box.addWidget(self.browser_card())
-        note = text("Neither makes you anonymous. The VPN's owner can see where your traffic goes, and web sites can still "
-                    "recognize you, for example when you sign in.")
-        note.setContentsMargins(20, 0, 20, 0)
-        box.addWidget(note)
-        box.addStretch()
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QScrollArea.Shape.NoFrame)
-        area.setWidget(inner)
+        self.button = ui.button("Turn on", self.toggle, main=True)
+        self.button.setMinimumWidth(120)
+        self.page = ui.Opening("tunnel", "", "", self.routes(), ui.label("VPN", "heading"), self.vpn_part(),
+                               ui.label("Private browser", "heading"), self.browser_part(),
+                               ui.label("Neither makes you anonymous. The VPN's owner can see where your traffic goes, and web sites can still "
+                                        "recognize you, for example when you sign in.", "note"), actions=[self.button])
+        self.title, self.detail = self.page.title, self.page.note
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(area)
+        outer.addWidget(self.page)
         self.timer = QTimer(self, interval=2000)
         self.timer.timeout.connect(self.refresh)
         self.timer.start()
         self.refresh()
 
-    def status_card(self):
-        frame, box = card()
-        row = QHBoxLayout()
-        self.icon = QLabel()
-        self.title, self.detail = text("", 1.5, True), text("")
-        words = QVBoxLayout()
-        words.addWidget(self.title)
-        words.addWidget(self.detail)
-        self.button = QPushButton("Turn on")
-        self.button.setDefault(True)
-        self.button.setMinimumWidth(120)
-        self.button.clicked.connect(self.toggle)
-        row.addWidget(self.icon, alignment=Qt.AlignmentFlag.AlignTop)
-        row.addLayout(words, 1)
-        row.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignVCenter)
-        box.addLayout(row)
-        grid = QGridLayout()
-        grid.setColumnStretch(1, 1)
+    def routes(self):
+        """The three ways out of this computer, and where each one leads."""
         self.rows = {}
-        for i, (kind, name) in enumerate((("IPv4", "Internet (IPv4)"), ("IPv6", "Internet (IPv6)"), ("DNS", "Name lookups (DNS)"))):
-            self.rows[kind] = text("")
-            grid.addWidget(text(name), i, 0)
-            grid.addWidget(self.rows[kind], i, 1)
-        grid.setHorizontalSpacing(24)
-        box.addLayout(grid)
-        return frame
+        tiles = surface.Flow(170, most=3)
+        for kind, name, icon in (("IPv4", "Internet (IPv4)", "world"), ("IPv6", "Internet (IPv6)", "world"), ("DNS", "Name lookups (DNS)", "search")):
+            self.rows[kind] = tile = surface.Tile(icon, name)
+            tile.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # it only shows something
+            tile.setCursor(Qt.CursorShape.ArrowCursor)
+            tile.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            tiles.add(tile)
+        return tiles
 
-    def vpn_card(self):
-        frame, box = card()
-        box.addWidget(text("VPN", 1.2, True))
-        box.addWidget(text("Use the WireGuard or OpenVPN file that your provider or your client gave you."))
-        row = QHBoxLayout()
+    def vpn_part(self):
         self.choice = QComboBox()
+        self.choice.setMinimumWidth(180)
         self.choice.activated.connect(self.chosen)
-        self.add, self.remove = QPushButton("Add a VPN…"), QPushButton("Remove")
-        self.add.clicked.connect(self.add_file)
-        self.remove.clicked.connect(self.remove_vpn)
-        row.addWidget(self.choice, 1)
-        row.addWidget(self.add)
-        row.addWidget(self.remove)
-        box.addLayout(row)
-        self.block = QCheckBox("Block everything outside the VPN")
-        self.block.clicked.connect(lambda on: self.run("block", "on" if on else "off"))
-        box.addWidget(self.block)
-        box.addWidget(text("If the VPN drops, you have no internet until it is back. Printers and other devices on your network "
-                           "are blocked too."))
-        box.addWidget(text("Scans use the VPN as well. Tell your client the VPN's address before you test through it."))
-        return frame
+        self.choice.setAccessibleName("VPN")
+        self.add, self.remove = ui.button("Add a VPN…", self.add_file), ui.button("Remove", self.remove_vpn)
+        self.block = surface.Switch("Block everything outside the VPN")
+        self.block.chosen.connect(lambda on: self.run("block", "on" if on else "off"))
+        file = surface.Row("Your VPN", "Use the WireGuard or OpenVPN file that your provider or your client gave you.", icon="key")
+        file.lines.insertLayout(3, ui.box(self.choice, self.add, self.remove, 1, across=True, margins=(0, 10, 0, 0)))
+        return surface.Rows(file, surface.Row("Block everything outside the VPN", "If the VPN drops, you have no internet until it is back. Printers "
+                                              "and other devices on your network are blocked too.", self.block, "hand-stop"),
+                            surface.Row("Scans use the VPN as well", "Tell your client the VPN's address before you test through it.", icon="radar-2"))
 
-    def browser_card(self):
-        frame, box = card()
-        box.addWidget(text("Private browser", 1.2, True))
-        box.addWidget(text("Opens a separate browser that reaches the web only through the Tor network, and forgets everything when you "
-                           "close it. Only this browser uses Tor. Your scans and other programs don't."))
-        button = QPushButton("Open private browser")
-        button.clicked.connect(lambda: QProcess.startDetached(TOOL, ["browse"]))
-        box.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
-        return frame
+    def browser_part(self):
+        return surface.Rows(surface.Row(
+            "The web through Tor", "A separate browser that forgets everything when you close it. Only this browser uses Tor. Your scans and other "
+            "programs don't.", ui.button("Open private browser", lambda: QProcess.startDetached(TOOL, ["browse"])), "eye-off"))
 
     def refresh(self):
         try:
@@ -134,15 +79,13 @@ class Window(QWidget):
             return
         self.now = now
         off = now["state"] == "off"
-        self.icon.setPixmap(QIcon.fromTheme("valcon-privacy").pixmap(QSize(48, 48), QIcon.Mode.Disabled) if off else
-                            QIcon.fromTheme(ICONS[now["state"]]).pixmap(48, 48))
         self.title.setText(now["title"])
         self.detail.setText(now["detail"])
         self.block.setChecked(now["block"] != "off")
-        for kind, label in self.rows.items():
+        for kind, tile in self.rows.items():
             where = now["routes"][kind]
-            label.setText("Blocked" if where == "outside" and now["block"] == "on" else
-                          {"vpn": "Through the VPN", "none": "Not available"}.get(where, "Your normal connection"))
+            tile.say("Blocked" if where == "outside" and now["block"] == "on" else
+                     {"vpn": "Through the VPN", "none": "Not available"}.get(where, "Your normal connection"))
         names = [(c.get_id(), c.get_uuid()) for c in known]
         if names != [(self.choice.itemText(i), self.choice.itemData(i)) for i in range(self.choice.count())]:
             picked = self.choice.currentData()
@@ -227,17 +170,14 @@ class Connecting(QWidget):
         super().__init__()
         self.session = session
         self.setWindowTitle("Private browser")
-        self.setFixedWidth(440)
-        box = QVBoxLayout(self)
-        box.setContentsMargins(24, 20, 24, 20)
-        box.addWidget(text("Connecting to Tor", 1.4, True))
-        self.note = text("This can take a minute.")
+        self.setFixedWidth(560)
         self.bar = QProgressBar()
-        cancel = QPushButton("Cancel")
-        cancel.clicked.connect(self.close)
-        box.addWidget(self.note)
-        box.addWidget(self.bar)
-        box.addWidget(cancel, alignment=Qt.AlignmentFlag.AlignRight)
+        page = ui.Opening("tunnel", "Connecting to Tor", "This can take a minute.", self.bar, ui.box(1, ui.button("Cancel", self.close), across=True),
+                          least=200, most=220)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(page)
+        self.resize(560, 360)
 
     def closeEvent(self, event):
         self.session.stopped.set()
@@ -245,6 +185,7 @@ class Connecting(QWidget):
 
 def application(name, icon):
     app = QApplication(["valcon-privacy"])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     app.setApplicationName(name)
     app.setDesktopFileName(name)
     app.setWindowIcon(QIcon.fromTheme(icon))

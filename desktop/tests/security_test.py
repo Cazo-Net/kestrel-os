@@ -408,7 +408,7 @@ def recovery(vm, check):
 
 
 # The main button, in the middle of a 1920x1080 screen where KWin puts the window.
-BUTTON = (1265, 203)
+BUTTON = (668, 345)
 
 if __name__ == "__main__":
     sys.exit(main())

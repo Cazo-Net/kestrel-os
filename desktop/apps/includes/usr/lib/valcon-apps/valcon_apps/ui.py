@@ -248,9 +248,9 @@ class Opening(Scroll):
 
     def resizeEvent(self, event):
         self.hero.setMinimumHeight(min(self.most, max(self.least, round(self.height() * .34))))
-        width = min(self.wide, self.widget().width() - 56)
+        width = min(self.wide, self.viewport().width() - 56)
         self.title.setFont(surface.sized(2.35 if width > 760 else 1.75, 600))
-        self.speech.setFixedWidth(max(240, min(width - 68, 500) if width > 760 else width - 68))
+        self.speech.setFixedWidth(max(240, min(500, round(width * .54)) if width > 620 else width - 68))      # beside the picture, where there is room
         super().resizeEvent(event)
 
 

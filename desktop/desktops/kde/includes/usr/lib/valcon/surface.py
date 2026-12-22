@@ -5,7 +5,7 @@ while nobody touches it, and nothing needs 3D graphics.
 """
 import os
 
-from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
@@ -341,6 +341,12 @@ class Hero(QWidget):
         room = min(1., max(0., (box.width() - 520) / 260))      # in a narrow window the words stand on the picture
         paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
         paint.drawPixmap(QPointF(box.right() - picture.width() / picture.devicePixelRatio(), 0), picture)
+        paint.setOpacity(1)
+        if room and box.width() < 960:      # the light ends where the words begin
+            shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), tones.over(.045)
+            shade.setColorAt(0, faint(ground, .9))
+            shade.setColorAt(1, faint(ground, 0))
+            paint.fillRect(QRectF(box.width() * .30, 0, box.width() * .36, box.height()), shade)
 
     def paintEvent(self, _event):
         paint = QPainter(self)
@@ -353,7 +359,7 @@ class Hero(QWidget):
         paint.restore()
         for button in self.findChildren(Button):
             if button.main and button.isEnabled() and button.isVisible() and tones.dark:   # the light it throws on the card
-                place = QRectF(button.geometry())
+                place = QRectF(button.rect()).translated(button.mapTo(self, QPoint()))
                 for k in range(9, 0, -1):
                     paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
 

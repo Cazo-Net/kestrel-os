@@ -152,7 +152,7 @@ def first(vm, a, check):
     check("A long passphrase that is easy to guess is refused", rc != 0 and "easy to guess" in out, out)
     no_tour(vm)
     vm.sh("WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE setsid -f valcon-storage-window >/tmp/window.log 2>&1", user="valcon")
-    vm.wait_text("Keep your files on this USB stick", timeout=60)
+    vm.wait_text("Keep your files on this stick", timeout=60)
     time.sleep(3 * SLOW)
     vm.screenshot("1-set-up")
     vm.type(FIRST)
