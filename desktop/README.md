@@ -24,11 +24,12 @@ location, a keyboard layout, a disk, and your name and password.
 
 - **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
   when there is room, installing beside another system are the alternatives.
-- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with LUKS2. The boot screen asks
-  for the passphrase. It can't be recovered. With manual partitioning, add an unencrypted
-  `/boot` of 1 GiB, or the installer stops.
-- The password you choose is the only one on the system. It needs at least 8 characters.
-  The root account has none; use `sudo`.
+- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
+  characters and must be hard to guess: four unrelated words work well. With manual
+  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+- The password you choose is the only one on the system. It needs at least 8 characters and
+  can't be a common word. The root account has none; use `sudo`.
 
 The installed system gets Debian's security updates every day by itself. Run
 `sudo apt update && sudo apt upgrade` for the rest.
@@ -66,6 +67,17 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## In a virtual machine
+
+Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
+(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
+the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
+processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
+in `/etc/environment` and log in again.
+
+open-vm-tools is included, so in VMware the desktop follows the size of the window. The
+larger sound buffer that virtual machines need is in `valcon-vm.conf`.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -94,7 +106,8 @@ needs only PySide6.
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
 from that disk, logs in, checks the system, updates it and restarts again. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
-`tests/results/install-<name>/`.
+`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
+refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
 
@@ -117,7 +130,7 @@ This one sets up the storage on a virtual USB stick and starts from it several t
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
@@ -141,5 +154,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

@@ -1,6 +1,8 @@
 # The installer, and what an installed system needs to start on its own. Everything is in
 # the image, so installing works without a network.
 calamares
+# The list of common passwords that the installer refuses.
+cracklib-runtime
 cryptsetup
 cryptsetup-initramfs
 dosfstools
