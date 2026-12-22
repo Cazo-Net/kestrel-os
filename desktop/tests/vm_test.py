@@ -203,6 +203,17 @@ def main():
         vm.key("ret")
 
         check("The owner logs in with the new password", log_in(8))
+        if vm.sh("command -v valcon-backup")[0] == 0:
+            window = f"pgrep -u {USER} -f '^/usr/bin/python3 -I /usr/bin/valcon-backup$'"
+            early = vm.sh(window)[0] == 0
+            vm.sh("pkill -f '^/usr/bin/python3 /usr/bin/valcon-welcome'")
+            for _ in range(30 * SLOW):
+                if opened := vm.sh(window)[0] == 0:
+                    break
+                time.sleep(2)
+            time.sleep(8 * SLOW)
+            vm.screenshot("9-backup")
+            check("The backup opens after the welcome tour", opened and not early and vm.find("Backup"))
         check("The time zone is the chosen one", vm.sh("date +%Z%z; readlink /etc/localtime")[1].endswith("Asia/Kuala_Lumpur"))
         rc, left = vm.sh("ls -d /etc/sudoers.d/valcon-setup /etc/sddm.conf.d/90-* /etc/valcon-disk/state /run/valcon-setup-keys/* "
                          "/usr/share/wayland-sessions/valcon-* /etc/calamares /usr/lib/live /var/lib/valcon-setup 2>/dev/null; "
