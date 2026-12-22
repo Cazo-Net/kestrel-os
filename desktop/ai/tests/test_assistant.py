@@ -822,7 +822,16 @@ class SettingsTest(unittest.TestCase):
     def test_knowledge(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
         self.assertEqual(len(knowledge.topics(folder)), len(list(folder.glob("*.md"))))
-        self.assertIn("System Settings", knowledge.lookup("How do I change the theme?", folder))
+        self.assertIn("Valcon Settings", knowledge.lookup("How do I change the theme?", folder))
+        for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
+                                 ("Where do I keep a client's password?", "Valcon Vault"),
+                                 ("How do I back up my files?", "Valcon Backup"),
+                                 ("How do I turn on the VPN?", "shield icon"),
+                                 ("How do I install Valcon on my disk?", "Install Valcon OS")):
+            with self.subTest(question):
+                self.assertIn(answer, knowledge.lookup(question, folder))
+        for note in folder.glob("*.md"):  # a small model: two notes go along with a question
+            self.assertLess(note.stat().st_size, 1500, note.name)
         self.assertIn("scope.toml", knowledge.lookup("add a target to the scope", folder))
         self.assertEqual(knowledge.lookup("xyzzy", folder), "")
 
