@@ -77,6 +77,11 @@ class VM:
         # A blinking cursor covers about 25 rows and does not count.
         return sum(x != y for x, y in zip(a, b)) > 40 or len(a) != len(b)
 
+    @staticmethod
+    def same(a, b):
+        # The frosted glass behind the dock varies by a shade or two and does not count.
+        return all(x == y or all(abs(i - j) < 8 for i, j in zip(x, y)) for x, y in zip(a, b)) and len(a) == len(b)
+
     def wait_for_change(self, before, timeout, **part):
         """Wait until the display, or the given part of it, no longer looks like it did before."""
         end = time.time() + timeout
@@ -320,8 +325,9 @@ def main():
             time.sleep(0.3)
         rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
         check("Password login at the login screen", rc != 0 and rc2 == 0)
-        end = time.time() + 120 * slow
-        while not (same := vm.rows() == desktop) and time.time() < end:
+        vm.key("shift")  # the screen locks after five idle minutes
+        end = time.time() + 60 * slow
+        while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:
             time.sleep(2)
         vm.screenshot("9-after-login")
         check("The desktop looks the same after login", same)
