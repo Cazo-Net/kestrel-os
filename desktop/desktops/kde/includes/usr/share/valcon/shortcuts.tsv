@@ -1,24 +1,45 @@
-# Shown in Valcon Customize: section in kglobalshortcutsrc, action, description
-services][org.kde.konsole.desktop	_launch	Open a terminal
-services][firefox-esr.desktop	_launch	Open the browser
-services][valcon-files.desktop	_launch	Open files
-services][org.kde.krunner.desktop	_launch	Search and run
+# Shown in Valcon Customize: section in kglobalshortcutsrc, action, description.
+# "== Title" starts a group. Applications that are not installed are left out.
+# Two actions that do the same, each with a key of its own, share a line with | between them.
+== Open
+services][org.kde.konsole.desktop	_launch	Terminal
+services][valcon-files.desktop	_launch	Files
+services][firefox-esr.desktop	_launch	Browser
+services][org.kde.krunner.desktop	_launch	Search for anything
 services][valcon-customize.desktop	_launch	Customize the desktop
-services][valcon-next-theme.desktop	_launch	Switch to the next theme
-services][valcon-toggle-tiling.desktop	_launch	Turn tiling on or off
+services][valcon-shortcuts.desktop	_launch	Show all shortcuts
+== Security work
+services][valcon-recon.desktop	_launch	Recon: scan a client's systems
+services][valcon-vault.desktop	_launch	Vault: notes and evidence for each client
+services][valcon-inspector.desktop	_launch	Inspector: analyze a suspicious file
+services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
+services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report
+services][org.kde.spectacle.desktop	RecordRegion	Record an area of the screen
+plasmashell	show-on-mouse-pos	Everything you copied lately
+services][valcon-monitor.desktop	_launch	Monitor: running programs and network use
+ksmserver	Lock Session	Lock the screen
+== Windows
+kwin	Walk Through Windows|Walk Through Windows Alternative	Switch between windows
+kwin	Overview	See all windows
 kwin	Window Close	Close the window
 kwin	Valcon Rescue	Close a frozen app
 kwin	Window Fullscreen	Full screen
-kwin	KrohnkiteToggleFloat	Float or tile this window
-kwin	KrohnkiteNextLayout	Next tiling layout
+kwin	Show Desktop	Show the desktop
+kwin	Window Quick Tile Left	Fill the left half of the screen
+kwin	Window Quick Tile Right	Fill the right half of the screen
 kwin	Switch Window Left	Go to the window on the left
 kwin	Switch Window Right	Go to the window on the right
 kwin	Switch Window Up	Go to the window above
 kwin	Switch Window Down	Go to the window below
+== Tiling
+services][valcon-toggle-tiling.desktop	_launch	Turn tiling on or off
+kwin	KrohnkiteToggleFloat	Float or tile this window
+kwin	KrohnkiteNextLayout	Next tiling layout
 kwin	KrohnkiteShiftLeft	Move the tiled window left
 kwin	KrohnkiteShiftRight	Move the tiled window right
 kwin	KrohnkiteShiftUp	Move the tiled window up
 kwin	KrohnkiteShiftDown	Move the tiled window down
+== Workspaces
 kwin	Switch to Desktop 1	Go to workspace 1
 kwin	Switch to Desktop 2	Go to workspace 2
 kwin	Switch to Desktop 3	Go to workspace 3
@@ -27,5 +48,5 @@ kwin	Window to Desktop 1	Send the window to workspace 1
 kwin	Window to Desktop 2	Send the window to workspace 2
 kwin	Window to Desktop 3	Send the window to workspace 3
 kwin	Window to Desktop 4	Send the window to workspace 4
-kwin	Overview	See all windows
-ksmserver	Lock Session	Lock the screen
+== Look
+services][valcon-next-theme.desktop	_launch	Next theme

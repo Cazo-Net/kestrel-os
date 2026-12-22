@@ -6,6 +6,11 @@ extra-cmake-modules
 libkdecorations3-dev
 libkf6coreaddons-dev
 qt6-base-dev
+# For krohnkite.patch.
+patch
+# For wallpapers/generate.py.
+python3-numpy
+python3-pil
 # Needed to compile rescue/
 kwin-dev
 libkf6globalaccel-dev

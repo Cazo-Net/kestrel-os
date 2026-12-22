@@ -54,3 +54,10 @@ echo "<text x='200' y='42' text-anchor='middle' font-family='Inter' font-weight=
 	| svg 400 88 "$plymouth/name.png"
 echo "<rect width='240' height='4' rx='2' fill='#FFFFFF' opacity='.14'/>" | svg 240 4 "$plymouth/track.png"
 echo "<rect width='72' height='4' rx='2' fill='$amber'/>" | svg 72 4 "$plymouth/runner.png"
+echo "<rect x='.75' y='.75' width='358.5' height='42.5' rx='10' fill='$navy' stroke='#FFFFFF' stroke-opacity='.22' stroke-width='1.5'/>" | svg 360 44 "$plymouth/field.png"
+echo "<circle cx='4' cy='4' r='4' fill='$text'/>" | svg 8 8 "$plymouth/bullet.png"
+line() { # TEXT COLOR FILE
+	echo "<text x='200' y='18' text-anchor='middle' font-family='Inter' font-size='15' fill='$2'>$1</text>" | svg 400 26 "$plymouth/$3"
+}
+line "Enter the passphrase for this disk" "#C3CBD7" prompt.png
+line "That passphrase didn’t work. Try again." "$amber" wrong.png

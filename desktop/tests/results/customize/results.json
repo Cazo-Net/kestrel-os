@@ -1,0 +1,230 @@
+{
+  "image": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "checks": [
+    {
+      "check": "The bar shows when the pointer touches the edge, and hides again",
+      "passed": true,
+      "detail": "autohide"
+    },
+    {
+      "check": "It also hides after a very quick touch",
+      "passed": true,
+      "detail": "[True, True, True, True, True]"
+    },
+    {
+      "check": "A dock that a window covers comes up where it was moved to",
+      "passed": true,
+      "detail": "left True, bottom True"
+    },
+    {
+      "check": "With another size of the screen the dock and the bar come up at its edges",
+      "passed": true,
+      "detail": "1280x1024@60: bottom True, top True"
+    },
+    {
+      "check": "Terminal: lists its settings, none changed at first",
+      "passed": true,
+      "detail": "1 0"
+    },
+    {
+      "check": "The title bar stays as it is when a setting changes",
+      "passed": true,
+      "detail": "0 rows differ"
+    },
+    {
+      "check": "Ctrl+Shift+Enter splits the terminal, each time in the direction that fits",
+      "passed": true,
+      "detail": "(0)[0|1|(1){2|3}]"
+    },
+    {
+      "check": "Konsole's own shortcuts still work beside it",
+      "passed": true,
+      "detail": "(0)[0|1|2] (2)[4]"
+    },
+    {
+      "check": "An open terminal changes color right away",
+      "passed": true,
+      "detail": " #123456"
+    },
+    {
+      "check": "The falcon stays in it",
+      "passed": true,
+      "detail": "2767 orange pixels, then 2767"
+    },
+    {
+      "check": "Terminal settings are saved",
+      "passed": true,
+      "detail": "11"
+    },
+    {
+      "check": "A new terminal uses the chosen font",
+      "passed": true,
+      "detail": "Hack,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nHack"
+    },
+    {
+      "check": "A changed terminal shortcut works, and the others stay",
+      "passed": true,
+      "detail": "1 tab, then 2, then a split"
+    },
+    {
+      "check": "A new desktop theme keeps the user's terminal",
+      "passed": true,
+      "detail": "* colors ValconForest Color theme * font Hack Font Parent=/usr/share/konsole/ValconLight.profile"
+    },
+    {
+      "check": "Values that make no sense are refused",
+      "passed": true,
+      "detail": "colors can be: ValconArctic, ValconCrimson, ValconDark, ValconForest, ValconLight, ValconViolet; opacity can be: 30 to 100; font-size can be: 6 to 40; Ctrl+T is already used for: New tab; Ctrl+Shift+N is already used for: New window"
+    },
+    {
+      "check": "The Terminal page opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Scrolling the page changes no setting",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Terminal reset leaves nothing behind",
+      "passed": true,
+      "detail": "ValconDark.profile"
+    },
+    {
+      "check": "A client's folder can neither send codes through the prompt nor block it",
+      "passed": true,
+      "detail": "^[[1;33mvalcon@valcon^[[0m:^[[1m/tmp/client^[[0;2m (a??0?pwned?b)^[[0m^[[0m$ ^[[0m not blocked"
+    },
+    {
+      "check": "Tiling puts windows side by side",
+      "passed": true,
+      "detail": "[(10, 10, 899, 1009, 1), (919, 10, 900, 1009, 1)]"
+    },
+    {
+      "check": "Other gaps apply at once",
+      "passed": true,
+      "detail": "[(60, 60, 824, 909, 1), (944, 60, 825, 909, 1)]"
+    },
+    {
+      "check": "Tiled windows make room for a bar that stays, and take it back",
+      "passed": true,
+      "detail": "[(60, 93, 824, 876, 1), (944, 93, 825, 876, 1)], then [(60, 60, 824, 909, 1), (944, 60, 825, 909, 1)]"
+    },
+    {
+      "check": "Without tiling the windows get their own places and sizes back",
+      "passed": true,
+      "detail": "[(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0)], then [(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0)]"
+    },
+    {
+      "check": "A new window is no longer tiled",
+      "passed": true,
+      "detail": "[(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0), (423, 245, 1134, 622, 0)]"
+    },
+    {
+      "check": "Lists 15 wallpapers beside the theme's",
+      "passed": true,
+      "detail": "16 theme"
+    },
+    {
+      "check": "Wallpaper radar shows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Wallpaper paper shows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "An own picture shows, also after the original is gone",
+      "passed": true,
+      "detail": "/home/valcon/.local/share/wallpapers/My -id- photo - co.png #2266AA"
+    },
+    {
+      "check": "It stays when the theme changes",
+      "passed": true,
+      "detail": "#2266AA"
+    },
+    {
+      "check": "What is no picture or color is refused",
+      "passed": true,
+      "detail": "no.png is not a picture that Valcon can show. JPEG, PNG and WebP always work.; No wallpaper or picture called nothing. Run valcon-desktop wallpaper to see them all.; Write the color like #4F8CFF, or theme for the theme's own"
+    },
+    {
+      "check": "The lock screen shows the own picture too",
+      "passed": true,
+      "detail": "#2266AA"
+    },
+    {
+      "check": "The Wallpapers page opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "An open window follows the accent color",
+      "passed": true,
+      "detail": "5045 pixels of 27,147,102"
+    },
+    {
+      "check": "Reset goes back to the theme and keeps the own picture",
+      "passed": true,
+      "detail": "theme theme autohide 1"
+    },
+    {
+      "check": "Every shortcut in the list has a key",
+      "passed": true,
+      "detail": "41"
+    },
+    {
+      "check": "Meta+/ shows all shortcuts",
+      "passed": true,
+      "detail": "2745"
+    },
+    {
+      "check": "Meta+W shows all windows",
+      "passed": true,
+      "detail": "false\n2784"
+    },
+    {
+      "check": "Meta+Esc opens Valcon Monitor",
+      "passed": true,
+      "detail": "2850"
+    },
+    {
+      "check": "Meta+E opens the files",
+      "passed": true,
+      "detail": "2888"
+    },
+    {
+      "check": "Meta+I opens the Inspector",
+      "passed": true,
+      "detail": "2941"
+    },
+    {
+      "check": "Meta+N opens the Vault",
+      "passed": true,
+      "detail": "2977"
+    },
+    {
+      "check": "Meta+Tab goes on to the third window",
+      "passed": true,
+      "detail": "valcon-vault, then org.kde.dolphin"
+    },
+    {
+      "check": "Meta+R opens valcon-recon",
+      "passed": true,
+      "detail": "3044\n3045"
+    },
+    {
+      "check": "Meta+S takes a screenshot of an area",
+      "passed": true,
+      "detail": "3104"
+    },
+    {
+      "check": "Meta+V shows what was copied",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

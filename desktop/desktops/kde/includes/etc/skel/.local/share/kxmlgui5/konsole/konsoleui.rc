@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Valcon's keys for splitting the terminal. Konsole adds its menus to this file at its first
+     start, and valcon-terminal changes the keys. -->
+<gui name="konsole" version="0">
+  <ActionProperties scheme="Default">
+    <Action name="split-view-auto" shortcut="Ctrl+Shift+Return"/>
+    <Action name="split-view-top-bottom" shortcut="Ctrl+Alt+Return"/>
+  </ActionProperties>
+</gui>
