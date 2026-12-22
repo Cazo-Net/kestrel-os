@@ -155,6 +155,11 @@ def main():
             # The splash has a fixed 40 s start limit, which software emulation can exceed.
             failed, note = [], "except plasma-ksplash, which timed out under software emulation"
         check("No failed services", not failed, "; ".join(failed) or note)
+        rc, out = vm.run(". /etc/os-release; echo $VERSION_CODENAME; . /usr/lib/os-release.debian; echo $VERSION_CODENAME")
+        names = out.split()
+        check("Debian's update tools recognize the system", len(names) == 2 and names[0] == names[1], " ".join(names))
+        rc, out = vm.run("sudo -n ss -tulnH")
+        check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
         check("Network is up", rc == 0 and ":connected" in out, " ".join(out.split("\n")[:3]))
         rc, out = vm.run("sudo -n true && python3 -c 'print(6*7)'")
