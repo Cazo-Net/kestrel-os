@@ -4,6 +4,7 @@
 Needs python3-yaml. It uses made-up lists and neither installs anything nor goes online.
 """
 import gzip
+import json
 import os
 import pathlib
 import sys
@@ -44,6 +45,8 @@ Keywords: {C: [Photoshop, painting]}
 Categories: [Graphics]
 Icon: {cached: [{name: gimp_gimp.png, width: 48, height: 48}, {name: gimp_gimp.png, width: 64, height: 64}]}
 Launchable: {desktop-id: [gimp.desktop]}
+Screenshots:
+- thumbnails: [{url: g/1.png, width: 752, height: 423}, {url: g/2.png, width: 224, height: 126}]
 ProjectLicense: GPL-3.0+
 ---
 Type: desktop-application
@@ -60,6 +63,10 @@ Name: {C: A font}
 FLATHUB = """<?xml version="1.0"?><components>
 <component type="desktop-application"><id>org.gimp.GIMP</id><name>GNU Image Manipulation Program</name><name xml:lang="de">Anders</name>
 <summary>Images</summary><bundle type="flatpak">app/org.gimp.GIMP/x86_64/stable</bundle><project_license>GPL-3.0+</project_license>
+<screenshots><screenshot><image type="source" width="1920" height="1080">https://dl.flathub.org/media/o.png</image>
+<image type="thumbnail" width="1248" height="702">https://dl.flathub.org/media/a.png</image></screenshot>
+<screenshot><image type="thumbnail" width="752" height="423">https://dl.flathub.org/media/b.png</image></screenshot>
+<screenshot><image type="thumbnail" width="752" height="423">http://plain.example/c.png</image></screenshot></screenshots>
 <custom><value key="flathub::verification::verified">true</value></custom></component>
 <component type="desktop"><id>com.spotify.Client.desktop</id><name>Spotify</name><summary>Müsic streaming</summary>
 <bundle type="flatpak">app/com.spotify.Client/x86_64/stable</bundle><project_license>LicenseRef-proprietary=https://x</project_license>
@@ -87,6 +94,7 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(gimp["about"], "Edit photos.\n\n• Layers")
         self.assertEqual(gimp["icon"], "/icons/gimp_gimp.png")
         self.assertEqual(gimp["launch"], "gimp.desktop")
+        self.assertEqual(json.loads(gimp["shots"]), [["https://appstream.debian.org/media/trixie/g/1.png", 752, 423]])
 
     def test_2_both(self):
         self.assertTrue(catalog.refresh())
@@ -95,6 +103,9 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(c.count(), 2)
         gimp = c.search("photoshop")[0]
         self.assertEqual([(o["source"], o["verified"]) for o in c.offers(gimp["id"])], [("debian", None), ("flathub", 1)])
+        self.assertEqual([s[0][-5:] for s in json.loads(gimp["shots"])], ["a.png", "b.png"])
+        self.assertEqual(catalog.best(c.offers(gimp["id"]), "Graphics")["source"], "flathub")
+        self.assertEqual(catalog.best(c.offers(gimp["id"]), "Network Security")["source"], "debian")
         spotify = c.search("MUSIC")[0]
         o = c.offers(spotify["id"])[0]
         self.assertEqual((spotify["name"], o["verified"], o["free"]), ("Spotify", 0, 0))

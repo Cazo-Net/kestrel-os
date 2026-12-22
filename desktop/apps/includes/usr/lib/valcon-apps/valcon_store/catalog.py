@@ -15,7 +15,7 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 HERE = Path(__file__).parent
 SHIPPED = Path("/usr/share/valcon-store/catalog.db")  # made with the image, so the store is never empty
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "valcon-store"
@@ -25,7 +25,7 @@ KINDS = {"desktop-application", "desktop", "console-application", "web-applicati
 SCHEMA = """
 CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE app (id INTEGER PRIMARY KEY, name TEXT, summary TEXT, about TEXT, categories TEXT, icon TEXT,
-                  key TEXT UNIQUE, keywords TEXT, launch TEXT, kind TEXT);
+                  key TEXT UNIQUE, keywords TEXT, launch TEXT, kind TEXT, shots TEXT);
 CREATE TABLE offer (app INTEGER, source TEXT, ref TEXT, maker TEXT, license TEXT, free INTEGER,
                     verified INTEGER, homepage TEXT, version TEXT, PRIMARY KEY (source, ref)) WITHOUT ROWID;
 CREATE INDEX offer_app ON offer (app);
@@ -74,6 +74,16 @@ def text_of(markup):
     return "\n\n".join(p for p in parts if p)
 
 
+def shots_of(pictures):
+    """The pictures of an app in use, as [address, width, height], each about as wide as the store shows it."""
+    found = []
+    for sizes in pictures:
+        fit = [s for s in sizes if s[0].startswith("https://") and 300 <= s[1] <= 1400 and s[2] > 0]
+        if fit:
+            found.append(max(fit, key=lambda s: s[1]))
+    return json.dumps(found[:6]) if found else ""
+
+
 def _open(path):
     path = str(path)
     return lzma.open(path, "rb") if path.endswith(".xz") else gzip.open(path, "rb") if path.endswith(".gz") else open(path, "rb")
@@ -96,7 +106,10 @@ def debian(paths, icons=DEBIAN_ICONS):
                     best = max((i for i in cached if not i.get("scale")), key=lambda i: i.get("width", 0), default=cached[0])
                     icon = f"{icons}/{best['name']}"
                 first = lambda key: (d.get(key) or {}).get("C") or ""
-                yield {"key": same(d["ID"]), "source": "debian", "ref": d["Package"], "name": first("Name"),
+                media = "https://appstream.debian.org/media/trixie/"
+                shots = [[[media + i["url"], i.get("width", 0), i.get("height", 0)] for i in s.get("thumbnails") or [] if i.get("url")]
+                         for s in d.get("Screenshots") or [] if isinstance(s, dict)]
+                yield {"key": same(d["ID"]), "shots": shots_of(shots), "source": "debian", "ref": d["Package"], "name": first("Name"),
                        "summary": first("Summary"), "about": text_of(first("Description")),
                        "keywords": " ".join(map(str, first("Keywords") or [])), "categories": d.get("Categories") or [],
                        "icon": icon, "maker": ((d.get("Developer") or {}).get("name") or {}).get("C") or d.get("ProjectGroup") or "",
@@ -124,7 +137,9 @@ def flathub(path=None):
                 icon = max((i for i in c.findall("icon[@type='cached']")), key=lambda i: int(i.get("width") or 0), default=None)
                 license_ = word("project_license")
                 release = c.find("releases/release")
-                yield {"key": same(word("id")), "source": "flathub", "ref": bundle.text, "name": word("name"),
+                shots = [[[i.text or "", int(i.get("width") or 0), int(i.get("height") or 0)] for i in s.findall("image")
+                          if i.get("type") == "thumbnail" and not i.get(lang)] for s in c.findall("screenshots/screenshot")]
+                yield {"key": same(word("id")), "shots": shots_of(shots), "source": "flathub", "ref": bundle.text, "name": word("name"),
                        "summary": word("summary"), "about": text_of(first("description")),
                        "keywords": " ".join(k.text or "" for k in c.findall("keywords/keyword") if not k.get(lang)),
                        "categories": [e.text for e in c.findall("categories/category") if e.text],
@@ -167,10 +182,12 @@ def build(target, entries, made_from=""):
             known = apps.setdefault(e["key"], {**e, "offers": {}})
             for field in ("summary", "about", "icon", "keywords", "launch"):  # fill what the first source left out
                 known[field] = known[field] or e[field]
+            if e["source"] == "flathub" or not known["shots"]:  # Flathub's pictures show a newer version
+                known["shots"] = e["shots"] or known["shots"]
             known["offers"][e["source"], e["ref"]] = e
         for number, (key, a) in enumerate(apps.items(), 1):
-            db.execute("INSERT INTO app VALUES (?,?,?,?,?,?,?,?,?,?)", (number, a["name"], a["summary"], a["about"], " ".join(a["categories"]), a["icon"],
-                                                                             key, a["keywords"], a["launch"], a["kind"]))
+            db.execute("INSERT INTO app VALUES (?,?,?,?,?,?,?,?,?,?,?)", (number, a["name"], a["summary"], a["about"], " ".join(a["categories"]), a["icon"],
+                                                                             key, a["keywords"], a["launch"], a["kind"], a["shots"]))
             db.execute("INSERT INTO words (rowid, name, keywords, summary) VALUES (?,?,?,?)", (number, a["name"], a["keywords"], a["summary"]))
             for o in a["offers"].values():
                 db.execute("INSERT OR IGNORE INTO offer VALUES (?,?,?,?,?,?,?,?,?)", (number, o["source"], o["ref"], o["maker"], o["license"],
@@ -267,6 +284,18 @@ class Catalog:
         """The apps with these IDs, in this order, leaving out what no source has."""
         found = {a["key"]: a for a in self.rows(f"SELECT * FROM app WHERE key IN ({','.join('?' * len(keys))})", *keys)}
         return [found[k] for k in keys if k in found]
+
+
+def best(offers, categories):
+    """Which offer to use when the user doesn't choose. The first that fits:
+
+    Security and system tools from Debian, because a sandbox keeps them from the hardware and files
+    they work on. Then what the maker publishes, which is newest and needs no password. Then Debian.
+    """
+    debian_ = next((o for o in offers if o["source"] == "debian"), None)
+    if debian_ and set(categories.split()) & {"Security", "System", "Monitor"}:
+        return debian_
+    return next((o for o in offers if o["verified"]), None) or debian_ or offers[0]
 
 
 def picks():
