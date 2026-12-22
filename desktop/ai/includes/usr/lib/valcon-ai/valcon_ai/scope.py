@@ -2,6 +2,7 @@
 import datetime
 import ipaddress
 import re
+import socket
 import tomllib
 from urllib.parse import urlsplit
 
@@ -149,6 +150,23 @@ class Scope:
         if not wide and not any(matches(t.host, entry) for entry in self.targets):
             raise ScopeError(f"{t.text} is not in the approved scope")
         return t
+
+    def check_addresses(self, targets):
+        """Refuse a host name that points into an excluded address or network, as far as DNS says now."""
+        nets = [n for n in (parse_host(e) for e in self.exclude if not e.startswith("*.")) if is_net(n)]
+        for text in targets if nets else []:
+            host = Target(text).host
+            if is_net(host):
+                continue
+            try:
+                found = socket.getaddrinfo(host, None)
+            except (OSError, UnicodeError):
+                continue
+            for *_, where in found:
+                address = ipaddress.ip_address(where[0].split("%")[0])
+                address = getattr(address, "ipv4_mapped", None) or address
+                if any(address.version == n.version and address in n for n in nets):
+                    raise ScopeError(f"{host} points to {address}, which is excluded")
 
     @staticmethod
     def _excluded(host, entry):

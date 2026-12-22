@@ -244,6 +244,8 @@ class Chat:
                 raise ScopeError(f"run {source} printed no approved targets")
         number = e.next_run()
         argv, targets = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
+        if not tools.TOOLS[name].passive:
+            e.scope.check_addresses(targets)
 
         rows = [("Targets", f"{len(targets)} approved: {', '.join(targets[:10])}{' ...' if len(targets) > 10 else ''}")]
         if dropped:
@@ -257,6 +259,8 @@ class Chat:
         # The scope may have been edited, or have ended, while the question was open.
         e.reload_scope()
         tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
+        if not tools.TOOLS[name].passive:
+            e.scope.check_addresses(targets)
         self.ui.ran(shlex.join(argv))
         return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60))
 
@@ -323,11 +327,27 @@ class Chat:
         self.ui.ran(f"man {name}")
         return self.untrusted(f"Manual of {name}", text)
 
+    def named(self):
+        """The paths that the user typed, each as a whole. A part of a typed path does not count."""
+        words = re.findall(r"""["'`]([^"'`\n]+)["'`]""", self.said) + self.said.split()
+        found = set()
+        for word in words:
+            word = word.strip("\"'`()[]<>,;:!?").rstrip(".") or word
+            if word in ("", ".", ".."):
+                continue
+            try:
+                path = Path(word).expanduser()
+                if "/" in word or path.is_file():
+                    found.add(path.resolve())
+            except (OSError, RuntimeError, ValueError):
+                pass
+        return found
+
     def may_read(self, asked):
         """Return the path, or None if the user does not let the model read it."""
         path = Path(asked).expanduser().resolve()
         # Files that the user named, and this chat's own records, need no question.
-        named = asked in self.said or str(path) in self.said
+        named = path in self.named()
         if not named and not path.is_relative_to(self.space.folder) and not self.ui.confirm(
                 Proposal("The assistant wants to read a file that you did not name", "Let it read this?", line(path))):
             return None

@@ -4,6 +4,10 @@ import contextlib
 import datetime
 import io
 import json
+import subprocess
+import socket
+import shutil
+import os
 import pathlib
 import sys
 import tempfile
@@ -14,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, knowledge, logs, system, text, tools  # noqa: E402
+from valcon_ai import chat as chat_module, cli, config, knowledge, logs, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -302,6 +306,15 @@ class ChatTest(unittest.TestCase):
         self.assertIn("Not run", next(m["content"] for m in c.messages if m["role"] == "tool"))
         self.assertNotIn("Suggested command", self.shown)
 
+    def test_only_a_whole_typed_path_is_read_without_asking(self):
+        c = self.new_chat_for_paths = self.chat((None, "ok"))
+        c.said = "look at /home/u/a/b.txt and 'my notes/x.log'. Thanks."
+        named = c.named()
+        self.assertIn(pathlib.Path("/home/u/a/b.txt"), named)
+        self.assertIn(pathlib.Path("my notes/x.log").resolve(), named)
+        for other in ("/home/u", "/home/u/a", "/", "."):
+            self.assertNotIn(pathlib.Path(other).resolve(), named)
+
     def test_an_announced_step_is_asked_for_once(self):
         c = self.chat((None, "Let me run the command to check that."), (None, "Would you like me to run it?"), (None, "never asked"))
         self.assertIn("announced or offered a step", c.messages[-2]["content"])
@@ -377,6 +390,36 @@ class SystemTest(unittest.TestCase):
         with mock.patch.object(system.shutil, "which", lambda n, path=None: None if n == "man" else which(n, path=path)):
             self.assertIn("--reverse", system.manual("sort", "--reverse"))
         self.assertIn("not installed", system.manual("no-such-command"))
+
+
+class BoundaryTest(unittest.TestCase):
+    def test_the_current_folder_never_uncovers_hidden_places(self):
+        for folder in ("/", "/run", "/run/user/1000", "/tmp", "/proc", "/dev", "/var/run"):
+            self.assertFalse(sandbox.safe(folder), folder)
+        for folder in ("/home/someone", "/tmp/work", "/usr/share"):
+            self.assertTrue(sandbox.safe(folder), folder)
+        with mock.patch("shutil.which", return_value="/usr/bin/bwrap"):
+            self.assertNotIn("/run/user/1000", sandbox.wrap(["true"], cwd="/run/user/1000"))
+
+    def test_a_socket_under_run_cannot_be_reached(self):
+        if not shutil.which("bwrap") or not os.access("/run/lock", os.W_OK):
+            self.skipTest("needs bubblewrap and a writable /run/lock")
+        with tempfile.TemporaryDirectory(dir="/run/lock") as d, socket.socket(socket.AF_UNIX) as server:
+            path = os.path.join(d, "s")
+            server.bind(path)
+            server.listen(8)
+            code = f"import socket; socket.socket(socket.AF_UNIX).connect({path!r}); print('reached')"
+            for folder in ("/", "/run", "/run/lock", d, "/tmp"):
+                p = subprocess.run(sandbox.wrap(["python3", "-c", code], cwd=folder), capture_output=True, text=True, timeout=30)
+                self.assertNotIn("reached", p.stdout, folder)
+                self.assertIn("Error", p.stderr, folder)
+
+    def test_a_name_that_points_at_an_excluded_address_is_refused(self):
+        s = Scope("X", "P", ["example.com", "203.0.113.0/24"], ["203.0.113.9"])
+        with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("203.0.113.9", 0))]):
+            self.assertRaisesRegex(ScopeError, "points to 203.0.113.9", s.check_addresses, ["https://example.com/x"])
+        with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("198.51.100.1", 0))]):
+            s.check_addresses(["example.com"])
 
 
 class LoginTest(unittest.TestCase):
