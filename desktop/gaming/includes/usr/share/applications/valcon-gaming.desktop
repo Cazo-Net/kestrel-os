@@ -3,6 +3,6 @@ Type=Application
 Name=Valcon Gaming
 Comment=Add or remove Steam
 Exec=valcon-gaming window
-Icon=applications-games
+Icon=valcon-gaming
 Categories=Qt;KDE;Game;Settings;
 Keywords=steam;games;gaming;play;

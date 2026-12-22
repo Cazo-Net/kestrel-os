@@ -6,16 +6,23 @@ is made, so that `remove` can undo a finished install or one that was cut short.
 """
 import argparse
 import getpass
-import json
 import os
 import pathlib
 import platform
 import pwd
-import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
+
+sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
+
+import frames
+import steam
+from valcon_apps import addon
+from valcon_apps.addon import Problem, output, run, say
+from valcon_graphics import cards, drivers
 
 USER = "gaming"
 DATA = pathlib.Path("/usr/share/valcon-gaming")
@@ -34,13 +41,20 @@ FILES = {
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
+# In the gaming account's home folder. Steam's installer would put its own menu entry there, which
+# leaves out the frame limit. It keeps one that is a file, and not a link.
+HOME_FILES = {
+    "home.desktop": ".config/autostart/valcon-gaming.desktop",
+    "steam.desktop": ".local/share/applications/steam.desktop",
+}
 # steam-installer is Debian's package. It holds no Valve software: it downloads Steam from
 # Valve the first time someone starts it. The rest are packages it recommends, which this
-# image's apt settings would leave out. steam-devices is left out on purpose, because it
-# lets every program of the active user create virtual keyboards and mice.
+# image's apt settings would leave out, and MangoHud, which limits and counts frames.
+# steam-devices is left out on purpose, because it lets every program of the active user
+# create virtual keyboards and mice.
 PACKAGES = ["steam-installer", "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "libegl1:i386",
-            "libgbm1:i386", "libasound2-plugins:i386", "fonts-liberation"]
-FREE_GB = 5
+            "libgbm1:i386", "libasound2-plugins:i386", "fonts-liberation", "mangohud", "mangohud:i386"]
+FREE_GB = 8  # Steam alone takes 5 GB while it unpacks itself
 
 CHANGES = [
     ("32-bit software support", "Steam is a 32-bit program, so Debian's 32-bit libraries are added. "
@@ -51,6 +65,7 @@ CHANGES = [
     ("A separate account named \"gaming\"", "Steam and your games run there. They have no administrator rights, and "
      "can't open your home folder, open a drive you plug in, change network settings or connect a saved VPN. If "
      "your home folder is open to other accounts, it is made private."),
+    ("A frame limit and a frame counter", "Debian's MangoHud, which is loaded into the games of that account only."),
 ]
 WARNINGS = [
     "Games share this computer's network. Don't play while you are connected to a client's network or VPN.",
@@ -65,60 +80,12 @@ WARNINGS = [
 ]
 
 
-class Problem(Exception):
-    """Something the user should read, without a traceback."""
-
-
-def say(text):
-    print(text, flush=True)
-
-
-def run(*command, **options):
-    say("$ " + " ".join(command))
-    if subprocess.run(command, **options).returncode:
-        raise Problem(f"This step failed: {' '.join(command[:3])}")
-
-
-def output(*command):
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode:
-        raise Problem(result.stderr.strip() or f"This step failed: {' '.join(command[:3])}")
-    return result.stdout
-
-
-def apt(*args):
-    run("apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Use-Pty=0", *args,
-        env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, stdin=subprocess.DEVNULL)
-
-
-def plain(name):
-    """Name a package as apt does: the architecture is shown only when it is not this computer's own."""
-    return name.removesuffix(":" + output("dpkg", "--print-architecture").strip())
-
-
-def installed():
-    """The packages on this computer, including any that an interruption left half installed."""
-    native = ":" + output("dpkg", "--print-architecture").strip()
-    rows = output("dpkg-query", "-W", "-f", "${binary:Package}\t${db:Status-Abbrev}\n").splitlines()
-    return {name.removesuffix(native) for name, status in (row.split("\t") for row in rows) if status[1] not in "nc"}
+def load():
+    return addon.Record(STATE)
 
 
 def foreign():
     return output("dpkg", "--print-foreign-architectures").split()
-
-
-def load():
-    try:
-        return json.loads(STATE.read_text())
-    except FileNotFoundError:
-        return None
-
-
-def save(state):
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    new = STATE.with_suffix(".new")
-    new.write_text(json.dumps(state, indent=2) + "\n")
-    new.replace(STATE)
 
 
 def account():
@@ -155,45 +122,11 @@ def close_account():
         time.sleep(0.2)
 
 
-def is_live():
-    return "boot=live" in pathlib.Path("/proc/cmdline").read_text().split()
-
-
-def has_nvidia():
-    """True if a display controller here is made by NVIDIA."""
-    for device in pathlib.Path("/sys/bus/pci/devices").glob("*"):
-        if (device / "vendor").read_text().strip() == "0x10de" and (device / "class").read_text().startswith("0x03"):
-            return True
-    return False
-
-
-def put(name, target, text=None):
-    target = pathlib.Path(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text or (DATA / name).read_text())
-    target.chmod(0o644)
-
-
 def add_contrib():
-    """Add Debian's contrib section beside each Debian source this system already uses.
-
-    The mirror and signing key are copied, because apt refuses all sources when two entries
-    for one archive name different keys.
-    """
-    targets = [dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
-               for block in output("apt-get", "indextargets", "Created-By: Packages").split("\n\n")]
-    debian = [t for t in targets if t.get("Origin") == "Debian"]
-    if any(t["Component"] == "contrib" for t in debian):
-        return say("This system already uses Debian's contrib section.")
-    entries = {(t["Repo-URI"], t["Release"], t.get("Signed-By", "")) for t in debian if t["Component"] == "main"}
-    if not entries:
-        raise Problem("Cannot find Debian in this system's package sources.")
-    text = "# Added by the Valcon Gaming add-on, and deleted when it is removed.\n"
-    for uri, release, key in sorted(entries):
-        text += f"Types: deb\nURIs: {uri}\nSuites: {release}\nComponents: contrib\n"
-        text += (f"Signed-By: {key}\n" if key else "") + "\n"
-    put("valcon-gaming.pref", PIN)
-    put("valcon-gaming.sources", SOURCES, text)
+    """Add Debian's contrib section, unless this system uses it already."""
+    if source := addon.debian_source("contrib"):
+        addon.put(DATA / "valcon-gaming.pref", PIN)
+        addon.put("# Added by the Valcon Gaming add-on, and deleted when it is removed.\n" + source, SOURCES)
 
 
 def make_homes_private():
@@ -204,15 +137,51 @@ def make_homes_private():
             home.chmod(home.stat().st_mode & ~0o007)
 
 
+def prepare_home():
+    """Set up the home folder of the gaming account. This runs as that account, because what games left there could
+    lead an administrator to other files."""
+    home = pathlib.Path.home()
+    for name, target in HOME_FILES.items():
+        target = home / target
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)
+        shutil.copy(DATA / name, target)
+    # The welcome tour is about work, and it would open on top of the games.
+    seen = home / ".local/state/valcon/welcome-seen"
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    seen.touch()
+    # A game holds thousands of files that nobody searches for.
+    search = home / ".config/baloofilerc"
+    if not search.exists():
+        search.write_text("[Basic Settings]\nIndexing-Enabled=false\n")
+
+
+def steps(wanted):
+    """What adding gaming with these drivers does: the title of each step, a short name, and about how long it
+    takes compared to the others."""
+    def get(driver, weight):
+        return f"Getting {driver.short}", driver.short[0].upper() + driver.short[1:], weight
+    return [*(get(driver, 8) for driver in wanted if not driver.nvidia),
+            ("Getting Steam", "Steam", 40), ("Making the gaming account", "Gaming account", 1),
+            *(get(driver, 100) for driver in wanted if driver.nvidia)]
+
+
+def no_room(wanted):
+    """What to say when the disk is too full for gaming with these drivers."""
+    space = FREE_GB + sum(driver.gigabytes for driver in wanted)
+    if shutil.disk_usage("/var").free < space * 10**9:
+        return f"At least {space} GB of free disk space is needed, before any games."
+
+
 def install(password, live=False):
     state = load()
-    if state and state.get("finished"):
+    if state.get("finished"):
         raise Problem("The Gaming add-on is already installed.")
     if state:
-        raise Problem("An earlier install was cut short. Run: valcon-gaming remove")
+        raise Problem("An earlier change was cut short. Run: valcon-gaming remove")
     if platform.machine() != "x86_64":
         raise Problem("Steam needs a 64-bit Intel or AMD computer.")
-    if is_live() and not live:
+    if addon.is_live() and not live:
         raise Problem("Valcon is running from its live image, which loses everything at shutdown. "
                       "Install Valcon on this computer first, then add gaming.")
     if len(password) < 8 or not password.isprintable():
@@ -220,91 +189,62 @@ def install(password, live=False):
     kept = account()
     if kept and not MADE.exists():
         raise Problem(f'This computer already has an account named "{USER}" that this add-on did not make.')
-    if shutil.disk_usage("/var").free < FREE_GB * 10**9:
-        raise Problem(f"At least {FREE_GB} GB of free disk space is needed, before any games.")
+    wanted = drivers.for_games()
+    if problem := no_room(wanted):
+        raise Problem(problem)
 
-    state = {"finished": False, "added_i386": "i386" not in foreign(), "packages": [], "new_account": not kept,
-             "had_cron_deny": CRON_DENY.exists()}
-    save(state)
+    state.save(finished=False, added_i386="i386" not in foreign(), packages=[], new_account=not kept,
+               had_cron_deny=CRON_DENY.exists(), drivers=[driver.name for driver in wanted])
     try:
-        say("\n== Adding the package source")
+        # First, because Steam's 32-bit part of them has to be of the same version.
+        if drivers.MESA in wanted:
+            drivers.install(drivers.MESA, live)
+
+        say("\n== Getting Steam")
         if state["added_i386"]:
             run("dpkg", "--add-architecture", "i386")
-        apt("update")
+        addon.apt("update")
         add_contrib()
-        apt("update")
+        addon.apt("update")
+        addon.add_packages(state, *PACKAGES)
+        drivers.add_steam_part()
 
-        say("\n== Installing packages from Debian")
-        plan = output("apt-get", "-s", "install", "--no-install-recommends", *PACKAGES)
-        if removed := re.findall(r"^Remv (\S+)", plan, re.M):
-            raise Problem("Debian's packages would remove software you have: " + ", ".join(removed))
-        before = installed()
-        # Recorded first: if the power fails halfway, remove still knows what was being added.
-        state["packages"] = sorted({plain(p) for p in re.findall(r"^Inst (\S+)", plan, re.M)} - before)
-        save(state)
-        apt("install", "-y", "--no-install-recommends", *PACKAGES)
-        # Only steam-installer counts as chosen, so the rest can go when it goes.
-        rest = [p for p in state["packages"] if p != "steam-installer"]
-        if rest:
-            run("apt-mark", "auto", *rest, stdout=subprocess.DEVNULL)
-
-        say("\n== Preparing the gaming account")
+        say("\n== Making the gaming account")
         for name, target in FILES.items():
-            put(name, target)
+            addon.put(DATA / name, target)
         reload_logind()
         allow_cron(False)
         make_homes_private()
         if not kept:
             MADE.touch()
             run("useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--comment", "Games", USER)
-            home = pathlib.Path(account().pw_dir)
-            home.chmod(0o700)
-            autostart = home / ".config/autostart"
-            autostart.mkdir(parents=True, exist_ok=True)
-            shutil.copy(DATA / "steam.desktop", autostart / "steam.desktop")
-            # The welcome tour is about work, and it would open on top of Steam.
-            seen = home / ".local/state/valcon/welcome-seen"
-            seen.parent.mkdir(parents=True, exist_ok=True)
-            seen.touch()
-            run("chown", "-R", f"{USER}:{USER}", str(home))
+            pathlib.Path(account().pw_dir).chmod(0o700)
         else:
             run("usermod", "--expiredate", "", USER)
         run("chpasswd", input=f"{USER}:{password}\n", text=True)
-        state["finished"] = True
-        save(state)
+        run("runuser", "-u", USER, "--", "env", f"HOME={account().pw_dir}", "/usr/bin/valcon-gaming", "prepare-home", timeout=60)
+
+        for driver in wanted:
+            if driver.nvidia:  # last, because it can end with a code to write down
+                drivers.install(driver, live)
+        load().save(finished=True)
     except (Exception, KeyboardInterrupt) as error:
         say(f"\n{error or 'Stopped.'}\nUndoing the changes made so far.")
-        remove(delete_games=state["new_account"])
+        remove(delete_games=state["new_account"], with_drivers=True)
         raise Problem(f"Gaming was not added. {error}") from None
-    say("\nGaming is ready. Choose Steam in the applications menu, then log in as \"gaming\".")
+    say("\nGaming is ready. " + ("Restart the computer. Then choose" if drivers.waiting() else "Choose")
+        + " Steam in the applications menu, and log in as \"gaming\".")
 
 
-def removes_only(packages):
-    plan = output("apt-get", "-s", "purge", *packages)
-    return {plain(p) for p in re.findall(r"^(?:Remv|Purg) (\S+)", plan, re.M)} <= set(packages)
+def removal(delete_games, with_drivers):
+    """The steps of remove(), like steps()."""
+    brought = [drivers.DRIVERS[name].short for name in load().get("drivers", []) if drivers.DRIVERS[name].record()]
+    return [("Closing the gaming account", "Gaming account", 1), ("Removing Steam", "Steam", 20),
+            *((f"Removing {name}", name[0].upper() + name[1:], 10) for name in brought if with_drivers),
+            *[("Deleting the games and saves", "Games and saves", 2)] * delete_games]
 
 
-def unneeded(packages):
-    """Which of these packages nothing else on this computer needs."""
-    present = installed() & set(packages)
-    if not present:
-        return []
-    if "steam-installer" in present:
-        run("apt-mark", "auto", "steam-installer", stdout=subprocess.DEVNULL)
-    options = [o for name in ("Recommends", "Suggests") for o in ("-o", f"APT::AutoRemove::{name}Important=false")]
-    plan = output("apt-get", "-s", *options, "autoremove")
-    chosen = sorted(present & {plain(p) for p in re.findall(r"^Remv (\S+)", plan, re.M)})
-    if chosen and not removes_only(chosen):
-        say("Other software still uses some of the added libraries, so they stay.")
-        chosen = []
-    # apt keeps a package that could stand in for another one, such as a second font.
-    for package in PACKAGES:
-        if package in present and package not in chosen and removes_only([*chosen, package]):
-            chosen.append(package)
-    return chosen
-
-
-def remove(delete_games=False):
+def remove(delete_games=False, with_drivers=False):
     state = load()
     if not state:
         if delete_games and account():
@@ -315,31 +255,28 @@ def remove(delete_games=False):
         # An expired account cannot log in. Its files stay unless their deletion was asked for.
         run("usermod", "--expiredate", "1", USER)
         close_account()
-    say("\n== Removing packages")
-    if not state["finished"]:
-        # Let dpkg and apt finish or undo what an interruption left halfway.
-        subprocess.run(["dpkg", "--configure", "-a"], stdin=subprocess.DEVNULL)
-        apt("install", "-y", "--fix-broken")
-    packages = unneeded(state["packages"])
-    if packages:
-        apt("purge", "-y", *packages)
+    say("\n== Removing Steam")
+    addon.mend(state)
+    brought = [drivers.DRIVERS[name] for name in state.get("drivers", []) if drivers.DRIVERS[name].record()]
+    # If this is cut short, cleaning up goes on with what was chosen now.
+    state.save(new_account=delete_games, drivers=[driver.name for driver in brought if with_drivers])
+    addon.remove_packages(state, *PACKAGES, drivers.STEAM_PART)
     for target in (SOURCES, PIN, *FILES.values()):
         pathlib.Path(target).unlink(missing_ok=True)
     reload_logind()
     allow_cron(True, keep_file=state["had_cron_deny"])
-    left = sorted(p for p in installed() if p.endswith(":i386"))
-    if left and set(left) <= set(state["packages"]) and removes_only(left):
-        # Debian marks the base 32-bit libraries as essential even when nothing uses them, so
-        # autoremove keeps them. Only packages named :i386 that this add-on brought are here.
-        apt("purge", "-y", "--allow-remove-essential", *left)
-        left = []
     if state["added_i386"] and "i386" in foreign():
-        if left:
+        if left := sorted(p for p in addon.installed() if p.endswith(":i386")):
             say("32-bit support stays, because other software uses it: " + ", ".join(left))
         else:
             run("dpkg", "--remove-architecture", "i386")
     subprocess.run(["apt-get", "-q", "update"], stdin=subprocess.DEVNULL)  # drop the old package lists
-    STATE.unlink()
+    state.delete()
+    for driver in brought:
+        if with_drivers:
+            drivers.remove(driver)
+        else:
+            say(f"{driver.title}: stays. To remove it, open Graphics in the applications menu.")
     if delete_games or not account():
         delete_account()
     else:
@@ -352,7 +289,7 @@ def delete_account():
     if account():
         if not MADE.exists():
             raise Problem(f'The account "{USER}" was not made by this add-on, so it was left alone.')
-        say("\n== Deleting the gaming account, its games and its saves")
+        say("\n== Deleting the games and saves")
         close_account()
         run("userdel", "--remove", USER)
     shutil.rmtree(STATE.parent, ignore_errors=True)
@@ -374,10 +311,22 @@ def lock_screen():
     raise Problem("Your screen did not lock, so the gaming account was not opened.")
 
 
+def playing():
+    """True in the gaming account."""
+    return bool(account()) and os.getuid() == account().pw_uid
+
+
 def play(links):
-    if account() and os.getuid() == account().pw_uid:
-        os.execv("/usr/games/steam", ["steam", *links])
-    if not (load() or {}).get("finished"):
+    if playing():
+        if steam.running():
+            sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
+        if not steam.ready():
+            window()  # it gets Steam first
+        frames.prepare()
+        started = time.monotonic()
+        code = steam.run(links)
+        window(*["--steam-stopped"] * bool(code and time.monotonic() - started < 20))
+    if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
     try:
         lock_screen()
@@ -391,25 +340,44 @@ def play(links):
         "org.freedesktop.DisplayManager.Seat.SwitchToGreeter", stdout=subprocess.DEVNULL)
 
 
+def window(*page):
+    os.execv("/usr/bin/python3", ["python3", "-I", WINDOW, *page])
+
+
+def changes():
+    """What adding gaming changes, with the drivers that games need on this computer's graphics cards."""
+    return CHANGES + [change for driver in drivers.for_games() for change in drivers.changes(driver)]
+
+
+def warnings():
+    return WARNINGS + [text for driver in drivers.for_games() for text in driver.warnings if text not in WARNINGS]
+
+
+def graphics():
+    """What happens to each graphics card, as pairs of its name and a sentence."""
+    wanted = drivers.for_games()
+    for card in cards.cards():
+        driver = next((d for d in wanted if d.nvidia == (card.vendor == cards.NVIDIA)), None)
+        yield card.name, f"{driver.title} will be added." if driver and not card.virtual else drivers.advice(card)
+
+
+def terms():
+    return [("Valve's terms", TERMS)] + [("NVIDIA's terms", d.terms) for d in drivers.for_games() if d.terms]
+
+
 def information():
-    lines = ["Gaming adds Steam to this computer. It is off until you add it, and you can remove it.", "", "What it adds:"]
-    lines += [f"  - {title}. {text}" for title, text in CHANGES]
-    lines += ["", "Before you choose:"] + [f"  - {text}" for text in WARNINGS]
-    if has_nvidia():
-        lines.append("  - " + NVIDIA)
-    return "\n".join(lines + ["", f"Valve's terms: {TERMS}"])
-
-
-NVIDIA = ("This computer has an NVIDIA graphics card. Many games need NVIDIA's own closed driver, which this add-on "
-          "does not install. See https://wiki.debian.org/NvidiaGraphicsDrivers")
+    lines = ["Gaming adds Steam to this computer. It is off until you add it, and you can remove it.", ""]
+    lines += [f"{name}: {text}" for name, text in graphics()] + ["", "What it adds:"]
+    lines += [f"  - {title}. {text}" for title, text in changes()]
+    lines += ["", "Before you choose:"] + [f"  - {text}" for text in warnings()]
+    return "\n".join(lines + [""] + [f"{name}: {link}" for name, link in terms()])
 
 
 def status():
     state = load()
-    if not state:
-        kept = account() and MADE.exists()
-        return "not installed" + (", games kept" if kept else "")
-    return "installed" if state["finished"] else "incomplete: run valcon-gaming remove"
+    if not state and account() and MADE.exists():
+        return "not installed, games kept"
+    return state.status() + (": run valcon-gaming remove" if state.status() == "incomplete" else "")
 
 
 def read_password():
@@ -426,6 +394,7 @@ def read_password():
 
 def main():
     parser = argparse.ArgumentParser(prog="valcon-gaming", description="Add or remove Steam on this computer.")
+    parser.add_argument("--progress", action="store_true", help="also say how much of each step is done, for a window")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="say what the add-on changes")
     commands.add_parser("status", help="say if it is installed")
@@ -433,15 +402,20 @@ def main():
     add.add_argument("--live", action="store_true", help="allow it on the live image, which forgets it at shutdown")
     drop = commands.add_parser("remove", help="remove it (needs an administrator)")
     drop.add_argument("--delete-games", action="store_true", help="also delete the gaming account and its files")
+    drop.add_argument("--with-drivers", action="store_true", help="also remove the graphics drivers that came with it")
     commands.add_parser("play", help="go to the gaming account").add_argument("links", nargs="*")
+    commands.add_parser("fetch", help="in the gaming account: get Steam from Valve")
+    commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
     commands.add_parser("window", help="open the window")
     args = parser.parse_args()
     if args.command in ("install", "remove") and os.geteuid():
         raise Problem(f"This needs an administrator. Run: sudo valcon-gaming {args.command}")
+    if args.command in ("fetch", "prepare-home") and not playing():
+        raise Problem("This is only for the gaming account.")
+    if args.progress:
+        addon.show_progress()
     if args.command in ("install", "remove"):
-        # pkexec gives a bare environment, and the output of apt is read below.
-        os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
-        os.umask(0o022)
+        addon.prepare_root()
     if args.command == "info":
         say(information())
     elif args.command == "status":
@@ -449,11 +423,16 @@ def main():
     elif args.command == "install":
         install(read_password(), args.live)
     elif args.command == "remove":
-        remove(args.delete_games)
+        remove(args.delete_games, args.with_drivers)
     elif args.command == "play":
         play(args.links)
+    elif args.command == "fetch":
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that Steam's own programs stop with it
+        steam.fetch()
+    elif args.command == "prepare-home":
+        prepare_home()
     else:
-        os.execv("/usr/bin/python3", ["python3", "-I", WINDOW])
+        window()
 
 
 if __name__ == "__main__":

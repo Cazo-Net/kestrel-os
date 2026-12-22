@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Storage
+Exec=valcon-storage-window --if-problem
+Icon=valcon-storage
+NoDisplay=true

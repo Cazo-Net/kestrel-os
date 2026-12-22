@@ -1,0 +1,8 @@
+# Runs as long as the process with this number. valcon_apps/launch.py starts it.
+[Unit]
+Description=Keep the computer at full power
+ConditionACPower=true
+
+[Service]
+# Not every computer has a profile for this.
+ExecStart=-/usr/bin/powerprofilesctl launch --reason="A program needs all the speed" --appid=valcon -- tail --pid=%i -f /dev/null

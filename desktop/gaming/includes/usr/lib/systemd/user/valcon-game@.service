@@ -1,0 +1,8 @@
+# Runs as long as the game with this process number. "valcon-gaming play" starts it.
+[Unit]
+Description=Let a game have the computer to itself
+Wants=valcon-quiet.service valcon-full-power@%i.service
+After=valcon-quiet.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/valcon-gaming/keep_awake.py %i
