@@ -53,14 +53,21 @@ Item {
     }
     Column {
         x: home.margin
-        y: home.small ? 36 : 62
+        y: home.small ? 54 : 88
+        spacing: home.small ? 18 : 28
         visible: Plasmoid.configuration.homeClock
-        Text {
-            text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
-            color: Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
-            renderType: Text.NativeRendering
-            lineHeight: 0.8
-            font { family: "Saira Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }
+        // As high as the digits, without the font's space above and below them
+        Item {
+            width: digits.width
+            height: digits.font.pixelSize * 0.693
+            Text {
+                id: digits
+                y: -font.pixelSize * 0.442
+                text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                color: Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
+                renderType: Text.NativeRendering
+                font { family: "Saira Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }
+            }
         }
         Words {
             leftPadding: 6
@@ -135,7 +142,7 @@ Item {
                             visible: last.task && work.progress >= 0
                             spacing: 16
                             Bar { anchors.verticalCenter: parent.verticalCenter; width: 300; height: 8; share: work.progress; tone: Kirigami.Theme.highlightColor }
-                            Words { text: `${work.progress} %` }
+                            Words { text: `${work.progress}%` }
                         }
                         Quiet {
                             width: parent.width
@@ -191,9 +198,9 @@ Item {
                         required property var modelData
                         width: parent.width
                         height: home.small ? 30 : 34
-                        Words { id: what; anchors.verticalCenter: parent.verticalCenter; width: 104; text: parent.modelData[0] }
+                        Words { id: what; anchors.verticalCenter: parent.verticalCenter; width: 110; text: parent.modelData[0] }
                         Bar { anchors { left: what.right; right: number.left; rightMargin: 14; verticalCenter: parent.verticalCenter } height: 4; share: parent.modelData[1] }
-                        Words { id: number; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 48; text: `${parent.modelData[1]} %` }
+                        Words { id: number; anchors { right: parent.right; rightMargin: Math.max(0, parent.width - 312); verticalCenter: parent.verticalCenter } width: 48; text: `${parent.modelData[1]}%` }
                     }
                 }
             }
@@ -247,7 +254,7 @@ Item {
                 text: "Win"
                 color: Qt.alpha(home.ink, 0.72)
                 renderType: Text.NativeRendering
-                font { family: Kirigami.Theme.fixedWidthFont.family; pointSize: home.size * 0.82; weight: Font.Medium }
+                font { family: "JetBrains Mono"; pointSize: home.size * 0.82; weight: Font.Medium }
             }
         }
     }

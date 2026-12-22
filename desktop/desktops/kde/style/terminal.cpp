@@ -12,6 +12,7 @@
 #include <KColorScheme>
 
 #include <QApplication>
+#include <QCursor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -35,6 +36,21 @@ constexpr char Owned[] = "_valcon_terminal";
 QFont titleFont()
 {
     return QApplication::font("QMdiSubWindowTitleBar");
+}
+
+QFont tabFont(const QWidget *bar, bool open)
+{
+    QFont font = bar->font();
+    if (!open) {
+        font.setWeight(QFont::Normal);
+    }
+    return font;
+}
+
+// Konsole gives a tab no icon as long as nothing is special about it. The open one always has one.
+QIcon tabIcon(const QStyleOptionTab *tab, bool open)
+{
+    return tab->icon.isNull() && open ? QIcon::fromTheme(QStringLiteral("utilities-terminal")) : tab->icon;
 }
 
 struct Colors {
@@ -278,11 +294,6 @@ public:
         , m_header(new Header(tabs))
         , m_closable(m_bar->tabsClosable())
     {
-        // KWin leaves a window alone that says it has no frame. The widget is told as well, but
-        // without setWindowFlags(), which would hide the window.
-        window->windowHandle()->setFlag(Qt::FramelessWindowHint);
-        window->overrideWindowFlags(window->windowFlags() | Qt::FramelessWindowHint);
-
         tabs->setProperty(Owned, true);
         m_bar->setProperty(Owned, true);
         m_bar->setFont(titleFont());
@@ -332,6 +343,12 @@ private:
     void windowEvent(QEvent *event)
     {
         switch (event->type()) {
+        case QEvent::Show:
+            // KWin leaves a window alone that says it has no frame. This is the last moment to say it,
+            // because Konsole sets its flags again before that. The widget keeps its own flags, or
+            // Konsole would take the difference for a change of its settings.
+            m_window->windowHandle()->setFlag(Qt::FramelessWindowHint);
+            break;
         case QEvent::Resize:
         case QEvent::WindowStateChange:
             place();
@@ -416,14 +433,18 @@ private:
 
 void Terminal::adopt(QWidget *widget)
 {
-    const auto tabs = qobject_cast<QTabWidget *>(widget);
-    if (!tabs || !tabs->inherits("Konsole::TabbedViewContainer") || owns(tabs)) {
+    // A window gets its style just before it shows, when everything in it is there.
+    if (!widget->inherits("Konsole::MainWindow") || !widget->windowHandle() || widget->isVisible()
+        || !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
         return;
     }
-    QWidget *window = tabs->window();
-    if (window->inherits("Konsole::MainWindow") && window->windowHandle() && !window->isVisible() && tabs->tabPosition() == QTabWidget::North
-        && !tabs->tabBarAutoHide() && !tabs->tabBar()->isHidden() && QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
-        new TerminalFrame(window, tabs);
+    const auto all = widget->findChildren<QTabWidget *>();
+    for (const auto tabs : all) {
+        if (tabs->inherits("Konsole::TabbedViewContainer") && !owns(tabs) && tabs->tabPosition() == QTabWidget::North && !tabs->tabBarAutoHide()
+            && !tabs->tabBar()->isHidden()) {
+            new TerminalFrame(widget, tabs);
+            return;
+        }
     }
 }
 
@@ -435,9 +456,11 @@ bool Terminal::owns(const QWidget *widget)
 QSize Terminal::tabSize(const QStyleOptionTab *tab, const QWidget *bar)
 {
     const Sizes sizes(bar->font());
-    const int text = QFontMetrics(bar->font()).horizontalAdvance(tab->text);
+    const bool open = tab->state & QStyle::State_Selected;
+    const int icon = tabIcon(tab, open).isNull() ? 0 : int(sizes.icon + sizes.gap);
+    const int text = QFontMetrics(tabFont(bar, open)).horizontalAdvance(tab->text);
     const int close = tab->rightButtonSize.isEmpty() ? 0 : tab->rightButtonSize.width() + int(sizes.gap);
-    return {int(sizes.edge + sizes.icon + sizes.gap + sizes.edge + sizes.slant) + qMin(text, int(sizes.font * 16)) + close, int(sizes.header - Frame::Line)};
+    return {int(sizes.edge * 2 + sizes.slant) + icon + qMin(text, int(sizes.font * 16)) + close, int(sizes.header - Frame::Line)};
 }
 
 QRect Terminal::tabWidgetPart(QStyle::SubElement part, const QStyleOption *option, const QWidget *tabs)
@@ -448,7 +471,8 @@ QRect Terminal::tabWidgetPart(QStyle::SubElement part, const QStyleOption *optio
     const int buttons = 3 * height;   // minimize, maximize, close
     switch (part) {
     case QStyle::SE_TabWidgetTabBar:
-        return QRect(left, 0, qMax(0, qMin(frame ? frame->tabBarSize.width() : width, width - left - right - height - buttons)), height);
+        // Only as wide as its tabs, so that "new tab" can stand behind the last one
+        return QRect(left, 0, qMax(0, qMin(static_cast<const QTabWidget *>(tabs)->tabBar()->sizeHint().width(), width - left - right - height - buttons)), height);
     case QStyle::SE_TabWidgetLeftCorner:
         return QRect(0, 0, left, height);
     case QStyle::SE_TabWidgetRightCorner:
@@ -481,13 +505,12 @@ void Terminal::drawTab(const QStyleOptionTab *tab, QPainter *painter, const QWid
     // Konsole colors the name of a tab where something happened.
     const QColor called = tab->palette.color(QPalette::WindowText);
     const QColor color = open ? colors.onTab : called != bar->palette().color(QPalette::WindowText) ? called : over ? colors.text : colors.quiet;
-    Frame::icon(painter, tab->icon, QRectF(sizes.edge, (rect.height() - sizes.icon) / 2, sizes.icon, sizes.icon), color);
-
-    QFont font = bar->font();
-    if (!open) {
-        font.setWeight(QFont::Normal);
+    qreal start = sizes.edge;
+    if (const QIcon icon = tabIcon(tab, open); !icon.isNull()) {
+        Frame::icon(painter, icon, QRectF(start, (rect.height() - sizes.icon) / 2, sizes.icon, sizes.icon), color);
+        start += sizes.icon + sizes.gap;
     }
-    const qreal start = sizes.edge + sizes.icon + sizes.gap;
+    const QFont font = tabFont(bar, open);
     const qreal end = tab->rightButtonSize.isEmpty() ? rect.width() - sizes.slant - sizes.edge * .5 : closeButton(tab, bar).left() - rect.left() - sizes.gap * .5;
     painter->setFont(font);
     painter->setPen(color);
@@ -498,17 +521,19 @@ void Terminal::drawTab(const QStyleOptionTab *tab, QPainter *painter, const QWid
 
 void Terminal::drawClose(const QStyleOption *option, QPainter *painter, const QWidget *button)
 {
-    const QWidget *bar = button->parentWidget();
+    const auto bar = static_cast<const QTabBar *>(button->parentWidget());
+    const bool open = option->state & QStyle::State_Selected;
+    if (const QPoint mouse = bar->mapFromGlobal(QCursor::pos()); !open && !(bar->underMouse() && bar->tabAt(mouse) == bar->tabAt(button->geometry().center()))) {
+        return;   // only the open tab and the one under the mouse show it
+    }
     const Colors colors(bar);
     const Sizes sizes(bar->font());
-    const bool open = option->state & QStyle::State_Selected;
     const bool over = option->state & QStyle::State_MouseOver && option->state & QStyle::State_Enabled;
     const QColor color = open ? colors.onTab : colors.quiet;
     if (over) {
         painter->fillRect(option->rect, mix(open ? colors.tab : colors.header, color, .2));
     }
-    Sizes small = sizes;
-    Frame::beginSign(painter, QRectF(option->rect).center(), small, color);
+    Frame::beginSign(painter, QRectF(option->rect).center(), sizes, color);
     painter->drawLine(QPointF(-4, -4), QPointF(4, 4));
     painter->drawLine(QPointF(-4, 4), QPointF(4, -4));
     painter->restore();

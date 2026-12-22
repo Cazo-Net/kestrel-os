@@ -17,6 +17,8 @@ python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"
 oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
 
+# The falcon as a line icon, for the bar
+install -D -m 644 art/logo.svg "$out/usr/share/valcon/lines/falcon.line.svg"
 # The face of the clock goes into a copy of Plasma's clock with the hook 0600-valcon-clock.
 install -D -m 644 "$part/shell/Clock.qml" "$out/usr/share/valcon/clock/DigitalClock.qml"
 # The home screen goes into a copy of Plasma's desktop with the hook 0605-valcon-home.

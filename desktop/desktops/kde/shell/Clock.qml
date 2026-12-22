@@ -23,7 +23,7 @@ MouseArea {
 
     property bool wasExpanded
 
-    Layout.minimumHeight: vertical ? content.implicitHeight + 20 : -1
+    Layout.minimumHeight: vertical ? content.implicitHeight + 32 : -1
     Layout.maximumHeight: vertical ? Layout.minimumHeight : Infinity
     Layout.minimumWidth: vertical ? -1 : content.implicitWidth + 24
     Layout.maximumWidth: vertical ? Infinity : Layout.minimumWidth
@@ -55,7 +55,7 @@ MouseArea {
     }
     ColumnLayout {
         id: content
-        anchors.centerIn: parent
+        anchors { centerIn: parent; verticalCenterOffset: main.vertical ? -6 : 0 }
         spacing: 0
         GridLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -64,20 +64,28 @@ MouseArea {
             columnSpacing: 0
             Repeater {
                 model: main.vertical ? [main.twelve ? "h ap" : "HH", "mm"] : [main.timeFormat]
-                Line {
+                // As high as the digits and a small gap, without the font's own space around them
+                Item {
+                    id: part
                     required property string modelData
-                    text: Qt.formatTime(main.now, modelData).replace(/\s*[^\d:]+$/, "")
-                    lineHeight: 0.7
-                    font {
-                        family: Kirigami.Theme.defaultFont.family
-                        pointSize: Kirigami.Theme.defaultFont.pointSize * (main.vertical ? 1.84 : 1.3)
-                        weight: Font.Medium
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: digits.implicitWidth
+                    implicitHeight: Math.round(digits.font.pixelSize * 1.08)
+                    Line {
+                        id: digits
+                        y: -Math.round(font.pixelSize * 0.255)
+                        text: Qt.formatTime(main.now, part.modelData).replace(/\s*[^\d:]+$/, "")
+                        font {
+                            family: Kirigami.Theme.defaultFont.family
+                            pointSize: Kirigami.Theme.defaultFont.pointSize * (main.vertical ? 1.84 : 1.3)
+                            weight: Font.Medium
+                        }
                     }
                 }
             }
         }
         Line {
-            Layout.topMargin: main.vertical ? 4 : 0
+            Layout.topMargin: main.vertical ? 7 : 0
             text: (main.twelve ? Qt.formatTime(main.now, "AP") + (main.vertical ? "\n" : "  ") : "") + Qt.formatDate(main.now, "d MMM")
             horizontalAlignment: Text.AlignHCenter
             color: Kirigami.Theme.disabledTextColor

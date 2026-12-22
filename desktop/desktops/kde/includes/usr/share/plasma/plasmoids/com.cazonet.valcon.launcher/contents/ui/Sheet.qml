@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import org.kde.coreaddons as KCoreAddons
 import org.kde.kirigami as Kirigami
+import org.kde.kitemmodels as KItemModels
 import org.kde.plasma.components as PC3
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
@@ -158,7 +159,7 @@ FocusScope {
 
         Flickable {
             id: pages
-            anchors { top: search.bottom; topMargin: 28; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin - 14; rightMargin: sheet.margin - 14 }
+            anchors { top: search.bottom; topMargin: sheet.height > 900 ? 46 : 28; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin - 14; rightMargin: sheet.margin - 14 }
             visible: !sheet.searching
             clip: contentHeight > height
             contentHeight: content.height
@@ -259,6 +260,12 @@ FocusScope {
         property bool wide
         readonly property var apps: launcher.rootModel.modelForRow(row)
         visible: entries.count > 0
+        KItemModels.KSortFilterProxyModel {
+            id: byName
+            sourceModel: group.apps
+            sortRoleName: "display"
+            sortCaseSensitivity: Qt.CaseInsensitive
+        }
         Heading {
             text: launcher.rootModel.data(launcher.rootModel.index(group.row, 0), Qt.DisplayRole) ?? ""
             ruled: group.wide
@@ -267,10 +274,10 @@ FocusScope {
             columns: group.wide ? sheet.columns : 1
             Repeater {
                 id: entries
-                model: group.apps
+                model: byName
                 delegate: AppRow {
                     width: group.wide ? group.width / sheet.columns - 8 : group.width - 8
-                    onStarted: group.apps.trigger(index, "", null)
+                    onStarted: group.apps.trigger(byName.mapToSource(byName.index(index, 0)).row, "", null)
                 }
             }
         }

@@ -32,7 +32,7 @@ Item {
     Component { id: submenuComponent; PlasmaExtras.Menu {} }
 
     function add(menu, text, icon, action, more) {
-        const item = itemComponent.createObject(menu, { text, icon, ...more });
+        const item = itemComponent.createObject(menu, Object.assign({ text, icon }, more));
         if (action) {
             item.clicked.connect(action);
         }

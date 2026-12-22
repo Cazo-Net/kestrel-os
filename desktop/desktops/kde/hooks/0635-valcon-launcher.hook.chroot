@@ -28,8 +28,8 @@ for app, line in known.items():
         links[text.get("Desktop Entry", "Icon", fallback=app)] = line
 (lines / "app").mkdir(exist_ok=True)
 for name, line in links.items():
-    assert (lines / f"{line}.svg").exists(), f"no line icon {line}"
+    assert (lines / f"{line}.line.svg").exists(), f"no line icon {line}"
     link = lines / "app" / f"{name}.svg"
     if "/" not in name:
         link.unlink(missing_ok=True)
-        link.symlink_to(f"../{line}.svg")
+        link.symlink_to(f"../{line}.line.svg")

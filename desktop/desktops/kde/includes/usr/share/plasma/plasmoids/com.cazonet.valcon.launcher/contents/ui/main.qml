@@ -7,6 +7,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
+import com.cazonet.valcon as Valcon
 
 PlasmoidItem {
     id: launcher
@@ -33,7 +34,7 @@ PlasmoidItem {
         appletInterface: launcher
         appNameFormat: 0
         flat: true
-        sorted: true
+        sorted: false     // the groups keep the order of the menu file
         showSeparators: false
         showTopLevelItems: true
         showAllApps: false
@@ -77,9 +78,8 @@ PlasmoidItem {
         }
     }
 
-    preferredRepresentation: compactRepresentation
-    fullRepresentation: null
-    compactRepresentation: MouseArea {
+    preferredRepresentation: fullRepresentation
+    fullRepresentation: MouseArea {
         id: compact
         property bool wasOpen
 
@@ -101,12 +101,12 @@ PlasmoidItem {
             anchors.fill: parent
             color: Qt.alpha(Kirigami.Theme.textColor, compact.containsMouse || compact.activeFocus || window.visible ? 0.07 : 0)
         }
-        Kirigami.Icon {
-            anchors.centerIn: parent
-            width: 48
-            height: 48
-            source: Plasmoid.icon
-            roundToIconSize: false
+        Valcon.LineIcon {
+            anchors { centerIn: parent; verticalCenterOffset: launcher.vertical ? -6 : 0 }
+            width: 50
+            height: 50
+            line: "falcon"
+            color: Kirigami.Theme.highlightColor
         }
     }
 
