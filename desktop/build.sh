@@ -98,9 +98,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, Valcon Inspector and Valcon's own apps.
+# Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
