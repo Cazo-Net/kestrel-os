@@ -1,0 +1,32 @@
+# The attack surface tools in Valcon OS. One tool per line, fields separated by "|":
+#
+#   stage | command | source | version | pin | licence | origin | purpose
+#
+# source   go      built from the Go module in "origin"; pin is the module's checksum
+#          git     files from the git repository in "origin"; pin is the commit
+#          url     archive downloaded from "origin"; pin is its SHA-256
+#          debian  Debian's own package, checked by apt; version is the one last tested
+#
+# To update a tool, change its version and pin, then run build-packages.sh and the test.
+# "go mod download -json MODULE@VERSION" prints a Go module's checksum as "Sum".
+
+Discover|amass|go|v5.1.3|h1:3bgWbsLSjLhUCygPpdSG+mu5zDV9AKMn50I2zsIcAyY=|Apache-2.0|github.com/owasp-amass/amass/v5/cmd/amass|Map a company's domains and networks
+Discover|subfinder|go|v2.17.0|h1:iKWUCpT7GemyTc3lgd5EVJAOiMSlUX+/V8VN5ATK0U8=|MIT|github.com/projectdiscovery/subfinder/v2/cmd/subfinder|Find subdomains from public sources
+Discover|dnsx|go|v1.3.1|h1:75s5JWid4j7vVUqfNoeTZaDpnwPSOrM9j3j1tXylsNk=|MIT|github.com/projectdiscovery/dnsx/cmd/dnsx|Check which names resolve
+Discover|bloodhound|git|v9.11.2|649f9595eab6b61122214f57d81f6dbd82e635a0|Apache-2.0|https://github.com/SpecterOps/BloodHound|Map attack paths in a company's Active Directory
+Scan|naabu|go|v2.8.0|h1:DgGmz9eCkO3K+Yi4JryHY6mLsZhZv4QcXBuxVY/Nx44=|MIT|github.com/projectdiscovery/naabu/v2/cmd/naabu|Find open ports
+Scan|fingerprintx|go|v1.1.19|h1:MDd/CdBr43k9aWKCMEo/CGR5DrIoeeryqKHczWUuYZ8=|Apache-2.0|github.com/praetorian-inc/fingerprintx/cmd/fingerprintx|Identify the service behind a port
+Scan|httpx|go|v1.13.1|h1:iBvYlfTevlhLIziR6MsVPi82VQmCYIsCyOl6Yl2zv4I=|MIT|github.com/projectdiscovery/httpx/cmd/httpx|Identify web servers and technologies
+Scan|gowitness|go|v0.0.0-20261011045312-601c84367aaf|h1:038UodRgXpyZjrPXSDsqeIpXU/0KSbCN/mWXTrhqhJY=|GPL-3.0|github.com/sensepost/gowitness|Take screenshots of web services
+Scan|testssl|debian|3.2.1+dfsg-1|-|GPL-2.0|testssl.sh|Check encryption and certificates
+Scan|katana|go|v1.9.0|h1:kElibJKLRdpfkmODMaMjmohkYF49364v9vRcevdqnNU=|MIT|github.com/projectdiscovery/katana/cmd/katana|Crawl websites
+Scan|ffuf|go|v2.3.0|h1:inkYnC/GiJiEiB95pyGF6xgywAJ8JwveybCDtWTzwNk=|MIT|github.com/ffuf/ffuf/v2|Fuzz paths, parameters and headers
+Scan|gobuster|go|v3.8.2|h1:zUjQVIuqZ2HqHIMaoRHhJ704DzeD8Rmxp8DJBQ0/Z5Q=|Apache-2.0|github.com/OJ/gobuster/v3|Guess directories, DNS names and virtual hosts
+Scan|dirsearch|debian|0.4.3-1|-|GPL-2.0|dirsearch|Guess web paths with built-in lists
+Scan|nuclei|go|v3.11.1|h1:cop8r6w/25ENRntcImyRSY5wFoVFI4xCIe8CHG33mm8=|MIT|github.com/projectdiscovery/nuclei/v3/cmd/nuclei|Check for known weaknesses
+Validate|zaproxy|url|2.17.1|422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58|Apache-2.0|https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz|Test web applications
+Validate|sqlmap|debian|1.9.6-1|-|GPL-2.0, see README|sqlmap|Confirm database injection
+Validate|msfconsole|git|6.5.15|97038a336b23c4c89c3d51535ced4304c2a28890|BSD-3-Clause and others|https://github.com/rapid7/metasploit-framework|Confirm that a weakness is exploitable (Metasploit)
+Data|nuclei-templates|git|v10.5.4|e7a2f7f0267cc447568b0463bf398a85685e6793|MIT|https://github.com/projectdiscovery/nuclei-templates|Checks that nuclei runs
+Data|seclists|git|2026.2|145f1f45ba7bc5fd6b3966d3a79bf95654deb20e|MIT|https://github.com/danielmiessler/SecLists|Wordlists for ffuf and gobuster (discovery lists only)
+Data|sharphound|url|2.18.0|e2338709ee9d4b11c17ae965dfec121a97927c4510b0a32f7a48e5b0a082c169|GPL-3.0|https://github.com/SpecterOps/SharpHound/releases/download/v2.18.0/SharpHound_v2.18.0_windows_x86.zip|Windows program that collects the data for bloodhound

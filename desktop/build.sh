@@ -7,6 +7,7 @@
 #   sudo ./build.sh              build with KDE Plasma
 #   sudo DESKTOP=name ./build.sh build with desktops/name/ instead
 #
+# TOOLS=1    add the attack surface tools, see tools/README.md
 # AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
@@ -111,6 +112,17 @@ done
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
+
+# The attack surface tools: our own packages, built in a chroot of their own because
+# they need compilers, and a hook.
+if [ "${TOOLS:-0}" = 1 ]; then
+	[ -d "$out/tools" ] || { echo "Build the tools first, see tools/README.md" >&2; exit 1; }
+	mkdir -p "$c/packages.chroot"
+	cp "$out"/tools/*.deb "$c/packages.chroot/"
+	cp "$here/tools/packages.list" "$c/package-lists/tools.list.chroot"
+	cp "$here/tools/0600-tools.hook.chroot" "$c/hooks/normal/"
+	chmod +x "$c/hooks/normal/0600-tools.hook.chroot"
+fi
 
 # The Valcon AI assistant: its files, our own build of the model server, and the model.
 # The server and the model are kept in output-desktop/ai/ for the next build.
