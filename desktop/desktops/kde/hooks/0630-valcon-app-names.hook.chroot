@@ -11,10 +11,14 @@ import re
 NAMES = {
     "org.kde.ark": "Archive Manager",
     "org.kde.gwenview": "Image Viewer",
+    "org.kde.haruna": "Video Player",
     "org.kde.kate": "Text Editor",
+    "org.kde.kcalc": "Calculator",
     "org.kde.kinfocenter": "System Information",
     "org.kde.konsole": "Terminal",
     "org.kde.okular": "Document Viewer",
+    "org.kde.partitionmanager": "Partition Manager",
+    "org.kde.skanpage": "Document Scanner",
     "org.kde.spectacle": "Screenshot",
 }
 target = pathlib.Path("/usr/local/share/applications")
