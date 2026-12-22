@@ -18,7 +18,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the start menu,
+Click **Install Valcon OS** in the side bar of the live desktop, or choose it in the start menu,
 which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -121,7 +121,7 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Use a VPN
 
-The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+The shield in the side bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
 all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
 [privacy/README.md](privacy/README.md).
@@ -204,8 +204,8 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
-| `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
-| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
+| `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
+| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the side bar |
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the side bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
@@ -274,7 +274,6 @@ until the desktop is ready.
 ## Known limits
 
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - The installer has been tested with "Erase disk" only, not beside another system.
