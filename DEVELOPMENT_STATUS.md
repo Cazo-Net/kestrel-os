@@ -57,6 +57,5 @@ The evidence is in `tests/results/`.
 - `core/`, `ui/` and `runtime/` are empty placeholders.
 - `cli/` holds the `valcon scan` client. Its tests pass against a fake local server. It is in
   no image yet and has not been used with a live CAZO server.
-- Valcon OS's own code has no license yet.
 - `make legal-info` does not save the Buildroot source itself. Include it, at the pinned
   commit, when you distribute images.

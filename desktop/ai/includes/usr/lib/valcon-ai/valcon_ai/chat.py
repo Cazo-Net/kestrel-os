@@ -64,6 +64,7 @@ PASSIVE = """- No client folder is open, so scans cannot run. To scan, the user 
 STEP = "(run|check|look|use|read|search|execute|analy[sz]e|count|call|start|view|open|see)"
 PROMISE = re.compile(rf"\b(?:(let me|let's|I will|I'll|I am going to|I'm going to) (now |first |then )?{STEP}\b[^.!?\n]*[.:!]*"
                      rf"|(would you like me|do you want me|shall I|should I)( to)? {STEP}\b[^\n]*\?)\s*$", re.I)
+CHANGES = re.compile(r"(^|[;&|]\s*)(sudo|su|apt|apt-get|reboot|poweroff|shutdown)\b")  # the sandbox cannot change the system
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
 
 
@@ -99,7 +100,7 @@ def functions(engagement):
     found.append(
         function("add_finding", "Record a finding that a run shows. The user confirms it.",
                  ["title", "severity", "target", "run", "evidence", "impact", "fix"],
-                 title=text, severity={"type": "string", "enum": SEVERITIES}, target=text, run=number,
+                 title=text | {"description": "short, with the CVE number if there is one"}, severity={"type": "string", "enum": SEVERITIES}, target=text, run=number,
                  evidence=text | {"description": "copied exactly from the output of that run"}, impact=text, fix=text))
     if available:
         found.insert(0, function(
@@ -243,6 +244,8 @@ class Chat:
                 raise ScopeError(f"run {source} printed no approved targets")
         number = e.next_run()
         argv, targets = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
+        if not tools.TOOLS[name].passive:
+            e.scope.check_addresses(targets)
 
         rows = [("Targets", f"{len(targets)} approved: {', '.join(targets[:10])}{' ...' if len(targets) > 10 else ''}")]
         if dropped:
@@ -256,6 +259,8 @@ class Chat:
         # The scope may have been edited, or have ended, while the question was open.
         e.reload_scope()
         tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
+        if not tools.TOOLS[name].passive:
+            e.scope.check_addresses(targets)
         self.ui.ran(shlex.join(argv))
         return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60))
 
@@ -264,6 +269,10 @@ class Chat:
         if not text or clean(text) != text:
             raise ValueError("the command is empty or has hidden characters in it")
         w = self.space
+        if CHANGES.search(text):
+            w.log("refused", request="run_command", command=text[:2000], reason="it would change the system")
+            return ("Not run: this would change the system, and run_command cannot. Do not call it again for this. Answer the "
+                    "user's question now, and write the command in your answer for them to run in a terminal.")
         number = w.next_run()
         w.log("suggested", run=number, command=text)
         rows = [("Why", line(args.get("reason", "not given"))),
@@ -318,11 +327,27 @@ class Chat:
         self.ui.ran(f"man {name}")
         return self.untrusted(f"Manual of {name}", text)
 
+    def named(self):
+        """The paths that the user typed, each as a whole. A part of a typed path does not count."""
+        words = re.findall(r"""["'`]([^"'`\n]+)["'`]""", self.said) + self.said.split()
+        found = set()
+        for word in words:
+            word = word.strip("\"'`()[]<>,;:!?").rstrip(".") or word
+            if word in ("", ".", ".."):
+                continue
+            try:
+                path = Path(word).expanduser()
+                if "/" in word or path.is_file():
+                    found.add(path.resolve())
+            except (OSError, RuntimeError, ValueError):
+                pass
+        return found
+
     def may_read(self, asked):
         """Return the path, or None if the user does not let the model read it."""
         path = Path(asked).expanduser().resolve()
         # Files that the user named, and this chat's own records, need no question.
-        named = asked in self.said or str(path) in self.said
+        named = path in self.named()
         if not named and not path.is_relative_to(self.space.folder) and not self.ui.confirm(
                 Proposal("The assistant wants to read a file that you did not name", "Let it read this?", line(path))):
             return None

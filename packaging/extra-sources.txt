@@ -1,0 +1,11 @@
+# Source code for parts of the image that do not come from Debian. Read by collect-sources.py.
+#
+#   part | sha256 | file name | address
+#
+# "part" is a package name, or "image" for something build.sh copies into every image.
+# Use "-" for the checksum and file name when no source has to be collected, and give the
+# reason in place of the address. A package that is in neither Debian nor this list stops
+# collect-sources.py, so nothing is left out by accident.
+valcon-archive-keyring | - | - | Valcon's own, in this repository
+valcon-cli | - | - | Valcon's own, in this repository
+image | - | - | Krohnkite 0.9.9.2 (window tiling), MIT licence, which does not require source: https://github.com/anametologin/krohnkite

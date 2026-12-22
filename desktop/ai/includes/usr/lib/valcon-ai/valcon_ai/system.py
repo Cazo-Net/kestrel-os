@@ -125,7 +125,7 @@ def read_file(path, search=""):
         digest.update(data)
         while block := f.read(1 << 20):
             digest.update(block)
-    kind = sandbox.read(["file", "--brief", "--", str(path)], show=path.parent).strip() if shutil.which("file", path=sandbox.PATH) else "unknown"
+    kind = sandbox.read(["file", "--brief", "--", str(path)], show=path).strip() if shutil.which("file", path=sandbox.PATH) else "unknown"
     head = f"File {path}: {kind}; {size} bytes; sha256 {digest.hexdigest()}"
     if size > READ_LIMIT:
         head += f"; only the first {READ_LIMIT} bytes were read"

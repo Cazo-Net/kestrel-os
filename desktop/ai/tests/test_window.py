@@ -29,7 +29,8 @@ class Scripted:
     def __init__(self, *args):
         self.stopped = False
 
-    def wait(self):
+    def wait(self, progress=lambda percent: None):
+        progress(40)
         return self
 
     def chat(self, messages, tools=None, on_text=None, max_tokens=0):
@@ -127,6 +128,11 @@ class WindowTest(unittest.TestCase):
             self.until(lambda: "Not running" in w.status.text())
         self.assertIn("Not enough memory.", self.words(w))
         self.assertFalse(w.input.isEnabled())
+        Scripted.answers = [(None, "Back again.")]
+        next(b for b in w.findChildren(QPushButton) if b.text() == "Try again").click()
+        self.ask(w, "Hello")
+        self.until(lambda: not w.busy)
+        self.assertIn("Back again.", self.words(w))
 
     def test_clear(self):
         w = self.start((None, "One."))
