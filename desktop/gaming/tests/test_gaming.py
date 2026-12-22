@@ -134,6 +134,21 @@ class Gaming(AddonCase):
         self.works(tool("remove", "--delete-games"))
         self.same_as(self.before)
 
+    def test_an_account_that_was_deleted_can_come_back(self):
+        self.works(tool("install", secret="correct horse\n"))
+        save = pathlib.Path("/home/gaming/save.dat")
+        save.write_text("level 9")
+        self.works(sh("userdel gaming && useradd guest"))  # this one gets the number that is free now
+        self.assertIn("incomplete", tool("status").stdout)
+        self.assertIn("Run: valcon-gaming remove", tool("install", secret="correct horse\n").stderr)
+        self.works(tool("remove"))
+        self.works(tool("install", secret="correct horse\n"))
+        self.assertEqual(tool("status").stdout.strip(), "installed")
+        self.assertEqual(sh(f"runuser -u gaming cat {save}").stdout, "level 9")
+        self.works(tool("remove", "--delete-games"))
+        self.works(sh("userdel guest"))
+        self.same_as(self.before)
+
     def test_software_the_user_added_later_survives(self):
         self.assertEqual(tool("install", secret="correct horse\n").returncode, 0)
         self.assertEqual(sh("apt-get install -y --no-install-recommends mesa-utils-bin:i386 zenity").returncode, 0)
@@ -415,6 +430,16 @@ class Window(WindowCase):
         self.press("Clean up")
         self.until("Gaming was removed.")
         self.assertEqual(self.called()[0], "--progress remove --delete-games --with-drivers")
+
+    def test_an_account_that_was_deleted_is_noticed(self):
+        self.enterContext(mock.patch.object(self.code.gaming, "load", return_value={"new_account": False, "finished": True}))
+        self.open(status="incomplete: run valcon-gaming remove")
+        self.assertIn("The gaming account was deleted.", self.reads())
+        self.answers()
+        self.status.return_value = "not installed"
+        self.press("Clean up")
+        self.until("Gaming was removed.")
+        self.assertEqual(self.called()[0], "--progress remove")  # the graphics driver stays
 
     def test_the_boot_code_for_secure_boot_is_shown(self):
         self.open()

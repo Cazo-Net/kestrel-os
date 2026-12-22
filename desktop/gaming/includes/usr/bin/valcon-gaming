@@ -175,10 +175,10 @@ def no_room(wanted):
 
 def install(password, live=False):
     state = load()
-    if state.get("finished"):
+    if status() == "installed":
         raise Problem("The Gaming add-on is already installed.")
     if state:
-        raise Problem("An earlier change was cut short. Run: valcon-gaming remove")
+        raise Problem("An earlier change was cut short, or the gaming account was deleted. Run: valcon-gaming remove")
     if platform.machine() != "x86_64":
         raise Problem("Steam needs a 64-bit Intel or AMD computer.")
     if addon.is_live() and not live:
@@ -218,6 +218,8 @@ def install(password, live=False):
         if not kept:
             MADE.touch()
             run("useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--comment", "Games", USER)
+            # The games of an account that was deleted in System Settings can still be there, under its old number.
+            run("chown", "--recursive", "--no-dereference", f"{USER}:{USER}", account().pw_dir)
             pathlib.Path(account().pw_dir).chmod(0o700)
         else:
             run("usermod", "--expiredate", "", USER)
@@ -328,6 +330,8 @@ def play(links):
         window(*["--steam-stopped"] * bool(code and time.monotonic() - started < 20))
     if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
+    if not account():
+        window()  # it says how to get the account back
     try:
         lock_screen()
     except Problem as problem:
@@ -377,7 +381,9 @@ def status():
     state = load()
     if not state and account() and MADE.exists():
         return "not installed, games kept"
-    return state.status() + (": run valcon-gaming remove" if state.status() == "incomplete" else "")
+    if state.status() == "incomplete" or state and not account():  # the account can be deleted in System Settings
+        return "incomplete: run valcon-gaming remove"
+    return state.status()
 
 
 def read_password():
