@@ -173,6 +173,8 @@ def main():
                         f"for d in {OWN}p2 {OWN}; do dd if=/dev/zero of=$d count=1 conv=nocreat; done; sleep 2; udevadm settle; exit $written")
         check("Not even an administrator can write to the computer's own disk", out.count("Operation not permitted") +
               out.count("Read-only file system") >= 2 and rc != 0, out)
+        rc, out = pc.sh(f"udisksctl mount -b {OWN}p2 -o ro && udisksctl unmount -b {OWN}p2")
+        check("Its files can still be read, such as by Move from Windows", rc == 0, out)
         rc, out = pc.sh(f"udisksctl info -b {OWN}p2 | grep HintIgnore; udisksctl info -b {disk}2 | grep HintIgnore")
         check("The desktop does not offer that disk, but it does offer what is on USB", out.split() == ["HintIgnore:", "true", "HintIgnore:", "false"],
               " ".join(out.split()))
