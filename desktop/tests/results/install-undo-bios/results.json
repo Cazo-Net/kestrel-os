@@ -1,0 +1,232 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "bios",
+  "encrypted": false,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 2307,
+  "note": "Run in three parts. The first six checks are from the first part, with the undo program of commit 8191a6a in the image. Its next 15 checks, of the installed system, passed too. It then stopped at \"Packages install and update\", because the tester's download cache held a cut-off package. The second part ran with --skip-install on that installed system, after the undo program of commit 6bd2256 was put in. The third part begins after \"Test run completed\". The seconds are those of the second part.",
+  "checks": [
+    {
+      "check": "The live desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer finishes",
+      "passed": true,
+      "detail": "2726 s"
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It runs from the disk",
+      "passed": true,
+      "detail": "/dev/vda2[/@] btrfs"
+    },
+    {
+      "check": "Swap is on, and undo is ready with nothing saved yet",
+      "passed": true,
+      "detail": "5\n/dev/zram0     3.8G\n/swap/swapfile 512M\n{\"available\": true, \"why\": null, \"planned\": null, \"blocked\": [], \"points\": []}"
+    },
+    {
+      "check": "The owner's files are changed in place, for speed",
+      "passed": true,
+      "detail": "---------------C------ /home/robin/fast"
+    },
+    {
+      "check": "Only the owner can log in",
+      "passed": true,
+      "detail": "accounts with a password: ['robin']"
+    },
+    {
+      "check": "sudo takes the owner's password and not the old one",
+      "passed": true,
+      "detail": "0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt"
+    },
+    {
+      "check": "The installer and live packages are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services in the session",
+      "passed": true,
+      "detail": "plasma-ksplash.service loaded failed failed Splash screen shown during boot"
+    },
+    {
+      "check": "Valcon theme and the chosen keyboard layout",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; us"
+    },
+    {
+      "check": "Identity and network",
+      "passed": true,
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; 63cebbd885f64f538f164d70eb164ea6; ens2:connected; lo:connected (externally)"
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": "Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security; enabled; APT::Periodic::Unattended-Upgrade \"1\";"
+    },
+    {
+      "check": "Package lists update from Debian",
+      "passed": true,
+      "detail": "Get:5 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]; Get:6 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]; Fetched 231 kB in 3s (79.1 kB/s); Reading package lists..."
+    },
+    {
+      "check": "Packages install and update, with GRUB and the kernel",
+      "passed": true,
+      "detail": "Processing triggers for man-db (2.13.1-1) ..."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files and updates are still there after a restart",
+      "passed": true,
+      "detail": "kept; Status: install ok installed"
+    },
+    {
+      "check": "The updates can be undone",
+      "passed": true,
+      "detail": "At the next restart Valcon goes back to: Before installing tree (22 December, 13:45). Your own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Going back removes the update and keeps the owner's files",
+      "passed": true,
+      "detail": "kept; dpkg-query: package 'tree' is not installed and no information is available; {\"ok\": true, \"error\": \"\", \"problems\": [], \"interrupted\": false, \"title\": \"Before installing tree (22 December, 13:45)\"}"
+    },
+    {
+      "check": "AppArmor has the rules of then",
+      "passed": false,
+      "detail": "then 4ff702657903, later 8fe803fd1178, now 8fe803fd1178. The test was wrong: it compared the raw data, which depends on whether the rules came from the cache. See the same check further down."
+    },
+    {
+      "check": "A message on the desktop says so",
+      "passed": true,
+      "detail": "/run/user/1000/valcon-undo-told"
+    },
+    {
+      "check": "The owner's password is enough to use undo from the desktop",
+      "passed": true,
+      "detail": "4  from the desktop (22 December, 14:06)"
+    },
+    {
+      "check": "The update that is meant to break the system installs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "After a start that failed, the menu offers the way back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Test run completed",
+      "passed": false,
+      "detail": "The test was wrong: its text recognition can't read the marked entry of the boot menu, so it waited for it in vain. The checks below are its last steps again, on the same disk, after both corrections. TimeoutError: ('Before installing tree',) not on the screen; it shows: \u2014 / \u2014 / \u2014\u2014 / sw w=Z#\u201c* / = / In / \u2014 / from the desktop (22 December, 14:06) / As it was before going back (22 December, 14:01} / Before updating grub-pe and 1 more (22 December, 13:46) / Arrow keys choose, Enter starts, E edits"
+    },
+    {
+      "check": "After a start that failed, the menu offers the way back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The menu entry repairs a system that no longer starts",
+      "passed": true,
+      "detail": "kept; dpkg-query: package 'tree' is not installed and no information is available;    6  As it was before going back (22 December, 14:18);    5  Before installing tree (22 December, 14:07);    4  from the desktop (22 December, 14:06);    3  As it was before going back (22 December, 14:01);    2  Before updating grub-pc and 1 more (22 December, 13:46);    1  Before installing tree (22 December, 13:45)"
+    },
+    {
+      "check": "AppArmor has the rules of then",
+      "passed": true,
+      "detail": "then a358e6d9d443, later fdff8cc61225, now a358e6d9d443"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

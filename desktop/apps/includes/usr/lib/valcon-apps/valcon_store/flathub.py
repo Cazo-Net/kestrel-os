@@ -4,6 +4,7 @@ Runs as a separate program for each job, so that the window stays fast and a job
 Prints one JSON object per line: progress, then done or error.
 """
 import configparser
+import http.client
 import json
 import os
 import re
@@ -15,7 +16,7 @@ import gi
 gi.require_version("Flatpak", "1.0")
 from gi.repository import Flatpak, Gio, GLib
 
-from . import catalog
+from . import catalog, ratings
 
 REPO = "/usr/share/valcon-store/flathub.flatpakrepo"  # has Flathub's key, so its files are checked from the first one on
 REF = re.compile(r"app/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+/x86_64/[A-Za-z0-9._-]+")
@@ -119,7 +120,12 @@ def main(argv):
         home = connect()
         if job == "refresh":
             home.update_appstream_full_sync("flathub", "x86_64", None, stop)
-            say(done=True, changed=catalog.refresh())
+            changed = catalog.refresh()
+            try:
+                ratings.refresh()
+            except (OSError, ValueError, http.client.HTTPException):
+                pass  # the store works without them, and tries again tomorrow
+            say(done=True, changed=changed)
         elif job == "install":
             run(home, stop, lambda t: [t.add_install("flathub", r, None) for r in refs])
             say(done=True)

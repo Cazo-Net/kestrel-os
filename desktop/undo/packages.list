@@ -1,0 +1,6 @@
+# Undo for updates: snapshots, a shell in the initramfs that can go back, and a message after it.
+btrfs-progs
+busybox
+libeatmydata1
+libnotify-bin
+python3

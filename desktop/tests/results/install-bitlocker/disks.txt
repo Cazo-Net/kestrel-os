@@ -1,0 +1,35 @@
+# /etc/fstab: static file system information.
+#
+# Use 'blkid' to print the universally unique identifier for a device; this may
+# be used with UUID= as a more robust way to name devices that works even if
+# disks are added and removed. See fstab(5).
+#
+# <file system>             <mount point>  <type>  <options>  <dump>  <pass>
+UUID=5D9C-20DF                            /boot/efi      vfat    defaults,umask=0077 0 2
+UUID=4a519fbb-3650-4444-9ac1-4185f742596e /boot          ext4    defaults,noatime 0 2
+UUID=0fb76bfe-7928-493c-964e-02eb0127db78 /              ext4    defaults,noatime 0 1
+/swapfile                                 swap           swap    defaults   0 0
+# /etc/crypttab: mappings for encrypted partitions.
+#
+# Each mapped device will be created in /dev/mapper, so your /etc/fstab
+# should use the /dev/mapper/<name> paths for encrypted devices.
+#
+# See crypttab(5) for the supported syntax.
+#
+# NOTE: You need not list your root (/) partition here, but it must be set up
+#       beforehand by the initramfs (/etc/mkinitcpio.conf). The same applies
+#       to encrypted swap, which should be set up with mkinitcpio-openswap
+#       for resume support.
+#
+# <name>               <device>                         <password> <options>
+NAME   FSTYPE     SIZE MOUNTPOINTS
+sr0              1024M 
+zram0  swap       3.8G [SWAP]
+vda                60G 
+├─vda1 vfat       100M /boot/efi
+├─vda2             16M 
+├─vda3 BitLocker 29.3G 
+├─vda4 ntfs       600M 
+├─vda5 ext4         1G /boot
+└─vda6 ext4        29G /
+/dev/vda6 ext4
