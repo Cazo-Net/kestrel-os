@@ -6,6 +6,7 @@ approved was decided before; the engine cannot see the scope and never adds a ta
 opens ordinary connections, sends no exploits and logs in nowhere.
 """
 import asyncio
+import contextlib
 import errno
 import ipaddress
 import json
@@ -25,6 +26,7 @@ from .ports import FIND, TLS, WEB
 WAIT = 1.0          # seconds for an answer
 AT_ONCE = 200       # connections in progress; more can overload a home router
 BATCH = 256         # addresses in one round, because the kernel remembers about a thousand neighbours
+ASKING = 0x08 | 0x10   # NUD_DELAY, NUD_PROBE: the kernel knew this address before, and is not sure of it now
 DOWN = {errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EHOSTDOWN, errno.ETIMEDOUT, errno.EACCES, errno.EPERM, errno.ENETDOWN}
 
 
@@ -47,17 +49,29 @@ async def connect(address, port, wait=WAIT):
     return state, None
 
 
-def neighbours(path="/proc/net/arp"):
-    """Hardware addresses that the kernel learned from answers on the local network."""
+def neighbours():
+    """The kernel's list of the local network: {address: (hardware address, state)}. /proc/net/arp has no states."""
     found = {}
-    try:
-        with open(path) as f:
-            for row in list(f)[1:]:
-                part = row.split()
-                if len(part) >= 6 and int(part[2], 16) & 2 and part[3] != "00:00:00:00:00:00":
-                    found[part[0]] = part[3]
-    except (OSError, ValueError):
-        pass
+    with contextlib.suppress(OSError), socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE) as s:
+        s.settimeout(2)
+        s.send(struct.pack("=IHHIIB11x", 28, 30, 0x301, 1, 0, socket.AF_INET))   # RTM_GETNEIGH, all of them
+        while True:
+            data = s.recv(1 << 16)
+            while data:
+                size, kind = struct.unpack_from("=IH", data)
+                if kind != 28:   # RTM_NEWNEIGH. Anything else is the end.
+                    return found
+                state, at, part = struct.unpack_from("=H", data, 24)[0], 28, {}
+                while at < size:
+                    length, name = struct.unpack_from("=HH", data, at)
+                    part[name] = data[at + 4:at + length]
+                    at += (length + 3) & ~3
+                mac = part.get(2, b"")   # NDA_LLADDR. NDA_DST is 1.
+                if not state & (0x01 | 0x20) and len(mac) == 6 and any(mac):   # neither incomplete nor failed
+                    address = socket.inet_ntoa(part[1])
+                    if found.get(address, ("", ASKING))[1] & ASKING:   # two network cards can both know it
+                        found[address] = mac.hex(":"), state
+                data = data[(size + 3) & ~3:]
     return found
 
 
@@ -237,11 +251,17 @@ async def find(addresses):
         # A device on the local network has to give its hardware address before anything else, so
         # two tries are enough there. Behind a router, only an answer from a port shows a device.
         near = {a for a in batch if any(ipaddress.ip_address(a) in n for n in local)}
-        for ports in (FIND[:1], FIND[1:2]):
-            known = neighbours()
-            await pool(knock(a, p) for a in batch for p in ports if a not in up and a not in known)
+        # The first try goes to every address, also to those that the kernel knows. It may forget
+        # one of them during the search, and one of them may have left.
+        began, known = time.monotonic(), set()
+        for port in FIND[:2]:
+            await pool(knock(a, port) for a in batch if a not in up and a not in known)
+            known = {a for a, (_, state) in neighbours().items() if not state & ASKING}
         await pool(knock(a, p) for a in batch for p in FIND[2:] if a not in up and a not in near)
-        seen = {a: mac for a, mac in neighbours().items() if a in batch}
+        # The kernel asks again for an address that it knew after five seconds, and gives up after three more.
+        while time.monotonic() - began < 9 and any(state & ASKING and a in near and a not in up for a, (_, state) in neighbours().items()):
+            await asyncio.sleep(.2)
+        seen = {a: mac for a, (mac, state) in neighbours().items() if a in batch and (a in up or not state & ASKING)}
         owners = list(seen.values())
         for a, mac in seen.items():
             macs[a] = mac
