@@ -1,26 +1,33 @@
-"""The store's window. It decides what happens; space.py paints it."""
+"""The store's window. It decides what happens; look.py paints it."""
+import getpass
 import json
 import os
-import random
+import pwd
 import re
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPalette, QPixmap, QShortcut
-from PySide6.QtWidgets import QApplication, QFrame, QMainWindow, QScrollArea
+from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, QPixmap, QShortcut
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from valcon_apps import ui
 
-from . import catalog, pictures
-from .space import Space
+from . import catalog, look, pictures, ratings, windows
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
           str(HERE.parent)]
 ROOT = ["/usr/bin/pkexec", "/usr/lib/valcon-apps/valcon_store/debian.py"]
 LIVE = Path("/run/live/medium")
+PROGRAMS = Path("/usr/share/applications")
 DAY = 86400
+TABS = ("Discover", "Create", "Develop", "Work", "Updates")
+PORTION = 36  # cards that are made at once; more follow while the user scrolls
+# The word on an app's card, for the first of these AppStream categories that it has.
+TAGS = (("Security", "Security"), ("Game", "Game"), ("Development", "Developer"), ("IDE", "Developer"), ("Audio", "Audio"), ("Video", "Media"),
+        ("AudioVideo", "Media"), ("Graphics", "Creativity"), ("Photography", "Creativity"), ("Office", "Office"), ("Chat", "Chat"), ("InstantMessaging", "Chat"),
+        ("Network", "Internet"), ("Education", "Learning"), ("Science", "Science"), ("System", "System"), ("Settings", "System"))
 
 
 def size(count):
@@ -31,65 +38,123 @@ def app_id(ref):
     return ref.split("/")[1]
 
 
+def tag_of(app):
+    if app["kind"] == "package":
+        return "Package"
+    has = set(app["categories"].split())
+    if {"Audio", "Video"} <= has:
+        return "Media"
+    if {"Network", "Monitor"} <= has:
+        return "Network"
+    return next((word for category, word in TAGS if category in has), "Tool")
+
+
 class Job:
     """One thing for the store to do: a program that prints JSON lines."""
 
-    def __init__(self, argv, kind="", app=None, offer=None, then=None):
-        self.argv, self.kind, self.app, self.offer, self.then = argv, kind, app, offer, then
+    def __init__(self, argv, kind="", item=None, offer=None, then=None):
+        self.argv, self.kind, self.item, self.offer, self.then = argv, kind, item, offer, then
         self.percent, self.stopping, self.answer, self.process, self.rest = 0, False, {}, None, b""
 
-    def words(self):
-        return {"install": "Installing", "remove": "Removing", "update": "Updating"}[self.kind]
+    def can_stop(self):
+        return self.argv[0] != ROOT[0] and self.kind == "install"  # apt must not be cut off halfway
+
+
+class Item:
+    """An app as the store shows it, with the places that it can come from."""
+
+    def __init__(self, app, offers, icon, name="", words=""):
+        self.app, self.offers, self.icon, self.key = dict(app), offers, icon, app["key"]
+        self.name, self.summary = ui.plain(name or app["name"], 80), ui.plain(words or app["summary"], 200)
+        self.tag, self.verified, self.rating = tag_of(app), False, None
 
 
 class Window(QMainWindow):
     def __init__(self, path=None):
         super().__init__()
         self.setWindowTitle("Valcon Store")
-        self.resize(1160, 760)
+        self.setPalette(look.palette())
+        self.resize(look.px(1130), look.px(800))
+        self.setMinimumSize(look.px(620), look.px(480))
         self.path = path
         self.catalog = catalog.Catalog(path)
-        self.picks = catalog.picks()
-        self.queue, self.job, self.watched, self.finished_app = [], None, None, None
-        self.body, self.offers, self.source, self.facts, self.sure = None, [], {}, {}, False
-        self.updates, self.looked, self.leaving = None, False, False
-        self.listing, self.apps, self.page, self.note, self.asked = "home", [], 0, "", ""
-        self.icons = {}
+        self.picks, self.ratings = catalog.picks(), ratings.read()
+        self.queue, self.job, self.source, self.facts, self.icons = [], None, {}, {}, {}
+        self.updates, self.looked, self.leaving, self.sure, self.behind = None, False, False, False, []
+        self.hero, self.head, self.shots, self.details, self.item = None, None, None, None, None
 
-        s = self.space = Space()
-        self.setCentralWidget(s)
-        s.typed.connect(lambda _text: self.typing.start())
-        s.entered.connect(self.first_result)
-        s.chosen.connect(self.open_app)
-        s.leave.connect(self.back)
-        s.main.connect(self.main_action)
-        s.about.connect(self.toggle_about)
-        s.owned.connect(self.show_mine)
-        s.remove.connect(self.remove)
-        s.stop.connect(self.stop)
-        s.watch.connect(self.watch)
-        s.further.connect(self.turn_page)
+        self.find = look.Search()
+        self.tabs = look.Tabs(TABS)
+        self.top = look.Top(self.tabs, self.find, look.Face(*self.user(), self.show_mine))
+        self.stack = QStackedWidget()
+        middle = QWidget()
+        rows = QVBoxLayout(middle)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        rows.addWidget(self.top)
+        rows.addWidget(self.stack, 1)
+        self.setCentralWidget(middle)
+        for w in (self, middle):
+            w.setAutoFillBackground(True)
+        self.fade, self.notice = look.Fade(middle), look.Notice(middle)
+        self.tabs.chosen.connect(self.show_tab)
+        self.find.textEdited.connect(lambda _t: self.typing.start())
+        self.find.returnPressed.connect(self.first_result)
         self.typing = QTimer(self, singleShot=True, interval=130)
         self.typing.timeout.connect(self.search)
-        self.quiet = QTimer(self, singleShot=True, interval=8000)
-        self.quiet.timeout.connect(lambda: self.job or s.set_work(""))
-        self.loader = pictures.Loader(self, s.set_shot)
-
-        for keys, does in ((QKeySequence.StandardKey.Find, self.to_field), (Qt.Key.Key_Escape, self.back), (QKeySequence.StandardKey.Back, self.back),
-                           (Qt.Key.Key_PageDown, lambda: self.move(1)), (Qt.Key.Key_PageUp, lambda: self.move(-1)),
-                           ("Ctrl+Right", lambda: self.move(1)), ("Ctrl+Left", lambda: self.move(-1))):
+        self.unsure = QTimer(self, singleShot=True, interval=4000)
+        self.unsure.timeout.connect(self.doubt)
+        self.loader = pictures.Loader(self, lambda number, picture: self.shots and self.shots.came(number, picture))
+        for keys, does in (("Ctrl+K", self.to_field), (QKeySequence.StandardKey.Find, self.to_field), (Qt.Key.Key_Escape, self.back), ("Alt+Left", self.back),
+                           (Qt.Key.Key_PageDown, lambda: self.leaf(1)), (Qt.Key.Key_PageUp, lambda: self.leaf(-1))):
             QShortcut(QKeySequence(keys), self, does)
+        for n, name in enumerate(TABS):
+            QShortcut(QKeySequence(f"Ctrl+{n + 1}"), self, lambda name=name: self.show_tab(name))
+        self.featured = [f for f in self.picks["featured"] if self.catalog.by_keys([f["key"]])]
+        self.turn = int(time.time() // DAY) % max(1, len(self.featured))  # another one every day
         self.read_installed()
-        self.show_home()
-        s.find.setFocus()
-        QTimer.singleShot(1500, self.freshen)  # after the first picture has come to rest
+        self.show_tab("Discover")
+        QTimer.singleShot(1200, self.freshen)  # after the first picture is there
+
+    @staticmethod
+    def user():
+        """The user's name, and the picture that they chose for their account."""
+        name = getpass.getuser()
+        try:
+            full = pwd.getpwnam(name).pw_gecos.split(",")[0].strip()
+        except KeyError:
+            full = ""
+        for path in (Path.home() / ".face.icon", Path.home() / ".face", Path("/var/lib/AccountsService/icons") / name):
+            if path.is_file():
+                picture = QImageReader(str(path))
+                picture.setDecideFormatFromContent(True)
+                if not (found := QPixmap.fromImage(picture.read())).isNull():
+                    return full or name, found
+        return full or name, QPixmap()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.notice.fit()
+
+    def keyPressEvent(self, event):
+        """Any letter that nobody else wants starts a search."""
+        text = event.text()
+        if text and text.isprintable() and not text.isspace() and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
+            self.find.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.find.setText((self.find.text() if self.place() == "search" else "") + text)
+            self.typing.start()
+        else:
+            super().keyPressEvent(event)
 
     def to_field(self):
-        self.space.find.setFocus()
-        self.space.find.selectAll()
+        self.find.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.find.selectAll()
 
-    def move(self, step):
-        self.space.turn(step) if self.space.place == "app" else self.turn_page(step)
+    def leaf(self, way):
+        page = self.stack.currentWidget()
+        bar = page.verticalScrollBar()
+        page.scroll.value = float(bar.value())
+        page.scroll.to(max(0, min(bar.maximum(), bar.value() + way * round(page.height() * .85))))
 
     # What there is, and what is installed.
 
@@ -107,24 +172,36 @@ class Window(QMainWindow):
         pictures.tidy()
 
     def freshened(self, job):
-        if job.answer.get("done"):
-            self.catalog = catalog.Catalog(self.path)
-            if self.listing == "home" and self.space.place == "home" and self.home_apps() != [b.app["key"] for b in self.space.bodies]:
-                self.show_home()
-            elif self.space.place == "results" and self.listing == "search":
-                self.search()
+        if not job.answer.get("done"):
+            return
+        before = self.discover_keys()
+        self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
+        for page in (self.stack.currentWidget(), *self.behind):
+            for shown in (*page.findChildren(look.Card), getattr(page, "head", None), getattr(page, "hero", None)):
+                if shown and shown.item:
+                    shown.rate(self.ratings.get(shown.item.key))
+        self.featured = [f for f in self.picks["featured"] if self.catalog.by_keys([f["key"]])]
+        self.turn %= max(1, len(self.featured))
+        if self.place() == "Discover" and not self.behind and before != self.discover_keys():
+            self.show_tab("Discover")
+        elif self.place() == "search":
+            page = self.stack.currentWidget()
+            self.open_installer(page.installer) if page.installer else self.search()
 
     def look_for_updates(self):
         if not self.looked and any(s == "flathub" for s, _ in self.installed):
             self.looked = True
             self.run(Job([*WORKER, "updates"], then=self.found_updates))
+        elif not self.looked:
+            self.updates = []
 
     def found_updates(self, job):
         if job.answer.get("done"):
             # Runtimes that apps share count as one update of their own only when no app has one.
             every = job.answer["updates"]
             self.updates = [r for r in every if r.startswith("app/")] or every[:1]
-        self.redraw_mine()
+        self.tabs.badge(len(self.updates or ()))
+        self.redraw_updates()
 
     def read_installed(self):
         """Read what is installed from dpkg's and flatpak's own files, which takes a few milliseconds."""
@@ -138,6 +215,7 @@ class Window(QMainWindow):
                         found.add(("debian", name))
         except OSError:
             pass
+        found |= {("valcon", o["key"]) for o in self.picks["own"] if (PROGRAMS / f"{o['key']}.desktop").exists()}
         for base in (catalog.FLATPAK, Path("/var/lib/flatpak")):
             for active in base.glob("app/*/x86_64/*/active"):
                 found.add(("flathub", f"app/{active.parts[-4]}/x86_64/{active.parts[-2]}"))
@@ -147,390 +225,626 @@ class Window(QMainWindow):
         """The offer that is installed, if any."""
         return next((o for o in offers if (o["source"], o["ref"]) in self.installed), None)
 
-    # Places: home, a search, and the user's own apps.
+    def chosen(self, item):
+        return (next((o for o in item.offers if o["source"] == self.source.get(item.key)), None) or self.has(item.offers)
+                or catalog.best(item.offers, item.app["categories"]))
+
+    def items(self, apps):
+        """Get apps ready to be shown."""
+        found = []
+        for a in apps:
+            offers = [dict(o) for o in self.catalog.offers(a["id"])] if "id" in a.keys() else [
+                {"source": "debian", "ref": a["name"], "maker": "", "license": "", "free": 1, "verified": None, "homepage": "", "version": ""}]
+            own = next((o for o in self.picks["own"] if a["key"] in (o["key"], *o["apps"]) and ("valcon", o["key"]) in self.installed), None)
+            if own and not self.has(offers):  # Valcon's own way brings the right driver along
+                offers = [{"source": "valcon", "ref": own["key"], "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
+                           "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
+            item = Item(a, offers, self.icon(a), self.picks["names"].get(a["key"], ""), self.picks["words"].get(a["key"], ""))
+            item.tag = self.picks["tags"].get(a["key"], item.tag)
+            item.rating = self.ratings.get(a["key"])
+            item.verified = bool(self.chosen(item)["verified"])
+            found.append(item)
+        return found
 
     def icon(self, app):
-        path = app["icon"]
+        path = app["icon"] or app["key"]
         if path not in self.icons:
-            pixmap = QPixmap(path) if path and os.path.exists(path) else QPixmap()
+            pixmap = QPixmap(path) if path.startswith("/") and os.path.exists(path) else QPixmap()
             if pixmap.isNull():
                 name = "utilities-terminal" if app["kind"] == "package" else app["name"].lower()
                 pixmap = QIcon.fromTheme(name, QIcon.fromTheme("application-x-executable")).pixmap(128, 128)
-            self.icons[path if path else app["key"]] = pixmap
-            return pixmap
+            self.icons[path] = pixmap
         return self.icons[path]
 
+    # Places. Each is a page; the ones that the user came from wait behind it.
+
+    def place(self):
+        page = self.stack.currentWidget()
+        return page.tab if page else ""
+
+    def show_page(self, page, keep=False):
+        """Show a page. keep: the page before it is where "Back" leads."""
+        def change():
+            old = self.stack.currentWidget()
+            self.stack.addWidget(page)
+            self.stack.setCurrentWidget(page)
+            if keep and old:
+                self.behind.append(old)
+                if len(self.behind) > 12:
+                    self.drop(self.behind.pop(1))
+            else:
+                for p in ([old] if old else []) + (self.behind if not keep else []):
+                    self.drop(p)
+                if not keep:
+                    self.behind = []
+        self.fade.over(self.stack, change)
+        self.arrived()
+
+    def drop(self, page):
+        self.stack.removeWidget(page)
+        page.deleteLater()
+
+    def arrived(self):
+        """Point everything at the page that is now in front."""
+        page = self.stack.currentWidget()
+        self.hero, self.head, self.shots, self.details, self.item = (getattr(page, n, None) for n in ("hero", "head", "shots", "details", "item"))
+        if page.tab in TABS:
+            self.tabs.go(page.tab)
+        elif page.tab == "search":
+            self.tabs.go("")
+        self.sure = False
+        wanted = self.shots and len(self.shots.full) < sum(x is not None for x in self.shots.sizes)
+        self.loader.load([address for address, *_ in page.shown] if wanted else [])
+        self.show_states()
+
+    def back(self):
+        if self.typing.isActive():
+            self.typing.stop()
+        if self.behind:
+            def change():
+                self.drop(self.stack.currentWidget())
+                self.stack.setCurrentWidget(self.behind.pop())
+            self.fade.over(self.stack, change)
+            self.arrived()
+            if self.place() != "search":
+                self.find.clear()
+        elif self.place() != "Discover":
+            self.show_tab("Discover")
+        self.stack.currentWidget().setFocus()
+
+    def grid(self, page, apps, even=False, portion=PORTION):
+        """Cards for these apps. If there are many, the rest is made while the user scrolls."""
+        grid, rest = look.Grid(even), list(apps)
+
+        def more():
+            if rest:
+                part = [self.card(i) for i in self.items(rest[:portion])]
+                del rest[:portion]
+                grid.add(part)
+                self.show_states(part)
+        more()
+        page.near_end.connect(more)
+        page.add(grid)
+        return grid
+
+    def card(self, item):
+        return look.Card(item, self.open_app, self.act)
+
     @staticmethod
-    def clean(app):
-        return {**dict(app), "name": ui.plain(app["name"], 80), "summary": ui.plain(app["summary"], 160)}
+    def title(text, *beside, large=False):
+        words = ui.label(text, wrap=False)
+        words.setFont(look.type_(27 if large else 18, look.Weight.Bold if large else look.Weight.DemiBold))
+        row = QHBoxLayout()
+        row.addWidget(words)
+        row.addStretch(1)
+        for b in beside:
+            row.addWidget(b)
+        return row
 
-    def home_apps(self):
-        """Nine of the suggestions, others every day."""
-        keys = [a["key"] for a in self.catalog.by_keys(self.picks["start"])]
-        random.Random(time.strftime("%Y%j")).shuffle(keys)
-        return keys[:9]
+    @staticmethod
+    def note(text):
+        words = ui.label(text)
+        words.setFont(look.type_(15))
+        words.setForegroundRole(look.Role.PlaceholderText)
+        return words
 
-    def show_home(self):
-        self.listing, self.body = "home", None
-        apps = [self.clean(a) for a in self.catalog.by_keys(self.home_apps())]
-        self.space.show_home(apps, [self.icon(a) for a in apps])
+    def discover_keys(self):
+        keys = [k for s in self.picks["discover"] for k in s["keys"]] + [f["key"] for f in self.picks["featured"]]
+        return [a["key"] for a in self.catalog.by_keys(keys)]
 
-    def show_list(self, listing, apps, note="", page=0, past=True):
-        """Show one screenful of apps. More of them lie behind."""
-        self.listing, self.apps, self.note, self.body = listing, apps, note, None
-        s = self.space
-        many = s.per_screen()
-        self.page = max(0, min(page, (len(apps) - 1) // many))
-        part = [self.clean(a) for a in apps[self.page * many:(self.page + 1) * many]]
-        s.show_results(part, [self.icon(a) for a in part], past, note, owned=listing == "mine")
-        row = []
-        if self.page:
-            row.append(("Previous", lambda: self.turn_page(-1)))
-        if (self.page + 1) * many < len(apps):
-            row.append(("More", lambda: self.turn_page(1)))
-        elif listing == "search":
-            row.append(("Search every Debian package", self.search_debian))
-        if listing == "mine" and self.updates:
-            row.append((f"Update {len(self.updates)} app{'s' * (len(self.updates) > 1)}", self.update_all))
-        s.set_row(*row)
+    def show_tab(self, name):
+        self.typing.stop()
+        self.find.clear()
+        page = look.Page(name)
+        if name == "Discover":
+            self.fill_discover(page)
+        elif name == "Updates":
+            self.fill_updates(page)
+        else:
+            about = self.picks[name]
+            page.add(8, self.title(name, large=True), 4, self.note(about["words"]), 14)
+            first = self.catalog.by_keys(about["keys"])
+            self.grid(page, first, even=True)
+            seen, rest = {a["key"] for a in first}, {}
+            for g in about["groups"]:
+                rest.update((a["key"], a) for a in self.catalog.group(g) if a["key"] not in seen)
+            page.add(26, self.title(f"{len(rest):,} more"), 6)
+            self.grid(page, sorted(rest.values(), key=lambda a: a["name"].lower()))
+        page.column.addStretch(1)
+        self.show_page(page)
+        if name == "Discover" and self.hero:
+            self.feature(self.turn)
+        if name == "Updates":
+            self.looked = self.looked and self.updates is not None
+            self.look_for_updates()
 
-    def turn_page(self, step):
-        if self.space.place == "results":
-            to = self.page + step
-            if 0 <= to * self.space.per_screen() < len(self.apps):
-                self.show_list(self.listing, self.apps, self.note, to, past=step > 0)
+    def fill_discover(self, page):
+        page.hero = None
+        if self.featured:
+            page.hero = look.Hero(len(self.featured), lambda: self.act(self.hero.item), lambda: self.open_app(self.hero.item))
+            page.hero.turned.connect(self.feature)
+            page.add(4, page.hero)
+        for s in self.picks["discover"]:
+            apps = self.catalog.by_keys(s["keys"])
+            if apps:
+                page.add(28, self.title(s["title"], look.Pill(f"{s['more']} →", lambda s=s: self.show_group(s["group"]), plain=True)), 4)
+                self.grid(page, apps, even=True)
+
+    def feature(self, number):
+        """Show one of the featured apps in the large card."""
+        self.turn, f = number, self.featured[number]
+        item = self.items(self.catalog.by_keys([f["key"]]))[0]
+        self.hero.show_(number, f, item)
+        self.learn(item)
+        self.show_states()
+
+    def show_group(self, name):
+        page, apps = look.Page("group"), self.catalog.group(name)
+        page.add(self.way_back(), 6, self.title(name, large=True), 4, self.note(f"{len(apps):,} apps"), 12)
+        self.grid(page, apps)
+        page.column.addStretch(1)
+        self.show_page(page, keep=True)
+
+    def way_back(self):
+        row = QHBoxLayout()
+        row.addWidget(look.Pill("←  Back", self.back, plain=True))
+        row.addStretch(1)
+        return row
 
     def search(self):
         self.typing.stop()
-        text = self.space.find.text().strip()
+        text = self.find.text().strip()
         if not text:
-            if self.space.place != "home":
-                self.show_home()
+            if self.place() == "search":
+                self.back()
             return
         found = self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
-        note = "" if found else "Nothing has this name."
-        if other:
+        note = "" if found or self.own(text) else "Nothing has this name."
+        if other and not any(a["name"].lower().startswith(text.lower()) for a in found):  # "Visual Studio Code" isn't "Visual Studio"
             use = self.catalog.by_keys(other["use"])
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
-            note = f"{other['title']} isn't made for Linux. These are the closest."
-        self.show_list("search", found, note)
+            note = self.instead(other, use)
+        self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
+
+    @staticmethod
+    def instead(entry, apps):
+        """What to say about an app that the store doesn't have."""
+        lead = {0: "", 1: " This is the closest."}.get(len(apps), " These are the closest.")
+        return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
+
+    def open_installer(self, path):
+        """Someone opened an installer for Windows: offer the app for Valcon. The file is only read."""
+        kind, name, found = windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
+        entry = found if kind == "known" else {}
+        apps = self.own(entry["own"], key=True) if "own" in entry else []
+        apps += self.catalog.by_keys(entry.get("use", []) if entry else found)
+        if entry:
+            note = self.instead(entry, apps)
+        elif not apps:
+            note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
+        elif kind == "same":
+            note = "This file is for Windows. Here is the app for Valcon."
+        else:
+            note = f"This program is for Windows. {'This app has' if len(apps) == 1 else 'These apps have'} a similar name."
+        self.typing.stop()
+        self.find.clear()
+        self.show_found(apps, note, look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path])),
+                        title=os.path.basename(path), installer=path)
+
+    def own(self, text, key=False):
+        """Valcon's own programs that this search is about, or the one with this key."""
+        icons = "/usr/share/icons/hicolor/scalable/apps"
+        return [{"key": o["key"], "name": o["name"], "summary": o["summary"], "about": "", "icon": f"{icons}/{o['key']}.svg", "launch": f"{o['key']}.desktop",
+                 "kind": "desktop-application", "categories": o["categories"], "shots": ""}
+                for o in self.picks["own"] if ("valcon", o["key"]) in self.installed
+                and (o["key"] == text if key else any(len(text) > 2 and n.startswith(text.lower()) for n in o["names"]))]
+
+    def show_found(self, apps, note, *below, title="", installer=""):
+        page = look.Page("search")
+        page.words, page.installer = note, installer
+        page.add(8, self.title(f"“{ui.plain(title or self.find.text().strip(), 60)}”", large=True), 4)
+        if note:
+            page.add(self.note(note))
+        page.add(12)
+        page.grid = self.grid(page, apps)
+        row = QHBoxLayout()
+        for b in below:
+            row.addWidget(b)
+        row.addStretch(1)
+        page.add(18, row)
+        page.column.addStretch(1)
+        if self.place() == "search":  # another letter: this list takes the place of the last one
+            old = self.stack.currentWidget()
+            self.stack.addWidget(page)
+            self.stack.setCurrentWidget(page)
+            self.drop(old)
+            self.arrived()
+        else:
+            self.show_page(page, keep=True)
 
     def search_debian(self):
         """Look through all of Debian's packages, which also has tools for the terminal."""
-        text = self.space.find.text().strip()
-        p = QProcess(self)
+        text = self.find.text().strip()
 
-        def done():
-            if self.space.find.text().strip() != text or self.space.place != "results":
-                return
-            lines = [l.split(" - ", 1) for l in bytes(p.readAllStandardOutput()).decode(errors="replace").splitlines() if " - " in l]
-            word = text.lower()
-            lines.sort(key=lambda l: (l[0] != word, not l[0].startswith(word), word not in l[0], l[0]))
-            apps = [{"key": f"package:{name}", "name": name, "summary": summary, "about": "", "icon": "", "launch": "", "kind": "package",
-                     "categories": "", "shots": ""} for name, summary in lines[:200]]
-            self.show_list("packages", apps, "Many of these are tools for the terminal." if apps else "Debian has nothing about this.")
-        p.finished.connect(done)
-        p.start("/usr/bin/apt-cache", ["search", "--", *(re.escape(w) for w in text.split())])
+        def done(rows):
+            if self.find.text().strip() == text and self.place() == "search":
+                found = [l.split(" - ", 1) for l in rows if " - " in l]
+                word = text.lower()
+                found.sort(key=lambda l: (l[0] != word, not l[0].startswith(word), word not in l[0], l[0]))
+                apps = [{"key": f"package:{name}", "name": name, "summary": summary, "about": "", "icon": "", "launch": "", "kind": "package",
+                         "categories": "", "shots": ""} for name, summary in found[:300]]
+                self.show_found(apps, "Many of these are tools for the terminal." if apps else "Debian has nothing about this.")
+        self.ask(["/usr/bin/apt-cache", "search", "--", *(re.escape(w) for w in text.split())], done)
 
     def first_result(self):
         self.search()
-        if self.space.place == "results" and self.space.bodies:
-            self.open_app(self.space.bodies[0])
+        page = self.stack.currentWidget()
+        if page.tab == "search" and page.grid.cards:
+            self.open_app(page.grid.cards[0].item)
+
+    # Updates, and the user's own apps.
 
     def show_mine(self):
-        self.space.find.clear()
-        self.typing.stop()
-        self.looked = self.looked and self.updates is not None
-        self.look_for_updates()
-        self.draw_mine()
+        self.show_tab("Updates")
+        page = self.stack.currentWidget()
+        QTimer.singleShot(0, lambda: page is self.stack.currentWidget() and page.verticalScrollBar().setValue(page.mine.geometry().top() - look.px(60)))
 
-    def draw_mine(self, page=0, past=True):
+    def fill_updates(self, page):
+        ready = [r for r in self.updates or () if r.startswith("app/")]
+        page.all = look.Pill("Update all", self.update_all, main=True)
+        if not self.updates:
+            page.all.hide()
+        page.add(8, self.title("Updates", page.all, large=True), 4)
+        busy = self.job and self.job.kind == "update" and not self.job.item
+        page.words = ("Updating your apps." if busy else "Looking for updates." if self.updates is None else "Everything is up to date." if not self.updates else
+                      f"{len(ready)} {'apps have' if len(ready) > 1 else 'app has'} a new version." if ready else "Parts that your apps share have a new version.")
+        page.add(self.note(page.words), 10)
+        apps = {a["key"]: a for r in ready if (a := self.catalog.by_ref("flathub", r))}
+        if apps:
+            self.grid(page, apps.values())
         mine = {a["key"]: a for s, r in self.installed if (a := self.catalog.by_ref(s, r))}
         # What the user added comes before what the image brought along.
         added = {a["key"] for s, r in self.installed if s == "flathub" and (a := self.catalog.by_ref(s, r))}
-        apps = sorted(mine.values(), key=lambda a: (a["key"] not in added, a["name"].lower()))
-        self.show_list("mine", apps, "" if apps else "Apps that you install are found here.", page, past)
+        page.add(26, self.title("My apps"), 2, self.note("Debian's apps are updated together with the system." if mine else "Apps that you install are found here."), 8)
+        page.mine = self.grid(page, sorted((a for a in mine.values() if a["key"] not in apps), key=lambda a: (a["key"] not in added, a["name"].lower())))
 
-    def redraw_mine(self):
-        if self.listing == "mine" and self.space.place == "results":
-            self.draw_mine(self.page)
-
-    def back(self):
-        place = self.space.place
-        self.sure = False
-        if place == "about" or place == "install" and self.body:
-            self.watched = None
-            self.show_app()
-            self.show_work()
-        elif place == "app" and self.listing != "home":
-            self.loader.load([])
-            if self.listing == "mine":
-                self.draw_mine(self.page, past=False)
-            else:
-                self.show_list(self.listing, self.apps, self.note, self.page, past=False)
-        elif place != "home":
-            self.space.find.clear()
-            self.show_home()
-        if place != "about":
-            self.space.find.setFocus()
+    def redraw_updates(self):
+        """Build the page again where it stands."""
+        old = self.stack.currentWidget()
+        if old and old.tab == "Updates":
+            at = old.verticalScrollBar().value()
+            page = look.Page("Updates")
+            self.fill_updates(page)
+            page.column.addStretch(1)
+            self.stack.addWidget(page)
+            self.stack.setCurrentWidget(page)
+            self.drop(old)
+            self.arrived()
+            QTimer.singleShot(0, lambda: page is self.stack.currentWidget() and page.verticalScrollBar().setValue(at))
 
     # One app.
 
-    def open_app(self, body):
-        """Fly to the app that was chosen."""
+    def open_app(self, item):
         self.typing.stop()
-        self.body, self.sure = body, False
-        app = body.app
-        row = next(iter(self.catalog.by_keys([app["key"]])), None)
-        self.offers = [dict(o) for o in self.catalog.offers(row["id"])] if row else [
-            {"source": "debian", "ref": app["name"], "maker": "", "license": "", "free": 1, "verified": None, "homepage": "", "version": ""}]
-        job = next((j for j in [self.job, *self.queue] if j and j.app and j.app["key"] == app["key"]), None)
-        self.watch(job) if job else self.show_app()
+        page = look.Page("app")
+        page.item, page.head, page.details = item, look.Head(item), None
+        page.shown = json.loads(item.app["shots"] or "[]")
+        page.shots = look.Shots([s[1:] for s in page.shown])
+        page.go, page.gone, page.more = look.Pill("Get", lambda: self.act(item), main=True, large=True), look.Pill("Remove", self.remove, large=True), \
+            look.Pill("About this app", self.toggle_about, large=True)
+        row = QHBoxLayout()
+        row.setSpacing(look.px(12))
+        for b in (page.go, page.more, page.gone):
+            row.addWidget(b)
+        row.addStretch(1)
+        page.add(self.way_back(), 10, page.head, 14, row, 16)
+        page.add(page.shots, 20)
+        page.panel = QVBoxLayout()
+        page.add(page.panel)
+        if item.app["about"]:
+            page.add(look.Words(item.app["about"][:6000]))
+        page.column.addStretch(1)
+        self.show_page(page, keep=True)
+        self.learn(item)
+        page.go.setFocus(Qt.FocusReason.OtherFocusReason)
 
-    def chosen(self):
-        app = self.body.app
-        return (next((o for o in self.offers if o["source"] == self.source.get(app["key"])), None) or self.has(self.offers)
-                or catalog.best(self.offers, app["categories"]))
+    def opens(self, item, o):
+        return o["source"] != "debian" or bool(item.app["launch"]) and item.app["kind"] != "console-application"
 
-    def opens(self, app, o):
-        return o["source"] == "flathub" or bool(app["launch"]) and app["kind"] != "console-application"
+    def job_of(self, item):
+        return next((j for j in [self.job, *self.queue] if j and j.item and j.item.key == item.key), None)
 
-    def show_app(self):
-        app, o = self.body.app, self.chosen()
-        here = self.has([o])
-        shots = json.loads(app["shots"] or "[]")
-        fresh = self.space.place not in ("app", "about") or self.space.hero is not self.body
-        self.space.show_app(self.body, [s[1:] for s in shots], ("Open" if self.opens(app, o) else "Installed") if here else "Install", owned=bool(here))
-        self.space.go.setEnabled(not here or self.opens(app, o))
-        self.space.go.setFocus()
-        if fresh:
-            self.loader.load([s[0] for s in shots])
+    def state(self, item):
+        """What an app's button says now: word, how far it is, whether a click stops it, whether it can be clicked."""
+        job, o = self.job_of(item), self.chosen(item)
+        if job and job is not self.job:
+            return "Waiting", 0., True, True
+        if job:
+            words = "Stopping" if job.stopping else f"{job.percent} %" if job.percent else {"install": "Installing", "remove": "Removing", "update": "Updating"}[job.kind]
+            return words, job.percent / 100, job.can_stop() and not job.stopping, job.can_stop() and not job.stopping
+        if o["source"] == "valcon" and item.key != o["ref"]:
+            return "Set up", None, False, True
+        if self.has([o]):
+            if o["ref"] in (self.updates or ()):
+                return "Update", None, False, True
+            return ("Open" if self.opens(item, o) else "Installed"), None, False, self.opens(item, o)
+        return "Install", None, False, True
 
-    def main_action(self):
-        """The one amber button: install, open, or try again."""
-        app, o = self.body.app, self.chosen()
-        if self.space.place == "install" and self.space.failed and self.watched.kind == "remove":
-            self.sure = True
-            self.remove()
-        elif self.has([o]):
-            self.launch(app, o)
+    def show_states(self, cards=None):
+        """Bring every button on the page up to date."""
+        page = self.stack.currentWidget()
+        for c in cards if cards is not None else page.findChildren(look.Card):
+            c.pill.say(*self.state(c.item), name=c.item.name)
+            c.place()
+        if cards is not None:
+            return
+        if self.hero and self.hero.item:
+            word, *rest = self.state(self.hero.item)
+            self.hero.get.say("Get" if word == "Install" else word, *rest, name=self.hero.item.name)
+            self.hero.place()
+        if self.head:
+            word, *rest = self.state(self.item)
+            page.go.say(word, *rest, name=self.item.name)
+            o = self.chosen(self.item)
+            here = o["source"] != "valcon" and self.has([o]) and not self.job_of(self.item)
+            page.gone.setVisible(bool(here))
+            page.gone.say("Yes, remove it" if self.sure else "Remove", name=self.item.name)
+        if page.tab == "Updates" and self.job and self.job.kind == "update" and not self.job.item:
+            page.all.show()
+            page.all.say(f"{self.job.percent} %", self.job.percent / 100, enabled=False)
+
+    def act(self, item):
+        """The one button of an app: install, stop, update or open."""
+        job, o = self.job_of(item), self.chosen(item)
+        if job:
+            self.stop(job)
+        elif not self.has([o]):
+            self.install(item, o)
+        elif o["ref"] in (self.updates or ()):
+            self.start(Job([*WORKER, "update", o["ref"]], "update", item, o, self.changed))
         else:
-            self.install(app, o)
+            self.launch(item, o)
 
-    def install(self, app, o):
+    def install(self, item, o):
         argv = [*ROOT, "install", o["ref"]] if o["source"] == "debian" else [*WORKER, "install", o["ref"]]
-        job = Job(argv, "install", app, o, self.changed)
-        self.start(job)
-        self.watch(job)
+        self.start(Job(argv, "install", item, o, self.changed))
 
     def remove(self):
         if not self.sure:  # a second click, so that a slip doesn't remove anything
             self.sure = True
-            self.space.drop.setText("Yes, remove it")
-            self.space.set_buttons()
-            QTimer.singleShot(4000, self.unsure)
+            self.unsure.start()
+            self.show_states()
             return
         self.sure = False
-        app, o = self.body.app, self.chosen()
-        argv = [*ROOT, "remove", o["ref"]] if o["source"] == "debian" else [*WORKER, "remove", o["ref"]]
-        job = Job(argv, "remove", app, o, self.changed)
-        self.start(job)
-        self.watch(job)
+        item, o = self.item, self.chosen(self.item)
+        self.start_removing(item, o)
 
-    def unsure(self):
+    def start_removing(self, item, o):
+        self.start(Job([*(ROOT if o["source"] == "debian" else WORKER), "remove", o["ref"]], "remove", item, o, self.changed))
+
+    def doubt(self):
         if self.sure:
             self.sure = False
-            self.space.drop.setText("Remove")
-            self.space.set_buttons()
+            self.show_states()
 
-    def launch(self, app, o):
+    def launch(self, item, o):
         if o["source"] == "flathub":
             QProcess.startDetached("/usr/bin/flatpak", ["run", app_id(o["ref"])])
         else:
-            QProcess.startDetached("/usr/bin/kstart", ["--application", app["launch"].removesuffix(".desktop")])
+            program = o["ref"] if o["source"] == "valcon" else item.app["launch"].removesuffix(".desktop")
+            QProcess.startDetached("/usr/bin/kstart", ["--application", program])
+        self.notice.say(f"Opening {ui.plain(item.name, 40)}")
 
-    # What is known about an app, for those who ask.
+    # What is known about an app.
 
-    def toggle_about(self):
-        if self.space.place == "about":
-            self.show_app()
-        else:
+    def learn(self, item):
+        """Find an app's version and size, and show them once they are known."""
+        o = self.chosen(item)
+        if o["source"] != "valcon" and o["ref"] not in self.facts:
+            self.facts[o["ref"]] = None
+            if o["source"] == "flathub":
+                self.run(Job([*WORKER, "about", o["ref"]], then=lambda j: self.got_facts(o["ref"], j.answer if j.answer.get("done") else {"error": True})))
+            else:
+                self.ask_apt(o["ref"])
+        self.show_facts()
+
+    def ask(self, argv, answer):
+        """Run a short command that changes nothing, and hand its lines over."""
+        p = QProcess(self)
+
+        def done(*_):
+            said = bytes(p.readAllStandardOutput()).decode(errors="replace").splitlines()
+            p.deleteLater()
+            answer(said)
+        p.finished.connect(done)
+        p.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and answer([]))
+        p.start(argv[0], argv[1:])
+
+    def ask_apt(self, package):
+        """A Debian package's version, and the size of everything that would be downloaded for it."""
+        facts = {}
+
+        def shown(rows):
+            said = dict(l.split(": ", 1) for l in rows if re.match(r"[A-Z][\w-]*: ", l))
+            if not said:
+                self.got_facts(package, {"error": True})
+                return
+            facts["version"] = re.sub(r"^\d+:|[+~](dfsg|ds|git|really|repack).*|-[^-]*$", "", said.get("Version", ""))
+            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package], listed)
+
+        def listed(rows):
+            sizes = [l.split()[2] for l in rows if l.startswith("'") and len(l.split()) > 2]
+            self.got_facts(package, {**facts, "download": sum(int(n) for n in sizes if n.isdigit())})
+        self.ask(["/usr/bin/apt-cache", "show", "--no-all-versions", "--", package], shown)
+
+    def got_facts(self, ref, facts):
+        self.facts[ref] = facts
+        self.show_facts()
+        if self.details and self.chosen(self.item)["ref"] == ref:
             self.show_about()
+        if facts.get("error"):
+            del self.facts[ref]  # try again the next time
+
+    def show_facts(self):
+        for place, item in ((self.hero, self.hero and self.hero.item), (self.head, self.item)):
+            if place and item:
+                o = self.chosen(item)
+                facts = self.facts.get(o["ref"]) or {}
+                version = facts.get("version") or o["version"]
+                place.know([w for w in (ui.plain(version if not version[:1].isdigit() else f"v{version}", 24), size(facts["download"]) if facts.get("download") else "",
+                                        "Open Source" if o["free"] else "") if w])
 
     @staticmethod
     def origin(o):
+        if o["source"] == "valcon":
+            return o["origin"]
         if o["source"] == "debian":
             return "Packaged by Debian and updated together with the system. Installing asks for your password."
         if o["verified"]:
             return "From the app's own maker, which Flathub has confirmed. Installed for you only."
         return "Packaged by the community on Flathub, which has not confirmed a link to the app's maker. Installed for you only."
 
+    def toggle_about(self):
+        page = self.stack.currentWidget()
+        if self.details:
+            page.details = self.details = self.close_about(page)
+        else:
+            self.learn(self.item)
+            self.show_about()
+
+    @staticmethod
+    def close_about(page):
+        while page.panel.count():
+            part = page.panel.takeAt(0).widget()
+            part.hide()
+            part.deleteLater()
+
     def show_about(self):
-        app, o = self.body.app, self.chosen()
-        facts = self.facts.get(o["ref"]) if o["source"] == "flathub" else {}
-        if facts is None:
-            self.facts[o["ref"]] = facts = {}
-            self.run(Job([*WORKER, "about", o["ref"]], then=lambda j: self.got_facts(o["ref"], j)))
-        reach = "Everything that you can reach yourself, as all apps from Debian"
-        sizes = ""
+        page, item, o = self.stack.currentWidget(), self.item, self.chosen(self.item)
+        facts = self.facts.get(o["ref"])
+        reach, sizes = "" if o["source"] == "valcon" else "Everything that you can reach yourself, as all apps from Debian", ""
         if o["source"] == "flathub":
-            reach = "Looking this up" if not facts else "This could not be looked up. Is the internet connected?" if facts.get("error") else \
+            reach = "Looking this up" if facts is None else "This could not be looked up. Is the internet connected?" if facts.get("error") else \
                 "\n".join(words for _, words in facts["permissions"])
-            if facts.get("download"):
-                sizes = f"{size(facts['download'])} to download, plus shared parts the first time. {size(facts['installed'])} on disk."
-        rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", o["version"]),
+        facts = facts or {}
+        if facts.get("download"):
+            sizes = f"{size(facts['download'])} to download, plus shared parts the first time. {size(facts['installed'])} on disk." if o["source"] == "flathub" else \
+                f"{size(facts['download'])} to download, with everything that it needs."
+        rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
-                ("Package" if o["source"] == "debian" else "App ID", o["ref"] if o["source"] == "debian" else app_id(o["ref"]))]
+                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", o["ref"])]
         parts = []
-        if app["about"]:
-            parts += [ui.label(app["about"][:6000], select=True), 0]
         for name, words in rows:
             if words:
                 title = ui.label(name, muted=True, wrap=False)
-                title.setFixedWidth(96)
+                title.setFixedWidth(look.px(104))
                 title.setAlignment(Qt.AlignmentFlag.AlignTop)
                 line = ui.box(title, ui.label("\n".join(ui.plain(w, 400) for w in words.split("\n")), select=True), across=True, gap=12)
                 line.setStretch(1, 1)
                 parts.append(line)
         links = []
-        if not self.has(self.offers):
-            for other in self.offers:
+        if not self.has(item.offers) and not self.job_of(item):
+            for other in item.offers:
                 if other is not o:
-                    links.append(ui.button("Use Debian's version" if other["source"] == "debian" else "Use Flathub's version", lambda other=other: self.choose(other)))
+                    links.append(look.Pill("Use Debian's version" if other["source"] == "debian" else "Use Flathub's version", lambda other=other: self.choose(other)))
         if QUrl(o["homepage"]).scheme() in ("http", "https"):
-            links.append(ui.button("Open its website", lambda: QDesktopServices.openUrl(QUrl(o["homepage"])), tip=o["homepage"]))
+            links.append(look.Pill("Open its website", lambda: QDesktopServices.openUrl(QUrl(o["homepage"]))))
+            links[-1].setToolTip(o["homepage"])
         if links:
             parts.append(ui.box(*links, 1, across=True))
-        inside = ui.page(*parts, 1, margins=28, gap=12)
-        panel = QScrollArea()
-        look = QPalette(self.space.palette())
-        for role, color in ((QPalette.ColorRole.Window, "#0C0E11"), (QPalette.ColorRole.Button, "#161A1F"), (QPalette.ColorRole.ButtonText, "#DDE2E7"),
-                            (QPalette.ColorRole.PlaceholderText, "#8D969F")):
-            look.setColor(role, QColor(color))
-        panel.setPalette(look)
-        panel.setAutoFillBackground(True)
-        panel.setFrameShape(QFrame.Shape.NoFrame)
-        panel.setWidgetResizable(True)
-        panel.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        panel.setWidget(inside)
-        inside.setAutoFillBackground(True)  # opaque, so that scrolling doesn't paint the stars again
-        self.space.show_panel(panel)
-
-    def got_facts(self, ref, job):
-        self.facts[ref] = job.answer if job.answer.get("done") else {"error": True}
-        if self.space.place == "about" and self.chosen()["ref"] == ref:
-            self.show_about()
-        if self.facts[ref].get("error"):
-            del self.facts[ref]  # try again the next time
+        self.close_about(page)
+        page.details = self.details = look.Panel()
+        self.details.setLayout(ui.box(*parts, margins=look.px(20), gap=look.px(11)))
+        page.panel.addWidget(self.details)
+        gap = QWidget()
+        gap.setFixedHeight(look.px(20))
+        page.panel.addWidget(gap)
 
     def choose(self, offer):
-        self.source[self.body.app["key"]] = offer["source"]
-        QTimer.singleShot(0, self.show_about)  # not while the button that called this is still in use
+        def change():
+            self.source[self.item.key] = offer["source"]
+            self.item.verified = bool(offer["verified"])
+            self.learn(self.item)
+            self.show_about()
+            self.show_states()
+            self.head.update()
+        QTimer.singleShot(0, change)  # not while the button that called this is still in use
 
     # Jobs.
 
-    def watch(self, job=None):
-        """Show a job in full: the app inside its ring."""
-        job = job or self.watched or self.job
-        if job is None or job.app is None:
-            app = self.finished_app
-            if app:
-                self.space.set_work("")
-                self.open_app(self.body_of(app))
-            return
-        if self.body is None or self.body.app["key"] != job.app["key"]:
-            self.open_app(self.body_of(job.app))
-            return
-        self.watched = job
-        self.space.set_work("")
-        self.space.show_install(self.body, self.job_words(job), job.percent / 100, self.can_stop(job))
-        self.space.find.clearFocus()
-
-    def body_of(self, app):
-        """The app as it is on the screen, or a new one that comes from far away."""
-        s = self.space
-        found = next((b for b in s.bodies if b.app["key"] == app["key"]), None)
-        if not found:
-            s.pass_by()
-            found = s.new_body(app, self.icon(app))
-        return found
-
-    def job_words(self, job):
-        return job.words() if job is self.job else f"Waiting for {ui.plain(self.job.app['name'], 40) if self.job and self.job.app else 'an update'}"
-
-    @staticmethod
-    def can_stop(job):
-        return job.argv[0] != ROOT[0] and job.kind == "install"  # apt must not be cut off halfway
-
-    def show_work(self, text=""):
-        """Keep a job in the corner while the user looks at something else."""
-        job = self.job
-        if text:
-            self.quiet.start()
-        elif job and job is not self.watched:
-            self.quiet.stop()
-            text = f"{job.words()} {ui.plain(job.app['name'], 40) if job.app else 'apps'}  {job.percent} %"
-        elif self.quiet.isActive():
-            return
-        self.space.set_work(text)
-
     def update_all(self):
         self.start(Job([*WORKER, "update"], "update", then=self.updated))
-        self.updates = []
-        self.redraw_mine()
+        self.redraw_updates()
 
     def updated(self, job):
         self.updates, self.looked = None, False
         self.look_for_updates()
-        self.finished_app = None
-        self.show_work("Everything is up to date" if job.answer.get("done") else "" if job.answer.get("stopped") else "The update didn't work")
+        self.redraw_updates()
+        if job.answer.get("done"):
+            self.notice.say("Everything is up to date")
+        elif job.answer.get("error"):
+            self.notice.say("The update didn't work", ui.plain(job.answer["error"], 220), "Try again", self.again(self.update_all), stay=True)
+
+    def again(self, action):
+        def go():
+            self.notice.leave()
+            action()
+        return go
 
     def changed(self, job):
-        """An install or a removal is over, one way or the other."""
+        """An install, an update or a removal is over, one way or the other."""
         self.read_installed()
-        self.updates, self.looked = None, False
+        self.updates, self.looked = None if job.kind == "update" else self.updates, False
         self.look_for_updates()
-        name, seen, answer = ui.plain(job.app["name"], 40), job is self.watched, job.answer
-        self.finished_app = job.app
+        name, answer = ui.plain(job.item.name, 40), job.answer
         if answer.get("done"):
             if job.kind == "remove":
-                if seen:
-                    self.watched = None
-                    self.show_app()
-                else:
-                    self.show_work(f"{name} is removed")
-            elif seen:
-                opens = self.opens(job.app, job.offer)
-                self.space.go.setEnabled(True)
-                self.space.arrived("Ready until you shut down" if LIVE.exists() else "Ready", opens)
+                self.notice.say(f"{name} is removed")
             else:
-                self.show_work(f"{name} is ready")
+                opens = self.opens(job.item, job.offer)
+                self.notice.say(f"{name} is up to date" if job.kind == "update" else f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "",
+                                "Open" if opens else "", self.again(lambda: self.launch(job.item, job.offer)))
         elif answer.get("error"):
-            if seen:
-                self.space.go.setEnabled(True)
-                self.space.fail("It didn't work", ui.plain(answer["error"], 220))
-            else:
-                self.show_work(f"{name} didn't work")
-        elif seen:  # stopped, or the password box was closed
-            self.watched = None
-            self.show_app()
-        self.redraw_mine()
+            again = {"install": lambda: self.install(job.item, job.offer), "remove": lambda: self.start_removing(job.item, job.offer),
+                     "update": lambda: self.act(job.item)}[job.kind]
+            self.notice.say({"install": f"{name} couldn't be installed", "remove": f"{name} couldn't be removed", "update": f"{name} couldn't be updated"}[job.kind],
+                            ui.plain(answer["error"], 220), "Try again", self.again(again), stay=True)
+        self.redraw_updates()
+        self.show_states()
 
     def start(self, job):
         """Run a job after those that are waiting. Only one changes the system at a time."""
         self.queue.append(job)
         self.next()
+        self.show_states()
 
     def next(self):
         if self.job is None and self.queue:
             self.job = self.queue.pop(0)
-            if self.job is self.watched:
-                self.space.words = self.job_words(self.job)
-                self.space.update()
             self.run(self.job)
-            self.show_work()
+            self.show_states()
 
     def run(self, job):
         p = job.process = QProcess(self)
@@ -542,20 +856,18 @@ class Window(QMainWindow):
         p.start(job.argv[0], job.argv[1:])
 
     def hear(self, job):
-        *lines, job.rest = (job.rest + bytes(job.process.readAllStandardOutput())).split(b"\n")
-        for line in lines:
+        *said, job.rest = (job.rest + bytes(job.process.readAllStandardOutput())).split(b"\n")
+        for line in said:
             try:
-                said = json.loads(line)
+                word = json.loads(line)
             except ValueError:
                 continue
-            if "percent" in said:
-                job.percent = said["percent"]
-                if job is self.watched and self.space.place == "install":
-                    self.space.progress(job.percent / 100)
-                elif job is self.job:
-                    self.show_work()
+            if "percent" in word:
+                job.percent = word["percent"]
+                if job is self.job:
+                    self.show_states()
             else:
-                job.answer = said
+                job.answer = word
 
     def finish(self, job, code):
         self.hear(job)
@@ -565,6 +877,7 @@ class Window(QMainWindow):
             job.answer = {"stopped": True} if job.stopping or dismissed else {"error": "It stopped before it was finished."}
         if job is self.job:
             self.job = None
+        job.process.deleteLater()
         if job.then:
             job.then(job)
         self.next()
@@ -572,17 +885,21 @@ class Window(QMainWindow):
             self.close()
             QApplication.quit()
 
-    def stop(self):
-        job = self.watched
+    def stop(self, job):
         if job in self.queue:
             self.queue.remove(job)
-            job.answer = {"stopped": True}
-            job.then(job)
-        elif job is self.job and job:
+            self.show_states()
+        elif job is self.job and job.can_stop():
             job.stopping = True
-            self.space.halt.alpha.to(0, 200, self.space.now())
+            self.show_states()
             job.process.terminate()
             QTimer.singleShot(5000, lambda: job is self.job and job.process.kill())
+
+    def come(self, page="", token=""):
+        """The store was started again: one window, so that two never install at the same time."""
+        if page.startswith("open=/"):
+            self.open_installer(page[5:])
+        ui.to_front(self, token)
 
     def closeEvent(self, event):
         """Work that has begun is finished in the background, and then the store ends."""

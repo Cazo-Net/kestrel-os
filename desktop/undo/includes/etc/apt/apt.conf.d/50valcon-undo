@@ -1,0 +1,5 @@
+// Keep the system before every change, so that it can be undone.
+DPkg::Pre-Install-Pkgs { "/usr/bin/valcon-undo before-apt"; };
+DPkg::Tools::Options::/usr/bin/valcon-undo::Version "3";
+DPkg::Post-Invoke { "/usr/bin/valcon-undo after-apt"; };
+Dir::Bin::dpkg "/usr/lib/valcon-undo/dpkg";

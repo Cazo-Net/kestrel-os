@@ -1,14 +1,13 @@
 #!/bin/sh
 # Turn the files of the live image into an installed system. build-vm.sh runs this inside
 # the new disk, where the installer's last step does most of the work.
-# usage: setup-disk.sh DISK ROOT_UUID BOOT_UUID
+# usage: setup-disk.sh DISK
 set -eu
-disk=$1 uuid=$2 boot_uuid=$3
+disk=$1
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 echo valcon > /etc/hostname
 printf '127.0.0.1\tlocalhost\n127.0.1.1\tvalcon\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
-printf 'UUID=%s / ext4 errors=remount-ro 0 1\nUUID=%s /boot ext4 defaults 0 2\n' "$uuid" "$boot_uuid" > /etc/fstab
 sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 locale-gen
 update-locale LANG=en_US.UTF-8

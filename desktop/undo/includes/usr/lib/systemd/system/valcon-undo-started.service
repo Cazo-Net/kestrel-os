@@ -1,0 +1,15 @@
+[Unit]
+Description=Tell the boot menu that Valcon started
+ConditionPathExists=/boot/grub/grubenv
+ConditionPathIsMountPoint=/boot
+After=multi-user.target display-manager.service
+
+[Service]
+ExecStart=/usr/bin/valcon-undo started
+RemainAfterExit=yes
+ExecStop=/bin/sh -c '[ ! -e /run/valcon-undo/updating ] || exec /usr/bin/valcon-undo stopping'
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target system-update.target
