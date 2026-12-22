@@ -1,0 +1,5 @@
+/upstream/
+/dl/
+/output/
+/output-*/
+__pycache__/

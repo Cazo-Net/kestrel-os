@@ -1,0 +1,46 @@
+# Kestrel OS
+
+Kestrel OS is a Linux-based operating system by CAZO NET, built with
+[Buildroot](https://buildroot.org). The current version is 0.1.0-alpha, for x86_64.
+It is tested only in QEMU virtual machines.
+
+[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) lists what works and what is still open.
+
+## Build and run
+
+You need a Linux host with about 20 GB of free disk. `make deps` checks for the tools
+and names any that are missing.
+
+    make build         # fetches the pinned Buildroot, then builds everything
+    make test          # boots the image in QEMU and checks it
+    make run           # boots it for you to use; Ctrl-A X quits
+
+Log in as `kestrel` with the password `kestrel`. Use `sudo` for administration; root
+has no password login. This password is public, so change it before you expose the
+system to any network.
+
+`make run` discards disk changes on exit. To keep them, run
+`KESTREL_PERSIST=1 make run`.
+
+The build and test scripts only write inside this directory. They never touch the
+host's bootloader or disks.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `VERSION` | The Kestrel OS version, used for all branding |
+| `upstream.env` | The pinned Buildroot version and commit |
+| `external/` | Our Buildroot external tree: configuration, board files, packages |
+| `scripts/` | Dependency check, Buildroot fetch, QEMU launch, reproducibility check |
+| `tests/` | The boot test, with its last log and results in `tests/results/` |
+| `docs/` | Design notes |
+| `core/`, `cli/`, `ui/`, `runtime/` | Reserved, not implemented yet |
+
+Buildroot is fetched into `upstream/` and is never modified or committed here.
+
+## Licenses
+
+Each upstream component keeps its own license. `make legal-info` collects the license
+texts and sources in `output/legal-info/`. Kestrel OS's own code has no license chosen
+yet.

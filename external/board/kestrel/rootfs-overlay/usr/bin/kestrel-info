@@ -1,0 +1,17 @@
+#!/bin/sh
+# Print the identity and live state of the running system.
+. /etc/os-release
+
+mem() { awk -v k="$1:" '$1 == k { printf "%d", $2 / 1024 }' /proc/meminfo; }
+addr=$(ip -4 -o addr show dev eth0 2>/dev/null | awk '{ print $4; exit }')
+
+echo "$PRETTY_NAME"
+echo "Developed by $VENDOR_NAME"
+echo "Architecture: $(uname -m)"
+echo "Kernel: $(uname -sr)"
+echo "Hostname: $(hostname)"
+echo "CPUs: $(grep -c '^processor' /proc/cpuinfo)"
+echo "Memory: $(mem MemAvailable) MiB available of $(mem MemTotal) MiB"
+echo "Root: $(df -h / | awk 'NR == 2 { print $3 " used of " $2 }')"
+echo "Network: eth0 ${addr:-no address}"
+echo "Uptime: $(cut -d. -f1 /proc/uptime) s"

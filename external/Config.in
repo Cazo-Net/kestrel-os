@@ -1,0 +1,2 @@
+# Kestrel OS packages are sourced here, one line per package, for example:
+# source "$BR2_EXTERNAL_KESTREL_PATH/package/foo/Config.in"
