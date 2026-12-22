@@ -110,19 +110,94 @@
     "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
   },
   {
+    "check": "Backup: backup tests pass",
+    "passed": true,
+    "detail": "Ran 13 tests in 735.445s OK"
+  },
+  {
+    "check": "Backup: trouble tests pass",
+    "passed": true,
+    "detail": "Ran 8 tests in 602.643s OK"
+  },
+  {
+    "check": "Backup: vaults schedule places tests pass",
+    "passed": true,
+    "detail": "Ran 13 tests in 354.487s OK (skipped=1)"
+  },
+  {
+    "check": "Backup: window tests pass",
+    "passed": true,
+    "detail": "Ran 6 tests in 324.686s OK"
+  },
+  {
+    "check": "Backup: the first backup to a USB disk, set up with the keyboard",
+    "passed": true,
+    "detail": "{ \"last\": 1797965245.1544738, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491118, \"files\": 66 }inactive"
+  },
+  {
+    "check": "Backup: the disk is free to unplug, and nothing keeps running",
+    "passed": true,
+    "detail": "active 0"
+  },
+  {
+    "check": "Backup: a notification asks for the disk when a backup is due",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Backup: a backup that is due starts by itself when the disk is connected",
+    "passed": true,
+    "detail": "2 backups; { \"last\": 1797965324.1513002, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: none starts by itself during a game, and one that is due follows after it",
+    "passed": true,
+    "detail": "{ \"last\": 1797965414.5459185, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: a disk that is pulled out too early ends the backup, with the reason",
+    "passed": true,
+    "detail": "{ \"last\": 5, \"error\": \"The disk was disconnected before the end. Connect it again, and a new backup starts.\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }failed"
+  },
+  {
+    "check": "Backup: the next one starts when the disk is back, and the backup is whole",
+    "passed": true,
+    "detail": "whole; { \"last\": 1797965537.0730083, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 419921844, \"files\": 70, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: after that, the notification of the failure is gone",
+    "passed": true,
+    "detail": "\"data\":[4,1]}} \"data\":[5,3]}} \"data\":[6,1]}}"
+  },
+  {
+    "check": "Backup: a deleted file comes back, chosen in the window",
+    "passed": true,
+    "detail": "added later"
+  },
+  {
+    "check": "Backup: everything comes back, and the restored vault opens undamaged",
+    "passed": true,
+    "detail": "1 []\nthe northwind password is hunter2"
+  },
+  {
+    "check": "Backup: nothing on the USB disk is readable",
+    "passed": true,
+    "detail": "0 matches in the disk's image"
+  },
+  {
     "check": "Files: the tests pass on the desktop",
     "passed": true,
-    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 244 ms, all after 19254 ms, sorted twice in 105 ms, all chosen in 1181 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2255 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 90378ms"
+    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 174 ms, all after 16088 ms, sorted twice in 99 ms, all chosen in 1144 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2129 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 83476ms"
   },
   {
     "check": "Files: Meta+E opens it",
     "passed": true,
-    "detail": "1482 /usr/bin/valcon-files\n1502 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesQlOZNf.1.kioworker.socket"
+    "detail": "4612 /usr/bin/valcon-files\n4630 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesoSzFrD.1.kioworker.socket"
   },
   {
     "check": "Files: other programs open folders with it",
     "passed": true,
-    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@900de0ffed514e44a5015b3fe34a6c53.service"
+    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@7a4eb789f40b455daefdb938a4bc13e0.service"
   },
   {
     "check": "Files: a program that wants to show a file starts it",

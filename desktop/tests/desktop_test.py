@@ -62,6 +62,11 @@ class VM:
     def key(self, *names):
         self.qmp("send-key", keys=[{"type": "qcode", "data": n} for n in names])
 
+    def point(self, x, y):
+        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
+                                             for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
+
     def screenshot(self, name):
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
