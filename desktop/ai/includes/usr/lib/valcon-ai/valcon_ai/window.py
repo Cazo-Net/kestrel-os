@@ -100,7 +100,7 @@ def label(text="", name="", selectable=True):
 
 class Worker(QThread):
     """Runs the model and the conversation, so that the window never freezes."""
-    ready, idle = Signal(), Signal()
+    ready, idle, warming = Signal(), Signal(), Signal()
     failed, streamed, said, ran_, opened = Signal(str), Signal(str), Signal(str), Signal(str), Signal(object)
     proposed = Signal(object)
     undoable = Signal(str)
@@ -140,6 +140,7 @@ class Worker(QThread):
             return
         try:
             self.model.wait(self.loading.emit)
+            self.warming.emit()   # loaded; reading the instructions takes a while on a slow computer
             self.open(self.engagement)
             self.ready.emit()
             while (job := self.jobs.get()) is not None:
@@ -241,6 +242,7 @@ class Window(QWidget):
         w = self.worker = Worker(self.settings, engagement)
         w.ready.connect(self.on_ready)
         w.loading.connect(lambda percent: self.set_status(f"Starting {percent}%", "#9aa3ad"))
+        w.warming.connect(lambda: self.set_status("Getting ready", "#9aa3ad"))
         w.failed.connect(self.on_failed)
         w.streamed.connect(self.on_text)
         w.said.connect(self.on_note)
