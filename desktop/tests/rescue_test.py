@@ -90,12 +90,10 @@ def main():
             time.sleep(1)
             vm.key("up")
         time.sleep(1)
-        for k in ("home", "down", "down", "ret"):
+        for k in ("home", "down", "down", "down", "ret"):
             vm.key(k)
             time.sleep(0.5)
         vm.expect(r"valcon login:", 200 * SLOW)
-        vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * SLOW)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")

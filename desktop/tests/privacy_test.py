@@ -82,12 +82,10 @@ def main():
         for _ in range(5 if desktop.KVM else 16):
             time.sleep(1)
             vm.key("up")
-        for k in ("home", "down", "down", "ret"):
+        for k in ("home", "down", "down", "down", "ret"):
             vm.key(k)
             time.sleep(0.5)
         vm.expect(r"valcon login:", 200 * slow)
-        vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * slow)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
@@ -162,7 +160,7 @@ def main():
         check("The browser opens in its sandbox", ok and vm.run("pgrep -f 'firefox-esr.*valcon-private-browser'")[0] == 0, vm.run("tail -3 /tmp/browser.log")[1])
 
         # An installed system logs in with a password, which also opens the wallet for VPN passwords.
-        vm.run("pkill firefox; rm ~/.config/kwalletrc; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
+        vm.run("echo valcon:valcon | sudo chpasswd; pkill firefox; rm ~/.config/kwalletrc; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         wait_for("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
         for k in (*"valcon", "ret"):
