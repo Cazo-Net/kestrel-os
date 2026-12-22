@@ -827,7 +827,8 @@ class SettingsTest(unittest.TestCase):
                                  ("Where do I keep a client's password?", "Valcon Vault"),
                                  ("How do I back up my files?", "Valcon Backup"),
                                  ("How do I turn on the VPN?", "shield icon"),
-                                 ("How do I install Valcon on my disk?", "Install Valcon OS")):
+                                 ("How do I install Valcon on my disk?", "Install Valcon OS"),
+                                 ("An update broke something. How do I undo it?", "valcon-undo back")):
             with self.subTest(question):
                 self.assertIn(answer, knowledge.lookup(question, folder))
         for note in folder.glob("*.md"):  # a small model: two notes go along with a question
