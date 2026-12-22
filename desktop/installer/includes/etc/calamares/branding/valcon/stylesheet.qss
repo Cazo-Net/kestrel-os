@@ -1,0 +1,12 @@
+#mainApp { background-color: #0C0E11; }
+#sidebarApp { background-color: #07080A; }
+#sidebarMenuApp { font-size: 14px; }
+QPushButton { padding: 8px 18px; background-color: #14171B; border: 1px solid #363C44; color: #DDE2E7; }
+QPushButton:hover, QPushButton:focus { border-color: #FF9A1F; }
+QPushButton:disabled { color: #59616A; background-color: #0C0E11; border-color: #23272D; }
+#view-button-next:enabled { background-color: #FF9A1F; border-color: #FF9A1F; color: #0A0B0D; font-weight: 600; }
+#view-button-next:hover:enabled { background-color: #FFB04F; }
+QProgressBar { background-color: #23272D; border: none; min-height: 4px; max-height: 4px; color: transparent; }
+QProgressBar::chunk { background-color: #FF9A1F; }
+/* The names of the partitions are always drawn in black. */
+PartitionLabelsView { background-color: #DDE2E7; }

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Valcon OS
+Exec=install-valcon --if-asked
+Icon=valcon-install
+NoDisplay=true
+X-KDE-autostart-phase=2

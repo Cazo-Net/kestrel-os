@@ -29,8 +29,6 @@ def main():
         vm.serial_console()
         vm.expect(a.user + r" login:|" + a.user + "@", 200 * slow)
         vm.serial.sendall(a.user.encode() + b"\n")
-        vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
