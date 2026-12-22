@@ -236,13 +236,13 @@ def main():
     def tiling():
         """Off, on, other gaps while it runs, and off again."""
         places = ('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
-                  '.map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(",")).join(" ")')
+                  '.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(",")).join(" ")')
 
         def windows(expected, seconds=20 * SLOW):
-            """Place, size and "below others" of each terminal window, once they are as expected."""
+            """Place and size of each terminal window, once they are as expected."""
             end = time.time() + seconds
             while True:
-                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", kwin(places))]
+                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", kwin(places))]
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
@@ -254,6 +254,28 @@ def main():
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
         check("Snapping puts windows side by side", ok, str(found))
+        first = 'workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[0]'
+        kwin(f"[workspace.activeWindow = {first}, {first}.fullScreen = true].length")
+        time.sleep(SLOW)
+        top = "(() => { const w = workspace.stackingOrder.filter(w => w.normalWindow).pop(); return w.fullScreen + ' ' + w.active; })()"
+        full = kwin(top)
+        kwin('(workspace.activeWindow = workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[1]).caption')
+        time.sleep(SLOW)
+        chosen = kwin(top)
+        check("The window that the user goes to shows in front of one in full screen",
+              full == "true true" and chosen == "false true", f"{full}, then {chosen}")
+        kwin(f"[{first}.fullScreen = false].length")
+        ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
+        vm.run("(python3 -c \"import sys; from PySide6.QtWidgets import QApplication, QLabel;"
+               " app = QApplication(sys.argv); app.setDesktopFileName('steam_app_1'); w = QLabel('Game'); w.resize(800, 500);"
+               " w.show(); app.exec()\" >/dev/null 2>&1 & echo $! > /tmp/game)")
+        game = ""
+        for _ in range(10):
+            game = kwin('workspace.windowList().filter(w => w.resourceClass == "steam_app_1").map(w => w.clientGeometry.width + " " + w.clientGeometry.height).join()')
+            if game[:1].isdigit():
+                break
+        check("A game keeps its own size, and the snapped windows stay", ok and game == "800 500" and windows(lambda w: w == found)[0], game)
+        vm.run("kill $(cat /tmp/game)")
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
@@ -268,7 +290,7 @@ def main():
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
-        check("A new window is no longer snapped", ok and found[:2] == free and not found[2][4], str(found))
+        check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
         vm.run("pkill -x konsole")
 
     def pictures():
