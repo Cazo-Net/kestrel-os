@@ -110,10 +110,14 @@ for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$de
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
-# The traffic counter of Valcon Monitor is the one part of our apps that has to be compiled.
-rm -rf "$work/traffic"
-cp -r "$here/apps/traffic" "$work/traffic"
+# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, and Valcon
+# Files. The tests of Valcon Files are for the finished system, so they stay out of the image.
+rm -rf "$work/traffic" "$work/native"
+cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
+in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
+	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
+cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
