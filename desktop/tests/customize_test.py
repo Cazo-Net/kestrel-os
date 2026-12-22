@@ -37,6 +37,7 @@ def main():
 
     def page(name, screenshot):
         """Open a page of Valcon Customize."""
+        vm.key("shift")   # the screen dims after five idle minutes
         vm.run(f"pkill -f valcon-customize; (kstart -- valcon-customize {name} >/dev/null 2>&1 &)")
         time.sleep(8 * SLOW)
         vm.settle(20 * SLOW)
@@ -109,21 +110,20 @@ def main():
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         open_terminal("3-terminal")
-        vm.key("ctrl", "shift", "ret")
-        time.sleep(4 * SLOW)
-        vm.key("ctrl", "shift", "ret")
-        time.sleep(4 * SLOW)
+        for _ in range(3):   # after two, each part is higher than wide at the latest
+            vm.key("ctrl", "shift", "ret")
+            time.sleep(4 * SLOW)
         views = konsole("/Windows/1 viewHierarchy")   # [side by side], {one above the other}, one line for each tab
         vm.screenshot("4-splits")
         check("Ctrl+Shift+Enter splits the terminal, each time in the direction that fits",
-              konsole("/Windows/1 sessionCount") == "3" and "[" in views and "{" in views, views)
+              konsole("/Windows/1 sessionCount") == "4" and "[" in views and "{" in views, views)
         vm.key("ctrl", "shift", "w")
         time.sleep(4 * SLOW)
         vm.key("ctrl", "shift", "t")
         time.sleep(4 * SLOW)
         views = konsole("/Windows/1 viewHierarchy")
         check("Konsole's own shortcuts still work beside it",
-              konsole("/Windows/1 sessionCount") == "3" and len(views.splitlines()) == 2, views.replace("\n", " "))
+              konsole("/Windows/1 sessionCount") == "4" and len(views.splitlines()) == 2, views.replace("\n", " "))
 
         # A change must reach the terminal that is already open.
         open_terminal("5-terminal-again")
@@ -185,8 +185,8 @@ def main():
             end = time.time() + seconds
             while True:
                 out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
-                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
+                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                              " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")[1]
                 found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", out)]
                 if expected(found) or time.time() > end:
@@ -245,6 +245,7 @@ def main():
         vm.run("sudo loginctl unlock-sessions")
         time.sleep(3 * SLOW)
         check("The Wallpapers page opens", page("wallpapers", "12-wallpapers-page"))
+        vm.key("shift")
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
