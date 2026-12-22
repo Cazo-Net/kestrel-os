@@ -14,6 +14,7 @@ from desktop_test import KVM, TOP, VERSION, VM as LiveVM
 
 SLOW = 1 if KVM else 6
 USER, PASSWORD, PASSPHRASE = "robin", "Kestrel-flies-42", "open sesame 77"
+WEAK = "Summer2026"  # as a disk passphrase
 WIDTH, HEIGHT = 1920, 1080
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret"}
 # Keys that are elsewhere on a German keyboard, for --layout de.
@@ -110,11 +111,13 @@ class VM(LiveVM):
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         return [(" ".join(w[0] for w in l), l) for l in lines.values()]
 
-    def find(self, text):
-        """Centre of the first line that contains the text, or None."""
+    def find(self, text, whole=False):
+        """Centre of the text in the first line that contains it, or, with whole, that is it. Or None."""
         want = text.split()
         for _, line in self.words():
             plain = [w[0].strip(".,:;&|?!>") for w in line]
+            if whole and len(plain) != len(want):
+                continue
             for i in range(len(plain) - len(want) + 1):
                 if [p.lower() for p in plain[i:i + len(want)]] == [w.lower() for w in want]:
                     hit = line[i:i + len(want)]
@@ -199,6 +202,10 @@ class VM(LiveVM):
         raise TimeoutError(command)
 
 
+class Finished(Exception):
+    pass
+
+
 def wait_desktop(vm, user, timeout=300):
     end = time.time() + timeout * SLOW
     while time.time() < end:
@@ -232,15 +239,19 @@ def install(vm, a, check):
         vm.press("English (US)")
         # The list is sorted by name. A slow guest can scroll past it, so look on the way back too.
         for key in ["pgdn"] * 4 + ["pgup"] * 8:
-            if vm.find("German"):
+            # Not "German (Austria)", or a variant of it in the other list.
+            if vm.find("German", whole=True):
                 time.sleep(2 * SLOW)
-                if vm.find("German"):
+                if spot := vm.find("German", whole=True):
                     break
             vm.key(key)
             time.sleep(2 * SLOW)
-        vm.press("German")
-        time.sleep(1 * SLOW)
-        rc, out = vm.sh("cat ~/.config/kxkbrc", user="valcon")
+        vm.click(*spot)
+        for _ in range(10 * SLOW):
+            rc, out = vm.sh("cat ~/.config/kxkbrc", user="valcon")
+            if "LayoutList=de" in out:
+                break
+            time.sleep(1)
         check("The chosen keyboard layout applies to the live desktop", "LayoutList=de" in out, out.replace("\n", " "))
         vm.layout = "de"
     vm.screenshot("04-keyboard")
@@ -250,10 +261,10 @@ def install(vm, a, check):
     if not a.encrypt:
         vm.press("Encrypt system")  # it is on unless turned off
     else:
-        vm.press("Passphrase")
-        vm.type(PASSPHRASE)
-        vm.key("tab")
-        vm.type(PASSPHRASE)
+        vm.press("Confirm passphrase")
+        for field in range(2):
+            vm.type(WEAK if a.weak else PASSPHRASE)
+            vm.key("shift", "tab")
         time.sleep(2 * SLOW)
         vm.words()
         check("The installer takes a disk passphrase", vm.button is not None)
@@ -272,6 +283,14 @@ def install(vm, a, check):
     vm.press("Choose a password to keep your account safe", dy=32)
     for field in range(2):
         vm.key("ctrl", "a")
+        vm.type("password1")
+        vm.key("tab")
+    time.sleep(2 * SLOW)
+    vm.words()
+    check("A common password is refused", vm.button is None and vm.find("dictionary check") is not None)
+    vm.press("Choose a password to keep your account safe", dy=32)
+    for field in range(2):
+        vm.key("ctrl", "a")
         vm.type(PASSWORD)
         vm.key("tab")
         if field == 0:
@@ -284,6 +303,12 @@ def install(vm, a, check):
     vm.forward("Continue with Installation")
     vm.screenshot("09-confirm")
     vm.key("ret")  # Install Now
+    if a.weak:
+        vm.wait_text("disk passphrase is too weak", timeout=300)
+        vm.screenshot("10-weak-passphrase")
+        rc, out = vm.sh("lsblk -no NAME /dev/vda; blkid /dev/vda")
+        check("A weak disk passphrase stops the installer before it changes the disk", out == "vda", out)
+        return
     started = time.time()
     time.sleep(20 * SLOW)
     vm.screenshot("10-installing")
@@ -351,6 +376,7 @@ def main():
     p.add_argument("--work", type=pathlib.Path, required=True, help="folder for the virtual disk")
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true")
+    p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
     p.add_argument("--cpus", type=int, default=min(4, os.cpu_count() or 1))
@@ -378,6 +404,8 @@ def main():
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
+        if a.weak:
+            raise Finished
 
         # First start from the disk, without the ISO.
         vm = VM(a, results, None)
@@ -391,8 +419,9 @@ def main():
         undo = json.loads(out.splitlines()[-1])
         check("Swap is on, and undo is ready with nothing saved yet", "/swap/swapfile" in out and undo["available"] and not undo["points"], out)
         if a.encrypt:
-            rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:'")
-            check("The disk is encrypted with LUKS2", rc == 0 and "2" in out and root.startswith("/dev/mapper/luks"), " ".join(out.split()))
+            rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:|cipher: |Cipher key:'")
+            check("The disk is encrypted with LUKS2, AES-XTS and a 512-bit key", rc == 0 and root.startswith("/dev/mapper/luks") and all(
+                w in " ".join(out.split()) for w in ("Version: 2", "argon2id", "cipher: aes-xts-plain64", "Cipher key: 512 bits")), " ".join(out.split()))
         if a.firmware == "secureboot":
             rc, out = vm.sh("mokutil --sb-state")
             check("Secure Boot is on", "SecureBoot enabled" in out, out)
@@ -469,6 +498,8 @@ def main():
         check("The menu entry repairs a system that no longer starts", "kept" in out and "is not installed" in out and "failed" not in out, out.replace("\n", "; "))
         stop(vm)
         check("It shuts down", vm.proc.returncode == 0)
+    except Finished:
+        pass
     except Exception as e:  # a failed run must still leave its results
         check("Test run completed", False, f"{type(e).__name__}: {e}")
         try:
