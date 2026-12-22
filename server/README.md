@@ -30,7 +30,7 @@ key. `apt` refuses anything that the matching private key did not sign, even if 
 takes over the server.
 
 The private key must never be in this repository, on the server, or in a chat.
-`repo/make-key.sh` makes it on CAZO's own computer, in two parts:
+`repo/make-key.sh` makes and checks it on CAZO's own computer, in two parts:
 
 - The **master key** stays offline on an encrypted USB stick, with a second copy elsewhere.
 - The **signing key** lasts two years and signs releases. If it leaks, the master key
@@ -47,12 +47,27 @@ A published package never changes. For a fix, set `VERSION_SUFFIX=+1` or raise `
 `sudo tests/test_updates.sh DEBIAN_ROOT` tests the whole path with a throwaway key: install,
 upgrade, downgrade, a changed package, and a repository signed by someone else.
 
+## Source code of the image
+
+Whoever gives out the image must also give out the source code of the GPL programs in it, in
+the same place. Pointing to Debian is not enough. For each published image:
+
+    ../packaging/collect-sources.py valcon-desktop-VERSION-amd64.iso output-sources
+    ../packaging/tests/test_sources.py output-sources
+    repo/upload.py output-sources download
+
+Link `SOURCES.txt` and the archives next to the image on the download page, and keep them
+there for at least three years after the image is last offered. The 0.1.0-alpha image
+needs 5.2 GB. An image with packages that are not from Debian also needs
+`packaging/extra-sources.txt` or `--add`; the program stops and names what is missing.
+
 ## Before the first public release
 
 - The signing key does not exist yet, so no image trusts this server.
 - The image is a live system without an installer, so updates are lost at shutdown.
 - The password `valcon` is the same for everyone.
-- Valcon's own code has no licence, and the source code of GPL programs must be offered
-  with the image.
+- Valcon's own code has no licence.
+- The source code of the image has to be collected again for the final image and uploaded
+  with it.
 - The repository's `Release` file has no expiry date, so a server that is taken over could
   hold back new updates without `apt` noticing. An expiry date needs regular re-signing.
