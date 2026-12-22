@@ -1065,9 +1065,11 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(QApplication::clipboard()->text(), f());
 		for (const QToolButton *b : w->findChildren<QToolButton *>())
 			QVERIFY2(!b->isVisible() || qobject_cast<QLineEdit *>(b->parent()) || !b->toolTip().isEmpty() || !b->text().isEmpty() || !b->accessibleName().isEmpty(), qPrintable(QString("A button in %1 has no name").arg(b->parent()->metaObject()->className())));
+		QCOMPARE(w->action("new-folder")->text(), u"New folder …"_s);
 		// A shortcut that two actions share does nothing
 		QHash<QString, QString> keys;
 		for (const QAction *a : w->findChildren<QAction *>()) {
+			QVERIFY2(!a->text().contains(QRegularExpression("[\\x{80}-\\x{9f}]")), qPrintable(a->text() + " was read in the wrong encoding"));
 			if (a->objectName().isEmpty() || a->parent() != w.w)
 				continue;
 			for (const QKeySequence &k : a->shortcuts()) {

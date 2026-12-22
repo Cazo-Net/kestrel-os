@@ -189,7 +189,7 @@ QMenu *Tree::menu(const QString &path)
 	const QFileInfo info(path);
 	const QString folder = info.isDir() ? path : info.path();
 	const auto add = [m](const char *icon, const char *text, std::function<void()> then) {
-		return m->addAction(QIcon::fromTheme(QString::fromLatin1(icon)), QString::fromLatin1(text), m, [then = std::move(then)] {
+		return m->addAction(QIcon::fromTheme(QString::fromLatin1(icon)), QString::fromUtf8(text), m, [then = std::move(then)] {
 			then();
 		});
 	};

@@ -352,7 +352,7 @@ QAction *Window::add(const QString &name, const QString &text, const QString &ic
 void Window::buildActions()
 {
 	const auto s = [](const char *text) {
-		return QString::fromLatin1(text);
+		return QString::fromUtf8(text);
 	};
 	const auto key = [](const char *text) {
 		return QKeySequence(QString::fromLatin1(text));

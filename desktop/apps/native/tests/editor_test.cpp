@@ -1112,7 +1112,13 @@ private Q_SLOTS:
 			}
 		};
 		read(w->menu());
-		for (const char *text : {"Read the file again", "Print …", "Undo", "Redo", "Comment or not", "Indent", "Indent less", "Join the lines", "Large letters", "Small letters", "Remove spaces at the ends of lines", "Check the spelling", "Sort and more", "Kind of text", "Encoding", "Ends of lines", "Wrap long lines", "Line numbers", "Small picture of the text", "Show spaces and tabs", "Larger", "Smaller", "Usual size", "Close the folder"})
+		for (const QString &path : {f(), f("a.py")}) {
+			const std::unique_ptr<QMenu> menu(w->tree()->menu(path));
+			read(menu.get());
+		}
+		for (const QString &text : std::as_const(all))
+			QVERIFY2(!text.contains(QRegularExpression("[\\x{80}-\\x{9f}]")), qPrintable(text + " was read in the wrong encoding"));
+		for (const char *text : {"New file …", "New folder …", "Rename …", "Open another folder …", "Read the file again", "Print …", "Undo", "Redo", "Comment or not", "Indent", "Indent less", "Join the lines", "Large letters", "Small letters", "Remove spaces at the ends of lines", "Check the spelling", "Sort and more", "Kind of text", "Encoding", "Ends of lines", "Wrap long lines", "Line numbers", "Small picture of the text", "Show spaces and tabs", "Larger", "Smaller", "Usual size", "Close the folder"})
 			QVERIFY2(all.contains(QString::fromUtf8(text)), text);
 		for (const QToolButton *b : w->findChildren<QToolButton *>())
 			QVERIFY2(!b->isVisible() || qobject_cast<QLineEdit *>(b->parent()) || !b->toolTip().isEmpty() || !b->text().isEmpty() || !b->accessibleName().isEmpty(), qPrintable(QString("A button in %1 has no name").arg(b->parent()->metaObject()->className())));
