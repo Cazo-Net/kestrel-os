@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# Tor runs only while the private browser is open, as the user.
+systemctl disable tor.service
+# nftables.service would load an empty rule set at startup. The block loads its own.
+systemctl disable nftables.service
