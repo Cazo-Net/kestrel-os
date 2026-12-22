@@ -119,7 +119,7 @@ def main():
         pc.key("ret")
         pc.wait_text("Last choices", timeout=30)
         time.sleep(1 * SLOW)
-        pc.press("Set up encrypted backup after I log in")  # it is chosen already, so this leaves it out
+        pc.press("Set up encrypted backup")  # it is chosen already, so this leaves it out
         pc.press("Play games on this computer")
         time.sleep(1 * SLOW)
         pc.screenshot("1-setup")
