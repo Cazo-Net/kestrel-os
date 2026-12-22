@@ -144,7 +144,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |

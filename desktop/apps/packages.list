@@ -1,18 +1,23 @@
 # Valcon's own apps
 borgbackup
 bubblewrap
+flatpak
 fonts-inter
 fonts-jetbrains-mono
+gir1.2-flatpak-1.0
 ieee-data
 libbpf1
 libloc-database
 libzxcvbn0
 openssh-client
+pkexec
 python3
+python3-gi
 python3-location
 python3-nacl
 python3-psutil
 python3-pyside6.qtdbus
 python3-pyside6.qtwidgets
+python3-yaml
 qt6-svg-plugins
 udisks2

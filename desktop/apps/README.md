@@ -1,13 +1,15 @@
 # Valcon's own apps
 
 Small desktop apps that belong together. They take their look from the desktop theme and run
-with your own rights, never as root. They are in every desktop image. One part needs more
-rights than you have, the traffic counter of the monitor. It is a service of its own.
+with your own rights, not as root. They are in every desktop image. Two parts need more rights than
+you have: the traffic counter of the monitor, which is a service of its own, and the step of the
+store that installs Debian's packages, which asks for your password.
 
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 
@@ -162,6 +164,57 @@ the backup, the restored folder is put beside it.
 - It backs up your files, not the system.
 - Restore only backups of your own. Files put back in place include settings and start-up files.
 
+## Valcon Store
+
+A quiet place in space. Type an app's name, look at its pictures, and choose **Install**. The
+ring around the app, the stars and the sunrise move as far as the install really is. It covers
+the apps in Debian and on [Flathub](https://flathub.org), about 5,000 together.
+
+- **About this app** says who packaged it, what it can reach, its size, licence and version.
+  An app that both sources have can be taken from the other one there.
+- Without a choice, security and system tools come from Debian, because a sandbox would keep
+  them from the hardware and files they work on. Other apps come from Flathub if their maker
+  publishes them there, then from Debian, then from Flathub's community.
+- Debian's apps ask for your password and are updated with the system. Flathub's are installed
+  for you only: **My apps** shows when they have updates.
+- If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
+  ones come first. They are listed in `valcon_store/picks.json`, with the apps of the first screen.
+- **Search every Debian package** also finds tools for the terminal.
+- You can close the store during an install. The work is finished in the background.
+- In a live session, installed apps are gone after you shut down.
+
+| Key | Action |
+| --- | --- |
+| Any letter | Search |
+| `Enter` | Open the first app, then install it |
+| `Page Down`, `Page Up`, wheel | More apps, or the next picture |
+| `Esc` | Back |
+
+### How it works
+
+- `space.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
+  while nothing moves, and at half the rate during an install. Without animations in the system's
+  settings, everything is at its place at once. `window.py` decides what happens.
+- Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
+  opens without a network, and `apt update` does not get bigger. New ones come with a new image.
+- Flathub's list is fetched when you open the store and the last one is older than a day. The
+  first time it takes about 115 MB of disk space. It also looks for updates of
+  installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
+- Pictures are fetched from Flathub or Debian when you open an app, so these sites can see
+  which app you look at. They are decoded in a sandbox and kept for two weeks.
+- Flathub's apps are installed in your home folder by flatpak, which checks them against
+  Flathub's key. The key is in the image.
+- Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
+  package. It refuses to install an app that would remove others, and to remove one when other
+  parts of Valcon would go with it.
+
+### Limits
+
+- Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
+  an app that can reach all your files protects little.
+- It does not open `.deb` or AppImage files that you downloaded elsewhere.
+- About a third of the apps have no pictures, and reviews are not shown.
+
 ## Valcon Network Scanner
 
 Open **Valcon Network Scanner** and approve the network first: its addresses, and who allowed
@@ -281,11 +334,13 @@ Don't use style sheets: they switch off the theme's own controls.
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
     xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
+    python3 tests/test_store.py                    # the list of apps and the safety checks
+    xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
     xvfb-run python3 tests/test_traffic.py         # its traffic page
 
-They need the packages in `packages.list` and, apart from the first, a system where bubblewrap
-works. `tests/network_lab.py` makes the network inside its own namespaces, so nothing real is
-scanned. `../tests/apps_test.py` boots the image in QEMU, runs them there and connects a virtual
-USB disk for the backup.
+They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
+where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so
+nothing real is scanned. `../tests/apps_test.py` boots the image in QEMU, runs them there and
+connects a virtual USB disk for the backup.
