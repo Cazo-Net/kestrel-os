@@ -28,16 +28,45 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop tiling on         # arrange windows side by side (Meta+T)
-    valcon-desktop shortcuts         # list the shortcuts
+    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper ~/Pictures/holiday.jpg
+    valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
+    valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
+    valcon-desktop bar right         # the edge that has the side bar
+    valcon-desktop bar-hiding none   # always show it
     valcon-desktop performance on    # for older computers
+    valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
-A theme changes the wallpaper, colors and terminal together. Any shortcut can be
-changed in System Settings, which Valcon Customize opens for you.
+A theme changes the wallpaper, colors and terminal together, but keeps a wallpaper or accent
+color that you chose. To follow the theme again, use `theme` as the value. Your own pictures
+are copied to `~/.local/share/wallpapers`, so they stay when the original is gone.
 
-The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
-applications, files and settings, or right-click an application to pin it. The dock below
-hides when a window needs the space.
+Windows snap side by side: each new one takes a part of the free space. `Meta` with an arrow
+key moves a window to that side, `Meta+Alt` with an arrow key goes to another one, and
+`Meta+Shift+F` lets a window float.
+
+`Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
+`Ctrl+Shift` keys the terminal. You can change them all from there.
+
+The terminal has its own page in Valcon Customize: colors, font, transparency, cursor, prompt,
+greeting, tabs, split views and shortcuts. It follows the desktop theme except for what you
+change. `valcon-terminal` does the same from a terminal.
+
+    valcon-terminal                  # list the settings
+    valcon-terminal font-size 15     # change one; "default" undoes it
+    valcon-terminal keys new-tab Ctrl+T
+    valcon-terminal reset
+
+The prompt is the folder on the accent color, then the git branch and the Python environment.
+How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
+brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
+
+`Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
+puts the new part below.
+
+The side bar appears when the pointer touches the left edge of the screen, and hides again
+after that. Its falcon button, or the Meta key, opens the launcher: type to search
+applications, files and settings, or right-click an application to pin it.
 
 ### Performance mode
 
@@ -59,8 +88,9 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
 the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
-processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
-in `/etc/environment` and log in again.
+processor time. `Meta+W` then lists the open windows in the search, because KWin cannot draw
+its overview. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in
+`/etc/environment` and log in again.
 
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
@@ -88,10 +118,12 @@ account of its own, and removes it again. See [gaming/README.md](gaming/README.m
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
-for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
-needs only PySide6. `tests/security_test.py` attacks an installed system with security mode
-on and off.
+`tests/customize_test.py` does the same for everything that the user can change about the
+look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
+`tests/inspector_test.py` is for Valcon Inspector and `tests/welcome_test.py` for the
+welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and needs
+only PySide6. `tests/security_test.py` attacks an installed system with security mode on
+and off.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -118,16 +150,19 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
 | `desktops/kde/` | Everything specific to KDE Plasma |
-| `desktops/kde/themes/` | One file of colors per theme, and the panel layout |
+| `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
+| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the side bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `desktops/kde/krohnkite.patch` | Repairs the snapping of windows: turning it off, and moving a window with the keys |
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
@@ -140,6 +175,9 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
 build again. Window frames, icons and panels take their colors from the theme, so they
 need no change.
+
+To give an application a shortcut, put `X-KDE-Shortcuts=Meta+X` in its `.desktop` file and a
+line in `desktops/kde/includes/usr/share/valcon/shortcuts.tsv`, which `Meta+/` shows.
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.

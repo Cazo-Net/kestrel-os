@@ -66,8 +66,12 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1920, bottom=1080):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out."""
+    def rows(self, left=0, top=40, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
+
+        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
+        without 3D Qt then draws one line too little, so what was there before shines through.
+        """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
         data = pathlib.Path(path).read_bytes()
@@ -299,11 +303,8 @@ def main():
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
 
-        # Customization: themes, tiling, workspaces and the shortcuts for them.
+        # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")
-        vm.key("meta_l", "t")
-        rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = true ]", 20 * slow)
-        check("Meta+T turns tiling on", rc == 0)
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * slow)
@@ -313,17 +314,20 @@ def main():
                " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));'")
         for _ in range(12):  # a terminal takes a while to show its window without KVM
             rc, out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
-                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
+                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                              " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
             boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
             tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
             if tiled:
                 break
             time.sleep(5)
-        check("Windows tile side by side", tiled, out)
+        check("Windows snap side by side", tiled, out)
         vm.settle(20 * slow)
-        vm.screenshot("6-tiling")
+        vm.screenshot("6-snapped")
+        vm.key("meta_l", "t")
+        rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = false ]", 20 * slow)
+        check("Meta+T stops the snapping", rc == 0)
         workspace = "[ $(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop) = %d ]"
         vm.key("meta_l", "2")
         rc, _ = vm.wait(workspace % 2, 20 * slow)
@@ -335,7 +339,7 @@ def main():
         check("Meta+C opens Valcon Customize", vm.wait_for_change(before, 60 * slow, **middle) and rc == 0)
         vm.settle(20 * slow)
         vm.screenshot("7-customize")
-        vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
+        vm.run("pkill -f valcon-customize")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
         for name in ("light", "arctic", "forest", "violet", "crimson"):
@@ -346,11 +350,11 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-        vm.key("meta_l", "shift", "t")
+        vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
-        check("Meta+Shift+T switches to the next theme", rc == 0, out)
+        check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
 
         state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
                  " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"

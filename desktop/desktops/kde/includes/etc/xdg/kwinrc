@@ -11,16 +11,26 @@ ButtonsOnLeft=M
 ButtonsOnRight=HIAX
 
 [Plugins]
-krohnkiteEnabled=false
+krohnkiteEnabled=true
 blurEnabled=true
 desktopchangeosdEnabled=true
 screenedgeEnabled=false
 
+# The side bar shows at the first touch of the screen edge. With a pushback it takes
+# a longer push, which a virtual machine's pointer cannot give.
+[Windows]
+ElectricBorderPushbackPixels=0
+
+# The top left corner is where the falcon button appears, so it opens nothing else.
+[Effect-overview]
+BorderActivate=9
+
 [Script-krohnkite]
-screenGapLeft=10
-screenGapRight=10
-screenGapTop=10
-screenGapBottom=10
-screenGapBetween=10
+screenGapLeft=12
+screenGapRight=12
+screenGapTop=12
+screenGapBottom=12
+screenGapBetween=12
 preventMinimize=false
-ignoreClass=krunner,yakuake,spectacle,xwaylandvideobridge,plasmashell,ksplashqml,org.kde.plasmashell,org.kde.polkit-kde-authentication-agent-1,kruler,org.kde.kruler,kwin_wayland,ksmserver-logout-greeter,valcon-customize
+ignoreClass=krunner,yakuake,spectacle,xwaylandvideobridge,plasmashell,ksplashqml,org.kde.plasmashell,org.kde.polkit-kde-authentication-agent-1,kruler,org.kde.kruler,kwin_wayland,ksmserver-logout-greeter
+floatingClass=valcon-welcome,systemsettings,kdesystemsettings,org.kde.kinfocenter,org.kde.kcalc,org.kde.plasma.emojier

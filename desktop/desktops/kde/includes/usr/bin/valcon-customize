@@ -1,15 +1,18 @@
 #!/usr/bin/python3
-"""Valcon Customize: one window for the look and behaviour of the desktop."""
+"""Valcon Customize: one window for the look and behaviour of the desktop.
+
+usage: valcon-customize [themes|wallpapers|windows|bar|terminal|shortcuts|more]
+"""
 import importlib.machinery
 import importlib.util
 import subprocess
 import sys
 
-from PySide6.QtCore import QProcess, QSize, Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import QEvent, QProcess, QSize, Qt, QTimer
+from PySide6.QtGui import QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
-    QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QTableWidget,
+    QApplication, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 # valcon-desktop does the work; this window only calls it.
@@ -18,6 +21,12 @@ sys.dont_write_bytecode = True
 _loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
 desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
 _loader.exec_module(desktop)
+sys.path.insert(0, "/usr/lib/valcon")
+import terminal_page  # noqa: E402
+import wallpaper_page  # noqa: E402
+
+
+MENU = {False: 200, True: 44}   # width of the page list: with names, and with icons only
 
 
 def heading(title, text):
@@ -39,32 +48,87 @@ class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Valcon Customize")
-        self.resize(980, 680)
+        self.resize(1000, 760)
         self.jobs = []
         self.running = None
+        self.shown_keys = None
+        self.later = QTimer(self, singleShot=True, interval=2000)
+        self.later.timeout.connect(self.refresh)
         self.menu = QListWidget()
-        self.menu.setFixedWidth(200)
         self.menu.setIconSize(QSize(22, 22))
         self.pages = QStackedWidget()
         self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
         row = QHBoxLayout(self)
         row.addWidget(self.menu)
         row.addWidget(self.pages, 1)
-        for title, icon, page in (("Themes", "preferences-desktop-theme-global", self.themes_page()),
-                                  ("Windows", "preferences-system-windows", self.windows_page()),
-                                  ("Dock", "preferences-desktop-taskbar", self.dock_page()),
-                                  ("Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
-                                  ("Startup", "system-run", self.startup_page()),
-                                  ("Performance", "preferences-system-performance", self.performance_page()),
-                                  ("More", "configure", self.more_page())):
-            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
+        self.wallpapers = wallpaper_page.WallpaperPage(
+            heading("Wallpapers", "Click a picture to put it on the desktop and the lock screen."), desktop, self.apply)
+        self.terminal = terminal_page.TerminalPage(
+            heading("Terminal", "It follows the desktop theme, except for what you change here."),
+            lambda *args: self.apply(*args, tool=terminal_page.TOOL))
+        names = []
+        for name, title, icon, page in (
+                ("themes", "Themes", "preferences-desktop-theme-global", self.themes_page()),
+                ("wallpapers", "Wallpapers", "preferences-desktop-wallpaper", self.wallpapers),
+                ("windows", "Windows", "preferences-system-windows", self.windows_page()),
+                ("bar", "Side bar", "preferences-desktop-taskbar", self.bar_page()),
+                ("terminal", "Terminal", "utilities-terminal", self.terminal),
+                ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
+                ("startup", "Startup", "system-run", self.startup_page()),
+                ("performance", "Performance", "preferences-system-performance", self.performance_page()),
+                ("more", "More", "configure", self.more_page())):
+            names.append(name)
+            item = QListWidgetItem(QIcon.fromTheme(icon), title)
+            item.setToolTip(title)
+            item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
+            self.menu.addItem(item)
             self.pages.addWidget(page)
-        pages = {"themes": 0, "windows": 1, "dock": 2, "shortcuts": 3, "startup": 4, "performance": 5, "more": 6}
-        self.menu.setCurrentRow(pages.get(sys.argv[1] if len(sys.argv) > 1 else "themes", 0))
+        self.menu.setFixedWidth(MENU[False])
+        self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
+        self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
+        self.loaders = {names.index("windows"): self.load_windows, names.index("bar"): self.load_bar,
+                        names.index("performance"): lambda: self.performance.setChecked(desktop.performance())}
+        self.pages.currentChanged.connect(self.load_page)
+        self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
+        if sys.argv[1:] == ["shortcuts"]:
+            self.search.setFocus()  # press Meta+/ and type what you look for
 
-    def apply(self, *args):
-        """Queue one valcon-desktop command, so that quick changes run in order."""
-        self.jobs.append([str(a) for a in args])
+    def resizeEvent(self, event):
+        """Show only the icons of the page list when there is no room for the names, as in half of a small screen."""
+        super().resizeEvent(event)
+        narrow = self.width() < self.minimumSizeHint().width() - self.menu.width() + MENU[False]
+        self.menu.setFixedWidth(MENU[narrow])
+        for i in range(self.menu.count()):
+            item = self.menu.item(i)
+            item.setText("" if narrow else item.toolTip())
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and not self.running:
+            self.refresh()  # the commands may have been used in the meantime
+        elif event.type() == QEvent.Type.PaletteChange and self.isVisible():
+            self.later.start()  # a shortcut may have changed the theme; its other parts follow the colors
+
+    def load_page(self):
+        """Show what is set now on the pages that are only filled while they are open."""
+        try:
+            self.loaders.get(self.pages.currentIndex(), lambda: None)()
+        except SystemExit:
+            pass   # the desktop is just starting again, so it can't say
+
+    def refresh(self):
+        """Show what is set now."""
+        self.load_page()
+        self.terminal.load()
+        self.terminal.preview.show_wallpaper(desktop.small_picture(desktop.wallpaper()))
+        if self.wallpapers.isVisible():
+            self.wallpapers.load()
+        self.load_theme()
+        self.load_shortcuts()
+
+    def apply(self, *args, tool=TOOL):
+        """Queue one command, so that quick changes run in order."""
+        self.jobs.append((tool, [str(a) for a in args]))
         self.start_next()
 
     def start_next(self):
@@ -72,13 +136,16 @@ class Window(QWidget):
             return
         self.running = QProcess(self)
         self.running.finished.connect(self.finished)
-        self.running.start(TOOL, self.jobs.pop(0))
+        self.running.start(*self.jobs.pop(0))
 
     def finished(self, code, _status):
         error = bytes(self.running.readAllStandardError()).decode(errors="replace").strip()
+        tool = self.running.program()
         self.running = None
         if code:
             QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{error}")
+        if not self.jobs:
+            self.refresh() if tool == TOOL else self.terminal.load()
         self.start_next()
 
     def page(self, title, text):
@@ -89,59 +156,71 @@ class Window(QWidget):
         return widget, box
 
     def themes_page(self):
-        widget, box = self.page("Themes", "Choose one to change the colors, wallpaper, terminal and lock screen together.")
-        grid = QGridLayout()
-        grid.setSpacing(14)
-        group = QButtonGroup(widget)
-        now = desktop.current_theme()
-        for i, (name, theme) in enumerate(desktop.themes().items()):
-            card = QToolButton()
-            card.setCheckable(True)
-            card.setChecked(name == now)
-            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            card.setIcon(QIcon(QPixmap(theme["preview"])))
-            card.setIconSize(QSize(216, 122))
-            card.setText(theme["title"].removeprefix("Valcon "))
-            card.setToolTip(theme["description"])
-            card.clicked.connect(lambda _checked, n=name: self.apply("theme", n))
-            group.addButton(card)
-            grid.addWidget(card, i // 3, i % 3)
-        box.addLayout(grid)
-        box.addStretch()
+        widget, box = self.page("Themes", "Choose one to change the colors, wallpaper, terminal and lock screen together. "
+                                "What you picked yourself on the other pages stays.")
+        row = QHBoxLayout()
+        self.accent = terminal_page.ColorButton("Accent color")
+        self.accent.picked.connect(lambda color: self.apply("accent", color))
+        self.accent_reset = QToolButton()
+        self.accent_reset.setIcon(QIcon.fromTheme("edit-undo"))
+        self.accent_reset.setToolTip("Go back to the color of the theme")
+        self.accent_reset.setAccessibleName("Reset: Accent color")
+        self.accent_reset.setAutoRaise(True)
+        self.accent_reset.clicked.connect(lambda: self.apply("accent", "theme"))
+        row.addWidget(QLabel("Color of buttons and selections:"))
+        row.addWidget(self.accent)
+        row.addWidget(self.accent_reset)
+        row.addStretch()
+        box.addLayout(row)
+        self.themes = wallpaper_page.Cards(QSize(216, 122), lambda name: self.apply("theme", name))
+        self.themes.fill((name, theme["title"].removeprefix("Valcon "), QPixmap(theme["preview"]), theme["description"])
+                         for name, theme in desktop.themes().items())
+        box.addWidget(self.themes, 1)
+        self.load_theme()
         return widget
 
+    def load_theme(self):
+        self.themes.mark(desktop.current_theme())
+        color = desktop.accent()
+        self.accent_reset.setVisible(color != "theme")
+        self.accent.set_color(self.palette().color(QPalette.ColorRole.Highlight).name().upper() if color == "theme" else color)
+
     def windows_page(self):
-        widget, box = self.page("Windows and workspaces", "Tiling arranges your windows side by side for you.")
+        widget, box = self.page("Windows and workspaces", "Snapped windows share the screen: each new one takes a part of the free space.")
         form = QFormLayout()
-        tiling = QCheckBox("Arrange windows automatically")
-        tiling.setChecked(desktop.tiling())
-        tiling.toggled.connect(lambda on: self.apply("tiling", "on" if on else "off"))
-        gaps = QSpinBox()
-        gaps.setRange(0, 48)
-        gaps.setSuffix(" px")
-        gaps.setValue(desktop.gaps())
-        gaps.setKeyboardTracking(False)
-        gaps.valueChanged.connect(lambda n: self.apply("gaps", n))
-        count = QSpinBox()
-        count.setRange(1, 10)
-        count.setValue(desktop.workspaces())
-        count.setKeyboardTracking(False)
-        count.valueChanged.connect(lambda n: self.apply("workspaces", n))
-        form.addRow("Tiling:", tiling)
-        form.addRow("Space between windows:", gaps)
-        form.addRow("Workspaces:", count)
+        self.tiling = QCheckBox("Snap windows side by side")
+        self.tiling.clicked.connect(lambda on: self.apply("tiling", "on" if on else "off"))
+        self.gaps = QSpinBox()
+        self.gaps.setRange(0, 48)
+        self.gaps.setSuffix(" px")
+        self.gaps.setKeyboardTracking(False)
+        self.gaps.valueChanged.connect(lambda n: self.apply("gaps", n))
+        self.workspaces = QSpinBox()
+        self.workspaces.setRange(1, 10)
+        self.workspaces.setKeyboardTracking(False)
+        self.workspaces.valueChanged.connect(lambda n: self.apply("workspaces", n))
+        form.addRow("New windows:", self.tiling)
+        form.addRow("Space between windows:", self.gaps)
+        form.addRow("Workspaces:", self.workspaces)
         box.addLayout(form)
         box.addStretch()
         return widget
 
-    def dock_page(self):
-        widget, box = self.page("Dock", "To add, remove or reorder what is on the dock or top bar, right-click it and choose Enter Edit Mode.")
+    def load_windows(self):
+        self.tiling.setChecked(desktop.tiling())
+        for field, value in ((self.gaps, desktop.gaps()), (self.workspaces, desktop.workspaces())):
+            field.blockSignals(True)
+            field.setValue(value)
+            field.blockSignals(False)
+
+    def bar_page(self):
+        widget, box = self.page("Side bar", "It has your apps, the clock and the status icons. To add, remove or reorder them, right-click "
+                                "the bar and choose Enter Edit Mode.")
         form = QFormLayout()
+        self.bar_choices = {}
         for label, command, choices in (
-                ("Position:", "dock", (("Bottom", "bottom"), ("Left", "left"), ("Right", "right"))),
-                ("Hide the dock:", "dock-hiding", (("When a window covers it", "dodgewindows"),
-                                                   ("Always, until the pointer reaches the edge", "autohide"),
-                                                   ("Never", "none")))):
+                ("Edge of the screen:", "bar", (("Left", "left"), ("Right", "right"), ("Bottom", "bottom"))),
+                ("Hide it:", "bar-hiding", (("Until the pointer touches the edge", "autohide"), ("Never", "none")))):
             combo = QComboBox()
             combo.setPlaceholderText("Choose")
             for text, value in choices:
@@ -149,25 +228,40 @@ class Window(QWidget):
             combo.setCurrentIndex(-1)
             combo.activated.connect(lambda i, c=combo, k=command: self.apply(k, c.itemData(i)))
             form.addRow(label, combo)
+            self.bar_choices[command] = combo
         box.addLayout(form)
         box.addStretch()
         return widget
 
+    def load_bar(self):
+        for command, combo in self.bar_choices.items():
+            combo.setCurrentIndex(combo.findData(desktop.CURRENT[command]()))
+
     def shortcuts_page(self):
-        widget, box = self.page("Keyboard shortcuts", "Meta is the Windows or Command key. You can change every shortcut.")
-        rows = desktop.shortcuts()
-        table = QTableWidget(len(rows), 2)
-        table.setHorizontalHeaderLabels(["Action", "Keys"])
+        widget, box = self.page("Keyboard shortcuts", "Meta is the Windows or Command key. With Meta you control the desktop, "
+                                "with Ctrl+Shift the terminal. You can change every shortcut.")
+        self.search = search = QLineEdit()
+        search.setPlaceholderText("Find a shortcut")
+        search.setClearButtonEnabled(True)
+        search.textChanged.connect(self.find_shortcut)
+        box.addWidget(search)
+        self.table = table = QTableWidget(0, 2)
+        table.horizontalHeader().hide()
         table.verticalHeader().hide()
+        table.setShowGrid(False)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        table.setAlternatingRowColors(True)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        for i, row in enumerate(rows):
-            for j, text in enumerate(row):
-                table.setItem(i, j, QTableWidgetItem(text))
         box.addWidget(table)
-        box.addWidget(self.settings_button("Change shortcuts", "kcm_keys"), alignment=Qt.AlignmentFlag.AlignLeft)
+        self.load_shortcuts()
+        row = QHBoxLayout()
+        row.addWidget(self.settings_button("Change desktop shortcuts", "kcm_keys"))
+        terminal = QPushButton("Change terminal shortcuts")
+        terminal.clicked.connect(lambda: (self.open("terminal"), self.terminal.show_shortcuts()))
+        row.addWidget(terminal)
+        row.addStretch()
+        box.addLayout(row)
         return widget
 
     def startup_page(self):
@@ -187,12 +281,51 @@ class Window(QWidget):
         box.addStretch()
         return widget
 
+    def load_shortcuts(self):
+        """List the desktop's and the terminal's keys, with a heading above each group."""
+        terminal = terminal_page.terminal
+        rows = desktop.grouped_shortcuts() + [("Terminal", terminal.KEYS[name][1], keys or "Not set") for name, keys in terminal.keys().items()]
+        if rows == self.shown_keys:
+            return   # stay where the user has scrolled to
+        self.shown_keys = rows
+        self.table.setRowCount(0)
+        group = None
+        for title, *texts in rows:
+            if title != group:
+                group = title
+                item = QTableWidgetItem(title)
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+                self.table.insertRow(self.table.rowCount())
+                self.table.setItem(self.table.rowCount() - 1, 0, item)
+                self.table.setSpan(self.table.rowCount() - 1, 0, 1, 2)
+            self.table.insertRow(self.table.rowCount())
+            for column, text in enumerate(texts):
+                self.table.setItem(self.table.rowCount() - 1, column, QTableWidgetItem(text))
+        self.find_shortcut(self.search.text())
+
+    def find_shortcut(self, words):
+        """Hide the rows without these words, and the headings of groups that end up empty."""
+        heading, found = 0, False
+        for i in range(self.table.rowCount()):
+            keys = self.table.item(i, 1)
+            if keys is None:
+                self.table.setRowHidden(heading, not found)
+                heading, found = i, False
+                continue
+            text = f"{self.table.item(heading, 0).text()} {self.table.item(i, 0).text()} {keys.text()}".lower()
+            shown = all(word in text for word in words.lower().split())
+            self.table.setRowHidden(i, not shown)
+            found = found or shown
+        self.table.setRowHidden(heading, not found)
+
     def performance_page(self):
         widget, box = self.page("Performance", "For older computers. It changes only your own settings, "
                                                "and turning it off brings them back.")
-        switch = QCheckBox("Performance mode")
+        self.performance = switch = QCheckBox("Performance mode")
         switch.setChecked(desktop.performance())
-        switch.toggled.connect(lambda on: self.apply("performance", "on" if on else "off"))
+        switch.clicked.connect(lambda on: self.apply("performance", "on" if on else "off"))
         box.addWidget(switch)
         lines = ["Turns off animations.", "Turns off the blur behind panels and menus.",
                  "Stops indexing your files in the background, if you had turned that on."]
@@ -230,8 +363,8 @@ class Window(QWidget):
         for i, (text, module) in enumerate((
                 ("Colors", "kcm_colors"), ("Wallpaper", "kcm_wallpaper"), ("Fonts", "kcm_fonts"),
                 ("Icons", "kcm_icons"), ("Pointer", "kcm_cursortheme"), ("Window borders", "kcm_kwindecoration"),
-                ("Animations and effects", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
-                ("Display and scaling", "kcm_kscreen"))):
+                ("Animations", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
+                ("Display", "kcm_kscreen"))):
             grid.addWidget(self.settings_button(text, module), i // 3, i % 3)
         box.addLayout(grid)
         box.addStretch()
@@ -242,8 +375,9 @@ class Window(QWidget):
 
     def reset(self):
         answer = QMessageBox.question(self, "Reset the desktop?",
-                                      "This restores the default theme, tiling, workspaces and dock, and turns Performance mode off. "
-                                      "Your files and shortcuts are not changed.")
+                                      "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and "
+                                      "side bar, and turns Performance mode off. Your files, pictures and desktop shortcuts are "
+                                      "not changed.")
         if answer == QMessageBox.StandardButton.Yes:
             self.apply("reset")
 

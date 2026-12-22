@@ -21,6 +21,9 @@ git
 nano
 fonts-inter
 fonts-jetbrains-mono
+fonts-firacode
+fonts-hack
+fonts-cascadia-code
 fonts-noto-core
 fonts-noto-color-emoji
 # Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,

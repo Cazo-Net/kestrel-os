@@ -22,3 +22,5 @@ vorbis-tools
 # Needed to cut the falcon into characters for the terminal.
 python3-fonttools
 python3-pyclipper
+# For krohnkite.patch.
+patch

@@ -1,9 +1,57 @@
-# Valcon prompt and terminal greeting. Added to each new user's ~/.bashrc; remove the line
-# there to turn both off. The colors come from the terminal theme.
-#
-# valcon@valcon:~/project (main)$   The sign at the end is red when the last command failed.
+# Valcon prompt and terminal greeting, added to each new user's ~/.bashrc. Change both with
+# valcon-terminal or Valcon Customize. The colors come from the terminal theme.
+[ "$TERM" != dumb ] || return 0
+__valcon_style= __valcon_times= __valcon_greeting=
+while IFS== read -r __valcon_name __valcon_value; do
+	case $__valcon_name in
+		PROMPT) __valcon_style=$__valcon_value ;;
+		RUN_TIMES) __valcon_times=$__valcon_value ;;
+		GREETING) __valcon_greeting=$__valcon_value ;;
+	esac
+done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
+
+# The Valcon prompt is the folder on the accent color, then the git branch:  ~/work main ▸
+# The sign turns red when the last command failed. For root, the folder is on red too.
 __valcon_prompt() {
-	local sign=$((${?} ? 31 : 0)) dir=$PWD git line
+	local status=$? now=${EPOCHREALTIME//[^0-9]/} dir=$PWD git line text= label=
+	local columns=${COLUMNS:-80} sign=▸ arrow=❯
+	case ${__valcon_style:-valcon} in
+		valcon | short) label=yes ;;
+	esac
+
+	# How long the command took, at the right end of a line that also keeps the commands apart.
+	if [ -n "$__valcon_start" ]; then
+		now=$(((now - __valcon_start) / 100000))   # in tenths of a second
+		if [ "$__valcon_times" = off ] || [ $now -lt 1 ]; then
+			text=
+		elif [ $now -lt 600 ]; then
+			text="$((now / 10)).$((now % 10)) s"
+		elif [ $now -lt 36000 ]; then
+			text="$((now / 600)) min $((now / 10 % 60)) s"
+		else
+			text="$((now / 36000)) h $((now / 600 % 60)) min"
+		fi
+		# These spaces go on to a new line only when the output of the command did not end with one.
+		[ -z "$label$text" ] ||
+			printf '%*s\r\e[%dG\e[0;2m%s\e[0m\n' $((columns - 1)) '' $((columns - ${#text} + 1)) "$text"
+		__valcon_start=
+	fi
+
+	# Folders may come from someone else: read only real files, and little of them, and show
+	# no characters that could control the terminal, as \w would.
+	case $PWD in
+		"$HOME" | "$HOME"/*) __valcon_dir=\~${PWD#"$HOME"} ;;
+		*) __valcon_dir=$PWD ;;
+	esac
+	if [ "$__valcon_style" = short ] && [ "$PWD" != / ]; then
+		__valcon_dir=${__valcon_dir##*/}
+	fi
+	line=${__valcon_dir//[[:cntrl:]]/?}
+	__valcon_dir=$line
+	while [ ${#line} -gt $((columns / 2)) ] && [ "$line" != "${line#*/}" ]; do
+		line=${line#*/}
+		__valcon_dir=…/$line
+	done
 	__valcon_branch=
 	while [ -n "$dir" ] && [ ! -e "$dir/.git" ]; do
 		dir=${dir%/*}
@@ -11,21 +59,56 @@ __valcon_prompt() {
 	if [ -n "$dir" ]; then
 		git=$dir/.git
 		# In a worktree or a submodule .git is a file that names the real folder.
-		if [ -f "$git" ] && read -r line < "$git"; then
+		if [ -f "$git" ] && IFS= read -r -n 4096 line < "$git"; then
 			line=${line#gitdir: }
 			[ "${line#/}" = "$line" ] && git=$dir/$line || git=$line
 		fi
-		if read -r line 2> /dev/null < "$git/HEAD"; then
+		if [ -f "$git/HEAD" ] && IFS= read -r -n 200 line < "$git/HEAD"; then
 			case $line in
-				ref:*) __valcon_branch=" (${line#ref: refs/heads/})" ;;
-				*) __valcon_branch=" (${line:0:8})" ;;
+				ref:*) line=${line#ref: refs/heads/} ;;
+				*) line=${line:0:8} ;;
 			esac
+			__valcon_branch=${line//[^[:alnum:]._\/@#+=-]/?}
 		fi
+	fi 2> /dev/null
+	# Python's activate script would add this to PS1, which is written anew each time.
+	__valcon_env=${VIRTUAL_ENV_PROMPT:-${VIRTUAL_ENV##*/}}
+	__valcon_env=${__valcon_env//[^[:alnum:]._-]/}
+
+	# The names stay variables here, because they must never run as commands.
+	local accent=93 off='\[\e[0m\]' failed= who=
+	[ $EUID != 0 ] || accent=91 who='root '
+	[ -z "$SSH_CONNECTION" ] || who='\u@\h '
+	[ $status = 0 ] || failed=91
+	[ "$TERM" != linux ] || sign=\> arrow=\>   # the text console has no such characters
+	if [ $label ]; then
+		PS1="\\[\\e[0;1;7;${accent}m\\] $who\$__valcon_dir \\[\\e[0;7;${accent}m\\]"
+		PS1+="\${__valcon_branch:+\$__valcon_branch }\${__valcon_env:+(\$__valcon_env) }"
+		PS1+="\\[\\e[0;${failed:-$accent}m\\]$sign\\[\\e[0;1m\\] "
+		return
 	fi
-	# The branch stays a variable here: its name must never run as a command.
-	PS1='\[\e[1;33m\]\u@\h\[\e[0m\]:\[\e[1m\]\w\[\e[0;2m\]$__valcon_branch\[\e[0;'$sign'm\]\$\[\e[0m\] '
+	local branch='\[\e[0;2m\]${__valcon_branch:+ ($__valcon_branch)}\[\e[0m\]' user="\\[\\e[1;${accent}m\\]\\u@\\h$off"
+	PS1="\${__valcon_env:+(\$__valcon_env) }"
+	arrow="\\[\\e[0;${failed:-$accent}m\\]$arrow$off "
+	case $__valcon_style in
+		two-line) PS1+="$user \\[\\e[1m\\]\$__valcon_dir$branch\\n$arrow" ;;
+		minimal) PS1+=$arrow ;;
+		*) PS1+="$user:\\[\\e[1m\\]\$__valcon_dir$branch\\[\\e[0;${failed}m\\]\\\$$off " ;;
+	esac
 }
 PROMPT_COMMAND=__valcon_prompt
-if [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 1 ]; then
-	valcon-info --greeting
+# Shown just before a command runs. It ends the bold text of the command and notes the time.
+PS0='\e[0m${PS0:0:$((__valcon_start=${EPOCHREALTIME//[^0-9]/}, 0))}'
+# An empty screen needs no line above the prompt.
+function clear {
+	command clear "$@"
+	__valcon_start=
+}
+if [ "$__valcon_greeting" != off ] && [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 1 ]; then
+	(:) # Bash looks up the size of the terminal after this.
+	# A small split view has no room for the greeting.
+	if [ "${COLUMNS:-80}" -ge 50 ] && [ "${LINES:-24}" -ge 12 ]; then
+		valcon-info --greeting
+	fi
 fi
+unset __valcon_name __valcon_value __valcon_greeting

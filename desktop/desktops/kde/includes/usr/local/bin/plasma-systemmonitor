@@ -1,4 +1,0 @@
-#!/bin/sh
-# System Monitor draws its charts with shaders, which the lighter drawing that
-# valcon-graphics.sh chooses without 3D acceleration leaves blank.
-exec env -u QT_QUICK_BACKEND /usr/bin/plasma-systemmonitor "$@"

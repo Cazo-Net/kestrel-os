@@ -3,7 +3,7 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, a wallpaper (SVG) and
+For every NAME.toml this writes a color scheme, a Konsole profile, two wallpapers (SVG) and
 a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
@@ -11,7 +11,7 @@ import pathlib
 import sys
 import tomllib
 
-from drawing import HEIGHT, WIDTH, mix, rgb, scene, svg
+from drawing import FALCON, HEIGHT, WIDTH, mix, rgb, scene, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -32,20 +32,38 @@ def toward_text(t, share):
     return mix(t["ui"]["window"], t["ui"]["text"], share)
 
 
+def line_falcon(t):
+    """The theme's own wallpaper: a falcon of lines, without the surrounding svg element."""
+    u, accent = t["ui"], t["ui"]["accent"]
+    ground = mix(u["view"], "#000000", .4) if t["dark"] else mix(u["window"], u["text"], .04)
+    bright = mix(accent, "#FFFFFF", .38) if t["dark"] else mix(accent, "#000000", .12)
+    # One line for every 10 pixels of a full HD screen. Inside the falcon they are thicker, most of
+    # all at its body.
+    faint = "".join(f'<rect y="{y}" width="{WIDTH}" height="2"/>' for y in range(0, HEIGHT, 20))
+    thick = "".join(f'<rect y="{y}" width="{WIDTH}" height="{10.4 - 6.4 * abs(y - 800) / 1120:.1f}"/>'
+                    for y in range(0, HEIGHT, 20))
+    return f'''<defs>
+<linearGradient id="f" x1="1120" y1="0" x2="3500" y2="1520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{mix(accent, ground, .58)}"/><stop offset=".45" stop-color="{accent}"/><stop offset=".7" stop-color="{bright}"/><stop offset="1" stop-color="{mix(accent, ground, .46)}"/></linearGradient>
+<clipPath id="b"><path transform="translate(1120 -192) translate(0 1736) scale(1 -1)" d="{FALCON}"/></clipPath>
+</defs>
+<rect width="{WIDTH}" height="{HEIGHT}" fill="{ground}"/>
+<g fill="{mix(ground, u["text"], .06)}">{faint}</g>
+<g clip-path="url(#b)" fill="url(#f)">{thick}</g>
+'''
+
+
 def preview(t):
-    """The wallpaper with a simple drawing of the bar and a window."""
+    """The theme's wallpaper with a simple drawing of the side bar and a window."""
     u = t["ui"]
-    lines = "".join(f'<rect x="960" y="{860 + i * 130}" width="{w}" height="40" fill="{c}"/>'
-                    for i, (w, c) in enumerate(((760, u["accent"]), (1500, u["muted"]), (1160, u["muted"]))))
-    entries = "".join(f'<rect x="110" y="{460 + i * 230}" width="80" height="80" fill="{c}"/>'
-                      for i, c in enumerate((u["on_accent"], *[u["muted"]] * 5)))
-    return svg(scene(t["wallpaper"]) + f'''<rect width="300" height="{HEIGHT}" fill="{u["window"]}"/>
-<path d="M0 385 H300 V560 L245 615 H0 Z" fill="{u["accent"]}"/>{entries}
-<rect x="780" y="440" width="2200" height="1240" fill="{u["window"]}" stroke="{u["accent"]}" stroke-width="10"/>
-<rect x="785" y="445" width="2190" height="190" fill="{toward_text(t, .04)}"/>
-<path d="M785 445 H1480 L1580 635 H785 Z" fill="{u["accent"]}"/>
-{lines}
-''', 960, 540)
+    apps = "".join(f'<rect x="105" y="{760 + i * 220}" width="90" height="90" fill="{u["muted"]}"/>' for i in range(5))
+    text = "".join(f'<rect x="1000" y="{940 + i * 150}" width="{w}" height="56" fill="{c}"/>'
+                   for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
+    return svg(line_falcon(t) + f'''<rect width="300" height="{HEIGHT}" fill="{u["window"]}"/>
+<path d="M0 420 H300 V580 L240 640 H0 Z" fill="{u["accent"]}"/>
+{apps}<rect x="860" y="560" width="1900" height="1060" fill="{u["view"]}" stroke="{u["accent"]}" stroke-width="10"/>
+<rect x="865" y="565" width="1890" height="150" fill="{u["button"]}"/>
+<path d="M865 565 H1480 L1560 715 H865 Z" fill="{u["accent"]}"/>
+{text}''', 960, 540)
 
 
 def color_scheme(t, scheme):
@@ -103,9 +121,12 @@ def main():
         scheme, ident = "Valcon" + t["name"], f"com.cazonet.valcon.{slug}"
         write(f"color-schemes/{scheme}.colors", color_scheme(t, scheme))
         konsole(t, scheme)
-        write(f"wallpapers/{scheme}/contents/images/3840x2160.svg", svg(scene(t["wallpaper"])))
-        write(f"wallpapers/{scheme}/metadata.json", json.dumps({"KPlugin": {
-            "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": scheme, "Name": f"Valcon {t['name']}"}}, indent=4) + "\n")
+        light = t["wallpaper"]["name"]
+        for folder, title, drawing in ((scheme, f"Valcon {t['name']}", line_falcon(t)),
+                                       (f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"]))):
+            write(f"wallpapers/{folder}/contents/images/3840x2160.svg", svg(drawing))
+            write(f"wallpapers/{folder}/metadata.json", json.dumps({"KPlugin": {
+                "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": folder, "Name": title}}, indent=4) + "\n")
         package = f"plasma/look-and-feel/{ident}"
         write(f"{package}/metadata.json", json.dumps({
             "KPackageStructure": "Plasma/LookAndFeel",

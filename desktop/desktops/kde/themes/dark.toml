@@ -19,7 +19,8 @@ blue = "#7AB0F0"
 magenta = "#C494EC"
 cyan = "#60C8D0"
 
-[wallpaper]
+[wallpaper]   # the picture beside the theme's own, which has the accent color
+name = "Sunset"
 sky = ["#4E3734", "#B05D2D", "#F38E2C"]   # top, middle, horizon
 sun = ["#FFB52E", "#F4602A"]   # top, bottom
 hills = ["#5C3C30", "#25242F", "#111825", "#090F1A"]   # far to near
