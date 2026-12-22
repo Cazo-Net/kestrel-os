@@ -20,8 +20,8 @@ def volume():
 
 
 class Overview(Page):
-    name, title, icon = "overview", "Overview", "go-home-symbolic"
-    note = "The settings people change most. Everything else is in the list, or type what you need."
+    name, title, icon = "overview", "Home", "go-home-symbolic"
+    note = ""
 
     def build(self):
         card = self.card("Quick settings")

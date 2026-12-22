@@ -98,7 +98,7 @@ class Apps(Page):
         self.terminal.control.chosen.connect(lambda v: self.do(lambda: self.set_terminal(v)))
         self.start = self.card("Start with the desktop")
         card = self.card()
-        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="menu")
+        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="menu", advanced=True)
 
     def set_terminal(self, name):
         write("kdeglobals", "General", "TerminalService", name)

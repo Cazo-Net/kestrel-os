@@ -25,13 +25,13 @@ class Results(Page):
         for page in self.window_.pages.values():
             fit = score(wanted, page.title, page.words)
             if fit:
-                hits.append((fit + 1, page.title, page.note, page.icon, lambda p=page: self.window_.open(p.name)))
+                hits.append((fit + 1, page.title, page.note or self.window_.place(page), page.icon, lambda p=page: self.window_.open(p.name)))
             for row in page.rows():
                 if page.name in ("everything", "overview") or not row.available or not row.card.enabled_here:
                     continue
                 fit = score(wanted, row.title_text, row.words)
                 if fit:
-                    where = page.title + (", advanced" if row.advanced else "")
+                    where = self.window_.place(page) + (", advanced" if row.advanced else "")
                     hits.append((fit, row.title_text, where, page.icon, lambda r=row: self.window_.open_row(r)))
             claimed.update(module for module, _words in page.more)
         for module, (title, note, more, icon) in self.window_.modules.items():

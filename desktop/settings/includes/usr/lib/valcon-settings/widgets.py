@@ -2,7 +2,7 @@
 from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Property, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
+    QAbstractButton, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QSlider,
     QStyle, QVBoxLayout, QWidget)
 
 import system
@@ -230,6 +230,39 @@ class Segments(QWidget):
         paint.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
+class Tabs(Segments):
+    """The pages of a group, as words in a row with a line under the open one."""
+
+    def __init__(self):
+        super().__init__(())
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def set_options(self, options):
+        measure = QFontMetrics(QApplication.font())
+        self.options = list(options)
+        self.widths = [measure.horizontalAdvance(words) + 28 for _value, words in self.options]
+        self.at = -1
+        self.setVisible(len(self.options) > 1)
+        self.updateGeometry()
+
+    def sizeHint(self):
+        return QSize(sum(self.widths) + 2, 36)
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        colors = self.palette()
+        left = 1
+        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
+            box = QRectF(left, 0, width, self.height())
+            paint.setPen(colors.color(QPalette.ColorRole.WindowText) if i == self.at else over(self, 0.62))
+            paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
+            if i == self.at:
+                paint.fillRect(QRectF(left, self.height() - 2, width, 2), colors.color(QPalette.ColorRole.Highlight))
+                if self.hasFocus():
+                    paint.drawRect(box.adjusted(2, 2, -3, -5))
+            left += width
+
+
 class Slider(QWidget):
     """A slider with its value beside it. Sends at most ten changes a second while it moves."""
     chosen = Signal(int)
@@ -398,7 +431,10 @@ class Card(QFrame):
             row.first = bool(shown) and row is shown[0]
             row.setVisible(row in shown)
             row.update()
+        words = self.heading.text()
+        self.heading.setVisible(bool(words and shown) and words != shown[0].title_text)   # say it once
         self.setVisible(bool(shown) and self.enabled_here)
+        self.page.count_hidden()
 
 
 class _Body(QFrame):
@@ -424,6 +460,7 @@ class Page(QWidget):
     also = ()           # other names that open this page
     words = ""          # other words people search for
     more = ()           # KDE pages for the fine details: (id, words)
+    only_advanced = False   # the tab shows only in the advanced view
     again = 5           # seconds between looks at the system while the page is open; 0 for never
 
     def __init__(self, window):
@@ -434,11 +471,8 @@ class Page(QWidget):
         self.jobs = 0
         self.loading = self.stale = False
         self.column = QVBoxLayout(self)
-        self.column.setContentsMargins(32, 28, 32, 28)
+        self.column.setContentsMargins(32, 20, 32, 28)
         self.column.setSpacing(20)
-        self.column.addWidget(scaled(text(self.title), 1.7, 600))
-        if self.note:
-            self.column.addWidget(text(self.note, quiet=True))
         self.message = text()
         self.message.hide()
         self.column.addWidget(self.message)
@@ -450,6 +484,10 @@ class Page(QWidget):
                 known = window.modules[module]
                 card.row(words, known[1], button("Open", lambda m=module: self.do(lambda: system.open_module(m))),
                          words=known[0] + " " + known[2], advanced=True)
+        self.hidden = button("", lambda: window.turn_advanced(True))
+        self.hidden.setFlat(True)
+        self.hidden.setIcon(QIcon.fromTheme("go-down-symbolic"))
+        self.column.addWidget(self.hidden, 0, Qt.AlignmentFlag.AlignLeft)
         self.column.addStretch(1)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -471,6 +509,13 @@ class Page(QWidget):
 
     def rows(self):
         return [row for card in self.cards for row in card.rows]
+
+    def count_hidden(self):
+        """Say how many settings the simple view leaves out."""
+        if hasattr(self, "hidden"):
+            count = 0 if self.advanced else sum(row.advanced and row.available for card in self.cards if card.enabled_here for row in card.rows)
+            self.hidden.setText(f"Show {count} more settings" if count > 1 else "Show 1 more setting")
+            self.hidden.setVisible(count > 0)
 
     def set_advanced(self, on):
         self.advanced = on

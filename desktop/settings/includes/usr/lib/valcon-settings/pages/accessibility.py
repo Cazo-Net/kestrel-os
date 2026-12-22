@@ -53,13 +53,13 @@ class Accessibility(Page):
         self.flash = card.row("Flash the screen instead of a beep", "", Switch(), words="visual bell deaf")
         self.flash.control.chosen.connect(lambda on: self.do(lambda: set_access("Bell", "VisibleBell", on)))
         card = self.card("Typing and pointing")
-        self.sticky = card.row("Press shortcut keys one after another", "Ctrl, Alt, Shift and Meta stay down until the next key.", Switch(), words="sticky keys")
+        self.sticky = card.row("Press shortcut keys one after another", "Ctrl, Alt, Shift and Meta stay down until the next key.", Switch(), words="sticky keys", advanced=True)
         self.sticky.control.chosen.connect(lambda on: self.do(lambda: set_access("Keyboard", "StickyKeys", on)))
-        self.slow = card.row("Ignore short presses", "A key has to be held for a moment.", Switch(), words="slow keys tremor")
+        self.slow = card.row("Ignore short presses", "A key has to be held for a moment.", Switch(), words="slow keys tremor", advanced=True)
         self.slow.control.chosen.connect(lambda on: self.do(lambda: set_access("Keyboard", "SlowKeys", on)))
-        self.bounce = card.row("Ignore repeated presses", "", Switch(), words="bounce keys tremor")
+        self.bounce = card.row("Ignore repeated presses", "", Switch(), words="bounce keys tremor", advanced=True)
         self.bounce.control.chosen.connect(lambda on: self.do(lambda: set_access("Keyboard", "BounceKeys", on)))
-        self.keys = card.row("Move the pointer with the number pad", "", Switch(), words="mouse keys numpad")
+        self.keys = card.row("Move the pointer with the number pad", "", Switch(), words="mouse keys numpad", advanced=True)
         self.keys.control.chosen.connect(lambda on: self.do(lambda: set_access("Mouse", "MouseKeys", on)))
 
     def load(self):

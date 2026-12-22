@@ -70,7 +70,6 @@ class About(Page):
 
         card = self.card("Valcon")
         self.version = {name: card.row(name) for name in ("Built on", "Desktop", "Kernel")}
-        card.row("Updates", "", button("Open", lambda: self.window_.open("updates")))
         card.row("Website", SITE.removeprefix("https://"), button("Open", lambda: self.visit(SITE)))
         card.row("Source code and problems", SOURCE.removeprefix("https://"), button("Open", lambda: self.visit(SOURCE)), words="github bug report issue")
 
@@ -84,7 +83,6 @@ class About(Page):
         card.row("Copy these details", "To send them to someone who helps you.", button("Copy", self.copy), words="support clipboard")
         card.row("Every part of this computer", "Disks, memory, USB, graphics, sound and network, in full.",
                  button("Open", lambda: self.do(lambda: open_app("kinfocenter"))), words="hardware usb pci devices details info center")
-        card.row("Energy", "Battery and power use.", button("Open", lambda: self.window_.open("energy")))
 
         card = self.card("License and credits")
         card.row("Free software", "Valcon's own code is under the GNU General Public License, version 3. You may use, study, share and change it. "

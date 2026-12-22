@@ -147,7 +147,7 @@ class Password(QDialog):
 
 
 class Network(Page):
-    name, title, icon = "network", "Network", "network-wireless-symbolic"
+    name, title, icon = "network", "Internet", "network-wireless-symbolic"
     also = ("wifi", "wi-fi", "internet", "hotspot", "vpn", "ethernet")
     note = "Wi-Fi, cable, VPN and sharing your connection."
     words = "internet wifi wi-fi wireless ethernet lan cable online connection"
@@ -161,10 +161,13 @@ class Network(Page):
         self.flight = card.row("Flight mode", "Turns off Wi-Fi, Bluetooth and mobile data.", Switch(), words="airplane radio")
         self.flight.control.chosen.connect(lambda on: self.do(lambda: set_flight_mode(on)))
         self.cable = card.row("Cable", "", words="ethernet wired lan")
+        self.traffic = card.row("Live traffic", "Which programs use the network, and how much.",
+                                button("Open", lambda: self.do(lambda: open_app("valcon-monitor", "--traffic"))), words="speed bandwidth usage")
+        self.traffic.set_available(has("valcon-monitor"))
         self.range = self.card("Networks in range")
         self.hidden = button("Connect", self.join_hidden)
         self.other = self.card()
-        self.other.row("Hidden network", "Connect to one that does not show its name.", self.hidden, words="ssid")
+        self.other.row("Hidden network", "Connect to one that does not show its name.", self.hidden, words="ssid", advanced=True)
         self.vpn = self.card("VPN")
         self.vpn_status = self.vpn.row("VPN", "", words="private tunnel wireguard openvpn")
         self.now = self.card("This connection")
@@ -185,9 +188,9 @@ class Network(Page):
         self.dns.control.returnPressed.connect(self.set_dns)
         self.ipv6 = n.row("IPv6", "", Switch(), advanced=True)
         self.ipv6.control.chosen.connect(lambda on: self.alter("ipv6.method", "auto" if on else "disabled"))
-        share = self.card("Share your connection")
+        share = self.card()
         self.share = share
-        self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=False)
+        self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=True)
         self.hotspot.control.chosen.connect(self.turn_hotspot)
         self.uuid = self.device = None
         self.scans = 0

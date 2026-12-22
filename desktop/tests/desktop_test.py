@@ -14,7 +14,7 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi, memory="4G"):
+    def __init__(self, iso, results, uefi, memory="4G", extra=()):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
@@ -24,6 +24,7 @@ class VM:
                "-nic", "user,model=virtio-net-pci",
                "-qmp", f"unix:{q},server=on,wait=off",
                "-serial", f"unix:{s},server=on,wait=off"]
+        cmd += extra
         cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
                ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
         if uefi:

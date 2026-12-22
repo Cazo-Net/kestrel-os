@@ -153,6 +153,8 @@ def kde_changed(kind, detail=0):
 def modules():
     """Every KDE settings page that is installed, as {id: (title, note, search words, icon)}."""
     found = {}
+    # A few files belong to pages that kcmshell6 can't open on their own.
+    plugins = {path.stem for path in pathlib.Path("/usr/lib").glob("*/qt6/plugins/plasma/kcms/*/*.so")}
     for path in sorted(pathlib.Path("/usr/share/applications").glob("kcm*.desktop")):
         file = configparser.RawConfigParser(strict=False, interpolation=None, delimiters=("=",))
         file.optionxform = str
@@ -161,7 +163,7 @@ def modules():
             entry = file["Desktop Entry"]
         except (configparser.Error, KeyError, UnicodeDecodeError):
             continue
-        if path.stem == "kcm_landingpage":
+        if path.stem == "kcm_landingpage" or path.stem not in plugins:
             continue
         found[path.stem] = (entry.get("Name", path.stem), entry.get("Comment", ""),
                             " ".join((entry.get("X-KDE-Keywords", ""), entry.get("Keywords", ""))), entry.get("Icon", "configure"))

@@ -28,7 +28,7 @@ if (trayItems) {
         "org.kde.plasma.brightness", "org.kde.plasma.battery",
     ]);
 }
-top.addWidget("com.cazonet.valcon.controls");
+top.addWidget("com.cazonet.valcon.controls").globalShortcut = "Meta+A";
 const power = top.addWidget("org.kde.plasma.lock_logout");
 power.currentConfigGroup = ["General"];
 power.writeConfig("show_lockScreen", false);

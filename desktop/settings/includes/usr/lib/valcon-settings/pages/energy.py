@@ -123,7 +123,7 @@ class Graph(QWidget):
 
 
 class Energy(Page):
-    name, title, icon, again = "energy", "Energy", "speedometer-symbolic", 3
+    name, title, icon, again = "energy", "Energy use", "speedometer-symbolic", 3
     also = ("consumption", "watts")
     note = "How much power this computer uses, and what uses it."
     words = "battery watt power consumption usage monitor history health temperature"
@@ -157,7 +157,6 @@ class Energy(Page):
         card = self.card()
         self.monitor = card.row("Every running program", "", button("Open", lambda: self.do(lambda: open_app(
             "valcon-monitor" if has("valcon-monitor") else "plasma-systemmonitor"))), words="processes task manager")
-        card.row("Use less power", "Power mode, and when the screen turns off.", button("Open", lambda: self.window_.open("power")))
         self.column.addWidget(scaled(text("Programs don't report their power use. The share of one processor core they keep busy is the closest "
                                           "measure, so 200 % means two full cores.", quiet=True), 0.88))
         self.before = None

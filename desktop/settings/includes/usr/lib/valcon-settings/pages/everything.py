@@ -4,6 +4,7 @@ from widgets import Page, button
 
 
 class Everything(Page):
+    only_advanced = True
     name, title, icon, again = "everything", "All settings", "configure-symbolic", 0
     note = "Every settings page on this computer, from A to Z, with all details."
     words = "advanced system settings kde plasma control panel everything"

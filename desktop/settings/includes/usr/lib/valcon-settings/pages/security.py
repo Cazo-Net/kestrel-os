@@ -56,7 +56,7 @@ def reload_lock():
 
 
 class Security(Page):
-    name, title, icon, again = "security", "Security and privacy", "lock-symbolic", 0
+    name, title, icon, again = "security", "Protection", "lock-symbolic", 0
     also = ("firewall", "privacy", "lock")
     note = "Firewall, screen lock and what this computer remembers. Changes that make it less safe ask for your password."
     words = "firewall lock privacy password protection port safe"
@@ -87,16 +87,16 @@ class Security(Page):
             line.addWidget(part)
         card = self.card()
         self.add = card.row("Open a port", "Needed when another computer connects to yours, such as a listener in a test or a web server.",
-                            entry, words="listener reverse shell metasploit server allow incoming")
-        card = self.card("Screen lock")
+                            entry, words="listener reverse shell metasploit server allow incoming", advanced=True)
+        card = self.card()
         self.lock = card.row("Lock the screen after", "", Choice(LOCK_TIMES), words="idle timeout password")
         self.lock.control.chosen.connect(self.set_lock)
-        self.wake = card.row("Ask for the password after sleep", "", Switch(), words="resume wake lock")
+        self.wake = card.row("Ask for the password after sleep", "", Switch(), words="resume wake lock", advanced=True)
         self.wake.control.chosen.connect(self.set_wake)
         card = self.card("What this computer remembers")
-        self.recent = card.row("Recent files", "The launcher and the file manager show them.", Switch(), words="history activity")
+        self.recent = card.row("Recent files", "The launcher and the file manager show them.", Switch(), words="history activity", advanced=True)
         self.recent.control.chosen.connect(lambda on: self.do(lambda: self.set_recent(on)))
-        self.clips = card.row("Clipboard after a restart", "Keeps what you copied, passwords too.", Switch(), words="copy paste klipper history")
+        self.clips = card.row("Clipboard after a restart", "Keeps what you copied, passwords too.", Switch(), words="copy paste klipper history", advanced=True)
         self.clips.control.chosen.connect(lambda on: self.do(lambda: write("klipperrc", "General", "KeepClipboardContents", on)))
         self.shown = None
 

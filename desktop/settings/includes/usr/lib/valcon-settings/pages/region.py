@@ -19,7 +19,7 @@ def clock():
 
 
 class Region(Page):
-    name, title, icon = "region", "Date and language", "globe-symbolic"
+    name, title, icon = "region", "Time and language", "globe-symbolic"
     also = ("date", "time", "language", "clock")
     note = "Clock, time zone and the language of the desktop."
     words = "time clock timezone language locale format region date"

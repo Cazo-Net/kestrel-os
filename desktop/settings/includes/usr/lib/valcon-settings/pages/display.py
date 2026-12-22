@@ -61,7 +61,7 @@ def set_night(mode):
 
 
 class Display(Page):
-    name, title, icon = "display", "Display", "monitor-symbolic"
+    name, title, icon = "display", "Screen", "monitor-symbolic"
     also = ("screen", "brightness", "monitor", "nightlight", "night-light", "night")
     note = "Brightness, night light, resolution and more than one screen."
     words = "screen monitor resolution brightness light scale"
@@ -139,14 +139,14 @@ class Display(Page):
             rows["card"].deleteLater()
         self.screens = []
         for i, screen in enumerate(found):
-            card = self.card(f"Screen {screen['name']}" if len(found) > 1 else "Screen")
+            card = self.card(f"Screen {screen['name']}" if len(found) > 1 else "")
             self.column.removeWidget(card)
             self.column.insertWidget(self.column.indexOf(self.night.card) + 1 + i, card)
             rows = {"card": card,
                     "on": card.row("Use this screen", "", Switch(), words="enable disable external"),
                     "main": card.row("Main screen", "Shows the top bar and the dock.", Switch(), words="primary"),
                     "size": card.row("Resolution", "", Choice(), words="pixels size"),
-                    "rate": card.row("Refresh rate", "", Choice(), words="hertz hz fps"),
+                    "rate": card.row("Refresh rate", "", Choice(), words="hertz hz fps", advanced=True),
                     "scale": card.row("Size of everything", "", Choice(), words="scale zoom dpi hidpi bigger text"),
                     "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
             name = screen["name"]

@@ -59,7 +59,7 @@ class Pointer(Page):
         card = self.card("Pointer")
         self.size = card.row("Pointer size", "", Choice(((24, "Normal"), (36, "Large"), (48, "Very large"), (72, "Huge"))), words="cursor big")
         self.size.control.chosen.connect(lambda v: self.do(lambda: self.set_size(v)))
-        self.shake = card.row("Shake to find the pointer", "Shaking the mouse makes the pointer large for a moment.", Switch(), words="lost locate")
+        self.shake = card.row("Shake to find the pointer", "Shaking the mouse makes the pointer large for a moment.", Switch(), words="lost locate", advanced=True)
         self.shake.control.chosen.connect(lambda on: self.do(lambda: self.set_shake(on)))
 
     def set_size(self, pixels):

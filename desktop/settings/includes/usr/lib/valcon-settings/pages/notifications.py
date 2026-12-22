@@ -44,10 +44,10 @@ class Notifications(Page):
         card = self.card()
         self.quiet = card.row("Do not disturb", "", Choice(SPANS), words="silence mute focus quiet dnd")
         self.quiet.control.chosen.connect(lambda v: self.do(lambda: set_quiet(v)))
-        self.share = card.row("Quiet while sharing the screen", "Keeps messages out of presentations and calls.", Switch(), words="presentation meeting")
+        self.share = card.row("Quiet while sharing the screen", "Keeps messages out of presentations and calls.", Switch(), words="presentation meeting", advanced=True)
         self.share.control.chosen.connect(lambda on: self.do(lambda: write(FILE, "DoNotDisturb", "WhenScreenSharing", on)))
         card = self.card("Pop-ups")
-        self.place = card.row("Where they appear", "", Choice(PLACES), words="position corner")
+        self.place = card.row("Where they appear", "", Choice(PLACES), words="position corner", advanced=True)
         self.place.control.chosen.connect(lambda v: self.do(lambda: write(FILE, "Notifications", "PopupPosition", NAMES[v])))
         self.time = card.row("How long they stay", "", Choice(((3000, "3 seconds"), (5000, "5 seconds"), (10000, "10 seconds"), (20000, "20 seconds"))),
                              words="timeout duration")

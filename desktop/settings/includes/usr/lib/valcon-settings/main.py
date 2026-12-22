@@ -9,24 +9,23 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
 from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QStackedWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QStackedWidget,
     QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 import system
-from pages import PAGES
-from pages.everything import Everything
+from pages import GROUPS
 from pages.results import Results
-from widgets import Switch, over
+from widgets import Switch, Tabs, over, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
 SERVICE_PATH = "/Settings"
 
 
 class Entry(QStyledItemDelegate):
-    """One page in the list: a drawn icon and its name, with an accent line beside the open one."""
+    """One group in the list: a drawn icon and its name, with an accent line beside the open one."""
 
     def sizeHint(self, option, index):
-        return QSize(0, 34)
+        return QSize(0, 42)
 
     def paint(self, paint, option, index):
         box, colors = option.rect, option.palette
@@ -60,8 +59,8 @@ class Window(QWidget):
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
-        self.menu.setAccessibleName("Pages")
-        self.menu.currentRowChanged.connect(self.show_page)
+        self.menu.setAccessibleName("Groups of settings")
+        self.menu.currentRowChanged.connect(self.show_group)
         self.advanced = Switch("Show advanced settings")
         self.advanced.show_value(self.saved.value("advanced", False, bool))
         self.advanced.chosen.connect(self.set_advanced)
@@ -85,12 +84,21 @@ class Window(QWidget):
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
-        for kind in (*PAGES, Everything):
-            page = kind(self)
-            page.set_advanced(self.advanced.isChecked())
-            self.pages[page.name] = page
-            self.add_area(page)
-            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(page.icon), page.title))
+        self.groups = []    # the title and the pages of each entry in the list
+        self.last = {}      # the tab that was open last in each group
+        self.heading = scaled(text(), 1.7, 600)
+        self.heading.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.tabs = Tabs()
+        self.tabs.setAccessibleName("Pages of this group")
+        self.tabs.chosen.connect(self.show_page)
+        for title, kinds in GROUPS:
+            pages = [kind(self) for kind in kinds]
+            for page in pages:
+                page.set_advanced(self.advanced.isChecked())
+                self.pages[page.name] = page
+                self.add_area(page)
+            self.groups.append((title, pages))
+            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(pages[0].icon), title))
         self.results = Results(self)
         self.add_area(self.results)
         whole = QHBoxLayout(self)
@@ -100,7 +108,16 @@ class Window(QWidget):
         line = QFrame()
         line.setFrameShape(QFrame.Shape.VLine)
         whole.addWidget(line)
-        whole.addWidget(self.stack, 1)
+        head = QVBoxLayout()
+        head.setContentsMargins(32, 24, 32, 0)
+        head.setSpacing(8)
+        head.addWidget(self.heading)
+        head.addWidget(self.tabs)
+        right = QVBoxLayout()
+        right.setSpacing(0)
+        right.addLayout(head)
+        right.addWidget(self.stack, 1)
+        whole.addLayout(right, 1)
         QShortcut(QKeySequence.StandardKey.Find, self, self.search.setFocus)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.leave_search)
 
@@ -116,48 +133,80 @@ class Window(QWidget):
         self.areas[page] = area
         self.stack.addWidget(area)
 
-    def show_page(self, number):
+    def group_of(self, page):
+        return next(i for i, (_title, pages) in enumerate(self.groups) if page in pages)
+
+    def place(self, page):
+        """Where a page is, in words."""
+        title, pages = self.groups[self.group_of(page)]
+        return title if len(pages) == 1 or title == page.title else f"{title}, {page.title}"
+
+    def show_group(self, number):
         if number >= 0:
-            page = list(self.pages.values())[number]
-            self.stack.setCurrentWidget(self.areas[page])
-            self.areas[page].verticalScrollBar().setValue(0)
+            self.show_page(self.last.get(number, self.groups[number][1][0].name))
+
+    def show_page(self, name):
+        page = self.pages[name]
+        number = self.group_of(page)
+        title, pages = self.groups[number]
+        if page.only_advanced and not self.advanced.isChecked():
+            self.turn_advanced(True)
+        self.last[number] = name
+        self.menu.blockSignals(True)
+        self.menu.setCurrentRow(number)
+        self.menu.blockSignals(False)
+        self.heading.setText(title)
+        self.tabs.set_options([(p.name, p.title) for p in pages if self.advanced.isChecked() or not p.only_advanced])
+        self.tabs.show_value(name)
+        self.stack.setCurrentWidget(self.areas[page])
+        self.areas[page].verticalScrollBar().setValue(0)
 
     def open(self, name):
         """Open a page by its name, or search for the words when there is no such page."""
-        names = list(self.pages)
-        for page in self.pages.values():
-            if name in page.also:
-                name = page.name
-        if name in names:
+        page = self.pages.get(name) or next((p for p in self.pages.values() if name in p.also), None)
+        if page:
             self.leave_search()
-            self.menu.setCurrentRow(names.index(name))
+            self.show_page(page.name)
         elif name:
             self.search.setText(name)
 
     def open_row(self, row):
         """Show a setting in its page, turning the advanced view on when it needs it."""
         page = row.card.page
-        if row.advanced and not self.advanced.isChecked():
-            self.advanced.setChecked(True)
-            self.set_advanced(True)
-        self.leave_search()
-        self.menu.setCurrentRow(list(self.pages).index(page.name))
+        if row.advanced:
+            self.turn_advanced(True)
+        self.open(page.name)
         QTimer.singleShot(50, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
         row.point_out()
         if row.control is not None:
             row.control.setFocus()
 
+    def turn_advanced(self, on):
+        self.advanced.setChecked(on)
+        self.set_advanced(on)
+
     def set_advanced(self, on):
         self.saved.setValue("advanced", on)
         for page in self.pages.values():
             page.set_advanced(on)
+        if not self.search.text().strip():
+            self.show_again()
+
+    def show_again(self):
+        """Show the group that is picked in the list, with the tabs that the view allows."""
+        number = max(self.menu.currentRow(), 0)
+        pages = self.groups[number][1]
+        page = self.pages[self.last.get(number, pages[0].name)]
+        self.show_page(pages[0].name if page.only_advanced and not self.advanced.isChecked() else page.name)
 
     def find(self, words):
         if words.strip():
             self.results.show_for(words)
+            self.heading.setText("Search")
+            self.tabs.hide()
             self.stack.setCurrentWidget(self.areas[self.results])
         else:
-            self.show_page(self.menu.currentRow())
+            self.show_again()
 
     def open_first(self):
         if self.results.found:

@@ -89,7 +89,7 @@ class Theme(QAbstractButton):
 
 
 class Appearance(Page):
-    name, title, icon, again = "look", "Look", "draw-brush-symbolic", 0
+    name, title, icon, again = "look", "Desktop", "draw-brush-symbolic", 0
     also = ("themes", "appearance")
     note = "Themes, dock, windows and terminal."
     words = "theme color colour dark light wallpaper background dock terminal font icons look"
