@@ -30,6 +30,7 @@ python3-pyside6.qtwidgets
 qdbus-qt6
 # live-build runs with recommended packages off, so these are named here
 kde-cli-tools
+libnotify-bin
 kde-config-screenlocker
 kio-extras
 ksystemstats

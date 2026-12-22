@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell about a crash
+CollectMode=inactive-or-failed
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/valcon-rescue crashed
+Slice=session.slice
+# It waits for the message's button. After this time the message stays, without one.
+RuntimeMaxSec=30min
