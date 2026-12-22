@@ -93,13 +93,14 @@ in_builder "lb config \
 	--bootloaders 'grub-pc grub-efi' \
 	--debian-installer none \
 	--memtest none \
+	--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
 	--image-name valcon-desktop \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the chosen desktop, Valcon Inspector, Valcon's own apps and the first-start setup.
+# Assemble the configuration: shared parts, the installer, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/setup"; do
+for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -228,7 +229,9 @@ sed -i 's|"../splash.png"|"splash.png"|' "$i/grub/themes/valcon/theme.txt"
 rm -f "$c/wallpaper.png"
 rm -f "$c/bootloaders/grub-pc/splash.svg"
 
-in_builder "lb build" 2>&1 | tee "$out/build.log"
+# zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
+# for the size.
+in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
