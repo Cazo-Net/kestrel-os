@@ -89,28 +89,24 @@ def mix(a, b, part):
 
 
 def style():
-    """Only what plain controls don't have. Every color comes from the theme."""
-    p = QApplication.palette()
-    back, text = p.color(QPalette.ColorRole.Window), p.color(QPalette.ColorRole.WindowText)
-    accent, on_accent = p.color(QPalette.ColorRole.Highlight), p.color(QPalette.ColorRole.HighlightedText)
-    edge = mix(text, back, .16)
+    """Only what plain controls don't have. Every color and size comes from the desktop."""
+    p, size = QApplication.palette(), QApplication.font().pointSizeF()
+    back, text, accent = (p.color(role) for role in (QPalette.ColorRole.Window, QPalette.ColorRole.WindowText,
+                                                     QPalette.ColorRole.Highlight))
     return f"""
-    #title {{ font-size: 21pt; font-weight: 600; }}
-    #strong {{ font-weight: 600; }}
-    #muted {{ color: {mix(text, back, .68)}; }}
-    #card, #theme {{ background: {mix(text, back, .06)}; border: 1px solid {edge}; border-radius: 10px; }}
-    #theme {{ padding: 7px 7px 5px 7px; }}
-    #theme:hover {{ background: {mix(text, back, .12)}; }}
+    #title {{ font-size: {size * 1.7:.1f}pt; font-weight: 600; }}
+    #heading {{ font-size: {size * 1.2:.1f}pt; font-weight: 600; }}
+    #muted {{ color: {p.color(QPalette.ColorRole.PlaceholderText).name()}; }}
+    #card, #theme {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .16)}; border-radius: 10px; }}
+    #theme {{ padding: 8px 8px 6px 8px; }}
+    #theme:hover {{ background: {mix(text, back, .13)}; }}
     #theme:focus {{ border-color: {mix(text, back, .6)}; }}
-    #theme:checked {{ border: 2px solid {accent.name()}; padding: 6px 6px 4px 6px; font-weight: 600; }}
-    #key {{ background: {mix(text, back, .12)}; border: 1px solid {mix(text, back, .26)}; border-bottom-width: 3px;
+    #theme:checked {{ border: 2px solid {accent.name()}; padding: 7px 7px 5px 7px; font-weight: 600; }}
+    #theme:checked:focus {{ background: {mix(text, back, .13)}; }}
+    #key {{ background: {mix(text, back, .13)}; border: 1px solid {mix(text, back, .26)}; border-bottom-width: 3px;
             border-radius: 6px; padding: 3px 9px; font-weight: 600; }}
     #dot {{ background: {mix(text, back, .28)}; border-radius: 4px; }}
     #dot[here="true"] {{ background: {accent.name()}; }}
-    #go {{ background: {accent.name()}; color: {on_accent.name()}; border: 1px solid {accent.name()};
-           border-radius: 7px; padding: 7px 22px; font-weight: 600; }}
-    #go:hover {{ background: {mix(accent, text, .88)}; }}
-    #go:focus {{ border-color: {text.name()}; }}
     """
 
 
@@ -142,15 +138,15 @@ def card(icon, title, text):
     """A picture with a title and a sentence. Returns the card and its row, to add to."""
     frame = QFrame(objectName="card")
     row = QHBoxLayout(frame)
-    row.setContentsMargins(16, 14, 16, 14)
-    row.setSpacing(14)
+    row.setContentsMargins(16, 16, 16, 16)
+    row.setSpacing(16)
     picture = QLabel()
     picture.setFixedSize(44, 44)
     picture.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("valcon")).pixmap(picture.size(), picture.devicePixelRatioF()))
     row.addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
     words = QVBoxLayout()
-    words.setSpacing(3)
-    words.addWidget(label(title, "strong"))
+    words.setSpacing(4)
+    words.addWidget(label(title, "heading"))
     words.addWidget(label(text, "muted"))
     words.addStretch()
     row.addLayout(words, 1)
@@ -203,7 +199,7 @@ class Tour(QDialog):
         self.skip.clicked.connect(self.accept)
         self.back = QPushButton("Back")
         self.back.clicked.connect(lambda: self.go(-1))
-        self.next = QPushButton(objectName="go")
+        self.next = QPushButton()
         self.next.clicked.connect(lambda: self.go(1))
         self.next.setDefault(True)
         for button in (self.skip, self.back):
@@ -215,9 +211,9 @@ class Tour(QDialog):
             dot.setFixedSize(8, 8)
             dots.addWidget(dot)
         foot = QGridLayout()
-        foot.setContentsMargins(28, 14, 28, 22)
+        foot.setContentsMargins(24, 16, 24, 24)
         buttons = QHBoxLayout()
-        buttons.setSpacing(10)
+        buttons.setSpacing(8)
         buttons.addWidget(self.back)
         buttons.addWidget(self.next)
         foot.addWidget(self.skip, 0, 0, Qt.AlignmentFlag.AlignLeft)
@@ -265,7 +261,7 @@ class Tour(QDialog):
     def page(self, title, text):
         widget = QWidget()
         box = QVBoxLayout(widget)
-        box.setContentsMargins(36, 30, 36, 0)
+        box.setContentsMargins(24, 24, 24, 0)
         box.setSpacing(6)
         box.addWidget(label(title, "title"))
         box.addWidget(label(text, "muted"))
@@ -280,7 +276,7 @@ class Tour(QDialog):
         self.picture.load()
         box.addWidget(self.picture, 1)
         words = QVBoxLayout()
-        words.setContentsMargins(36, 0, 36, 8)
+        words.setContentsMargins(24, 0, 24, 8)
         words.setSpacing(8)
         words.addWidget(label("Welcome to Valcon", "title"))
         words.addWidget(label("Choose a look, learn a few shortcuts and see where your tools are. It takes about a minute.", "muted"))
@@ -369,7 +365,7 @@ class Tour(QDialog):
         notes = [("security-high", "Test only with permission",
                   "Scan or attack a system only when its owner has agreed in writing, and stay inside the agreed scope. "
                   "Without permission it is illegal in many countries."),
-                 ("valcon", "Take the tour again", "Open the launcher and type “tour”.")]
+                 ("valcon-welcome", "Take the tour again", "Open the launcher and type “tour”.")]
         if self.live and installed("io.calamares.calamares"):
             notes.append(("valcon-install", "Keep Valcon on this computer",
                           "Choose Install Valcon OS in the dock. It shows you a summary before it changes a disk."))
@@ -414,7 +410,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("valcon-welcome")
     app.setDesktopFileName("valcon-welcome")
-    app.setWindowIcon(QIcon.fromTheme("valcon"))
+    app.setWindowIcon(QIcon.fromTheme("valcon-welcome"))
     tour = Tour()
     tour.show()
     SEEN.parent.mkdir(parents=True, exist_ok=True)
