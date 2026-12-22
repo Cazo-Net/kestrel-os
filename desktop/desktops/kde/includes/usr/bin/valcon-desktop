@@ -386,8 +386,8 @@ def reset():
     config = pathlib.Path.home() / ".config/kwinrc"
     config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
     reload_kwin()
-    for key in (SOUND, SPLASH):
-        run("kwriteconfig6", *key, "--delete")
+    set_sound("on")
+    set_splash("on")
     set_workspaces(4)
     set_bar("left")
     set_bar_hiding("autohide")

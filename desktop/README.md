@@ -236,3 +236,6 @@ until the desktop is ready.
 - Firmware for physical hardware is not included.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
+- The pictures of the startup keep their size in pixels, so they look small on a 4K display.
+- On a slow computer the display is black for some seconds after the password, until the desktop's window
+  manager draws its first picture.

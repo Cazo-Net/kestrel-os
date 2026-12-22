@@ -73,6 +73,18 @@ static void shown(char *text, size_t length)
 	globfree(&files);
 }
 
+/* Old graphics drivers don't tell what they show. A display server opens its socket shortly before its
+   first picture. */
+static int display_server_started(void)
+{
+	glob_t sockets;
+
+	if (glob("{/tmp/.X11-unix/X*,/run/user/*/wayland-*}", GLOB_BRACE, NULL, &sockets))
+		return 0;
+	globfree(&sockets);
+	return 1;
+}
+
 /* Count the files that a pattern names and whose text starts with the given one. */
 static int count(const char *pattern, const char *start)
 {
@@ -301,6 +313,8 @@ int main(int arguments, char **argument)
 			looked = begin;
 			if (login) {
 				covered = login_screen_opened();
+			} else if (!*before) {
+				covered = display_server_started();
 			} else {
 				shown(after, sizeof after);
 				covered = flying ? strcmp(before, after) != 0 : !strstr(after, "plymouthd");
@@ -333,6 +347,9 @@ int main(int arguments, char **argument)
 			wait = start + (int)((now() - start) * PER_SECOND + 1) / (double)PER_SECOND - now();
 			if (wait < 3 * (now() - begin))
 				wait = 3 * (now() - begin);
+			/* A virtual machine may have been paused just now, and its clock then jumps. */
+			if (wait > 1)
+				wait = 1;
 		}
 		usleep(wait * 1e6);
 	}
