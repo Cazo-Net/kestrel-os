@@ -92,6 +92,7 @@ serial log and screenshots of the virtual display in `tests/results/`.
 welcome tour, and `tests/settings_test.py` for Valcon Settings: it works the controls and asks
 the system whether each one took effect. `tests/test_welcome.py` checks the tour without a
 virtual machine and needs only PySide6.
+`tests/security_test.py` attacks an installed system with security mode on and off.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -130,6 +131,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
