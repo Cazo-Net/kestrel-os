@@ -261,10 +261,10 @@ def install(vm, a, check):
     if not a.encrypt:
         vm.press("Encrypt system")  # it is on unless turned off
     else:
-        vm.press("Passphrase")
+        vm.press("Confirm passphrase")
         for field in range(2):
             vm.type(WEAK if a.weak else PASSPHRASE)
-            vm.key("tab")
+            vm.key("shift", "tab")
         time.sleep(2 * SLOW)
         vm.words()
         check("The installer takes a disk passphrase", vm.button is not None)
