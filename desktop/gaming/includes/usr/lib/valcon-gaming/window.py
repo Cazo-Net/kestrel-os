@@ -3,6 +3,7 @@ the place to start from: it gets Steam, opens it, and sets the frames. /usr/bin/
 import importlib.machinery
 import importlib.util
 import os
+import pathlib
 import sys
 from functools import partial
 
@@ -10,6 +11,7 @@ from PySide6.QtCore import QEvent, QProcess, QSocketNotifier, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIntValidator
 
 TOOL = "/usr/bin/valcon-gaming"
+NEW_USB = pathlib.Path("/sys/module/usbcore/parameters/authorized_default")  # 0 while security mode is on
 sys.dont_write_bytecode = True
 _loader = importlib.machinery.SourceFileLoader("valcon_gaming", TOOL)
 gaming = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_gaming", _loader))
@@ -27,6 +29,13 @@ from valcon_graphics.window import approval, leave
 
 def browse(address):
     QDesktopServices.openUrl(QUrl(address))
+
+
+def security_mode():
+    try:
+        return NEW_USB.read_text().strip() == "0"
+    except OSError:
+        return False
 
 
 def fact(name, value, note):
@@ -195,8 +204,11 @@ class Home(Stage):
             button = Main("Try again" if problem else "Get Steam", self.fetch)
         self.button = button
         links = (("Does my game work?", "https://www.protondb.com/"), ("Valve's terms", gaming.TERMS))
+        note = "Security mode is on. A controller that you plug in now stays off, and some games may not start. " \
+               "You can turn it off in your work account." if security_mode() else ""
         self.fill(Words("Play", "giant"), 10, Words(problem or text, "lead", accent=bool(problem)), 26, button, 12,
-                  *(Link(name, partial(browse, address)) for name, address in links), strip=self.controls())
+                  *(Link(name, partial(browse, address)) for name, address in links), 2, Words(note, "note", accent=True),
+                  strip=self.controls())
 
     def fetch(self):
         self.work([TOOL, "--progress", "fetch"], [("Getting Steam", "Steam", 1)], self.fetched, note="Starting", strip=self.strip)
