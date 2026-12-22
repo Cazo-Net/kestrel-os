@@ -200,6 +200,11 @@ bool ValconDecoration::init()
     };
     connect(w, &DecoratedWindow::widthChanged, this, geometry);
     connect(w, &DecoratedWindow::maximizedChanged, this, geometry);
+    // A button comes or goes. Its own connection is older than these, so it runs first.
+    connect(w, &DecoratedWindow::closeableChanged, this, geometry);
+    connect(w, &DecoratedWindow::maximizeableChanged, this, geometry);
+    connect(w, &DecoratedWindow::minimizeableChanged, this, geometry);
+    connect(w, &DecoratedWindow::providesContextHelpChanged, this, geometry);
     connect(w, &DecoratedWindow::captionChanged, this, repaint);
     connect(w, &DecoratedWindow::paletteChanged, this, repaint);
     connect(w, &DecoratedWindow::activeChanged, this, repaint);
