@@ -1,0 +1,49 @@
+# Valcon AI
+
+A local assistant for the Valcon desktop: a window, a terminal command, and a language model that runs on the
+same computer with no network access. It answers questions about the system, reads files and logs, suggests
+commands and scans, and drafts reports from recorded results.
+
+It is a small model and it makes mistakes. The rules below are enforced by Valcon's code, not by the model.
+
+## What the code enforces
+
+- Every command and scan needs a yes from the user. No setting turns that off.
+- Commands the model suggests run in a sandbox: no network, read-only disk, one writable work folder.
+- Scans run only against targets in the client's `scope.toml`, inside its dates, with an allowed list of options.
+- Text from files, logs and scanners is marked as untrusted before the model sees it.
+- A finding is saved only if its evidence is in the saved output of a run, and the user confirms it.
+- Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
+- The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
+- CVE descriptions come from the nuclei templates on the computer. A CVE number that the model brings up from
+  memory is pointed out.
+
+The model server runs in its own sandbox and is reached through a socket in the user's private folder.
+
+## Build
+
+    sudo AI=1 ./desktop/build.sh
+
+The first build compiles the model server (about 8 minutes on 4 cores) and downloads the 2.5 GB model. Both are kept in
+`output-desktop/ai/`. An image built without `AI=1` is unchanged.
+
+## Test
+
+    python3 tests/test_assistant.py     # the rules, with a scripted model
+    python3 tests/test_window.py        # the window; needs PySide6
+    python3 tests/model_test.py         # the real model, on a system with the assistant installed
+    python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU
+
+Results of the last real-model run are in `tests/results/`.
+
+## Contents
+
+| Path | Contents |
+| --- | --- |
+| `includes/usr/lib/valcon-ai/` | The assistant, in Python |
+| `includes/usr/share/valcon-ai/` | Model list, chat template and notes about Valcon that the assistant looks things up in |
+| `includes/etc/valcon-ai/config.toml` | Settings: name, model, context, threads, scan speed |
+| `runtime/build.sh` | Builds llama.cpp's server as a Debian package |
+
+To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai.desktop`. To add a model, add it to
+`models.toml`. Licences are in `includes/usr/share/doc/valcon-ai/THIRD-PARTY.md`.
