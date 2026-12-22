@@ -1,11 +1,14 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
 from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Property, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QSlider,
     QStyle, QVBoxLayout, QWidget)
 
+import surface
 import system
+from icons import BY_TITLE
+from surface import Tones, mix, outline, sheet
 
 
 def over(widget, part):
@@ -120,18 +123,17 @@ class Switch(QAbstractButton):
         paint = QPainter(self)
         if not self.isEnabled():
             paint.setOpacity(0.4)
-        colors, on = self.palette(), self._place > 0.5
-        accent = colors.color(QPalette.ColorRole.Highlight)
-        track = QRectF((self.width() - 44) / 2, (self.height() - 22) / 2, 44, 22)
-        paint.fillRect(track, over(self, 0.18))
-        cover = QColor(accent)
-        cover.setAlphaF(self._place)
-        paint.fillRect(track, cover)
-        paint.fillRect(QRectF(track.left() + 3 + 21 * self._place, track.top() + 3, 17, 16),
-                       colors.color(QPalette.ColorRole.Window) if on else over(self, 0.6))
-        if self.hasFocus():
-            paint.setPen(over(self, 0.9) if on else accent)
-            paint.drawRect(track.adjusted(-1.5, -1.5, 0.5, 0.5))
+        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tones, on = Tones(self), self._place
+        track = QRectF((self.width() - 44) / 2 + .5, (self.height() - 24) / 2 + .5, 43, 23)
+        fill = QLinearGradient(track.topLeft(), track.bottomLeft())
+        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
+        fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
+        path = outline(track, 8, 8)
+        paint.fillPath(path, fill)
+        paint.setPen(QPen(tones.loud if self.hasFocus() else mix(tones.over(.24), tones.accent, on), 1))
+        paint.drawPath(path)
+        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
 
 
 class Choice(QComboBox):
@@ -216,22 +218,24 @@ class Segments(QWidget):
         paint = QPainter(self)
         if not self.isEnabled():
             paint.setOpacity(0.4)
-        colors = self.palette()
-        accent = colors.color(QPalette.ColorRole.Highlight)
+        tones = Tones(self)
+        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+        frame = outline(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 11)
+        paint.fillPath(frame, tones.over(.045))
+        paint.setPen(QPen(tones.accent if self.hasFocus() else tones.edge, 1))
+        paint.drawPath(frame)
         left = 1
         for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
             box = QRectF(left, 1, width, self.height() - 2)
             if i == self.at:
-                paint.fillRect(box, accent)
-            paint.setPen(colors.color(QPalette.ColorRole.HighlightedText if i == self.at else QPalette.ColorRole.WindowText))
+                sheet(paint, box.adjusted(2, 2, -2, -2), tones, 8, 8, warm=.17)
+            paint.setPen(tones.loud if i == self.at else tones.soft)
             paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
             left += width
-        paint.setPen(accent if self.hasFocus() else over(self, 0.25))
-        paint.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
 class Tabs(Segments):
-    """The pages of a group, as words in a row with a line under the open one."""
+    """The pages of a group, side by side, with light on the open one."""
 
     def __init__(self):
         super().__init__(())
@@ -253,21 +257,7 @@ class Tabs(Segments):
         self.show_value(open_one)
 
     def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 36)
-
-    def paintEvent(self, _event):
-        paint = QPainter(self)
-        colors = self.palette()
-        left = 1
-        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
-            box = QRectF(left, 0, width, self.height())
-            paint.setPen(colors.color(QPalette.ColorRole.WindowText) if i == self.at else over(self, 0.62))
-            paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
-            if i == self.at:
-                paint.fillRect(QRectF(left, self.height() - 2, width, 2), colors.color(QPalette.ColorRole.Highlight))
-                if self.hasFocus():
-                    paint.drawRect(box.adjusted(2, 2, -3, -5))
-            left += width
+        return QSize(sum(self.widths) + 2, 38)
 
 
 class Slider(QWidget):
@@ -339,17 +329,16 @@ class Row(QWidget):
         self.title = text(title)
         self.note = scaled(text(note, quiet=True), 0.88)
         self.note.setVisible(bool(note))
+        icon = icon or BY_TITLE.get(title)
         self.lines = QVBoxLayout()
         self.lines.setSpacing(2)
         self.lines.addWidget(self.title)
         self.lines.addWidget(self.note)
         line = QHBoxLayout(self)
-        line.setContentsMargins(0, 11, 0, 11)
+        line.setContentsMargins(18, 13, 18, 13)
         line.setSpacing(16)
         if icon:
-            picture = QLabel()
-            picture.setPixmap(QIcon.fromTheme(icon).pixmap(22, 22))
-            line.addWidget(picture)
+            line.addWidget(Badge(icon))
         line.addLayout(self.lines, 1)
         self.line = line
         if control is not None:
@@ -389,19 +378,34 @@ class Row(QWidget):
             color.setAlphaF(0.22)
             paint.fillRect(self.rect(), color)
         if not self.first:
-            paint.fillRect(0, 0, self.width(), 1, over(self, 0.13))
+            paint.fillRect(18, 0, self.width() - 36, 1, over(self, 0.09))
 
     first = True
 
 
-class Card(QFrame):
-    def __init__(self, page, title=""):
+class Badge(QWidget):
+    """The drawing in front of a row."""
+
+    def __init__(self, icon):
         super().__init__()
-        self.page, self.rows = page, []
+        self.icon_name = icon
+        self.setFixedSize(34, 34)
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        if not self.isEnabled():
+            paint.setOpacity(.5)
+        surface.badge(paint, QRectF(self.rect()), self.icon_name, Tones(self))
+
+
+class Card(QFrame):
+    def __init__(self, page, title="", icon=None):
+        super().__init__()
+        self.page, self.rows, self.icon = page, [], icon    # icon is for rows that change their title
         self.outer = QVBoxLayout(self)
         self.outer.setContentsMargins(0, 0, 0, 0)
-        self.outer.setSpacing(6)
-        self.heading = scaled(text(title), 1.2, 600)
+        self.outer.setSpacing(10)
+        self.heading = scaled(text(title), 1.14, 600)
         self.heading.setVisible(bool(title))
         self.outer.addWidget(self.heading)
         self.body = _Body()
@@ -448,13 +452,48 @@ class _Body(QFrame):
     def __init__(self):
         super().__init__()
         self.column = QVBoxLayout(self)
-        self.column.setContentsMargins(0, 1, 0, 1)
+        self.column.setContentsMargins(1, 3, 1, 3)
         self.column.setSpacing(0)
 
     def paintEvent(self, _event):
-        paint = QPainter(self)
-        paint.fillRect(0, 0, self.width(), 1, over(self, 0.13))
-        paint.fillRect(0, self.height() - 1, self.width(), 1, over(self, 0.13))
+        sheet(QPainter(self), QRectF(self.rect()), Tones(self))
+
+
+class Flow(QWidget):
+    """Tiles of the same width, as many beside each other as there is room for."""
+
+    def __init__(self, least, gap=12):
+        super().__init__()
+        self.least, self.gap = least, gap
+        self.tiles, self.hidden = [], set()
+
+    def add(self, tile):
+        tile.setParent(self)
+        self.tiles.append(tile)
+
+    def show_only(self, tile, shown):
+        """Leave out what this computer doesn't have."""
+        if (tile in self.hidden) == bool(shown):
+            self.hidden.symmetric_difference_update({tile})
+            tile.setVisible(bool(shown))
+            self.arrange()
+
+    def arrange(self):
+        there = [tile for tile in self.tiles if tile not in self.hidden]
+        if not there or self.width() < 10:
+            return
+        across = max(1, min(len(there), (self.width() + self.gap) // (self.least + self.gap)))
+        if len(there) % across and len(there) > across:     # no single tile alone in the last row
+            across = max(1, -(-len(there) // -(-len(there) // across)))
+        width, high = (self.width() - self.gap * (across - 1)) / across, there[0].sizeHint().height()
+        for i, tile in enumerate(there):
+            left, right = round(i % across * (width + self.gap)), round(i % across * (width + self.gap) + width)
+            tile.setGeometry(left, i // across * (high + self.gap), right - left, high)
+        self.setFixedHeight(-(-len(there) // across) * (high + self.gap) - self.gap)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange()
 
 
 class Page(QWidget):
@@ -469,6 +508,7 @@ class Page(QWidget):
     more = ()           # KDE pages for the fine details: (id, words)
     only_advanced = False   # the tab shows only in the advanced view
     again = 5           # seconds between looks at the system while the page is open; 0 for never
+    headless = False    # the page has a heading of its own
 
     def __init__(self, window):
         super().__init__()
@@ -479,7 +519,7 @@ class Page(QWidget):
         self.loading = self.stale = False
         self.column = QVBoxLayout(self)
         self.set_edge(32)
-        self.column.setSpacing(20)
+        self.column.setSpacing(18)
         self.message = text()
         self.message.hide()
         self.column.addWidget(self.message)
@@ -510,14 +550,14 @@ class Page(QWidget):
     def show_state(self, state):
         pass
 
-    def card(self, title=""):
-        card = Card(self, title)
+    def card(self, title="", icon=None):
+        card = Card(self, title, icon)
         self.cards.append(card)
         self.column.addWidget(card)
         return card
 
     def set_edge(self, edge):
-        self.column.setContentsMargins(edge, 20, edge, 28)
+        self.column.setContentsMargins(edge, 24 if self.headless else 18, edge, 30)
 
     def rows(self):
         return [row for card in self.cards for row in card.rows]

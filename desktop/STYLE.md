@@ -1,9 +1,9 @@
 # Style guide for Valcon's apps
 
-How an app looks at home on the Valcon desktop. The look is called Talon: dark, flat and
-square, with one corner cut off. The desktop's own parts follow the same rules. Most of it
-costs nothing: a Qt app that leaves its colors, font and controls alone already fits, in all
-six themes.
+How an app looks at home on the Valcon desktop. The look is called Talon: dark and calm, lit
+softly from above, with one corner cut off. The desktop's own parts follow the same rules. Most
+of it costs nothing: a Qt app that leaves its colors, font and controls alone already fits, in
+all six themes.
 
 ## Colors
 
@@ -26,11 +26,12 @@ light alike.
 
 | Layer | Share of the text color |
 | --- | --- |
-| Card, strip or sheet on a window | 1.2 % |
+| Card on a window, from its top to its bottom (on a light theme: `Base`) | 6 % to 2.5 % |
+| Border of a card, from its top edge to its bottom | 26 % to 11 % |
 | Line between parts, border | 11 % |
 | Border of a field, or one that must be seen | 20 % |
 | Under the pointer | 7 % |
-| Selected row, with a 3 px line in the accent color at its left | 9 % |
+| The open entry of a list or the open tab: a small card with light in the accent color | 16 % of the accent |
 
 The accent is for what matters on a page: one button, the selection, progress and the headings
 of groups. It is not decoration.
@@ -48,12 +49,36 @@ because not everyone can tell the colors apart.
 
 ## Shapes
 
-- Corners are square: windows, cards, fields, buttons, menus, pictures.
-- The mark of Valcon is one corner cut off at 45 degrees, the lower right one. Use it once in a
-  view, on what matters most there: 16 px on the selected entry of a bar, 20 px on the main
-  button, 22 px on a strip, 90 px on a sheet as high as the display.
-- Borders are 1 px. No shadows inside a window, no blur, no gradients.
-- Spacing in steps of 4 px: 8 between related controls, 16 inside a card, 28 around a page.
+- Corners are round, and the lower right one is cut off at 45 degrees. The cut is the mark of
+  Valcon: it is on everything that can be pressed and on every card. What is written into, such
+  as a field, is round at all four corners.
+- | Part | Round | Cut |
+  | --- | --- | --- |
+  | Large card at the top of a window | 18 px | 32 px |
+  | Card, tile | 14 px | 22 px |
+  | Button, tab, entry of a list | 8 to 10 px | 10 px |
+  | Switch, slider's handle, check box | 5 to 8 px | 5 to 8 px |
+- Light comes from above: a card and a button are a little brighter at their top, and so is
+  their border. Keep it that quiet. No shadows, no blur.
+- Windows and the bar at the edge of the display are square.
+- Spacing in steps of 4 px: 8 between related controls, 12 between tiles, 18 inside a card and
+  between cards, 36 inside the large card.
+- A page is at most 1000 px wide and stays in the middle of a wide window. Longer rows are hard
+  to read across.
+
+In Python `surface.py` in `/usr/lib/valcon/` draws all of it, with colors from the palette:
+`Hero`, `Tile`, `Toggle`, `Button`, `Tag` and `sheet()` for a card of your own. In C++ it is
+`frame/shape.h`. The widget style gives the controls of every Qt app the same shapes.
+
+## Pictures of light
+
+The large card at the top of an app's first page has a picture of light: the falcon of the
+startup, drawn as lines of light. `light/generate.py` makes the pictures while the image is
+built, and `surface.Hero("strike")` shows one in the accent color of the theme. One such card
+on a page, only on first pages and on empty ones, and never one that moves.
+
+The large words in that card say what matters now, such as "Everything is fine." or "The
+firewall is off.", and its main button leads to what to do about it.
 
 In QML the cut corner is ready to use:
 
@@ -74,6 +99,9 @@ In QML the cut corner is ready to use:
 - Show text that comes from a file or the network as plain text (`Qt::PlainText`), never as HTML.
 
 ## Pages and rows
+
+- A choice of looks is shown as pictures, never as a list of names.
+- Each setting has a drawing in front of it, on a small square of its own.
 
 An app with several pages has their list at the left, 196 px wide, with rows of 44 px: a line
 icon of 20 px and the name. A page of settings has one setting per row of 66 px: its title, a

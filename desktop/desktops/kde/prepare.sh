@@ -13,6 +13,7 @@ python3 "$part/wallpapers/generate.py" "$out"
 python3 "$part/terminal/symbols.py" "$out" art/logo.svg
 python3 "$part/fonts/generate.py" "$out" "$part/downloads/Saira.ttf"
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
+python3 "$part/light/generate.py" "$out"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"

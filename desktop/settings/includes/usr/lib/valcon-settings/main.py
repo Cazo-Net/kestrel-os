@@ -2,12 +2,12 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves it out
+sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # -I leaves the first one out
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
-from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QLinearGradient, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QStackedWidget,
     QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
@@ -15,37 +15,49 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
+from surface import Tones, light, line_icon, mix, outline, sheet
 from widgets import Switch, Tabs, over, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
 SERVICE_PATH = "/Settings"
 
 
+ICONS = {"Home": "home", "Desktop and screen": "device-desktop", "Network": "wifi", "Sound": "volume", "Power": "bolt", "Security": "shield-check",
+         "Devices": "keyboard", "System": "cpu"}
+WIDE = 1000      # the widest a page gets; longer rows are hard to read across
+
+
 class Entry(QStyledItemDelegate):
-    """One group in the list: a drawn icon and its name, with an accent line beside the open one."""
+    """One group in the list: a drawing and its name, with light on the open one."""
 
     def sizeHint(self, option, index):
-        return QSize(0, 42)
+        return QSize(0, 44)
 
     def paint(self, paint, option, index):
-        box, colors = option.rect, option.palette
+        paint.save()
+        tones = Tones(self.parent())
+        box = QRectF(option.rect).adjusted(10, 2, -10, -2)
         picked = bool(option.state & QStyle.StateFlag.State_Selected)
-        if picked or option.state & QStyle.StateFlag.State_MouseOver:
-            paint.fillRect(box, over(self.parent(), 0.09 if picked else 0.05))
         if picked:
-            paint.fillRect(box.left(), box.top(), 3, box.height(), colors.color(QPalette.ColorRole.Highlight))
-        index.data(Qt.ItemDataRole.DecorationRole).paint(paint, box.left() + 14, box.top() + (box.height() - 20) // 2, 20, 20)
-        if box.width() < 100:
-            return
-        paint.setPen(colors.color(QPalette.ColorRole.Text))
-        paint.drawText(box.adjusted(46, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
+            sheet(paint, box, tones, 10, 11, warm=.16)
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+            paint.fillPath(outline(box, 10, 11), over(self.parent(), .06))
+        name = index.data(Qt.ItemDataRole.UserRole)
+        narrow = box.width() < 80
+        left = box.center().x() - 10 if narrow else box.left() + 13
+        line_icon(paint, name, QRectF(round(left), round(box.center().y() - 10), 20, 20), tones.accent if picked else tones.soft)
+        if not narrow:
+            paint.setPen(tones.loud if picked else tones.soft)
+            paint.drawText(box.adjusted(45, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
+        paint.restore()
 
 
 class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Valcon Settings")
-        self.resize(1040, 740)
+        self.resize(1160, 780)
         self.setMinimumSize(600, 420)   # two windows fit side by side on a small screen
         self.saved = QSettings("valcon", "settings")
         self.modules = system.modules()
@@ -84,19 +96,21 @@ class Window(QWidget):
         side.addLayout(bottom)
         self.left = QWidget()
         self.left.setLayout(side)
-        self.left.setFixedWidth(224)
+        self.left.setFixedWidth(236)
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
         self.kinds = {kind.name: kind for _title, kinds in GROUPS for kind in kinds}
         self.last = {}      # the tab that was open last in each group
         self.heading = scaled(text(), 1.7, 600)
+        self.heading.setWordWrap(False)
         self.heading.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.tabs = Tabs()
         self.tabs.setAccessibleName("Pages of this group")
         self.tabs.chosen.connect(self.show_page)
         for title, kinds in GROUPS:
-            item = QListWidgetItem(QIcon.fromTheme(kinds[0].icon), title)
+            item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, ICONS[title])
             item.setToolTip(title)
             self.menu.addItem(item)
         # The window opens with one page. The others follow while the user looks at it.
@@ -140,12 +154,16 @@ class Window(QWidget):
         super().resizeEvent(event)
         if self.narrow != (event.size().width() < 800):
             self.narrow = not self.narrow
-            self.fit()
+        self.fit()
+
+    def edge(self):
+        """The free room at both sides of a page, so that it stays in the middle of a wide window."""
+        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else 237) - WIDE) // 2)
 
     def fit(self):
         """In a narrow window the list shows only its icons, and the search moves above the page."""
-        edge = 18 if self.narrow else 32
-        self.left.setFixedWidth(56 if self.narrow else 224)
+        edge = self.edge()
+        self.left.setFixedWidth(60 if self.narrow else 236)
         self.label.setVisible(not self.narrow)
         self.bottom.setContentsMargins(6 if self.narrow else 14, 0, 6 if self.narrow else 12, 0)
         self.head.setContentsMargins(edge, 12 if self.narrow else 24, edge, 0)
@@ -168,7 +186,7 @@ class Window(QWidget):
         if name not in self.pages:
             page = self.kinds[name](self)
             page.set_advanced(self.advanced.isChecked())
-            page.set_edge(18 if self.narrow else 32)
+            page.set_edge(self.edge())
             self.pages[name] = page
             self.add_area(page)
         return self.pages[name]
@@ -203,6 +221,7 @@ class Window(QWidget):
         self.menu.setCurrentRow(number)
         self.menu.blockSignals(False)
         self.heading.setText(title)
+        self.heading.setVisible(not page.headless)
         self.tabs.set_options([(p.name, p.title) for p in kinds if self.advanced.isChecked() or not p.only_advanced])
         self.tabs.show_value(name)
         self.stack.setCurrentWidget(self.areas[page])
@@ -252,6 +271,7 @@ class Window(QWidget):
                 self.page(name)
             self.results.show_for(words)
             self.heading.setText("Search")
+            self.heading.show()
             self.tabs.hide()
             self.stack.setCurrentWidget(self.areas[self.results])
         else:

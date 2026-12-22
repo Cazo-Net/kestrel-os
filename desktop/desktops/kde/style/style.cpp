@@ -1,7 +1,8 @@
 // Valcon widget style: how buttons, fields, tabs, menus and lists look inside applications.
 // It draws the parts that give an application its character and leaves the rest to Breeze.
-// Shapes are square with thin lines. The main button and the open tab carry Valcon's 45 degree cut.
+// Parts have round corners and a soft light from above. What can be pressed carries Valcon's cut corner.
 // All colours come from the palette, so every Valcon theme gets matching applications.
+#include "../frame/shape.h"
 #include "terminal.h"
 
 #include <QAbstractItemView>
@@ -18,8 +19,8 @@
 namespace
 {
 constexpr int ScrollBarWidth = 14;
-constexpr qreal Cut = 9;        // the corner of the main button
-constexpr qreal Slant = 14;     // the right edge of a tab
+constexpr qreal Round = 8, Cut = 10;    // the corners of buttons and fields
+constexpr qreal MenuRound = 10, MenuCut = 14, ItemRound = 6;
 
 QColor faded(QColor color, qreal opacity)
 {
@@ -38,6 +39,7 @@ struct Look {
         , keyboard(focus && option->state & QStyle::State_KeyboardFocusChange)
         , text(option->palette.color(QPalette::WindowText))
         , field(option->palette.color(QPalette::Base))
+        , dark(option->palette.color(QPalette::Window).lightness() < 128)
         , accent(option->palette.color(QPalette::Active, QPalette::Highlight))
         , onAccent(option->palette.color(QPalette::Active, QPalette::HighlightedText))
     {
@@ -53,6 +55,7 @@ struct Look {
 
     bool enabled, hover, down, on, focus, keyboard;
     QColor text, field, accent, onAccent;
+    bool dark;
 };
 
 // A box on whole pixels, with a line inside its edge.
@@ -69,14 +72,23 @@ void box(QPainter *painter, const QRectF &rect, const QColor &fill, const QColor
     }
 }
 
-void shape(QPainter *painter, const QPolygonF &polygon, const QColor &fill)
+// A part with round corners and a line just inside its edge.
+void part(QPainter *painter, const QRectF &rect, const QBrush &fill, const QBrush &line, qreal radius, qreal cut = 0)
 {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(fill);
-    painter->drawPolygon(polygon);
+    const QPainterPath path = Shape::outline(rect.adjusted(.5, .5, -.5, -.5), radius, cut);
+    painter->fillPath(path, fill);
+    if (line.style() != Qt::NoBrush) {
+        painter->strokePath(path, QPen(line, 1));
+    }
     painter->restore();
+}
+
+QColor mixed(const QColor &a, const QColor &b, qreal share)
+{
+    return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * share, a.greenF() + (b.greenF() - a.greenF()) * share,
+                            a.blueF() + (b.blueF() - a.blueF()) * share, a.alphaF());
 }
 
 void chevron(QPainter *painter, const QPointF &centre, bool up, const QColor &color)
@@ -107,7 +119,7 @@ public:
         QStyleOptionViewItem plain(option);
         plain.rect.adjust(4, 0, -4, 0);
         if (option.state & QStyle::State_Selected) {
-            box(painter, option.rect, option.palette.color(QPalette::Active, QPalette::Highlight));
+            part(painter, QRectF(option.rect).adjusted(3, 1, -3, -1), option.palette.color(QPalette::Active, QPalette::Highlight), Qt::NoBrush, ItemRound, ItemRound);
             plain.palette.setColor(QPalette::Text, option.palette.color(QPalette::Active, QPalette::HighlightedText));
             plain.state &= ~QStyle::State_Selected;
         }
@@ -171,7 +183,7 @@ public:
             break;
         case PE_FrameLineEdit:
             if (!marked(option, widget)) {
-                return box(painter, option->rect, Qt::transparent, fieldLine(look));
+                return part(painter, option->rect, Qt::NoBrush, fieldLine(look), Round);
             }
             break;
         case PE_PanelItemViewItem:
@@ -188,7 +200,9 @@ public:
             }
             break;
         case PE_FrameTabWidget:
-            return box(painter, option->rect, Qt::transparent, look.layer(.12));
+            return part(painter, option->rect, Qt::NoBrush, look.layer(.12), Round);
+        case PE_FrameGroupBox:
+            return part(painter, option->rect, Shape::lit(option->rect, look.layer(look.dark ? .05 : .01), look.layer(.025)), look.layer(.12), MenuRound, MenuCut);
         case PE_FrameTabBarBase:
             return Terminal::owns(widget) ? void() : tabBarBase(option, painter, look);
         case PE_IndicatorTabClose:
@@ -197,9 +211,9 @@ public:
             }
             break;
         case PE_PanelTipLabel:
-            return box(painter, option->rect, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2));
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2), ItemRound, Cut);
         case PE_PanelMenu:
-            return box(painter, option->rect, option->palette.color(QPalette::Window), look.layer(.2));
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::Window), look.layer(.2), MenuRound, MenuCut);
         case PE_Frame: {
             const auto frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
             const bool list = qobject_cast<const QAbstractItemView *>(widget);
@@ -207,7 +221,8 @@ public:
             if (frame && !someSides) {
                 if (option->state & (State_Sunken | State_Raised)) {
                     // A list shows where the focus is by its selected row.
-                    box(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look));
+                    // The rows inside are square, so its corners are only a little round.
+                    part(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look), 4);
                 }
                 return;
             }
@@ -242,7 +257,7 @@ public:
             if (const auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
                 QStyleOptionMenuItem plain(*item);
                 if (look.enabled && item->state & (State_Selected | State_Sunken)) {
-                    box(painter, item->rect, look.layer(item->state & State_Sunken ? .16 : .09));
+                    part(painter, QRectF(item->rect).adjusted(1, 2, -1, -2), look.layer(item->state & State_Sunken ? .16 : .09), Qt::NoBrush, ItemRound);
                 }
                 plain.state &= ~(State_Selected | State_Sunken);
                 return QProxyStyle::drawControl(element, &plain, painter, widget);
@@ -256,8 +271,10 @@ public:
         case CE_ProgressBar:
             // Breeze also knows how to show progress of unknown length.
             if (const auto bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option); bar && bar->maximum > bar->minimum) {
-                box(painter, proxy()->subElementRect(SE_ProgressBarGroove, bar, widget), look.layer(.12));
-                box(painter, proxy()->subElementRect(SE_ProgressBarContents, bar, widget), look.accent);
+                part(painter, proxy()->subElementRect(SE_ProgressBarGroove, bar, widget), look.layer(.12), Qt::NoBrush, 3);
+                if (const QRectF done = proxy()->subElementRect(SE_ProgressBarContents, bar, widget); !done.isEmpty()) {
+                    part(painter, done, look.accent, Qt::NoBrush, 3);
+                }
                 if (bar->textVisible) {
                     QStyleOptionProgressBar label(*bar);
                     label.rect = proxy()->subElementRect(SE_ProgressBarLabel, bar, widget);
@@ -376,7 +393,7 @@ public:
             if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && Terminal::owns(widget)) {
                 return Terminal::tabSize(tab, widget);
             } else if (tab && besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth)) {
-                result.rwidth() += int(Slant);
+                result += QSize(12, 6);
             }
             break;
         case CT_MenuItem:
@@ -409,7 +426,16 @@ private:
 
     static void field(const QRectF &rect, QPainter *painter, const Look &look)
     {
-        box(painter, rect, look.field, fieldLine(look));
+        part(painter, rect, look.field, fieldLine(look), Round);
+    }
+
+    // A menu or tip. Its window is see-through where that is possible, so that its corners can be round.
+    static void popup(const QRectF &rect, QPainter *painter, const QWidget *widget, const QColor &fill, const QColor &line, qreal radius, qreal cut)
+    {
+        if (widget && !widget->window()->testAttribute(Qt::WA_TranslucentBackground)) {
+            return box(painter, rect, fill, line);
+        }
+        part(painter, rect, fill, line, radius, cut);
     }
 
     static void button(const QStyleOption *option, QPainter *painter, const Look &look)
@@ -417,11 +443,9 @@ private:
         const auto details = qstyleoption_cast<const QStyleOptionButton *>(option);
         const QRectF rect = option->rect;
         if (details && isMain(details) && look.enabled) {
-            const QColor fill = look.down ? look.accent.darker(115) : look.hover ? look.accent.lighter(110) : look.accent;
-            shape(painter, {rect.topLeft(), rect.topRight(), {rect.right(), rect.bottom() - Cut}, {rect.right() - Cut, rect.bottom()}, rect.bottomLeft()}, fill);
-            if (look.keyboard) {
-                painter->fillRect(QRectF(rect.left(), rect.bottom() - 2, rect.width() - Cut, 2), look.text);
-            }
+            const QColor bottom = look.down ? look.accent.darker(115) : look.hover ? mixed(look.accent, Qt::white, .12) : look.accent;
+            part(painter, rect, Shape::lit(rect, mixed(bottom, Qt::white, look.down ? 0 : .2), bottom),
+                 look.keyboard ? QBrush(look.text) : QBrush(Qt::NoBrush), Round, Cut);
         } else {
             toolButton(rect, painter, look, details && details->features & QStyleOptionButton::Flat);
         }
@@ -429,16 +453,21 @@ private:
 
     static void toolButton(const QRectF &rect, QPainter *painter, const Look &look, bool flat)
     {
-        QColor fill = look.layer(look.down ? .18 : look.hover ? .1 : flat ? 0 : .05);
-        QColor line = flat ? QColor(Qt::transparent) : look.layer(look.hover ? .3 : .2);
         if (look.on) {
-            fill = faded(look.accent, look.hover ? .3 : .22);
-            line = faded(look.accent, .6);
+            part(painter, rect, Shape::lit(rect, faded(look.accent, look.hover ? .34 : .26), faded(look.accent, .14)),
+                 faded(look.accent, look.keyboard ? 1 : .6), Round, Cut);
+            return;
         }
-        if (look.keyboard) {
-            line = look.accent;
+        const QColor line = look.keyboard ? look.accent : flat ? QColor(Qt::transparent) : look.layer(look.hover ? .3 : .2);
+        if (flat) {
+            part(painter, rect, look.layer(look.down ? .16 : look.hover ? .09 : 0), line, Round, Cut);
+        } else if (look.dark) {
+            const qreal more = look.down ? -.03 : look.hover ? .05 : 0;
+            part(painter, rect, Shape::lit(rect, look.layer(.12 + more), look.layer(.06 + more)),
+                 look.keyboard ? QBrush(line) : QBrush(Shape::lit(rect, look.layer(look.hover ? .42 : .30), look.layer(look.hover ? .26 : .17))), Round, Cut);
+        } else {
+            part(painter, rect, Shape::lit(rect, look.down ? look.layer(.12) : look.field, look.layer(look.down ? .12 : look.hover ? .10 : .05)), line, Round, Cut);
         }
-        box(painter, rect, fill, line);
     }
 
     static void checkBox(const QRectF &area, QPainter *painter, const Look &look, bool partial)
@@ -447,8 +476,8 @@ private:
         QRectF rect(0, 0, size, size);
         rect.moveCenter(area.center());
         const bool filled = look.on || partial;
-        box(painter, rect.toRect(), filled ? look.accent : look.field,
-            look.keyboard ? look.text : look.hover ? look.accent : filled ? Qt::transparent : look.layer(.36));
+        part(painter, rect.toRect(), filled ? look.accent : look.field,
+             look.keyboard ? look.text : look.hover ? look.accent : filled ? Qt::transparent : look.layer(.36), 5, 5);
         if (!filled) {
             return;
         }
@@ -487,7 +516,7 @@ private:
     void menuItem(QStyleOptionMenuItem item, QPainter *painter, Look look, const QWidget *widget) const
     {
         if (look.enabled && item.state & State_Selected) {
-            box(painter, item.rect, look.accent);
+            part(painter, QRectF(item.rect).adjusted(1, 0, -1, 0), look.accent, Qt::NoBrush, ItemRound, ItemRound + 1);
             for (const auto role : {QPalette::WindowText, QPalette::ButtonText, QPalette::Text}) {
                 item.palette.setColor(role, look.onAccent);
             }
@@ -527,11 +556,21 @@ private:
         // In a window that is not active the selection is muted, and its text has another colour.
         const auto group = !look.enabled ? QPalette::Disabled : option->state & State_Active ? QPalette::Active : QPalette::Inactive;
         const QColor highlight = option->palette.color(group, QPalette::Highlight);
-        painter->fillRect(option->rect, selected ? (look.hover ? highlight.lighter(108) : highlight) : look.layer(.07));
+        const QColor fill = selected ? (look.hover ? highlight.lighter(108) : highlight) : look.layer(.07);
+        // The cells of a row share one shape: only its two ends are round.
+        QRectF shape = option->rect;
+        const auto place = item ? item->viewItemPosition : QStyleOptionViewItem::OnlyOne;
+        const bool first = place == QStyleOptionViewItem::Beginning || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        const bool last = place == QStyleOptionViewItem::End || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        const bool mirrored = option->direction == Qt::RightToLeft;
+        painter->save();
+        painter->setClipRect(option->rect, Qt::IntersectClip);
+        shape.adjust((mirrored ? last : first) ? 0 : -20, 0, (mirrored ? first : last) ? 0 : 20, 0);
+        part(painter, shape, fill, Qt::NoBrush, ItemRound - 1);
+        painter->restore();
     }
 
-    // The open tab has a slanted end and a line in the accent colour. Tabs beside or below their
-    // page stay square, with the line next to the page.
+    // The open tab is lit in the accent colour. Tabs beside or below their page have a line next to it.
     static void tabShape(const QStyleOptionTab *tab, QPainter *painter, const Look &look)
     {
         const bool selected = tab->state & State_Selected;
@@ -539,28 +578,13 @@ private:
             return;
         }
         const QRectF rect = tab->rect;
-        const QColor fill = look.layer(selected ? .08 : .04);
-        constexpr qreal thick = 2;
-        if (besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth)) {
-            const bool mirrored = tab->direction == Qt::RightToLeft;
-            const qreal from = mirrored ? rect.right() : rect.left(), to = mirrored ? rect.left() : rect.right();
-            const qreal slant = mirrored ? Slant : -Slant;
-            shape(painter, {{from, rect.top()}, {to + slant, rect.top()}, {to, rect.bottom()}, {from, rect.bottom()}}, fill);
-            if (selected) {
-                painter->fillRect(QRectF(QPointF(from, rect.top()), QPointF(to + slant, rect.top() + thick)).normalized(), look.accent);
-            }
-            return;
-        }
-        painter->fillRect(rect, fill);
-        if (!selected) {
-            return;
-        }
-        if (besideContent(tab->shape, QTabBar::RoundedSouth, QTabBar::TriangularSouth)) {
-            painter->fillRect(QRectF(rect.left(), rect.top(), rect.width(), thick), look.accent);
-        } else if (besideContent(tab->shape, QTabBar::RoundedWest, QTabBar::TriangularWest)) {
-            painter->fillRect(QRectF(rect.right() - thick, rect.top(), thick, rect.height()), look.accent);
+        const bool above = besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth);
+        const QRectF inside = above ? rect.adjusted(2, 2, -2, -5) : rect.adjusted(2, 2, -2, -2);
+        if (selected) {
+            part(painter, inside, Shape::lit(inside, faded(look.accent, .22), faded(look.accent, .08)),
+                 Shape::lit(inside, faded(look.accent, .8), faded(look.accent, .4)), Round, Cut);
         } else {
-            painter->fillRect(QRectF(rect.left(), rect.top(), thick, rect.height()), look.accent);
+            part(painter, inside, look.layer(.06), Qt::NoBrush, Round, Cut);
         }
     }
 
@@ -623,26 +647,28 @@ private:
         if (slider->subControls & SC_SliderGroove) {
             const QRectF area = proxy()->subControlRect(CC_Slider, slider, SC_SliderGroove, widget);
             QRectF groove = horizontal ? QRectF(area.left(), handle.center().y() - 2, area.width(), 4) : QRectF(handle.center().x() - 2, area.top(), 4, area.height());
-            box(painter, groove, look.layer(.16));
+            part(painter, groove, look.layer(.16), Qt::NoBrush, 2);
             // The filled part runs from the lowest value to the handle.
             if (horizontal) {
                 slider->upsideDown ? groove.setLeft(handle.center().x()) : groove.setRight(handle.center().x());
             } else {
                 slider->upsideDown ? groove.setTop(handle.center().y()) : groove.setBottom(handle.center().y());
             }
-            box(painter, groove, look.accent);
+            if (!groove.isEmpty()) {
+                part(painter, groove, look.accent, Qt::NoBrush, 2);
+            }
         }
         if (slider->subControls & SC_SliderHandle) {
             const bool active = look.enabled && slider->activeSubControls & SC_SliderHandle;
-            QRectF knob(0, 0, 14, 14);
+            QRectF knob(0, 0, 18, 18);
             knob.moveCenter(handle.center());
             knob = knob.toRect();
             if (active || look.keyboard) {
-                box(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25));
+                part(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25), Qt::NoBrush, 8, 8);
             }
             // Opaque underneath, so the groove does not show through a disabled handle.
-            box(painter, knob, slider->palette.color(QPalette::Window));
-            box(painter, knob, look.accent);
+            part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 6, 6);
+            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, .3), look.accent), Qt::NoBrush, 5.5, 5.5);
         }
     }
 
@@ -661,7 +687,7 @@ private:
         } else {
             rect = QRectF(bar->rect.center().x() + .5 - thick / 2, rect.top() + 2, thick, rect.height() - 4);
         }
-        box(painter, rect, dragged ? look.accent : look.layer(over ? .5 : look.hover ? .38 : .26));
+        part(painter, rect, dragged ? look.accent : look.layer(over ? .5 : look.hover ? .38 : .26), Qt::NoBrush, thick / 2);
     }
 };
 

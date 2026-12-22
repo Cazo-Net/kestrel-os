@@ -149,11 +149,11 @@ class Energy(Page):
         frame.line.setContentsMargins(0, 4, 0, 4)
         frame.lines.addWidget(self.graph)
         self.past.add(frame)
-        self.busy = self.card("Working hardest now")
+        self.busy = self.card("Working hardest now", "activity")
         self.heat = self.card()
         self.warm = self.heat.row("Temperature", "", words="heat hot processor sensor")
-        self.awake = self.card("Keeping the computer awake")
-        self.others = self.card("Other devices")
+        self.awake = self.card("Keeping the computer awake", "sun")
+        self.others = self.card("Other devices", "battery-2")
         card = self.card()
         self.monitor = card.row("Every running program", "", button("Open", lambda: self.do(lambda: open_app(
             "valcon-monitor" if has("valcon-monitor") else "plasma-systemmonitor"))), words="processes task manager")
@@ -208,7 +208,7 @@ class Energy(Page):
     def fill(self, card, pairs):
         """Write into the rows that are there, so the page does not jump every few seconds."""
         if len(card.rows) != len(pairs):
-            card.replace_rows([Row(name, note) for name, note in pairs])
+            card.replace_rows([Row(name, note, icon=card.icon) for name, note in pairs])
         for row, (name, note) in zip(card.rows, pairs):
             row.title.setText(name)
             row.set_note(note)
