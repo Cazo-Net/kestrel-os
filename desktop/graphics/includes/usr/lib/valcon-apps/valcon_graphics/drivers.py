@@ -61,8 +61,10 @@ BUILT_HERE = (
      "needs a compiler. This is more software to keep updated, and more that an attacker could use."),
     ("The newest system core from Debian", "It is updated now if yours is older, so that the driver fits. It stays if "
      "you remove the driver."))
+BLACK = ("If the display stays black then, restart again, tap F4 until the start menu shows and choose \"Valcon OS with the "
+         "free graphics driver\".")
 NVIDIA_WARNINGS = (
-    "You need to restart the computer afterwards.",
+    f"You need to restart the computer afterwards. {BLACK}",
     "You accept NVIDIA's terms with NVIDIA, not with CAZO NET.",
     "If a client's rules forbid closed software on this computer, don't add this.")
 NVIDIA_TERMS = "https://www.nvidia.com/en-us/drivers/nvidia-license/"
@@ -259,7 +261,7 @@ def install(driver, live=False, without_card=False):
     if driver.nvidia and blocked():
         approve()
     elif driver is not MESA:
-        say("Restart the computer to use it.")
+        say("Restart the computer to use it." + (f" {BLACK}" if driver.nvidia else ""))
 
 
 def vulkan_packages():
@@ -278,7 +280,7 @@ def older_vulkan():
 
 
 def boot_menu(offered):
-    """Offer a start with the free driver in the boot menu, for when NVIDIA's one leaves the display black."""
+    """Offer a start with the free driver in the start menu, for when NVIDIA's one leaves the display black."""
     entry = pathlib.Path("/etc/grub.d/42_valcon-graphics")
     if offered:
         addon.put(DATA / "boot-menu", entry)
@@ -363,7 +365,7 @@ def advice(card):
             return "Ready for games and 3D, with NVIDIA's driver."
         if waiting():
             return ("NVIDIA's driver is installed, but Secure Boot does not accept it yet." if blocked() else
-                    "NVIDIA's driver is installed. Restart the computer to use it.")
+                    f"NVIDIA's driver is installed. Restart the computer to use it. {BLACK}")
         return ("This card uses a free driver, which is slower in games and 3D." + ("" if card.device >= cards.MAXWELL else
                 " It is too old for the drivers that NVIDIA still looks after."))
     if not card.driver:

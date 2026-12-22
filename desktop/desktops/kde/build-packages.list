@@ -1,4 +1,5 @@
-# Needed to compile decoration/. Not installed in the image.
+# Only for the build, not installed in the image.
+# Needed to compile decoration/.
 cmake
 g++
 make
@@ -6,11 +7,17 @@ extra-cmake-modules
 libkdecorations3-dev
 libkf6coreaddons-dev
 qt6-base-dev
-# For krohnkite.patch.
-patch
-# For wallpapers/generate.py.
+# Needed to compile startup/boot-end.c.
+libpng-dev
+libx11-dev
+libxfixes-dev
+# Needed to draw the wallpapers and the startup, and to encode its sound.
+python3-fonttools
 python3-numpy
 python3-pil
+vorbis-tools
+# For krohnkite.patch.
+patch
 # Needed to compile rescue/
 kwin-dev
 libkf6globalaccel-dev
