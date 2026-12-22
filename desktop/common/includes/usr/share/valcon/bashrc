@@ -14,8 +14,12 @@ done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
 # The sign turns red when the last command failed. For root, the folder is on red too.
 __valcon_prompt() {
 	local status=$? now=${EPOCHREALTIME//[^0-9]/} dir=$PWD git line text= label=
-	local columns=${COLUMNS:-80} sign=▸ arrow=❯
-	case ${__valcon_style:-valcon} in
+	local columns=${COLUMNS:-80} style=${__valcon_style:-valcon} sign=▸ arrow=❯
+	# A text or serial console has neither these characters nor a window that names the computer.
+	case $TERM in
+		linux | vt* | dumb) style=classic __valcon_start= ;;
+	esac
+	case $style in
 		valcon | short) label=yes ;;
 	esac
 
@@ -43,7 +47,7 @@ __valcon_prompt() {
 		"$HOME" | "$HOME"/*) __valcon_dir=\~${PWD#"$HOME"} ;;
 		*) __valcon_dir=$PWD ;;
 	esac
-	if [ "$__valcon_style" = short ] && [ "$PWD" != / ]; then
+	if [ "$style" = short ] && [ "$PWD" != / ]; then
 		__valcon_dir=${__valcon_dir##*/}
 	fi
 	line=${__valcon_dir//[[:cntrl:]]/?}
@@ -80,7 +84,6 @@ __valcon_prompt() {
 	[ $EUID != 0 ] || accent=91 who='root '
 	[ -z "$SSH_CONNECTION" ] || who='\u@\h '
 	[ $status = 0 ] || failed=91
-	[ "$TERM" != linux ] || sign=\> arrow=\>   # the text console has no such characters
 	if [ $label ]; then
 		PS1="\\[\\e[0;1;7;${accent}m\\] $who\$__valcon_dir \\[\\e[0;7;${accent}m\\]"
 		PS1+="\${__valcon_branch:+\$__valcon_branch }\${__valcon_env:+(\$__valcon_env) }"
@@ -90,10 +93,10 @@ __valcon_prompt() {
 	local branch='\[\e[0;2m\]${__valcon_branch:+ ($__valcon_branch)}\[\e[0m\]' user="\\[\\e[1;${accent}m\\]\\u@\\h$off"
 	PS1="\${__valcon_env:+(\$__valcon_env) }"
 	arrow="\\[\\e[0;${failed:-$accent}m\\]$arrow$off "
-	case $__valcon_style in
+	case $style in
 		two-line) PS1+="$user \\[\\e[1m\\]\$__valcon_dir$branch\\n$arrow" ;;
 		minimal) PS1+=$arrow ;;
-		*) PS1+="$user:\\[\\e[1m\\]\$__valcon_dir$branch\\[\\e[0;${failed}m\\]\\\$$off " ;;
+		*) PS1+="$user:\\[\\e[1m\\]\$__valcon_dir$branch\\[\\e[0;${failed}m\\]\\\$ $off" ;;
 	esac
 }
 PROMPT_COMMAND=__valcon_prompt

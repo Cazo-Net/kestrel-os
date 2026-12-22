@@ -47,7 +47,7 @@ def battery(level, charging):
 
 
 LINES = {
-    # Status in the top bar
+    # Status in the bar
     "audio-volume-muted": [SPEAKER, "M13.5 9 L17.5 13 M17.5 9 L13.5 13"],
     "audio-volume-low": [SPEAKER, WAVES[0], ("faint", WAVES[1]), ("faint", WAVES[2])],
     "audio-volume-medium": [SPEAKER, *WAVES[:2], ("faint", WAVES[2])],
