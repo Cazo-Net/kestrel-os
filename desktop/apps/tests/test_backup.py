@@ -1,0 +1,550 @@
+#!/usr/bin/env python3
+"""Tests of Valcon Backup: python3 test_backup.py [folder for screenshots].
+
+Needs a display, BorgBackup and the packages of the apps. It uses a home folder of its own, and
+a folder stands in for the USB disk. With an SSH server installed it also backs up over SSH.
+tests/apps_test.py mounts a real USB disk, in a virtual machine.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+WORK = sys.argv[1:] == ["--work"]          # the worker, started by the window's test
+if not WORK:
+    base = tempfile.TemporaryDirectory()
+    os.environ |= {"HOME": f"{base.name}/home/anna", "XDG_RUNTIME_DIR": f"{base.name}/run"}
+    for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
+        os.environ.pop(name, None)
+    os.makedirs(os.environ["HOME"])
+    os.makedirs(os.environ["XDG_RUNTIME_DIR"], 0o700)
+LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
+sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
+SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
+
+from valcon_backup import borg, places, restore, settings, worker
+
+HOME = settings.HOME
+DISK = HOME.parents[1] / "disk"
+GOOD = "correct horse battery staple"
+VOLUME = {"path": "/dev/none", "uuid": "1234-ABCD", "label": "Backup {now}::1", "fstype": "exfat", "size": 64 << 30, "fsavail": 60 << 30, "ro": False,
+          "model": "", "parttypename": "", "outside": True, "mounts": ["/media/anna/Backup"]}
+TARGET = places.disk_target(VOLUME)
+
+
+def fake_disk():
+    """Let the folder DISK be the one USB disk while it exists."""
+    places.volumes = lambda: [VOLUME] if DISK.is_dir() else []
+    places.link = lambda uuid, mount: DISK
+
+
+fake_disk()
+if WORK:
+    worker.CALM = 0
+    sys.exit(worker.main())
+
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
+
+from valcon_apps import ui
+from valcon_backup import window
+from valcon_vault import store
+
+store.OPS, store.MEMORY = 1, 8 << 20
+app = QApplication([])
+
+
+def write(path, text):
+    path = HOME / path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        for folder in (HOME, DISK):
+            if folder.exists():
+                restore.remove(folder)
+            folder.mkdir(parents=True)
+        shutil.rmtree(settings.RUN, ignore_errors=True)
+        self.told = []
+        p = mock.patch.object(worker, "tell", lambda *a, **k: self.told.append(a[0]))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def repo(self, secret=GOOD, address=None):
+        return borg.Repo(address or places.Address(DISK / places.FOLDER), secret)
+
+    def backed_up(self):
+        """A repository with one backup of the home folder."""
+        repo, c = self.repo(), settings.new_config(TARGET, "day")
+        repo.create_repository()
+        worker.back_up(repo, c)
+        return repo, c
+
+    def restored(self, repo, paths=(), new_folder=False, **changes):
+        return restore.restore(repo, repo.archives()[0] | changes, list(paths), new_folder)
+
+
+class TestBackup(Case):
+    def test_nothing_readable_leaves_the_computer(self):
+        write("Clients/Northwind secret.txt", "The admin password is hunter2. " * 50)
+        repo, _ = self.backed_up()
+        stored = b"".join(f.read_bytes() for f in DISK.rglob("*") if f.is_file())
+        self.assertGreater(len(stored), 1000)
+        for word in (b"hunter2", b"Northwind", b"anna", GOOD.encode()):
+            self.assertNotIn(word, stored)
+        self.assertNotIn(GOOD, str(repo.environment(3)))
+
+    def test_only_an_encrypted_backup_and_the_right_passphrase_are_accepted(self):
+        self.assertFalse(self.repo("").exists())
+        repo, _ = self.backed_up()
+        self.assertTrue(self.repo("").exists())
+        repo.check_access()
+        with self.assertRaisesRegex(borg.BorgError, "does not open"):
+            self.repo("wrong").check_access()
+        for mode in ("none", "authenticated"):
+            other = places.Address(DISK / mode)
+            subprocess.run(["borg", "init", "-e", mode, str(other)], env=os.environ | {"BORG_PASSPHRASE": GOOD}, check=True, capture_output=True)
+            shutil.rmtree(HOME / ".config/borg")   # as on another computer
+            with self.assertRaises(borg.BorgError):
+                self.repo(address=other).check_access()
+
+    def test_files_come_back_exactly_and_newer_ones_are_kept(self):
+        text = write("Documents/report.txt", "first version")
+        script = write("bin/run ü {x}.sh", "#!/bin/sh\n")
+        script.chmod(0o750)
+        os.utime(script, (1e9, 1e9))
+        (HOME / "link").symlink_to("Documents/report.txt")
+        write("same.txt", "same")
+        locked = write("read only/a.txt", "a").parent
+        locked.chmod(0o500)
+        write(".cache/x", "cache")
+        write(".local/share/Trash/files/y", "trash")
+        repo, _ = self.backed_up()
+        text.write_text("second version")
+        script.unlink()
+        (HOME / "link").unlink()
+        locked.chmod(0o700)
+        (locked / "a.txt").unlink()
+        done = self.restored(repo)
+        self.assertEqual(text.read_text(), "first version")
+        self.assertEqual([pathlib.Path(p).read_text() for p in done["beside"]], ["second version"])
+        self.assertEqual((script.stat().st_mode & 0o777, script.stat().st_mtime), (0o750, 1e9))
+        self.assertEqual(os.readlink(HOME / "link"), "Documents/report.txt")
+        self.assertEqual((locked / "a.txt").read_text(), "a")
+        self.assertEqual(done["restored"], 4)
+        self.assertEqual(self.restored(repo)["restored"], 0)
+        paths = []
+        repo.files(repo.archives()[0]["name"], lambda f: paths.append(f["path"]))
+        self.assertFalse([p for p in paths if "/.cache" in p or "Trash" in p or "valcon-backup" in p])
+        self.assertFalse(list(HOME.glob(".valcon-restore-*")))
+
+    def test_a_new_folder_and_a_new_user_name(self):
+        write("Documents/a.txt", "a")
+        write("Music/b.txt", "b")
+        repo, _ = self.backed_up()
+        inside = str(HOME).strip("/")
+        done = self.restored(repo, [f"{inside}/Documents"], True)
+        self.assertEqual([str(p.relative_to(done["folder"])) for p in pathlib.Path(done["folder"]).rglob("*.txt")], ["Documents/a.txt"])
+        shutil.rmtree(HOME / "Documents")
+        with mock.patch.object(restore, "HOME", HOME.parent / "ben"):
+            restore.HOME.mkdir()
+            self.addCleanup(shutil.rmtree, restore.HOME)
+            self.restored(repo)
+            self.assertEqual((restore.HOME / "Documents/a.txt").read_text(), "a")
+        self.assertFalse((HOME / "Documents").exists())
+        for home in ("/../../..", "/" + inside + "/../../.."):   # a backup made to do harm
+            with self.assertRaises(ValueError):
+                self.restored(repo, home=home)
+
+    def test_a_folder_outside_the_home_folder(self):
+        outside = HOME.parents[1] / "data"
+        outside.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, outside)
+        (outside / "c.txt").write_text("c")
+        write("a.txt", "a")
+        repo, c = self.backed_up()
+        c["folders"].append(str(outside))
+        worker.back_up(repo, c)
+        (outside / "c.txt").unlink()
+        self.assertEqual(self.restored(repo)["restored"], 1)
+        self.assertEqual((outside / "c.txt").read_text(), "c")
+        done = self.restored(repo, [], True)
+        self.assertEqual((pathlib.Path(done["folder"]) / str(outside / "c.txt").strip("/")).read_text(), "c")
+
+    def test_a_file_that_cannot_be_read_is_reported(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads everything")
+        write("closed.txt", "x").chmod(0)
+        write("open.txt", "x")
+        self.backed_up()
+        s = settings.state()
+        self.assertEqual(s["warned"], 1)
+        self.assertIn("closed.txt", s["warnings"][0])
+
+    def test_damage_is_found(self):
+        write("big.bin", os.urandom(300_000).hex())
+        repo, c = self.backed_up()
+        worker.test(repo, c)
+        self.assertEqual(settings.state()["test_error"], "")
+        segment = max((DISK / places.FOLDER / "data").rglob("*"), key=lambda p: p.is_file() and p.stat().st_size)
+        with open(segment, "r+b") as f:
+            f.seek(200_000)
+            f.write(b"damage")
+        with self.assertRaises(borg.BorgError):
+            worker.test(repo, c)
+        self.assertTrue(settings.state()["test_error"])
+
+    def test_old_backups_of_other_computers_stay(self):
+        write("a.txt", "a")
+        repo, c = self.backed_up()
+        def add(name, day): repo.run("create", f"--timestamp=2020-01-{day}T10:00:00", str(HOME), archive=name)
+        for day in ("01", "02"):
+            add(f"valcon-{c['id']}-2020-{day}", day)
+            add(f"valcon-ffffffff-2020-{day}", day)
+        with mock.patch.object(borg, "KEEP", ("--keep-last=1",)):
+            repo.thin_out(f"valcon-{c['id']}-")
+        names = [a["name"] for a in repo.archives()]
+        self.assertEqual(len([n for n in names if c["id"] in n]), 1)
+        self.assertEqual(len([n for n in names if "ffffffff" in n]), 2)
+
+    def test_a_stopped_backup_can_go_on(self):
+        for n in range(30):
+            write(f"{n}.bin", os.urandom(500_000).hex())
+        repo, c = self.repo(), settings.new_config(TARGET, "day")
+        repo.create_repository()
+        with self.assertRaises(borg.Stopped):
+            repo.create("valcon-x", c["folders"], [], "{}", lambda m: repo.stop())
+        worker.back_up(self.repo(), c)
+        self.assertEqual(len(self.repo().archives()), 1)
+        shutil.copy(HOME / "7.bin", DISK / "before")
+        (HOME / "7.bin").unlink()
+        self.restored(self.repo())
+        self.assertEqual((HOME / "7.bin").read_bytes(), (DISK / "before").read_bytes())
+
+
+class TestVaults(Case):
+    def vault(self):
+        vault = store.Vault.create(HOME / "Vaults/Northwind", GOOD)
+        entry = vault.add("Admin login")
+        vault.write(entry["id"], "Admin login", "no rate limit")
+        vault.attach_bytes(entry["id"], "shot.png", b"p" * 3_000_000)
+        return vault, entry["id"]
+
+    def test_a_vault_opens_after_it_was_restored(self):
+        vault, entry = self.vault()   # still open while it is copied
+        repo, _ = self.backed_up()
+        vault.close()
+        shutil.rmtree(HOME / "Vaults")
+        self.restored(repo)
+        again = store.Vault.open(HOME / "Vaults/Northwind", GOOD)
+        self.assertEqual(again.text(entry), "no rate limit")
+        self.assertEqual(again.check(), [])
+        again.close()
+
+    def test_a_vault_that_changes_meanwhile_is_copied_again(self):
+        vault, entry = self.vault()
+        real, count = borg.Repo.create, []
+
+        def create(repo, *a, **k):
+            done = real(repo, *a, **k)
+            if not count:
+                vault.write(entry, "Admin login", "changed meanwhile")
+            count.append(1)
+            return done
+        with mock.patch.object(borg.Repo, "create", create):
+            repo, _ = self.backed_up()
+        vault.close()
+        self.assertEqual((len(count), len(repo.archives())), (2, 1))
+        shutil.rmtree(HOME / "Vaults")
+        self.restored(repo)
+        again = store.Vault.open(HOME / "Vaults/Northwind", GOOD)
+        self.assertEqual(again.text(entry), "changed meanwhile")
+        again.close()
+
+    def test_two_states_of_a_vault_are_never_mixed(self):
+        vault, entry = self.vault()
+        repo, _ = self.backed_up()
+        for text in ("newer", "newest"):
+            vault.write(entry, "Admin login", text)
+        vault.close()
+        done = self.restored(repo)
+        self.assertEqual(len(done["beside"]), 1)
+        for folder, text in ((HOME / "Vaults/Northwind", "newest"), (done["beside"][0], "no rate limit")):
+            v = store.Vault.open(folder, GOOD)
+            self.assertEqual(v.text(entry), text)
+            self.assertEqual(v.check(), [])
+            v.close()
+
+
+class TestSchedule(Case):
+    def test_when_a_backup_is_due(self):
+        now, hour = 2_000_000_000, 3600
+        for when, last, due in (("day", now - 21 * hour, True), ("day", now - 12 * hour, False), ("week", now - 100 * hour, False),
+                                ("week", now - 160 * hour, True), ("hand", 0, False), ("day", now + 50 * hour, True), ("day", 0, True)):
+            self.assertEqual(settings.due({"when": when}, {"last": last}, now), due, (when, last))
+
+    def test_the_worker_does_only_what_is_due(self):
+        write("a.txt", "a")
+        repo, c = self.backed_up()
+        settings.save_config(c)
+        settings.keep_passphrase(GOOD)
+        self.assertEqual((settings.CONFIG / "passphrase").stat().st_mode & 0o777, 0o600)
+        with mock.patch.object(worker, "CALM", 0):
+            with mock.patch.object(borg.subprocess, "Popen", side_effect=AssertionError("Borg was started")):
+                self.assertEqual(worker.main(), 0)
+            settings.update_state(last=0)
+            away = DISK.rename(DISK.with_name("away"))
+            for _ in range(3):
+                self.assertEqual(worker.main(), 0)
+            self.assertEqual(self.told, ["A backup is due"])   # said once, not each time
+            self.assertTrue(settings.state()["waiting"])
+            away.rename(DISK)
+            self.assertEqual(worker.main(), 0, settings.state())
+        self.assertGreater(settings.state()["last"], 0)
+        self.assertFalse(settings.state()["waiting"])
+        self.assertEqual(len(repo.archives()), 2)
+
+    def test_systemd_waits_for_the_disk(self):
+        calls = []
+        with mock.patch.object(settings, "systemctl", lambda *a: calls.append(a) or mock.Mock(returncode=0)):
+            c = settings.new_config(TARGET, "day")
+            settings.schedule(c)
+            link = settings.UNITS / "dev-disk-by\\x2duuid-1234\\x2dABCD.device.wants/valcon-backup.service"
+            self.assertTrue(link.is_symlink())
+            settings.schedule(c | {"when": "hand"})
+            self.assertFalse(link.is_symlink())
+        self.assertEqual([c[0] for c in calls], ["daemon-reload", "enable", "daemon-reload", "disable"])
+
+
+class TestPlaces(Case):
+    def test_only_plain_server_names_pass(self):
+        self.assertEqual(places.address(places.server_target("anna@backup.example.org", 22, "my/backup")), "ssh://anna@backup.example.org:22/./my/backup")
+        self.assertEqual(places.address(places.server_target("anna@[::1]", 2222, "/srv/b")), "ssh://anna@[::1]:2222/srv/b")
+        for bad in ("backup.example.org", "-oProxyCommand=x@host", "anna@-oX", "anna@host;id", "anna@host/x", "a b@host"):
+            with self.assertRaises(places.PlaceError):
+                places.server_target(bad, 22, "b")
+        for bad in ("", "../x", "a b", "$(id)", "a//b", "-x/../y"):
+            with self.assertRaises(places.PlaceError):
+                places.server_target("anna@host", 22, bad)
+
+    def test_disks_of_the_system_are_not_offered(self):
+        self.assertTrue(places.usable(VOLUME))
+        for change in ({"mounts": ["/"]}, {"mounts": ["/home"]}, {"fstype": "iso9660"}, {"fstype": "crypto_LUKS"}, {"ro": True},
+                       {"outside": False, "mounts": []}, {"parttypename": "EFI System"}, {"mounts": ["/run/live/persistence/sda3"]}):
+            self.assertFalse(places.usable(VOLUME | change), change)
+
+    @unittest.skipUnless(os.path.exists("/usr/sbin/sshd"), "no SSH server here")
+    def test_over_ssh(self):
+        etc = HOME.parents[1] / "sshd"
+        etc.mkdir(exist_ok=True)
+        port = 20000 + os.getpid() % 20000
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(etc / "host")], check=True)
+        user = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
+        server = subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", "/dev/null", "-p", str(port), "-h", str(etc / "host"), "-o", "ListenAddress=127.0.0.1",
+                                   "-o", f"AuthorizedKeysFile={etc}/allowed", "-o", "StrictModes=no", "-o", "PidFile=none", "-o", "UsePAM=no"],
+                                  stderr=subprocess.DEVNULL)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.kill)
+        time.sleep(1)
+        target = places.server_target(f"{user}@127.0.0.1", port, str(etc / "backup"))
+        self.assertEqual(places.connect_command(target)[-1], f"{user}@127.0.0.1")
+        shutil.copy(f"{places.KEY}.pub", etc / "allowed")
+        known = etc / "known"
+        real = places.ssh(target)
+        self.assertIn("StrictHostKeyChecking=yes", real)
+        with mock.patch.object(places, "ssh", lambda _t: f"{real} -o UserKnownHostsFile={known} -o GlobalKnownHostsFile=/dev/null"):
+            with places.ready(target) as address, self.assertRaisesRegex(borg.BorgError, "did not answer.*"):
+                self.repo("", address).exists()   # the server's key is unknown, so nothing is sent
+            known.write_text(f"[127.0.0.1]:{port} " + (etc / "host.pub").read_text())
+            write("a.txt", "over ssh")
+            with places.ready(target) as address:
+                repo = self.repo(address=address)
+                self.assertFalse(repo.exists())
+                repo.create_repository()
+                repo.check_access()
+                worker.back_up(repo, settings.new_config(target, "day"))
+                (HOME / "a.txt").unlink()
+                self.restored(repo)
+        self.assertEqual((HOME / "a.txt").read_text(), "over ssh")
+
+
+class TestWindow(Case):
+    def setUp(self):
+        super().setUp()
+        self.workers, self.said = [], []
+        for thing, name, new in ((settings, "systemctl", self.systemctl), (ui, "tell", lambda *a: self.said.append(a[1])), (ui, "ask", lambda *a, **k: True),
+                                 (window.QDesktopServices, "openUrl", lambda url: self.said.append(url.toLocalFile()))):
+            p = mock.patch.object(thing, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        write("Documents/report.txt", "first version")
+        write("Pictures/photo.jpg", "p" * 40000)
+        store.Vault.create(HOME / "Vaults/Northwind", GOOD).close()
+        self.w = window.Window()
+        self.w.show()
+        self.addCleanup(self.close)
+
+    def systemctl(self, *args):
+        """Stands in for systemd: starts and stops the real worker."""
+        if args[0] == "start":
+            self.workers.append(subprocess.Popen([sys.executable, __file__, "--work"]))
+        elif args[0] == "stop":
+            self.workers[-1].terminate()
+        return mock.Mock(returncode=0)
+
+    def close(self):
+        self.wait()
+        self.w.close()
+
+    def wait(self, seconds=.1):
+        end = time.time() + seconds
+        while time.time() < end or self.w.job or any(p.poll() is None for p in self.workers):
+            app.processEvents()
+            time.sleep(.005)
+        end = time.time() + .2     # the file system's messages arrive a little later
+        while time.time() < end:
+            app.processEvents()
+
+    def shot(self, name):
+        self.wait(.3)
+        if SHOTS:
+            SHOTS.mkdir(exist_ok=True)
+            self.w.grab().save(str(SHOTS / f"{name}.png"))
+
+    def set_up(self):
+        w = self.w
+        w.places.setCurrentRow(0)
+        w.check_place()
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 1)
+        w.first.setText(GOOD)
+        w.second.setText(GOOD)
+        w.kept.setChecked(True)
+        w.set_up()
+        self.wait()
+
+    def test_set_up_back_up_and_restore(self):
+        w = self.w
+        self.shot("1-place")
+        w.places.setCurrentRow(1)
+        self.shot("1-server")
+        w.server.setText("nonsense")
+        w.check_place()
+        self.assertIn("name@address", w.place_note.text())
+        w.places.setCurrentRow(0)
+        w.check_place()
+        self.wait()
+        w.suggest()
+        self.shot("2-passphrase")
+        for first, second, kept, part in (("short", "short", True, "at least 12"), (GOOD, GOOD + "x", True, "not the same"), (GOOD, GOOD, False, "Confirm")):
+            w.first.setText(first)
+            w.second.setText(second)
+            w.kept.setChecked(kept)
+            w.set_up()
+            self.assertIn(part, w.secret_note.text())
+        self.assertFalse(any(DISK.iterdir()))
+        w.kept.setChecked(True)
+        w.set_up()
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 2)
+        self.assertTrue(w.status.text().startswith("Backed up today at"), w.status.text() + w.problem.text())
+        self.assertFalse(w.problem_card.isVisible())
+        self.assertEqual(settings.passphrase(), GOOD)
+        self.shot("3-overview")
+        w.ask_worker("test")
+        self.wait()
+        self.assertIn("Tested today", w.detail.text())
+        # One changed file, one deleted
+        write("Documents/report.txt", "second version")
+        (HOME / "Pictures/photo.jpg").unlink()
+        w.show_restore()
+        self.wait()
+        self.assertEqual(w.archives.count(), 1)
+        w.tree.topLevelItem(0).child(0)
+        self.shot("4-restore")
+        w.search.setText("PHOTO")
+        self.wait(.5)
+        self.assertEqual([w.tree.topLevelItem(i).text(0) for i in range(w.tree.topLevelItemCount())], ["photo.jpg"])
+        w.tree.topLevelItem(0).setSelected(True)
+        w.bring_back(False)
+        self.wait()
+        self.assertTrue((HOME / "Pictures/photo.jpg").exists(), w.restore_note.text())
+        w.search.setText("")
+        self.wait(.5)
+        w.tree.selectAll()
+        w.bring_back(True)
+        self.wait()
+        self.assertEqual((pathlib.Path(self.said[-1]) / "Documents/report.txt").read_text(), "first version")
+        self.assertEqual((HOME / "Documents/report.txt").read_text(), "second version")
+        self.shot("5-restored")
+
+    def test_a_vault_is_chosen_as_a_whole(self):
+        self.set_up()
+        self.w.show_restore()
+        self.wait()
+        tree = self.w.tree
+        home = tree.topLevelItem(0)
+        vaults = next(home.child(i) for i in range(home.childCount()) if home.child(i).text(0) == "Vaults")
+        vaults.setExpanded(True)
+        self.assertIn("as a whole", vaults.child(0).text(0))
+        self.assertEqual(vaults.child(0).childCount(), 0)
+        self.w.search.setText("index")
+        self.wait(.5)
+        self.assertEqual(tree.topLevelItemCount(), 0)
+
+    def test_an_existing_backup_on_a_new_computer(self):
+        self.set_up()
+        self.w.close()
+        restore.remove(HOME)
+        HOME.mkdir()
+        self.w = w = window.Window()
+        w.show()
+        w.places.setCurrentRow(0)
+        w.check_place()
+        self.wait()
+        self.assertFalse(w.second.isVisible())
+        w.first.setText("wrong passphrase")
+        w.set_up()
+        self.wait()
+        self.assertIn("does not open", w.secret_note.text())
+        w.first.setText(GOOD)
+        w.automatic.setChecked(False)
+        w.set_up()
+        self.wait()
+        self.assertIsNone(settings.passphrase())
+        w.show_restore()
+        self.wait()
+        w.tree.selectAll()
+        w.bring_back(False)
+        self.wait()
+        self.assertEqual((HOME / "Documents/report.txt").read_text(), "first version", w.restore_note.text())
+        store.Vault.open(HOME / "Vaults/Northwind", GOOD).close()
+
+    def test_without_the_disk(self):
+        self.set_up()
+        away = DISK.rename(DISK.with_name("away"))
+        self.addCleanup(lambda: away.exists() and shutil.rmtree(away))
+        self.w.ask_worker("backup")
+        self.wait()
+        self.assertIn("Connect the disk", self.w.problem.text())
+        self.shot("6-no-disk")
+
+    def test_light_theme(self):
+        old = app.palette()
+        self.addCleanup(app.setPalette, old)
+        p = QPalette(QColor("#F4F5F7"))
+        app.setPalette(p)
+        self.set_up()
+        self.shot("7-light")
+
+
+if __name__ == "__main__":
+    unittest.main()

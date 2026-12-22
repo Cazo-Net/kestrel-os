@@ -6,6 +6,7 @@ with your own rights, never as root. They are in every desktop image.
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
 
 ## Valcon Vault
 
@@ -21,7 +22,8 @@ files on the window, to add them. Text is saved as you type.
   you don't lose the text.
 - Each file's SHA-256 is recorded when it is added and compared when you save a copy. The
   activity record under **More** lists what was added, copied out and deleted.
-- Vaults are folders in `~/Vaults`. To back one up, copy its folder while it is locked.
+- Vaults are folders in `~/Vaults`. Valcon Backup copies them safely, also while they are open. To
+  copy one by hand, lock it first.
 
 | Key | Action |
 | --- | --- |
@@ -57,6 +59,61 @@ when you choose **Show**.
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
+## Valcon Backup
+
+Connect a USB disk, open **Valcon Backup**, choose the disk and a passphrase, and the first
+backup starts. After that it backs up every day by itself. If the disk is not connected, the
+backup starts when you connect it. Existing files on the disk stay as they are: everything goes
+into one folder, `Valcon Backup`.
+
+- **If you lose the passphrase, every backup is lost.** Nobody can recover it. Keep it
+  somewhere other than on this computer.
+- It copies your home folder, without caches and the trash. You can add folders and leave some out.
+- It keeps every backup of the last 2 days, then one for each of 14 days, 8 weeks and 24 months.
+- A new backup stores only what changed.
+- **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
+  back in place. Back in place, a file that changed since is kept next to the restored one.
+- **More > Test the newest backup** reads all of it and checks every piece.
+
+### On a new computer
+
+Connect the disk and choose it. Valcon Backup finds the backup and asks for its passphrase. Then
+restore the home folder in place, and log out and in. Another user name is no problem.
+
+### Your own server
+
+The server needs SSH and BorgBackup 1.2 or newer. **Allow this computer** makes a key and opens a
+terminal, which shows the server's key and asks for your password there once. Compare the key. To
+let this key do nothing but backups, put this in front of its line in the server's
+`~/.ssh/authorized_keys`:
+
+    command="borg serve --restrict-to-path ~/valcon-backup",restrict
+
+### How it works
+
+[BorgBackup](https://www.borgbackup.org/) does the encryption (AES-256 with BLAKE2b, mode
+`repokey-blake2`), the storage and the checks. Valcon Backup adds the window, the disks and the
+schedule, and refuses backups that are not encrypted. Any computer with Borg can open the backups
+with the passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
+
+Between backups nothing of it is in memory. A systemd timer looks 10 minutes after login and at
+12:30 whether one is due, and systemd starts it when the backup disk is connected. The backup runs
+with the lowest priority. A disk that it mounted itself is unmounted at the end.
+
+A vault that changes while it is copied is copied again, so its parts always fit together. This
+covers the vaults in `~/Vaults`. A restored vault never overwrites or mixes with a newer one.
+
+### What it does not protect against
+
+- Backups that start by themselves need the passphrase, so it is kept in
+  `~/.config/valcon-backup/passphrase`. Programs that run as you can read it, and so can someone
+  who takes the disk of a computer that is not encrypted. With **Only when I start it**, it is not kept.
+- A disk that is always connected, or a server that this computer may write to, can be wiped by
+  malware on this computer. Unplug the disk after the backup.
+- Files that only an administrator can read are not copied. The window lists what was skipped.
+- It backs up your files, not the system.
+- Restore only backups of your own. Files put back in place include settings and start-up files.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -68,6 +125,7 @@ Don't use style sheets: they switch off the theme's own controls.
 
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
+    xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
 
-Both need the packages in `packages.list`. The second needs a system where bubblewrap works.
-`../tests/apps_test.py` boots the image in QEMU and runs both there.
+They need the packages in `packages.list`. The second needs a system where bubblewrap works.
+`../tests/apps_test.py` boots the image in QEMU, runs them there and connects a virtual USB disk.
