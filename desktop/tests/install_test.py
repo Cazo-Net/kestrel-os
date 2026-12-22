@@ -8,7 +8,7 @@ Needs tesseract and Pillow. Results go to tests/results/install-<name>/.
 """
 import argparse, base64, io, json, os, pathlib, shutil, subprocess, sys, time
 
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from desktop_test import KVM, TOP, VERSION, VM as LiveVM
 
@@ -54,6 +54,10 @@ class VM(LiveVM):
         self.agent = self.connect(str(g))
 
     # Hands
+    def key(self, *names):
+        # A short press: a slow guest sees a longer one as a held key and repeats it.
+        self.qmp("send-key", keys=[{"type": "qcode", "data": n} for n in names], **{"hold-time": 10})
+
     def type(self, text):
         for c in text:
             shift, k = c.isupper(), c.lower()
@@ -85,7 +89,10 @@ class VM(LiveVM):
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 45)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 170)))
         orange.paste(0, (0, 0, im.width, im.height * 4 // 5))
-        if (box := orange.getbbox()) and box[2] - box[0] < 260 and box[3] - box[1] < 70:
+        # Leave out smaller orange things, such as the squares in the disk legend.
+        if box := orange.filter(ImageFilter.MinFilter(17)).getbbox():
+            box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
+        if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
         for number, ((left, top), picture, mode) in enumerate(parts):
@@ -214,11 +221,14 @@ def install(vm, a, check):
     vm.forward("Keyboard model")
     if a.layout == "de":
         vm.press("English (US)")
-        for _ in range(8):  # the list is sorted by name
+        # The list is sorted by name. A slow guest can scroll past it, so look on the way back too.
+        for key in ["pgdn"] * 4 + ["pgup"] * 8:
             if vm.find("German"):
-                break
-            vm.key("pgdn")
-            time.sleep(1 * SLOW)
+                time.sleep(2 * SLOW)
+                if vm.find("German"):
+                    break
+            vm.key(key)
+            time.sleep(2 * SLOW)
         vm.press("German")
         time.sleep(1 * SLOW)
         rc, out = vm.sh("cat ~/.config/kxkbrc", user="valcon")
@@ -236,6 +246,7 @@ def install(vm, a, check):
         vm.key("tab")
         vm.type(PASSPHRASE)
         time.sleep(2 * SLOW)
+        check("The installer takes a disk passphrase", vm.find("do not match") is None)
     vm.screenshot("05-disk")
     vm.forward("What is your name")
     vm.press("What is your name", dy=32)
@@ -258,6 +269,7 @@ def install(vm, a, check):
     time.sleep(2 * SLOW)
     vm.screenshot("07-user")
     vm.forward("This is an overview of")
+    time.sleep(4 * SLOW)
     vm.screenshot("08-summary")
     vm.forward("Continue with Installation")
     vm.screenshot("09-confirm")
