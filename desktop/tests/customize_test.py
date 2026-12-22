@@ -255,7 +255,7 @@ def main():
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
-        vm.run("valcon-desktop tiling off")
+        vm.run("valcon-desktop tiling off; pkill -f valcon-customize; pkill -x konsole; sleep 2")
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * SLOW)
