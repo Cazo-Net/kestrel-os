@@ -139,7 +139,8 @@ def main():
         top = comes(960, 0, left=0, right=1270, top=0, bottom=30)
         check("With another size of the screen the dock and the bar come up at its edges", bottom and top,
               f"{out}: bottom {bottom}, top {top}")
-        vm.run("pkill -x konsole; kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
+        vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
+               " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
         pointer(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
@@ -262,6 +263,12 @@ def main():
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
+        vm.run("valcon-desktop bar-hiding none")
+        lower = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[0][1] == w[1][1] > 60)
+        vm.run("valcon-desktop bar-hiding autohide")
+        again = windows(lambda w: w == found)
+        check("Tiled windows make room for a bar that stays, and take it back", lower[0] and again[0],
+              f"{lower[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
@@ -351,10 +358,14 @@ def main():
         time.sleep(2 * SLOW)
         now = kwin("workspace.activeWindow.resourceClass")
         check("Meta+Tab goes on to the third window", first.endswith("vault") and now.endswith("dolphin"), f"{first}, then {now}")
+        for key, name in (("r", "valcon-recon"), ("a", "valcon-ai")):
+            if vm.run(f"command -v {name}")[0] == 0:   # not every image has them
+                press(f"Meta+{key.upper()} opens {name}", ("meta_l", key), f"pgrep -f {name}", f"20-{name}")
         press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "21-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor; pkill -f valcon-customize")
+        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor;"
+               " pkill -f valcon-recon; pkill -f valcon-ai; pkill -f valcon-customize")
         vm.settle(20 * SLOW)
         before = vm.rows()
         vm.key("meta_l", "v")
