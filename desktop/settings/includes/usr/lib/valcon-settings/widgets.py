@@ -184,8 +184,32 @@ class Row(surface.Row):
         super().paintEvent(event)
 
 
+class Pictures(Row):
+    """A choice shown as pictures or colors, as wide as the page. The search finds it like any other row."""
+
+    def __init__(self, title, note, control, words=""):
+        super().__init__(title, note, words=words)
+        self.control = control
+        for label in (self.title, self.note):
+            label.hide()
+        self.line.setContentsMargins(0, 0, 0, 0)
+        self.lines.addWidget(control)
+        self.first = True
+
+
+class _Bare(Rows):
+    """Rows that are cards themselves, so there is none around them."""
+
+    def __init__(self):
+        super().__init__()
+        self.column.setContentsMargins(0, 0, 0, 0)
+
+    def paintEvent(self, _event):
+        pass
+
+
 class Card(QFrame):
-    def __init__(self, page, title="", icon=None):
+    def __init__(self, page, title="", icon=None, bare=False):
         super().__init__()
         self.page, self.rows, self.icon = page, [], icon    # icon is for rows that change their title
         self.outer = QVBoxLayout(self)
@@ -194,7 +218,7 @@ class Card(QFrame):
         self.heading = scaled(text(title), 1.14, 600)
         self.heading.setVisible(bool(title))
         self.outer.addWidget(self.heading)
-        self.body = Rows()
+        self.body = _Bare() if bare else Rows()
         self.outer.addWidget(self.body)
         self.enabled_here = True
 
@@ -270,7 +294,7 @@ class Page(QWidget):
             for module, words in links:
                 known = window.modules[module]
                 card.row(words, known[1], button("Open", lambda m=module: self.do(lambda: system.open_module(m))),
-                         words=known[0] + " " + known[2], advanced=True)
+                         words=known[0] + " " + known[2], advanced=True, icon=known[3])
         self.hidden = button("", lambda: window.turn_advanced(True))
         self.hidden.setFlat(True)
         self.hidden.setIcon(QIcon.fromTheme("go-down-symbolic"))
@@ -288,14 +312,18 @@ class Page(QWidget):
     def show_state(self, state):
         pass
 
-    def card(self, title="", icon=None):
-        card = Card(self, title, icon)
+    def card(self, title="", icon=None, bare=False):
+        card = Card(self, title, icon, bare)
         self.cards.append(card)
         self.column.addWidget(card)
         return card
 
-    def set_edge(self, edge):
+    def set_edge(self, edge, narrow=False):
+        """How much room to leave at both sides. In a narrow window, long lists leave more of a row to its words."""
         self.column.setContentsMargins(edge, 24 if self.headless else 18, edge, 30)
+        for row in self.rows():
+            if isinstance(row.control, Choice):
+                row.control.setMaximumWidth(180 if narrow else 320)
 
     def rows(self):
         return [row for card in self.cards for row in card.rows]

@@ -2,12 +2,12 @@
 import pathlib
 import re
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
+import surface
 from system import Failed, open_app, run
-from widgets import Page, button, scaled, text
+from widgets import Page, button
 
 SITE = "https://valcon.cazonet.org"
 SOURCE = "https://github.com/Cazo-Net/valcon-os"
@@ -54,20 +54,7 @@ class About(Page):
     words = "name version processor memory graphics hardware model serial license cazo credits"
 
     def build(self):
-        names = release()
-        head = QHBoxLayout()
-        head.setSpacing(20)
-        picture = QLabel()
-        picture.setPixmap(QIcon.fromTheme("valcon").pixmap(96, 96))
-        lines = QVBoxLayout()
-        lines.setSpacing(4)
-        lines.addWidget(scaled(text(names.get("NAME", "Valcon OS")), 1.7, 600))
-        lines.addWidget(text(f"Version {names.get('VERSION', '')}" + (f", {names['VARIANT'].lower()}" if names.get("VARIANT") else "")))
-        lines.addWidget(text("A desktop for authorized security testing. Made by CAZO NET.", quiet=True))
-        head.addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
-        head.addLayout(lines, 1)
-        self.column.addLayout(head)
-
+        self.column.addWidget(self.hero())
         card = self.card("Valcon")
         self.version = {name: card.row(name) for name in ("Built on", "Desktop", "Kernel")}
         card.row("Website", SITE.removeprefix("https://"), button("Open", lambda: self.visit(SITE)))
@@ -90,6 +77,29 @@ class About(Page):
                  button("Read", lambda: self.do(lambda: open_app("kioclient", "exec", "/usr/share/common-licenses/GPL-3"))), words="gpl open source")
         card.row("Built from the work of others", "Debian, the Linux kernel, KDE Plasma, Qt, Firefox and many more projects. Each keeps its own license, in "
                  "/usr/share/doc.", button("Show", lambda: self.do(lambda: open_app("valcon-files", "/usr/share/doc"))), words="credits thanks licenses")
+
+    def hero(self):
+        names = release()
+        large = surface.Hero("glide", 232)
+        inside = QVBoxLayout(large)
+        inside.setContentsMargins(36, 30, 36, 28)
+        inside.setSpacing(0)
+        inside.addWidget(surface.Tag(f"Version {names.get('VERSION', '')}".strip()))
+        inside.addSpacing(10)
+        for label in (surface.words(names.get("NAME", "Valcon OS"), 2.45, 650, "loud"),
+                      surface.words("For gaming and authorized security testing", 1.05, tone="soft"), surface.words("Made by CAZO NET", .9, tone="quiet")):
+            label.setMaximumWidth(400)
+            inside.addWidget(label)
+            inside.addSpacing(4)
+        inside.addStretch(1)
+        inside.addSpacing(12)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        buttons.addWidget(surface.Button("Copy the details", self.copy, main=True))
+        buttons.addWidget(surface.Button("Open the website", lambda: self.visit(SITE)))
+        buttons.addStretch(1)
+        inside.addLayout(buttons)
+        return large
 
     def visit(self, address):
         self.do(lambda: open_app("kioclient", "exec", address))

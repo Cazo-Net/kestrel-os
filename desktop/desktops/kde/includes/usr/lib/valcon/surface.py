@@ -33,14 +33,14 @@ class Tones:
     """The colors of a window, all made from its palette."""
 
     def __init__(self, widget):
+        # Always those of the active window: with windows side by side, the drawings of the others would look switched off.
         colors = widget.palette()
-        self.window, self.text = colors.color(Role.Window), colors.color(Role.WindowText)
-        self.accent, self.ink = colors.color(Role.Highlight), colors.color(Role.HighlightedText)
+        self.window, self.text, self.accent, self.ink, paper = (
+            colors.color(QPalette.ColorGroup.Active, role) for role in (Role.Window, Role.WindowText, Role.Highlight, Role.HighlightedText, Role.Base))
         self.dark = self.window.lightness() < 128
         self.loud = mix(self.text, QColor("white" if self.dark else "black"), .55)     # for large words
         self.soft = mix(self.window, self.text, .68)
         self.quiet = mix(self.window, self.text, .52)
-        paper = colors.color(Role.Base)
         self.top = self.over(.062) if self.dark else paper
         self.bottom = self.over(.026) if self.dark else mix(paper, self.window, .3)
         self.edge = self.over(.115 if self.dark else .14)
@@ -266,7 +266,8 @@ class Hero(QWidget):
         if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
             paint.scale(-1, 1)
             paint.translate(-box.width(), 0)
-        paint.setOpacity(1 if tones.dark else .8)
+        room = min(1., max(0., (box.width() - 520) / 260))      # in a narrow window the words stand on the picture
+        paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
         paint.drawPixmap(QPointF(box.right() - picture.width() / picture.devicePixelRatio(), 0), picture)
 
     def paintEvent(self, _event):

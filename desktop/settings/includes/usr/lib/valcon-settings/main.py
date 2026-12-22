@@ -149,7 +149,7 @@ class Window(QWidget):
         if self.search.text().strip():
             self.tabs.hide()
         for page in (*self.pages.values(), self.results):
-            page.set_edge(edge)
+            page.set_edge(edge, self.narrow)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -160,7 +160,7 @@ class Window(QWidget):
         if name not in self.pages:
             page = self.kinds[name](self)
             page.set_advanced(self.advanced.isChecked())
-            page.set_edge(self.edge())
+            page.set_edge(self.edge(), self.narrow)
             self.pages[name] = page
             self.add_area(page)
         return self.pages[name]

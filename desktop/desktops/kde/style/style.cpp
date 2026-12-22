@@ -21,6 +21,7 @@ namespace
 constexpr int ScrollBarWidth = 14;
 constexpr qreal Round = 8, Cut = 10;    // the corners of buttons and fields
 constexpr qreal MenuRound = 10, MenuCut = 14, ItemRound = 6;
+constexpr int WordsIn = 5;      // more room before the words of a list, because of its round corners
 
 QColor faded(QColor color, qreal opacity)
 {
@@ -379,6 +380,17 @@ public:
         return QProxyStyle::subElementRect(element, option, widget);
     }
 
+    // The round corners need a little more room before the words than Breeze leaves.
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl part, const QWidget *widget) const override
+    {
+        QRect rect = QProxyStyle::subControlRect(control, option, part, widget);
+        if (const auto combo = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+            combo && control == CC_ComboBox && part == SC_ComboBoxEditField && combo->frame) {
+            option->direction == Qt::RightToLeft ? rect.setRight(rect.right() - WordsIn) : rect.setLeft(rect.left() + WordsIn);
+        }
+        return rect;
+    }
+
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
     {
         QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
@@ -388,6 +400,9 @@ public:
             break;
         case CT_PushButton:
             result.rwidth() += 12;
+            break;
+        case CT_ComboBox:
+            result.rwidth() += WordsIn;
             break;
         case CT_TabBarTab:
             if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && Terminal::owns(widget)) {

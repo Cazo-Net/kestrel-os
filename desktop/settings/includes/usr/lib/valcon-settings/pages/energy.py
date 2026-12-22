@@ -5,12 +5,12 @@ import re
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from pages.power import STATES, SERVICE, UPOWER, virtual
 from system import Failed, call, get_all, has, open_app
-from widgets import Choice, Page, Row, button, over, scaled, text
+from widgets import Choice, Page, Row, button, faint, over, scaled, text
 
 SPANS = ((3600, "Last hour"), (6 * 3600, "Last 6 hours"), (24 * 3600, "Last day"), (7 * 24 * 3600, "Last week"))
 
@@ -116,9 +116,11 @@ class Graph(QWidget):
         paint.setPen(QPen(accent, 2))
         paint.drawPolyline(QPolygonF(line))
         if line:
-            accent.setAlphaF(0.15)
+            fill = QLinearGradient(area.topLeft(), area.bottomLeft())
+            fill.setColorAt(0, faint(accent, .34))
+            fill.setColorAt(1, faint(accent, .02))
             paint.setPen(Qt.PenStyle.NoPen)
-            paint.setBrush(accent)
+            paint.setBrush(fill)
             paint.drawPolygon(QPolygonF([QPointF(line[0].x(), area.bottom()), *line, QPointF(line[-1].x(), area.bottom())]))
 
 
@@ -142,6 +144,7 @@ class Energy(Page):
         what.line.addWidget(self.span)
         self.what = what.control
         for choice in (self.what, self.span):
+            choice.setMinimumWidth(130)     # there are two in this row
             choice.chosen.connect(lambda _value: self.refresh())
         self.graph = Graph()
         frame = Row("")

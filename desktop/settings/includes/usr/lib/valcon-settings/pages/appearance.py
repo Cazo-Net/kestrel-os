@@ -4,12 +4,10 @@ import importlib.util
 import re
 import time
 
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QGridLayout, QSizePolicy
-
+import miniature
+from choices import Choices, Picture
 from system import Failed, kde_changed, open_app, read, read_bool, run, write
-from widgets import Choice, Page, Segments, Switch, button, over
+from widgets import Choice, Page, Pictures, Segments, Switch, button
 
 TOOL = "/usr/bin/valcon-desktop"
 LARGE = 13
@@ -57,41 +55,17 @@ def asked(*words):
         return None
 
 
-class Theme(QAbstractButton):
-    """A small drawing of a theme in the theme's own colors."""
+def theme_pictures(themes, change, least, notes=True):
+    """All themes as small desktops. change(name) is called for the one that the user picks."""
+    choices = Choices(least, most=3 if notes else 6)
+    choices.fill([Picture(name, theme["title"].removeprefix("Valcon "), lambda size, scale, n=name: miniature.theme(n, size, scale),
+                          theme["description"] if notes else "") for name, theme in themes.items()])
+    choices.chosen.connect(change)
+    return choices
 
-    def __init__(self, name, title):
-        super().__init__()
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        self.setMaximumWidth(176)
-        self.setText(title)
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        scheme = f"/usr/share/color-schemes/Valcon{name.capitalize()}.colors"
-        self.back, self.accent, self.ink = (QColor(*map(int, read(scheme, group, key, default="128,128,128").split(",")[:3])) for group, key in (
-            ("Colors:Window", "BackgroundNormal"), ("Colors:Selection", "BackgroundNormal"), ("Colors:Window", "ForegroundNormal")))
 
-    def sizeHint(self):
-        return QSize(176, 124)
-
-    def minimumSizeHint(self):
-        return QSize(120, 124)
-
-    def paintEvent(self, _event):
-        paint = QPainter(self)
-        accent = self.palette().color(QPalette.ColorRole.Highlight)
-        box = QRectF(1, 1, self.width() - 2, self.height() - 32)
-        paint.fillRect(box, self.back)
-        paint.fillRect(QRectF(1, 1, 13, box.height()), self.accent)
-        for y, width, strength in ((0.3, 0.44, 1), (0.52, 0.6, 0.4), (0.7, 0.38, 0.4)):
-            color = QColor(self.accent)
-            color.setAlphaF(strength)
-            paint.fillRect(QRectF(34, box.height() * y, box.width() * width, 6), color)
-        paint.setPen(accent if self.isChecked() or self.hasFocus() else over(self, 0.4 if self.underMouse() else 0.2))
-        for i in range(2 if self.isChecked() else 1):
-            paint.drawRect(box.adjusted(i - 0.5, i - 0.5, -i - 0.5, -i - 0.5))
-        paint.setPen(self.palette().color(QPalette.ColorRole.WindowText if self.isChecked() else QPalette.ColorRole.PlaceholderText))
-        paint.drawText(QRectF(1, self.height() - 26, self.width(), 24), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+def set_theme(name):
+    run(TOOL, "theme", name)
 
 
 class Appearance(Page):
@@ -106,22 +80,9 @@ class Appearance(Page):
 
     def build(self):
         self.desktop = desktop()
-        self.themes = self.desktop.themes()
-        card = self.card("Theme")
-        grid = QGridLayout()
-        grid.setSpacing(12)
-        group = QButtonGroup(self)
-        self.tiles = {}
-        for i, (name, theme) in enumerate(self.themes.items()):
-            tile = Theme(name, theme["title"].removeprefix("Valcon "))
-            tile.setToolTip(theme["description"])
-            tile.clicked.connect(lambda _on, n=name: self.do(lambda: run(TOOL, "theme", n)))
-            group.addButton(tile)
-            grid.addWidget(tile, i // 3, i % 3)
-            self.tiles[name] = tile
-        self.theme_row = card.row("Colors, wallpaper, terminal and lock screen", "One click changes them together.", words="dark light mode theme")
-        self.theme_row.lines.addSpacing(8)
-        self.theme_row.lines.addLayout(grid)
+        self.pictures = theme_pictures(self.desktop.themes(), lambda name: self.do(lambda: set_theme(name)), 230)
+        self.theme_row = self.card("Theme", bare=True).add(Pictures(
+            "Colors, wallpaper, terminal and lock screen", "One click changes them together.", self.pictures, "dark light mode theme"))
         look = self.card("Desktop")
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
@@ -159,8 +120,7 @@ class Appearance(Page):
                 "large": text_size() >= LARGE, "fast": asked("performance", "status") if hasattr(self.desktop, "set_performance") else None}
 
     def show_state(self, state):
-        if state["theme"] in self.tiles:
-            self.tiles[state["theme"]].setChecked(True)
+        self.pictures.show_value(state["theme"])
         self.moves.control.show_value(state["speed"] > 0)
         self.speed.control.show_value(state["speed"], "Your own speed")
         self.large.control.show_value(state["large"])

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 import surface
 from pages.about import computer, first, release
+from pages.appearance import desktop, set_theme, theme_pictures
 from pages.bluetooth import look as bluetooth, turn
 from pages.display import lights, night, set_light, set_night
 from pages.network import devices, networks, set_wifi, wifi_on
@@ -14,7 +15,7 @@ from pages.power import battery
 from pages.security import firewall
 from pages.updates import waiting
 from system import Failed, run
-from widgets import Flow, Page, Slider, in_background
+from widgets import Flow, Page, Pictures, Slider, in_background
 
 
 def volume():
@@ -46,6 +47,8 @@ class Overview(Page):
         self.night = self.toggle("moon", "Night light", lambda on: set_night("Constant" if on else "off"))
         self.quiet = self.toggle("bell-off", "Do not disturb", lambda on: set_quiet("on" if on else "off"))
         self.column.addWidget(self.toggles)
+        self.themes = theme_pictures(desktop().themes(), lambda name: self.do(lambda: set_theme(name)), 128, notes=False)
+        self.card("Look", bare=True).add(Pictures("Theme", "", self.themes))
         card = self.card()
         self.sound = card.row("Volume", "", Slider(), icon="volume")
         self.sound.control.chosen.connect(lambda n: self.do(lambda: run("pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{n}%")))
@@ -136,7 +139,7 @@ class Overview(Page):
             on = wifi_on()
             return on, next((n["name"] for n in networks() if n["used"]), "") if on else ""
         asks = {"adapters": devices, "wireless": wireless, "adapter": adapter, "volume": volume, "lights": lights, "night": night, "quiet": quiet_until,
-                "power": battery, "security": firewall, "free": free}
+                "power": battery, "security": firewall, "free": free, "theme": lambda: desktop().current_theme()}
         with ThreadPoolExecutor(len(asks)) as pool:
             started = {name: pool.submit(ask) for name, ask in asks.items()}
         state, self.faults = {}, {}
@@ -157,6 +160,7 @@ class Overview(Page):
 
     def show_state(self, state):
         self.state = state
+        self.themes.show_value(state["theme"])
         self.toggles.show_only(self.wifi, state["wifi"] is not None)
         self.wifi.show_value(state["wifi"])
         self.wifi.set_note(state["joined"])
