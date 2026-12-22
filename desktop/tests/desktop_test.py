@@ -185,6 +185,7 @@ def main():
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
+        desktop = vm.rows()
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -228,6 +229,10 @@ def main():
         found = vm.wait_for_change(before, 30 * slow, **launcher)
         vm.settle(20 * slow)
         vm.screenshot("4-search")
+        # In a column of pixels beside the names, amber marks the edge of the search field, then the selected result.
+        amber = [p[0] > p[2] + 10 for p in vm.rows(left=600, top=60, right=601, bottom=400)]
+        edge = amber.index(True) if any(amber) else 0
+        check("Launcher selects the best result", any(amber[edge + 2:edge + 30]))
         vm.key("ret")
         rc, _ = vm.wait("pgrep -x kate", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
@@ -310,9 +315,11 @@ def main():
             time.sleep(0.3)
         rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
         check("Password login at the login screen", rc != 0 and rc2 == 0)
-        time.sleep(5 * slow)
-        vm.settle(30 * slow)
+        end = time.time() + 120 * slow
+        while not (same := vm.rows() == desktop) and time.time() < end:
+            time.sleep(2)
         vm.screenshot("9-after-login")
+        check("The desktop looks the same after login", same)
 
         asked = time.time()
         vm.serial.sendall(b"sudo systemctl poweroff\n")
