@@ -1,0 +1,99 @@
+# Undo an update
+
+Valcon keeps the system as it was before every update, installation and removal. If something
+breaks, go back. This also works when Valcon no longer starts.
+
+## Go back
+
+From the running system:
+
+    valcon-undo list          # what you can go back to
+    sudo valcon-undo back     # before the last change, or give a number from the list
+    sudo reboot
+
+When Valcon doesn't start, restart the computer. After a start that failed, the boot menu
+stays for 30 seconds: choose **Valcon did not start? Undo an update**, then the update. At any
+other time the entry is called **Undo an update**. If the menu doesn't show, press Esc right
+after the computer's own logo.
+
+If the computer goes off during an update, its next start goes back to before it by itself.
+
+| Goes back | Stays as it is now |
+| --- | --- |
+| Programs from packages, and the kernel | Home folders, `/root`, `/srv` and logs |
+| The system's settings in `/etc` | Accounts, passwords and groups |
+| Everything not in the other column | Wi-Fi, VPN and Bluetooth connections, the VPN block, scheduled jobs |
+| | Databases, containers, virtual machines, and web pages in `/var/www` |
+| | Flatpak apps, and what you put in `/opt` or `/usr/local` yourself |
+
+An update that you undo doesn't return by itself; the next newer version installs as usual.
+Going back can be undone too: the system you left is in the list.
+
+| Command | What it does |
+| --- | --- |
+| `valcon-undo cancel` | Don't go back at the next restart after all |
+| `valcon-undo save "before my test"` | Keep the system now, for example before you change `/etc` |
+| `valcon-undo delete 3` | Remove one entry of the list |
+| `valcon-undo allow` | Let undone updates install again |
+
+## Limits
+
+- It needs the disk layout that the installer makes: Btrfs for the system, and `/boot` as a
+  separate ext4 partition of 2 GiB. On another layout Valcon works without undo, and
+  `valcon-undo list` says so.
+- It is not a backup. The earlier systems are on the same disk.
+- `dpkg -i` bypasses it. Use `apt install ./file.deb`.
+- An update of the boot loader itself (GRUB) stays in place.
+- It keeps the last 6 changes, and the first change of each of 4 days before those. When less
+  than 10 GB or 10% of the disk is free, or `/boot` fills up, the oldest go first.
+- An earlier system also has its old security holes. Install the next updates soon.
+
+## How it works
+
+1. Before dpkg changes anything, apt runs `valcon-undo before-apt`. It takes a read-only
+   snapshot of the system's subvolume, and links the kernels into `/boot/valcon-undo/N`.
+2. `/boot/grub/valcon-undo.cfg` lists what there is. Each entry starts the kernel of that time
+   with `valcon.undo=N`.
+3. The initramfs then puts a copy of the snapshot in the system's place and exchanges the
+   kernels, before anything of the system runs. The system that was there joins the list. The
+   exchange is a rename, so a power cut leaves the one or the other.
+4. Early in that start, `valcon-undo-finish.service` brings over accounts, connections and
+   the other data in the table. It also blocks the undone versions, in
+   `/etc/apt/preferences.d/valcon-undo`.
+5. GRUB marks every start of Valcon, and `valcon-undo-started.service` removes the mark once
+   someone can log in. If the mark is still there at the next start, the menu shows itself.
+
+dpkg normally waits for the disk after every file, so that a power cut can't leave half a
+system. Here the earlier system is already safe on the disk. So dpkg doesn't wait, and
+`valcon-undo after-apt` writes everything out at the end. If the power goes before that, the
+next start goes back. Only an update of GRUB waits as usual, because going back needs GRUB.
+
+Snapper would take the snapshots as well. It doesn't cover a separate `/boot`, the entry in
+the boot menu, or the accounts, and those are most of this folder.
+
+## Speed
+
+Measured on 22 December 2026 with 431 packages, in a container on a cloud computer. Times to
+install are the average of two runs, with the snapshots included.
+
+| | ext4, without undo | Btrfs, with undo |
+| --- | --- | --- |
+| Install the packages | 43.5 s | 32.5 s |
+| Install them again over themselves | 48.6 s | 41.4 s |
+| Read all of `/usr`, nothing cached | 7.5 to 8.3 s | 7.6 to 8.3 s |
+| Disk space used | 2.3 GB | 1.5 GB |
+
+Undo adds about 0.2 seconds to each run of apt.
+
+## Test it
+
+`tests/undo_test.py` installs a small Debian on this layout in QEMU and breaks it: updates that
+leave no init system and no working kernel, power cuts during an update and while going back,
+a full disk. It needs root, and about 40 minutes without KVM:
+
+    sudo tests/undo_base.sh /tmp/undo/base
+    sudo python3 tests/undo_test.py --base /tmp/undo/base --work /tmp/undo/bios
+    sudo python3 tests/undo_test.py --base /tmp/undo/base --work /tmp/undo/uefi --firmware uefi --encrypt
+
+`tests/install_test.py` goes back in the full Valcon, after installing it with the installer.
+The results are in `tests/results/`.

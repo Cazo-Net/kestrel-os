@@ -47,7 +47,9 @@ def repository(target):
     for stage in ("1", "2", "3"):
         repo = target / "opt/repo" / stage
         repo.mkdir(parents=True)
-        package(repo, "demo-app", f"{stage}.0", {"usr/share/demo-app/version": stage + "\n"})
+        package(repo, "demo-app", f"{stage}.0", {"usr/share/demo-app/version": stage + "\n"},
+                "echo \"${LD_PRELOAD:-none}\" > /usr/share/demo-app/preload\nwhile [ -e /run/wait ]; do sleep 1; done\n")
+        package(repo, "demo-tool", f"{stage}.0", {"usr/share/demo-tool/x": stage})
         if stage == "2":  # an update after which nothing starts: no init, and a broken newer kernel
             package(repo, "demo-boot", "2.0", {"usr/share/demo-boot/x": "2"},
                     "cp /boot/vmlinuz-6* /boot/vmlinuz-9.9.9-bad\ntruncate -s 3M /boot/vmlinuz-9.9.9-bad\n"
@@ -128,7 +130,8 @@ cat > $t/tmp/setup <<-'EOF'
 	echo robin:first-password | chpasswd
 	ln -s 1 /opt/repo/now
 	apt-get update
-	apt-get install -y demo-app demo-boot
+	apt-get install -y demo-app demo-boot demo-tool
+	grep none /usr/share/demo-app/preload
 	{grub}
 	update-initramfs -u -k all
 	update-grub
@@ -230,8 +233,8 @@ class VM(install_test.VM):
     def settled(self):
         """Wait until the start counts as a success."""
         for _ in range(90):
-            out = self.sh("systemctl is-active valcon-undo-started; grub-editenv /boot/grub/grubenv list")[1]
-            if "valcon_starting" not in out and out.startswith("inactive"):
+            out = self.sh("systemctl show -P SubState valcon-undo-started; grub-editenv /boot/grub/grubenv list")[1]
+            if "valcon_starting" not in out and out.startswith("exited"):
                 return True
             if out.startswith("failed"):
                 break
@@ -292,9 +295,13 @@ def main():
         upgrade = "export DEBIAN_FRONTEND=noninteractive; ln -sfn {} /opt/repo/now; apt-get update -qq; "
         rc, out = vm.sh(upgrade.format(2) + "apt-get install -y demo-app 2>&1; valcon-undo list")
         check("The update installs and can be undone", rc == 0 and "Before updating demo-app" in out, out.splitlines()[-1])
+        rc, out = vm.sh("cat /usr/share/demo-app/preload; ls -A /run/valcon-undo; grub-editenv /boot/grub/grubenv list")
+        check("dpkg does not wait for the disk, and the update counts as finished",
+              "eatmydata" in out and "updating" not in out, out)
         rc, out = vm.sh("""echo mine > /home/robin/later; echo robin:second-password | chpasswd
 useradd -m newcomer; echo newcomer:third-password | chpasswd; usermod -aG video robin
 mkdir -p /etc/NetworkManager/system-connections; echo psk > /etc/NetworkManager/system-connections/cafe
+mkdir /opt/mine; echo tool | tee /opt/mine/x > /usr/local/bin/x
 echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; echo goes > /etc/later; valcon-undo back""")
         check("'valcon-undo back' prepares it", rc == 0 and "next restart" in out and vm.undo_list()["planned"], out)
         vm.restart()
@@ -302,14 +309,17 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         rc, out = vm.sh("cat /usr/share/demo-app/version; dpkg-query -W demo-app; ls /etc/later; cat /var/lib/valcon-undo/last.json")
         check("The restart brings the earlier system back", out.startswith("1\n") and "demo-app\t1.0" in out
               and "No such file" in out and '"ok": true' in out and '"problems": []' in out, out)
-        rc, out = vm.sh("cat /home/robin/later /var/log/later /etc/NetworkManager/system-connections/cafe; "
+        rc, out = vm.sh("cat /home/robin/later /var/log/later /etc/NetworkManager/system-connections/cafe /opt/mine/x /usr/local/bin/x; "
                         "getent shadow robin newcomer | cmp - /home/robin/hashes && id -nG robin && id newcomer")
-        check("Files, passwords, accounts and Wi-Fi stay as they are now", rc == 0 and "mine\nstays\npsk" in out and "video" in out, out)
-        rc, out = vm.sh("apt-get update -qq; apt-get -s upgrade | grep ^Inst; unattended-upgrade -v 2>&1 | tail -5; dpkg-query -W demo-app demo-boot")
+        check("Files, own tools, passwords, accounts and Wi-Fi stay as they are now",
+              rc == 0 and "mine\nstays\npsk\ntool\ntool" in out and "video" in out, out)
+        before = len(vm.undo_list()["points"])
+        rc, out = vm.sh("apt-get update -qq; apt-get -s upgrade | grep ^Inst; unattended-upgrade -v 2>&1 | tail -5; dpkg-query -W 'demo-*'")
         check("The undone version does not come back by itself", "demo-app\t1.0" in out and "Inst demo-app" not in out, out[-300:])
         found = vm.undo_list()
-        check("The background updater still installs other updates, and they can be undone",
-              "demo-boot\t2.0" in out and "updating demo-boot" in found["points"][0]["title"], found["points"][0])
+        check("The background updater still installs the others, in small steps that are undone together",
+              "demo-boot\t2.0" in out and "demo-tool\t2.0" in out and len(found["points"]) == before + 1
+              and {q[0] for q in found["points"][0]["packages"]} == {"demo-boot", "demo-tool"}, found["points"][0])
 
         # That update broke everything: the default kernel, the init system and the initramfs.
         check("A start is recorded after going back", vm.settled())
@@ -329,17 +339,33 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
               "demo-boot\t1.0" in out and kernel in out and "9.9.9" not in out and "mine" in out, out)
         check("The repaired start is recorded", vm.settled())
         found = vm.undo_list()
-        check("Both undone versions are blocked now", found["blocked"] == ["demo-app", "demo-boot"], found["blocked"])
+        undone = ["demo-app", "demo-boot", "demo-tool"]
+        check("All undone versions are blocked now", found["blocked"] == undone, found["blocked"])
         vm.restart()
         check("The next start is normal, with the menu hidden", not vm.wait_up())
         rc, out = vm.sh("dpkg-query -W demo-boot; ls /boot/vmlinuz*")
         check("It stays repaired", "demo-boot\t1.0" in out and "9.9.9" not in out)
 
+        # The power goes in the middle of an update, before anything was written to the disk for good.
+        vm.settled()
+        vm.sh(upgrade.format(3) + "touch /run/wait; (apt-get install -y demo-app >/dev/null 2>&1 &)")
+        while "half-configured" not in vm.sh("dpkg-query -W -f '${Status}' demo-app")[1]:
+            time.sleep(1)
+        vm.crash()
+        shown = vm.wait_up()
+        rc, out = vm.sh("cat /var/lib/valcon-undo/last.json; dpkg-query -W demo-app; dpkg --audit; valcon-undo list --json; "
+                        "grub-editenv /boot/grub/grubenv list")
+        check("An update that was cut off by a power cut is undone by itself, and may install again",
+              not shown and '"interrupted": true' in out and '"problems": []' in out and "demo-app\t1.0" in out
+              and f'"blocked": {json.dumps(undone)}' in out and "3.0" not in vm.sh("cat /etc/apt/preferences.d/valcon-undo")[1]
+              and "valcon_updating" not in out, out)
+        vm.settled()
+
         # Discover installs updates through PackageKit.
-        rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update; dpkg-query -W demo-app demo-boot", timeout=900)
+        rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update; dpkg-query -W 'demo-*'", timeout=900)
         found = vm.undo_list()
-        check("Newer versions install as usual, also with PackageKit", "demo-app\t3.0" in out and "demo-boot\t3.0" in out
-              and "and 1 more" in found["points"][0]["title"], found["points"][0]["title"] + "\n" + out[-300:])
+        check("Newer versions install as usual, also with PackageKit", all(f"{n}\t3.0" in out for n in undone)
+              and "and 2 more" in found["points"][0]["title"], found["points"][0]["title"] + "\n" + out[-300:])
 
         # Undo the undo: the system that was put aside first.
         first = [q for q in found["points"] if q["kind"] == "undo"][-1]

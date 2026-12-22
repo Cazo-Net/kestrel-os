@@ -1,7 +1,8 @@
 [Unit]
 Description=Keep accounts and connections after going back to an earlier Valcon
 DefaultDependencies=no
-ConditionPathExists=/run/valcon-undo/result
+ConditionPathExists=|/var/lib/valcon-undo/result
+ConditionPathExists=|/run/valcon-undo/result
 RequiresMountsFor=/boot /var/log
 After=systemd-remount-fs.service local-fs.target
 Before=sysinit.target systemd-tmpfiles-setup.service

@@ -23,9 +23,11 @@ RUN = pathlib.Path("/run/valcon-undo")
 UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
 KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
 NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
-# Data that lives in the system's own folders but belongs to the owner: going back leaves it alone.
-OWNERS_DATA = ("etc/NetworkManager/system-connections", "var/lib/bluetooth", "var/lib/postgresql",
-               "var/lib/mysql", "var/lib/docker", "var/lib/containers")
+# Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
+# The same goes for what they put in /opt themselves. Home folders are on a subvolume of their own.
+OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/valcon-privacy", "usr/local", "var/mail",
+               "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containers", "var/lib/docker",
+               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/spool/cron", "var/www")
 
 
 def run(*command, **options):
@@ -403,17 +405,34 @@ def keep_accounts(old, new):
 
 
 def keep_data(old, new):
-    for name in OWNERS_DATA:
-        if (old / name).is_dir():
-            if (new / name).exists():
-                shutil.rmtree(new / name)
-            (new / name).parent.mkdir(parents=True, exist_ok=True)
-            run("cp", "-a", "--reflink=auto", str(old / name), str(new / name))
+    packaged, failed = set(), []
+    for root in (old, new):
+        for f in (root / "var/lib/dpkg/info").glob("*.list"):
+            packaged |= set(re.findall(r"^/opt/([^/\n]+)", f.read_text(), re.M))
+    own = [f"opt/{f.name}" for f in (old / "opt").glob("*") if f.name not in packaged]
+    for name in (*OWNERS_DATA, *own):
+        source, target = old / name, new / name
+        try:
+            if source.is_symlink() or source.exists():
+                if target.is_dir() and not target.is_symlink():
+                    shutil.rmtree(target)
+                else:
+                    target.unlink(missing_ok=True)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                run("cp", "-a", "--reflink=auto", str(source), str(target))
+        except (OSError, subprocess.CalledProcessError) as error:
+            failed.append(f"{name}: {getattr(error, 'stderr', None) or error}")
+    if failed:
+        raise OSError("; ".join(failed))
 
 
 def after_undo():
     """First start after going back, before anything reads the accounts or connections."""
-    result = dict(l.split("=", 1) for l in (RUN / "result").read_text().split("\n") if "=" in l)
+    # The initramfs left a note in the earlier system. It stays until this is done, so that a
+    # power cut now doesn't leave old passwords behind. A failure is only noted in /run.
+    note = STATE / "result" if (STATE / "result").exists() else RUN / "result"
+    text = note.read_text()
+    result = dict(l.split("=", 1) for l in text.split("\n") if "=" in l)
     report = {"ok": result.get("result") == "done", "error": result.get("error", ""), "problems": [],
               "interrupted": bool(grub_value("valcon_updating"))}
     if report["ok"]:
@@ -435,6 +454,9 @@ def after_undo():
     STATE.mkdir(exist_ok=True)
     write(STATE / "last.json", json.dumps(report))
     run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+    RUN.mkdir(exist_ok=True)
+    (RUN / "result").write_text(text)
+    (STATE / "result").unlink(missing_ok=True)
 
 
 def started():
@@ -455,7 +477,8 @@ def tell():
     report = json.loads((STATE / "last.json").read_text())
     if report["ok"]:
         count = len({n for n, _ in blocked()})
-        text = f"{report['title']}. Your files, accounts and connections are as you left them."
+        text = (f"{report['title']}. Your files, accounts and connections are as you left them. "
+                "The system's settings are as they were then.")
         if report["interrupted"]:
             text = f"The computer went off during an update. {text} The update can be installed again."
         elif count:
