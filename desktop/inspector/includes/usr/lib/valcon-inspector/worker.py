@@ -685,15 +685,19 @@ def probe(step):
         ctypes.string_at(1)
     if step == "probe-lie":
         return {"problem": None, "findings": [{"id": "perfectly-safe", "total": 1, "evidence": [{"where": "", "text": ""}]}]}
-    if step in ("probe-sandbox", "probe-filter"):
+    if step in ("probe-sandbox", "probe-filter", "probe-malware"):
         probes.target(sys.argv[2])
-        return {"problem": None, "escaped": probes.run(step == "probe-filter")}
+        return {"problem": None, "escaped": probes.run(step != "probe-sandbox")}
     return {}
 
 
 def main():
     global data
     step = sys.argv[1]
+    if step == "probe-malware":     # its caller sets the limits and the filter
+        prepare(step)
+        json.dump(probe(step), sys.stdout)
+        return
     limit(resource.RLIMIT_AS, MEMORY)
     limit(resource.RLIMIT_CPU, CPU_SECONDS)
     limit(resource.RLIMIT_CORE, 0)
