@@ -11,11 +11,13 @@ qt6-base-dev
 libpng-dev
 libx11-dev
 libxfixes-dev
-# Needed to draw the startup and encode its sound.
+# Needed to draw the wallpapers and the startup, and to encode its sound.
 python3-fonttools
 python3-numpy
 python3-pil
 vorbis-tools
+# For krohnkite.patch.
+patch
 # Needed to compile rescue/
 kwin-dev
 libkf6globalaccel-dev

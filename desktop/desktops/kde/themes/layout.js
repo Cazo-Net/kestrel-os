@@ -3,6 +3,7 @@ const top = new Panel;
 top.location = "top";
 top.height = 2 * Math.round(gridUnit * 1.6 / 2);
 top.floating = false;
+top.hiding = "autohide";   // until the pointer touches the top edge
 
 top.addWidget("com.cazonet.valcon.launcher");
 top.addWidget("org.kde.plasma.panelspacer");
@@ -43,7 +44,7 @@ dock.floating = true;
 dock.hiding = "dodgewindows";
 const launchers = [
     "io.calamares.calamares",  // the installer, only in the live system
-    "firefox-esr", "org.kde.konsole", "org.kde.dolphin", "valcon-customize", "valcon-ai", "systemsettings",
+    "firefox-esr", "org.kde.konsole", "valcon-files", "valcon-customize", "valcon-ai", "systemsettings",
 ].filter(name => !["io.calamares.calamares", "valcon-ai"].includes(name) || applicationExists(name));
 const tasks = dock.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];

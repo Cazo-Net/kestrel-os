@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Hides the bar again after a very quick touch of the screen edge",
+        "EnabledByDefault": true,
+        "Id": "valcon-bar",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Bar"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}
