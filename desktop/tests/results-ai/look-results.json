@@ -1,0 +1,132 @@
+[
+  {
+    "check": "The assistant changes the theme",
+    "passed": true,
+    "detail": "'dark' to 'light'"
+  },
+  {
+    "check": "The assistant changes the accent",
+    "passed": true,
+    "detail": "'' to '255,192,203'"
+  },
+  {
+    "check": "The assistant changes the wallpaper",
+    "passed": true,
+    "detail": "'file:///usr/share/wallpapers/ValconLight' to 'file:///home/valcon/mine.png'"
+  },
+  {
+    "check": "The assistant changes the text-size",
+    "passed": true,
+    "detail": "'11' to '12'"
+  },
+  {
+    "check": "The assistant changes the dock",
+    "passed": true,
+    "detail": "'bottom' to 'left'"
+  },
+  {
+    "check": "The assistant changes the workspaces",
+    "passed": true,
+    "detail": "'4' to '2'"
+  },
+  {
+    "check": "Undo puts the workspaces back",
+    "passed": true,
+    "detail": "'4'"
+  },
+  {
+    "check": "Undo puts the dock back",
+    "passed": true,
+    "detail": "'bottom'"
+  },
+  {
+    "check": "Undo puts the text-size back",
+    "passed": true,
+    "detail": "'11'"
+  },
+  {
+    "check": "Undo puts the wallpaper back",
+    "passed": true,
+    "detail": "'file:///usr/share/wallpapers/ValconLight'"
+  },
+  {
+    "check": "Undo puts the accent back",
+    "passed": true,
+    "detail": "''"
+  },
+  {
+    "check": "Undo puts the theme back",
+    "passed": true,
+    "detail": "'dark'"
+  },
+  {
+    "check": "A made-up value is refused",
+    "passed": true,
+    "detail": "valcon-ai: the themes are: dark, light, arctic, crimson, forest, violet"
+  },
+  {
+    "check": "The assistant changes the theme (newer commands)",
+    "passed": true,
+    "detail": "'dark' to 'light'"
+  },
+  {
+    "check": "The assistant changes the accent (newer commands)",
+    "passed": true,
+    "detail": "'' to '255,192,203'"
+  },
+  {
+    "check": "The assistant changes the wallpaper (newer commands)",
+    "passed": true,
+    "detail": "'file:///usr/share/wallpapers/ValconLight' to 'file:///home/valcon/.local/share/wallpapers/mine.png'"
+  },
+  {
+    "check": "The assistant changes the text-size (newer commands)",
+    "passed": true,
+    "detail": "'11' to '12'"
+  },
+  {
+    "check": "The assistant changes the dock (newer commands)",
+    "passed": true,
+    "detail": "'bottom' to 'left'"
+  },
+  {
+    "check": "The assistant changes the workspaces (newer commands)",
+    "passed": true,
+    "detail": "'4' to '2'"
+  },
+  {
+    "check": "Undo puts the workspaces back (newer commands)",
+    "passed": true,
+    "detail": "'4'"
+  },
+  {
+    "check": "Undo puts the dock back (newer commands)",
+    "passed": true,
+    "detail": "'bottom'"
+  },
+  {
+    "check": "Undo puts the text-size back (newer commands)",
+    "passed": true,
+    "detail": "'11'"
+  },
+  {
+    "check": "Undo puts the wallpaper back (newer commands)",
+    "passed": true,
+    "detail": "'file:///usr/share/wallpapers/ValconLight'"
+  },
+  {
+    "check": "Undo puts the accent back (newer commands)",
+    "passed": true,
+    "detail": "''"
+  },
+  {
+    "check": "Undo puts the theme back (newer commands)",
+    "passed": true,
+    "detail": "'dark'"
+  },
+  {
+    "check": "A made-up value is refused (newer commands)",
+    "passed": true,
+    "detail": "valcon-ai: the themes are: dark, light, arctic, crimson, forest, violet"
+  }
+]

@@ -1,0 +1,158 @@
+#!/usr/bin/python3
+"""The Valcon privacy switch: send traffic through your own VPN, and see whether it really goes there.
+
+usage: valcon-privacy COMMAND
+
+  status [--json]     what is true right now
+  list [--json]       the VPNs you added
+  import FILE [NAME]  add a WireGuard (.conf) or OpenVPN (.ovpn) file; does not connect
+  remove NAME
+  on [NAME]           connect; without a name, the last one used
+  off                 disconnect and remove the block
+  block on|off        block everything that would go outside the VPN
+  browse [ADDRESS]    open a private browser window over Tor
+  window              open the window
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/usr/lib/valcon-privacy")
+
+BLOCK = "/usr/libexec/valcon-privacy-block"
+LAST = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state") / "valcon-privacy/last"
+
+
+def block(*args):
+    from vpn import Problem
+    p = subprocess.run(["/usr/bin/pkexec", BLOCK, *args], text=True, capture_output=True)
+    if p.returncode in (126, 127):
+        raise Problem("Nothing was changed, because permission was not given.")
+    if p.returncode:
+        raise Problem(p.stderr.strip() or "The block did not work.")
+
+
+def nmcli(*args):
+    """nmcli and not libnm, because it waits for the result and can ask for a password through the desktop."""
+    from vpn import Problem
+    p = subprocess.run(["nmcli", "--wait", "45", "connection", *args], text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    if p.returncode:
+        raise Problem((p.stderr or p.stdout).strip().splitlines()[0].removeprefix("Error: "))
+
+
+def last(switch):
+    from vpn import Problem
+    known = switch.all()
+    if not known:
+        raise Problem("Add a VPN first: valcon-privacy import FILE")
+    try:
+        used = LAST.read_text().strip()
+    except OSError:
+        used = ""
+    return next((c for c in known if c.get_uuid() == used), known[0])
+
+
+def turn_on(switch, connection):
+    from state import block_wanted
+    from vpn import Problem
+    before = switch.active()
+    if before and before.get_uuid() == connection.get_uuid() and before.get_state().value_nick == "activated":
+        return
+    try:
+        switch.pin(connection)  # while names can still be looked up
+    except Problem:
+        if not before or block_wanted():
+            raise
+        # The VPN that is on may not know the other one's server. Look it up without that VPN.
+        nmcli("down", before.get_uuid())
+        before = None
+        switch.pin(connection)
+    if block_wanted():
+        block("on", connection.get_uuid())
+    if before:
+        nmcli("down", before.get_uuid())
+    LAST.parent.mkdir(parents=True, exist_ok=True)
+    LAST.write_text(connection.get_uuid())
+    nmcli("up", connection.get_uuid())
+
+
+def turn_off(switch):
+    from state import block_wanted
+    if active := switch.active():
+        nmcli("down", active.get_uuid())
+    if block_wanted():
+        block("off")
+
+
+def set_block(switch, on):
+    from state import block_wanted
+    if on:
+        active = switch.active()
+        connection = active.get_connection() if active else last(switch)
+        if not active:
+            switch.pin(connection)
+        block("on", connection.get_uuid())
+    elif block_wanted():
+        block("off")
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("Run this as yourself, not as root.")
+    args = sys.argv[1:]
+    if args == ["window"]:
+        import window
+        return window.main()
+    if args[:1] == ["browse"]:
+        import browse
+        return browse.main(args[1:])
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0 if args else 2
+    from vpn import Problem, Switch
+    try:
+        switch = Switch()
+        match args:
+            case ["status", *rest] if rest in ([], ["--json"]):
+                import state
+                now = state.read(switch)
+                if rest:
+                    print(json.dumps(now))
+                else:
+                    print(f"{now['title']}\n{now['detail']}")
+                    for kind, where in now["routes"].items():
+                        blocked = where == "outside" and now["block"] == "on"
+                        print(f"  {kind}: {'blocked' if blocked else {'vpn': 'through the VPN', 'none': 'not available'}.get(where, 'outside the VPN')}")
+            case ["list", *rest] if rest in ([], ["--json"]):
+                active, known = switch.active(), switch.all()
+                used = known and last(switch).get_uuid()
+                found = [{"name": c.get_id(), "uuid": c.get_uuid(), "active": bool(active) and active.get_uuid() == c.get_uuid(),
+                          "last": c.get_uuid() == used} for c in known]
+                print(json.dumps(found) if rest else "\n".join(("* " if f["active"] else "  ") + f["name"] for f in found) or "No VPN added yet.")
+            case ["import", path, *name] if len(name) < 2:
+                print(f"Added {switch.add(path, *name)}. It is off.")
+            case ["remove", name]:
+                connection = switch.find(name)
+                active = switch.active()
+                if active and active.get_uuid() == connection.get_uuid():
+                    raise Problem("Turn this VPN off first.")
+                switch.remove(connection)
+            case ["on", *name] if len(name) < 2:
+                turn_on(switch, switch.find(*name) if name else last(switch))
+            case ["off"]:
+                turn_off(switch)
+            case ["block", "on" | "off" as value]:
+                set_block(switch, value == "on")
+            case _:
+                print(__doc__)
+                return 2
+    except Problem as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+sys.exit(main())
