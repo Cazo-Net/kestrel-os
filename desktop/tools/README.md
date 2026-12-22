@@ -36,7 +36,8 @@ release, look for new versions of the tools, then for flaws in their libraries:
 
 What is left on 22 December 2026, without a fixed version from the makers:
 
-- Nuclei contains an old OpenPGP library (GO-2026-5932), through a GitHub library.
+- Nuclei and dnsx contain an old OpenPGP library (GO-2026-5932), through a GitHub library. Only its
+  start-up code runs.
 - ZAP's network add-on contains Netty 4.1.134, and some other add-ons contain old versions of
   Jackson, Guava and OGNL. We have not checked which of their flaws ZAP can reach.
 - Metasploit's Ruby libraries have no published flaws. BloodHound's web page was built with
