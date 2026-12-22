@@ -38,6 +38,12 @@ The installer is [Calamares](https://calamares.io) with Valcon's settings and lo
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
 installer and the live system's packages.
 
+## Keep files on the USB stick
+
+The live system forgets everything at shutdown. **Valcon Storage**, in the launcher, sets up an
+encrypted storage on the USB stick instead, for files, settings and applications. If you forget its
+passphrase, the files are lost. See [storage/](storage/README.md).
+
 ## Customize it
 
 Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
@@ -72,12 +78,17 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
 `tests/results/install-<name>/`.
 
+    python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
+
+This one sets up the storage on a virtual USB stick and starts from it several times.
+
 ## Change it
 
 | Path | Contents |
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
 | `installer/` | The installer: its packages, settings, look and last step |
+| `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
@@ -105,6 +116,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- Valcon Storage has not been tried on a physical USB stick.
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.

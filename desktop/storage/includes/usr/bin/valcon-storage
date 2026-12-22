@@ -1,0 +1,352 @@
+#!/usr/bin/python3
+"""valcon-storage: encrypted storage on the USB stick that Valcon started from.
+
+  valcon-storage status [--json]
+  sudo valcon-storage create              choose a passphrase and set the storage up
+  sudo valcon-storage change-passphrase
+  sudo valcon-storage repair              when the start reported a damaged file system
+  sudo valcon-storage delete
+
+The storage is a LUKS2 volume that starts 8 GiB into the stick and has no entry in the
+partition table. So the table that starts the stick is never changed, Windows does not
+offer to format it, and it is still there after a newer image is written to the stick.
+No other disk is ever opened for writing.
+"""
+import argparse
+import contextlib
+import getpass
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+GIB = 1 << 30
+OFFSET = 8 * GIB       # the same number is in /usr/lib/live/boot/9995-valcon-storage
+SMALLEST = 4 * GIB     # anything less fills up with security updates
+SHORTEST = 12          # characters: whoever finds the stick can try passphrases forever
+LABEL = "valcon-storage"
+MEDIUM = "/run/live/medium"
+STORE = pathlib.Path("/run/live/persistence/valcon-storage")
+PROBLEM = pathlib.Path("/run/valcon-storage.problem")
+USER = "valcon"
+
+
+class Problem(Exception):
+    """Something the user can read and act on."""
+
+
+def run(*command, data=None, keys=(), check=True):
+    """Run a command. Each of keys is handed over in a pipe, in place of a {} argument."""
+    fds, command = [], list(command)
+    for key in keys:
+        r, w = os.pipe()
+        os.write(w, key.encode())
+        os.close(w)
+        fds.append(r)
+        command[command.index("{}")] = f"/dev/fd/{r}"
+    try:
+        done = subprocess.run(command, input=data, capture_output=True, text=True, pass_fds=fds,
+                              env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"})
+    finally:
+        for fd in fds:
+            os.close(fd)
+    if check and done.returncode:
+        raise Problem(f"{command[0]} failed: {(done.stderr or done.stdout).strip()}")
+    return done
+
+
+# The stick
+
+def find_stick():
+    """The USB stick that holds the running system, as a folder in /sys. Never another disk."""
+    source = run("findmnt", "-nro", "SOURCE", MEDIUM, check=False).stdout.strip()
+    if not source:
+        raise Problem("This works only on a Valcon system that was started from a USB stick.")
+    sys_dir = pathlib.Path("/sys/class/block", pathlib.Path(source).name)
+    if not source.startswith("/dev/") or not sys_dir.exists():
+        raise Problem("Valcon is running from memory, so its USB stick can't be changed.")
+    sys_dir = sys_dir.resolve()
+    if (sys_dir / "partition").exists():
+        sys_dir = sys_dir.parent
+    if not re.search(r"/usb\d+/.*/block/[^/]+$", str(sys_dir)) or sys_dir.name.startswith("sr"):
+        raise Problem("Valcon did not start directly from a USB stick, so there is nowhere to keep files. "
+                      "Write the Valcon image to a stick of its own.")
+    return sys_dir
+
+
+def number(path):
+    return int(path.read_text())
+
+
+def describe(stick):
+    def text(name):
+        path = stick / "device" / name
+        return path.read_text().strip() if path.exists() else ""
+    return {"disk": f"/dev/{stick.name}", "name": f"{text('vendor')} {text('model')}".strip() or "USB stick",
+            "size": number(stick / "size") * 512}
+
+
+@contextlib.contextmanager
+def attached(stick, write=False):
+    """The storage area of the stick as a loop device."""
+    loop = run("losetup", "-f", "--show", *([] if write else ["-r"]), "-o", str(OFFSET), f"/dev/{stick.name}").stdout.strip()
+    try:
+        yield loop
+    finally:
+        run("losetup", "-d", loop, check=False)
+
+
+def has_storage(loop):
+    if run("cryptsetup", "isLuks", loop, check=False).returncode:
+        return False
+    label = re.search(r"^Label:\s*(.*)$", run("cryptsetup", "luksDump", loop).stdout, re.M)
+    return bool(label) and label[1].strip() == LABEL
+
+
+def status():
+    """state: open, locked, none or unavailable (then reason says why)."""
+    out = {"problem": PROBLEM.read_text().strip() if PROBLEM.exists() else ""}
+    try:
+        stick = find_stick()
+        out |= describe(stick)
+        if os.path.ismount(STORE):
+            usage = shutil.disk_usage(STORE)
+            return out | {"state": "open", "total": usage.total, "free": usage.free}
+        if out["size"] > OFFSET:
+            with attached(stick) as loop:
+                if has_storage(loop):
+                    return out | {"state": "locked"}
+        if number(stick / "ro"):
+            raise Problem("This USB stick is write-protected.")
+        if out["size"] < OFFSET + SMALLEST:
+            raise Problem(f"This USB stick is too small ({out['size'] / 1e9:.0f} GB). Use one of 16 GB or more.")
+        for part in stick.glob("*/partition"):
+            if number(part.parent / "start") + number(part.parent / "size") > OFFSET // 512:
+                raise Problem("The free space of this USB stick is already used by another partition. "
+                              "Write the Valcon image to the stick again to start fresh.")
+        return out | {"state": "none", "available": out["size"] - OFFSET}
+    except Problem as e:
+        return out | {"state": "unavailable", "reason": str(e)}
+
+
+# The passphrase
+
+def keymap(layout, variant=""):
+    """{key: [plain character, with Shift]} of a keyboard layout."""
+    keys = {}
+    for line in run("ckbcomp", layout, *([variant] if variant else [])).stdout.splitlines():
+        if m := re.match(r"keycode\s+(\d+)\s*=\s*(.*)", line):
+            # "+U+0061 +U+0041 ...": plain, then with Shift. Anything else is not a character.
+            names = [name.lstrip("+") for name in m[2].split()[:2]]
+            keys[int(m[1])] = [chr(int(n[2:], 16)) if n.startswith("U+") else "" for n in names]
+    return keys
+
+
+def as_on_us_keyboard(text, layout, variant=""):
+    """What the same key presses give at the boot screen, which always has the US layout."""
+    here, us = keymap(layout, variant), keymap("us")
+    out = ""
+    for c in text:
+        for key, chars in sorted(here.items()):
+            if c in chars and us[key][chars.index(c)]:
+                out += us[key][chars.index(c)]
+                break
+        else:
+            raise Problem(f"The character “{c}” can't be typed at the start screen with this keyboard. "
+                          "Choose a passphrase without it.")
+    return out
+
+
+def check_passphrase(text, layout, variant):
+    """The passphrases to accept: as typed, and as the boot screen will see it."""
+    if len(text) < SHORTEST:
+        raise Problem(f"The passphrase needs at least {SHORTEST} characters. Four or more random words work well.")
+    if text != text.strip():
+        raise Problem("The passphrase can't start or end with a space.")
+    return list(dict.fromkeys([text, as_on_us_keyboard(text, layout, variant)]))
+
+
+def password_hash(text):
+    return run("openssl", "passwd", "-6", "-stdin", data=text + "\n").stdout.strip()
+
+
+def save_password(folder, text):
+    path = folder / "password"
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(password_hash(text))
+
+
+# Memory is limited so that a computer with less of it can open the storage too.
+PBKDF = ("--pbkdf", "argon2id", "--pbkdf-memory", "524288")
+
+
+# Commands
+
+def create(passphrase, layout, variant):
+    now = status()
+    if now["state"] in ("open", "locked"):
+        raise Problem("This USB stick already has a storage.")
+    if now["state"] != "none":
+        raise Problem(now["reason"])
+    accepted = check_passphrase(passphrase, layout, variant)
+    name, folder = "valcon-storage-new", pathlib.Path("/run/valcon-storage-new")
+    with attached(find_stick(), write=True) as loop:
+        try:
+            run("cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2", "--label", LABEL, *PBKDF,
+                "--key-file", "{}", loop, keys=[accepted[0]])
+            for other in accepted[1:]:
+                run("cryptsetup", "luksAddKey", "--batch-mode", *PBKDF, "--key-file", "{}", loop, "{}",
+                    keys=[accepted[0], other])
+            run("cryptsetup", "open", "--key-file", "{}", loop, name, keys=[accepted[0]])
+            try:
+                run("mkfs.ext4", "-q", "-m", "1", "-L", LABEL, f"/dev/mapper/{name}")
+                folder.mkdir(mode=0o700, exist_ok=True)
+                run("mount", "-o", "noatime", f"/dev/mapper/{name}", str(folder))
+                try:
+                    # Take along what this session has so far.
+                    run("rsync", "-aHAX", "--exclude", "/*/.cache", "/home/", f"{folder}/home")
+                    run("rsync", "-aHAX", "/etc/NetworkManager/system-connections/", f"{folder}/networks")
+                    save_password(folder, passphrase)
+                finally:
+                    run("umount", str(folder))
+            finally:
+                run("cryptsetup", "close", name)
+        except BaseException:
+            wipe(loop)  # a half-made storage must not ask for a passphrase at the next start
+            raise
+    os.sync()
+
+
+def wipe(loop):
+    """Destroy the keys, then the whole header. Without them the data can't be read."""
+    run("cryptsetup", "luksErase", "--batch-mode", loop, check=False)
+    with open(loop, "r+b") as f:
+        f.write(bytes(32 << 20))
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def slots(loop):
+    return set(json.loads(run("cryptsetup", "luksDump", "--dump-json-metadata", loop).stdout)["keyslots"])
+
+
+def change_passphrase(old, new, layout, variant):
+    if status()["state"] != "open":
+        raise Problem("Start Valcon with the storage open first.")
+    accepted = check_passphrase(new, layout, variant)
+    device = re.search(r"^\s*device:\s*(\S+)", run("cryptsetup", "status", LABEL).stdout, re.M)[1]
+    if run("cryptsetup", "open", "--test-passphrase", "--key-file", "{}", device, keys=[old], check=False).returncode:
+        raise Problem("The current passphrase is not right.")
+    before = slots(device)
+    try:
+        for text in accepted:
+            run("cryptsetup", "luksAddKey", "--batch-mode", *PBKDF, "--key-file", "{}", device, "{}", keys=[old, text])
+    except Problem:
+        for slot in slots(device) - before:
+            run("cryptsetup", "luksKillSlot", "--batch-mode", device, slot, check=False)
+        raise
+    save_password(STORE, new)
+    run("usermod", "-p", (STORE / "password").read_text(), USER)
+    for slot in before:
+        run("cryptsetup", "luksKillSlot", "--batch-mode", device, slot)
+    os.sync()
+
+
+def delete():
+    now = status()
+    if now["state"] == "open":
+        raise Problem("The storage is in use. Restart, press Enter at the passphrase without typing one, "
+                      "and delete it from there.")
+    if now["state"] != "locked":
+        raise Problem("This USB stick has no storage.")
+    with attached(find_stick(), write=True) as loop:
+        wipe(loop)
+
+
+def repair(passphrase):
+    if status()["state"] != "locked":
+        raise Problem("There is no closed storage to repair.")
+    name = "valcon-storage-repair"
+    with attached(find_stick(), write=True) as loop:
+        if run("cryptsetup", "open", "--key-file", "{}", loop, name, keys=[passphrase], check=False).returncode:
+            raise Problem("The passphrase is not right.")
+        try:
+            done = run("e2fsck", "-f", "-y", f"/dev/mapper/{name}", check=False)
+        finally:
+            run("cryptsetup", "close", name)
+        if done.returncode >= 4:
+            raise Problem("The file system could not be repaired. The stick may be failing.")
+    PROBLEM.unlink(missing_ok=True)
+
+
+def size(n):
+    return f"{n / 1e9:.1f} GB"
+
+
+def show(now):
+    if now["state"] == "open":
+        print(f"The storage is open: {size(now['free'])} of {size(now['total'])} free, on {now['name']} ({now['disk']}).")
+    elif now["state"] == "locked":
+        print(f"{now['name']} ({now['disk']}) has a storage, and it is closed. Nothing from this session is kept.")
+    elif now["state"] == "none":
+        print(f"No storage. {now['name']} ({now['disk']}) has room for {size(now['available'])}.")
+    else:
+        print(now["reason"])
+    if now["problem"]:
+        print("The storage could not be opened at the start because its file system is damaged.")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=("status", "create", "change-passphrase", "repair", "delete"))
+    p.add_argument("--json", action="store_true", help="status for programs")
+    p.add_argument("--stdin", action="store_true", help="read passphrases from standard input, one per line")
+    p.add_argument("--layout", default="us", help="keyboard layout you type the passphrase with (default us)")
+    p.add_argument("--variant", default="", help="variant of that layout")
+    p.add_argument("--yes", action="store_true", help="do not ask before deleting")
+    a = p.parse_args()
+    if os.geteuid():
+        os.execvp("sudo", ["sudo", "/usr/bin/valcon-storage", *sys.argv[1:]])
+
+    def ask(*prompts):
+        if a.stdin:
+            return [sys.stdin.readline().rstrip("\n") for _ in prompts]
+        return [getpass.getpass(prompt) for prompt in prompts]
+
+    def ask_new():
+        first, again = ask("New passphrase: ", "The same again: ") if not a.stdin else ask("") * 2
+        if first != again:
+            raise Problem("The two passphrases are not the same.")
+        return first
+
+    if a.command == "status":
+        now = status()
+        print(json.dumps(now)) if a.json else show(now)
+    elif a.command == "create":
+        if not a.stdin:
+            show(status())
+            print("If you forget the passphrase, everything in the storage is lost. Nobody can recover it.")
+        create(ask_new(), a.layout, a.variant)
+        print("The storage is ready. Restart to start using it.")
+    elif a.command == "change-passphrase":
+        old, = ask("Current passphrase: ")
+        change_passphrase(old, ask_new(), a.layout, a.variant)
+        print("The passphrase is changed.")
+    elif a.command == "repair":
+        repair(*ask("Passphrase: "))
+        print("The storage is repaired. Restart to open it.")
+    else:
+        if not a.yes and input("Delete everything in the storage? Type yes: ") != "yes":
+            return
+        delete()
+        print("The storage is deleted.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as e:
+        sys.exit(str(e))

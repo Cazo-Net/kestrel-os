@@ -1,0 +1,70 @@
+#!/bin/sh
+# Open the encrypted storage on the USB stick that Valcon started from.
+#
+# This replaces live-boot's own search, which looks at every disk of the computer. Here
+# only the stick is read, at the one place where valcon-storage puts the storage, and only
+# an encrypted storage is used. live-boot does the mounting, as persistence.conf says.
+# It runs inside $(...): what goes to standard output is the result.
+
+find_persistence_media ()
+{
+	local offset name sys disk loop pass store id
+	offset=8589934592  # the same number is in /usr/bin/valcon-storage
+	store=/dev/mapper/valcon-storage
+
+	name=$(what_is_mounted_on /run/live/medium)
+	name=${name#/dev/}
+	sys=$(readlink -f "/sys/class/block/${name:-none}") || return 0
+	[ ! -e "${sys}/partition" ] || sys=${sys%/*}
+	case "${sys}" in
+		*/usb[0-9]*/block/*) ;;
+		*) return 0 ;;
+	esac
+	disk=/dev/${sys##*/}
+	[ "$(blockdev --getsize64 "${disk}")" -gt "${offset}" ] || return 0
+	[ "$(blockdev --getro "${disk}")" = 0 ] || return 0
+
+	modprobe -q loop
+	loop=$(losetup -f --show -o "${offset}" "${disk}") || return 0
+	if ! is_luks_partition "${loop}" || [ "$(get_luks_label "${loop}")" != valcon-storage ]
+	then
+		losetup -d "${loop}"
+		return 0
+	fi
+
+	modprobe -q dm-crypt
+	while true
+	do
+		# The boot screen shows pictures for exactly this text, see valcon.script.
+		pass=$(/lib/cryptsetup/askpass "Passphrase of your Valcon storage (press Enter to start without it): ")
+		if [ -z "${pass}" ]
+		then
+			losetup -d "${loop}"
+			return 0
+		fi
+		printf '%s' "${pass}" | cryptsetup open --key-file=- "${loop}" valcon-storage >&2 && break
+		echo "That passphrase didn't work. Try again." >&2
+	done
+	pass=""
+
+	# Sticks get pulled out. Repair what is safe to repair, and leave the rest alone.
+	e2fsck -p "${store}" >&2
+	if [ "${?}" -ge 4 ] || ! mkdir -p /run/valcon-store || ! mount -t ext4 -o noatime "${store}" /run/valcon-store
+	then
+		echo damaged > /run/valcon-storage.problem
+		cryptsetup close valcon-storage
+		losetup -d "${loop}"
+		return 0
+	fi
+
+	# Changes to the system belong to one image: over a newer one they would mix old and
+	# new files. The home folder and the networks carry over.
+	id=$(cat /run/live/rootfs/*/usr/share/valcon/image-id)
+	cat > /run/valcon-store/persistence.conf <<-EOF
+		/ union,source=system-${id}
+		/home source=home
+		/etc/NetworkManager/system-connections source=networks
+	EOF
+	umount /run/valcon-store
+	echo "persistence=${store}"
+}

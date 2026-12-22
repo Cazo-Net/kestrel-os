@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs at every boot of the live system, after the user exists. Does nothing unless the
+# stick's encrypted storage is open.
+store=/run/live/persistence/valcon-storage
+mountpoint -q "$store" || exit 0
+echo " valcon-storage"
+
+# System changes made on an earlier image are of no use any more.
+for old in "$store"/system-*; do
+	[ "$old" = "$store/system-$(cat /usr/share/valcon/image-id)" ] || systemd-run --no-block --quiet rm -rf "$old"
+done
+
+[ ! -e /var/lib/live/config/valcon-storage ] || exit 0
+
+# What is kept deserves a lock: the passphrase of the storage is the user's password, the
+# screen locks, and the text consoles no longer log in by themselves.
+if [ -s "$store/password" ]; then
+	usermod -p "$(cat "$store/password")" valcon
+	sed -i '/^Autolock=false$/d; /^LockOnResume=false$/d' /etc/xdg/kscreenlockerrc
+	mkdir -p /etc/systemd/system/getty@.service.d
+	cat > /etc/systemd/system/getty@.service.d/zz-valcon-storage.conf <<-'EOF'
+		[Service]
+		ExecStart=
+		ExecStart=-/sbin/agetty --noclear %I $TERM
+	EOF
+	systemctl daemon-reload
+fi
+
+# Security updates stay installed now, so turn them on. The kernel is the exception: the
+# stick always starts the one in the image, so a newer one would only take up space.
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<-'EOF'
+	APT::Periodic::Update-Package-Lists "1";
+	APT::Periodic::Unattended-Upgrade "1";
+	APT::Periodic::CleanInterval "1";
+EOF
+dpkg-query -W -f '${Package}\n' 'linux-image-*' | xargs -r apt-mark hold >/dev/null
+sed -i 's/^update_initramfs=.*/update_initramfs=no/' /etc/initramfs-tools/update-initramfs.conf
+touch /var/lib/live/config/valcon-storage

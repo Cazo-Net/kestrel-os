@@ -1,0 +1,250 @@
+#!/usr/bin/python3
+"""Valcon Storage: set up and manage the encrypted storage on the Valcon USB stick.
+
+valcon-storage does the work, as root; this window only calls it.
+With --if-problem it opens only when the storage could not be opened at the start.
+"""
+import json
+import os
+import subprocess
+import sys
+
+from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QPushButton, QVBoxLayout, QWidget)
+
+TOOL = ["sudo", "-n", "/usr/bin/valcon-storage"]
+NAME = "Valcon Storage"
+
+
+def gb(n):
+    return f"{n / 1e9:.1f} GB"
+
+
+def keyboard():
+    """The keyboard layout in use, as options for valcon-storage."""
+    def read(key):
+        done = subprocess.run(["kreadconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", key],
+                              capture_output=True, text=True)
+        return done.stdout.strip().split(",")
+    layouts, variants, i = read("LayoutList"), read("VariantList"), 0
+    if len(layouts) > 1:
+        done = subprocess.run(["qdbus6", "org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts.getLayout"],
+                              capture_output=True, text=True)
+        i = int(done.stdout) if done.stdout.strip().isdigit() else 0
+    if i >= len(layouts) or not layouts[i]:
+        return []
+    return ["--layout", layouts[i], *(["--variant", variants[i]] if i < len(variants) and variants[i] else [])]
+
+
+class Window(QWidget):
+    def __init__(self, now):
+        super().__init__()
+        self.setWindowTitle(NAME)
+        self.setMinimumWidth(620)
+        self.job = None
+        self.outer = QVBoxLayout(self)
+        self.outer.setContentsMargins(28, 22, 28, 22)
+        self.body = None
+        self.show_state(now)
+
+    # Pages
+    def page(self, title, *paragraphs):
+        """Replace what the window shows."""
+        if self.body:
+            self.outer.removeWidget(self.body)
+            self.body.hide()
+            self.body.deleteLater()
+        self.body = QWidget()
+        self.box = QVBoxLayout(self.body)
+        self.box.setContentsMargins(0, 0, 0, 0)
+        self.box.setSpacing(12)
+        label = QLabel(title)
+        font = label.font()
+        font.setPointSizeF(font.pointSizeF() * 1.6)
+        font.setBold(True)
+        label.setFont(font)
+        self.box.addWidget(label)
+        for text in paragraphs:
+            self.text(text)
+        self.outer.addWidget(self.body)
+
+    def text(self, text):
+        label = QLabel(text)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        self.box.addWidget(label)
+        return label
+
+    def buttons(self, *buttons):
+        row = QHBoxLayout()
+        row.addStretch()
+        for button in buttons:
+            row.addWidget(button)
+        self.box.addStretch()
+        self.box.addLayout(row)
+
+    def button(self, text, action, default=False):
+        button = QPushButton(text)
+        button.clicked.connect(action)
+        button.setDefault(default)
+        return button
+
+    def show_state(self, now):
+        state = now["state"]
+        stick = f"{now['name']}, {gb(now['size'])}" if "name" in now else ""
+        if state == "open":
+            self.page("Your storage is open",
+                      f"{gb(now['free'])} of {gb(now['total'])} is free on this USB stick ({stick}).",
+                      "Your home folder, settings, saved networks and installed applications are kept and encrypted. "
+                      "The passphrase also unlocks the screen.",
+                      "USB sticks wear out and get lost. Keep a copy of important files somewhere else.",
+                      "Security updates install by themselves. The kernel is updated only when you write a newer Valcon "
+                      "image to the stick. That keeps your home folder and networks, but not applications you installed. "
+                      "Copy your files elsewhere first.")
+            self.buttons(self.button("Change passphrase", self.show_change))
+        elif state == "locked":
+            text = ("The storage could not be opened at the start, because its file system is damaged. "
+                    "Repairing it usually saves the files." if now["problem"] else
+                    "You started without opening it, so nothing from this session is kept.")
+            self.page("Your storage is closed", text, "To open it, restart and enter the passphrase when Valcon asks for it.")
+            self.buttons(self.button("Delete storage…", self.delete),
+                         *([self.button("Repair…", self.repair)] if now["problem"] else []),
+                         self.button("Restart", self.restart))
+        elif state == "none":
+            self.show_create(now, stick)
+        else:
+            self.page("No storage here", now["reason"])
+            self.buttons(self.button("Close", self.close))
+
+    def passphrase(self, form, label):
+        field = QLineEdit()
+        field.setEchoMode(QLineEdit.EchoMode.Password)
+        form.addRow(label, field)
+        return field
+
+    def show_create(self, now, stick):
+        self.page("Keep your files on this USB stick",
+                  "Valcon forgets everything when you turn it off. With a storage, this stick keeps your files, "
+                  "settings, networks and installed applications, encrypted.",
+                  f"It uses the {gb(now['available'])} of free space on the stick Valcon started from ({stick}). "
+                  "The disks of this computer are not touched.")
+        form = QFormLayout()
+        self.first = self.passphrase(form, "Passphrase:")
+        self.again = self.passphrase(form, "The same again:")
+        self.box.addLayout(form)
+        self.text("At least 12 characters. Four or more random words are strong and easy to type.")
+        self.sure = QCheckBox("I understand that if I forget the passphrase, my files are lost for good")
+        self.box.addWidget(self.sure)
+        go = self.button("Set up storage", self.create, default=True)
+        self.buttons(go)
+
+        def check():
+            go.setEnabled(bool(self.sure.isChecked() and self.first.text() and self.first.text() == self.again.text()))
+        for signal in (self.first.textChanged, self.again.textChanged, self.sure.toggled):
+            signal.connect(check)
+        check()
+        self.first.setFocus()
+
+    def show_change(self):
+        self.page("Change the passphrase", "The new one also unlocks the screen. If you forget it, your files are lost for good.")
+        form = QFormLayout()
+        self.old = self.passphrase(form, "Current passphrase:")
+        self.first = self.passphrase(form, "New passphrase:")
+        self.again = self.passphrase(form, "The same again:")
+        self.box.addLayout(form)
+        self.buttons(self.button("Cancel", self.refresh), self.button("Change passphrase", self.change, default=True))
+        self.old.setFocus()
+
+    # Actions
+    def create(self):
+        self.start("Setting up your storage…", ["create", "--stdin", *keyboard()], [self.first.text()], self.created)
+
+    def created(self):
+        self.page("Your storage is ready",
+                  "Files from this session were copied to it. Anything you change from now on is not, so restart before "
+                  "you go on working.",
+                  "Valcon asks for the passphrase each time it starts. Press Enter without typing one to start without "
+                  "the storage, for a session that keeps nothing.")
+        self.buttons(self.button("Later", self.close), self.button("Restart now", self.restart, default=True))
+
+    def change(self):
+        if self.first.text() != self.again.text():
+            QMessageBox.warning(self, NAME, "The two new passphrases are not the same.")
+            return
+        self.start("Changing the passphrase…", ["change-passphrase", "--stdin", *keyboard()],
+                   [self.old.text(), self.first.text()], self.refresh)
+
+    def delete(self):
+        box = QMessageBox(QMessageBox.Icon.Warning, NAME, "Delete the storage and everything in it?",
+                          QMessageBox.StandardButton.Cancel, self)
+        box.setInformativeText("This can't be undone. The rest of the stick stays as it is.")
+        yes = box.addButton("Delete everything", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if box.clickedButton() == yes:
+            self.start("Deleting the storage…", ["delete", "--yes"], [], self.refresh)
+
+    def repair(self):
+        text, ok = QInputDialog.getText(self, NAME, "Passphrase of the storage:", QLineEdit.EchoMode.Password)
+        if ok:
+            self.start("Repairing the storage…", ["repair", "--stdin"], [text], self.refresh)
+
+    def restart(self):
+        subprocess.Popen(["qdbus6", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt.promptReboot"])
+
+    def refresh(self):
+        self.show_state(status())
+
+    def start(self, title, arguments, lines, done):
+        """Run valcon-storage and hand it the passphrases on its standard input."""
+        self.body.setEnabled(False)
+        bar = QProgressBar()
+        bar.setRange(0, 0)
+        bar.setFormat(title)
+        self.box.addWidget(bar)
+        self.setWindowTitle(title)
+        self.job = QProcess(self)
+
+        def finished(code, _status):
+            error = bytes(self.job.readAllStandardError()).decode(errors="replace").strip()
+            self.job = None
+            self.setWindowTitle(NAME)
+            bar.deleteLater()
+            self.body.setEnabled(True)
+            if code:
+                box = QMessageBox(QMessageBox.Icon.Warning, NAME, error or "That did not work.", QMessageBox.StandardButton.Ok, self)
+                box.setTextFormat(Qt.TextFormat.PlainText)
+                box.exec()
+            else:
+                done()
+        self.job.finished.connect(finished)
+        self.job.start(TOOL[0], TOOL[1:] + arguments)
+        self.job.write("".join(line + "\n" for line in lines).encode())
+        self.job.closeWriteChannel()
+
+    def closeEvent(self, event):
+        if self.job:
+            event.ignore()  # half a storage is no use
+        else:
+            event.accept()
+
+
+def status():
+    done = subprocess.run([*TOOL, "status", "--json"], capture_output=True, text=True)
+    if done.returncode:
+        return {"state": "unavailable", "problem": "", "reason": done.stderr.strip() or "The state of the USB stick is unknown."}
+    return json.loads(done.stdout)
+
+
+if "--if-problem" in sys.argv and not os.path.exists("/run/valcon-storage.problem"):
+    sys.exit()
+app = QApplication(sys.argv[:1])
+app.setApplicationName("valcon-storage")
+app.setDesktopFileName("valcon-storage")
+app.setWindowIcon(QIcon.fromTheme("valcon-storage"))
+window = Window(status())
+window.show()
+sys.exit(app.exec())
