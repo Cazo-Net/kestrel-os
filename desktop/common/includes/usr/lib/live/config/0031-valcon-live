@@ -5,6 +5,6 @@ echo " valcon-live"
 # No password: live-config sets one that is the same for everyone. Pressing Enter is
 # enough at the login screen. PAM refuses empty passwords for logins over a network.
 passwd -d valcon >/dev/null
-# A lock without a password protects nothing.
+# A lock without a password protects nothing. 0032-valcon-storage turns it on again.
 printf '\n[Daemon]\nAutolock=false\nLockOnResume=false\n' >> /etc/xdg/kscreenlockerrc
 touch /var/lib/live/config/valcon-live

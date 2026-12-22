@@ -38,6 +38,12 @@ The installer is [Calamares](https://calamares.io) with Valcon's settings and lo
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
 installer and the live system's packages.
 
+## Keep files on the USB stick
+
+The live system forgets everything at shutdown. **Valcon Storage**, in the launcher, sets up an
+encrypted storage on the USB stick instead, for files, settings and applications. If you forget its
+passphrase, the files are lost. See [storage/](storage/README.md).
+
 ## Attack surface tools
 
 With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
@@ -163,6 +169,10 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 `tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
 refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
 
+    python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
+
+This one sets up the storage on a virtual USB stick and starts from it several times.
+
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
     python3 tests/boot_time.py --iso NEW.iso --compare OLD.iso
@@ -188,6 +198,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
 | `installer/` | The installer: its packages, settings, look and last step |
+| `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
 | `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
@@ -228,6 +239,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- Valcon Storage has not been tried on a physical USB stick.
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
