@@ -28,6 +28,7 @@ ACCENT = THEMES["dark"]
 SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[1])
 QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
 ROW, WIDTH, GAP, ROWS = 62, 500, 4, 7
+EDGE, CORNER = 6, 16          # what GRUB does not stretch of the chosen row
 WORDS = 390                   # of the icon with words. GRUB wants room for a few letters beside it.
 SIZES = {"virtual": (1280, 800), "screen": (1920, 1080)}  # bootloader/config.cfg says which is for what
 
@@ -72,15 +73,15 @@ def write(picture, words, x, y, color, size, weight):
 def live_entry(slug):
     title, explanation = LIVE[slug]
     picture = Image.new("RGBA", (WORDS, ROW))
-    picture.alpha_composite(icon(slug), (25, 19))
-    write(picture, title, 70, 28, INK, 19, 500)
-    write(picture, explanation, 70, 47, QUIET, 13, 400)
+    picture.alpha_composite(icon(slug), (25 - EDGE, 19))
+    write(picture, title, 70 - EDGE, 28, INK, 19, 500)
+    write(picture, explanation, 70 - EDGE, 47, QUIET, 13, 400)
     return picture
 
 
 def installed_entry(slug):
-    picture = Image.new("RGBA", (70, 24))
-    picture.alpha_composite(icon(INSTALLED[slug]), (25, 0))
+    picture = Image.new("RGBA", (70 - EDGE, 24))
+    picture.alpha_composite(icon(INSTALLED[slug]), (25 - EDGE, 0))
     return picture
 
 
@@ -132,7 +133,9 @@ def falcon():
 
 def theme(live):
     # GRUB's own words in the live menu have the color of their background, because the icon says them.
-    ink, chosen, width, height, space = ("#000000", CHOSEN, WORDS, ROW, 10) if live else (INK, INK, 70, 24, 0)
+    ink, chosen, width, height, space = ("#000000", CHOSEN, WORDS, ROW, 10) if live else (INK, INK, 70 - EDGE, 24, 0)
+    # Entries of an installed system can be long, such as those of the systems before an update.
+    falcon, left, right = (27, "53%", f"53%+{WIDTH}") if live else (24, "48%", "98%")
     return f"""# Drawn by startup/start_menu.py
 title-text: ""
 desktop-color: "#000000"
@@ -144,14 +147,14 @@ terminal-height: "80%"
 terminal-border: "0"
 
 + image {{
-	left = 27%-288
+	left = {falcon}%-288
 	top = 50%-214
 	file = "falcon.png"
 }}
 + boot_menu {{
-	left = 53%
+	left = {left}
 	top = 50%-{ROWS * (ROW + GAP) // 2}
-	width = {WIDTH}
+	width = {WIDTH if live else "50%"}
 	height = {ROWS * (ROW + GAP)}
 	item_height = {ROW}
 	item_spacing = {GAP}
@@ -163,17 +166,22 @@ terminal-border: "0"
 	item_color = "{ink}"
 	selected_item_color = "{chosen}"
 	selected_item_pixmap_style = "chosen_*.png"
-	scrollbar = false
+	scrollbar = true
+	scrollbar_slice = "center"
+	scrollbar_width = 4
+	scrollbar_left_pad = 10
+	scrollbar_frame = "track_*.png"
+	scrollbar_thumb = "thumb_*.png"
 }}
 + image {{
-	left = 53%
+	left = {left}
 	top = 50%+{ROWS * (ROW + GAP) // 2 + 26}
 	file = "keys.png"
 }}
 # Only when the menu waits: on a computer with a second system.
 + label {{
 	id = "__timeout__"
-	left = 53%+{WIDTH - 160}
+	left = {right}-160
 	top = 50%+{ROWS * (ROW + GAP) // 2 + 27}
 	width = 160
 	align = "right"
@@ -186,8 +194,10 @@ terminal-border: "0"
 
 def main():
     pictures = {"falcon": falcon(), "keys": keys((("↑", "↓"), "Choose"), (("Enter",), "Start"), (("E",), "Edit"))}
-    row = chosen_row()        # Its right edge is a picture of its own, so that GRUB's words end before it.
-    pictures |= {"chosen_c": row.crop((0, 0, WIDTH - 2, ROW)), "chosen_e": row.crop((WIDTH - 2, 0, WIDTH, ROW))}
+    row = chosen_row()
+    pictures |= {"chosen_w": row.crop((0, 0, EDGE, ROW)), "chosen_c": row.crop((EDGE, 0, 2 * EDGE, ROW)),
+                 "chosen_e": row.crop((WIDTH - CORNER, 0, WIDTH, ROW))}
+    pictures |= {name: Image.new("RGB", (4, 4), color) for name, color in (("track_c", "#16191D"), ("thumb_c", QUIET))}
     live = {kind: first_picture(size, ACCENT) for kind, size in SIZES.items()}
     live |= {f"icons/{slug}": live_entry(slug) for slug in LIVE}
     installed = {f"{kind}-{slug}": first_picture(size, accent) for kind, size in SIZES.items() for slug, accent in THEMES.items()}
