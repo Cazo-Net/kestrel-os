@@ -105,6 +105,44 @@ def main():
             quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
 
+        # The dock hides while a window covers it. It must still come up at its own edge, also after a
+        # move and after the screen got another size, as it does with the window of a virtual machine.
+        open_terminal("2-terminal")
+        kwin("workspace.activeWindow.setMaximize(true, true)")
+
+        def comes(x, y, **strip):
+            """Whether something comes up in this part of the display when the pointer touches the edge."""
+            pointer(960, 500)
+            time.sleep(3 * SLOW)
+            vm.settle(10 * SLOW)
+            before, end = vm.rows(**strip), time.time() + 5 * SLOW
+            pointer(x, y)
+            while time.time() < end:
+                if sum(a != b for a, b in zip(before, vm.rows(**strip))) > 25:
+                    return True
+                time.sleep(.5)
+            return False
+
+        vm.run("valcon-desktop dock left")
+        left = comes(0, 540, right=40, top=400, bottom=680)
+        vm.screenshot("2-dock-left")
+        vm.run("valcon-desktop dock bottom")
+        bottom = comes(960, 1079, left=900, right=1020, top=1000)
+        check("A dock that a window covers comes up where it was moved to", left and bottom, f"left {left}, bottom {bottom}")
+        rc, out = vm.run("m=$(kscreen-doctor -o | sed 's/\\x1b\\[[0-9;]*m//g' | grep -o '1280x[0-9]*@[0-9.]*' | head -1);"
+                         " kscreen-doctor output.1.mode.$m >/dev/null 2>&1; echo $m")
+        time.sleep(3 * SLOW)
+        height = int(re.match(r"1280x(\d+)", out)[1])
+        bottom = comes(960, 1079, left=580, right=700, top=height - 80)
+        vm.screenshot("2-small-screen")
+        top = comes(960, 0, left=0, right=1270, top=0, bottom=30)
+        check("With another size of the screen the dock and the bar come up at its edges", bottom and top,
+              f"{out}: bottom {bottom}, top {top}")
+        vm.run("pkill -x konsole; kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
+        pointer(960, 500)
+        vm.settle(20 * SLOW)
+        vm.screenshot("2-full-screen")
+
     def terminal():
         """Its settings, its keys and its prompt."""
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")

@@ -66,8 +66,12 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1920, bottom=1080):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out."""
+    def rows(self, left=0, top=40, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
+
+        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
+        without 3D Qt then draws one line too little, so what was there before shines through.
+        """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
         data = pathlib.Path(path).read_bytes()
