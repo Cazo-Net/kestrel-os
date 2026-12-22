@@ -22,9 +22,6 @@ _launch=Meta+T
 [services][valcon-shortcuts.desktop]
 _launch=Meta+/
 
-[services][org.kde.plasma-systemmonitor.desktop]
-_launch=Meta+Esc
-
 [services][org.kde.spectacle.desktop]
 _launch=Print
 RectangularRegionScreenShot=Meta+S\tMeta+Shift+S
@@ -53,7 +50,9 @@ Window to Desktop 2=Meta+Ctrl+2,Meta+Ctrl+2,Window to Desktop 2
 Window to Desktop 3=Meta+Ctrl+3,Meta+Ctrl+3,Window to Desktop 3
 Window to Desktop 4=Meta+Ctrl+4,Meta+Ctrl+4,Window to Desktop 4
 Show Desktop=Meta+D,Meta+D,Peek at Desktop
-Walk Through Windows=Alt+Tab\tMeta+Tab,Alt+Tab\tMeta+Tab,Walk Through Windows
+Walk Through Windows=Alt+Tab,Alt+Tab,Walk Through Windows
+Walk Through Windows Alternative=Meta+Tab,Meta+Tab,Walk Through Windows Alternative
+Walk Through Windows Alternative (Reverse)=Meta+Shift+Tab,Meta+Shift+Tab,Walk Through Windows Alternative (Reverse)
 Window Quick Tile Left=Meta+Left,Meta+Left,Quick Tile Window to the Left
 Window Quick Tile Right=Meta+Right,Meta+Right,Quick Tile Window to the Right
 Overview=Meta+W,Meta+W,Toggle Overview
