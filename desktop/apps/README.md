@@ -141,7 +141,11 @@ or mixes with a newer one.
 Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
 elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
 sandbox (bubblewrap) where it can write only to a new private folder, and then moves the files to
-their place itself. In a new folder it follows no links.
+their place itself.
+
+It follows no links there, except those of the system. A program in a sandbox, such as a client's
+workspace, could have put one in its folder to lead files out. If a folder has become a link since
+the backup, the restored folder is put beside it.
 
 ### What it does not protect against
 

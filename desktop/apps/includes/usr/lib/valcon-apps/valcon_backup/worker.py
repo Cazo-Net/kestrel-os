@@ -48,7 +48,8 @@ def tell(title, text, urgent=False):
 def left_out(c):
     """Borg patterns for what is never copied: caches, the trash, apps from the store, and what belongs to this computer's backups."""
     never = [HOME / ".cache", HOME / ".local/share/Trash", HOME / ".local/share/flatpak", settings.CONFIG, settings.STATE, HOME / ".config/borg"]
-    return [f"pp:{p}" for p in (*never, *c.get("leave_out", []))] + [f"sh:{HOME}/.var/app/*/cache", f"sh:{HOME}/.valcon-restore-*"]
+    patterns = (".var/app/*/cache", ".valcon-restore-*", "engagements/*/*home/.cache", "engagements/*/home/.local/share/Trash")
+    return [f"pp:{p}" for p in (*never, *c.get("leave_out", []))] + [f"sh:{HOME}/{p}" for p in patterns]
 
 
 def vaults():

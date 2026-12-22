@@ -2,6 +2,10 @@
 
 Borg writes into a new private folder first. Only when that worked are the files moved to their
 place. A file that exists and differs is kept beside the restored one, under another name.
+
+Programs in a sandbox can write to some folders here: a client's workspace, apps from the store, and
+Firefox in Security mode. One that was taken over could put a link in there, also while files are
+brought back, to lead them out of its sandbox. So no link is followed that the user could have made.
 """
 import contextlib
 import datetime
@@ -45,6 +49,27 @@ def beside(path, why):
     raise FileExistsError(path)
 
 
+def link_of_the_user(path):
+    """Whether this is a link that a program of the user can have made. The others belong to the system."""
+    return path.is_symlink() and os.access(path.parent, os.W_OK)
+
+
+@contextlib.contextmanager
+def held(folder):
+    """Gives a path that leads to this folder also when its name leads somewhere else by now."""
+    writable = os.access(folder.parent, os.W_OK)
+    f = os.open(folder, os.O_PATH | os.O_DIRECTORY | (os.O_NOFOLLOW if writable else 0))
+    try:
+        yield Path(f"/proc/self/fd/{f}")
+    finally:
+        os.close(f)
+
+
+def name(path):
+    """The usual name of something in a folder that is held."""
+    return str(Path(os.path.realpath(path.parent)) / path.name)
+
+
 def move(source, target):
     """Move a file or folder to a name that is free, also to another disk, and also if it is read-only."""
     mode = source.lstat().st_mode
@@ -56,36 +81,56 @@ def move(source, target):
     except OSError as e:
         if e.errno != errno.EXDEV:
             raise
-        if folder:
-            shutil.copytree(source, target, symlinks=True)
-        else:
-            shutil.copy2(source, target, follow_symlinks=False)
+        copy(source, target)
     if folder:
-        target.chmod(stat.S_IMODE(mode))
+        with held(target) as moved:
+            moved.chmod(stat.S_IMODE(mode))
 
 
-def put(source, target, result, follow):
-    """Bring source to its place at target. What cannot be brought is noted, and the rest goes on.
+def copy(source, target):
+    """Copy a file or folder to a name that is free. After an error it goes on with the rest."""
+    mode = source.lstat().st_mode
+    if stat.S_ISDIR(mode):
+        target.mkdir()
+        errors = []
+        with held(target) as folder:
+            for child in sorted(source.iterdir()):
+                try:
+                    copy(child, folder / child.name)
+                except OSError as e:
+                    errors.append(f"{child.name}: {e.strerror or e}")
+            shutil.copystat(source, folder)
+        if errors:
+            raise OSError(", ".join(errors))
+    elif stat.S_ISREG(mode):
+        with open(source, "rb") as old, open(target, "xb") as new:   # x: only a new file, never through a link
+            shutil.copyfileobj(old, new)
+            new.flush()
+            shutil.copystat(source, f"/proc/self/fd/{new.fileno()}")
+    else:
+        shutil.copy2(source, target, follow_symlinks=False)
 
-    follow: a link at target that leads to a folder counts as that folder.
-    """
+
+def put(source, target, result):
+    """Bring source to its place at target. What cannot be brought is noted, and the rest goes on."""
     try:
         if not os.path.lexists(target):
             target.parent.mkdir(parents=True, exist_ok=True)
             move(source, target)
             result["restored"] += 1
-        elif source.is_dir() and not source.is_symlink() and target.is_dir() and (follow or not target.is_symlink()):
-            if is_vault(source) or is_vault(target):
+        elif source.is_dir() and not source.is_symlink() and target.is_dir():
+            if is_vault(source) or is_vault(target) or link_of_the_user(target):
                 # Files of two states of a vault must never be mixed, so it stays whole
                 if not same(source, target):
                     new = beside(target, "restored")
                     move(source, new)
                     result["restored"] += 1
-                    result["beside"].append(str(new))
+                    result["beside"].append(name(new))
                 return
             source.chmod(0o700)
-            for child in sorted(source.iterdir()):
-                put(child, target / child.name, result, follow)
+            with held(target) as folder:
+                for child in sorted(source.iterdir()):
+                    put(child, folder / child.name, result)
         elif not same(source, target):
             old = beside(target, "before restore")
             target.rename(old)
@@ -95,20 +140,20 @@ def put(source, target, result, follow):
                 old.rename(target)
                 raise
             result["restored"] += 1
-            result["beside"].append(str(old))
+            result["beside"].append(name(old))
     except OSError as e:
-        result["failed"].append(f"{target}: {e.strerror or e}")
+        result["failed"].append(f"{name(target)}: {e.strerror or e}")
 
 
-def put_outside(source, home, top, result, follow):
+def put_outside(source, home, top, result):
     """Restore what was not in the home folder. The folders above home itself are only a way to it."""
     if source == home:
         return
     if home and home.is_relative_to(source):
         for child in sorted(source.iterdir()):
-            put_outside(child, home, top / source.name, result, follow)
+            put_outside(child, home, top / source.name, result)
     else:
-        put(source, top / source.name, result, follow)
+        put(source, top / source.name, result)
 
 
 def restore(repo, archive, paths, new_folder, note=None):
@@ -132,19 +177,19 @@ def restore(repo, archive, paths, new_folder, note=None):
 def hold(folder):
     """Mark a private folder as in use. Gives False if it is in use already, or no such folder."""
     try:
-        held = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        f = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
         yield False
         return
     try:
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         free = True
     except OSError:
         free = False
     try:
         yield free
     finally:
-        os.close(held)
+        os.close(f)
 
 
 def bring_back(repo, archive, paths, new_folder, staging, note):
@@ -158,12 +203,12 @@ def bring_back(repo, archive, paths, new_folder, staging, note):
     if new_folder:
         top = beside(HOME / "Restored files", "from a backup,")
         top.mkdir(mode=0o700)
-    # In a new folder, links from the backup are never followed. What was outside the home folder comes first, while that
-    # folder is still empty, because its way there must not lead through such a link.
+    # What was outside the home folder comes first, while a new folder is still empty, because its way there must not lead
+    # through a link from the backup.
     for child in sorted(files.iterdir()):
-        put_outside(child, home, top if new_folder else Path("/"), result, follow=not new_folder)
+        put_outside(child, home, top if new_folder else Path("/"), result)
     if home and home.is_dir():
-        put(home, top, result, follow=not new_folder)
+        put(home, top, result)
     return result | {"folder": str(top)}
 
 

@@ -131,6 +131,9 @@ class TestBackup(Case):
         write(".cache/x", "cache")
         write(".local/share/Trash/files/y", "trash")
         write(".local/share/flatpak/app/z", "app")
+        for home in ("home", "tool-home"):   # a client's own ones
+            write(f"engagements/acme/{home}/.cache/x", "cache")
+        write("engagements/acme/home/.local/share/Trash/files/y", "trash")
         repo, _ = self.backed_up()
         text.write_text("second version")
         script.unlink()
@@ -247,6 +250,44 @@ class TestBackup(Case):
         self.assertEqual((outside / "c.txt").read_text(), "c")
         done = self.restored(repo, [], True)
         self.assertEqual((pathlib.Path(done["folder"]) / str(outside / "c.txt").strip("/")).read_text(), "c")
+        disk = outside.rename(outside.with_name("other disk"))
+        self.addCleanup(shutil.rmtree, disk)
+        outside.symlink_to(disk)
+        self.addCleanup(outside.mkdir)
+        self.addCleanup(outside.unlink)
+        (disk / "c.txt").unlink()
+        done = self.restored(repo)
+        self.assertEqual(([pathlib.Path(p, "c.txt").read_text() for p in done["beside"]], list(disk.iterdir())), (["c"], []))
+        restore.remove(pathlib.Path(done["beside"][0]))
+        with mock.patch.object(os, "access", return_value=False):   # a link that only the system can have made
+            self.restored(repo)
+        self.assertEqual((disk / "c.txt").read_text(), "c")
+
+    def test_a_folder_on_another_disk(self):
+        """Files cannot be moved there, so they are copied."""
+        other = pathlib.Path(tempfile.mkdtemp(dir="/dev/shm"))
+        self.addCleanup(restore.remove, other)
+        if other.stat().st_dev == HOME.stat().st_dev:
+            self.skipTest("this needs two file systems")
+        locked = other / "tools/read only"
+        locked.mkdir(parents=True)
+        script = locked / "a.sh"
+        script.write_text("a")
+        script.chmod(0o750)
+        (locked / "link").symlink_to("a.sh")
+        os.mkfifo(other / "tools/pipe")
+        for path in (script, locked):
+            os.utime(path, (1e9, 1e9))
+        locked.chmod(0o500)
+        repo, c = self.backed_up()
+        c["folders"].append(str(other))
+        worker.back_up(repo, c)
+        restore.remove(other / "tools")
+        done = self.restored(repo)
+        self.assertEqual([(s.st_mode & 0o777, s.st_mtime) for s in (script.stat(), locked.stat())], [(0o750, 1e9), (0o500, 1e9)])
+        self.assertEqual((script.read_text(), os.readlink(locked / "link")), ("a", "a.sh"))
+        self.assertEqual(len(done["failed"]), 1)
+        self.assertRegex(done["failed"][0], "tools: pipe: .* is a named pipe")
 
     def test_a_file_that_cannot_be_read_is_reported(self):
         if os.geteuid() == 0:
@@ -362,6 +403,47 @@ class TestTrouble(Case):
             done = self.restored(repo, [], True, home=str(HOME))
             self.assertEqual((state(), done["failed"], done["warnings"]), (before, [], []))
             self.assertEqual(len(list(pathlib.Path(done["folder"]).rglob("new.txt"))), 1)
+
+    def test_a_program_in_a_sandbox_leads_no_file_out(self):
+        """A client's workspace, an app from the store and Firefox in Security mode can put links in their own folders."""
+        outside = HOME / ".config/autostart"
+        outside.mkdir(parents=True)
+        folder = write("engagements/acme/home/tools/1.desktop", "harm").parent
+        write(folder / "2.desktop", "harm")
+        link, away = folder.with_name("link"), folder.with_name("away")
+        repo, _ = self.backed_up()
+        restore.remove(folder)
+        folder.symlink_to(outside)
+        done = self.restored(repo)
+        self.assertEqual((list(outside.iterdir()), os.readlink(folder), done["failed"]), ([], str(outside), []))
+        self.assertEqual([sorted(os.listdir(p)) for p in done["beside"]], [["1.desktop", "2.desktop"]])
+
+        # A program that still runs puts the link there at the worst moment: after the check, or between two files.
+        check, put = restore.link_of_the_user, restore.put
+
+        def swap():
+            folder.rename(away)
+            link.rename(folder)
+
+        def check_and_swap(path):
+            found = check(path)
+            if path.name == folder.name:
+                swap()
+            return found
+
+        def swap_and_put(source, *rest):
+            if source.name == "2.desktop":
+                swap()
+            put(source, *rest)
+        for name, function, failed, came in (("link_of_the_user", check_and_swap, [f"{folder}: Not a directory"], []),
+                                             ("put", swap_and_put, [], ["1.desktop", "2.desktop"])):
+            folder.unlink()
+            shutil.rmtree(away, ignore_errors=True)
+            folder.mkdir()
+            link.symlink_to(outside)
+            with mock.patch.object(restore, name, function):
+                done = self.restored(repo)
+            self.assertEqual((list(outside.iterdir()), done["failed"], sorted(os.listdir(away))), ([], failed, came))
 
     def test_nothing_is_restored_if_borg_cannot_be_shut_in(self):
         write("a.txt", "a")
