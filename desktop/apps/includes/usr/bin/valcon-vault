@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
+import argparse
 import ctypes
+import pathlib
 import resource
 import sys
 
@@ -8,9 +10,14 @@ resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):  # PR_SET_DUMPABLE
     sys.exit("valcon-vault: could not protect its memory")
 
+p = argparse.ArgumentParser(prog="valcon-vault", description="Encrypted notes, screenshots and files.")
+p.add_argument("--folder", type=pathlib.Path, help="have the vaults in this folder and no others, for the workspace of one client")
+p.add_argument("--title", default="", help="the client's name, shown in the window")
+a = p.parse_args()
+
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
 from valcon_apps import ui
-from valcon_vault.window import Window
+from valcon_vault.window import Window, of_client
 
-ui.start("valcon-vault", "Valcon Vault", Window)
+ui.start("valcon-vault", "Valcon Vault", (lambda: of_client(a.folder, a.title)) if a.folder else Window)
