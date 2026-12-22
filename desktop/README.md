@@ -46,7 +46,10 @@ Windows for 10 seconds.
   Management, and choose **Replace a partition or use free space** in the installer. Windows can
   ask for the recovery key once after Valcon is installed.
 - **Fast Startup** leaves Windows half open on the disk. Hold Shift while you choose Shut down.
-  The installer refuses to go on when Windows was not shut down completely or its disk has errors.
+  The installer refuses to go on when Windows was not shut down completely, or when its disk has
+  errors or waits for a disk check.
+- **The first start of Windows** after the installation begins with a disk check. That is normal:
+  Windows looks at its smaller partition once.
 - **Secure Boot** can stay on.
 - Valcon keeps the clock in local time, as Windows does.
 

@@ -1,9 +1,11 @@
 """What the installer needs to know about Windows on the disks of this computer."""
 import json
+import os
 import subprocess
 
 # Exit codes of ntfs-3g.probe
 INCONSISTENT, HIBERNATED, UNCLEAN = 13, 14, 15
+CHECK_DUE = 100  # our own: Windows has marked the partition for a disk check
 
 SHUT_DOWN = (
     "Windows was not shut down completely. Fast Startup, which is on in most Windows computers, "
@@ -13,7 +15,7 @@ SHUT_DOWN = (
     "buttons do."
 )
 CHECK_DISK = (
-    "The Windows partition {path} has errors, and making it smaller now could damage your files.\n\n"
+    "The Windows partition {path} has errors or waits for a disk check, and making it smaller now could damage your files.\n\n"
     "Start Windows, open Command Prompt as administrator, run \"chkdsk C: /f\" and restart Windows. "
     "Then shut it down and start the installer again."
 )
@@ -27,6 +29,16 @@ def output(*command):
     return subprocess.run(command, capture_output=True, text=True).stdout
 
 
+def state(path):
+    """One of the codes above, or 0 for a partition that can be made smaller."""
+    code = subprocess.run(["ntfs-3g.probe", "--readwrite", path], capture_output=True).returncode
+    if code == 0:
+        info = subprocess.run(["ntfsinfo", "--mft", path], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+        if info.returncode and "scheduled for check" in info.stdout + info.stderr:
+            return CHECK_DUE
+    return code
+
+
 def find():
     """NTFS and BitLocker partitions as [{path, disk, type, table, size, state}]."""
     found = []
@@ -36,11 +48,8 @@ def find():
         kind = part["fstype"]
         if part["type"] != "part" or kind not in ("ntfs", "BitLocker"):
             continue
-        state = 0
-        if kind == "ntfs":
-            state = subprocess.run(["ntfs-3g.probe", "--readwrite", part["name"]], capture_output=True).returncode
         found.append({"path": part["name"], "disk": part["pkname"], "type": kind, "table": part["pttype"],
-                      "size": part["size"], "state": state})
+                      "size": part["size"], "state": state(part["name"]) if kind == "ntfs" else 0})
     return found
 
 
@@ -59,7 +68,7 @@ def problem(partitions, choice, disk=None):
             continue
         if part["state"] in (HIBERNATED, UNCLEAN):
             return SHUT_DOWN
-        if part["state"] == INCONSISTENT:
+        if part["state"] == INCONSISTENT or part["state"] == CHECK_DUE and choice == "alongside":
             return CHECK_DISK.format(**part)
         if choice == "alongside" and part["table"] == "dos" and disk in (None, "", part["disk"]) \
                 and primaries(part["disk"]) > 2:

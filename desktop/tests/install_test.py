@@ -529,7 +529,8 @@ def main():
         (results / "disks.txt").write_text(out + "\n")
         if a.windows:
             a.checksum = (a.work / "checksum").read_text()
-            rc, out = vm.sh("set -e; for n in 3 4; do ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --no-progress-bar /dev/vda$n >/dev/null; "
+            # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
+            rc, out = vm.sh("set -e; for n in 3 4; do ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
                             "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; done; blockdev --getsize64 /dev/vda3")
             sums = out.splitlines()
             check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == [a.checksum] * 2, out[-300:])
