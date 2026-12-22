@@ -1,0 +1,6 @@
+#!/bin/sh
+# Heavy scanners pause background work while they run, see valcon-quiet.
+set -e
+for tool in amass dirsearch ffuf gobuster gowitness katana naabu nuclei sqlmap testssl; do
+	[ ! -x "/usr/bin/$tool" ] || ln -s /usr/bin/valcon-quiet "/usr/local/bin/$tool"
+done

@@ -46,6 +46,13 @@ off animations, the blur behind panels, and the background indexing of your file
 makes the Valcon AI assistant use its smaller model if that is on the computer. It changes
 only your own settings, no security setting, and turning it off restores what you had.
 
+During a game or a heavy scan, background work waits by itself: file indexing pauses, no new
+backup starts, and the computer does not go to sleep. It carries on when the last one ends,
+also after a crash. A backup that is already running finishes. Security updates are never
+held back, they only give way to other programs. The heavy scanners and Valcon Recon do this
+on their own; for anything else, put `valcon-quiet` in front of the command. A program that
+only reports its start and end can start and stop the user unit `valcon-quiet@NAME.target`.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find

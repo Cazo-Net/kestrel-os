@@ -184,6 +184,10 @@ class Window(QWidget):
         text = QLabel("<ul>" + "".join(f"<li>{line}</li>" for line in lines) + "</ul>")
         text.setWordWrap(True)
         box.addWidget(text)
+        note = QLabel("During games and heavy scans, background work such as file indexing and new backups "
+                      "always waits, whether this is on or off. It carries on afterwards.")
+        note.setWordWrap(True)
+        box.addWidget(note)
         if light is False:
             note = QLabel("The smaller AI model is not on this computer yet. It is a 1.3 GB download.")
             note.setWordWrap(True)
