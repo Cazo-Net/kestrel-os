@@ -9,13 +9,13 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QStackedWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget)
 
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry
+from surface import Entry, Scroll
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -113,14 +113,7 @@ class Window(QWidget):
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.leave_search)
 
     def add_area(self, page):
-        area = QScrollArea()
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.setWidgetResizable(True)
-        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        area.setWidget(page)
-        area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        area.viewport().setAutoFillBackground(False)
-        page.setAutoFillBackground(False)
+        area = Scroll(page)
         self.areas[page] = area
         self.stack.addWidget(area)
 

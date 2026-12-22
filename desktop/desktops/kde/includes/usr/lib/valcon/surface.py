@@ -9,7 +9,8 @@ from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, QSize,
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QHBoxLayout, QLabel, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+    QAbstractButton, QApplication, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QWidget)
 
 LIGHT = "/usr/share/valcon/light/"
 LINES = "/usr/share/valcon/lines/"
@@ -661,6 +662,45 @@ class Flow(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.arrange()
+
+
+class Scroll(QScrollArea):
+    """Holds a page that can be higher than the window.
+
+    Its bar lies over the free edge of the page and takes no room. Otherwise a page with pictures
+    would get lower beside the bar, need no bar any more, get higher again, and so on without end.
+    """
+
+    def __init__(self, page):
+        super().__init__()
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setWidget(page)
+        self.viewport().setAutoFillBackground(False)
+        page.setAutoFillBackground(False)
+        self.bar = QScrollBar(Qt.Orientation.Vertical, self)
+        self.bar.hide()
+        inner = self.verticalScrollBar()
+        inner.rangeChanged.connect(self.fit)
+        inner.valueChanged.connect(self.bar.setValue)
+        self.bar.valueChanged.connect(inner.setValue)
+
+    def fit(self):
+        inner, wide = self.verticalScrollBar(), self.bar.sizeHint().width()
+        self.bar.setRange(inner.minimum(), inner.maximum())
+        self.bar.setPageStep(inner.pageStep())
+        self.bar.setSingleStep(inner.singleStep())
+        self.bar.setValue(inner.value())
+        self.bar.setVisible(inner.maximum() > 0)
+        self.bar.setGeometry(0 if self.layoutDirection() == Qt.LayoutDirection.RightToLeft else self.width() - wide, 0, wide, self.height())
+        self.bar.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit()
 
 
 class Entry(QStyledItemDelegate):
