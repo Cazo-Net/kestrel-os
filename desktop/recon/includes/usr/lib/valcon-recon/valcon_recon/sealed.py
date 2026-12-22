@@ -26,7 +26,7 @@ from valcon_ai.text import line
 from .space import hold
 
 LIB = Path("/usr/lib/valcon-recon")
-OUTSIDE = ("valcon-ai", "valcon-client", "valcon-netscan", "valcon-recon", "valcon-vault")   # what the workspace must not run itself
+OUTSIDE = ("valcon-ai", "valcon-backup", "valcon-client", "valcon-netscan", "valcon-recon", "valcon-vault")   # what the workspace must not run itself
 # The system's own programs first: Security mode puts its own Firefox in /usr/local, for use outside a workspace.
 PATHS = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "XDG_DATA_DIRS": "/usr/share:/usr/local/share"}
 PASS = re.compile(r"LANG|LANGUAGE|LC_[A-Z]+|TZ|XCURSOR_[A-Z]+|QT_SCALE_FACTOR|PLASMA_USE_QT_SCALING")

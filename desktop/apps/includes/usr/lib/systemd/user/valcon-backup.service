@@ -1,0 +1,14 @@
+[Unit]
+Description=Valcon Backup, if one is due
+Documentation=https://github.com/Cazo-Net/valcon-os/blob/main/desktop/apps/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/valcon-backup --work
+# Give way to everything the user does
+Nice=19
+CPUWeight=20
+IOSchedulingClass=idle
+# The program tells Borg to stop, which keeps what it has copied so far, and unmounts the disk
+KillMode=mixed
+TimeoutStopSec=45
