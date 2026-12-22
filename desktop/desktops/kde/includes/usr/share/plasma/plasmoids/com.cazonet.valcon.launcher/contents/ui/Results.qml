@@ -20,9 +20,9 @@ ListView {
         currentIndex = Math.max(0, Math.min(index, count - 1));
     }
     function start() {
-        if (count > 0) {
+        // A few results, such as the examples of the help, only change what is typed.
+        if (count > 0 && model.trigger(Math.max(currentIndex, 0), "", null)) {
             launcher.close();
-            model.trigger(Math.max(currentIndex, 0), "", null);
         }
     }
     // Enter can come before the search is done. The best result then starts once it is known.
@@ -97,6 +97,8 @@ ListView {
             line: Valcon.Apps.line(result.app)
             picture: result.model.decoration
             color: result.ink
+            // Icons of file types have colors of their own, and one of them can be that of the selection.
+            isMask: line.length > 0 || result.current && /^(application|audio|font|image|inode|package|text|video|x-office)-|^folder/.test(result.model.decoration)
         }
         Column {
             anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }

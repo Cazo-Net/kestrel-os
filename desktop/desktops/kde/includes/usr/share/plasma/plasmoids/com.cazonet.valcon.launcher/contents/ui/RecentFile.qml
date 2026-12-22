@@ -13,8 +13,8 @@ MouseArea {
     readonly property color ink: chosen ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
 
     function start() {
-        launcher.close();
         launcher.files.trigger(index, "", null);
+        launcher.close();
     }
 
     height: 58

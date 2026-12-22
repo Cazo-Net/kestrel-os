@@ -16,9 +16,10 @@ MouseArea {
     readonly property color ink: chosen ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
 
     signal started()
+    // The open sheet has the keyboard, and KWin gives it to the new window only from there. So close last.
     function start() {
-        launcher.close();
         started();
+        launcher.close();
     }
 
     height: 46

@@ -294,6 +294,23 @@ def main():
         rc, _ = vm.wait("pgrep -x kate", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
         vm.run("pkill kate")
+        # It finds files by name too, but none of a client.
+        vm.run("mkdir -p ~/Documents ~/engagements/acme; touch ~/Documents/falconnotes.txt ~/engagements/acme/secretnotes.txt")
+        before = vm.rows(**beside)
+        vm.key("meta_l")
+        vm.wait_for_change(before, 30 * slow, **beside)
+        for name in ("secretnotes", "falconnotes"):
+            vm.key("ctrl", "a")
+            for k in name:
+                vm.key(k)
+                time.sleep(0.3)
+            vm.settle(20 * slow)
+            vm.screenshot("4-" + name)
+            vm.key("ret")
+        rc, _ = vm.wait("pgrep -f falconnotes", 30 * slow)
+        _, out = vm.run("pgrep -af 'notes.txt'")
+        check("Launcher finds and opens a file, but none of a client", rc == 0 and "secretnotes" not in out, out)
+        vm.run("pkill kate")
         rc, out = vm.run("qdbus6 org.kde.KWin /KWin supportInformation | grep -E '^Plugin: |^Compositing Type'")
         check("Windows use the Valcon decoration", "com.cazonet.valcon" in out, out.replace("\n", "; "))
         rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -E 'com.cazonet.valcon.*(Error|error|not a type|not installed)'")

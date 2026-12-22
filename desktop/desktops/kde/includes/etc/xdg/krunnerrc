@@ -1,0 +1,3 @@
+[Plugins]
+# This one asks KDE's index of files, which is off. It would start a program that finds nothing.
+baloosearchEnabled=false

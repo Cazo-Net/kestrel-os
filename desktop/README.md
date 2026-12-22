@@ -92,6 +92,13 @@ The side bar appears when the pointer touches the left edge of the screen, and h
 after that. Its falcon button, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it.
 
+Files and folders are found by name, in your home folder. There is no index and nothing runs in
+the background: the names are read when you search and forgotten ten seconds later. In a home
+folder with 150,000 files that takes 0.15 seconds. Hidden folders, other disks and the folders of
+clients (`~/engagements` and `~/Vaults`) are left out, so that no client's name shows up while
+somebody looks at your screen. To search inside files as well, turn on **File Search** in System
+Settings, and then the result type of the same name under **Plasma Search**.
+
 ### Performance mode
 
 One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
@@ -204,6 +211,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
+| `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the side bar |
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the side bar, one lists the windows without 3D acceleration |

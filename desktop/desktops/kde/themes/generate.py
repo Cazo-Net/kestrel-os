@@ -3,8 +3,8 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, two wallpapers (SVG) and
-a global theme that ties them together. To add a theme, add a .toml file.
+For every NAME.toml this writes a color scheme, a Konsole profile, colors for text editors, two
+wallpapers (SVG) and a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
 import pathlib
@@ -114,6 +114,42 @@ def konsole(t, scheme):
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 
+def editor(t, slug):
+    """Colors for Kate and KDE's other editors, which pick the theme that has the background of their window."""
+    u, ansi = t["ui"], t["ansi"]
+    text, muted, accent = u["text"], u["muted"], u["accent"]
+    red, green, yellow, blue, magenta, cyan = ansi.values()
+
+    def tint(color, share):
+        return mix(u["view"], color, share)
+
+    styles = {}
+    for color, names in ((text, "Normal Operator Others"), (accent, "Keyword ControlFlow Information"),
+                         (blue, "Function Extension Attribute DataType RegionMarker"), (cyan, "Variable BuiltIn Char SpecialChar"),
+                         (green, "String VerbatimString SpecialString"), (muted, "Comment CommentVar Documentation"),
+                         (magenta, "Preprocessor Import Annotation Constant DecVal BaseN Float"), (red, "Warning Alert Error")):
+        styles |= {name: {"text-color": color, "selected-text-color": color} for name in names.split()}
+    for name in ("Keyword", "ControlFlow", "Alert"):
+        styles[name]["bold"] = True
+    styles["Error"]["underline"] = True
+    styles["Alert"]["background-color"] = tint(red, .2)
+    styles["RegionMarker"]["background-color"] = tint(blue, .16)
+    write(f"org.kde.syntax-highlighting/themes/valcon-{slug}.theme", json.dumps({
+        "metadata": {"name": f"Valcon {t['name']}", "revision": 1, "license": "GPL-3.0-only", "copyright": ["CAZO NET"]},
+        "text-styles": styles,
+        "editor-colors": {
+            "BackgroundColor": u["view"], "TextSelection": tint(accent, .3), "CurrentLine": tint(text, .05),
+            "IconBorder": u["view"], "Separator": tint(text, .11), "LineNumbers": tint(muted, .6), "CurrentLineNumber": accent,
+            "CodeFolding": tint(accent, .16), "BracketMatching": tint(accent, .45), "IndentationLine": tint(text, .11),
+            "SearchHighlight": tint(accent, .4), "ReplaceHighlight": tint(green, .35), "ModifiedLines": accent, "SavedLines": green,
+            "MarkBookmark": blue, "MarkBreakpointActive": red, "MarkBreakpointReached": yellow, "MarkBreakpointDisabled": magenta,
+            "MarkExecution": tint(text, .25), "MarkWarning": yellow, "MarkError": red, "SpellChecking": red,
+            "TabMarker": tint(text, .2), "WordWrapMarker": tint(text, .11), "TemplateBackground": tint(text, .05),
+            "TemplatePlaceholder": tint(green, .16), "TemplateFocusedPlaceholder": tint(green, .3),
+            "TemplateReadOnlyPlaceholder": tint(red, .2)},
+    }, indent=4) + "\n")
+
+
 def main():
     layout = (HERE / "layout.js").read_text()
     for path in sorted(HERE.glob("*.toml")):
@@ -121,6 +157,7 @@ def main():
         scheme, ident = "Valcon" + t["name"], f"com.cazonet.valcon.{slug}"
         write(f"color-schemes/{scheme}.colors", color_scheme(t, scheme))
         konsole(t, scheme)
+        editor(t, slug)
         light = t["wallpaper"]["name"]
         for folder, title, drawing in ((scheme, f"Valcon {t['name']}", line_falcon(t)),
                                        (f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"]))):
