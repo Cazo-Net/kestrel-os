@@ -1,0 +1,36 @@
+#!/bin/sh
+# Boot menu: offer earlier systems. "valcon-undo" clears valcon_starting when a start worked,
+# and valcon_updating when an update is finished. If one of them is still set, the menu shows
+# itself, or the start goes back to before the update. Runs after 10_linux.
+set -e
+[ "$(findmnt -no FSTYPE /boot)" = ext4 ] && [ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
+[ -e /boot/grub/grubenv ] || grub-editenv /boot/grub/grubenv create
+cat << 'EOF'
+set valcon_undo_title='Undo an update'
+if [ "${valcon_starting}" = 1 -a -z "${boot_once}" ]; then
+	set timeout_style=menu
+	set timeout=30
+	set valcon_undo_title='Valcon did not start? Undo an update'
+fi
+if [ -n "${valcon_updating}" -a -z "${boot_once}" ]; then
+	set default="valcon-undo>valcon-undo-${valcon_updating}"
+fi
+# Every Linux entry calls load_video, and entries for other systems don't. So this marks
+# a start of Valcon without changing Debian's own menu entries.
+function load_video {
+	if [ x$feature_all_video_module = xy ]; then
+		insmod all_video
+	else
+		insmod efi_gop
+		insmod vbe
+		insmod vga
+		insmod video_bochs
+		insmod video_cirrus
+	fi
+	set valcon_starting=1
+	save_env valcon_starting
+}
+if [ -s $prefix/valcon-undo.cfg ]; then
+	source $prefix/valcon-undo.cfg
+fi
+EOF

@@ -18,7 +18,7 @@ root=$work/root
 image=valcon-$version-ssd.img
 
 [ "$(id -u)" = 0 ] || { echo "build-ssd.sh needs root, to mount the new disk" >&2; exit 1; }
-for t in xorriso unsquashfs sfdisk mkfs.ext4 mkfs.vfat mcopy xz; do
+for t in xorriso unsquashfs sfdisk mkfs.ext4 mkfs.btrfs mkfs.vfat mcopy xz; do
 	command -v $t >/dev/null || { echo "Install $t first" >&2; exit 1; }
 done
 
@@ -40,6 +40,10 @@ mkdir -p "$root"
 
 xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
 files=$(unsquashfs -lln "$work/filesystem.squashfs" | awk '/^-/ {n += $3} END {print int(n / 1048576)}')
+# The installer's own list of Btrfs subvolumes, as "FOLDER NAME", so that undo works here too.
+layout=$(unsquashfs -cat "$work/filesystem.squashfs" etc/calamares/modules/mount.conf |
+	sed -n 's|.*mountPoint: \([^,]*\), subvolume: /\(@[a-z]*\) .*|\1 \2|p')
+[ -n "$layout" ] || { echo "This image's installer has no Btrfs layout: $iso" >&2; exit 1; }
 # In MiB: the boot loader, the start files, then the system, which grows on the SSD. The empty
 # space in front of its file system is for the header of the encryption.
 efi_size=512 boot_size=2048 header=16
@@ -60,11 +64,18 @@ efi=$(loop 1 $efi_size)
 boot=$(loop $boot_start $boot_size)
 system=$(loop $((root_start + header)) $root_size)
 mkfs.ext4 -q -L valcon-boot -E lazy_itable_init=0,lazy_journal_init=0 "$boot"
-mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$system"
+mkfs.btrfs -q -L valcon "$system"
 # GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
 mknod /dev/valcon-root b $(stat -c '0x%t 0x%T' "$system")
 mknod /dev/valcon-boot b $(stat -c '0x%t 0x%T' "$boot")
 mount /dev/valcon-root "$root"
+echo "$layout" | while read -r _folder name; do btrfs -q subvolume create "$root/$name"; done
+umount "$root"
+# Not compressed here, because xz then packs the download much smaller. What the SSD writes later is.
+echo "$layout" | while read -r folder name; do
+	mkdir -p "$root$folder"
+	mount -o "noatime,subvol=/$name" /dev/valcon-root "$root$folder"
+done
 mkdir "$root/boot"
 mount /dev/valcon-boot "$root/boot"
 unsquashfs -quiet -no-progress -force -dest "$root" "$work/filesystem.squashfs"
@@ -93,7 +104,12 @@ for device in $boot $system; do
 	link=/dev/disk/by-uuid/$(uuid "$device")
 	[ -e "$link" ] || { ln -s "$device" "$link"; links="$links $link"; }
 done
-chroot "$root" env -i /tmp/setup-disk.sh ssd "$(uuid "$system")" "$(uuid "$boot")" "$(uuid "$efi")" > "$out/build-ssd.log" 2>&1 &&
+{
+	echo "$layout" | sed "s|\(.*\) \(.*\)|UUID=$(uuid "$system") \1 btrfs defaults,noatime,compress=zstd:1,subvol=/\2 0 0|"
+	echo "UUID=$(uuid "$boot") /boot ext4 defaults,noatime 0 2"
+	echo "UUID=$(uuid "$efi") /boot/efi vfat umask=0077 0 1"
+} > "$root/etc/fstab"
+chroot "$root" env -i /tmp/setup-disk.sh ssd > "$out/build-ssd.log" 2>&1 &&
 	grep -q "root=UUID=$(uuid "$system")" "$root/boot/grub/grub.cfg" && [ -e "$root/boot/efi/EFI/BOOT/BOOTX64.EFI" ] ||
 	{ tail -n 20 "$out/build-ssd.log" >&2; echo "Setting up the disk failed, see $out/build-ssd.log" >&2; exit 1; }
 rm -f $links "$root/tmp/setup-disk.sh" "$root/tmp/setup-ssd.sh"

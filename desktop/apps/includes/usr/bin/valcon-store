@@ -6,4 +6,4 @@ sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_store.window import Window
 
-ui.start("valcon-store", "Valcon Store", Window)
+ui.start("valcon-store", "Valcon Store", Window, single=True)

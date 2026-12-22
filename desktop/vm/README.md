@@ -4,7 +4,7 @@
 Workstation, and an `.ova` file for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
 people keep their files and need no installer.
 
-    sudo apt install xorriso squashfs-tools qemu-utils zip
+    sudo apt install xorriso squashfs-tools btrfs-progs qemu-utils zip
     sudo ./build-vm.sh                 # uses the image that ../build.sh made
 
 It takes about 8 minutes and needs about 12 GB of free disk, or 24 GB when the image has the
@@ -32,11 +32,12 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 | 3D graphics | Off | The desktop then draws in a lighter way by itself, see below |
 | Disk | Up to 64 GB | It grows with use |
 | Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
+| File system | Btrfs with the installer's subvolumes, compressed | [Undo for updates](../undo/README.md) works, and the unpacked machine is about 30% smaller |
 | Network | NAT | The machine is not reachable from the network |
 
 `Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
-package for VirtualBox, so there the screen size is set in System Settings.
+package for VirtualBox, so there the screen size is set in Valcon Settings, under Screen.
 
 The VMware machine uses hardware version 18, so it opens in
 [Workstation 16 or newer](https://knowledge.broadcom.com/external/article/315655/virtual-machine-hardware-versions.html).
@@ -59,7 +60,7 @@ still draws with the processor.
 on a real computer with UEFI and leaves that computer's own system alone, so people can try Valcon
 and its games on their own graphics card without touching Windows.
 
-    sudo apt install xorriso squashfs-tools fdisk dosfstools mtools xz-utils
+    sudo apt install xorriso squashfs-tools btrfs-progs fdisk dosfstools mtools xz-utils
     sudo ./build-ssd.sh
 
 balenaEtcher or Rufus writes `valcon-<version>-ssd.img.xz` to the SSD and erases what was on it.
@@ -68,7 +69,8 @@ Boot can stay on. The first start is the same as in the virtual machines, so the
 the SSD. What is different:
 
 - The disk has a partition for the boot loader, one for the start files and one for everything
-  else. All firmware stays in, because the computer can have any hardware.
+  else, with the installer's Btrfs subvolumes. All firmware stays in, because the computer can
+  have any hardware.
 - The computer's own disks are read-only, and the file manager doesn't offer them. Other disks and
   sticks on USB work as usual. This prevents accidents. An administrator can still lift it.
 - Nothing is added to the list of systems that the computer keeps. An update of the boot loader

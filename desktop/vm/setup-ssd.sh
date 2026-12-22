@@ -1,8 +1,6 @@
 # The part of setup-disk.sh that is only for an external SSD. It has to start on any computer with
 # UEFI, and to leave that computer as it was.
 
-echo "UUID=$efi_uuid /boot/efi vfat umask=0077 0 1" >> /etc/fstab
-
 # Windows keeps the computer's clock in local time. The setup asks for the time zone.
 printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
 

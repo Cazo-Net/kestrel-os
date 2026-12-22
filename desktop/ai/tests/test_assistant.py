@@ -822,7 +822,7 @@ class SettingsTest(unittest.TestCase):
     def test_knowledge(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
         self.assertEqual(len(knowledge.topics(folder)), len(list(folder.glob("*.md"))))
-        self.assertIn("System Settings", knowledge.lookup("How do I change the theme?", folder))
+        self.assertIn("Valcon Settings", knowledge.lookup("How do I change the theme?", folder))
         self.assertIn("scope.toml", knowledge.lookup("add a target to the scope", folder))
         self.assertEqual(knowledge.lookup("xyzzy", folder), "")
 
