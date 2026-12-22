@@ -1,0 +1,122 @@
+[
+  {
+    "check": "BloodHound and its database are off until needed",
+    "passed": true,
+    "detail": "inactive; inactive"
+  },
+  {
+    "check": "The tools are listed",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Tool amass",
+    "passed": true,
+    "detail": "PASS amass (5.4 s)"
+  },
+  {
+    "check": "Tool subfinder",
+    "passed": true,
+    "detail": "PASS subfinder (3.6 s)"
+  },
+  {
+    "check": "Tool dnsx",
+    "passed": true,
+    "detail": "PASS dnsx (3.5 s)"
+  },
+  {
+    "check": "Tool bloodhound",
+    "passed": true,
+    "detail": "PASS bloodhound (5.0 s)"
+  },
+  {
+    "check": "Tool naabu",
+    "passed": true,
+    "detail": "PASS naabu (5.9 s)"
+  },
+  {
+    "check": "Tool fingerprintx",
+    "passed": true,
+    "detail": "PASS fingerprintx (4.2 s)"
+  },
+  {
+    "check": "Tool httpx",
+    "passed": true,
+    "detail": "PASS httpx (5.9 s)"
+  },
+  {
+    "check": "Tool gowitness",
+    "passed": true,
+    "detail": "PASS gowitness (271.4 s)"
+  },
+  {
+    "check": "Tool testssl",
+    "passed": true,
+    "detail": "PASS testssl (158.4 s)"
+  },
+  {
+    "check": "Tool katana",
+    "passed": true,
+    "detail": "PASS katana (6.3 s)"
+  },
+  {
+    "check": "Tool ffuf",
+    "passed": true,
+    "detail": "PASS ffuf (1.3 s)"
+  },
+  {
+    "check": "Tool gobuster",
+    "passed": true,
+    "detail": "PASS gobuster (1.7 s)"
+  },
+  {
+    "check": "Tool dirsearch",
+    "passed": true,
+    "detail": "PASS dirsearch (21.9 s)"
+  },
+  {
+    "check": "Tool nuclei",
+    "passed": true,
+    "detail": "PASS nuclei (9.8 s)"
+  },
+  {
+    "check": "Tool zaproxy",
+    "passed": true,
+    "detail": "PASS zaproxy (272.1 s)"
+  },
+  {
+    "check": "Tool sqlmap",
+    "passed": true,
+    "detail": "PASS sqlmap (64.6 s)"
+  },
+  {
+    "check": "Tool msfconsole",
+    "passed": true,
+    "detail": "PASS msfconsole (342.1 s)"
+  },
+  {
+    "check": "Every tool was tested",
+    "passed": true,
+    "detail": "17 tools"
+  },
+  {
+    "check": "BloodHound starts",
+    "passed": true,
+    "detail": "It asks you to choose your own password. Run \"bloodhound stop\" when you have finished."
+  },
+  {
+    "check": "The first BloodHound login works",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "BloodHound listens on this machine only",
+    "passed": true,
+    "detail": "LISTEN 0      4096   127.0.0.1:8080 0.0.0.0:*; LISTEN 0      200    127.0.0.1:5432 0.0.0.0:*; LISTEN 0      4096   127.0.0.1:2112 0.0.0.0:*; LISTEN 0      200        [::1]:5432    [::]:*"
+  },
+  {
+    "check": "BloodHound stops",
+    "passed": true,
+    "detail": ""
+  }
+]

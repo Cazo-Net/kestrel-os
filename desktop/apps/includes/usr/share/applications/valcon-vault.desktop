@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Vault
+GenericName=Encrypted Notes and Evidence
+Comment=Keep notes, screenshots and files for each client, encrypted with a password
+Exec=/usr/bin/valcon-vault
+Icon=valcon-vault
+Categories=Qt;Office;Security;
+Keywords=notes;evidence;encrypted;password;secret;client;screenshot;secure;
