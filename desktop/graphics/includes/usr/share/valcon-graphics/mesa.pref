@@ -1,0 +1,4 @@
+# Only the Vulkan drivers may come from Debian's backports. The desktop keeps the drivers it has.
+Package: mesa-vulkan-drivers:any
+Pin: release n=trixie-backports
+Pin-Priority: 500

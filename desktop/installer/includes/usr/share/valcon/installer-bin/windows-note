@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Before the installer opens: what to do first when Windows is on this computer.
+
+Ends with 3 when the person wants to stop. It changes nothing.
+"""
+import sys
+
+sys.path.insert(0, "/usr/share/valcon")
+import windows_disks
+
+BACK_UP = ("<p>You can keep Windows and install Valcon beside it. You then choose Windows or Valcon each "
+           "time the computer starts.</p>"
+           "<p><b>Back up your files first</b>, to another disk or to the cloud. Making room for Valcon "
+           "changes the Windows partition, and a power cut at the wrong moment can damage it.</p>")
+LOCKED = ("<p><b>BitLocker protects this Windows</b>, so only Windows can make room for Valcon:</p><ol>"
+          "<li>Save your recovery key from aka.ms/myrecoverykey. Windows can ask for it after Valcon is installed.</li>"
+          "<li>In Windows, open Disk Management, right-click C: and choose Shrink Volume. Free at least 30 GB.</li>"
+          "<li>Hold Shift while you choose Shut down, so that Windows closes completely.</li>"
+          "<li>Here, choose \u201cReplace a partition or use free space\u201d and pick the free space.</li></ol>")
+RUNNING = ("<p><b>Windows was not shut down completely.</b> Before you install beside it, start Windows and hold "
+           "Shift while you choose Shut down.</p>")
+
+
+def main():
+    # Recovery partitions are NTFS too, but small.
+    found = [p for p in windows_disks.find() if p["size"] > 8 * 2**30]
+    if not found:
+        return 0
+    text = BACK_UP
+    if any(p["type"] == "BitLocker" for p in found):
+        text += LOCKED
+    if any(p["state"] in (windows_disks.HIBERNATED, windows_disks.UNCLEAN) for p in found):
+        text += RUNNING
+
+    from PySide6.QtGui import QGuiApplication, QIcon
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    QGuiApplication.setDesktopFileName("io.calamares.calamares")
+    app = QApplication(sys.argv)
+    box = QMessageBox(QMessageBox.Icon.Information, "Valcon OS Installer", "<h3>Windows is on this computer</h3>" + text)
+    box.setWindowIcon(QIcon.fromTheme("valcon-install"))
+    go = box.addButton("Continue", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(go)
+    box.exec()
+    return 0 if box.clickedButton() is go else 3
+
+
+sys.exit(main())
