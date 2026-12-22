@@ -1,0 +1,42 @@
+#!/bin/sh
+# Give Valcon Store its list of Debian apps with their icons, so that it opens at once and works
+# without a network. apt fetches both and checks them against Debian's signature. They are left
+# out of the normal "apt update", which would otherwise grow by about 13 MB.
+set -e
+store=/usr/share/valcon-store
+lists=$(mktemp -d)
+mkdir -p "$lists/lists/partial" "$store/icons"
+cat > "$lists/apt.conf" <<EOF
+Dir::State::Lists "$lists/lists";
+APT::Sandbox::User "root";
+Acquire::IndexTargets::deb::DEP-11 {
+	MetaKey "\$(COMPONENT)/dep11/Components-\$(NATIVE_ARCHITECTURE).yml";
+	ShortDescription "Apps"; Description "\$(RELEASE)/\$(COMPONENT) apps";
+	KeepCompressed "true";
+};
+Acquire::IndexTargets::deb::DEP-11-icons {
+	MetaKey "\$(COMPONENT)/dep11/icons-64x64.tar";
+	ShortDescription "Icons"; Description "\$(RELEASE)/\$(COMPONENT) icons";
+	KeepCompressed "true";
+};
+EOF
+grep -h '^deb .*debian.org/debian [a-z]* ' /etc/apt/sources.list > "$lists/sources.list"
+APT_CONFIG=$lists/apt.conf apt-get -o Dir::Etc::SourceList="$lists/sources.list" -o Dir::Etc::SourceParts=/dev/null update
+for f in "$lists"/lists/*_main_dep11_icons-64x64.tar*; do
+	/usr/lib/apt/apt-helper cat-file "$f" | tar -x -C "$store/icons" --no-same-owner
+done
+for f in "$lists"/lists/*_main_dep11_Components-*.yml*; do
+	/usr/lib/apt/apt-helper cat-file "$f" > "$lists/$(basename "$f").yml"
+done
+python3 -I -B - "$lists"/*.yml <<'EOF'
+import sys
+sys.path.insert(0, "/usr/lib/valcon-apps")
+from valcon_store import catalog
+count = catalog.build(catalog.SHIPPED, catalog.debian(sys.argv[1:]))
+print("Valcon Store:", count, "apps from Debian")
+sys.exit(count < 1000)
+EOF
+chmod -R a+rX "$store"
+rm -r "$lists"
+# The packages that make up Valcon: the store refuses to remove an app when others here would go with it.
+dpkg-query -W -f '${Package}\n' | sort -u > "$store/part-of-valcon"

@@ -1,11 +1,12 @@
 # Valcon's own apps
 
 Small desktop apps that belong together. They take their look from the desktop theme and run
-with your own rights, never as root. They are in every desktop image.
+with your own rights, not as root. They are in every desktop image.
 
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
 
 ## Valcon Vault
 
@@ -57,6 +58,44 @@ when you choose **Show**.
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
+## Valcon Store
+
+One search over the apps in Debian and on [Flathub](https://flathub.org), about 4,900 together.
+Choose an app, then **Install**. The page of an app says where it comes from:
+
+| Label | Meaning | Updates |
+| --- | --- | --- |
+| Debian | Packaged by Debian. Installing asks for your password | With the system |
+| Flathub, verified | Flathub has confirmed that it comes from the app's maker | **Installed**, then **Update all** |
+| Flathub, not verified | Flathub has not confirmed who packaged it. The store asks before installing | The same |
+
+- When both have an app, Debian's is offered first, because it is smaller and starts faster.
+  Flathub often has a newer version. Choose under **Get it from**.
+- For a Flathub app, the page lists what it can reach, such as all your files or the network.
+- If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
+  ones come first. They are listed in `valcon_store/picks.json`, with the apps of **Start here**.
+- **Search every Debian package** also finds tools for the terminal.
+- In a live session, installed apps are gone after you shut down.
+
+### How it works
+
+- Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
+  opens without a network, and `apt update` does not get bigger. New ones come with a new image.
+- Flathub's list is fetched when you open the store and the last one is older than a day. The
+  first time it takes about 115 MB of disk space. Nothing runs while the store is closed.
+- Flathub's apps are installed in your home folder by flatpak, which checks them against
+  Flathub's key. The key is in the image.
+- Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
+  package. It refuses to install an app that would remove others, and to remove one when other
+  parts of Valcon would go with it.
+
+### Limits
+
+- Being on Flathub, or verified there, does not mean that somebody has checked the app for
+  security. The sandbox of an app that can reach all your files protects little.
+- It does not open `.deb` or AppImage files that you downloaded elsewhere.
+- Pictures of apps in use and reviews are not shown.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -68,6 +107,8 @@ Don't use style sheets: they switch off the theme's own controls.
 
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
+    python3 tests/test_store.py                    # the list of apps and the safety checks
+    xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
 
-Both need the packages in `packages.list`. The second needs a system where bubblewrap works.
-`../tests/apps_test.py` boots the image in QEMU and runs both there.
+They need the packages in `packages.list`. The vault's window needs a system where bubblewrap works.
+`../tests/apps_test.py` boots the image in QEMU and runs them there.
