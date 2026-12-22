@@ -1,0 +1,4 @@
+#!/bin/sh
+# These do nothing until someone turns security mode on.
+set -e
+systemctl enable valcon-security.service valcon-security-lock-usb.service

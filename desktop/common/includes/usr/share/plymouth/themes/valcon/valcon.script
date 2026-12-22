@@ -33,12 +33,12 @@ Plymouth.SetRefreshFunction(refresh);
 
 // Passphrase of an encrypted disk: a field in place of the moving bar. Everything is an
 // image, because fonts are not available this early.
-prompt = place("prompt.png", 114);
+prompt = place("prompt.png", 112);
 field = place("field.png", 146);
-wrong = place("wrong.png", 202);
+wrong = place("wrong.png", 206);
 // The storage of a USB stick, which can also stay closed. See storage/.
-storage = place("storage.png", 114);
-skip = place("skip.png", 228);
+storage = place("storage.png", 112);
+skip = place("skip.png", 232);
 storage_text = "Passphrase of your Valcon";
 most = 24;
 for (i = 0; i < most; i++) {
