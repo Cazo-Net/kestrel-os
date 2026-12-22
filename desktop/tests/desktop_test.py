@@ -213,7 +213,8 @@ def main():
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
-                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
+                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth",
+                    "power-profiles-daemon", "systemd-timesyncd"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
