@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop. It is a preview: it
-has no scanning tools, no CAZO engines and no installer, and it is tested only in QEMU.
+has no CAZO engines and no installer, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -15,6 +15,12 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
 The live session logs in as `valcon` by itself. The password is `valcon`, which you need
 at the lock screen. It is public, so do not expose the preview to a network you don't trust.
 
+## Attack surface tools
+
+With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
+Katana, Nuclei and Metasploit. Build their packages first; that page explains how. The ISO
+grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in total.
+
 ## Customize it
 
 Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
@@ -22,11 +28,19 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
+    valcon-desktop wallpaper radar   # one of the 15 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper ~/Pictures/holiday.jpg
+    valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling on         # arrange windows side by side (Meta+T)
-    valcon-desktop shortcuts         # list the shortcuts
+    valcon-desktop bar-hiding none   # always show the top bar
+    valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
-A theme changes the wallpaper, colors and terminal together. Any shortcut can be
-changed in System Settings, which Valcon Customize opens for you.
+A theme changes the wallpaper, colors and terminal together, but keeps a wallpaper or accent
+color that you chose. To follow the theme again, use `theme` as the value. Your own pictures
+are copied to `~/.local/share/wallpapers`, so they stay when the original is gone.
+
+`Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
+`Ctrl+Shift` keys the terminal. You can change them all from there.
 
 The terminal has its own page in Valcon Customize: colors, font, transparency, cursor, prompt,
 greeting, tabs, split views and shortcuts. It follows the desktop theme except for what you
@@ -37,9 +51,24 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
 
-The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
+`Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
+puts the new part below.
+
+The top bar appears when the pointer touches the top edge of the screen, and hides again
+after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
+
+## Welcome tour
+
+At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
+Valcon's apps. It lists only apps and tools that are in the image it runs on. **Skip the
+tour** or Escape closes it for good. To open it again, type `tour` in the launcher or run
+`valcon-welcome`.
+
+A live system forgets that you have seen it, so there it opens at every start. It stays
+closed when you choose the installer in the boot menu. To turn it off, add
+`valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
 ## Test
 
@@ -48,8 +77,10 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/terminal_test.py` for
-the terminal settings.
+`tests/customize_test.py` does the same for everything that the user can change about the
+look, `tests/inspector_test.py` for Valcon Inspector and `tests/welcome_test.py` for the
+welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and needs
+only PySide6.
 
 ## Change it
 
@@ -58,6 +89,7 @@ the terminal settings.
 | `common/` | Packages, files and hooks that any desktop needs |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
+| `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
@@ -65,14 +97,20 @@ the terminal settings.
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
+| `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
 build again. Window frames, icons and panels take their colors from the theme, so they
 need no change.
+
+To give an application a shortcut, put `X-KDE-Shortcuts=Meta+X` in its `.desktop` file and a
+line in `desktops/kde/includes/usr/share/valcon/shortcuts.tsv`, which `Meta+/` shows.
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.

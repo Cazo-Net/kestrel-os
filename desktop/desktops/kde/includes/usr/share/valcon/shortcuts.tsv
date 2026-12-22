@@ -9,6 +9,7 @@ services][valcon-customize.desktop	_launch	Customize the desktop
 services][valcon-shortcuts.desktop	_launch	Show all shortcuts
 == Security work
 services][valcon-recon.desktop	_launch	Recon: scan a client's systems
+services][valcon-vault.desktop	_launch	Vault: notes and evidence for each client
 services][valcon-inspector.desktop	_launch	Inspector: analyze a suspicious file
 services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
 services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report

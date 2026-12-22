@@ -252,7 +252,7 @@ class Window(QWidget):
     def load_shortcuts(self):
         """List the desktop's and the terminal's keys, with a heading above each group."""
         terminal = terminal_page.terminal
-        rows = desktop.shortcuts() + [("Terminal", terminal.KEYS[name][1], keys or "Not set") for name, keys in terminal.keys().items()]
+        rows = desktop.grouped_shortcuts() + [("Terminal", terminal.KEYS[name][1], keys or "Not set") for name, keys in terminal.keys().items()]
         self.table.setRowCount(0)
         group = None
         for title, *texts in rows:

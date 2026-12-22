@@ -298,7 +298,12 @@ def reset():
 
 
 def shortcuts():
-    """The current keys for the actions Valcon sets, as [(group, description, keys)]."""
+    """The current keys for the actions Valcon sets, as [(description, keys)]."""
+    return [(text, keys) for _, text, keys in grouped_shortcuts()]
+
+
+def grouped_shortcuts():
+    """The same, as [(group, description, keys)]."""
     rows, group = [], ""
     config = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
     config.optionxform = str
@@ -347,7 +352,7 @@ def main(args):
         reset()
     elif args == ["shortcuts"]:
         group = ""
-        for title, text, keys in shortcuts():
+        for title, text, keys in grouped_shortcuts():
             if title != group:
                 print(f"\n{title}")
                 group = title
