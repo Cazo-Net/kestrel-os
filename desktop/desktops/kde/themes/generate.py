@@ -3,8 +3,8 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, a wallpaper (SVG) and
-a global theme that ties them together. To add a theme, add a .toml file.
+For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, a wallpaper
+(SVG) and a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
 import math
@@ -171,6 +171,44 @@ def konsole(t, scheme):
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 
+def code(t):
+    """Colors for the editor. It takes the ones whose background is that of the desktop's color scheme."""
+    u, a = t["ui"], t["ansi"]
+    view, text = u["view"], u["text"]
+
+    def on(color, amount):
+        return mix(view, color, amount)
+
+    def style(color, **more):
+        return {"text-color": color, "selected-text-color": text, **more}
+
+    bold, slanted = {"bold": True}, {"italic": True}
+    quiet = mix(u["muted"], text, .1)
+    styles = {
+        "Normal": style(text), "Operator": style(mix(text, u["muted"], .45)), "Variable": style(mix(text, a["cyan"], .45)),
+        "Keyword": style(a["magenta"]), "ControlFlow": style(a["magenta"], **bold), "Import": style(a["magenta"]),
+        "Function": style(a["blue"]), "Extension": style(a["blue"]), "BuiltIn": style(a["cyan"]), "DataType": style(a["cyan"]),
+        "String": style(a["green"]), "VerbatimString": style(a["green"]), "Char": style(a["green"]),
+        "SpecialString": style(mix(a["green"], a["yellow"], .5)), "SpecialChar": style(a["cyan"]), "Others": style(a["green"]),
+        "DecVal": style(a["yellow"]), "BaseN": style(a["yellow"]), "Float": style(a["yellow"]), "Constant": style(a["yellow"]),
+        "Attribute": style(a["yellow"]), "Preprocessor": style(mix(a["red"], a["yellow"], .3)),
+        "Comment": style(quiet, **slanted), "Documentation": style(quiet, **slanted), "Annotation": style(quiet, **bold),
+        "CommentVar": style(mix(quiet, text, .4), **slanted), "RegionMarker": style(a["blue"], **{"background-color": on(a["blue"], .12)}),
+        "Information": style(a["yellow"], **bold), "Warning": style(a["red"]), "Alert": style(a["red"], **bold, **{"background-color": on(a["red"], .15)}),
+        "Error": style(a["red"], underline=True)}
+    colors = {
+        "BackgroundColor": view, "TextSelection": on(u["accent"], .35), "CurrentLine": on(text, .05), "CurrentLineNumber": text,
+        "LineNumbers": mix(u["muted"], view, .3 if t["dark"] else .1), "IconBorder": view, "Separator": on(text, .1), "IndentationLine": on(text, .12),
+        "WordWrapMarker": on(text, .1), "TabMarker": on(text, .22), "BracketMatching": on(u["accent"], .3), "CodeFolding": on(u["accent"], .14),
+        "SearchHighlight": on(a["yellow"], .38), "ReplaceHighlight": on(a["green"], .38), "SpellChecking": a["red"],
+        "ModifiedLines": a["yellow"], "SavedLines": a["green"], "MarkBookmark": on(a["blue"], .5), "MarkExecution": on(text, .3),
+        "MarkBreakpointActive": on(a["red"], .5), "MarkBreakpointReached": on(a["yellow"], .5), "MarkBreakpointDisabled": on(a["magenta"], .5),
+        "MarkWarning": a["yellow"], "MarkError": a["red"], "TemplateBackground": on(text, .06), "TemplatePlaceholder": on(a["green"], .2),
+        "TemplateFocusedPlaceholder": on(a["green"], .32), "TemplateReadOnlyPlaceholder": on(a["red"], .2)}
+    return json.dumps({"metadata": {"name": f"Valcon {t['name']}", "revision": 1, "copyright": ["CAZO NET"], "license": "GPL-3.0-only"},
+                       "text-styles": styles, "editor-colors": colors}, indent=1) + "\n"
+
+
 def main():
     layout = (HERE / "layout.js").read_text()
     splash = (HERE / "Splash.qml").read_text()
@@ -179,6 +217,7 @@ def main():
         scheme, ident = "Valcon" + t["name"], f"com.cazonet.valcon.{slug}"
         write(f"color-schemes/{scheme}.colors", color_scheme(t, scheme))
         konsole(t, scheme)
+        write(f"org.kde.syntax-highlighting/themes/{scheme}.theme", code(t))
         write(f"wallpapers/{scheme}/contents/images/3840x2160.svg", svg(scene(t["wallpaper"])))
         write(f"wallpapers/{scheme}/metadata.json", json.dumps({"KPlugin": {
             "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": scheme, "Name": f"Valcon {t['name']}"}}, indent=4) + "\n")

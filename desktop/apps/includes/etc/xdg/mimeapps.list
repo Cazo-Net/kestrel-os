@@ -1,2 +1,9 @@
 [Default Applications]
+application/json=valcon-editor.desktop
+application/x-docbook+xml=valcon-editor.desktop
+application/x-yaml=valcon-editor.desktop
+application/x-zerosize=valcon-editor.desktop
 inode/directory=valcon-files.desktop
+text/markdown=valcon-editor.desktop
+text/plain=valcon-editor.desktop
+text/x-cmake=valcon-editor.desktop

@@ -13,6 +13,7 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 | Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
+| Valcon Editor | `valcon-editor` | Texts and code, with a search in all files of a folder |
 
 ## Valcon Vault
 
@@ -387,6 +388,67 @@ there whether to delete for good. A file there is judged by its name only, becau
 can take a while. KIO's own parts for network folders and for the search in files run with your
 rights, outside of a sandbox.
 
+## Valcon Editor
+
+Open **Valcon Editor** from the launcher, or a text from Valcon Files. It replaces KDE's Kate,
+and is what other programs open texts with. Without a file, it opens what was open the last
+time.
+
+- **A folder** in the bar on the left shows its files. **Search** there finds a text in all of
+  them, also with regular expressions. It leaves out what Git and other tools keep for
+  themselves, such as `.git` and `node_modules`.
+- **Nothing gets lost.** Changes that were not saved come back after a crash or a power cut,
+  also in a text that has no file yet. If another program changes an open file, the new text
+  appears, unless you have changes of your own. Then the editor asks, and it never saves over
+  the other version without asking.
+- **Characters that hide something** are marked, and a message leads you to them: those that
+  nobody can see, and those that show a line in another order than programs read it. Both are
+  ways to hide code in a text that looks harmless. In 2025, a
+  [worm](https://www.endorlabs.com/learn/invisible-threats-glassworm-unicode-vscode) hid its
+  whole program in characters that only choose the look of an emoji. Where a language or an
+  emoji needs such a character, it has no mark. **Show the real order** opens a copy in which
+  they stand as names.
+- **Two texts side by side**, tabs, and a terminal in the folder of the file.
+- Files of the system, such as `/etc/hosts`, are saved after you type your password.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+P` | Find a file of the folder by some letters of its name. `:12` goes to line 12 |
+| `Ctrl+Shift+F` | Search in all files of the folder |
+| `Ctrl+F`, `Ctrl+H`, `F3` | Search, replace, the next hit |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+Alt+O` | New text, open a file, open a folder |
+| `Ctrl+S`, `Ctrl+Shift+S` | Save, save as |
+| `Ctrl+W`, `Ctrl+Shift+T` | Close the text, open it again |
+| `Ctrl+Tab` | The next text |
+| `Ctrl+/` | Turn lines into comments, and back |
+| `Ctrl+\`, `F6` | Two texts side by side, go to the other one |
+| `F4`, `F9`, `F10` | Terminal, the bar with the files, the menu |
+
+In a terminal, `valcon-editor FILE:LINE` goes to a line, in the form that compilers and
+scanners write. `valcon-editor --wait FILE` ends when you close the window, for programs that
+wait for a text: `git config --global core.editor "valcon-editor --wait"`.
+
+### How it is built
+
+It is written in C++, in `native/`, like Valcon Files. The text itself is
+[KTextEditor](https://api.kde.org/ktexteditor-index.html), the part that Kate is built on: it
+reads and writes the files, colors about 380 kinds of code, and has the keys and settings that
+people know from Kate. The window, the bar with its search, the finder, and what happens after
+a crash are Valcon's own.
+
+- Changes in a file are kept by KTextEditor every 5 seconds, texts without a file by the
+  editor every 2 seconds, in `~/.local/state/valcon/editor`. Only you can read that folder.
+- Pipes and devices are refused, because reading them might never end. A file of more than
+  200 MB opens after a question.
+- For a file of the system the editor asks for the password itself. KTextEditor's own question
+  gives up after 25 seconds, and then even the right password saves nothing. The right to save
+  is given back at once, so the next time needs the password again.
+- Names of files are shown without characters that change their direction.
+- Nothing in an opened folder is run or trusted: no project files, no commands, no Git.
+
+**Limits:** it has no language servers, debugger or Git view, which Kate has as extras. The
+search reads the saved files, not the changes in open texts.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -424,7 +486,8 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     xvfb-run python3 tests/test_traffic.py         # its traffic page
 
     cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
-    QT_QPA_PLATFORM=offscreen build/tests/files-test    # Valcon Files, in a home folder of its own
+    QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own
+    QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Valcon Editor, the same
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so
