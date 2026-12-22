@@ -165,8 +165,14 @@ def cover(p, space, brand, logo):
     write(p, EDGE, HIGH - BOTTOM * 1.4, f"Confidential. For {line(space.scope.client, 80)} only.", 9, MUTED)
 
 
+def plain_shapes(font):
+    """Without joined shapes such as the one for //, which cannot be copied out of the PDF as text."""
+    font.setStyleStrategy(QFont.StyleStrategy.PreferNoShaping)     # scripts that need shaping, such as Arabic, still get it
+    return font
+
+
 def write(p, x, y, value, size, colour, bold=False):
-    f = QFont("Inter")
+    f = plain_shapes(QFont("Inter"))
     f.setPointSizeF(size)
     f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
     p.setFont(f)
@@ -220,7 +226,7 @@ def make(space, recon, summary, brand, path=None):
 
     doc = QTextDocument()
     doc.documentLayout().setPaintDevice(out)
-    font = QFont("Inter")
+    font = plain_shapes(QFont("Inter"))
     font.setPointSizeF(10)
     doc.setDefaultFont(font)
     doc.setDocumentMargin(0)

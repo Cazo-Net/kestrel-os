@@ -244,9 +244,9 @@ class Results(Base):
         r.to_report(r.issues[0], "Secrets <are> public", "high", "Anyone can read them.", "Remove the file.")
         r.add_issue({"check": "x", "title": "Unconfirmed thing", "severity": "low", "host": "www.example.com", "port": "", "at": "x",
                      "about": "", "fix": "", "shown": [], "links": [], "run": 1})
-        path = report.make(self.space, r, "We tested two & found one.", settings.DEFAULTS | {"company": "Falcon Testing"})
+        path = report.make(self.space, r, "We tested two & found one. (as -> planned) at 10:80.", settings.DEFAULTS | {"company": "Falcon Testing"})
         text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
-        for part in ("Acme Ltd", "Falcon Testing", "We tested two & found one.", "Secrets <are> public", "Remove the file.",
+        for part in ("https://www.example.com:443/.env", "(as -> planned) at 10:80.", "Acme Ltd", "Falcon Testing", "We tested two & found one.", "Secrets <are> public", "Remove the file.",
                      "payroll.example.com", "1 more result", "Letter of 1 December"):
             self.assertIn(part, text)
         self.assertNotIn("Unconfirmed thing", text)

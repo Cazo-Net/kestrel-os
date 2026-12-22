@@ -85,6 +85,7 @@ def main():
         w.grab().save(str(a.results / f"{name}.png"))
 
     def press(text):
+        app.processEvents()     # a new panel shows its buttons first
         next(b for b in w.side.findChildren(QPushButton) if b.text() == text and b.isVisible()).click()
 
     space = create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
