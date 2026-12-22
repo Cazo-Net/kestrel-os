@@ -477,9 +477,20 @@ def main():
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; cat /var/lib/valcon-undo/last.json; systemctl --failed --no-legend")
         check("Going back removes the update and keeps the owner's files", "kept" in out and "is not installed" in out
               and '"ok": true' in out and '"problems": []' in out and "failed" not in out, out.replace("\n", "; "))
+        rc, out = vm.sh(f"for i in $(seq 120); do ls /run/user/$(id -u {USER})/valcon-undo-told && break; sleep 1; done", timeout=300)
+        check("A message on the desktop says so", rc == 0 and vm.find("Valcon went back"), out)
+
+        # What the settings do: ask for the owner's password.
+        vm.sh(f"systemd-run --user -M {USER}@ --collect pkexec /usr/bin/valcon-undo save 'from the desktop'")
+        vm.wait_text("Enter your password to go back", timeout=60)
+        vm.screenshot("24-password-for-undo")
+        vm.type(PASSWORD)
+        vm.key("ret")
+        rc, out = vm.sh("for i in $(seq 120); do valcon-undo list | grep 'from the desktop' && break; sleep 1; done", timeout=300)
+        check("The owner's password is enough to use undo from the desktop", "from the desktop" in out, out)
 
         # An update that leaves nothing to start: no initramfs and no init.
-        vm.sh("while systemctl is-active -q valcon-undo-started; do sleep 1; done", timeout=600)
+        vm.sh("until systemctl show -P SubState valcon-undo-started | grep -q exited; do sleep 1; done", timeout=600)
         vm.sh(f"apt-get {proxy} install -y tree && rm /usr/lib/systemd/systemd && echo broken > $(ls /boot/initrd.img-* | tail -1); sync", timeout=900)
         vm.qmp("system_reset")
         time.sleep(30 * SLOW)

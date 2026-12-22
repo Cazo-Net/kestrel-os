@@ -21,6 +21,7 @@ PINS = "etc/apt/preferences.d/valcon-undo"
 STATE = pathlib.Path("/var/lib/valcon-undo")
 RUN = pathlib.Path("/run/valcon-undo")
 UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
+STARTED_BY = RUN / "started-by"  # "valcon" or "other": the boot menu that started this system
 KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
 NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
@@ -53,6 +54,13 @@ def in_chroot():
         return False
 
 
+def started_by():
+    try:
+        return STARTED_BY.read_text()
+    except OSError:
+        return ""  # not known yet
+
+
 def problem():
     """Why undo can't work on this computer, or None."""
     root, boot = mounted("/"), mounted("/boot")
@@ -62,6 +70,8 @@ def problem():
         return "the system is not on a Btrfs disk laid out by the Valcon installer"
     if not boot or boot[1] != "ext4":
         return "there is no separate boot partition"
+    if started_by() == "other":
+        return "Valcon was started from the boot menu of another system"
     return None
 
 
@@ -307,10 +317,10 @@ def before_apt():
             number = save(top, "update", packages, process=process)
         write_menu(points(top))
     # If the computer goes off before after_apt, its next start goes back to this point. So
-    # dpkg need not wait for the disk after every file, see /usr/lib/valcon-undo/dpkg. Only an
-    # update of the boot loader does, because going back needs it.
+    # dpkg need not wait for the disk after every file, see /usr/lib/valcon-undo/dpkg. It does
+    # when going back could fail: with another boot menu, or an update of the boot loader.
     run("grub-editenv", GRUBENV, "set", f"valcon_updating={number}")
-    careful = any(name.startswith(("grub", "shim")) for name, *_ in packages)
+    careful = started_by() != "valcon" or any(name.startswith(("grub", "shim")) for name, *_ in packages)
     UPDATING.write_text("" if careful else "fast\n")
 
 
@@ -461,6 +471,9 @@ def after_undo():
 
 def started():
     """Tell the boot menu that this start worked. Waits until someone can log in."""
+    RUN.mkdir(exist_ok=True)
+    if not STARTED_BY.exists():  # only Valcon's own menu sets the mark
+        STARTED_BY.write_text("valcon" if grub_value("valcon_starting") else "other")
     if subprocess.run(["systemctl", "is-active", "--quiet", "display-manager"]).returncode == 0:
         steady = 0
         while steady < 3:  # a login screen that keeps crashing is not a working start
@@ -475,6 +488,7 @@ def started():
 def tell():
     """Show the owner what happened, once they are logged in."""
     report = json.loads((STATE / "last.json").read_text())
+    notify = ("notify-send", "-a", "Valcon", "-t", "0")  # it stays until it is closed
     if report["ok"]:
         count = len({n for n, _ in blocked()})
         text = (f"{report['title']}. Your files, accounts and connections are as you left them. "
@@ -483,10 +497,9 @@ def tell():
             text = f"The computer went off during an update. {text} The update can be installed again."
         elif count:
             text += f" {count} undone update{'s stay' if count > 1 else ' stays'} off until a newer version arrives."
-        run("notify-send", "-a", "Valcon", "-i", "valcon", "Valcon went back", text)
+        run(*notify, "-i", "valcon", "Valcon went back", text)
     else:
-        run("notify-send", "-a", "Valcon", "-i", "dialog-warning", "Valcon could not go back",
-            f"Nothing was changed: {report['error']}.")
+        run(*notify, "-i", "dialog-warning", "Valcon could not go back", f"Nothing was changed: {report['error']}.")
 
 
 # Commands for people

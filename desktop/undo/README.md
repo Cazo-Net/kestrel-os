@@ -44,6 +44,8 @@ Going back can be undone too: the system you left is in the list.
 - It is not a backup. The earlier systems are on the same disk.
 - `dpkg -i` bypasses it. Use `apt install ./file.deb`.
 - An update of the boot loader itself (GRUB) stays in place.
+- When the boot menu of another Linux starts Valcon, undo is off until Valcon's own menu
+  starts it again.
 - It keeps the last 6 changes, and the first change of each of 4 days before those. When less
   than 10 GB or 10% of the disk is free, or `/boot` fills up, the oldest go first.
 - An earlier system also has its old security holes. Install the next updates soon.
@@ -60,8 +62,9 @@ Going back can be undone too: the system you left is in the list.
 4. Early in that start, `valcon-undo-finish.service` brings over accounts, connections and
    the other data in the table. It also blocks the undone versions, in
    `/etc/apt/preferences.d/valcon-undo`.
-5. GRUB marks every start of Valcon, and `valcon-undo-started.service` removes the mark once
-   someone can log in. If the mark is still there at the next start, the menu shows itself.
+5. GRUB marks every start of Valcon. `valcon-undo-started.service` removes the mark when the
+   login screen or the desktop has been there for 15 seconds. If the mark is still there at the
+   next start, the menu shows itself.
 
 dpkg normally waits for the disk after every file, so that a power cut can't leave half a
 system. Here the earlier system is already safe on the disk. So dpkg doesn't wait, and

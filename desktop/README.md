@@ -33,7 +33,8 @@ location, a keyboard layout, a disk, and your name and password.
   can't be a common word. The root account has none; use `sudo`.
 
 The installed system gets Debian's security updates every day by itself. Run
-`sudo apt update && sudo apt upgrade` for the rest.
+`sudo apt update && sudo apt upgrade` for the rest. If an update breaks something,
+[go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
@@ -144,6 +145,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+  Undoing updates doesn't work there.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
