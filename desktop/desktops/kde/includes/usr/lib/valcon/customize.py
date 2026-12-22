@@ -249,6 +249,7 @@ def main():
     app.setApplicationName("valcon-customize")
     app.setDesktopFileName("valcon-customize")
     app.setWindowIcon(QIcon.fromTheme("valcon"))
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     from customize_pages import PAGES   # after the application, because pages measure with its font
     window = Window(PAGES)
     app.focusChanged.connect(window.keep_in_sight)

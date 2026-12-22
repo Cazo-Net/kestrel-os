@@ -413,7 +413,7 @@ class Terminal(Page):
         scheme = values["colors"]
         self.preview.show_values(values, self.shades[scheme], self.main.colors())
         self.preview.headline.setText(scheme.removeprefix("Valcon"))
-        self.preview.line.setText(f"{values['font']}, {values['font-size']} pt")
+        self.preview.line.setText(f"{values['font']}, {round(float(values['font-size']))} pt")
         many = len(changed)
         self.preview.detail.setText("It follows the theme of the desktop." if not many else
                                     f"{many} {'setting is' if many == 1 else 'settings are'} your own. The rest follows the theme.")

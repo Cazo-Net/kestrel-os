@@ -53,8 +53,6 @@ class Stage(Hero):
         high = round(wide * 9 / 16)
         front = QRectF(across - wide - (150 if across > 800 else 30), self.height() - high - 24 if across > 800 else 26, wide, high)
         back = [front.translated(116, 24 - front.top())] if across > 800 else []
-        if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
-            back, front = [QRectF(across - each.right(), each.top(), wide, high) for each in back], QRectF(across - front.right(), front.top(), wide, high)
         return [*back, front]
 
     def resizeEvent(self, event):
@@ -176,11 +174,10 @@ class Backdrop(Hero):
 
     def draw_picture(self, paint, box, tones):
         size, scale = QSize(round(max(box.width() * .6, 420)), round(box.height())), self.devicePixelRatioF()
-        backwards = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
         if self.ready is None or self.ready.deviceIndependentSize().toSize() != size or self.ready.devicePixelRatio() != scale:
             self.ready = QPixmap(size * scale)
             self.ready.fill(Qt.GlobalColor.transparent)
-            fade = QLinearGradient(self.ready.width() if backwards else 0, 0, 0 if backwards else self.ready.width(), 0)
+            fade = QLinearGradient(0, 0, self.ready.width(), 0)
             fade.setColorAt(0, surface.faint(tones.window, 0))
             fade.setColorAt(.6, tones.window)
             faded = QPainter(self.ready)
@@ -190,7 +187,7 @@ class Backdrop(Hero):
             faded.end()
             self.ready.setDevicePixelRatio(scale)
         paint.setOpacity(1 if box.width() > 780 else .45 if tones.dark else .25)      # in a narrow window the words stand on the picture
-        paint.drawPixmap(QPointF(0 if backwards else box.width() - size.width(), 0), self.ready)
+        paint.drawPixmap(QPointF(box.width() - size.width(), 0), self.ready)
 
 
 class Wallpapers(Page):

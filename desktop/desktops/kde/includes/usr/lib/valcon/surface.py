@@ -641,7 +641,7 @@ class Slider(QWidget):
         self.bar.wheelEvent = lambda event: event.ignore()
         self.number = QLabel()
         self.number.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.number.setMinimumWidth(max(QFontMetrics(QApplication.font()).horizontalAdvance(self.describe(n)) for n in (low, high)) + 4)
+        self.number.setMinimumWidth(max(map(QFontMetrics(QApplication.font()).horizontalAdvance, (self.describe(low), self.describe(high), "100 %"))) + 4)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.bar, 1)
@@ -678,7 +678,7 @@ class Flow(QWidget):
         """least is the smallest width of a tile, most the largest number in a row."""
         super().__init__()
         self.least, self.gap, self.most = least, gap, most
-        self.tiles, self.hidden = [], set()
+        self.tiles, self.hidden, self.across = [], set(), 1
 
     def add(self, tile):
         tile.setParent(self)
@@ -698,6 +698,7 @@ class Flow(QWidget):
         across = max(1, min(len(there), self.most, (self.width() + self.gap) // (self.least + self.gap)))
         if len(there) % across and len(there) > across:     # no single tile alone in the last row
             across = max(1, -(-len(there) // -(-len(there) // across)))
+        self.across = across
         width = (self.width() - self.gap * (across - 1)) / across
         high = there[0].heightForWidth(round(width)) if there[0].hasHeightForWidth() else there[0].sizeHint().height()
         for i, tile in enumerate(there):
@@ -787,7 +788,7 @@ class Scroll(QScrollArea):
         self.bar.setSingleStep(inner.singleStep())
         self.bar.setValue(inner.value())
         self.bar.setVisible(inner.maximum() > 0)
-        self.bar.setGeometry(0 if self.layoutDirection() == Qt.LayoutDirection.RightToLeft else self.width() - wide, 0, wide, self.height())
+        self.bar.setGeometry(self.width() - wide, 0, wide, self.height())
         self.bar.raise_()
 
     def resizeEvent(self, event):

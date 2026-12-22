@@ -18,6 +18,12 @@ class Choice(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down):
+            event.ignore()      # Choices goes to the next one. Qt would also choose it
+        else:
+            super().keyPressEvent(event)
+
 
 class Picture(Choice):
     """A picture with a name below it, and a line about it."""
@@ -97,7 +103,7 @@ def tick(paint, at, tones):
 
 
 class Choices(Flow):
-    """Choices side by side, of which one is on. The arrow keys go from one to the next."""
+    """Choices side by side, of which one is on. Tab goes to that one, the arrow keys to the others, and Enter chooses."""
     chosen = Signal(object)     # its value, when the user picks one
 
     def __init__(self, least, most=99, gap=12):
@@ -127,6 +133,17 @@ class Choices(Flow):
             self.group.setExclusive(False)
             self.group.checkedButton().setChecked(False)
             self.group.setExclusive(True)
+        if not any(c.hasFocus() for c in self.tiles):
+            for c in self.tiles:
+                c.setFocusPolicy(Qt.FocusPolicy.StrongFocus if c is (now or self.tiles[0]) else Qt.FocusPolicy.ClickFocus)
+
+    def keyPressEvent(self, event):
+        shown, here = [c for c in self.tiles if c not in self.hidden], self.focusWidget()
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: -self.across, Qt.Key.Key_Down: self.across}.get(event.key())
+        if step and here in shown and 0 <= shown.index(here) + step < len(shown):
+            shown[shown.index(here) + step].setFocus(Qt.FocusReason.TabFocusReason)
+        else:
+            super().keyPressEvent(event)
 
     def renew(self):
         for picture in self.tiles:
