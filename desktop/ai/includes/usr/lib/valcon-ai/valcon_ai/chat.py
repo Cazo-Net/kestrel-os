@@ -100,7 +100,7 @@ def functions(engagement):
     found.append(
         function("add_finding", "Record a finding that a run shows. The user confirms it.",
                  ["title", "severity", "target", "run", "evidence", "impact", "fix"],
-                 title=text, severity={"type": "string", "enum": SEVERITIES}, target=text, run=number,
+                 title=text | {"description": "short, with the CVE number if there is one"}, severity={"type": "string", "enum": SEVERITIES}, target=text, run=number,
                  evidence=text | {"description": "copied exactly from the output of that run"}, impact=text, fix=text))
     if available:
         found.insert(0, function(
