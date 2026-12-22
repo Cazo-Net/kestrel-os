@@ -45,6 +45,13 @@ def tint(opacity, role=Role.WindowText):
     return color
 
 
+def blend(opacity):
+    """The text color at this strength over the window's, without transparency."""
+    p = QApplication.palette()
+    a, b = p.color(Role.WindowText), p.color(Role.Window)
+    return QColor(*(round(x * opacity + y * (1 - opacity)) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
+
+
 def font(kind=""):
     f = QFont(QApplication.font())
     if kind == "fixed":
