@@ -127,7 +127,7 @@ def preview(t):
 def color_scheme(t, scheme):
     u, ansi = t["ui"], t["ansi"]
     alternate = mix(u["window"], u["text"], .06)
-    header = mix(u["window"], "#000000", .04 if t["dark"] else .05)
+    header = mix(u["window"], "#FFFFFF", .025) if t["dark"] else mix(u["window"], "#000000", .05)
 
     def group(name, background, alt, text=u["text"], muted=u["muted"], accent=u["accent"], link=ansi["blue"]):
         values = {"BackgroundNormal": background, "BackgroundAlternate": alt,
@@ -166,8 +166,8 @@ def konsole(t, scheme):
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
     write(f"konsole/{scheme}.profile",
-          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\n\n"
+          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 

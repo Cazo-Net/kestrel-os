@@ -14,7 +14,7 @@ import sys
 OUT = pathlib.Path(sys.argv[1]) / "usr/share/plasma/desktoptheme/valcon"
 CLASSES = """<style id="current-color-scheme" type="text/css">
 .ColorScheme-Text { color:#E6EAF0; }
-.ColorScheme-Background { color:#151B26; }
+.ColorScheme-Background { color:#10151D; }
 .ColorScheme-Highlight { color:#F7931E; }
 .ColorScheme-ButtonFocus { color:#F7931E; }
 .ColorScheme-PositiveText { color:#6EC88C; }
