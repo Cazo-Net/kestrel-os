@@ -1,0 +1,3 @@
+# Added by Valcon Graphics with AMD's rendering runtime, and deleted when it is removed.
+# Let the person at the screen render on the card. Debian allows only the "render" group.
+SUBSYSTEM=="kfd", KERNEL=="kfd", TAG+="uaccess"

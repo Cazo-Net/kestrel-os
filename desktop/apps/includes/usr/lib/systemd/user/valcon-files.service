@@ -1,0 +1,9 @@
+[Unit]
+Description=Valcon Files, when another program wants to show a file
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.FileManager1
+ExecStart=/usr/bin/valcon-files --daemon
+Slice=app.slice

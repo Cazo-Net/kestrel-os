@@ -1,7 +1,7 @@
 # Valcon's own apps
 
-Small desktop apps that belong together. They take their look from the desktop theme and run
-with your own rights, not as root. They are in every desktop image. Two parts need more rights than
+Desktop apps that belong together. They take their look from the desktop theme and run with
+your own rights, not as root. They are in every desktop image. Two parts need more rights than
 you have: the traffic counter of the monitor, which is a service of its own, and the step of the
 store that installs Debian's packages, which asks for your password.
 
@@ -12,6 +12,7 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
+| Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
 
 ## Valcon Vault
 
@@ -331,12 +332,80 @@ processes share counts for each of them in part, so the sums are right. **No win
 program that you started and that goes on without one, and **Without a window** shows only
 those. Some do that on purpose, such as those with an icon in the panel.
 
+## Valcon Files
+
+Press `Meta+E`, or open **Valcon Files** from the dock. It replaces KDE's Dolphin, and opens
+folders for all other programs.
+
+- **Details** on the right say what a file is, whether its name fits what is inside, where a
+  download came from, and how it begins. **SHA-256** compares it with a checksum that you
+  copied, and **Analyze** opens Valcon Inspector.
+- **A program that pretends:** if a file is named like a document but is a program, opening it
+  asks first. The same goes for names with invisible characters that hide the real ending.
+- **Search** finds names below the folder, and with **In contents** also what is inside files.
+- **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
+  go on when you close the window.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+F`, `Ctrl+L` | Search, or type an address such as `sftp://server/folder` |
+| `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | New tab, close it, open it again |
+| `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, the folder above |
+| `F2`, `Delete`, `Ctrl+Z` | Rename, move to the trash, undo |
+| `F3`, `Shift+F5`, `Shift+F6` | Two folders side by side, copy or move to the other side |
+| `F4`, `Shift+F4` | Terminal below, or in a window of its own |
+| `Ctrl+Shift+C` | Copy the path |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+H` | As pictures, as a list, show hidden files |
+| `F9`, `F11`, `F10` | Places, details, the menu |
+
+### How it is built
+
+It is written in C++, in `native/`, because it has to open at once. All that touches your
+files goes through [KIO](https://api.kde.org/kio-index.html), the library that Dolphin uses:
+listing, copying, moving, the trash, undo and network folders. The window, the list, the
+details and the search are Valcon's own.
+
+- **Small pictures** of photos and PDFs are made by `valcon-picture`, a program that runs in
+  bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
+  reach your files or the network. They are kept in memory, not on the disk, and network
+  folders have none.
+- Names, and the text in the details, are shown as they are. Characters that would change the
+  direction of a name are made visible.
+- The name of a folder never becomes a command: the terminal gets it in quotes, and not at all
+  if it holds control characters.
+- One process has all windows, so the next one opens faster. It ends with the last window, once
+  no file is being copied or deleted any more.
+
+**Limits:** archives open in Ark, not as folders. A server has no trash, so `Delete` asks
+there whether to delete for good. A file there is judged by its name only, because reading it
+can take a while. KIO's own parts for network folders and for the search in files run with your
+rights, outside of a sandbox.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
 isolates whatever handles data from outside. A new app is a package beside them in
 `includes/usr/lib/valcon-apps/`, a command, a desktop file and an icon named `valcon-NAME`.
 Don't use style sheets: they switch off the theme's own controls.
+
+`native/shared/` is the same for C++: colors, labels and notices in `look`, and the terminal,
+which is Konsole's own part, loaded only when someone opens it.
+
+For windows that say one thing at a time, `valcon_apps/scene.py` draws the falcon in lines of
+light, large words and a strip of facts at the bottom. The falcon is also the progress bar.
+Optional parts, such as [gaming](../gaming/README.md) and [graphics](../graphics/README.md),
+share the rest:
+
+| Module | What it does |
+| --- | --- |
+| `addon.py` | Adds packages, writes down each change before it is made, and takes everything away again |
+| `job.py` | Runs a command that takes minutes, and follows how far it is |
+| `launch.py` | Picks the faster graphics card for a game or a 3D program, and starts what lasts as long as that program, such as full power |
+| `single.py` | A second start of an app shows the window that is already open |
+
+A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a step begins, and
+`%% share text` for how far that step is, from 0 to 1.
 
 ## Test
 
@@ -348,6 +417,9 @@ Don't use style sheets: they switch off the theme's own controls.
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
     xvfb-run python3 tests/test_traffic.py         # its traffic page
+
+    cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
+    QT_QPA_PLATFORM=offscreen build/tests/files-test    # Valcon Files, in a home folder of its own
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so

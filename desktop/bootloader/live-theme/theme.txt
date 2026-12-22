@@ -2,7 +2,7 @@ desktop-image: "../splash.png"
 title-text: ""
 terminal-font: "Unifont Regular 16"
 terminal-left: "15%"
-terminal-top: "46%"
+terminal-top: "42%"
 terminal-width: "70%"
 terminal-height: "46%"
 terminal-border: "0"
@@ -10,14 +10,14 @@ terminal-box: "menu_*.png"
 
 + image {
 	left = 50%-66
-	top = 15%
+	top = 12%
 	width = 132
 	height = 132
 	file = "logo.png"
 }
 + label {
 	left = 0
-	top = 15%+140
+	top = 12%+140
 	width = 100%
 	align = "center"
 	text = "Valcon OS"
@@ -26,7 +26,7 @@ terminal-box: "menu_*.png"
 }
 + label {
 	left = 0
-	top = 15%+190
+	top = 12%+190
 	width = 100%
 	align = "center"
 	text = "by CAZO NET"
@@ -37,7 +37,7 @@ terminal-box: "menu_*.png"
 	left = 50%-360
 	top = 42%
 	width = 720
-	height = 336
+	height = 376
 	menu_pixmap_style = "menu_*.png"
 	selected_item_pixmap_style = "select_*.png"
 	item_color = "#C3CBD7"
@@ -55,7 +55,7 @@ terminal-box: "menu_*.png"
 + progress_bar {
 	id = "__timeout__"
 	left = 50%-120
-	top = 42%+356
+	top = 42%+388
 	width = 240
 	height = 4
 	text = ""
@@ -67,7 +67,7 @@ terminal-box: "menu_*.png"
 }
 + label {
 	left = 0
-	top = 42%+390
+	top = 42%+416
 	width = 100%
 	align = "center"
 	text = "Arrow keys choose, Enter starts, E edits"

@@ -11,6 +11,8 @@ efibootmgr
 parted
 rsync
 squashfs-tools
+# Shrinks a Windows partition, and tells whether Windows was shut down properly.
+ntfs-3g
 # Security updates, turned on by the installer.
 unattended-upgrades
 # GRUB for BIOS and UEFI. The packages that keep it updated, grub-pc and grub-efi-amd64,
@@ -21,3 +23,8 @@ grub-efi-amd64-bin
 grub-efi-amd64-signed
 os-prober
 shim-signed
+# hwclock
+util-linux-extra
+# The hardware check before installing.
+pciutils
+smartmontools

@@ -343,7 +343,7 @@ def main():
         time.sleep(2 * SLOW)
         press("Meta+Esc opens Valcon Monitor", ("meta_l", "esc"), "pgrep -f valcon-monitor", "16-monitor")
         vm.run("pkill -f valcon-monitor")   # while its graphs move, the display never settles
-        press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin", "17-files")
+        press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x valcon-files", "17-files")
         press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector", "18-inspector")
         press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault", "19-vault")
         first = kwin("workspace.activeWindow.resourceClass")
@@ -355,14 +355,14 @@ def main():
         send("key", "meta_l", False)
         time.sleep(2 * SLOW)
         now = kwin("workspace.activeWindow.resourceClass")
-        check("Meta+Tab goes on to the third window", first.endswith("vault") and now.endswith("dolphin"), f"{first}, then {now}")
+        check("Meta+Tab goes on to the third window", first.endswith("vault") and now.endswith("valcon-files"), f"{first}, then {now}")
         for key, name in (("r", "valcon-recon"), ("a", "valcon-ai")):
             if vm.run(f"command -v {name}")[0] == 0:   # not every image has them
                 press(f"Meta+{key.upper()} opens {name}", ("meta_l", key), f"pgrep -f {name}", f"20-{name}")
         press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "21-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor;"
+        vm.run("pkill spectacle; pkill valcon-files; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor;"
                " pkill -f valcon-recon; pkill -f valcon-ai; pkill -f valcon-customize")
         vm.settle(20 * SLOW)
         before = vm.rows()

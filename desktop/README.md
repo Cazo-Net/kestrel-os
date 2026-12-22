@@ -31,12 +31,40 @@ location, a keyboard layout, a disk, and your name and password.
 - The password you choose is the only one on the system. It needs at least 8 characters and
   can't be a common word. The root account has none; use `sudo`.
 
+Before the installer, a window tells what works on this computer, what doesn't, and what it
+can't tell. It only reads, and nothing leaves the computer. "Works" means that a driver is in use
+or that the part answered; nobody has listened to the speakers or looked at the camera's picture.
+
+### Beside Windows
+
+Back up your files first. Then choose **Install beside Windows or another system**, click the
+Windows partition, and drag the divider to share the space. Each start then offers Valcon and
+Windows for 10 seconds.
+
+- **BitLocker** (also called device encryption): only Windows can make its partition smaller. Save
+  your recovery key from aka.ms/myrecoverykey, free at least 30 GB with Shrink Volume in Disk
+  Management, and choose **Replace a partition or use free space** in the installer. Windows can
+  ask for the recovery key once after Valcon is installed.
+- **Fast Startup** leaves Windows half open on the disk. Hold Shift while you choose Shut down.
+  The installer refuses to go on when Windows was not shut down completely, or when its disk has
+  errors or waits for a disk check.
+- **The first start of Windows** after the installation begins with a disk check. That is normal:
+  Windows looks at its smaller partition once.
+- **Secure Boot** can stay on.
+- Valcon keeps the clock in local time, as Windows does.
+
 The installed system gets Debian's security updates every day by itself. Run
 `sudo apt update && sudo apt upgrade` for the rest.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
 installer and the live system's packages.
+
+## Keep files on the USB stick
+
+The live system forgets everything at shutdown. **Valcon Storage**, in the launcher, sets up an
+encrypted storage on the USB stick instead, for files, settings and applications. If you forget its
+passphrase, the files are lost. See [storage/](storage/README.md).
 
 ## Attack surface tools
 
@@ -134,10 +162,15 @@ A live system forgets that you have seen it, so there it opens at every start. I
 closed when you choose the installer in the boot menu. To turn it off, add
 `valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
-## Add gaming
+## Add gaming and 3D
 
-Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
-account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
+removed again:
+
+- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
+  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
+  [graphics/README.md](graphics/README.md).
 
 ## Test
 
@@ -153,15 +186,25 @@ Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.p
 the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py` crashes,
 freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
+`tests/containers.py` installs and removes the optional parts in Docker, and
+`tests/gaming_test.py` does it on the desktop.
 
     python3 tests/install_test.py bios --work /tmp/vm
     python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
+    python3 tests/install_test.py windows --work /tmp/vm --firmware secureboot --windows
 
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
 from that disk, logs in, checks the system, updates it and restarts again. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
-`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
-refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
+`tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
+Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
+`mtools` and `dosfstools`. With `--encrypt --weak` the test only checks that the installer refuses
+a weak passphrase. `installer/tests/` has tests of that and of the hardware check that need no
+virtual machine.
+
+    python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
+
+This one sets up the storage on a virtual USB stick and starts from it several times.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
@@ -188,6 +231,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
 | `installer/` | The installer: its packages, settings, look and last step |
+| `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
 | `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
@@ -201,7 +245,8 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
-| `gaming/` | The optional Gaming add-on |
+| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
@@ -228,7 +273,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
-- The installer has been tested with "Erase disk" only, not beside another system.
+- Installing beside Windows has been tested on a virtual disk laid out like a Windows computer, not
+  with a real Windows, and not with BitLocker. "Replace a partition" and manual partitioning are untested.
+- The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
+- Valcon Storage has not been tried on a physical USB stick.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
