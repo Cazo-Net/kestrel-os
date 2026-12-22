@@ -342,6 +342,7 @@ def main():
         vm.key("esc")
         time.sleep(2 * SLOW)
         press("Meta+Esc opens Valcon Monitor", ("meta_l", "esc"), "pgrep -f valcon-monitor", "16-monitor")
+        vm.run("pkill -f valcon-monitor")   # while its graphs move, the display never settles
         press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin", "17-files")
         press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector", "18-inspector")
         press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault", "19-vault")
