@@ -228,5 +228,10 @@
     "check": "Editor: a file of the system is saved after the password",
     "passed": true,
     "detail": "644 root"
+  },
+  {
+    "check": "Store: double-click on installers for Windows in Valcon Files (by hand)",
+    "passed": true,
+    "detail": "OBS Studio's, named \"download (2).exe\": the store offers OBS Studio. Notepad++'s: Kate and Geany. \"Inspect this file\" opens Valcon Inspector. The current code was copied into an older image."
   }
 ]

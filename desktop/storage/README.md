@@ -15,8 +15,8 @@ as balenaEtcher.
    12 characters that is hard to guess. Files from the session so far are copied into the storage.
 2. Restart. Valcon asks for the passphrase each time it starts, and the same passphrase
    unlocks the screen.
-3. To start without the storage, press Enter without typing a passphrase, or choose "keep
-   nothing" in the start menu.
+3. To start without the storage, press Enter without typing a passphrase, or choose "Keep
+   nothing" in the start menu, which opens with F4.
 
 In a terminal: `valcon-storage status`, `create`, `change-passphrase`, `repair` and `delete`.
 

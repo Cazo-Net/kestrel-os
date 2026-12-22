@@ -95,12 +95,7 @@ def main():
     vm = VM(a.iso, a.results, None, "5G", ["-nic", f"user,model=e1000,net=10.0.9.0/24,hostfwd=tcp:127.0.0.1:{outside}-:4444",
                                            "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-duplex,audiodev=a"])
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")
-        for k in ("home", "down", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * SLOW)

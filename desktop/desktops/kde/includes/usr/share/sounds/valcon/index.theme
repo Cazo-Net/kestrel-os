@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Valcon
+Comment=Valcon's own startup sound, with the rest from Ocean
+Inherits=ocean
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

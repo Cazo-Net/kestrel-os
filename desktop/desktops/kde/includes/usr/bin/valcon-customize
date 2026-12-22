@@ -72,6 +72,7 @@ class Window(QWidget):
                 ("dock", "Dock and top bar", "preferences-desktop-taskbar", self.dock_page()),
                 ("terminal", "Terminal", "utilities-terminal", self.terminal),
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
+                ("startup", "Startup", "system-run", self.startup_page()),
                 ("performance", "Performance", "preferences-system-performance", self.performance_page()),
                 ("more", "More", "configure", self.more_page())):
             names.append(name)
@@ -79,6 +80,7 @@ class Window(QWidget):
             self.pages.addWidget(page)
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
         self.loaders = {names.index("windows"): self.load_windows, names.index("dock"): self.load_dock,
+                        names.index("startup"): self.load_startup,
                         names.index("performance"): lambda: self.performance.setChecked(desktop.performance())}
         self.pages.currentChanged.connect(self.load_page)
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
@@ -303,6 +305,26 @@ class Window(QWidget):
             self.table.setRowHidden(i, not shown)
             found = found or shown
         self.table.setRowHidden(heading, not found)
+
+    def startup_page(self):
+        widget, box = self.page("Startup", "The boot screen, the login screen and the picture while the desktop "
+                                           "opens all follow the theme you choose.")
+        self.startup = {"sound": QCheckBox("Play a sound when the desktop opens"),
+                        "splash": QCheckBox("Show the falcon while the desktop opens")}
+        for command, switch in self.startup.items():
+            switch.clicked.connect(lambda on, c=command: self.apply(c, "on" if on else "off"))
+            box.addWidget(switch)
+        listen = QPushButton(QIcon.fromTheme("media-playback-start"), "Hear the sound")
+        listen.clicked.connect(lambda: subprocess.Popen(
+            ["pw-play", "/usr/share/sounds/valcon/stereo/desktop-login.oga"], stderr=subprocess.DEVNULL))
+        box.addSpacing(8)
+        box.addWidget(listen, alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addStretch()
+        return widget
+
+    def load_startup(self):
+        for command, switch in self.startup.items():
+            switch.setChecked(desktop.CURRENT[command]() == "on")
 
     def performance_page(self):
         widget, box = self.page("Performance", "For older computers. It changes only your own settings, "

@@ -1,0 +1,8 @@
+#!/bin/sh
+# The kernel option fbcon=map:9 keeps the text console off the screen while the picture of the
+# start menu or the boot screen is there. Without a boot screen, turn the console on.
+case ${1-} in
+prereqs) echo plymouth; exit 0 ;;
+esac
+plymouth --ping 2>/dev/null || con2fbmap 1 0 2>/dev/null
+exit 0

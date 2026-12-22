@@ -67,10 +67,9 @@ else
 	[ -z "$disk" ] || grub-install --target=i386-pc "$disk"
 fi
 
-# Beside Windows: more time to choose at the start, and the clock kept in local time as
-# Windows expects, or each system would show the wrong time after the other.
+# Beside Windows, keep the clock in local time as Windows expects, or each system would show
+# the wrong time after the other. The start menu then opens by itself, see /etc/grub.d/45_valcon.
 if os-prober 2>/dev/null | grep -qi windows; then
-	echo GRUB_TIMEOUT=10 > /etc/default/grub.d/valcon_windows.cfg
 	printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
 fi
 

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start a bug bounty
+Comment=Pick a program, and Valcon reads what may be tested
+Exec=valcon-recon --bounty
+Icon=valcon-recon
+Categories=Qt;Network;Security;
+Keywords=hackerone;bugcrowd;bounty;hunter;program;scope;hack;
