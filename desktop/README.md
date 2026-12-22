@@ -83,7 +83,8 @@ grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in tot
 
 Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
 a terminal. Both change only your own settings, need no administrator rights, and can be
-undone with `valcon-desktop reset`.
+undone with `valcon-desktop reset`. The window shows each choice as a small picture of your
+desktop with it.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
     valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
@@ -212,6 +213,8 @@ Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` 
 Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
+`tests/test_customize.py` opens every page of Valcon Customize in every size that snapping
+gives. It runs in a few seconds in the file system of a build.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.

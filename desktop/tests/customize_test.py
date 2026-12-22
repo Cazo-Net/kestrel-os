@@ -222,7 +222,7 @@ def main():
         check("The Terminal page opens", page("terminal", "9-terminal-page"))
         before = vm.run("valcon-terminal")[1]
         x, y, width, height = place("valcon-customize")
-        vm.point(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
+        vm.point(x + .75 * width, y + .72 * height)   # the font list and the sliders pass below it while the page scrolls
         for _ in range(15):
             send("btn", "wheel-down", True, False)
         time.sleep(3 * SLOW)
@@ -348,10 +348,19 @@ def main():
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
-        # The selected page in the list has KDE's shade of the accent color.
-        shade = vm.run("kreadconfig6 --file kdeglobals --group Colors:Selection --key BackgroundNormal")[1]
-        found = sum(row.count(bytes(map(int, shade.split(",")))) for row in vm.rows())
-        check("An open window follows the accent color", found > 2000, f"{found} pixels of {shade}")
+        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(top=0))
+        check("An open window has exactly the chosen accent color", found > 2000, f"{found} pixels")   # its title tab and main button
+        vm.run("valcon-desktop accent theme")
+        check("The Themes page opens", page("themes", "13-themes-page"))
+        for key in ("tab", "tab", "tab", "right"):      # past two buttons to the chosen picture, and to the next one
+            vm.key(key)
+            time.sleep(.3 * SLOW)
+        early = vm.run("valcon-desktop theme | grep '^\\*'")[1]
+        vm.key("ret")
+        rc, out = vm.wait("valcon-desktop theme | grep '^\\* arctic'", 20 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("13-themes-page-arctic")
+        check("A theme can be chosen with the keyboard, and only Enter chooses", early.startswith("* dark") and rc == 0, f"{early}, then {out}")
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop bar-hiding; ls ~/.local/share/wallpapers | wc -l")
         check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "autohide", "1"], out.replace("\n", " "))

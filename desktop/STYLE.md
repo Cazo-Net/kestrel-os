@@ -9,8 +9,8 @@ all six themes.
 
 Take every color from the palette of the running app, never from a fixed value. People switch
 themes while an app is open, so read the palette again when it changes, and try the light
-theme as well as the dark one. Qt sends `ApplicationPaletteChange` to `QWidget::event()`,
-not to `changeEvent()`.
+theme as well as the dark one. Qt sends `ApplicationPaletteChange` only to windows, and to
+`QWidget::event()`. The widgets in them get `PaletteChange`, in `changeEvent()`.
 
 | Use | Palette role |
 | --- | --- |
@@ -68,16 +68,19 @@ because not everyone can tell the colors apart.
 
 In Python `surface.py` in `/usr/lib/valcon/` draws all of it, with colors from the palette:
 `Hero`, `Tile`, `Toggle`, `Button`, `Tag` and `sheet()` for a card of your own. It also has what
-pages of settings are made of: `Rows` with a `Row` for each setting, `Switch`, `Segments`,
-`Slider`, `Flow` for tiles and `Entry` for the list of pages. In C++ it is `frame/shape.h`. The
-widget style gives the controls of every Qt app the same shapes.
+pages of settings are made of: `Rows` with a `Row` for each setting, `Group` for rows with a
+heading, `Columns` for such groups side by side, `Switch`, `Segments`, `Slider`, `IconButton`,
+`Flow` for tiles, `Scroll` for the page and `Entry` for the list of pages. In C++ it is
+`frame/shape.h`. The widget style gives the controls of every Qt app the same shapes.
 
 ## Pictures of light
 
 The large card at the top of an app's first page has a picture of light: the falcon of the
 startup, drawn as lines of light. `light/generate.py` makes the pictures while the image is
 built, and `surface.Hero("strike")` shows one in the accent color of the theme. One such card
-on a page, only on first pages and on empty ones, and never one that moves.
+on a page, only on first pages and on empty ones, and never one that moves. `Hero("stage")` is
+only the light. Draw on it what the page is about, as Customize does with the user's desktop and
+terminal.
 
 The large words in that card say what matters now, such as "Everything is fine." or "The
 firewall is off.", and its main button leads to what to do about it.
@@ -105,6 +108,9 @@ In QML the cut corner is ready to use:
 - A choice of looks is shown as pictures, never as a list of names: `Choices` with a `Picture` for
   each, from `choices.py`. `miniature.py` draws the whole desktop small, `miniature.theme("dark",
   size)` in one of the themes, and `Keys` in `choices.py` a shortcut as keys of a keyboard.
+- Put a page with pictures into `surface.Scroll`, not into Qt's own scroll area. There a scroll
+  bar makes the page narrower, so the pictures and the page get lower, the bar goes away, the page
+  gets higher, and so on until the app crashes.
 - Each setting has a drawing in front of it, on a small square of its own.
 
 An app with several pages has their list at the left, 196 px wide, with rows of 44 px: a line
@@ -124,7 +130,12 @@ sheet on a standard control switches that off, so keep style sheets to your own 
 main button with `setDefault(true)` and it gets the accent color.
 
 Everything works with the keyboard: a sensible tab order, a visible focus, and Escape to close or
-go back.
+go back. Among pictures, Tab goes to the chosen one, the arrow keys to the others, and Enter
+chooses. The frame of the focus is only for people who use the keyboard: `Reached` in `surface.py`
+does this for controls that you draw yourself.
+
+Our apps speak English. Call `setLayoutDirection(Qt.LayoutDirection.LeftToRight)` on the
+application, or else Qt turns its window around in Arabic and Hebrew.
 
 ## Icons
 
