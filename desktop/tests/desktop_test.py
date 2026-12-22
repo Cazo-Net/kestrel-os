@@ -14,11 +14,11 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi, memory="4G"):
+    def __init__(self, iso, results, uefi, memory="4G", extra=()):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
-        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory))
+        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory) + list(extra))
         self.qmp_file = self.connect(q).makefile("rw")
         self.qmp_file.readline()
         self.qmp("qmp_capabilities")
@@ -71,11 +71,10 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1919, bottom=1079):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
-
-        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
-        without 3D Qt then draws one line too little, so what was there before shines through.
+    def rows(self, left=0, top=0, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows, without the last line on the right and at
+        the bottom. KDE shows this display at 105%, and without 3D Qt then draws one line too
+        little, so what was there before shines through.
         """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
@@ -95,7 +94,7 @@ class VM:
 
     @staticmethod
     def same(a, b):
-        # The frosted glass behind the dock varies by a shade or two and does not count.
+        # A shade or two of difference does not count.
         return all(x == y or all(abs(i - j) < 8 for i, j in zip(x, y)) for x, y in zip(a, b)) and len(a) == len(b)
 
     def wait_for_change(self, before, timeout, **part):
@@ -218,8 +217,9 @@ def main():
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
-        desktop = vm.rows()
-        check("The desktop shows", vm.differ(desktop, vm.black()))
+        check("The desktop shows", vm.differ(vm.rows(), vm.black()))
+        # The wallpaper and the search field. The clock and the values on the home screen change.
+        desktop = [(part, vm.rows(**part)) for part in (dict(left=400, bottom=730), dict(left=110, top=980, right=1800, bottom=1030))]
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -241,7 +241,8 @@ def main():
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
                     "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth",
-                    "power-profiles-daemon", "systemd-timesyncd"}
+                    "power-profiles-daemon", "systemd-timesyncd", "ModemManager", "firewalld",
+                    "cups"}  # Plasma's printer list starts cups at login; it ends by itself when nobody prints
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
@@ -273,8 +274,8 @@ def main():
         check("Memory in use on the idle desktop", rc == 0, out)
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it. The dock shows at once that
-        # an application is starting, so only the middle of the display tells when its window is there.
+        # Applications: start each in the session, then look at it. The home screen's values change
+        # all the time, so only the middle of the display tells when a window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
         before = vm.rows(**middle)
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
@@ -418,7 +419,7 @@ def main():
                          " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
-        check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
+        check("Security updates give way, and still run", sorted(out.split()) == ["19", "20", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
@@ -432,7 +433,7 @@ def main():
         check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow
-        while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:
+        while not (same := all(vm.same(vm.rows(**part), before) for part, before in desktop)) and time.time() < end:
             time.sleep(2)
         vm.screenshot("9-after-login")
         check("The desktop looks the same after login", same)

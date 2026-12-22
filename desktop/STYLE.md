@@ -129,6 +129,7 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 - The desktop file needs `Name`, `Comment`, `Icon`, `Categories` and `Keywords`. The launcher
   finds an app by its name and keywords. List the pages or tasks people look for as `Actions`,
   and the launcher finds those too.
+- Keep the desktop's window frame, and don't draw a title bar of your own.
 - Set the desktop file name in the app (`QGuiApplication::setDesktopFileName`), or the bar shows
   a second entry with a generic icon.
 - An app can offer its task on the home screen under "Continue where you stopped". It writes

@@ -1,6 +1,7 @@
 [KDE]
 LookAndFeelPackage=com.cazonet.valcon.dark
 AnimationDurationFactor=0.75
+widgetStyle=Valcon
 frameContrast=0.11
 
 [General]
@@ -19,3 +20,7 @@ Theme=valcon
 
 [Icons]
 Theme=ValconDark
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22

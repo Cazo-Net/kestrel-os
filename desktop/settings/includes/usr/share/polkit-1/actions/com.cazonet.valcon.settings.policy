@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>CAZO NET</vendor>
+  <action id="com.cazonet.valcon.settings.firewall">
+    <description>Turn the firewall on or off</description>
+    <message>Enter your password to turn the firewall on or off. With it off, other computers can reach programs that listen on this one.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.port">
+    <description>Open or close a port in the firewall</description>
+    <message>Enter your password to change which ports other computers can reach.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">port</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.discovery">
+    <description>Find printers and scanners on the network</description>
+    <message>Enter your password to change whether Valcon looks for printers and scanners on the network. While it does, other devices can see this computer's name.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">discovery</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.updates">
+    <description>Check for and install updates</description>
+    <message>Enter your password to check for updates or install them.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">updates</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.auto-updates">
+    <description>Change automatic security updates</description>
+    <message>Enter your password to change whether security updates install by themselves.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">auto-updates</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.weaken">
+    <description>Make this computer less safe</description>
+    <message>Enter your password to turn off a protection of this computer.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

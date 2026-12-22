@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 TOOL = "/usr/bin/valcon-security"
-RECOVERY = ("If security mode ever keeps you from using this computer, restart it. In the boot menu press E, go to the "
-            "line that starts with \"linux\", add valcon.security=off at its end and press Ctrl+X. "
+RECOVERY = ("If security mode ever keeps you from using this computer, restart it and tap F4 until the start menu shows. "
+            "Press E there, go to the line that starts with \"linux\", add valcon.security=off at its end and press Ctrl+X. "
             "Security mode then stays off until the next restart, and you can turn it off here.")
 STATES = {"on": ("On", "security-high"), "off": ("Off", "security-low"), "failed": ("Not working", "dialog-error"),
           "restart": ("Almost", "dialog-warning"), "skipped": ("Left out", "security-low"),

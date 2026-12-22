@@ -216,7 +216,7 @@ class Window(QWidget):
 
     def bar_page(self):
         widget, box = self.page("Side bar", "It has your apps, the clock and the status icons. To add, remove or reorder them, right-click "
-                                "the bar and choose Enter Edit Mode.")
+                                "the bar and choose Show Panel Configuration.")
         form = QFormLayout()
         self.bar_choices = {}
         for label, command, choices in (

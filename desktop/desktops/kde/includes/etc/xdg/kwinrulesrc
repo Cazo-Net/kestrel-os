@@ -6,6 +6,16 @@ aboverule=3
 title=^Picture.in.[Pp]icture$
 titlematch=3
 
+# KDE's single settings pages open either too small for their content or as large as the screen.
+[2]
+Description=Settings pages open large enough
+minsize=880,680
+minsizerule=2
+size=1000,740
+sizerule=3
+wmclass=^kcm
+wmclassmatch=3
+
 [General]
-count=1
-rules=1
+count=2
+rules=1,2

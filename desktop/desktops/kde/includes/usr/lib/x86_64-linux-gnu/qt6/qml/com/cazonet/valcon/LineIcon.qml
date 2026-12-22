@@ -8,16 +8,15 @@ Item {
     property string line
     property var picture
     property bool mask      // draw the picture in one color too
-    property alias color: drawing.color
+    property color color: Kirigami.Theme.textColor
 
     implicitWidth: 24
     implicitHeight: 24
 
     System.Line {
-        id: drawing
         anchors.fill: parent
         name: icon.line
-        color: Kirigami.Theme.textColor
+        color: icon.color
     }
     Loader {
         anchors.fill: parent
