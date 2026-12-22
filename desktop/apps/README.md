@@ -6,6 +6,7 @@ with your own rights, never as root. They are in every desktop image.
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 
 ## Valcon Vault
 
@@ -70,6 +71,40 @@ sandbox without network or files, only when you choose **Show**.
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
+## Valcon Network Scanner
+
+Open **Valcon Network Scanner** and approve the network first: its addresses, and who allowed
+the scan. **Scan** then lists the devices with their names, makers and open ports. The next
+scan marks what is new, so that you notice a device you don't know.
+
+- It contacts only the addresses that you approved. The scope is the same `scope.toml` in
+  `~/engagements` that Valcon AI and Valcon Recon use, so exclusions and end dates that were
+  set there count here too. A scope can have up to 4,096 addresses.
+- Many networks use the same addresses. If you are on another network than before, for
+  example in a hotel, it asks whether that one is approved too.
+- It opens ordinary connections, reads what services say about themselves and logs in nowhere.
+  It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
+- A phone or computer that is asleep can be missing. Scan again later.
+- The kind of device is a guess from its open ports.
+
+| Depth | Ports on each device | Extra time for each device that ignores the scan |
+| --- | --- | --- |
+| Quick | The 73 that devices use most | Less than a second |
+| Thorough | 1 to 10000 and the usual high ones | About 1 minute |
+| All ports | All 65,535 | About 5 minutes |
+
+A quick scan of the test network, 254 addresses with 5 devices, takes 7 seconds.
+
+### How it is built
+
+The part that talks to devices, `valcon_netscan/engine.py`, runs in bubblewrap with the network
+and nothing else: no files of yours, no desktop and no D-Bus. It needs no root, because it uses
+normal TCP connections and reads the hardware addresses that the kernel learned. The window
+checks each of its results against the scope and shows them as plain text. The makers come from
+the IEEE's list in Debian's `ieee-data`.
+
+It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -81,6 +116,8 @@ Don't use style sheets: they switch off the theme's own controls.
 
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
+    xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
 
-Both need the packages in `packages.list`. The second needs a system where bubblewrap works.
-`../tests/apps_test.py` boots the image in QEMU and runs both there.
+They need the packages in `packages.list` and, apart from the first, a system where bubblewrap
+works. `tests/network_lab.py` makes the network inside its own namespaces, so nothing real is
+scanned. `../tests/apps_test.py` boots the image in QEMU and runs them there.
