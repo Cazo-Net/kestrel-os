@@ -1,0 +1,57 @@
+# Ready-made virtual machines
+
+`build-vm.sh` turns a Valcon image into two downloads: a zip with a machine for VMware
+Workstation, and an `.ova` file for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
+people keep their files and need no installer.
+
+    sudo apt install xorriso squashfs-tools qemu-utils zip
+    sudo ./build-vm.sh                 # uses the image that ../build.sh made
+
+It needs about 12 GB of free disk and takes about 8 minutes. The image must contain the
+installer, because its last step, `finish-install`, also finishes these machines. The disk is
+a file. No physical disk is touched.
+
+## First start
+
+The disk is the same for everyone, so it holds no password. At the first start, a window
+asks the owner for a password, a keyboard layout and a time zone. It runs before the
+desktop, from `includes/`. When the owner is done, `apply` saves the answers and deletes all
+files of the first start. From then on the machine asks for the password.
+
+Until then the user `valcon` is locked, and may run only `apply` as root. Every copy makes
+its own machine ID and random seed.
+
+## The machines
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Memory, processors | 4 GB, 4 | The desktop is drawn by the processor |
+| 3D graphics | Off | What the tests use. The desktop has not been tried with it on |
+| Disk | Up to 64 GB, starts at about 5 GB | It grows with use |
+| Start | BIOS, one ext4 partition | Works in every version of both programs |
+| Network | NAT | The machine is not reachable from the network |
+
+`Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
+`open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
+package for VirtualBox, so there the screen size is set in System Settings.
+
+In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then stays black
+([KDE bug 481937](https://bugs.kde.org/show_bug.cgi?id=481937));
+[7.1.4](https://docs.oracle.com/en/virtualization/virtualbox/7.1/relnotes/ChangeLog.html) fixed
+that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
+still draws with the processor.
+
+## Test
+
+    ../tests/vm_test.py vmware --work /tmp/vmware
+    ../tests/vm_test.py virtualbox --work /tmp/virtualbox
+
+Each test unpacks the finished download and starts its disk in QEMU, with the kinds of
+disk and network devices that the machine uses. It goes through the first start, logs in,
+checks the system, restarts and looks for a file it left. Results go to
+`../tests/results/vm-<machine>/`.
+
+QEMU can't show that VMware and VirtualBox accept the settings, and it can't test their
+graphics: Linux's `vmwgfx` driver refuses QEMU's copy of that card. If `VBoxManage` is
+installed, the test imports the `.ova` with it. Starting the machines in VMware and
+VirtualBox themselves has to be done by hand before a release.
