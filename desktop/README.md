@@ -32,7 +32,8 @@ location, a keyboard layout, a disk, and your name and password.
 - **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
   LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
   characters and must be hard to guess: four unrelated words work well. With manual
-  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+  partitioning, add an unencrypted `/boot` of 2 GiB, or the installer stops.
+  [Undo](undo/README.md) also needs that partition, with ext4, and Btrfs for the system.
 - The password you choose is the only one on the system. It needs at least 8 characters and
   can't be a common word. The root account has none; use `sudo`.
 
@@ -59,7 +60,8 @@ Windows for 10 seconds.
 - Valcon keeps the clock in local time, as Windows does.
 
 The installed system gets Debian's security updates every day by itself. Run
-`sudo apt update && sudo apt upgrade` for the rest.
+`sudo apt update && sudo apt upgrade` for the rest. If an update breaks something,
+[go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
@@ -202,13 +204,15 @@ controls of Valcon Settings and asks the system whether each one took effect.
     python3 tests/install_test.py windows --work /tmp/vm --firmware secureboot --windows
 
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
-from that disk, logs in, checks the system, updates it and restarts again. It needs
+from that disk, logs in, checks the system, updates it and restarts again. Then it goes back
+to before the update, breaks the system, and repairs it from the boot menu. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
 `tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
 Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
 `mtools` and `dosfstools`. With `--encrypt --weak` the test only checks that the installer refuses
 a weak passphrase. `installer/tests/` has tests of that and of the hardware check that need no
 virtual machine.
+`tests/undo_test.py` tries many more ways to break and undo an update, on a small system.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
 
@@ -255,6 +259,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
+| `undo/` | [Going back](undo/README.md) to how the system was before an update |
 | `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
@@ -340,8 +345,9 @@ The firewall refuses every connection from outside. Ports are opened in Security
   with a real Windows, and not with BitLocker. "Replace a partition" and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
-- On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
-  Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+- Don't install Valcon beside another Debian on a UEFI computer yet. The "valcon" start entry
+  would open Debian's boot menu, which doesn't find Valcon on Btrfs. Debian's signed GRUB has
+  one fixed place for its settings, and Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.

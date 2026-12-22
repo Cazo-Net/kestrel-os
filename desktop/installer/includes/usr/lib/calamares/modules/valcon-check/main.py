@@ -18,7 +18,7 @@ def run():
     if "/boot" in encrypted or ("/" in encrypted and "/boot" not in mounted):
         return ("Valcon could not start from these partitions",
                 "An encrypted system needs a separate /boot partition that is not encrypted. "
-                "Start the installer again and add one, 1 GiB with ext4, or choose Erase disk, "
+                "Start the installer again and add one, 2 GiB with ext4, or choose Erase disk, "
                 "which does it for you.")
     # Passphrases from manual partitioning are known only now. valcon-passphrase checks the others.
     for p in partitions:

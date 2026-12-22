@@ -1,0 +1,49 @@
+# /etc/fstab: static file system information.
+#
+# Use 'blkid' to print the universally unique identifier for a device; this may
+# be used with UUID= as a more robust way to name devices that works even if
+# disks are added and removed. See fstab(5).
+#
+# <file system>             <mount point>  <type>  <options>  <dump>  <pass>
+UUID=e1c18beb-dc8b-4322-8b46-9879158cf5f2 /boot          ext4    defaults,noatime 0 2
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /              btrfs   subvol=/@,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /home          btrfs   subvol=/@home,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /root          btrfs   subvol=/@root,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /srv           btrfs   subvol=/@srv,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /var/cache     btrfs   subvol=/@cache,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /var/lib/flatpak btrfs   subvol=/@flatpak,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /var/lib/libvirt btrfs   subvol=/@libvirt,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /var/log       btrfs   subvol=/@log,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /var/tmp       btrfs   subvol=/@tmp,defaults,noatime,compress=zstd:1 0 0
+UUID=844362b4-0f78-46b0-8abb-9518c58aaed0 /swap          btrfs   subvol=/@swap,defaults,noatime 0 0
+/swap/swapfile                            swap           swap    defaults   0 0
+# /etc/crypttab: mappings for encrypted partitions.
+#
+# Each mapped device will be created in /dev/mapper, so your /etc/fstab
+# should use the /dev/mapper/<name> paths for encrypted devices.
+#
+# See crypttab(5) for the supported syntax.
+#
+# NOTE: You need not list your root (/) partition here, but it must be set up
+#       beforehand by the initramfs (/etc/mkinitcpio.conf). The same applies
+#       to encrypted swap, which should be set up with mkinitcpio-openswap
+#       for resume support.
+#
+# <name>               <device>                         <password> <options>
+NAME   FSTYPE  SIZE MOUNTPOINTS
+fd0              4K 
+sr0           1024M 
+zram0  swap    3.8G [SWAP]
+vda             30G 
+├─vda1 ext4      2G /boot
+└─vda2 btrfs    28G /var/log
+                    /var/tmp
+                    /var/cache
+                    /var/lib/flatpak
+                    /swap
+                    /srv
+                    /var/lib/libvirt
+                    /root
+                    /home
+                    /
+/dev/vda2[/@] btrfs
