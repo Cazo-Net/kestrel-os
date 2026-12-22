@@ -98,9 +98,10 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, undo for updates, the USB stick's storage, the chosen
+# desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
+for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
