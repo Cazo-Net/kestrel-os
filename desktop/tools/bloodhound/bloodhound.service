@@ -1,0 +1,17 @@
+[Unit]
+Description=BloodHound
+Requires=postgresql.service
+After=postgresql.service network.target
+
+[Service]
+User=bloodhound
+StateDirectory=bloodhound
+StateDirectoryMode=0700
+ExecStartPre=+/usr/lib/bloodhound/setup
+EnvironmentFile=-/var/lib/bloodhound/first-login
+ExecStart=/usr/lib/bloodhound/bhapi -configfile /usr/lib/bloodhound/config.json
+TimeoutStartSec=180
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

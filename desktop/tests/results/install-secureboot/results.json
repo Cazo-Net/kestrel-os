@@ -1,0 +1,41 @@
+{
+  "iso": "b5.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "secureboot",
+  "encrypted": true,
+  "keyboard": "de",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 1345,
+  "checks": [
+    {
+      "check": "The live desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The chosen keyboard layout applies to the live desktop",
+      "passed": true,
+      "detail": "[Layout] LayoutList=de Model=pc105 Options= Use=true VariantList="
+    },
+    {
+      "check": "The installer takes a disk passphrase",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Test run completed",
+      "passed": false,
+      "detail": "TimeoutError: no active button on the way to 'What is your name'"
+    }
+  ]
+}

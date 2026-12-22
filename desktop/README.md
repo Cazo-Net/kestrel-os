@@ -1,8 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It is a preview: it has no scanning tools and no CAZO engines, and it is
-tested only in QEMU.
+it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -37,6 +36,12 @@ The installed system gets Debian's security updates every day by itself. Run
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
 `installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
 installer and the live system's packages.
+
+## Attack surface tools
+
+With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
+Katana, Nuclei and Metasploit. Build their packages first; that page explains how. The ISO
+grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in total.
 
 ## Customize it
 
@@ -88,6 +93,7 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
