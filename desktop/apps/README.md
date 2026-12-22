@@ -388,8 +388,11 @@ time.
   appears, unless you have changes of your own. Then the editor asks, and it never saves over
   the other version without asking.
 - **Characters that hide something** are marked, and a message leads you to them: those that
-  nobody can see, and those that show a line in another order than programs read it. That is a
-  way to hide code in a text that looks harmless. **Show the real order** opens a copy in which
+  nobody can see, and those that show a line in another order than programs read it. Both are
+  ways to hide code in a text that looks harmless. In 2025, a
+  [worm](https://www.endorlabs.com/learn/invisible-threats-glassworm-unicode-vscode) hid its
+  whole program in characters that only choose the look of an emoji. Where a language or an
+  emoji needs such a character, it has no mark. **Show the real order** opens a copy in which
   they stand as names.
 - **Two texts side by side**, tabs, and a terminal in the folder of the file.
 - Files of the system, such as `/etc/hosts`, are saved after you type your password.

@@ -675,7 +675,11 @@ private Q_SLOTS:
 		QTest::newRow("no width") << u"pass\u200Bword"_s << u"pass‹ZWSP›word"_s << QList<int>{4};
 		QTest::newRow("a letter without a shape") << u"let \u3164 = 1"_s << u"let ‹FILL› = 1"_s << QList<int>{4};
 		QTest::newRow("a message in copies of letters") << QString::fromUcs4(U"hi\U000E0068\U000E0069") << u"hi‹h›‹i›"_s << QList<int>{2, 4};
-		QTest::newRow("all is well") << u"naïve 日本 😀 – مرحبا"_s << u"naïve 日本 😀 – مرحبا"_s << QList<int>{};
+		QTest::newRow("a program in characters for emoji") << QString::fromUcs4(U"run(`\U000E0154\U000E0155\U000E0156`) 😀\uFE0F\uFE0E") << u"run(`‹VS ×3›`) 😀\uFE0F‹VS›"_s << QList<int>{5, 17};
+		QTest::newRow("another name") << u"is\u200DAdmin, is\u200EAdmin"_s << u"is‹ZWJ›Admin, is‹LRM›Admin"_s << QList<int>{2, 12};
+		QTest::newRow("without a short name") << u"a\u2063b"_s << u"a‹2063›b"_s << QList<int>{1};
+		for (const QString &text : {u"naïve 日本 😀 – مرحبا"_s, u"1\uFE0F\u20E3 ❤\uFE0F 👩\u200D💻 ❤\uFE0F\u200D🔥"_s, u"می\u200Cخواهم"_s, u"مرحبا C++\u200E (abc)"_s, QString::fromUcs4(U"辻\U000E0100")})
+			QTest::addRow("all is well: %s", qPrintable(text)) << text << text << QList<int>{};
 	}
 	void hiddenCharacters()
 	{
