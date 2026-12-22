@@ -167,6 +167,19 @@ class Person:
         return False
 
 
+class VM(desktop.VM):
+    """The test's virtual machine, with a USB drive."""
+
+    def __init__(self, drive, *args, **options):
+        self.drive = drive
+        super().__init__(*args, **options)
+
+    def command(self, *args):
+        return super().command(*args) + [
+            "-device", "qemu-xhci", "-drive", f"if=none,id=usb,format=raw,file={self.drive}",
+            "-device", "usb-storage,drive=usb,removable=on"]
+
+
 def exercise(vm, check):
     me = Person(vm)
     rc, out = me.run("valcon-gaming status; id gaming; dpkg --print-foreign-architectures; "
@@ -332,9 +345,7 @@ def main():
 
     with tempfile.NamedTemporaryFile(suffix=".img") as drive:
         drive.truncate(64 << 20)
-        vm = desktop.VM(a.iso, a.results, None, memory="12G", extra=[
-            "-device", "qemu-xhci", "-drive", f"if=none,id=usb,format=raw,file={drive.name}",
-            "-device", "usb-storage,drive=usb,removable=on"])
+        vm = VM(drive.name, a.iso, a.results, None, memory="12G")
         try:
             start(vm)
             exercise(vm, check)
