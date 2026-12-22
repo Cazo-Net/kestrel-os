@@ -7,20 +7,20 @@ BOARD_DIR=$(cd "$(dirname "$0")" && pwd)
 VERSION=$(cat "$BOARD_DIR/../../../VERSION")
 
 cat > "$TARGET/usr/lib/os-release" <<EOF
-NAME="Kestrel OS"
-ID=kestrel
+NAME="Valcon OS"
+ID=valcon
 ID_LIKE=buildroot
 VERSION="$VERSION"
 VERSION_ID=$VERSION
-PRETTY_NAME="Kestrel OS $VERSION"
+PRETTY_NAME="Valcon OS $VERSION"
 VENDOR_NAME="CAZO NET"
-HOME_URL="https://github.com/Cazo-Net/Kestrel-OS"
+HOME_URL="https://github.com/Cazo-Net/valcon-os"
 EOF
 
 # getty expands \m (machine), \r (kernel release) and \l (tty) at run time.
 cat > "$TARGET/etc/issue" <<EOF
 
-Kestrel OS $VERSION
+Valcon OS $VERSION
 Developed by CAZO NET
 Architecture: \\m
 Kernel \\r on \\l

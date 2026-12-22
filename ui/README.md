@@ -1,1 +1,1 @@
-Reserved for the Kestrel OS ui component. Nothing is implemented here yet.
+Reserved for the Valcon OS ui component. Nothing is implemented here yet.

@@ -5,4 +5,4 @@ GNU Make 4.3
 QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 QEMU acceleration: none (TCG), no /dev/kvm
 Buildroot 6b6878cd7492cbe4aa0850b649a07599569022c0
-First build: 36 min 53 s
+Build time: 40 min 37 s

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot Kestrel OS in QEMU and verify it over the serial console.
+"""Boot Valcon OS in QEMU and verify it over the serial console.
 
 Writes the raw console log and the results to tests/results/.
 Exits 0 only if every check passed.
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "tests" / "results"
 VERSION = (ROOT / "VERSION").read_text().strip()
-USER, PASSWORD = "kestrel", "kestrel"
+USER, PASSWORD = "valcon", "valcon"
 BOOT_TIMEOUT = 240
 CMD_TIMEOUT = 60
 
@@ -54,7 +54,7 @@ class Console:
         self.proc.stdin.flush()
 
     def login(self):
-        boot = self.expect(r"kestrel login: ", BOOT_TIMEOUT)
+        boot = self.expect(r"valcon login: ", BOOT_TIMEOUT)
         self.send(USER)
         self.expect(r"Password: ", CMD_TIMEOUT)
         self.send(PASSWORD)
@@ -67,10 +67,10 @@ class Console:
     def run(self, command):
         """Run a shell command. Return (exit status, output)."""
         # The marker is split so that the echoed command line can't match it.
-        self.send(f"{command}; echo KESTREL'_'END=$?")
-        self.expect(r"KESTREL'_'END=\$\?\n", CMD_TIMEOUT)
-        out = self.expect(r"KESTREL_END=\d+\n", CMD_TIMEOUT)
-        body, _, status = out.rpartition("KESTREL_END=")
+        self.send(f"{command}; echo VALCON'_'END=$?")
+        self.expect(r"VALCON'_'END=\$\?\n", CMD_TIMEOUT)
+        out = self.expect(r"VALCON_END=\d+\n", CMD_TIMEOUT)
+        body, _, status = out.rpartition("VALCON_END=")
         self.expect(r"\$ ", CMD_TIMEOUT)
         return int(status), body.strip()
 
@@ -100,21 +100,21 @@ def main():
         boot = vm.login()
         seconds = time.monotonic() - start
         kernel = re.search(r"Linux version \S+", boot)
-        check("kernel boot", kernel and "-kestrel" in kernel[0],
+        check("kernel boot", kernel and "-valcon" in kernel[0],
               f"{kernel and kernel[0]}, login after {seconds:.0f} s")
         check("no kernel panic or oops",
               not re.search(r"Kernel panic|Oops:|BUG:", boot), "boot log scanned")
-        identity = [f"Kestrel OS {VERSION}", "Developed by CAZO NET",
+        identity = [f"Valcon OS {VERSION}", "Developed by CAZO NET",
                     "Architecture: x86_64"]
         check("identity shown at boot", all(s in boot for s in identity),
               " / ".join(identity))
 
         rc, out = vm.run("id")
-        check("non-root login", rc == 0 and "uid=1000(kestrel)" in out, out)
+        check("non-root login", rc == 0 and "uid=1000(valcon)" in out, out)
         rc, out = vm.run("hostname")
-        check("hostname", out == "kestrel", out)
+        check("hostname", out == "valcon", out)
         rc, out = vm.run("cat /etc/os-release")
-        check("/etc/os-release", f'PRETTY_NAME="Kestrel OS {VERSION}"' in out,
+        check("/etc/os-release", f'PRETTY_NAME="Valcon OS {VERSION}"' in out,
               out.replace("\n", "; "))
         rc, out = vm.run("grep ' / ' /proc/mounts")
         check("root filesystem", " / ext4 rw" in out, out)

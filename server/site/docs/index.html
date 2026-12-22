@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide to Valcon OS</title>
+<meta name="description" content="How to check, start and use Valcon OS.">
+<meta name="theme-color" content="#0C1220">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="34" height="34">Valcon OS</a>
+  <nav aria-label="Main"><a href="/#try">Try it</a><a href="/docs/">Guide</a><a class="nav-download" href="/download/">Download</a></nav>
+</header>
+<main id="main">
+<div class="page-head"><div class="wrap"><h1>Guide</h1><p class="intro">Check the file, start it, and find your way around.</p></div></div>
+<div class="wrap page">
+<div class="guide">
+<aside><ul>
+<li><a href="#check">Check the download</a></li><li><a href="#start">Start Valcon</a></li><li><a href="#login">Log in</a></li><li><a href="#system">See what is running</a></li><li><a href="#software">Add software</a></li><li><a href="#trouble">If something goes wrong</a></li>
+</ul></aside>
+<div>
+<div class="notice"><p>The download is not open yet. These steps are for the current test image, and will be kept up to date.</p></div>
+<h2 id="check">Check the download</h2>
+<p>Put the image and its <code>.sha256</code> file in the same folder. The check confirms that the file arrived complete.</p>
+<h3>Linux</h3>
+<pre class="code"><code>sha256sum -c valcon-desktop-0.1.0-alpha-amd64.iso.sha256</code></pre>
+<p>It should print the file’s name, then <code>OK</code>.</p>
+<h3>Windows, in PowerShell</h3>
+<pre class="code"><code>Get-FileHash valcon-desktop-0.1.0-alpha-amd64.iso</code></pre>
+<p>Compare the result with the text in the <code>.sha256</code> file. If they differ, download the file again.</p>
+<h2 id="start">Start Valcon</h2>
+<p>Valcon is tested with QEMU on Linux. This command starts it without giving it access to any of your disks:</p>
+<pre class="code"><code>qemu-system-x86_64 -accel kvm -cpu host -m 4G -smp 4 \
+  -cdrom valcon-desktop-0.1.0-alpha-amd64.iso -boot d \
+  -device virtio-vga,xres=1920,yres=1080 \
+  -device virtio-tablet-pci \
+  -nic user,model=virtio-net-pci</code></pre>
+<p>In other virtual machine software, create a machine for 64-bit Debian with 4 GB of memory and 2 processors, and choose the image as its CD. This has not been tested yet.</p>
+<h2 id="login">Log in</h2>
+<p>The desktop opens by itself, as the user <code>valcon</code>. At the lock screen, and for <code>sudo</code>, the password is <code>valcon</code>.</p>
+<p>Everyone knows this password. Before you connect Valcon to a network you don’t trust, open a terminal and run <code>passwd</code> to change it. The change lasts until you shut down.</p>
+<h2 id="system">See what is running</h2>
+<p>In a terminal, <code>valcon-info</code> prints the version, the Debian base, the kernel and the memory in use.</p>
+<h2 id="software">Add software</h2>
+<p>Debian’s packages work as usual:</p>
+<pre class="code"><code>sudo apt update
+sudo apt install tmux</code></pre>
+<p>Valcon runs from the image, so added software is gone after a shutdown.</p>
+<h2 id="trouble">If something goes wrong</h2>
+<h3>It is very slow</h3>
+<p>Your computer may have hardware virtualization turned off. Turn on Intel VT-x or AMD-V in the computer’s firmware settings.</p>
+<h3>QEMU says it can’t access KVM</h3>
+<p>Add your user to the <code>kvm</code> group, then log out and in again: <code>sudo usermod -aG kvm $USER</code></p>
+<h3>Something else</h3>
+<p>Open an issue on <a href="https://github.com/Cazo-Net/valcon-os/issues">GitHub</a>. Say what you did and what you saw, and leave out anything about a client.</p>
+</div></div>
+</div>
+</main>
+<footer><div class="wrap"><span>Valcon OS 0.1.0-alpha, by CAZO NET</span><nav aria-label="Footer"><a href="/download/">Download</a><a href="/docs/">Guide</a><a href="https://github.com/Cazo-Net/valcon-os">Source code</a></nav></div></footer>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# How Kestrel OS is put together
+# How Valcon OS is put together
 
 **Buildroot is a pinned input.** `scripts/fetch-buildroot.sh` checks out the tag in
 `upstream.env` and stops if the commit differs or the tree has local changes. We use the
@@ -6,13 +6,13 @@
 `upstream.env`, move `upstream/buildroot` away, and run `make build test`.
 
 **The kernel comes through Buildroot.** We build the 6.12 LTS release that the pinned
-Buildroot carries, and its hash is checked on download. `external/board/kestrel/linux.config`
+Buildroot carries, and its hash is checked on download. `external/board/valcon/linux.config`
 is a minimal configuration; the kernel's defaults fill in the rest.
 
 **Branding has one source.** `post-build.sh` reads `VERSION` and writes `/etc/os-release`
-and `/etc/issue`. `kestrel-info` reads the live system and runs at the end of boot.
+and `/etc/issue`. `valcon-info` reads the live system and runs at the end of boot.
 
-**Login.** The `kestrel` user (uid 1000) is in `wheel`, which may use `sudo` with a
+**Login.** The `valcon` user (uid 1000) is in `wheel`, which may use `sudo` with a
 password. Root password login is disabled. The password in `users.table` is stored as a
 fixed hash, because Buildroot would otherwise salt it randomly and no two builds would match.
 
