@@ -1,0 +1,936 @@
+/* Tests of the file manager with real files, in a home folder of their own.
+ * Run with -DTESTS=ON: files-test, or files-test NAME for one of them. */
+#include "details.h"
+#include "facts.h"
+#include "look.h"
+#include "model.h"
+#include "pane.h"
+#include "places.h"
+#include "previews.h"
+#include "service.h"
+#include "settings.h"
+#include "terminal.h"
+#include "view.h"
+#include "window.h"
+
+#include <KDirWatch>
+#include <KIO/FileUndoManager>
+#include <KIO/Paste>
+#include <KUrlNavigator>
+#include <QApplication>
+#include <QClipboard>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDropEvent>
+#include <QImage>
+#include <QLineEdit>
+#include <QListView>
+#include <QMenu>
+#include <QMimeData>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QProcess>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QStandardPaths>
+#include <QTabBar>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QToolButton>
+#include <QUrlQuery>
+#include <QtConcurrentRun>
+
+#include <sys/stat.h>
+#include <sys/xattr.h>
+
+using namespace Qt::StringLiterals;
+
+static QString s_home;
+
+static QUrl url(const QString &path)
+{
+	return QUrl::fromLocalFile(path);
+}
+
+static void write(const QString &path, const QByteArray &content = "x")
+{
+	QDir().mkpath(QFileInfo(path).path());
+	QFile f(path);
+	QVERIFY2(f.open(QIODevice::WriteOnly), qPrintable(path));
+	f.write(content);
+}
+
+static QByteArray read(const QString &path)
+{
+	QFile f(path);
+	return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(not there)");
+}
+
+static QStringList names(const FolderModel *m)
+{
+	QStringList all;
+	for (int r = 0; r < m->rowCount(); ++r)
+		all += m->index(r, 0).data().toString();
+	return all;
+}
+
+/** A folder of its own for each test. */
+class Folder
+{
+public:
+	Folder()
+		: m_dir(s_home + "/test-XXXXXX")
+	{
+	}
+	QString operator()(const QString &name = {}) const
+	{
+		return name.isEmpty() ? m_dir.path() : m_dir.path() + '/' + name;
+	}
+	QStringList list() const
+	{
+		return QDir(m_dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+	}
+
+private:
+	QTemporaryDir m_dir;
+};
+
+/** A window that is closed at the end of a test. */
+class Shown
+{
+public:
+	explicit Shown(const QUrl &where, const QList<QUrl> &choose = {})
+		: w(new Window(where, choose))
+	{
+		w->show();
+		w->activateWindow();
+		(void)QTest::qWaitForWindowActive(w);
+		wait();
+	}
+	~Shown()
+	{
+		if (!w)
+			return;
+		w->close();
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+	void wait() const
+	{
+		(void)QTest::qWaitFor([this] {
+			return !w->pane()->model()->isBusy() && !w->pane()->model()->folder().isNull();
+		});
+		QTest::qWait(60);
+	}
+	void choose(const QStringList &files) const
+	{
+		QList<QUrl> urls;
+		for (const QString &f : files)
+			urls += w->pane()->folder().resolved(QUrl(w->pane()->folder().path() + '/' + QString::fromLatin1(QUrl::toPercentEncoding(f))));
+		w->pane()->view()->choose(urls);
+		QTest::qWait(60);
+	}
+	void key(int key, Qt::KeyboardModifiers with = {}) const
+	{
+		QWidget *to = QApplication::focusWidget();
+		QTest::keyClick(to ? to : w, Qt::Key(key), with);
+	}
+	/** Say yes to the question that KIO asks. */
+	void confirm() const
+	{
+		QTRY_VERIFY_WITH_TIMEOUT(QApplication::activeModalWidget(), 10000);
+		auto *box = QApplication::activeModalWidget()->findChild<QDialogButtonBox *>();
+		QVERIFY(box);
+		for (QAbstractButton *b : box->buttons()) {
+			if (box->buttonRole(b) == QDialogButtonBox::AcceptRole || box->buttonRole(b) == QDialogButtonBox::YesRole) {
+				b->click();
+				w->activateWindow();
+				QVERIFY(QTest::qWaitForWindowActive(w));
+				return;
+			}
+		}
+		QFAIL("The question has no button for yes");
+	}
+	void run(const char *action) const
+	{
+		w->action(action)->trigger();
+	}
+	Window *operator->() const
+	{
+		return w;
+	}
+	QPointer<Window> w;
+};
+
+class FilesTest : public QObject
+{
+	Q_OBJECT
+private Q_SLOTS:
+	void init()
+	{
+		Settings().clear();
+		QApplication::clipboard()->clear();
+	}
+
+	// What is said about files
+
+	void textFromOutsideIsShownAsItIs()
+	{
+		const QChar mark = QChar::ReplacementCharacter;
+		QCOMPARE(Look::shown(u"holiday\u202Egnp.exe"_s), "holiday" + QString(mark) + "gnp.exe");
+		QCOMPARE(Look::shown(u"a\u200Bb\u2066c\nd"_s), QString("a%1b%1c%1d").arg(mark));
+		QCOMPARE(Look::shown(u"Übung – 報告 😀 مرحبا"_s), u"Übung – 報告 😀 مرحبا"_s);
+		QCOMPARE(Look::plain("one\n two\t three"), "one two three");
+		QCOMPARE(Look::plain(QString(500, 'x'), 10).size(), 10);
+	}
+
+	void namesThatPretend_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QByteArray>("head");
+		QTest::addColumn<QString>("says");
+		const QByteArray windows = "MZ\x90", program = "\x7F" "ELF", script = "#!/bin/sh\n", pdf = "%PDF-1.7", none;
+		QTest::newRow("a plain document") << "report.pdf" << pdf << QString();
+		QTest::newRow("a plain picture") << "photo.png" << QByteArray("\x89PNG") << QString();
+		QTest::newRow("a plain script") << "scan.sh" << script << QString();
+		QTest::newRow("a script without an ending") << "scan" << script << QString();
+		QTest::newRow("a plain program") << "setup.exe" << windows << QString();
+		QTest::newRow("a version in the name") << "tool-1.2.exe" << windows << QString();
+		QTest::newRow("a starter") << "tool.desktop" << QByteArray("[Desktop Entry]\nType=Application") << QString();
+		QTest::newRow("a packed text") << "notes.txt.gz" << QByteArray("\x1F\x8B") << QString();
+		QTest::newRow("a source file") << "main.py" << QByteArray("#!/usr/bin/env python3\n") << QString();
+		QTest::newRow("a program as a document") << "statement.pdf" << program << "this is a program for Linux";
+		QTest::newRow("a program as a picture") << "photo.jpg" << windows << "this is a program for Windows";
+		QTest::newRow("a script as a text") << "readme.txt" << script << "this is a script";
+		QTest::newRow("two endings") << "invoice.pdf.exe" << windows << "“.pdf” in the name, but it ends in “.exe”";
+		QTest::newRow("two endings and a shortcut") << "invoice.pdf.lnk" << QByteArray("\x4C\0\0\0\x01\x14\x02\0", 8) << "ends in “.lnk”. This is a shortcut for Windows";
+		QTest::newRow("two endings and a starter") << "photo.jpg.desktop" << QByteArray("[Desktop Entry]\n") << "This is a starter";
+		QTest::newRow("a long gap") << "invoice.pdf                                .exe" << windows << "many spaces before the end";
+		QTest::newRow("letters turned round") << u"holiday\u202Egnp.exe"_s << windows << "hidden characters";
+		QTest::newRow("nothing in it") << "report.pdf" << none << QString();
+	}
+
+	void namesThatPretend()
+	{
+		QFETCH(QString, name);
+		QFETCH(QByteArray, head);
+		QFETCH(QString, says);
+		const QString all = Facts::oddities(name, head).join('\n');
+		if (says.isEmpty())
+			QCOMPARE(all, QString());
+		else
+			QVERIFY2(all.contains(says), qPrintable(all));
+		QVERIFY(!all.contains(QChar(0x202E)));
+	}
+
+	void factsAboutAFile()
+	{
+		Folder f;
+		write(f("a.txt"), "first\tline\r\nsecond \xE2\x80\xAE" "line\n");
+		QCOMPARE(Facts::look(f("a.txt")).text, "first    line\nsecond " + QString(QChar::ReplacementCharacter) + "line\n\n");
+		write(f("b.txt"), QByteArray("\x89PNG\r\n\x1A\n\0\0\0\rIHDR", 16));
+		QCOMPARE(Facts::look(f("b.txt")).contents, "PNG image");
+		write(f("c.bin"), QByteArray(100, '\0'));
+		QVERIFY(Facts::look(f("c.bin")).text.isEmpty());
+		const char origin[] = "https://me:secret@example.org/a.txt?x=1";
+		if (!setxattr(QFile::encodeName(f("a.txt")).constData(), "user.xdg.origin.url", origin, strlen(origin), 0))
+			QCOMPARE(Facts::look(f("a.txt")).origin, "https://me@example.org/a.txt?x=1");
+		// A pipe would keep whoever opens it waiting for ever
+		QCOMPARE(mkfifo(QFile::encodeName(f("pipe.pdf")).constData(), 0600), 0);
+		QVERIFY(Facts::look(f("pipe.pdf")).text.isEmpty());
+		QVERIFY(Facts::look(f("not there")).odd.isEmpty());
+	}
+
+	void checksums()
+	{
+		Folder f;
+		write(f("abc"), "abc");
+		QCOMPARE(QtConcurrent::run(&Facts::hash, f("abc")).result(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+		QCOMPARE(QtConcurrent::run(&Facts::hash, f("not there")).result(), QString());
+	}
+
+	void aFolderNameIsNoCommand()
+	{
+		QCOMPARE(Terminal::command("/home/me/my files"), " cd -- '/home/me/my files'\r");
+		QCOMPARE(Terminal::command("/tmp/a'; touch /tmp/x; '"), QStringLiteral(" cd -- '/tmp/a'\\''; touch /tmp/x; '\\'''\r"));
+		QCOMPARE(Terminal::command("/tmp/a\x03touch x\r"), QString());
+		QCOMPARE(Terminal::command("/tmp/a\nb"), QString());
+		QCOMPARE(Terminal::command("/tmp/a\x1B[31m"), QString());
+	}
+
+	// The list of files
+
+	void filesAreInOrder()
+	{
+		Folder f;
+		for (const char *n : {"b10.txt", "b9.txt", "a.txt", "B1.txt", ".hidden", ".also"})
+			write(f(n), QByteArray(qstrlen(n), 'x'));
+		for (const char *n : {"zoo", "Alpha", ".git"})
+			QDir().mkpath(f(n));
+		FolderModel m(nullptr);
+		m.open(url(f()));
+		QTRY_COMPARE(names(&m), QStringList({"Alpha", "zoo", "a.txt", "B1.txt", "b9.txt", "b10.txt"}));
+		m.setShowHidden(true);
+		QTRY_COMPARE(names(&m), QStringList({"Alpha", "zoo", ".git", "a.txt", "B1.txt", "b9.txt", "b10.txt", ".also", ".hidden"}));
+		m.sort(FolderModel::Name, Qt::DescendingOrder);
+		QCOMPARE(names(&m), QStringList({"zoo", "Alpha", ".git", "b10.txt", "b9.txt", "B1.txt", "a.txt", ".hidden", ".also"}));
+		m.setShowHidden(false);
+		m.sort(FolderModel::Size, Qt::DescendingOrder);
+		QTRY_COMPARE(names(&m), QStringList({"Alpha", "zoo", "b10.txt", "B1.txt", "b9.txt", "a.txt"}));
+		QCOMPARE(m.count().files, 4);
+		QCOMPARE(m.count().folders, 2);
+		QCOMPARE(m.count().bytes, 24);
+	}
+
+	void theListFollowsTheDisk()
+	{
+		Folder f;
+		write(f("a"));
+		write(f("c"));
+		FolderModel m(nullptr);
+		m.open(url(f()));
+		QTRY_COMPARE(names(&m), QStringList({"a", "c"}));
+		const QPersistentModelIndex c = m.find(url(f("c")));
+		write(f("b"));
+		QTRY_COMPARE_WITH_TIMEOUT(names(&m), QStringList({"a", "b", "c"}), 10000);
+		QCOMPARE(c.row(), 2);
+		QFile::remove(f("a"));
+		QTRY_COMPARE_WITH_TIMEOUT(names(&m), QStringList({"b", "c"}), 10000);
+		for (int i = 0; i < 40; ++i)
+			write(f(QString("n%1").arg(i)));
+		QTRY_COMPARE_WITH_TIMEOUT(m.rowCount(), 42, 10000);
+		QCOMPARE(names(&m).last(), "n39");
+		QCOMPARE(c.data().toString(), "c");
+	}
+
+	void aFilterSortsOut()
+	{
+		Folder f;
+		for (const char *n : {"report.pdf", "Report 2.PDF", "notes.txt", "a+b.txt"})
+			write(f(n));
+		FolderModel m(nullptr);
+		m.open(url(f()));
+		QTRY_COMPARE(m.rowCount(), 4);
+		m.setFilter("report");
+		QCOMPARE(names(&m), QStringList({"Report 2.PDF", "report.pdf"}));
+		m.setFilter("*.txt");
+		QCOMPARE(names(&m), QStringList({"a+b.txt", "notes.txt"}));
+		m.setFilter("a+");	// is text, and no pattern
+		QCOMPARE(names(&m), QStringList({"a+b.txt"}));
+		write(f("a+c.txt"));
+		write(f("other.txt"));
+		QTRY_COMPARE_WITH_TIMEOUT(names(&m), QStringList({"a+b.txt", "a+c.txt"}), 10000);
+		m.setFilter({});
+		QCOMPARE(m.rowCount(), 6);
+	}
+
+	void manyFiles()
+	{
+		Folder f;
+		const int n = 20000;
+		for (int i = 0; i < n; ++i) {
+			QFile file(f(QString("file %1.txt").arg((i * 7919) % n)));
+			QVERIFY(file.open(QIODevice::WriteOnly));
+		}
+		Shown w(url(s_home));
+		QElapsedTimer t;
+		t.start();
+		w->pane()->go(url(f()));
+		QTRY_VERIFY_WITH_TIMEOUT(w->pane()->model()->rowCount() > 0, 20000);
+		const qint64 first = t.elapsed();
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), n, 20000);
+		QTRY_VERIFY_WITH_TIMEOUT(!w->pane()->model()->isBusy(), 20000);
+		QCoreApplication::processEvents();
+		const qint64 all = t.restart();
+		w->pane()->view()->sort(FolderModel::Modified, Qt::DescendingOrder);
+		w->pane()->view()->sort(FolderModel::Name, Qt::DescendingOrder);
+		QCoreApplication::processEvents();
+		const qint64 sorted = t.restart();
+		w->pane()->view()->chooseAll();
+		w.wait();
+		const qint64 chosen = t.elapsed();
+		qInfo("20,000 files: the first after %lld ms, all after %lld ms, sorted twice in %lld ms, all chosen in %lld ms", first, all, sorted, chosen);
+		QCOMPARE(names(w->pane()->model()).first(), "file 19999.txt");
+		QCOMPARE(w->pane()->view()->chosen().size(), n);
+		QVERIFY(all < 6000);
+	}
+
+	// Small pictures
+
+	void pictures()
+	{
+		if (Previews::sandbox(Previews::program).isEmpty())
+			QSKIP("valcon-picture or bubblewrap is not installed");
+		Folder f;
+		QImage red(400, 200, QImage::Format_RGB32), half(100, 100, QImage::Format_ARGB32);
+		red.fill(Qt::red);
+		half.fill(QColor(0, 0, 255, 100));
+		red.save(f("red.png"));
+		red.save(f("red.jpg"));
+		half.save(f("half.png"));
+		write(f("drawing.svg"), "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20'><rect width='10' height='20' fill='#00ff00'/></svg>");
+		{
+			QPdfWriter pdf(f("two pages.pdf"));
+			QPainter p(&pdf);
+			p.fillRect(0, 0, 9000, 9000, Qt::blue);
+			pdf.newPage();
+		}
+		write(f("broken.png"), "\x89PNG\r\n\x1A\nnothing");
+		write(f("notes.txt"), "text");
+		Previews &all = Previews::self();
+		const auto get = [&](const char *name) {
+			const KFileItem item(url(f(name)));
+			(void)QTest::qWaitFor([&] {
+				return !all.get(item, 128).isNull() || all.failed(item, 128);
+			}, 20000);
+			const Previews::Picture *p = all.find(item, 128);
+			return p ? *p : Previews::Picture();
+		};
+		QCOMPARE(get("red.png").pixmap.size(), QSize(128, 64));
+		QCOMPARE(get("red.png").full, QSize(400, 200));
+		QCOMPARE(get("red.png").pixmap.toImage().pixelColor(60, 30), QColor(Qt::red));
+		QVERIFY(!get("red.png").pixmap.hasAlphaChannel());
+		QCOMPARE(get("red.jpg").pixmap.size(), QSize(128, 64));
+		QCOMPARE(get("half.png").pixmap.size(), QSize(100, 100));	// not made larger
+		QCOMPARE(get("half.png").pixmap.toImage().pixelColor(5, 5).alpha(), 100);
+		QCOMPARE(get("drawing.svg").pixmap.size(), QSize(64, 128));
+		QCOMPARE(get("two pages.pdf").pages, 2);
+		QCOMPARE(get("two pages.pdf").pixmap.toImage().pixelColor(40, 40), QColor(Qt::blue));
+		QVERIFY(get("broken.png").pixmap.isNull());
+		QVERIFY(all.failed(KFileItem(url(f("broken.png"))), 128));
+		QVERIFY(!Previews::can(KFileItem(url(f("notes.txt")))));
+		QVERIFY2(!QDir(s_home + "/.cache/thumbnails").exists(), "A picture of a file was written to the disk");
+	}
+
+	void picturesOfHostileFiles()
+	{
+		if (Previews::sandbox(Previews::program).isEmpty())
+			QSKIP("valcon-picture or bubblewrap is not installed");
+		Folder f;
+		QImage image(64, 64, QImage::Format_ARGB32);
+		image.fill(Qt::darkGreen);
+		QRandomGenerator dice(7);
+		QStringList files;
+		for (const char *type : {"png", "jpg", "gif", "webp", "bmp", "tiff"}) {
+			const QString good = f(QString("good.") + type);
+			if (!image.save(good))
+				continue;
+			const QByteArray bytes = read(good);
+			for (int i = 0; i < 25; ++i) {
+				QByteArray bad = bytes;
+				for (int k = 0; k < 12; ++k)
+					bad[dice.bounded(8, int(bad.size()))] = char(dice.bounded(256));
+				files += f(QString("bad %1.%2").arg(i).arg(type));
+				write(files.last(), bad);
+			}
+		}
+		// A picture of 60,000 by 60,000 points in a few bytes
+		QByteArray bomb("\x89PNG\r\n\x1A\n\0\0\0\rIHDR\0\0\xEA\x60\0\0\xEA\x60\x08\x06\0\0\0", 29);
+		files += f("bomb.png");
+		write(files.last(), bomb + QByteArray(64, 'x'));
+		files += f("good.png");
+		Previews &all = Previews::self();
+		QElapsedTimer t;
+		t.start();
+		for (const QString &path : files)
+			all.get(KFileItem(url(path)), 96);
+		QTRY_VERIFY_WITH_TIMEOUT(std::all_of(files.cbegin(), files.cend(), [&](const QString &path) {
+			const KFileItem item(url(path));
+			return all.find(item, 96) || all.failed(item, 96) || (all.get(item, 96), false);
+		}), 60000);
+		qInfo("%lld damaged pictures took %lld ms", qint64(files.size()), t.elapsed());
+		QVERIFY(all.find(KFileItem(url(f("good.png"))), 96));
+	}
+
+	/** Look around with another program from inside the same walls. */
+	void theSandboxForPictures()
+	{
+		QStringList command = Previews::sandbox("/usr/bin/python3");
+		if (command.isEmpty())
+			QSKIP("bubblewrap is not installed");
+		write(s_home + "/secret", "secret");
+		command += {"-c", R"(
+import os, socket, sys
+home = sys.argv[1]
+print("home", os.path.exists(home), sorted(os.listdir("/")))
+print("bus", [k for k in os.environ if "BUS" in k or "DISPLAY" in k or "RUNTIME" in k])
+try:
+    open("/usr/written", "w"); print("wrote")
+except OSError: print("cannot write")
+s = socket.socket(); s.settimeout(3)
+try:
+    s.connect(("1.1.1.1", 53)); print("connected")
+except OSError: print("no network", [n for _, n in socket.if_nameindex()])
+print("caps", [l for l in open("/proc/self/status") if l.startswith("CapEff")][0].split()[1])
+print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
+)", s_home};
+		QProcess p;
+		const QString first = command.takeFirst();
+		p.start(first, command);
+		QVERIFY(p.waitForFinished(20000));
+		const QByteArray out = p.readAllStandardOutput();
+		QVERIFY2(out.contains("home False ['bin', 'dev', "), out + p.readAllStandardError());
+		QVERIFY2(!out.contains("'home'") && !out.contains("'root'"), out);
+		QVERIFY2(out.contains("bus []"), out);
+		QVERIFY2(out.contains("cannot write"), out);
+		QVERIFY2(out.contains("no network ['lo']"), out);
+		QVERIFY2(out.contains("caps 0000000000000000"), out);
+	}
+
+	// The window
+
+	void walking()
+	{
+		Folder f;
+		write(f("one/two/three/file.txt"));
+		write(f("one/other.txt"));
+		Shown w(url(f()));
+		w.choose({"one"});
+		w.key(Qt::Key_Return);
+		QTRY_COMPARE(w->pane()->url(), url(f("one")));
+		w.wait();
+		w.choose({"two"});
+		w.key(Qt::Key_Return);
+		w.wait();
+		QCOMPARE(w->windowTitle(), "two");
+		w.key(Qt::Key_Left, Qt::AltModifier);
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(f("one")));
+		QCOMPARE(w->pane()->view()->current().name(), "two");	// where the user came from
+		w.key(Qt::Key_Right, Qt::AltModifier);
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(f("one/two")));
+		w.key(Qt::Key_Up, Qt::AltModifier);
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(f("one")));
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "two");
+		w.key(Qt::Key_Backspace);
+		QTRY_COMPARE(w->pane()->url(), url(f("one/two")));
+		w->go(url(f("one/two/three/file.txt")));	// a file: its folder, with the file chosen
+		QTRY_COMPARE(w->pane()->url(), url(f("one/two/three")));
+		QTRY_COMPARE(w->pane()->view()->chosen().value(0).name(), "file.txt");
+		QDir(f("one/two")).removeRecursively();	// the ground is taken away
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->url(), url(f("one")), 15000);
+		QVERIFY2(w->pane()->notice()->text().contains("is not there any more"), qPrintable(w->pane()->notice()->text()));
+		w->go(url("/proc/1/fd"));
+		QTRY_VERIFY(!w->pane()->notice()->text().isEmpty());
+		w->go(url(f("nowhere")));
+		QTRY_VERIFY2(w->pane()->notice()->text().contains("nowhere"), qPrintable(w->pane()->notice()->text()));
+		w->pane()->up();
+		QTRY_COMPARE(w->pane()->url(), url(f()));
+		QVERIFY(w->pane()->notice()->text().isEmpty());
+	}
+
+	void tabs()
+	{
+		Folder f;
+		write(f("a & b/x"));
+		write(f("c/y"));
+		Shown w(url(f("a & b")));
+		w.run("new-tab");
+		w.wait();
+		QCOMPARE(w->tabs(), 2);
+		w->go(url(f("c")));
+		w.wait();
+		QCOMPARE(w->windowTitle(), "c");
+		w.run("next-tab");
+		QCOMPARE(w->windowTitle(), "a & b");
+		const auto *bar = w->findChild<QTabBar *>();
+		QCOMPARE(bar->tabText(0), "a && b");
+		QVERIFY(bar->isVisible());
+		w->openTab(url(f()), false);
+		QCOMPARE(w->tabs(), 3);
+		QCOMPARE(w->windowTitle(), "a & b");
+		w->closeTab(0);
+		QCOMPARE(w->tabs(), 2);
+		w->closeTab(0);
+		QVERIFY(!bar->isVisible());
+		w.run("reopen-tab");
+		QTRY_COMPARE(w->tabs(), 2);
+		w->closeTab(0);
+		w->closeTab(0);	// the last one takes the window with it
+		QTRY_VERIFY(!w.w);
+	}
+
+	void copyCutPasteUndo()
+	{
+		Folder f;
+		write(f("from/a.txt"), "A");
+		write(f("from/b.txt"), "B");
+		QDir().mkpath(f("to"));
+		Shown w(url(f("from")));
+		w.choose({"a.txt", "b.txt"});
+		w.key(Qt::Key_C, Qt::ControlModifier);
+		QVERIFY(QApplication::clipboard()->mimeData()->hasUrls());
+		w->go(url(f("to")));
+		w.wait();
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(read(f("to/b.txt")), "B", 10000);
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), 2, 10000);	// what was pasted is chosen
+		QCOMPARE(read(f("from/a.txt")), "A");
+		QTRY_VERIFY(w->action("undo")->isEnabled());
+		w.key(Qt::Key_Z, Qt::ControlModifier);
+		w.confirm();
+		QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f("to/a.txt")) && !QFile::exists(f("to/b.txt")), 10000);
+
+		w->go(url(f("from")));
+		w.wait();
+		w.choose({"a.txt"});
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		const QModelIndex a = w->pane()->model()->find(url(f("from/a.txt")));
+		QTRY_VERIFY(a.data(FolderModel::CutRole).toBool());
+		QVERIFY(!w->pane()->model()->find(url(f("from/b.txt"))).data(FolderModel::CutRole).toBool());
+		w->go(url(f("to")));
+		w.wait();
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(read(f("to/a.txt")), "A", 10000);
+		QTRY_VERIFY(!QFile::exists(f("from/a.txt")));
+	}
+
+	void renaming()
+	{
+		Folder f;
+		write(f("report.tar.gz"), "R");
+		Shown w(url(f()));
+		w.choose({"report.tar.gz"});
+		w.key(Qt::Key_F2);
+		QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
+		auto *edit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+		QTRY_COMPARE(edit->selectedText(), "report");	// the ending stays
+		QTest::keyClicks(edit, "result");
+		QTest::keyClick(edit, Qt::Key_Return);
+		QTRY_VERIFY(QFile::exists(f("result.tar.gz")));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().value(0).name(), "result.tar.gz", 10000);
+		const auto rename = [&](const char *name) {
+			w->pane()->rename(w->pane()->view()->chosen().value(0), name);
+		};
+		rename("..");
+		QVERIFY(w->pane()->notice()->text().contains("cannot have the name"));
+		rename("a/b");	// a slash cannot be in a name, so one that looks the same takes its place
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({u"a\u2044b"_s}), 10000);
+		w.key(Qt::Key_Z, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"result.tar.gz"}), 10000);
+	}
+
+	void trash()
+	{
+		Folder f;
+		for (const char *n : {"a.txt", "b.txt", "c.txt"})
+			write(f(n), n);
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w.key(Qt::Key_Delete);
+		QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f("a.txt")), 15000);
+		QVERIFY(QFile::exists(s_home + "/.local/share/Trash/files/a.txt"));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().value(0).name(), "b.txt", 10000);	// the next one
+		w.key(Qt::Key_Z, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(read(f("a.txt")), "a.txt", 15000);
+		w.wait();
+		w.choose({"c.txt"});
+		w.key(Qt::Key_Delete);
+		QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f("c.txt")), 15000);
+		w->go(QUrl("trash:/"));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 1, 15000);
+		w.wait();
+		QCOMPARE(w->windowTitle(), "Trash");
+		QVERIFY(!w->action("rename")->isEnabled() || w->pane()->view()->chosen().isEmpty());
+		QCOMPARE(w->pane()->model()->index(0, FolderModel::Where).data().toString(), QString(f()).replace(s_home, "~"));
+		w->pane()->view()->chooseAll();
+		QTest::qWait(60);
+		const QMenu *menu = w->menu(true);
+		QVERIFY(menu->actions().contains(w->action("restore")));
+		delete menu;
+		w.run("restore");
+		QTRY_COMPARE_WITH_TIMEOUT(read(f("c.txt")), "c.txt", 15000);
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 0, 15000);
+	}
+
+	void sideBySide()
+	{
+		Folder f;
+		write(f("left/a.txt"), "A");
+		QDir().mkpath(f("right"));
+		Shown w(url(f("left")));
+		w.key(Qt::Key_F3);
+		w.wait();
+		QVERIFY(w->tab()->other());
+		w->go(url(f("right")));
+		w.wait();
+		w->tab()->other()->setFocus();
+		QTRY_COMPARE(w->pane()->url(), url(f("left")));
+		w.choose({"a.txt"});
+		w.key(Qt::Key_F5, Qt::ShiftModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(read(f("right/a.txt")), "A", 10000);
+		QTRY_VERIFY_WITH_TIMEOUT(w->tab()->other()->model()->find(url(f("right/a.txt"))).isValid(), 10000);
+		w.key(Qt::Key_F3);
+		QVERIFY(!w->tab()->other());
+		QCOMPARE(w->pane()->url(), url(f("left")));
+	}
+
+	void searching()
+	{
+		Folder f;
+		write(f("deep/er/Report one.txt"), "needle");
+		write(f("report two.txt"), "hay");
+		write(f("other.txt"), "needle here");
+		Shown w(url(f()));
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		auto *field = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+		QVERIFY(field);
+		QTest::keyClicks(field, "report");
+		QTRY_COMPARE(names(w->pane()->model()), QStringList({"report two.txt"}));	// at once, in this folder
+		QTest::keyClick(field, Qt::Key_Return);
+		QTRY_COMPARE_WITH_TIMEOUT(names(w->pane()->model()), QStringList({"Report one.txt", "report two.txt"}), 15000);
+		QVERIFY(w->pane()->isSearch());
+		QCOMPARE(w->pane()->view()->mode(), FileView::Details);
+		QCOMPARE(w->pane()->folder(), url(f()));
+		QCOMPARE(w->pane()->model()->index(0, FolderModel::Where).data().toString(), QString(f("deep/er")).replace(s_home, "~"));
+		QTest::keyClick(field, Qt::Key_Escape);
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(f()));
+		QCOMPARE(w->pane()->model()->rowCount(), 3);
+		QCOMPARE(w->pane()->view()->mode(), FileView::Tiles);
+
+		// In the contents
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		for (QToolButton *b : w->pane()->findChildren<QToolButton *>()) {
+			if (b->text() == "In contents")
+				b->click();
+		}
+		QTest::keyClicks(field, "needle");
+		QTest::keyClick(field, Qt::Key_Return);
+		QTRY_COMPARE_WITH_TIMEOUT(names(w->pane()->model()), QStringList({"other.txt", "Report one.txt"}), 15000);
+		// Text with a meaning in addresses and in patterns
+		w->pane()->endSearch();
+		write(f("100% [new] & #1.txt"));
+		w.wait();
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		field->clear();
+		for (QToolButton *b : w->pane()->findChildren<QToolButton *>()) {
+			if (b->text() == "In contents")
+				b->setChecked(false);
+		}
+		QTest::keyClicks(field, "% [new] & #1");
+		QTest::keyClick(field, Qt::Key_Return);
+		QTRY_COMPARE_WITH_TIMEOUT(names(w->pane()->model()), QStringList({"100% [new] & #1.txt"}), 15000);
+	}
+
+	void aProgramThatPretendsDoesNotJustOpen()
+	{
+		Folder f;
+		write(f("statement.pdf"), "\x7F" "ELF....");
+		Shown w(url(f()));
+		w.choose({"statement.pdf"});
+		w.key(Qt::Key_Return);
+		QTRY_VERIFY2(w->pane()->notice()->text().contains("this is a program for Linux"), qPrintable(w->pane()->notice()->text()));
+		QTRY_VERIFY2(w->details()->words().contains("this is a program for Linux"), qPrintable(w->details()->words()));
+	}
+
+	void theDetails()
+	{
+		Folder f;
+		write(f("abc.txt"), "abc");
+		write(f("<b>bold &amp; more.txt"), "<i>text</i>");
+		Shown w(url(f()));
+		QTRY_VERIFY2(w->details()->words().contains("2 files, 14 bytes"), qPrintable(w->details()->words()));
+		w.choose({"abc.txt"});
+		QTRY_VERIFY2(w->details()->words().contains("3 bytes"), qPrintable(w->details()->words()));
+		QApplication::clipboard()->setText("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  abc.txt");
+		for (QPushButton *b : w->details()->findChildren<QPushButton *>()) {
+			if (b->text() == "SHA-256")
+				b->click();
+		}
+		QTRY_VERIFY2(w->details()->words().contains("The same as the checksum that you copied"), qPrintable(w->details()->words()));
+		w->pane()->view()->chooseAll();
+		QTRY_VERIFY2(w->details()->words().contains("2 chosen"), qPrintable(w->details()->words()));
+		w->pane()->view()->choose({url(f("<b>bold &amp; more.txt"))});
+		QTRY_VERIFY2(w->details()->words().contains("<b>bold &amp; more.txt") && w->details()->words().contains("<i>text</i>"), qPrintable(w->details()->words()));
+		for (const QLabel *l : w->findChildren<QLabel *>())
+			QVERIFY2(l->textFormat() == Qt::PlainText || l->text().isEmpty() || !w->details()->isAncestorOf(l), qPrintable(l->text()));
+		const QString tip = w->pane()->view()->selection()->currentIndex().data(Qt::ToolTipRole).toString();
+		QVERIFY2(tip.contains("&lt;b&gt;bold"), qPrintable(tip));
+	}
+
+	void theTerminal()
+	{
+		if (!QFile::exists(Terminal::plugin))
+			QSKIP("the plugin with the terminal is not installed");
+		Folder f;
+		write(f("a.txt"));
+		QDir().mkpath(f("it's a \"folder\""));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w.key(Qt::Key_F4);
+		if (!w->terminal())
+			QSKIP("Konsole is not installed");
+		QTRY_VERIFY(w->terminal()->isAncestorOf(QApplication::focusWidget()));
+		QTest::qWait(500);
+		w.key(Qt::Key_Delete);	// belongs to the shell
+		w.key(Qt::Key_Delete, Qt::ShiftModifier);
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		QTest::qWait(300);
+		QVERIFY(QFile::exists(f("a.txt")));
+		QVERIFY(!QApplication::activeModalWidget());
+		const QMimeData *copied = QApplication::clipboard()->mimeData();	// none while it is empty
+		QVERIFY(!copied || !KIO::isClipboardDataCut(copied));
+		QCOMPARE(w->terminal()->running(), QString());
+		w->go(url(f("it's a \"folder\"")));	// the shell goes along
+		w.wait();
+		QTest::qWait(500);
+		QTest::keyClicks(QApplication::focusWidget() && w->terminal()->isAncestorOf(QApplication::focusWidget()) ? QApplication::focusWidget() : w->terminal()->focusProxy(), "touch here; exit\r");
+		QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(f("it's a \"folder\"/here")), 10000);
+		QTRY_VERIFY_WITH_TIMEOUT(!w->terminal(), 10000);
+	}
+
+	void otherProgramsAskForFiles()
+	{
+		Folder f;
+		write(f("a/one.txt"));
+		write(f("b/two.txt"));
+		if (!QDBusConnection::sessionBus().isConnected())
+			QSKIP("there is no session bus");
+		QObject owner;
+		new FileManager1(&owner);
+		const int before = int(Window::all().size());
+		QDBusMessage call = QDBusMessage::createMethodCall("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems");
+		call << QStringList({url(f("a/one.txt")).toString(), url(f("b/two.txt")).toString()}) << QString();
+		QDBusConnection::sessionBus().asyncCall(call);
+		QTRY_COMPARE(int(Window::all().size()), before + 2);
+		QTRY_COMPARE(Window::all().last()->pane()->view()->chosen().value(0).name(), "two.txt");
+		QDBusConnection::sessionBus().asyncCall(call);	// they are there already
+		QTest::qWait(500);
+		QCOMPARE(int(Window::all().size()), before + 2);
+		QDBusInterface wrong("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1");
+		wrong.asyncCall("ShowItems", QStringList({"", "nonsense", "javascript:alert(1)"}), "");
+		QTest::qWait(300);
+		QCOMPARE(int(Window::all().size()), before + 2);
+		for (Window *w : Window::all())
+			w->close();
+	}
+
+	void theViewStays()
+	{
+		Folder f;
+		write(f("a"));
+		{
+			Shown w(url(f()));
+			w.key(Qt::Key_2, Qt::ControlModifier);
+			w.run("hidden");
+			w->pane()->view()->sort(FolderModel::Size, Qt::DescendingOrder);
+			Q_EMIT w->pane()->view()->sorted(FolderModel::Size, Qt::DescendingOrder);
+			w.run("larger");
+		}
+		Shown w(url(f()));
+		QCOMPARE(w->pane()->view()->mode(), FileView::Details);
+		QVERIFY(w->pane()->model()->showsHidden());
+		QCOMPARE(w->pane()->model()->sortColumn(), int(FolderModel::Size));
+		QCOMPARE(w->pane()->view()->zoom(), 1);
+		QVERIFY(w->action("table")->isChecked());
+		QVERIFY(w->action("reverse")->isChecked());
+	}
+
+	void aNarrowWindow()
+	{
+		Folder f;
+		Shown w(url(f()));
+		w->resize(1120, 680);
+		QTest::qWait(100);
+		QVERIFY(w->details()->isVisible());
+		w->resize(700, 500);
+		QTest::qWait(100);
+		QVERIFY(!w->details()->isVisible());
+		QVERIFY(w->places()->isVisible());
+		w->resize(500, 400);
+		QTest::qWait(100);
+		QVERIFY(!w->places()->isVisible());
+		QVERIFY2(w->width() == 500, qPrintable(QString::number(w->width())));
+		w.key(Qt::Key_F11);	// opens in a narrow window as well, if someone wants that
+		QTRY_VERIFY(w->details()->isVisible());
+		w->resize(1120, 680);
+		QTRY_VERIFY(w->places()->isVisible());
+	}
+
+	void dropping()
+	{
+		Folder f;
+		write(f("a.txt"));
+		QDir().mkpath(f("folder"));
+		Shown w(url(f()));
+		QWidget *port = w->pane()->view()->view()->viewport();
+		const auto send = [&](const QString &file, const QString &on, Qt::KeyboardModifiers with) {
+			QMimeData data;
+			data.setUrls({url(file)});
+			const QModelIndex i = on.isEmpty() ? QModelIndex() : w->pane()->model()->find(url(on));
+			const QPoint where = i.isValid() ? w->pane()->view()->view()->visualRect(i).center() : QPoint(port->width() - 4, port->height() - 4);
+			QDragEnterEvent enter(where, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, with);
+			QCoreApplication::sendEvent(port, &enter);
+			QDragMoveEvent move(where, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, with);
+			QCoreApplication::sendEvent(port, &move);
+			QDragLeaveEvent leave;
+			QCoreApplication::sendEvent(port, &leave);
+			return move.isAccepted();
+		};
+		QVERIFY(send(f("a.txt"), f("folder"), {}));
+		QVERIFY(!send(f("a.txt"), {}, {}));	// it is there already
+		QVERIFY(send(f("a.txt"), {}, Qt::ControlModifier));	// a copy
+		QVERIFY(!send(f("folder"), f("folder"), {}));
+		QVERIFY(send(s_home + "/secret", {}, {}));
+		w.key(Qt::Key_2, Qt::ControlModifier);
+		port = w->pane()->view()->view()->viewport();
+		QTest::qWait(60);
+		QVERIFY(send(f("a.txt"), f("folder"), {}));
+		QVERIFY(!send(f("a.txt"), {}, {}));
+	}
+
+	void theMenus()
+	{
+		Folder f;
+		write(f("a.txt"), "text");
+		QDir().mkpath(f("folder"));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		std::unique_ptr<QMenu> menu(w->menu(true));
+		for (const char *name : {"cut", "copy", "copy-path", "rename", "trash", "properties"})
+			QVERIFY2(menu->actions().contains(w->action(name)) && w->action(name)->isEnabled(), name);
+		w.choose({"folder"});
+		menu.reset(w->menu(true));
+		for (const char *name : {"open", "open-tab", "terminal-here"})
+			QVERIFY2(menu->actions().contains(w->action(name)), name);
+		w->pane()->view()->selection()->clear();
+		menu.reset(w->menu(false));
+		QVERIFY(menu->actions().contains(w->action("terminal-here")));
+		menu.reset();
+		w.run("copy-path");
+		QCOMPARE(QApplication::clipboard()->text(), f());
+		for (const QToolButton *b : w->findChildren<QToolButton *>())
+			QVERIFY2(!b->isVisible() || qobject_cast<QLineEdit *>(b->parent()) || !b->toolTip().isEmpty() || !b->text().isEmpty() || !b->accessibleName().isEmpty(), qPrintable(QString("A button in %1 has no name").arg(b->parent()->metaObject()->className())));
+		// A shortcut that two actions share does nothing
+		QHash<QString, QString> keys;
+		for (const QAction *a : w->findChildren<QAction *>()) {
+			if (a->objectName().isEmpty() || a->parent() != w.w)
+				continue;
+			for (const QKeySequence &k : a->shortcuts()) {
+				QVERIFY2(!keys.contains(k.toString()), qPrintable(k.toString() + ": " + a->objectName() + ", " + keys.value(k.toString())));
+				keys.insert(k.toString(), a->objectName());
+			}
+		}
+	}
+};
+
+int main(int argc, char **argv)
+{
+	QTemporaryDir home;
+	s_home = home.path();
+	for (const char *name : {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"})
+		qunsetenv(name);
+	qputenv("HOME", home.path().toUtf8());
+	QApplication app(argc, argv);
+	app.setApplicationName("files-test");
+	app.setQuitOnLastWindowClosed(false);
+	FilesTest test;
+	return QTest::qExec(&test, argc, argv);
+}
+
+#include "files_test.moc"
