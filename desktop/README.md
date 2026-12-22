@@ -39,7 +39,8 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector.
+`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/settings_test.py` for
+Valcon Settings: it works the controls and asks the system whether each one took effect.
 
 ## Change it
 
@@ -56,6 +57,7 @@ serial log and screenshots of the virtual display in `tests/results/`.
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
+| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
@@ -67,6 +69,18 @@ need no change.
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
 
+## Settings
+
+Valcon Settings has eight groups, each with a few tabs. It writes to Plasma's own settings, so
+System Settings and Valcon Settings always agree. A row marked `advanced=True` shows only in the
+advanced view, and search finds it in both. To add a setting, add a row to the page in
+`settings/includes/usr/lib/valcon-settings/pages/`. `valcon-settings NAME` opens a page.
+
+Changes that need the administrator go through `settings/includes/usr/lib/valcon-settings/admin`,
+which accepts a fixed list of requests and asks for the password.
+
+The firewall refuses every connection from outside. Ports are opened in Security, Protection.
+
 ## Known gaps
 
 - Konsole drops the logo from its greeting when the window is resized.
@@ -76,3 +90,4 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
+- Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

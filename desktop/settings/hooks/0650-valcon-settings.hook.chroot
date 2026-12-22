@@ -23,3 +23,6 @@ sed -i 's/^\( *\)metaData: internalAboutDialog.metaData$/&\n\1implicitHeight: Ma
 sed -i 's/implicitWidth: Kirigami.Units.gridUnit \* 40$/implicitWidth: Kirigami.Units.gridUnit * 52/' AppletConfiguration.qml
 grep -q 'implicitHeight: Math.round(root.height' ConfigurationContainmentActions.qml
 grep -q 'implicitWidth: Kirigami.Units.gridUnit \* 52' AppletConfiguration.qml
+
+# Compiled ahead, so that the window opens sooner.
+python3 -m compileall -q /usr/lib/valcon-settings

@@ -1,6 +1,6 @@
 """Help with seeing, hearing and typing."""
 
-from system import has, read_bool, read_int, reload_kwin, write
+from system import has, read_bool, read_int, set_effect, write
 from widgets import Choice, Page, Switch
 
 from pages.appearance import animations, set_animations, set_text_size, text_size
@@ -10,11 +10,6 @@ FILTERS = ((None, "Off"), (0, "Red weakness (protan)"), (1, "Green weakness (deu
 
 def effect(name):
     return read_bool("kwinrc", "Plugins", f"{name}Enabled")
-
-
-def set_effect(name, on):
-    write("kwinrc", "Plugins", f"{name}Enabled", on)
-    reload_kwin()
 
 
 def set_filter(mode):

@@ -2,8 +2,10 @@
 whether each one took effect. settings_test.py copies this file into the virtual machine.
 Every setting is put back. Prints one line of JSON for each check.
 """
+import faulthandler
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -13,13 +15,14 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import main  # noqa: E402
 
+faulthandler.register(signal.SIGUSR1)   # kill -USR1 shows where it waits
 app = QApplication([])
 app.setApplicationName("valcon-settings")
 app.setDesktopFileName("valcon-settings")
 started = time.time()
 window = main.Window()
 window.show()
-only = sys.argv[1:]
+only = [name.replace("_", " ") for name in sys.argv[1:] if name != "--controls"]
 
 
 def spin(seconds):
@@ -39,7 +42,7 @@ def report(name, passed, detail=""):
 
 def open_page(name):
     window.open(name)
-    page = window.pages[name]
+    page = window.page(name)
     end = time.time() + 60
     spin(0.3)
     while (page.loading or page.jobs) and time.time() < end:
@@ -85,13 +88,15 @@ def kde(file, *where):
 
 spin(1)
 report("The window opens", window.isVisible(), f"{time.time() - started:.1f} s")
-if not only:
+if not only and "--controls" not in sys.argv:
     window.advanced.setChecked(True)
     window.set_advanced(True)
-    for name in window.pages:
+    for name in window.kinds:
+        began = time.time()
         page = open_page(name)
+        took = f"{time.time() - began:.1f} s"
         wide = page.minimumSizeHint().width() - window.stack.currentWidget().viewport().width()
-        report(f"Page {page.title}", not page.message.text() and wide <= 0, page.message.text() or (f"{wide} px too wide" if wide > 0 else ""))
+        report(f"Page {page.title}", not page.message.text() and wide <= 0, page.message.text() or (f"{wide} px too wide" if wide > 0 else took))
         window.grab().save(f"/tmp/settings-{name}.png")
 
 VOLUME = "wpctl get-volume @DEFAULT_AUDIO_SINK@"
@@ -125,7 +130,7 @@ setting("security", "Screen lock time", "Lock the screen after", 15, kde("kscree
 setting("security", "Recent files", "Recent files", False, kde("kactivitymanagerdrc", "Plugins", "org.kde.ActivityManager.ResourceScoringEnabled"), "false", (True, "true"))
 
 if not only or "Search" in only:
-    for words, wanted in (("wifi", "Wi-Fi"), ("firewall", "Firewall"), ("dark", "Theme"), ("microphone", "Microphone"), ("watt", "Energy")):
+    for words, wanted in (("wifi", "Internet"), ("firewall", "Firewall"), ("dark", "Theme"), ("microphone", "Microphone"), ("watt", "Energy")):
         window.search.setText(words)
         spin(0.5)
         titles = [r.title_text for r in window.results.rows()][:8]

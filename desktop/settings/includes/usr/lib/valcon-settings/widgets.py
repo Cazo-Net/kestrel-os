@@ -471,12 +471,14 @@ class Page(QWidget):
         self.jobs = 0
         self.loading = self.stale = False
         self.column = QVBoxLayout(self)
-        self.column.setContentsMargins(32, 20, 32, 28)
+        self.set_edge(32)
         self.column.setSpacing(20)
         self.message = text()
         self.message.hide()
         self.column.addWidget(self.message)
         self.build()
+        for card in self.cards:
+            card.body.setEnabled(False)   # until the first look at the system, nothing here is true
         links = [(module, words) for module, words in self.more if module in window.modules]
         if links:
             card = self.card("More options")
@@ -490,7 +492,7 @@ class Page(QWidget):
         self.column.addWidget(self.hidden, 0, Qt.AlignmentFlag.AlignLeft)
         self.column.addStretch(1)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.refresh)
+        self.timer.timeout.connect(lambda: None if self.loading or self.jobs else self.refresh())
 
     def build(self):
         raise NotImplementedError
@@ -506,6 +508,9 @@ class Page(QWidget):
         self.cards.append(card)
         self.column.addWidget(card)
         return card
+
+    def set_edge(self, edge):
+        self.column.setContentsMargins(edge, 20, edge, 28)
 
     def rows(self):
         return [row for card in self.cards for row in card.rows]
@@ -541,6 +546,8 @@ class Page(QWidget):
 
     def loaded(self, state, error):
         self.loading = False
+        for card in self.cards:
+            card.body.setEnabled(True)
         if self.jobs or any(row.busy() for row in self.rows()):
             self.stale = True   # the user is changing something: look again afterwards
             return

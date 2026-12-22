@@ -26,7 +26,7 @@ def strict():
     if not has("valcon-security"):
         return None
     try:
-        return json.loads(run("pkexec", "/usr/bin/valcon-security", "check"))
+        return json.loads(run("pkexec", "/usr/bin/valcon-security", "check", "--json"))
     except (Failed, ValueError):
         return {}
 

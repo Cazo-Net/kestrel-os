@@ -1,5 +1,5 @@
 """Mouse and touchpad. KWin applies every change at once and remembers it for the device."""
-from system import get, get_all, kde_changed, put, read_bool, read_int, reload_kwin, write
+from system import get, get_all, kde_changed, put, read_bool, read_int, set_effect, write
 from widgets import Choice, Page, Slider, Switch
 
 KWIN, PATH, DEVICE = "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDevice"
@@ -67,8 +67,7 @@ class Pointer(Page):
         kde_changed(5)
 
     def set_shake(self, on):
-        write("kwinrc", "Plugins", "shakecursorEnabled", on)
-        reload_kwin()
+        set_effect("shakecursor", on)
 
     def change(self, kind, name, on):
         if name == "enabled" and not on and not self.found["mouse"]:

@@ -12,6 +12,12 @@ Item {
 
     required property var hub
     property bool networks: false
+    // Plasma says "Wi-Fi: Connected to Home", with a line for each connection. Wi-Fi comes first here.
+    function connection() {
+        const lines = hub.network.activeConnections.split("\n");
+        return (lines.find(line => /^(Wi-Fi|WLAN|Wireless)/i.test(line)) ?? lines[0]).replace(/^.*Connected to /, "");
+    }
+
     readonly property var modeNames: ({ "power-saver": "Saves power", "balanced": "Balanced", "performance": "Full power" })
 
     Layout.minimumWidth: Kirigami.Units.gridUnit * 22
@@ -52,7 +58,7 @@ Item {
             Tile {
                 icon: panel.hub.wifiThere ? "network-wireless-symbolic" : "network-wired-symbolic"
                 title: panel.hub.wifiThere ? "Wi-Fi" : "Network"
-                note: panel.hub.network.activeConnections.split("\n")[0].replace(/^Connected to /, "") || "Not connected"
+                note: panel.connection() || "Not connected"
                 on: panel.hub.wifiThere ? panel.hub.enabled_.wirelessEnabled : panel.hub.enabled_.networkingEnabled
                 arrow: true
                 onToggled: panel.hub.wifiThere ? panel.hub.handler.enableWireless(!on) : panel.hub.handler.enableNetworking(!on)

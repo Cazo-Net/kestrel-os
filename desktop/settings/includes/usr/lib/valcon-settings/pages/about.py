@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
 
-from system import Failed, has, open_app, run
+from system import Failed, open_app, run
 from widgets import Page, button, scaled, text
 
 SITE = "https://valcon.cazonet.org"
@@ -43,9 +43,9 @@ def computer():
 
 
 def system():
-    plasma = re.search(r"[\d.]+", run("plasmashell", "--version", check=False)) if has("plasmashell") else None
+    plasma = re.search(r"^X-KDE-PluginInfo-Version=(\S+)", first("/usr/share/wayland-sessions/plasma.desktop"), re.M)
     debian = first("/etc/debian_version")
-    return [("Built on", f"Debian {debian}"), ("Desktop", f"KDE Plasma {plasma[0]}" if plasma else ""), ("Kernel", f"Linux {first('/proc/sys/kernel/osrelease')}")]
+    return [("Built on", f"Debian {debian}"), ("Desktop", f"KDE Plasma {plasma[1]}" if plasma else ""), ("Kernel", f"Linux {first('/proc/sys/kernel/osrelease')}")]
 
 
 class About(Page):

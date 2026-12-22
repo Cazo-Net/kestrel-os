@@ -1,17 +1,34 @@
 """Updates of the system and its programs, through Debian's package manager."""
 import datetime
+import json
 import pathlib
 import re
 
-from system import as_admin, has, run
+from PySide6.QtWidgets import QInputDialog
+
+from system import as_admin, as_root, has, run
 from widgets import Page, Row, Switch, button
 
 LISTS = pathlib.Path("/var/lib/apt/lists")
+STATUS = pathlib.Path("/var/lib/dpkg/status")
 RESTART = pathlib.Path("/run/reboot-required")
+UNDO = "/usr/bin/valcon-undo"
+
+
+_known = {}
 
 
 def waiting():
-    """[(package, new version, is a security update)]"""
+    """[(package, new version, is a security update)]. Asks apt again only when its lists or the installed packages changed."""
+    now = tuple(path.stat().st_mtime for path in (LISTS, STATUS) if path.exists())
+    if now not in _known:
+        found = _ask_apt()
+        _known.clear()
+        _known[now] = found
+    return _known[now]
+
+
+def _ask_apt():
     found = []
     for line in run("apt", "list", "--upgradable", check=False).splitlines():
         if match := re.match(r"([^/\s]+)/(\S+) (\S+) ", line):
@@ -34,25 +51,41 @@ def live():
     return pathlib.Path("/run/live/medium").is_dir()
 
 
+def earlier():
+    """The states that this computer can go back to, or None where valcon-undo is missing or cannot work."""
+    if not has(UNDO):
+        return None
+    found = json.loads(run(UNDO, "list", "--json", check=False) or "{}")
+    return found if found.get("available") else None
+
+
+def day(when):
+    """'22 December, 15:04' from a number of seconds or an ISO date."""
+    when = datetime.datetime.fromtimestamp(when) if isinstance(when, (int, float)) else datetime.datetime.fromisoformat(when)
+    return f"{when.astimezone():%-d %B, %H:%M}"
+
+
 class Updates(Page):
     name, title, icon, again = "updates", "Updates", "view-refresh-symbolic", 0
     also = ("update",)
     note = "New versions of the system and its programs."
-    words = "upgrade security patch version software"
+    words = "upgrade security patch version software undo go back rollback"
 
     def build(self):
         card = self.card()
         self.state = card.row("Updates", "", button("Check now", self.check), words="search refresh")
         self.install = card.row("Install", "", button("Install all", self.go, main=True))
         self.restart = card.row("Restart needed", "An update takes effect after a restart.",
-                                button("Restart", lambda: self.do(lambda: run("qdbus6", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt.promptReboot"))))
+                                button("Restart", self.ask_restart))
         self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day. Nothing restarts by itself.",
                              Switch(), words="automatic unattended")
         self.auto.control.chosen.connect(self.set_auto)
+        self.past = self.card("Undo an update")
+        self.keep = self.card().row("Keep today's state", "A point you can go back to, for example before you try something.", button("Keep", self.save), words="snapshot", advanced=True)
         self.list = self.card("Waiting")
 
     def load(self):
-        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": RESTART.exists(), "live": live()}
+        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": RESTART.exists(), "live": live(), "past": earlier()}
 
     def show_state(self, state):
         found, when = state["waiting"], state["checked"]
@@ -66,6 +99,52 @@ class Updates(Page):
         self.auto.set_available(state["auto"] is not None)
         self.auto.control.show_value(state["auto"])
         self.list.replace_rows([Row(name, version + (", security" if security else "")) for name, version, security in sorted(found, key=lambda p: (not p[2], p[0]))[:200]])
+
+        self.show_past(state["past"])
+
+    def show_past(self, past):
+        self.keep.set_available(past)
+        self.past.set_available(past)
+        if not past:
+            return
+        rows = []
+        points, blocked = past.get("points", []), past.get("blocked", [])
+        planned = next((point for point in points if point["id"] == past.get("planned")), None)
+        if planned:
+            rows.append(Row("Goes back at the next restart", f"To {self.title_of(planned)}.", button("Restart now", self.ask_restart, main=True)))
+            rows.append(Row("Stay as it is now", "", button("Cancel going back", lambda: self.do(lambda: as_root(UNDO, "cancel")))))
+        if blocked:
+            rows.append(Row("Held back after you went back", f"{', '.join(blocked[:12])}{' and more' if len(blocked) > 12 else ''}. A security fix can be among them.",
+                            button("Allow again", lambda: self.do(lambda: as_root(UNDO, "allow")))))
+        for point in points:
+            changed = point.get("packages", [])
+            note = ", ".join(f"{name} {old} to {new}" if old and new else name for name, old, new in changed[:3])
+            note += f" and {len(changed) - 3} more" if len(changed) > 3 else ""
+            rows.append(Row(self.title_of(point), note, button("Go back", lambda point=point: self.back(point))))
+            rows.append(Row(f"Remove the state of {day(point['time'])}", "Frees its space on the disk.",
+                            button("Remove", lambda point=point: self.forget(point)), advanced=True))
+        self.past.replace_rows(rows or [Row("None yet", "Valcon keeps the state before each update.")])
+
+    def title_of(self, point):
+        return f"{day(point['time'])}, {point.get('title') or {'update': 'before an update', 'undo': 'before going back'}.get(point.get('kind'), 'kept by you')}"
+
+    def ask_restart(self):
+        self.do(lambda: run("qdbus6", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt.promptReboot"))
+
+    def back(self, point):
+        if self.sure(f"Go back to {day(point['time'])}?",
+                     "At the next restart, programs and system settings return to how they were then. Your files, accounts, passwords, Wi-Fi and VPN "
+                     "connections stay. Valcon keeps today's state too, so you can undo this.", "Go back"):
+            self.do(lambda: as_root(UNDO, "back", point["id"]))
+
+    def forget(self, point):
+        if self.sure(f"Remove the state of {day(point['time'])}?", "You can't go back to it afterwards.", "Remove"):
+            self.do(lambda: as_root(UNDO, "delete", point["id"]))
+
+    def save(self):
+        note, agreed = QInputDialog.getText(self, "Keep today's state", "Name")
+        if agreed and note.strip():
+            self.do(lambda: as_root(UNDO, "save", note.strip()))
 
     def check(self):
         self.say("Looking for updates…")

@@ -65,3 +65,5 @@ mesa-utils
 usbutils
 vulkan-tools
 wayland-utils
+# The password prompt before changes that need the administrator
+pkexec

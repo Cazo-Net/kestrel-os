@@ -2,6 +2,7 @@
 import configparser
 import os
 import pathlib
+from concurrent.futures import ThreadPoolExecutor
 
 from system import open_app, read, run, write
 from widgets import Choice, Page, Row, Switch, button
@@ -106,7 +107,9 @@ class Apps(Page):
 
     def load(self):
         installed = programs()
-        return {"programs": installed, "now": [run("xdg-mime", "query", "default", types[0], check=False) for _title, types, _c in KINDS],
+        with ThreadPoolExecutor() as pool:
+            now = list(pool.map(lambda kind: run("xdg-mime", "query", "default", kind[1][0], check=False), KINDS))
+        return {"programs": installed, "now": now,
                 "terminal": read("kdeglobals", "General", "TerminalService", default="org.kde.konsole.desktop"), "start": starting()}
 
     def show_state(self, state):

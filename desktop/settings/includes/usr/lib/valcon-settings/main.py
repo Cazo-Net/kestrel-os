@@ -35,6 +35,8 @@ class Entry(QStyledItemDelegate):
         if picked:
             paint.fillRect(box.left(), box.top(), 3, box.height(), colors.color(QPalette.ColorRole.Highlight))
         index.data(Qt.ItemDataRole.DecorationRole).paint(paint, box.left() + 14, box.top() + (box.height() - 20) // 2, 20, 20)
+        if box.width() < 100:
+            return
         paint.setPen(colors.color(QPalette.ColorRole.Text))
         paint.drawText(box.adjusted(46, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
 
@@ -44,10 +46,11 @@ class Window(QWidget):
         super().__init__()
         self.setWindowTitle("Valcon Settings")
         self.resize(1040, 740)
-        self.setMinimumSize(760, 480)
+        self.setMinimumSize(560, 420)   # two windows fit side by side on a small screen
         self.saved = QSettings("valcon", "settings")
         self.modules = system.modules()
 
+        self.narrow = False
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search settings")
         self.search.setClearButtonEnabled(True)
@@ -64,27 +67,28 @@ class Window(QWidget):
         self.advanced = Switch("Show advanced settings")
         self.advanced.show_value(self.saved.value("advanced", False, bool))
         self.advanced.chosen.connect(self.set_advanced)
-        label = QLabel("Advanced settings")
-        bottom = QHBoxLayout()
+        self.advanced.setToolTip("Advanced settings")
+        self.label = QLabel("Advanced settings")
+        self.bottom = bottom = QHBoxLayout()
         bottom.setContentsMargins(14, 0, 12, 0)
-        bottom.addWidget(label, 1)
+        bottom.addWidget(self.label, 1)
         bottom.addWidget(self.advanced)
         side = QVBoxLayout()
         side.setContentsMargins(0, 12, 0, 12)
         side.setSpacing(12)
-        top = QHBoxLayout()
-        top.setContentsMargins(12, 0, 12, 0)
-        top.addWidget(self.search)
-        side.addLayout(top)
+        self.top = QHBoxLayout()
+        self.top.setContentsMargins(12, 0, 12, 0)
+        self.top.addWidget(self.search)
+        side.addLayout(self.top)
         side.addWidget(self.menu, 1)
         side.addLayout(bottom)
-        left = QWidget()
-        left.setLayout(side)
-        left.setFixedWidth(224)
+        self.left = QWidget()
+        self.left.setLayout(side)
+        self.left.setFixedWidth(224)
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
-        self.groups = []    # the title and the pages of each entry in the list
+        self.kinds = {kind.name: kind for _title, kinds in GROUPS for kind in kinds}
         self.last = {}      # the tab that was open last in each group
         self.heading = scaled(text(), 1.7, 600)
         self.heading.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -92,23 +96,22 @@ class Window(QWidget):
         self.tabs.setAccessibleName("Pages of this group")
         self.tabs.chosen.connect(self.show_page)
         for title, kinds in GROUPS:
-            pages = [kind(self) for kind in kinds]
-            for page in pages:
-                page.set_advanced(self.advanced.isChecked())
-                self.pages[page.name] = page
-                self.add_area(page)
-            self.groups.append((title, pages))
-            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(pages[0].icon), title))
+            item = QListWidgetItem(QIcon.fromTheme(kinds[0].icon), title)
+            item.setToolTip(title)
+            self.menu.addItem(item)
+        # The window opens with one page. The others follow while the user looks at it.
+        self.builder = QTimer(self, interval=0)
+        self.builder.timeout.connect(self.build_next)
         self.results = Results(self)
         self.add_area(self.results)
         whole = QHBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
-        whole.addWidget(left)
+        whole.addWidget(self.left)
         line = QFrame()
         line.setFrameShape(QFrame.Shape.VLine)
         whole.addWidget(line)
-        head = QVBoxLayout()
+        self.head = head = QVBoxLayout()
         head.setContentsMargins(32, 24, 32, 0)
         head.setSpacing(8)
         head.addWidget(self.heading)
@@ -133,22 +136,63 @@ class Window(QWidget):
         self.areas[page] = area
         self.stack.addWidget(area)
 
-    def group_of(self, page):
-        return next(i for i, (_title, pages) in enumerate(self.groups) if page in pages)
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.narrow != (event.size().width() < 800):
+            self.narrow = not self.narrow
+            self.fit()
+
+    def fit(self):
+        """In a narrow window the list shows only its icons, and the search moves above the page."""
+        edge = 18 if self.narrow else 32
+        self.left.setFixedWidth(56 if self.narrow else 224)
+        self.label.setVisible(not self.narrow)
+        self.bottom.setContentsMargins(6 if self.narrow else 14, 0, 6 if self.narrow else 12, 0)
+        self.head.setContentsMargins(edge, 12 if self.narrow else 24, edge, 0)
+        if self.narrow:
+            self.head.insertWidget(0, self.search)
+        else:
+            self.top.addWidget(self.search)
+        for page in (*self.pages.values(), self.results):
+            page.set_edge(edge)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(300, self.builder.start)
+
+    def page(self, name):
+        """A page, built when it is first needed."""
+        if name not in self.pages:
+            page = self.kinds[name](self)
+            page.set_advanced(self.advanced.isChecked())
+            page.set_edge(18 if self.narrow else 32)
+            self.pages[name] = page
+            self.add_area(page)
+        return self.pages[name]
+
+    def build_next(self):
+        for name in self.kinds:
+            if name not in self.pages:
+                self.page(name)
+                return
+        self.builder.stop()
+
+    def group_of(self, name):
+        return next(i for i, (_title, kinds) in enumerate(GROUPS) if self.kinds[name] in kinds)
 
     def place(self, page):
         """Where a page is, in words."""
-        title, pages = self.groups[self.group_of(page)]
-        return title if len(pages) == 1 or title == page.title else f"{title}, {page.title}"
+        title, kinds = GROUPS[self.group_of(page.name)]
+        return title if len(kinds) == 1 or title == page.title else f"{title}, {page.title}"
 
     def show_group(self, number):
         if number >= 0:
-            self.show_page(self.last.get(number, self.groups[number][1][0].name))
+            self.show_page(self.last.get(number, GROUPS[number][1][0].name))
 
     def show_page(self, name):
-        page = self.pages[name]
-        number = self.group_of(page)
-        title, pages = self.groups[number]
+        page = self.page(name)
+        number = self.group_of(name)
+        title, kinds = GROUPS[number]
         if page.only_advanced and not self.advanced.isChecked():
             self.turn_advanced(True)
         self.last[number] = name
@@ -156,17 +200,17 @@ class Window(QWidget):
         self.menu.setCurrentRow(number)
         self.menu.blockSignals(False)
         self.heading.setText(title)
-        self.tabs.set_options([(p.name, p.title) for p in pages if self.advanced.isChecked() or not p.only_advanced])
+        self.tabs.set_options([(p.name, p.title) for p in kinds if self.advanced.isChecked() or not p.only_advanced])
         self.tabs.show_value(name)
         self.stack.setCurrentWidget(self.areas[page])
         self.areas[page].verticalScrollBar().setValue(0)
 
     def open(self, name):
         """Open a page by its name, or search for the words when there is no such page."""
-        page = self.pages.get(name) or next((p for p in self.pages.values() if name in p.also), None)
-        if page:
+        kind = self.kinds.get(name) or next((k for k in self.kinds.values() if name in k.also), None)
+        if kind:
             self.leave_search()
-            self.show_page(page.name)
+            self.show_page(kind.name)
         elif name:
             self.search.setText(name)
 
@@ -195,12 +239,14 @@ class Window(QWidget):
     def show_again(self):
         """Show the group that is picked in the list, with the tabs that the view allows."""
         number = max(self.menu.currentRow(), 0)
-        pages = self.groups[number][1]
-        page = self.pages[self.last.get(number, pages[0].name)]
-        self.show_page(pages[0].name if page.only_advanced and not self.advanced.isChecked() else page.name)
+        first = GROUPS[number][1][0].name
+        name = self.last.get(number, first)
+        self.show_page(first if self.kinds[name].only_advanced and not self.advanced.isChecked() else name)
 
     def find(self, words):
         if words.strip():
+            for name in self.kinds:
+                self.page(name)
             self.results.show_for(words)
             self.heading.setText("Search")
             self.tabs.hide()

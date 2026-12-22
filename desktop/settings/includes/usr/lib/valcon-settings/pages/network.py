@@ -17,7 +17,8 @@ def fields(line):
 
 
 def nm(*args, **options):
-    return [fields(line) for line in run("nmcli", "-t", *args, **options).splitlines()]
+    # With two Wi-Fi adapters, nmcli puts an empty line between their networks.
+    return [fields(line) for line in run("nmcli", "-t", *args, **options).splitlines() if line]
 
 
 def devices():
@@ -67,18 +68,21 @@ def saved():
 def join(name, password=None, hidden=False):
     """Connect to a new network. The password goes through a pipe, where other programs can't read it."""
     options = ("hidden", "yes") if hidden else ()
+    before = {row["uuid"] for row in saved()}
     try:
         if password:
-            run("nmcli", "--ask", "--wait", "45", "device", "wifi", "connect", name, *options, give=password + "\n")
+            run("nmcli", "--ask", "--wait", "30", "device", "wifi", "connect", name, *options, give=password + "\n")
         else:
-            run("nmcli", "--wait", "45", "device", "wifi", "connect", name, *options)
+            run("nmcli", "--wait", "30", "device", "wifi", "connect", name, *options)
     except Failed as problem:
-        for row in saved():   # nmcli keeps a connection that never worked
-            if row["name"] == name and row["active"] != "yes":
+        for row in saved():   # nmcli keeps a connection that never worked, and goes on trying
+            if row["name"] == name and row["uuid"] not in before:
                 run("nmcli", "connection", "delete", row["uuid"], check=False)
         said = str(problem)
         if "Secrets were required" in said or "802-1x" in said or "psk" in said.lower():
             raise Failed(f"The password for {name} is not right.") from None
+        if password and "Timeout" in said:
+            raise Failed(f"{name} did not let this computer in. Check the password.") from None
         raise
 
 
@@ -334,5 +338,5 @@ class Network(Page):
             if any(row["name"] == HOTSPOT for row in saved()):
                 run("nmcli", "--wait", "45", "connection", "up", HOTSPOT)
             else:   # NetworkManager makes up a password
-                run("nmcli", "--wait", "45", "device", "wifi", "hotspot", "ifname", wireless, "con-name", HOTSPOT, "ssid", "Valcon")
+                run("nmcli", "--wait", "30", "device", "wifi", "hotspot", "ifname", wireless, "con-name", HOTSPOT, "ssid", "Valcon")
         self.do(start if on else lambda: run("nmcli", "connection", "down", HOTSPOT))

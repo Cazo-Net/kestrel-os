@@ -7,6 +7,7 @@ import configparser
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -52,7 +53,12 @@ def open_app(*command):
 
 def as_admin(*command):
     """Run one of our own few commands as root. Polkit asks for the owner's password."""
-    done = subprocess.run(["pkexec", HELPER, *map(str, command)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    return as_root(HELPER, *command)
+
+
+def as_root(*command):
+    """Run a Valcon program that has its own polkit rule."""
+    done = subprocess.run(["pkexec", *map(str, command)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if done.returncode in (126, 127):
         raise Cancelled("The password was not given, so nothing changed.")
     if done.returncode:
@@ -115,9 +121,42 @@ def _where(where):
     return [*parts, "--key", key]
 
 
+def _keys(path):
+    """{(groups, key): value} of one of KDE's settings files."""
+    try:
+        lines = pathlib.Path(path).read_text(errors="replace").splitlines()
+    except OSError:
+        return {}
+    found, group = {}, ()
+    for line in lines:
+        line = line.strip()
+        if line.startswith("["):
+            group = tuple(re.sub(r"\[\$\w+\]$", "", line)[1:-1].split("]["))
+        elif "=" in line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            name, *marks = key.strip().split("[$")
+            if "[" in name:
+                continue   # a translation
+            deleted = any("d" in mark for mark in marks)
+            found[group, name.strip()] = None if deleted else re.sub(
+                r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m[1], m[1] if m[1] == "\\" else m[0]), value.strip())
+    return found
+
+
 def read(*where, default=""):
-    """read(file, group..., key): the user's value, or the system-wide one."""
-    return run("kreadconfig6", *_where(where), "--default", default)
+    """read(file, group..., key): the user's value, or the system-wide one.
+
+    Reads the files itself, in KDE's order, because kreadconfig6 starts a program for every key.
+    """
+    file, *groups, key = where
+    home = os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config"
+    folders = [home, *(os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":")]
+    for folder in folders:   # joining an absolute path gives that path
+        known = _keys(pathlib.Path(folder) / file)
+        if (tuple(groups), key) in known:
+            value = known[tuple(groups), key]
+            return default if value is None else value
+    return default
 
 
 def read_bool(*where, default=False):
@@ -139,8 +178,11 @@ def write(*where_and_value):
     run("kwriteconfig6", "--notify", *_where(where), *kind, "--", text)
 
 
-def reload_kwin():
-    run("busctl", "--user", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
+def set_effect(name, on):
+    """Turn an effect of KWin on or off, now and from now on."""
+    write("kwinrc", "Plugins", f"{name}Enabled", on)
+    # KWin reads the file when it starts, and changes a running effect only when asked.
+    run("qdbus6", "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{'loadEffect' if on else 'unloadEffect'}", name)
 
 
 def kde_changed(kind, detail=0):

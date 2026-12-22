@@ -2,10 +2,11 @@
 import importlib.machinery
 import importlib.util
 import re
+import time
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QGridLayout
+from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QGridLayout, QSizePolicy
 
 from system import Failed, kde_changed, open_app, read, read_bool, run, write
 from widgets import Choice, Page, Segments, Switch, button, over
@@ -61,6 +62,8 @@ class Theme(QAbstractButton):
 
     def __init__(self, name, title):
         super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setMaximumWidth(176)
         self.setText(title)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -70,6 +73,9 @@ class Theme(QAbstractButton):
 
     def sizeHint(self):
         return QSize(176, 124)
+
+    def minimumSizeHint(self):
+        return QSize(120, 124)
 
     def paintEvent(self, _event):
         paint = QPainter(self)
@@ -118,7 +124,8 @@ class Appearance(Page):
         self.theme_row.lines.addLayout(grid)
         look = self.card("Desktop")
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
-        self.snap = self.switch(look, "Snap windows side by side", "New windows fill the free space.", "tiling arrange", lambda on: run(TOOL, "tiling", "on" if on else "off"))
+        self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
+        self.snap.control.chosen.connect(self.set_snap)
         self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
         self.bar = look.row("Bar position", "Where the main bar sits.", Segments((("left", "Left"), ("right", "Right"), ("bottom", "Bottom"))), words="panel dock side")
@@ -139,6 +146,14 @@ class Appearance(Page):
         row.control.chosen.connect(lambda on: self.do(lambda: change(on)))
         return row
 
+    def set_snap(self, on):
+        self.snap.control.setEnabled(False)
+
+        def work():
+            run(TOOL, "tiling", "on" if on else "off")
+            time.sleep(2)   # KWin starts the script late. Turned off before that, it would stay without a way to stop it.
+        self.do(work)
+
     def load(self):
         return {"theme": self.desktop.current_theme(), "speed": animations(), "snap": read_bool("kwinrc", "Plugins", "krohnkiteEnabled"), "hide": asked("bar-hiding"), "bar": asked("bar"),
                 "large": text_size() >= LARGE, "fast": asked("performance", "status") if hasattr(self.desktop, "set_performance") else None}
@@ -150,6 +165,7 @@ class Appearance(Page):
         self.speed.control.show_value(state["speed"], "Your own speed")
         self.large.control.show_value(state["large"])
         self.snap.control.show_value(state["snap"])
+        self.snap.control.setEnabled(True)
         for row, words, on in ((self.hide_bar, state["hide"], "autohide"), (self.fast, state["fast"], "on")):
             row.set_available(words is not None)
             row.control.show_value(on in (words or []))

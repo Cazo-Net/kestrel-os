@@ -1,6 +1,8 @@
 """The first page: what people change most, and how the computer is doing."""
+from concurrent.futures import ThreadPoolExecutor
+
 from system import Failed, run
-from widgets import Page, Slider, Switch, button
+from widgets import Page, Slider, Switch, button, in_background
 
 from pages.bluetooth import look as bluetooth, turn
 from pages.display import lights, night, set_light, set_night
@@ -42,19 +44,33 @@ class Overview(Page):
         for page, title in (("network", "Network"), ("power", "Battery"), ("security", "Firewall"), ("updates", "Updates")):
             self.states[page] = card.row(title, "", button("Open", lambda p=page: self.window_.open(p)))
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        in_background(waiting, self.show_updates)   # apt needs seconds, so nothing waits for it
+
+    def show_updates(self, found, error):
+        self.states["updates"].set_note(str(error) if error else f"{len(found)} waiting" if found else "Nothing waiting")
+
     def load(self):
-        adapters = devices()
-        wireless = any(d["kind"] == "wifi" for d in adapters)
-        try:
-            adapter = bluetooth()[0]
-        except Failed:
-            adapter = None
-        state = {"wifi": wifi_on() if wireless else None, "blue": adapter and bool(adapter.get("Powered")), "volume": volume(),
-                 "lights": lights(), "night": night()["mode"] != "off", "quiet": quiet_until() is not None,
-                 "network": ", ".join(d["connection"] for d in adapters if d["state"] == "connected") or "Not connected",
-                 "power": battery(), "security": firewall(), "updates": len(waiting())}
-        state["joined"] = next((n["name"] for n in networks() if n["used"]), "") if state["wifi"] else ""
-        return state
+        def adapter():
+            try:
+                return bluetooth()[0]
+            except Failed:
+                return None
+
+        def wireless():
+            on = wifi_on()
+            return on, next((n["name"] for n in networks() if n["used"]), "") if on else ""
+        asks = {"adapters": devices, "wireless": wireless, "adapter": adapter, "volume": volume, "lights": lights, "night": night, "quiet": quiet_until,
+                "power": battery, "security": firewall}
+        with ThreadPoolExecutor(len(asks)) as pool:
+            started = {name: pool.submit(ask) for name, ask in asks.items()}
+            state = {name: answer.result() for name, answer in started.items()}
+        there = any(d["kind"] == "wifi" for d in state["adapters"])
+        return state | {
+            "wifi": state["wireless"][0] if there else None, "joined": state["wireless"][1],
+            "blue": state["adapter"] and bool(state["adapter"].get("Powered")), "night": state["night"]["mode"] != "off", "quiet": state["quiet"] is not None,
+            "network": ", ".join(d["connection"] for d in state["adapters"] if d["state"] == "connected") or "Not connected"}
 
     def show_state(self, state):
         self.wifi.set_available(state["wifi"] is not None)
@@ -76,4 +92,3 @@ class Overview(Page):
         if state["power"]:
             self.states["power"].set_note(f"{state['power'][0]} %")
         self.states["security"].set_note("On" if state["security"] else "Off: other computers can reach this one")
-        self.states["updates"].set_note(f"{state['updates']} waiting" if state["updates"] else "Nothing waiting")

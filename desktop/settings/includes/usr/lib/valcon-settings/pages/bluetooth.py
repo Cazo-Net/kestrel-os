@@ -1,4 +1,6 @@
 """Bluetooth, through BlueZ. Pairing is done by KDE's own assistant."""
+import pathlib
+
 from system import call, open_app, put, run
 from widgets import Page, Row, Switch, button
 
@@ -9,6 +11,8 @@ KINDS = {"audio-headset": "Headset", "audio-headphones": "Headphones", "audio-ca
 
 def look():
     """(adapter or None, [paired devices])"""
+    if not pathlib.Path("/sys/class/bluetooth").is_dir():
+        return None, []   # without an adapter BlueZ does not start, and asking it takes 25 seconds
     objects = call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", system=True)
     adapter, found = None, []
     for path, parts in sorted(objects.items()):
