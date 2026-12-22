@@ -868,6 +868,10 @@ class Window(QMainWindow):
             job.process.terminate()
             QTimer.singleShot(5000, lambda: job is self.job and job.process.kill())
 
+    def come(self, _page="", token=""):
+        """The store was started again: one window, so that two never install at the same time."""
+        ui.to_front(self, token)
+
     def closeEvent(self, event):
         """Work that has begun is finished in the background, and then the store ends."""
         if self.job or self.queue:

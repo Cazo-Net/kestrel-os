@@ -364,6 +364,12 @@ class TestWindow(unittest.TestCase):
         self.assertIn("root install plain", self.log())
         self.assertIn("Plain is ready", self.w.notice.words)
 
+    def test_a_second_start_shows_this_window(self):
+        self.w.showMinimized()
+        self.w.come("", "")
+        self.assertFalse(self.w.isMinimized())
+        self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
+
     def test_a_double_click_does_not_stop(self):
         self.open("Slow")
         go = self.page.go
