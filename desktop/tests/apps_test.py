@@ -78,7 +78,34 @@ def netscan(vm, check):
     vm.run("pkill -f /usr/bin/valcon-netscan")
 
 
-APPS = {"vault": vault, "netscan": netscan}
+def monitor(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_monitor.py > monitor.log 2>&1; {OUTCOME} monitor.log; grep takes monitor.log", 200 * SLOW)
+    check("Monitor: the tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    launch(vm, "org.kde.konsole")
+    vm.key("meta_l", "esc")
+    time.sleep(20 * SLOW)
+    rc, out = vm.run("pgrep -af valcon-monitor")
+    check("Monitor: Meta+Esc opens it", "/usr/bin/valcon-monitor" in out, out)
+    vm.screenshot("monitor-1-overview")
+    vm.key("ctrl", "2")
+    time.sleep(4 * SLOW)
+    vm.key("ctrl", "f")
+    write(vm, "konsole")
+    vm.key("tab")
+    vm.key("down")
+    time.sleep(3 * SLOW)
+    vm.screenshot("monitor-2-programs")
+    vm.key("ctrl", "3")
+    vm.key("esc")
+    time.sleep(4 * SLOW)
+    vm.screenshot("monitor-3-network")
+    rc, out = vm.run("p=$(pgrep -f /usr/bin/valcon-monitor); a=$(cut -d' ' -f14,15 /proc/$p/stat); sleep 60; b=$(cut -d' ' -f14,15 /proc/$p/stat); "
+                     "echo $a $b | awk '{print ($3 + $4 - $1 - $2) / 60}'; grep VmRSS /proc/$p/status", 120)
+    print("Monitor, open on its last page: percent of one processor and memory:", " ".join(out.split()), flush=True)
+    vm.run("pkill -f /usr/bin/valcon-monitor; pkill konsole")
+
+
+APPS = {"vault": vault, "netscan": netscan, "monitor": monitor}
 
 
 def main():

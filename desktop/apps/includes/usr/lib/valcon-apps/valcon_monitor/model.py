@@ -1,0 +1,290 @@
+"""Reads the state of the computer from the kernel. Nothing here needs special rights or changes anything."""
+import ipaddress
+import os
+import pwd
+import re
+import struct
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import psutil
+
+CORES = psutil.cpu_count() or 1
+TEMPORARY = ("/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/")
+SESSION = {"systemd", "dbus-daemon", "dbus-broker", "dbus-broker-launch", "kwin_wayland", "kwin_wayland_wrapper", "plasmashell", "Xwayland",
+           "startplasma-wayland", "ksmserver", "plasma_session", "pipewire", "wireplumber", "kded6", "sddm-helper", "valcon-monitor"}
+
+
+def size(n, each=""):
+    """Bytes in words, in steps of 1000 as disks and networks are sold."""
+    for unit in ("B", "kB", "MB", "GB"):
+        if n < 999.5:
+            break
+        n /= 1000
+    else:
+        unit = "TB"
+    return f"{n:.0f} {unit}{each}" if unit == "B" or n >= 99.95 else f"{n:.1f} {unit}{each}"
+
+
+def user(uid):
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+class Load:
+    """The load of the whole computer since the last look."""
+
+    def __init__(self, system="/sys"):
+        self.system = Path(system)
+        self.last = None
+        psutil.cpu_percent()
+        self.read()
+
+    def real(self, kind, name):
+        """Whether this is hardware. Encrypted disks and VPNs sit on top of it and would count twice."""
+        return (self.system / kind / name / "device").exists()
+
+    def total(self, counters, kind, first, second):
+        real = [c for name, c in counters.items() if self.real(kind, name)] or [c for name, c in counters.items() if name != "lo"]
+        return sum(getattr(c, first) for c in real), sum(getattr(c, second) for c in real)
+
+    def read(self):
+        """Percent of the processor and memory in use, and bytes a second received, sent, read and written."""
+        now = time.monotonic()
+        counts = (*self.total(psutil.net_io_counters(pernic=True) or {}, "class/net", "bytes_recv", "bytes_sent"),
+                  *self.total(psutil.disk_io_counters(perdisk=True) or {}, "block", "read_bytes", "write_bytes"))
+        before, self.last = self.last, (now, counts)
+        # A counter goes back when a network card is unplugged.
+        rates = [max(0, (b - a) / max(.001, now - before[0])) for a, b in zip(before[1], counts)] if before else [0] * 4
+        return psutil.cpu_percent(), psutil.virtual_memory(), *rates
+
+
+def temperature():
+    """The processor's temperature in °C, or None where the computer does not tell, as in a virtual machine."""
+    try:
+        found = psutil.sensors_temperatures()
+    except (OSError, AttributeError):
+        return None
+    for chip in ("coretemp", "k10temp", "zenpower", "cpu_thermal"):
+        if found.get(chip):
+            return max(t.current for t in found[chip])
+    return None
+
+
+def storage():
+    """Mounted disks as (place, used, total)."""
+    found, seen = [], set()
+    places = [(p.mountpoint, p.device) for p in psutil.disk_partitions() if p.fstype not in ("squashfs", "iso9660", "udf")]
+    if not any(place == "/" for place, _ in places):
+        places.insert(0, ("/", "/"))   # a live system, whose files are in memory
+    for place, device in places:
+        if device in seen:
+            continue
+        seen.add(device)
+        try:
+            u = psutil.disk_usage(place)
+        except OSError:
+            continue
+        if u.total:
+            found.append((place, u.used, u.total))
+    return found
+
+
+# Programs
+
+def unit(text):
+    """The app that a process belongs to, from its control group. Plasma gives each app one of its own."""
+    path = text.strip().rpartition("::")[2]
+    last = next((p for p in reversed(path.split("/")) if p.endswith((".scope", ".service"))), "")
+    if not last:
+        return ""
+    m = re.match(r"app-(?:flatpak-|dbus-)?(.+?)(?:@[^@]*\.service|-\d+\.scope|\.service)$", last)
+    if m:
+        return re.sub(r"\\x([0-9a-f]{2})", lambda h: chr(int(h[1], 16)), m[1])
+    return "" if last.startswith(("session-", "user@", "init.")) else last
+
+
+class Process:
+    """One running process, as of the last look."""
+
+    __slots__ = ("pid", "parent", "name", "uid", "started", "exe", "command", "unit", "memory", "cpu", "kernel", "mine", "_ticks", "_when")
+
+    def notes(self, listening=False):
+        """What is unusual about it, as facts. None of them proves anything."""
+        found = []
+        if self.exe.endswith(" (deleted)"):
+            found.append("Its program file was deleted or replaced after it started. That is normal after an update; start it again to use the new version.")
+        if self.exe.startswith(TEMPORARY):
+            found.append("It runs from a temporary folder. Installed programs don't.")
+        if self.exe and self.command[:1] and self.command[0].startswith("["):
+            found.append("It gives itself the name of a kernel process, but it is an ordinary program. Malware does this to hide.")
+        if listening:
+            found.append("It accepts connections from other computers, unless the firewall blocks them.")
+        return found
+
+
+def nice_name(name, command):
+    """The kernel cuts names at 15 characters, and scripts run under the name of their language."""
+    if not command:
+        return name
+    first = os.path.basename(command[0].split(" ")[0]).lstrip("-") or name
+    if len(name) == 15 and first.startswith(name):
+        name = first
+    if re.match(r"(python|perl|ruby|bash|sh|node)[\d.]*$", name):
+        for word in command[1:]:
+            if not word.startswith("-"):
+                return os.path.basename(word) or name
+            if re.match(r"-[a-zA-Z]*[cme]$", word):
+                break   # the program itself, or the name of a module, and not a file
+    return name
+
+
+class Programs:
+    """All processes. look() is cheap for those that were there before."""
+
+    def __init__(self, root="/proc"):
+        self.root, self.all = Path(root), {}
+        self.tick = os.sysconf("SC_CLK_TCK")
+        self.page = os.sysconf("SC_PAGE_SIZE")
+        self.boot = psutil.boot_time()
+        self.me = os.getuid()
+
+    def look(self):
+        now, found = time.monotonic(), {}
+        for entry in os.scandir(self.root):
+            if not entry.name.isdigit():
+                continue
+            try:
+                with open(f"{entry.path}/stat", "rb") as f:
+                    text = f.read().decode(errors="replace")
+                at = text.rindex(")")
+                name, rest = text[text.index("(") + 1:at], text[at + 2:].split()
+                started = int(rest[19])
+                p = self.all.get(int(entry.name))
+                if p is None or p.started != started:
+                    p = self.meet(entry, name, rest, started)
+                    p._ticks, p._when = int(rest[11]) + int(rest[12]), None
+                elif p.name[:15] != name and not p.kernel and p.command and len(p.command) < 2:
+                    p.name = name
+            except (OSError, ValueError, IndexError):
+                continue   # it ended while we looked
+            ticks = int(rest[11]) + int(rest[12])
+            p.cpu = 0.0 if p._when is None else max(0.0, (ticks - p._ticks) / self.tick / max(.001, now - p._when) / CORES * 100)
+            p._ticks, p._when, p.memory = ticks, now, int(rest[21]) * self.page
+            found[p.pid] = p
+        self.all = found
+        return found
+
+    def meet(self, entry, name, rest, started):
+        p = Process()
+        p.pid, p.parent, p.started = int(entry.name), int(rest[1]), started
+        p.uid = entry.stat().st_uid
+        p.mine = p.uid == self.me
+        p.kernel = p.pid == 2 or p.parent == 2
+        p.command, p.unit, p.exe = [], "", ""
+        if not p.kernel:
+            with open(f"{entry.path}/cmdline", "rb") as f:
+                p.command = [c.decode(errors="replace") for c in f.read(100_000).rstrip(b"\0").split(b"\0") if c]
+            try:
+                p.unit = unit((Path(entry.path) / "cgroup").read_text())
+                p.exe = os.readlink(f"{entry.path}/exe")
+            except OSError:
+                pass   # another user's process
+        p.name = nice_name(name, p.command)
+        return p
+
+    def began(self, p):
+        return self.boot + p.started / self.tick
+
+    def groups(self, everything=False):
+        """Processes by app: a list of (key, the main process, all of them)."""
+        found = defaultdict(list)
+        for p in self.all.values():
+            if everything or p.mine:
+                found[("kernel",) if p.kernel else (p.uid, p.unit) if p.unit else (p.uid, p.pid)].append(p)
+        result = []
+        for key, group in found.items():
+            pids = {p.pid for p in group}
+            main = min((p for p in group if p.parent not in pids), key=lambda p: (p.started, p.pid))
+            result.append((key, main, sorted(group, key=lambda p: p.pid)))
+        return result
+
+
+# Connections
+
+STATES = {1: "Connected", 2: "Connecting", 3: "Connecting", 4: "Closing", 5: "Closing", 6: "Closing", 7: "Closed", 8: "Closing", 9: "Closing",
+          10: "Waiting", 11: "Closing"}
+
+
+class Socket:
+    __slots__ = ("kind", "local", "port", "remote", "remote_port", "state", "uid", "inode", "pid", "name")
+
+    @property
+    def open_to_network(self):
+        """Whether other computers can start talking to it, as far as the program is concerned."""
+        if self.remote or self.local.is_loopback:
+            return False
+        return self.state == "Waiting" if self.kind == "TCP" else self.port < FIRST_OWN_PORT
+
+
+def first_own_port(path="/proc/sys/net/ipv4/ip_local_port_range"):
+    """Ports from here on are given to programs that only want answers."""
+    try:
+        return int(Path(path).read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 32768
+
+
+FIRST_OWN_PORT = first_own_port()
+
+
+def where(text):
+    """An address and port as /proc/net writes them."""
+    address, port = text.split(":")
+    raw = b"".join(struct.pack("=I", int(address[i:i + 8], 16)) for i in range(0, len(address), 8))
+    ip = ipaddress.ip_address(raw)
+    return getattr(ip, "ipv4_mapped", None) or ip, int(port, 16)
+
+
+def sockets(root="/proc"):
+    """Every network socket of this computer. Those of other users have no program, only the user."""
+    found = []
+    for kind in ("tcp", "tcp6", "udp", "udp6"):
+        try:
+            rows = (Path(root) / "net" / kind).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            part = row.split()
+            try:
+                s = Socket()
+                s.kind = kind[:3].upper()
+                s.local, s.port = where(part[1])
+                s.remote, s.remote_port = where(part[2])
+                if not s.remote_port:
+                    s.remote = None
+                state = int(part[3], 16)
+                s.state = STATES.get(state, "") if s.kind == "TCP" else "Connected" if s.remote else "Open"
+                s.uid, s.inode, s.pid, s.name = int(part[7]), part[9], None, ""
+            except (ValueError, IndexError):
+                continue
+            if s.state not in ("Closing", "Closed"):
+                found.append(s)
+    owners = {}
+    wanted = {s.inode for s in found}
+    for entry in os.scandir(root):
+        if not entry.name.isdigit():
+            continue
+        try:
+            for fd in os.scandir(f"{entry.path}/fd"):
+                link = os.readlink(fd.path)
+                if link.startswith("socket:[") and link[8:-1] in wanted:
+                    owners.setdefault(link[8:-1], int(entry.name))
+        except OSError:
+            continue
+    for s in found:
+        s.pid = owners.get(s.inode)
+    return found
