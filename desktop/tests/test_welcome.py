@@ -14,11 +14,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.dont_write_bytecode = True
 SOURCE = pathlib.Path(__file__).resolve().parents[1] / "desktops/kde/includes"
 PROGRAM = SOURCE / "usr/bin/valcon-welcome"
+sys.path.append(str(SOURCE.parents[2] / "apps/includes/usr/lib/valcon-apps"))
 
 try:
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QColor, QImage, QPalette
-    from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QToolButton
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
 
@@ -144,7 +145,7 @@ class Moving(Case):
         tool.chmod(0o755)
         self.patch(welcome, TOOL=str(tool))
         tour = welcome.Tour()
-        choices = tour.pages.widget(1).findChildren(QToolButton)
+        choices = tour.pages.widget(1).findChildren(welcome.Choice)
         for choice in choices:
             choice.click()
         self.assertEqual([c.isChecked() for c in choices], [False, False, True])
@@ -157,12 +158,14 @@ class Moving(Case):
         self.addCleanup(self.app.setPalette, old)
         tour = welcome.Tour()
         tour.show()
+        loads = mock.Mock()
+        tour.picture.load = loads
         QTimer.singleShot(0, lambda: self.app.setPalette(QPalette(QColor("#123456"), QColor("#654321"))))
         QTimer.singleShot(200, self.app.quit)
         self.app.exec()
         new = self.app.palette()
         self.assertNotEqual(new.color(QPalette.ColorRole.Window), old.color(QPalette.ColorRole.Window))
-        self.assertEqual(tour.styleSheet(), welcome.style())
+        loads.assert_called()
         for widget in (tour, tour.next, tour.pages.widget(1)):
             self.assertEqual(widget.palette().color(QPalette.ColorRole.Window), new.color(QPalette.ColorRole.Window))
 
