@@ -49,7 +49,11 @@ class VM(InstallVM):
         self.agent = self.connect(str(g))
 
     def menu(self, entry=0):
-        self.wait_text("Install Valcon OS", timeout=60)
+        for _ in range(8 if KVM else 25):  # any key stops the countdown, once the menu is there
+            time.sleep(1)
+            self.key("up")
+        self.wait_text("Arrow keys choose", timeout=60)
+        self.screenshot("0-start-menu")
         for k in ("home", *["down"] * entry, "ret"):
             self.key(k)
             time.sleep(0.5)
@@ -90,7 +94,7 @@ def make_trap(disk):
     part.unlink(missing_ok=True)
     subprocess.run(["mke2fs", "-q", "-t", "ext4", "-L", "persistence", "-d", str(folder), str(part), "200M"], check=True)
     disk.write_bytes(b"")
-    os.truncate(disk, 400 << 20)
+    os.truncate(disk, 20 * GIB)  # large enough for the installer to offer it
     subprocess.run(["sfdisk", "-q", str(disk)], input="label: gpt\nstart=2048, size=200M, name=persistence\n", text=True, check=True)
     subprocess.run(["dd", f"if={part}", f"of={disk}", "bs=1M", "seek=1", "conv=notrunc", "status=none"], check=True)
 
@@ -244,6 +248,48 @@ def nothing(vm, a, check):
     ok = wait_desktop(vm, "valcon", 400)
     rc, out = vm.sh("ls /home/valcon/later.txt; valcon-storage status --json")
     check("The menu entry that keeps nothing starts without a question", ok and '"locked"' in out and "No such file" in out, out)
+    # Damage the file system for the next stage: overwrite its first superblock.
+    rc, out = vm.sh(f"loop=$(losetup -f --show -o 8589934592 /dev/sda) && printf '%s' '{SECOND}' | cryptsetup open --key-file=- $loop harm && "
+                    "dd if=/dev/zero of=/dev/mapper/harm bs=4096 count=1 conv=fsync && cryptsetup close harm && losetup -d $loop")
+    check("(preparation) the file system is damaged", rc == 0, out)
+    vm.off()
+
+
+def damaged(vm, a, check):
+    """The file system can't be opened. Valcon starts anyway, says so, and repairs it."""
+    vm.menu()
+    vm.wait_text(PROMPT, timeout=120)
+    time.sleep(1 * SLOW)
+    vm.layout = "de"
+    vm.type(SECOND + "\n")
+    vm.wait_agent()
+    check("Starts with a damaged storage", wait_desktop(vm, "valcon", 400))
+    vm.wait_text("Your storage is closed", timeout=60)
+    vm.screenshot("7-damaged")
+    check("The window opens by itself and explains it", True)
+    rc, out = vm.valcon("repair", "--stdin", lines=["not the passphrase"])
+    check("Repairing needs the passphrase", rc != 0 and "not right" in out, out)
+    rc, out = vm.valcon("repair", "--stdin", lines=[SECOND])
+    check("The storage is repaired", rc == 0, out)
+    vm.off()
+
+
+def installer(vm, a, check):
+    """The installer offers the computer's disk and not the stick. Nothing is installed."""
+    vm.menu(1)
+    vm.wait_agent()
+    wait_desktop(vm, "valcon", 400)
+    vm.wait_text("Next", timeout=120)
+    check("The installer starts without asking for the storage's passphrase", '"locked"' in vm.sh("valcon-storage status --json")[1])
+    vm.forward("Region")
+    vm.forward("Keyboard model")
+    vm.forward("Erase disk")
+    _, (x, y) = vm.wait_text("Select storage device")
+    vm.click(x + 400, y)  # open the list of disks
+    time.sleep(3 * SLOW)
+    vm.screenshot("8-installer-disks")
+    seen = " / ".join(text for text, _ in vm.words() if "/dev/" in text)
+    check("The installer offers only the computer's disk", "/dev/vda" in seen and "/dev/sda" not in seen, seen)
     vm.off()
 
 
@@ -274,7 +320,9 @@ def remove(vm, a, check):
     vm.off()
 
 
-STAGES = {"first": first, "open": open_, "recover": recover, "without": without, "nothing": nothing, "newer": newer, "remove": remove}
+STAGES = {"first": first, "open": open_, "recover": recover, "without": without, "nothing": nothing, "damaged": damaged,
+          "installer": installer,
+          "newer": newer, "remove": remove}
 
 
 def main():
