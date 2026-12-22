@@ -182,7 +182,7 @@ class Page(QWidget):
 
     def silence(self):
         self.end_record()
-        self.fail("The traffic counter does not answer. “journalctl -u valcon-traffic” can say why.")
+        self.fail("The traffic counter does not answer. “sudo journalctl -u valcon-traffic” can say why.")
 
     def showEvent(self, event):
         super().showEvent(event)

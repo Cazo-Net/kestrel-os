@@ -72,7 +72,7 @@ class Counter:
             except OSError:
                 message = b""
             if not message:
-                raise NoCounter("The traffic counter could not start or has stopped. “journalctl -u valcon-traffic” says why.")
+                raise NoCounter("The traffic counter could not start or has stopped. “sudo journalctl -u valcon-traffic” says why.")
             yield message
 
     def close(self):

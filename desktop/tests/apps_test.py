@@ -128,7 +128,7 @@ def traffic(vm, check):
     launch(vm, "valcon-monitor")
     vm.key("ctrl", "2")
     time.sleep(5 * SLOW)
-    rc, out = vm.run(f"{state}; ps -o user=,args= -C valcon-traffic; journalctl -u valcon-traffic -b -o cat --no-pager | tail -5")
+    rc, out = vm.run(f"{state}; ps -o user=,args= -C valcon-traffic; sudo journalctl -u valcon-traffic -b -o cat --no-pager | tail -5")
     check("Traffic: the counter runs once the page is open, and not as root", before == "inactive" and out.startswith("active") and "root" not in out, out)
     vm.key("ctrl", "r")
     vm.run("curl -s -o /dev/null http://10.0.2.2:8124/; curl -s -m 5 --resolve shop.example.org:8124:10.0.2.2 https://shop.example.org:8124/")

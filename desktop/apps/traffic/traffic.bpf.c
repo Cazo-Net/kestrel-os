@@ -48,16 +48,18 @@ struct {
 	__type(value, __u64);
 } missed SEC(".maps");
 
+/* Pass on what follows the first bytes of a packet, of which there must be more than at. */
 static __always_inline void copy(struct __sk_buff *skb, struct flow *f, __u32 what, __u32 at)
 {
-	__u64 size = skb->len > at ? skb->len - at : 0;
+	__u32 size = skb->len - at;
 	struct said *s;
 
 	if (size > SAID)
 		size = SAID;
-	barrier_var(size);	/* keeps the next check, which the kernel wants to see */
-	if (size < 1 || size > SAID)
-		return;
+	barrier_var(size);
+	/* This changes nothing. It shows the kernel that the size is 1 to SAID even where the processor
+	 * guesses the way of a comparison wrong: before Linux 6.17 it loads nothing else. */
+	size = ((size - 1) & (SAID - 1)) + 1;
 	s = bpf_ringbuf_reserve(&names, sizeof(*s), 0);
 	if (!s)
 		return;
@@ -141,7 +143,7 @@ static __always_inline int look(struct __sk_buff *skb, int way)
 			__sync_fetch_and_add(m, bytes);
 	}
 
-	if (way == RECEIVED && f.protocol == IPPROTO_UDP && f.remote_port == 53) {
+	if (way == RECEIVED && f.protocol == IPPROTO_UDP && f.remote_port == 53 && skb->len > at) {
 		copy(skb, &f, DNS, at);
 	} else if (way == SENT && f.protocol == IPPROTO_TCP && skb->len > at + 6) {
 		__u8 start[6];

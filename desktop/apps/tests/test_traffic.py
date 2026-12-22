@@ -19,8 +19,8 @@ LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-app
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtTest import QTest
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QSystemTrayIcon
 
 from valcon_apps import tables, ui, wire
@@ -325,7 +325,7 @@ class TestCounter(unittest.TestCase):
                 there.send(m)
             self.assertEqual(list(c.read()), [big, second()])
             there.close()
-            with self.assertRaisesRegex(traffic.NoCounter, "journalctl"):
+            with self.assertRaisesRegex(traffic.NoCounter, "sudo journalctl"):
                 list(c.read())
 
     def test_no_counter(self):
@@ -482,7 +482,9 @@ class TestPage(unittest.TestCase):
                 self.assertEqual(s.under(QPointF(x, node.y))[side], key)
         strand = next(v for k, v in s.strands.items() if v.right == "video.example.net" and v.way == 0)
         self.assertEqual(s.under(QPointF(a + 1, strand.ends[0])), (strand.left, strand.right))
-        QTest.mouseClick(s, Qt.MouseButton.LeftButton, pos=QPointF(b + 40, s.nodes[1]["video.example.net"].y).toPoint())
+        at, left = QPointF(b + 40, s.nodes[1]["video.example.net"].y), Qt.MouseButton.LeftButton
+        for kind, held in ((QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+            app.sendEvent(s, QMouseEvent(kind, at, s.mapToGlobal(at), left, held, Qt.KeyboardModifier.NoModifier))
         self.assertEqual(self.page.title.text(), "video.example.net")
         with mock.patch.object(self.w.load, "read", return_value=(95, *self.w.load.read()[1:])):   # a busy processor has no time for moving pictures
             self.w.take_load()
@@ -571,7 +573,7 @@ class TestPage(unittest.TestCase):
     def test_the_counter_ends(self):
         self.there.close()
         self.wait(30, lambda: self.page.stack.currentIndex() == 1)
-        self.assertIn("journalctl", self.page.trouble.text())
+        self.assertIn("sudo journalctl", self.page.trouble.text())
         self.shot("traffic-trouble")
         self.page.start()
         self.there, _ = self.door.accept()

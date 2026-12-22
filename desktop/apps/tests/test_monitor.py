@@ -18,7 +18,7 @@ sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtDBus import QDBusConnection
-from PySide6.QtTest import QTest
+from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
 from valcon_apps import single, ui
@@ -450,7 +450,7 @@ class TestWindow(unittest.TestCase):
             self.assertTrue(any("goes on without a window" in x.text() for x in w.findChildren(QLabel)))
             self.shot("monitor-memory")
             with mock.patch.object(ui, "ask", return_value=True):
-                QTest.keyClick(w.tree, window.Qt.Key.Key_Delete) if w.isActiveWindow() else w.end()
+                next(k for k in w.tree.findChildren(QShortcut) if k.key() == window.Qt.Key.Key_Delete).activated.emit()
             self.assertEqual(p.wait(5), -signal.SIGTERM)
             w.refresh()
             self.assertEqual((w.tree.topLevelItemCount(), w.no_window.isVisible()), (0, True))
