@@ -7,8 +7,13 @@
 # ../build.sh makes. It installs compilers there, so don't run it on your own machine.
 #
 # OUTPUT_DIR gets one valcon-TOOL package for each tool, a valcon-tools package that
-# depends on all of them, and in sources/ the source code that the GPL requires for
-# the programs compiled here. With TOOL arguments, only those packages are built.
+# depends on all of them, and in sources/ the source code of the programs compiled here.
+# Some of their libraries have licences that require it from whoever gives out an image.
+# With TOOL arguments, only those packages are built.
+#
+# CHECK_FLAWS=1 also looks for published security flaws in the Go programs and writes a
+# report for each one to OUTPUT_DIR/flaws/. FLAWS_DB replaces the address of Go's database.
+#
 # Downloads and compiler output are kept in $CACHE (default /var/cache/valcon-tools).
 #
 # Every download is checked against the pin in tools.list. Go also checks each module
@@ -38,6 +43,7 @@ mkdir -p "$cache"
 # Compiler for BloodHound's web interface; Debian 13's own is too old for it.
 node_url=https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz
 node_pin=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+govulncheck=golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 wanted() { [ "$only" = "  " ] || [[ $only == *" $1 "* ]]; }
 say() { echo "=== $*"; }
@@ -124,6 +130,46 @@ go_licences() {
 	find "$3" -type d -empty -delete
 }
 
+# fix_flaws PACKAGE: raise the libraries of this folder's Go program to go-updates.list
+fix_flaws() {
+	local module version have raise=()
+	go list -mod=mod -m all > "$work/modules"
+	while read -r module version; do
+		have=$(awk -v m="$module" '$1 == m {print $2}' "$work/modules")
+		[ -n "$have" ] || continue
+		[ "$(printf '%s\n' "$have" "$version" | sort -V | tail -1)" = "$have" ] || raise+=("$module@$version")
+	done < <(sed 's/#.*//; /^$/d' "$here/go-updates.list")
+	# Newer versions of x/crypto leave this out. A GitHub library in some tools imports it.
+	! go list -mod=mod -deps "$1" | grep -x golang.org/x/crypto/openpgp >/dev/null ||
+		raise+=("golang.org/x/crypto/openpgp@v0.1.0-deprecated")
+	[ ${#raise[@]} != 0 ] || return 0
+	say "raising ${raise[*]}"
+	go get "${raise[@]}"
+	go list -mod=mod -deps "$1" > /dev/null    # adds the missing checksums to go.sum
+}
+
+# check_flaws NAME PACKAGE: report the published flaws in a Go program
+check_flaws() {
+	[ "${CHECK_FLAWS:-0}" = 1 ] || return 0
+	mkdir -p "$out/flaws"
+	# The check needs the symbols, which the packaged program does not have.
+	go build -mod=readonly -o "$work/check" "$2"
+	GOBIN=$work go install "$govulncheck"
+	"$work/govulncheck" ${FLAWS_DB:+-db "$FLAWS_DB"} -mode=binary "$work/check" > "$out/flaws/$1.txt" ||
+		[ $? = 3 ]    # it found some
+	say "$1: $(grep -c '^Vulnerability #' "$out/flaws/$1.txt" || true) known flaws"
+}
+
+# save_source NAME VERSION DIR: keep the source in DIR, with all its Go libraries
+save_source() {
+	mkdir -p "$out/sources"
+	rm -f "$out/sources/$1-"*.tar.xz
+	(cd "$3" && go mod vendor)
+	tar -C "$(dirname "$3")" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
+		--exclude=.git --exclude=node_modules --exclude=.complete \
+		-cf - "$(basename "$3")" | xz -T0 > "$out/sources/$1-$2.tar.xz"
+}
+
 build_go() {
 	local name=$1 module sub dir root docs deps=libc6
 	tool "$name"
@@ -139,18 +185,16 @@ build_go() {
 	cp -r "$(jq -r .Dir "$work/$name.json")" "$dir"
 	chmod -R u+w "$dir"
 	mkdir -p "$root/usr/bin" "$docs/licences"
-	(cd "$dir" && go build -mod=readonly -ldflags='-s -w' -o "$root/usr/bin/$name" "$sub")
+	(
+		cd "$dir"
+		fix_flaws "$sub"
+		go build -mod=readonly -ldflags='-s -w' -o "$root/usr/bin/$name" "$sub"
+		check_flaws "$name" "$sub"
+	)
 
 	# Licences of the tool and of every module compiled into it.
 	licences "$dir" "$docs/licences"
 	go_licences "$root/usr/bin/$name" "$dir" "$docs/licences"
-
-	if [[ $licence == GPL* ]]; then
-		(cd "$dir" && go mod vendor)
-		mkdir -p "$out/sources"
-		tar -C "$work" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
-			-cJf "$out/sources/$name-${version#v}.tar.xz" "src-$name"
-	fi
 
 	version=${version#v}
 	case $name in
@@ -167,6 +211,7 @@ build_go() {
 			install -m 755 "$here/nuclei.sh" "$root/usr/bin/nuclei" ;;
 	esac
 	package "$name" "$version" "$deps" "$root"
+	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"
 	rm -rf "$dir" "$root"
 }
@@ -195,12 +240,17 @@ build_seclists() {
 }
 
 build_zaproxy() {
-	local root=$work/root-zaproxy
+	local root=$work/root-zaproxy sum url
 	tool zaproxy
 	homepage=https://www.zaproxy.org
 	download "$origin" "$pin"
 	mkdir -p "$root/opt/zaproxy" "$root/usr/bin"
 	tar -xzf "$archive" -C "$root/opt/zaproxy" --strip-components=1
+	while read -r sum url; do
+		download "$url" "$sum"
+		rm "$root/opt/zaproxy/plugin/$(basename "$url" | sed -E 's/-(release|beta|alpha)-.*//')"-*.zap
+		cp "$archive" "$root/opt/zaproxy/plugin/"
+	done < <(sed 's/#.*//; /^$/d' "$here/zap-addons.list")
 	# -notel: don't send usage data to the makers of ZAP.
 	printf '#!/bin/sh\nexec /opt/zaproxy/zap.sh -notel "$@"\n' > "$root/usr/bin/zaproxy"
 	chmod 755 "$root/usr/bin/zaproxy"
@@ -266,9 +316,11 @@ build_bloodhound() {
 		cp -r cmd/ui/dist/. cmd/api/src/api/static/assets/
 		pkg=github.com/specterops/bloodhound/cmd/api/src
 		IFS=. read -r -a v <<<"${version#v}"
+		fix_flaws ./cmd/api/src/cmd/bhapi
 		CGO_ENABLED=0 go build -mod=readonly -o "$lib/bhapi" -ldflags "-s -w \
 			-X $pkg/version.majorVersion=${v[0]} -X $pkg/version.minorVersion=${v[1]} \
 			-X $pkg/version.patchVersion=${v[2]}" "./cmd/api/src/cmd/bhapi"
+		check_flaws bloodhound ./cmd/api/src/cmd/bhapi
 		mkdir -p "$root/usr/share/doc/valcon-bloodhound/licences"
 		cp LICENSE "$root/usr/share/doc/valcon-bloodhound/licences/"
 		go_licences "$lib/bhapi" "$dir" "$root/usr/share/doc/valcon-bloodhound/licences"
@@ -282,6 +334,7 @@ build_bloodhound() {
 	printf '#!/bin/sh\nset -e\nsystemd-sysusers bloodhound.conf\n' > "$root/DEBIAN/postinst"
 	chmod 755 "$root/DEBIAN/postinst"
 	package bloodhound "${version#v}" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
+	save_source bloodhound "${version#v}" "$dir"
 	rm -rf "$root" "$dir"
 }
 
