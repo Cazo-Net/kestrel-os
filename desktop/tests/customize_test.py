@@ -17,6 +17,7 @@ def main():
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/customize")
     p.add_argument("--only", nargs="+", choices=("bar", "terminal", "tiling", "pictures", "shortcuts"))
+    p.add_argument("--graphics", choices=("gpu", "software"), help="how the desktop draws, instead of what the login finds out")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -335,6 +336,8 @@ def main():
         vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
+        if a.graphics:
+            vm.run(f"echo VALCON_GRAPHICS={a.graphics} | sudo tee -a /etc/environment; sudo systemctl restart sddm; sleep 5")
         vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
