@@ -20,7 +20,8 @@ Acquire::IndexTargets::deb::DEP-11-icons {
 	KeepCompressed "true";
 };
 EOF
-grep -h '^deb .*debian.org/debian [a-z]* ' /etc/apt/sources.list > "$lists/sources.list"
+# With packages of our own in the build, live-build keeps Debian's sources in sources.list.d.
+cat /etc/apt/sources.list /etc/apt/sources.list.d/*.list 2>/dev/null | grep '^deb .*debian.org/debian [a-z]* ' | sort -u > "$lists/sources.list"
 APT_CONFIG=$lists/apt.conf apt-get -o Dir::Etc::SourceList="$lists/sources.list" -o Dir::Etc::SourceParts=/dev/null update
 for f in "$lists"/lists/*_main_dep11_icons-64x64.tar*; do
 	/usr/lib/apt/apt-helper cat-file "$f" | tar -x -C "$store/icons" --no-same-owner
