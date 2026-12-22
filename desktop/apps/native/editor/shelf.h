@@ -21,6 +21,10 @@ public:
 
 	/** The texts of a run of the editor that did not end by itself. Who opens one deletes its file. */
 	static QStringList left();
+	/** Whether KTextEditor keeps changes for this file that were not saved. */
+	static bool hasChanges(const QString &file);
+	/** Whether the editor runs a second time, for a program that waits for a text. */
+	static bool isShared();
 	static QString folder();
 	/** Make the folder for this and for KTextEditor's own copies. Nobody else can read it. */
 	static bool prepare();

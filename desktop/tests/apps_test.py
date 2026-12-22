@@ -181,7 +181,41 @@ def files(vm, check):
     vm.run("pkill -x valcon-files")
 
 
-APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic, "files": files}
+def editor(vm, check):
+    rc, out = vm.run(f"SLOW={SLOW} LD_LIBRARY_PATH=apps apps/editor-test > editor.log 2>&1; grep -E '^(Totals|FAIL|QINFO)' editor.log", 200 * SLOW)
+    check("Editor: the tests pass on the desktop", "Totals" in out and " 0 failed" in out, out.replace("\n", " "))
+    vm.run("for v in $(systemctl --user show-environment | grep ^KDE_); do export $v; done; mkdir -p ~/recon; "
+           "printf '# Targets\\n\\n- shop.example.com\\n' > ~/recon/targets.md; "
+           "printf 'import socket\\n\\n\\ndef reach(host, port=443):\\n    \"\"\"Whether something answers there.\"\"\"\\n    with socket.create_connection((host, port), 5):\\n        return True\\n' > ~/recon/reach.py; "
+           "(xdg-open ~/recon/reach.py >/dev/null 2>&1 &)")
+    wait_for_window(vm, "reach.py")
+    rc, out = vm.run("pgrep -af valcon-editor")
+    check("Editor: other programs open texts with it", "/usr/bin/valcon-editor" in out, out)
+    vm.screenshot("editor-1-code")
+    print("Editor, memory with one window:", vm.run("grep -h Pss: /proc/$(pgrep -x valcon-editor)/smaps_rollup")[1], flush=True)
+    vm.key("ctrl", "n")
+    time.sleep(2 * SLOW)
+    write(vm, "written down in a hurry")
+    time.sleep(5 * SLOW)
+    vm.run("pkill -SEGV -x valcon-editor; sleep 1")
+    launch(vm, "valcon-editor")
+    time.sleep(5 * SLOW)
+    rc, out = vm.run("cd ~/.local/state/valcon/editor && stat -c %a . && ls *.run | wc -l && grep -h hurry *.txt; cd")
+    check("Editor: after a crash the text is there again", out.split("\n") == ["700", "1", "written down in a hurry"], out)
+    vm.screenshot("editor-2-after-a-crash")
+    vm.run("pkill -x valcon-editor; rm -f ~/.local/state/valcon/editor/*; (xdg-open /etc/hosts >/dev/null 2>&1 &)")
+    wait_for_window(vm, "hosts")
+    write(vm, "\n")
+    vm.key("ctrl", "s")
+    wait_for_window(vm, "Authentication")
+    vm.screenshot("editor-3-a-file-of-the-system")
+    write(vm, "valcon\n")
+    rc, out = vm.wait("head -c1 /etc/hosts | grep -qx ''", 30 * SLOW)
+    check("Editor: a file of the system is saved after the password", rc == 0, vm.run("stat -c '%a %U' /etc/hosts")[1])
+    vm.run("pkill -x valcon-editor")
+
+
+APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic, "files": files, "editor": editor}
 
 
 def main():
@@ -201,8 +235,8 @@ def main():
     with tarfile.open(fileobj=packed, mode="w:gz") as t:
         for f in sorted((TOP / "desktop/apps/tests").glob("*.py")):
             t.add(f, f"apps/tests/{f.name}")
-        if "files" in a.apps:
-            for f in ("files-test", "libQt6Test.so.6"):   # from build.sh
+        for f in [f"{app}-test" for app in ("files", "editor") if app in a.apps] + ["libQt6Test.so.6"]:   # from build.sh
+            if (TOP / "output-desktop" / f).exists():
                 t.add(TOP / "output-desktop" / f, f"apps/{f}")
     port = serve(packed.getvalue())
 

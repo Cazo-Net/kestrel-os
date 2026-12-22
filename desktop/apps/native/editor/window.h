@@ -31,6 +31,7 @@ struct Target {
 	/** From what someone typed in this folder: a path or an address, also with the place in the file that a
 	 * compiler or a scanner writes after it, as in name:12:3. */
 	static Target from(const QString &text, const QString &here);
+	static QList<Target> of(const QList<QUrl> &urls);
 };
 
 class Window : public QMainWindow
@@ -59,9 +60,16 @@ public:
 	Terminal *terminal() const;
 	QMenu *menu() const;
 
-	/** Go to this file, also in another window if it is open there, or show this folder. Tells the window where it is now.
-	 * Null if that is not possible: then this window says why. Without front, it only gets a tab, and nothing is asked. */
-	Window *open(const Target &target, bool front = true);
+	enum How {
+		Front,	///< Go there.
+		Behind,	///< Only make a tab for it, before the one in front.
+		Quietly	///< Don't even make a tab, and don't say or ask anything.
+	};
+	/** Open this file, if it is not open in some window, or show this folder. Tells the window where it is now.
+	 * Null if that is not possible: then this window says why. */
+	Window *open(const Target &target, How how = Front);
+	/** Open these files, and go to the last one that can be opened. Tells the window where that is. */
+	Window *openSome(QList<Target> targets);
 	KTextEditor::Document *newText(const QString &text = {});
 	/** Empty for none. */
 	void setFolder(const QString &folder);
@@ -104,7 +112,7 @@ private:
 	void prepare(KTextEditor::View *view);
 	KTextEditor::Document *make();
 	KTextEditor::Document *find(const QUrl &url) const;
-	QList<KTextEditor::Document *> below(const QString &path) const;
+	static QList<std::pair<Window *, KTextEditor::Document *>> below(const QString &path);
 	KTextEditor::Document *blank() const;
 	void restoreNext();
 	void drop(KTextEditor::Document *document);

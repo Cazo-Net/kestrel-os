@@ -3,11 +3,13 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 #include <KTextEditor/Document>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
 
+#include <algorithm>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -134,4 +136,19 @@ QStringList Shelf::left()
 			QFile::remove(dir.filePath(name));
 	}
 	return texts;
+}
+
+bool Shelf::hasChanges(const QString &file)
+{
+	// The name that KTextEditor gives them
+	const QByteArray sum = QCryptographicHash::hash(file.toUtf8(), QCryptographicHash::Sha1).toHex();
+	return QFileInfo::exists(folder() + QStringLiteral("/%1-%2.kate-swp").arg(QString::fromLatin1(sum), QFileInfo(file).fileName()));
+}
+
+bool Shelf::isShared()
+{
+	const QStringList runs = QDir(folder()).entryList({QStringLiteral("*.run")}, QDir::Files);
+	return std::any_of(runs.begin(), runs.end(), [](const QString &name) {
+		return name.chopped(4) != run().name() && Run::lives(name.chopped(4));
+	});
 }

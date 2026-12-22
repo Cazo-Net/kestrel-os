@@ -20,6 +20,8 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QClipboard>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDialog>
 #include <QDir>
 #include <QDropEvent>
@@ -256,7 +258,60 @@ private Q_SLOTS:
 		QCOMPARE(w->side()->bar()->currentIndex(), 1);
 		w.key(Qt::Key_Tab, Qt::ControlModifier);
 		QCOMPARE(w->side()->bar()->currentIndex(), 0);
-		QCOMPARE(Settings().value("recent").toStringList(), (QStringList{url(f("two.txt")).toString(), url(f("one.txt")).toString()}));
+		QTRY_COMPARE(Settings().value("recent").toStringList(), (QStringList{url(f("one.txt")).toString(), url(f("two.txt")).toString()}));
+	}
+
+	void severalAtOnce()
+	{
+		Folder f;
+		for (const char *name : {"a", "b", "c", "d", "one/x", "two/y"})
+			write(f(QString(name)), name);
+		Shown w({{url(f("a"))}, {url(f("b"))}, {url(f("c"))}});
+		QCOMPARE(w.tabs(), (QStringList{"a", "b", "c"}));
+		QCOMPARE(w.text(), u"c"_s);
+		int views = 0;	// one costs time, so the others get theirs when someone looks at them
+		for (const Document *d : w->documents())
+			views += d->views().size();
+		QCOMPARE(views, 1);
+		w.key(Qt::Key_Tab, Qt::ControlModifier);
+		QCOMPARE(w.text(), u"a"_s);
+		// They come after the text in front. The last one is not there
+		QCOMPARE(w->openSome({{url(f("d"))}, {url(f("one/x"))}, {url(f("no/file"))}}), w.w);
+		QCOMPARE(w.tabs(), (QStringList{"a", "d", "x", "b", "c"}));
+		QCOMPARE(w.text(), u"one/x"_s);
+		// Some are open in another window already
+		Shown other({{url(f("two/y"))}});
+		QCOMPARE(Window::openAll({{url(f("no/file"))}, {url(f("two/y"))}, {url(f("d"))}}, true), w.w);
+		QCOMPARE(Window::all().size(), 2);
+		QCOMPARE(w->document()->url(), url(f("d")));
+		write(f("e"), "e");
+		QPointer<Window> third;
+		QCOMPARE(Window::openAll({{url(f("e"))}, {url(f("d"))}}, true), w.w);
+		QCOMPARE(Window::all().size(), 3);
+		for (Window *each : Window::all()) {
+			QVERIFY(each->isVisible());
+			if (each != w.w && each != other.w)
+				third = each;
+		}
+		QVERIFY(third);
+		QCOMPARE(third->document()->url(), url(f("e")));
+		QCOMPARE(third->view()->document(), third->document());
+		delete third;
+		// Each folder has a window of its own
+		third = Window::openAll({{url(f("one"))}, {url(f("one/x"))}, {url(f("two"))}}, true);
+		QCOMPARE(third->folder(), f("two"));
+		QStringList folders;
+		for (Window *each : Window::all()) {
+			QVERIFY(each->isVisible());
+			if (each == w.w || each == other.w)
+				continue;
+			folders += each->folder();
+			QCOMPARE(each->documents().size(), 1);
+			QVERIFY(each->document()->url().isEmpty());
+			delete each;
+		}
+		folders.sort();
+		QCOMPARE(folders, (QStringList{f("one"), f("two")}));
 	}
 
 	void aFileIsOpenInOneWindowOnly()
@@ -365,6 +420,9 @@ private Q_SLOTS:
 		press(QMessageBox::Discard);
 		QVERIFY(w->close(w->document(), w->side()));
 		QCOMPARE(read(f("a.txt")), "new old\n"_ba);
+		// Without any text left, the same key closes the window
+		w.key(Qt::Key_W, Qt::ControlModifier);
+		QTRY_VERIFY(w.w.isNull());
 	}
 
 	void closingTheWindowAsksOnceForAll()
@@ -374,8 +432,10 @@ private Q_SLOTS:
 		write(f("<b>b.txt"), "b\n");
 		write(f("c.txt"), "c\n");
 		Shown w({{url(f("a.txt"))}, {url(f("<b>b.txt"))}, {url(f("c.txt"))}});
-		for (Document *d : w->documents().first(2))
-			d->insertText({0, 0}, "1");
+		for (Document *d : w->documents()) {
+			if (d->url() != url(f("c.txt")))
+				d->insertText({0, 0}, "1");
+		}
 		press(QMessageBox::Cancel);
 		QVERIFY(!w.w->close());
 		QVERIFY2(s_asked.contains("a.txt") && s_asked.contains("<b>b.txt") && !s_asked.contains("c.txt"), qPrintable(s_asked));
@@ -391,6 +451,8 @@ private Q_SLOTS:
 	{
 		if (!geteuid())
 			QSKIP("root may write everywhere");
+		if (const auto *bus = QDBusConnection::systemBus().interface(); bus && bus->isServiceRegistered("org.freedesktop.PolicyKit1"))
+			QSKIP("A desktop asks for the password instead");
 		Folder f;
 		write(f("sub/a.txt"), "a\n");
 		Shown w({{url(f("sub/a.txt"))}});
@@ -751,19 +813,20 @@ private Q_SLOTS:
 		Folder f;
 		write(f("a.txt"), "a\nb\n");
 		write(f("sub/c.txt"), "c\n");
-		Shown w({{url(f())}, {url(f("a.txt")), {1, 1}}, {url(f("sub/c.txt"))}});
+		Shown second({{url(f("a.txt")), {1, 1}}});	// it is open in another window
+		Shown w({{url(f())}, {url(f("sub/c.txt"))}});
 		press(QMessageBox::Cancel);
 		Q_EMIT w->tree()->renameAsked(f("a.txt"));
 		type("new.txt");
 		Q_EMIT w->tree()->renameAsked(f("a.txt"));
 		QTRY_VERIFY(QFile::exists(f("new.txt")));
-		QTRY_COMPARE(w->documents().at(0)->url(), url(f("new.txt")));
-		QCOMPARE(w->documents().at(0)->text(), u"a\nb\n"_s);
-		QCOMPARE(w->documents().at(0)->views().first()->cursorPosition(), Cursor(1, 1));
+		QTRY_COMPARE(second->document()->url(), url(f("new.txt")));
+		QCOMPARE(second.text(), u"a\nb\n"_s);
+		QCOMPARE(second->view()->cursorPosition(), Cursor(1, 1));
 		// A folder takes its open files along
 		type("other");
 		Q_EMIT w->tree()->renameAsked(f("sub"));
-		QTRY_COMPARE(w->documents().at(1)->url(), url(f("other/c.txt")));
+		QTRY_COMPARE(w->document()->url(), url(f("other/c.txt")));
 		// Never over another file, and not with changes that would be lost
 		type("new.txt");
 		Q_EMIT w->tree()->renameAsked(f("other"));
@@ -793,13 +856,16 @@ private Q_SLOTS:
 		Folder f;
 		write(f("a.txt"));
 		write(f("b.txt"));
-		Shown w({{url(f())}, {url(f("a.txt"))}, {url(f("b.txt"))}});
+		write(f("c.txt"));
+		Shown second({{url(f("a.txt"))}, {url(f("c.txt"))}});
+		Shown w({{url(f())}, {url(f("b.txt"))}});
 		w.write("1");	// b.txt has changes
 		for (const char *name : {"a.txt", "b.txt"}) {
 			Q_EMIT w->tree()->trashAsked(f(QString(name)));
 			QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f(QString(name))), 10000 * s_slow);
 		}
-		QTRY_COMPARE(w->documents().size(), 1);
+		QTRY_COMPARE(second->documents().size(), 1);
+		QCOMPARE(second->document()->url(), url(f("c.txt")));
 		QCOMPARE(w->document()->url(), url(f("b.txt")));	// it is not closed with what someone wrote
 		QCOMPARE(w.text(), u"1x\n"_s);
 	}
@@ -850,9 +916,10 @@ private Q_SLOTS:
 	{
 		Folder f;
 		write(f("a.txt"), "saved\n");
+		write(f("b.txt"), "also saved\n");
 		QProcess crash;
 		crash.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-		crash.start(QCoreApplication::applicationFilePath(), {"--crash", f(), f("a.txt")});
+		crash.start(QCoreApplication::applicationFilePath(), {"--crash", f(), f("a.txt"), f("b.txt")});
 		QVERIFY(crash.waitForFinished(60000 * s_slow));
 		QCOMPARE(crash.exitStatus(), QProcess::CrashExit);
 		QCOMPARE(read(f("a.txt")), "saved\n"_ba);
@@ -866,14 +933,17 @@ private Q_SLOTS:
 		QStringList texts;
 		for (const Document *d : w->documents())
 			texts += d->text();
-		QCOMPARE(texts, (QStringList{"saved\n", "never saved"}));
+		QCOMPARE(texts, (QStringList{"saved\n", "never saved", "also saved\n"}));	// b.txt was in another window
 		QVERIFY(w.notice().contains("is here again"));
 		QVERIFY(Shelf::left().isEmpty());	// it is this process's now
-		QVERIFY(w->document()->isModified());
-		w->open({url(f("a.txt"))});
-		QVERIFY(w->document()->isDataRecoveryAvailable());
-		w->document()->recoverData();
-		QCOMPARE(w.text(), u"changed saved\n"_s);
+		QVERIFY(w->documents().at(1)->isModified());
+		for (const char *name : {"b.txt", "a.txt"}) {
+			w->open({url(f(QString(name)))});
+			QVERIFY(w->document()->isDataRecoveryAvailable());
+			QVERIFY(!messages(w->view()).isEmpty());	// KTextEditor asks what to do with them
+			w->document()->recoverData();
+			QVERIFY2(w.text().startsWith("changed "), qPrintable(w.text()));
+		}
 	}
 
 	void everythingInTheMenuIsThere()
@@ -1008,10 +1078,12 @@ static int crash(const QStringList &paths)
 	Window *w = Window::openAll({{url(paths[0])}, {url(paths[1])}});
 	w->document()->insertText({0, 0}, "changed ");
 	w->newText()->insertText({0, 0}, "never saved");
-	const bool kept = QTest::qWaitFor([] {
+	Window::openAll({{url(paths[2])}}, true)->document()->insertText({0, 0}, "changed ");
+	const bool kept = QTest::qWaitFor([&paths] {
 		const QDir folder(Shelf::folder());
-		const QFileInfoList swap = folder.entryInfoList({"*.kate-swp"}, QDir::Files | QDir::Hidden);
-		return !folder.entryList({"*.txt"}, QDir::Files).isEmpty() && !swap.isEmpty() && swap.first().size() > 60 && Settings().contains("session/files");
+		const QFileInfoList swap = folder.entryInfoList({"*.kate-swp"}, QDir::Files | QDir::Hidden, QDir::Size | QDir::Reversed);
+		return !folder.entryList({"*.txt"}, QDir::Files).isEmpty() && swap.size() == 2 && swap.first().size() > 60
+			&& Settings().contains("session/files") && Settings().value("recent").toStringList().contains(url(paths[2]).toString());
 	}, 20000 * s_slow);
 	if (!kept)
 		return 1;
@@ -1020,7 +1092,7 @@ static int crash(const QStringList &paths)
 
 int main(int argc, char **argv)
 {
-	const bool second = argc == 4 && !qstrcmp(argv[1], "--crash");
+	const bool second = argc == 5 && !qstrcmp(argv[1], "--crash");
 	QTemporaryDir home;
 	if (!second) {
 		s_home = home.path();

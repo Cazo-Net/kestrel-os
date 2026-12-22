@@ -53,7 +53,7 @@ ICONS = {
     ("valcon-ai",):
         '<circle cx="32" cy="32" r="28" fill="#20242C"/><circle cx="32" cy="32" r="27.25" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="1.5"/>'
         f'<g transform="translate(13 15.5) scale(.042)">{FALCON}</g>',
-    ("kate", "org.kde.kate", "accessories-text-editor", "kwrite", "org.kde.kwrite"):
+    ("accessories-text-editor", "valcon-editor", "org.kde.kate", "kate", "org.kde.kwrite", "kwrite"):
         tile(PAGE + line("M23 28 H36", "#5A6474", 2) + line("M23 34 H32", "#5A6474", 2)
              + f'<path d="M34 41 L46 29 L50 33 L38 45 L33 46 Z" fill="{AMBER}"/>'),
     ("okular", "org.kde.okular"):

@@ -74,21 +74,46 @@ static bool isInside(const QUrl &url, const QString &path)
 	return file == path || file.startsWith(path + QLatin1Char('/'));
 }
 
+/** An address for a file on the disk. A password in it stays out. */
+static QString written(const QUrl &url)
+{
+	return url.toString(QUrl::RemovePassword);
+}
+
+// What was used and opened since the last time that it was written down. Opening doesn't wait for the disk
+static QStringList s_used;
+static QList<QUrl> s_opened;
+
+/** The files and folders that were used last. */
 static QStringList recent()
 {
-	return Settings().value(s("recent")).toStringList();
+	QStringList all = s_used + Settings().value(s("recent")).toStringList();
+	all.removeDuplicates();
+	return all.mid(0, RECENT);
 }
 
 static void remember(const QUrl &url)
 {
-	QStringList all = recent();
-	const QString text = url.toString();
-	if (!all.isEmpty() && all.first() == text)
-		return;
-	all.removeAll(text);
-	all.prepend(text);
-	Settings().setValue(s("recent"), all.mid(0, RECENT));
-	KRecentDocument::add(url, s("valcon-editor"));
+	const QString text = written(url);
+	s_used.removeAll(text);
+	s_used.prepend(text);
+}
+
+static void writeRecent()
+{
+	if (!s_used.isEmpty())
+		Settings().setValue(s("recent"), recent());
+	s_used.clear();
+	for (const QUrl &url : std::exchange(s_opened, {}))
+		KRecentDocument::add(url.adjusted(QUrl::RemovePassword), s("valcon-editor"));	// for the launcher and for other programs
+}
+
+QList<Target> Target::of(const QList<QUrl> &urls)
+{
+	QList<Target> all;
+	for (const QUrl &url : urls)
+		all += {url};
+	return all;
 }
 
 Target Target::from(const QString &text, const QString &here)
@@ -384,7 +409,10 @@ void Window::buildActions()
 		}
 	});
 	add("close", "Close", "tab-close", {key("Ctrl+W")}, [this] {
-		close(document(), side());
+		if (m_documents.size() == 1 && blank())
+			close();
+		else
+			close(document(), side());
 	});
 	add("reopen", "Open the closed file again", "", {key("Ctrl+Shift+T")}, [this] {
 		if (!m_closed.isEmpty())
@@ -548,6 +576,7 @@ void Window::fillMenu()
 	last->setEnabled(!last->isEmpty());
 	last->addSeparator();
 	last->addAction(s("Forget these"), this, [] {
+		s_used.clear();
 		Settings().remove(s("recent"));
 	});
 	mine(m_menu, {"", "save", "save-as", "save-all"});
@@ -724,7 +753,7 @@ Document *Window::make()
 	connect(d, &Document::modifiedChanged, this, soon);
 	connect(d, &Document::documentUrlChanged, this, [this](Document *it) {
 		if (!it->url().isEmpty())
-			remember(it->url());
+			s_opened += it->url();
 		m_later.start();
 		m_keep.start();
 	});
@@ -762,23 +791,25 @@ Document *Window::find(const QUrl &url) const
 	return nullptr;
 }
 
-/** The texts whose files are this one, or are in this folder. */
-QList<Document *> Window::below(const QString &path) const
+/** The texts in all windows whose files are this one, or are in this folder. */
+QList<std::pair<Window *, Document *>> Window::below(const QString &path)
 {
-	QList<Document *> all;
-	for (Document *d : m_documents) {
-		if (isInside(d->url(), path))
-			all += d;
+	QList<std::pair<Window *, Document *>> all;
+	for (Window *w : std::as_const(s_windows)) {
+		for (Document *d : std::as_const(w->m_documents)) {
+			if (isInside(d->url(), path))
+				all += {w, d};
+		}
 	}
 	return all;
 }
 
-Window *Window::open(const Target &target, bool front)
+Window *Window::open(const Target &target, How how)
 {
 	const QUrl url = target.url.adjusted(QUrl::NormalizePathSegments);
 	for (Window *w : std::as_const(s_windows)) {
 		if (Document *d = w->find(url)) {
-			if (front) {
+			if (how == Front) {
 				Side *there = w->m_side;
 				for (Side *side : w->sides()) {
 					if (side->holds(d) && !there->holds(d))
@@ -809,12 +840,12 @@ Window *Window::open(const Target &target, bool front)
 		else if (info.exists() && !info.isReadable())
 			problem = s("You may not read “%1”.").arg(name);
 		if (!problem.isEmpty()) {
-			if (front)
+			if (how != Quietly)
 				say(problem);
 			return nullptr;
 		}
 		if (info.size() > LARGE) {
-			if (!front)
+			if (how == Quietly)
 				return nullptr;
 			QMessageBox box(QMessageBox::Question, s("Open this large file?"), s("“%1” has %2. The editor keeps all of it in the memory, and takes a while to read it.").arg(name, Look::size(info.size())), QMessageBox::Open | QMessageBox::Cancel, this);
 			box.setTextFormat(Qt::PlainText);
@@ -823,11 +854,13 @@ Window *Window::open(const Target &target, bool front)
 				return nullptr;
 		}
 	}
-	Document *old = front ? blank() : nullptr;
+	if (how == Behind && !document())
+		how = Front;
+	Document *old = how == Front ? blank() : nullptr;
 	Document *d = make();
 	if (target.at.isValid())
 		d->setProperty(AT, QVariant::fromValue(target.at));
-	if (!d->openUrl(url) && !front) {
+	if (!d->openUrl(url) && how == Quietly) {
 		m_documents.removeOne(d);
 		delete d;
 		return nullptr;
@@ -838,7 +871,9 @@ Window *Window::open(const Target &target, bool front)
 				goTo(at);
 		}, Qt::SingleShotConnection);
 	}
-	if (front) {
+	if (how == Behind) {
+		m_side->add(d, m_side->bar()->currentIndex());
+	} else if (how == Front) {
 		m_side->show(d);
 		if (old)
 			drop(old);
@@ -846,6 +881,17 @@ Window *Window::open(const Target &target, bool front)
 		focusText();
 	}
 	return this;
+}
+
+Window *Window::openSome(QList<Target> targets)
+{
+	Window *there = nullptr;
+	while (!there && !targets.isEmpty())
+		there = open(targets.takeLast());
+	for (const Target &target : std::as_const(targets))
+		open(target, Behind);
+	titles();
+	return there;
 }
 
 bool Window::save(Document *document)
@@ -988,6 +1034,8 @@ void Window::front()
 	const Document *d = document();
 	if (!d)
 		return;
+	if (!d->url().isEmpty())
+		remember(d->url());
 	m_tree->setCurrent(d->url().toLocalFile());
 	m_later.start();
 	m_keep.start();
@@ -1068,8 +1116,7 @@ static QUrl start(const Window *window)
 
 void Window::askFile()
 {
-	for (const QUrl &url : QFileDialog::getOpenFileUrls(this, s("Open"), start(this)))
-		open({url});
+	openSome(Target::of(QFileDialog::getOpenFileUrls(this, s("Open"), start(this))));
 }
 
 void Window::askFolder()
@@ -1122,7 +1169,7 @@ void Window::newFolder(const QString &folder)
 void Window::rename(const QString &path)
 {
 	const auto saved = [this, path] {
-		for (Document *d : below(path)) {
+		for (const auto &[w, d] : below(path)) {
 			if (d->isModified()) {
 				say(s("Save “%1” first. Then it can get another name.").arg(nameOf(d)));
 				return false;
@@ -1142,7 +1189,7 @@ void Window::rename(const QString &path)
 			say(done->errorString());
 			return;
 		}
-		for (Document *d : below(path)) {
+		for (const auto &[w, d] : below(path)) {
 			QList<std::pair<View *, Cursor>> places;
 			for (View *v : d->views())
 				places += {v, v->cursorPosition()};
@@ -1160,16 +1207,17 @@ void Window::rename(const QString &path)
 void Window::trash(const QString &path)
 {
 	using Ask = KIO::AskUserActionInterface;
-	auto *job = new KIO::DeleteOrTrashJob({QUrl::fromLocalFile(path)}, Ask::Trash, Ask::DefaultConfirmation, this);
+	auto *job = new KIO::DeleteOrTrashJob({QUrl::fromLocalFile(path)}, Ask::Trash, Ask::DefaultConfirmation, qApp);	// it goes on without the window
+	KJobWidgets::setWindow(job, this);
 	connect(job, &KJob::result, this, [this, path](KJob *done) {
 		if (done->error()) {
 			if (done->error() != KIO::ERR_USER_CANCELED)
 				say(done->errorString());
 			return;
 		}
-		for (Document *d : below(path)) {
+		for (const auto &[w, d] : below(path)) {
 			if (!d->isModified())
-				drop(d);
+				w->drop(d);
 		}
 	});
 	job->start();
@@ -1189,11 +1237,11 @@ void Window::dropEvent(QDropEvent *event)
 void Window::dropped(QDropEvent *event)
 {
 	const QList<QUrl> urls = event->mimeData()->urls();
-	event->acceptProposedAction();
+	event->setDropAction(Qt::CopyAction);	// the files stay where they are
+	event->accept();
 	// Not before the other program knows that it is over: opening can ask something
 	QTimer::singleShot(0, this, [this, urls] {
-		for (const QUrl &url : urls)
-			open({url});
+		openSome(Target::of(urls));
 	});
 }
 
@@ -1277,6 +1325,7 @@ void Window::changeEvent(QEvent *event)
 void Window::keep()
 {
 	m_keep.stop();
+	writeRecent();
 	if (!m_session || !m_waiting.isEmpty())
 		return;
 	QStringList files;
@@ -1290,7 +1339,7 @@ void Window::keep()
 				at = later.value<Cursor>();
 			else if (!d->views().isEmpty())
 				at = d->views().first()->cursorPosition();
-			const QString address = d->url().toString();
+			const QString address = written(d->url());
 			if (std::any_of(files.begin(), files.end(), [&](const QString &f) {
 					return f.section(QLatin1Char(' '), 1) == address;
 				}))
@@ -1348,7 +1397,7 @@ void Window::restoreNext()
 		return;
 	const Waiting next = m_waiting.takeFirst();
 	const qsizetype count = m_documents.size();
-	if (open(next.target, false) == this && m_documents.size() > count) {
+	if (open(next.target, Quietly) == this && m_documents.size() > count) {
 		m_side->add(m_documents.last(), next.tab < 0 ? m_side->bar()->count() : std::min(next.tab, m_side->bar()->count()));
 		m_later.start();
 	}
@@ -1367,6 +1416,15 @@ void Window::recover()
 			file.remove();
 		found += !text.isEmpty();
 	}
+	/* Changes in a file are offered when it opens. So those that are not open now have to open too. While the editor
+	 * runs a second time, they may be its own. */
+	if (!Shelf::isShared()) {
+		for (const QString &text : recent()) {
+			const QUrl url(text);
+			if (url.isLocalFile() && Shelf::hasChanges(url.toLocalFile()) && !find(url))
+				open({url});
+		}
+	}
 	if (found)
 		m_side->notice()->say(found == 1 ? s("The editor did not end by itself the last time. A text that was not saved is here again.") : s("The editor did not end by itself the last time. %1 texts that were not saved are here again.").arg(found), false);
 }
@@ -1374,33 +1432,57 @@ void Window::recover()
 Window *Window::openAll(const QList<Target> &targets, bool ownWindow)
 {
 	const bool first = s_windows.isEmpty();
-	Window *w = nullptr, *shown = nullptr;
+	Window *w = nullptr, *front = nullptr;
+	QList<Window *> made;
+	const auto another = [&] {
+		made += w = new Window;
+	};
 	if (targets.isEmpty()) {
 		const bool open = std::any_of(s_windows.begin(), s_windows.end(), [](const Window *other) {
 			return other->m_session;
 		});
-		w = new Window;
+		another();
 		if (!open)
 			w->restore();
 	} else {
+		QList<Target> files;
+		const auto openThem = [&] {
+			Window *there = files.isEmpty() ? nullptr : w->openSome(std::exchange(files, {}));
+			if (!there)
+				return;
+			front = there;	// maybe not the one that was used last
+			if (w->m_documents.isEmpty() && w->folder().isEmpty()) {
+				made.removeOne(w);
+				delete std::exchange(w, there);
+			}
+		};
 		if (!ownWindow && !first)
 			w = s_windows.first();
 		for (const Target &target : targets) {
-			const bool folder = target.url.isLocalFile() && QFileInfo(target.url.toLocalFile()).isDir();
-			if (!w || (folder && !w->folder().isEmpty() && w->folder() != QDir(target.url.toLocalFile()).absolutePath()))
-				w = new Window;
-			if (Window *there = w->open(target))
-				shown = there;
-			if (w->m_documents.isEmpty() && shown != w && shown)	// it is open in another window
-				delete std::exchange(w, shown);
+			const QFileInfo info(target.url.toLocalFile());
+			const QString folder = target.url.isLocalFile() && info.isDir() ? QDir(info.filePath()).absolutePath() : QString();
+			if (!w || (!folder.isEmpty() && !w->folder().isEmpty() && w->folder() != folder)) {
+				openThem();
+				another();
+			}
+			if (folder.isEmpty()) {
+				files += target;
+			} else {
+				w->setFolder(folder);
+				front = w;
+			}
 		}
+		openThem();
 	}
-	if (w->m_documents.isEmpty())
-		w->newText();
+	for (Window *each : std::as_const(made)) {
+		if (each->m_documents.isEmpty())
+			each->newText();
+		each->show();
+	}
 	if (first)
 		w->recover();
-	if (shown)
-		w = shown;	// maybe not the one that was used last
+	if (front)
+		w = front;
 	w->raiseHere();
 	return w;
 }
