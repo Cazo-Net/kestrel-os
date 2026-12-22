@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "System Information",
+        "Description": "Turn your VPN on and off, and see whether your traffic really goes through it",
+        "Icon": "valcon-privacy",
+        "Id": "com.cazonet.valcon.privacy",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Privacy",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

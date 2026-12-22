@@ -1,0 +1,9 @@
+#!/bin/sh
+# KDE keeps Wi-Fi and VPN passwords in a wallet that opens with the login password. The live
+# session logs in without one, so KDE would ask about wallets when the first network is added.
+[ ! -e /var/lib/live/config/valcon-wallet ] || exit 0
+echo " valcon-wallet"
+install -d -o valcon -g valcon /home/valcon/.config
+printf '[Wallet]\nEnabled=false\n' > /home/valcon/.config/kwalletrc
+chown valcon:valcon /home/valcon/.config/kwalletrc
+touch /var/lib/live/config/valcon-wallet
