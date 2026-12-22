@@ -9,6 +9,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -29,7 +30,7 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
         setattr(gi.repository, n, types.SimpleNamespace())
     sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 
-from valcon_store import catalog, debian, flathub
+from valcon_store import catalog, debian, flathub, ratings, windows
 
 DEBIAN = """---
 File: DEP-11
@@ -153,6 +154,63 @@ class TestCatalog(unittest.TestCase):
             self.assertIn(find(text), (None, "Adobe Photoshop") if text == "photo" else (None,), text)
 
 
+class TestWindows(unittest.TestCase):
+    """Real names of installers, so that a change to the rules can't silently lose one."""
+    APPS = [(n.lower(), n) for n in ("Firefox", "OBS Studio", "KeePassXC", "VLC", "Prism Launcher", "Prism", "1Password", "Notion", "Discord", "Krita", "Invoice Ninja")]
+
+    def match(self, path):
+        return windows.match(path, self.APPS, catalog.picks())
+
+    def test_names(self):
+        for file, name in {"Firefox Setup 146.0.exe": "Firefox", "OBS-Studio-31.0.3-Windows-Installer.exe": "OBS Studio", "KeePassXC-2.7.9-Win64.msi": "KeePassXC",
+                           "vlc-3.0.21-win64 (1).exe": "VLC", "PrismLauncher-Windows-MSVC-Setup-9.1.exe": "Prism Launcher", "1PasswordSetup-latest.exe": "1Password",
+                           "DiscordSetup.exe": "Discord", "krita-x64-5.2.6-setup.exe": "Krita"}.items():
+            self.assertEqual(self.match("/x/" + file)[:2], ("same", name), file)
+        self.assertEqual(self.match("/x/Discord Bot Maker.exe")[0], "like")
+        self.assertEqual(self.match("/x/invoice.exe"), ("like", "invoice", ["invoice ninja"]))
+        for file in ("setup.exe", "installer.exe", ".exe", "", "x.exe", "LINE Setup.exe", "a" * 250 + ".exe", "\udcff<b>.exe"):
+            self.assertEqual(self.match("/x/" + file)[0], "", file)
+
+    def test_known(self):
+        for file, title in {"npp.8.7.Installer.x64.exe": "Notepad++", "7z2409-x64.exe": "The 7-Zip window", "iTunes64Setup.exe": "iTunes", "ccsetup631.exe": "CCleaner",
+                            "winamp592_10042_final_full_en-us.exe": "This player", "CrystalDiskInfo9_5_0.exe": "CrystalDiskInfo", "Install VALORANT.exe": "VALORANT",
+                            "566.36-desktop-win10-win11-64bit-international-dch-whql.exe": "The NVIDIA program for Windows"}.items():
+            kind, name, entry = self.match("/x/" + file)
+            self.assertEqual((kind, name), ("known", title), file)
+            self.assertTrue(entry["use"] or entry["why"])
+        self.assertEqual(self.match("/x/ChromeSetup.exe")[2], ["com.google.chrome"])
+        self.assertEqual(self.match("/x/tsetup-x64.5.9.0.exe")[2], ["org.telegram"])
+
+    def test_product_name(self):
+        """The name inside the file counts more than the file's own, and files that aren't programs are left alone."""
+        field = lambda text: "ProductName\0\0".encode("utf-16-le") + text.encode("utf-16-le") + b"\0\0"
+        base = pathlib.Path(tempfile.mkdtemp())
+        for name, data, says in (("a.exe", b"MZ" + bytes(900) + field("OBS Studio") + bytes(50), "OBS Studio"), ("b.exe", b"MZ" + bytes(901) + field("Krita"), "Krita"),
+                                 ("c.exe", field("Krita"), ""), ("d.exe", b"MZ" + field(""), ""), ("e.exe", b"MZ" + "ProductName\0".encode("utf-16-le"), ""), ("f.exe", b"", "")):
+            (base / name).write_bytes(data)
+            self.assertEqual(windows.product(base / name), says, name)
+        self.assertEqual(self.match(base / "a.exe")[:2], ("same", "OBS Studio"))
+        os.mkfifo(base / "pipe.exe")
+        for name in ("pipe.exe", "missing.exe", "."):
+            self.assertEqual(windows.product(base / name), "")
+        (base / "big.exe").write_bytes(b"MZ" + "ProductName\0".encode("utf-16-le") * 250_000)
+        start = time.monotonic()
+        windows.product(base / "big.exe")
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_picks(self):
+        """No name stands in two entries, and every entry has something to say."""
+        picks, seen = catalog.picks(), {}
+        for e in picks["instead"] + picks["aka"]:
+            self.assertTrue(e.get("use") or e.get("why"), e)
+            for n in e["names"]:
+                self.assertIs(seen.get(windows.flat(n), e), e, n)
+                seen[windows.flat(n)] = e
+        for e in picks["instead"]:
+            self.assertIn("title", e)
+            self.assertIn(e.get("own"), (None, *(o["key"] for o in picks["own"])))
+
+
 class TestDebian(unittest.TestCase):
     def test_names(self):
         for name in ("gimp", "g++", "libstdc++6", "0ad", "python3.13"):
@@ -178,6 +236,14 @@ class TestFlathub(unittest.TestCase):
         self.assertTrue(flathub.REF.fullmatch("app/org.gimp.GIMP/x86_64/stable"))
         for ref in ("app/../x", "runtime/org.kde.Platform/x86_64/6.9", "--x", "app/a.b/x86_64/stable\n", "app/a.b/aarch64/stable", "app/a.b/x86_64/../../x"):
             self.assertFalse(flathub.REF.fullmatch(ref), ref)
+
+    def test_ratings(self):
+        stars = lambda *n: {"star0": 0, **{f"star{i}": c for i, c in enumerate(n, 1)}, "total": sum(n)}
+        self.assertEqual(ratings.means({"org.videolan.VLC": stars(1, 0, 0, 0, 9), "org.videolan.vlc.desktop": stars(12, 0, 0, 0, 0), "a.Few": stars(0, 0, 0, 0, 9),
+                                        "a.Bad": {"star1": "99"}, "a.Less": stars(-5, 0, 0, 0, 99), "a.List": []}), {"org.videolan.vlc": [1.0, 12]})
+        for damaged in ([], None, "x"):
+            self.assertEqual(ratings.means(damaged), {})
+        self.assertEqual(ratings.read(), {})
 
     def test_permissions(self):
         say = lambda text: {words: broad for broad, words in flathub.permissions(text)}

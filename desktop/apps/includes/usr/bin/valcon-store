@@ -1,9 +1,20 @@
 #!/usr/bin/python3 -I
+"""valcon-store [FILE]: the store, or what it has in place of this installer for Windows."""
+import os
 import sys
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
+sys.argv[1:] = ["--open=" + os.fsencode(os.path.abspath(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
-from valcon_apps import ui
+from valcon_apps import single, ui
 from valcon_store.window import Window
 
-ui.start("valcon-store", "Valcon Store", Window)
+
+def window():
+    w = Window()
+    if len(sys.argv) > 1:
+        w.come(single.page())
+    return w
+
+
+ui.start("valcon-store", "Valcon Store", window, single=True)

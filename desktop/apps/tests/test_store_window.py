@@ -22,10 +22,10 @@ sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor, QImage, QKeyEvent
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtGui import QColor, QImage, QKeyEvent, QPainter
+from PySide6.QtWidgets import QApplication, QLabel
 
-from valcon_store import catalog, pictures, space, window
+from valcon_store import catalog, look, pictures, window
 
 app = QApplication([])
 FAKE = pathlib.Path(home.name) / "fake.py"
@@ -78,16 +78,15 @@ class TestWindow(unittest.TestCase):
         (base / "log").unlink(missing_ok=True)
         fake = [sys.executable, str(FAKE)]
         self.launched = []
-        for target, name, to in ((window, "WORKER", [*fake, "flathub"]), (window, "ROOT", [*fake, "root"]), (window.Window, "freshen", lambda w: None),
-                                 (window.Window, "launch", lambda w, app, o: self.launched.append(o["ref"])), (pictures, "fetch", lambda url: url),
-                                 (pictures, "decode", self.decode)):
+        for target, name, to in ((window, "WORKER", [*fake, "flathub"]), (window, "ROOT", ["/usr/bin/env", *fake, "root"]), (window.Window, "freshen", lambda w: None),
+                                 (window.Window, "launch", lambda w, item, o: self.launched.append(o["ref"])), (pictures, "fetch", lambda url: url),
+                                 (pictures, "decode", self.decode), (window.Window, "ask_apt", lambda w, ref: w.got_facts(ref, {"version": "7.1", "download": 9e6, "installed": 2e7}))):
             p = mock.patch.object(target, name, to)
             p.start()
             self.addCleanup(p.stop)
         self.pictures = True
-        self.w = window.Window(base / "test.db")
-        self.s = self.w.space
-        self.w.installed = set()
+        with mock.patch.object(window.Window, "read_installed", lambda w: setattr(w, "installed", set())):
+            self.w = window.Window(base / "test.db")
         self.w.read_installed = lambda: None
         self.w.show()
         pause(50)
@@ -108,226 +107,313 @@ class TestWindow(unittest.TestCase):
         picture.fill(QColor("#3060A0"))
         return 752, 408, bytes(picture.constBits())
 
-    def wait(self, limit=15):
-        end = time.time() + limit
-        app.processEvents()
-        while (self.w.job or self.w.queue) and time.time() < end:
-            app.processEvents()
-            time.sleep(.01)
-        app.processEvents()
+    def wait(self, limit=30):
+        self.until(lambda: not self.w.job and not self.w.queue, limit)
 
     def until(self, true, limit=30):
         """Wait for an answer. A slow computer needs seconds only to start Python."""
         end = time.time() + limit
         while not true() and time.time() < end:
             pause(20)
-
-    def rest(self, limit=8):
-        """Wait until nothing moves."""
-        end = time.time() + limit
-        pause(20)
-        while self.s.timer.isActive() and time.time() < end:
-            pause(20)
-        self.assertFalse(self.s.timer.isActive(), "it never comes to rest")
+        self.assertTrue(true())
 
     def shot(self, name):
         if SHOTS:
-            self.rest()
+            pause(600)
             self.w.grab().save(str(SHOTS / f"store-{name}.png"))
 
     def log(self):
         p = pathlib.Path(home.name) / "log"
         return p.read_text().split("\n")[:-1] if p.exists() else []
 
+    @property
+    def page(self):
+        return self.w.stack.currentWidget()
+
     def words(self):
-        return "\n".join(x.text() for x in self.s.panel.findChildren(QLabel))
+        pause(50)
+        return "\n".join(x.text() for x in self.page.findChildren(QLabel) if x.isVisible())
 
-    def buttons(self):
-        return [b.text() for b in self.s.buttons if b.alpha.b > 0]
+    def pills(self):
+        return [b.text() for b in self.page.findChildren(look.Pill) if not b.isHidden()]
 
-    def names(self):
-        return [b.app["name"] for b in self.s.bodies]
+    def pill(self, text):
+        return next(b for b in self.page.findChildren(look.Pill) if b.text() == text and not b.isHidden())
+
+    def cards(self):
+        return {c.item.name: c for c in self.page.findChildren(look.Card)}
 
     def type(self, text):
-        self.s.find.setText(text)
-        self.s.typed.emit(text)
+        self.w.find.setText(text)
+        self.w.find.textEdited.emit(text)
         pause(200)
 
     def open(self, name):
-        self.s.find.setText(name)
-        self.s.typed.emit(name)
-        press_key(self.s.find, Qt.Key.Key_Return)
-        self.assertIn(self.s.place, ("app", "install"))
+        self.w.find.setText(name)
+        self.w.find.textEdited.emit(name)
+        press_key(self.w.find, Qt.Key.Key_Return)
+        self.assertEqual((self.page.tab, self.w.item.name), ("app", name))
         pause(200)  # the pause after typing must not bring the list back
-        self.assertIn(self.s.place, ("app", "install"))
+        self.assertEqual(self.page.tab, "app")
+
+    def test_tabs(self):
+        self.assertEqual((self.page.tab, list(self.cards())), ("Discover", ["GIMP"]))  # the only suggestion that this list has
+        self.assertIsNone(self.w.hero)
+        self.w.tabs.tabs["Create"].click()
+        self.assertEqual((self.page.tab, sorted(self.cards())), ("Create", ["GIMP", "Music"]))
+        self.assertEqual(len(self.page.findChildren(look.Card)), 2)  # nothing twice
+        self.w.back()
+        self.assertEqual(self.page.tab, "Discover")
+        self.pill("See all tools →").click()
+        self.assertEqual(self.page.tab, "group")
+        self.w.back()
+        self.assertEqual((self.page.tab, self.w.stack.count()), ("Discover", 1))
+
+    def test_featured(self):
+        catalog.build(pathlib.Path(home.name) / "test.db", [
+            *ENTRIES, entry("com.obsproject.studio", "OBS Studio", "flathub", "app/com.a.Obs/x86_64/stable", True, version="33.0"), entry("org.kde.krita", "Krita")])
+        self.w.freshened(window.Job([]))
+        self.assertIsNone(self.w.hero)  # it didn't work, so nothing changes
+        job = window.Job([])
+        job.answer = {"done": True}
+        self.w.freshened(job)
+        self.w.feature(0)
+        self.until(lambda: "5 MB" in self.w.hero.facts)
+        self.assertEqual((self.w.hero.item.name, self.w.hero.facts, self.w.hero.item.verified), ("OBS Studio", ["v33.0", "5 MB", "Open Source"], True))
+        self.shot("discover")
+        self.w.hero.dots[1].click()
+        self.assertEqual((self.w.hero.item.name, self.w.hero.facts, self.w.hero.item.verified), ("Krita", ["v7.1", "9 MB", "Open Source"], False))
+        self.w.hero.get.click()
+        self.wait()
+        self.assertIn("root install org.kde.krita", self.log())
+        self.w.hero.more.click()
+        self.assertEqual((self.page.tab, self.w.item.name), ("app", "Krita"))
+        for f in catalog.picks()["featured"]:
+            self.assertTrue((look.ART / f"{f['art']}.webp").exists(), f["art"])
+
+    def test_ratings(self):
+        self.w.show_tab("Create")
+        self.assertIsNone(self.cards()["GIMP"].item.rating)
+        job = window.Job([])
+        job.answer = {"done": True}
+        with mock.patch.object(window.ratings, "read", lambda: {"org.gimp.gimp": [3.86, 728]}):
+            self.w.freshened(job)  # they come while the page is open
+        self.assertEqual({n: c.item.rating for n, c in self.cards().items()}, {"GIMP": [3.86, 728], "Music": None})
+        self.w.open_app(self.cards()["GIMP"].item)
+        self.shot("rated")
 
     def test_search(self):
-        self.assertEqual((self.s.place, self.names()), ("home", ["GIMP"]))  # the only suggestion that this list has
-        self.shot("home")
         self.type("mus")
-        self.assertEqual((self.s.place, self.names()), ("results", ["Music"]))
+        self.assertEqual((self.page.tab, list(self.cards())), ("search", ["Music"]))
         self.type("photoshop")
-        self.assertEqual(self.names(), ["GIMP"])
-        self.assertIn("isn't made for Linux", self.s.note)
+        self.assertEqual(list(self.cards()), ["GIMP"])
+        self.assertIn("isn't made for Linux", self.words())
         self.type("nothing of the kind")
-        self.assertEqual((self.names(), self.s.note), ([], "Nothing has this name."))
+        self.assertFalse(self.cards())
+        self.assertIn("Nothing has this name.", self.words())
+        self.assertEqual(self.w.stack.count(), 2)  # each letter's list replaces the last one
         self.w.back()
-        self.assertEqual((self.s.place, self.s.find.text()), ("home", ""))
-
-    def test_enter_opens_the_chosen_app(self):
-        self.type("game")
-        body = self.s.bodies[1]
-        press_key(body.hit, Qt.Key.Key_Return)
-        self.assertEqual((self.s.place, self.w.body.app["name"]), ("app", body.app["name"]))
-
-    def test_typing_goes_to_the_field(self):
+        self.assertEqual((self.page.tab, self.w.find.text()), ("Discover", ""))
         self.type("chat")
-        self.w.open_app(self.s.bodies[0])
-        app.sendEvent(self.s, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_M, Qt.KeyboardModifier.NoModifier, "m"))
-        pause(200)
-        self.assertEqual((self.s.find.text(), self.s.place, self.names()), ("m", "results", ["Music"]))
+        self.type("")
+        self.assertEqual(self.page.tab, "Discover")
 
-    def test_screens_of_results(self):
-        self.type("game")
-        many = self.s.per_screen()
-        first = self.names()
-        self.assertEqual(len(first), many)
-        self.assertIn("More", self.buttons())
-        self.shot("results")
-        self.w.turn_page(1)
-        self.assertFalse(set(first) & set(self.names()))
-        self.assertIn("Previous", self.buttons())
+    def test_long_lists_grow(self):
+        page = look.Page("group")
+        grid = self.w.grid(page, self.w.catalog.group("Games"), portion=6)
+        self.assertEqual(len(grid.cards), 6)
         for _ in range(9):
-            self.w.turn_page(1)
-        self.assertEqual(self.w.page, 24 // many)
-        self.assertIn("Search every Debian package", self.buttons())
-        self.w.open_app(self.s.bodies[0])
+            page.near_end.emit()
+        self.assertEqual(len({c.item.key for c in grid.cards}), 25)
+        page.deleteLater()
+
+    def test_keyboard(self):
+        self.type("game")
+        card = list(self.cards().values())[1]
+        press_key(card, Qt.Key.Key_Return)
+        self.assertEqual((self.page.tab, self.w.item.name), ("app", card.item.name))
+        app.sendEvent(self.page, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_M, Qt.KeyboardModifier.NoModifier, "m"))
+        pause(200)
+        self.assertEqual((self.w.find.text(), self.page.tab, list(self.cards())), ("m", "search", ["Music"]))
         self.w.back()
-        self.assertEqual(self.w.page, 24 // many)  # back where the user was
+        self.assertEqual((self.page.tab, self.w.item.name), ("app", card.item.name))  # back through every page
+        self.w.back()
+        self.w.back()
+        self.assertEqual(self.page.tab, "Discover")
 
     def test_pictures(self):
-        self.open("chat")
-        self.rest()
-        self.assertEqual([s.fitted is not None for s in self.s.shots], [True, True])
+        self.open("Chat")
+        self.until(lambda: len(self.w.shots.full) == 2)
         self.shot("app")
-        self.s.turn(1)
-        self.s.turn(1)
-        self.assertEqual(self.s.slide.b, 1)
+        self.w.resize(look.px(640), look.px(700))
+        pause(50)
+        self.w.shots.turn(1)
+        self.until(lambda: self.w.shots.at.value > 0)
         self.pictures = False
-        self.open("game 01")
-        self.open("chat")
-        self.rest()
-        self.assertEqual(self.s.shots, [])  # it moves to the middle, and can still be installed
-        self.assertIn("Install", self.buttons())
+        self.open("Game 01")
+        self.open("Chat")
+        self.until(lambda: self.w.shots.isHidden())  # no empty frames, and it can still be installed
+        self.assertIn("Install", self.pills())
 
-    def test_install(self):
-        self.open("chat")
-        press_key(self.s.go, Qt.Key.Key_Return)
-        self.assertEqual(self.s.place, "install")
+    def test_install_from_a_card(self):
+        self.type("chat")
+        card = self.cards()["Chat"]
+        self.assertTrue(card.item.verified)
+        card.pill.click()
+        self.assertNotIn("Install", self.pills())
         self.wait()
         self.assertEqual(self.log()[0], "flathub install app/a.Chat/x86_64/stable")  # the maker's own comes first
-        self.assertTrue(self.s.done)
+        self.assertIn("Chat is ready", self.w.notice.words)
         self.w.installed = {("flathub", "app/a.Chat/x86_64/stable")}
-        self.assertIn("Open", self.buttons())
+        self.w.show_states()
         self.shot("ready")
-        self.s.go.click()
-        self.assertEqual(self.launched, ["app/a.Chat/x86_64/stable"])
+        self.assertEqual(card.pill.text(), "Open")
+        card.pill.click()
+        self.w.notice.pill.click()
+        self.assertEqual(self.launched, ["app/a.Chat/x86_64/stable"] * 2)
 
     def test_nothing_warns_or_asks_on_the_way(self):
-        self.open("music")
-        for text in (*self.buttons(), self.s.note, self.s.words, self.s.reason):
+        self.open("Music")
+        self.assertFalse(self.w.item.verified)  # no badge, because nobody has confirmed its maker
+        for text in (*self.pills(), *self.w.head.facts, self.words().replace(self.w.item.app["about"], "")):
             self.assertNotRegex(text.lower(), "verif|warn|trust|communit|risk")
-        self.s.go.click()
+        self.w.stack.currentWidget().go.click()
         self.wait()
         self.assertIn("flathub install app/a.Music/x86_64/stable", self.log())
 
     def test_about_tells_the_truth(self):
-        self.open("music")
-        self.s.more.click()
+        self.open("Music")
+        self.pill("About this app").click()
         self.until(lambda: "Looking this up" not in self.words())
         for part in ("Packaged by the community", "not confirmed", "Not open source", "Can read all your files", "2.0 GB", "<b>bold</b> text"):
             self.assertIn(part, self.words())
-        self.assertFalse([b for b in self.s.panel.findChildren(QPushButton) if "website" in b.text()])  # it is not a web address
+        self.assertNotIn("Open Source", self.w.head.facts)
+        self.assertNotIn("Open its website", self.pills())  # it is not a web address
         self.shot("about")
-        self.s.more.click()
-        self.assertEqual((self.s.place, self.s.panel), ("app", None))
+        self.pill("About this app").click()
+        pause(50)
+        self.assertNotIn("Packaged by", self.words())
 
     def test_other_source(self):
-        self.open("chat")
-        self.s.more.click()
-        self.assertIn("own maker", self.words())
-        next(b for b in self.s.panel.findChildren(QPushButton) if "Debian" in b.text()).click()
+        self.open("Chat")
+        self.pill("About this app").click()
+        self.until(lambda: "own maker" in self.words())
+        self.pill("Use Debian's version").click()
         pause(50)
         self.assertIn("Packaged by Debian", self.words())
-        self.s.go.click()
+        self.assertFalse(self.w.item.verified)
+        self.page.go.click()
         self.wait()
         self.assertIn("root install chat", self.log())
 
+    def test_valcons_own_way(self):
+        self.w.catalog.db.close()
+        catalog.build(pathlib.Path(home.name) / "test.db", [entry("com.valvesoftware.steam", "Steam", "flathub", "app/com.a.Steam/x86_64/stable", False)])
+        self.w.catalog = catalog.Catalog(pathlib.Path(home.name) / "test.db")
+        self.type("steam")
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Steam": "Install"})  # without Valcon Gaming in the image
+        self.w.installed = {("valcon", "valcon-gaming")}
+        self.type("steam")
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Valcon Gaming": "Open", "Steam": "Set up"})
+        self.cards()["Steam"].pill.click()
+        self.assertEqual((self.launched, self.log()), (["valcon-gaming"], []))
+        self.w.open_app(self.cards()["Steam"].item)
+        self.pill("About this app").click()
+        self.assertIn("Set up by Valcon Gaming", self.words())
+        self.assertNotIn("Remove", self.pills())
+
     def test_failures(self):
-        self.open("broken")
-        self.s.go.click()
+        self.open("Broken")
+        self.page.go.click()
         self.wait()
-        self.assertEqual((self.s.failed, self.s.reason), (True, "<b>No space left</b>"))
-        self.assertIn("Try again", self.buttons())
+        self.assertEqual((self.w.notice.words, self.w.notice.more), ("Broken couldn't be installed", "<b>No space left</b>"))
+        self.assertFalse(self.w.notice.timer.isActive())  # it stays until it is read
         self.shot("failed")
-        self.s.go.click()
+        self.w.notice.pill.click()
         self.wait()
         self.assertEqual(self.log().count("root install broken"), 2)
-        self.w.back()
-        self.assertEqual(self.s.place, "app")
-        self.open("dismissed")
-        self.s.go.click()
+        self.w.notice.shut.click()
+        self.assertTrue(self.w.notice.isHidden())
+        self.open("Dismissed")
+        self.page.go.click()
         self.wait()
-        self.assertEqual((self.s.place, self.s.failed), ("app", False))  # closing the password box is not an error
-        self.open("nobody")
-        self.s.go.click()
+        self.assertTrue(self.w.notice.isHidden())  # closing the password box is not an error
+        self.assertEqual(self.page.go.text(), "Install")
+        self.open("Nobody")
+        self.page.go.click()
         self.wait()
-        self.assertEqual((self.s.place, self.s.failed), ("install", True))  # but it is one if no box can open
+        self.assertIn("couldn't be installed", self.w.notice.words)  # but it is one if no box can open
 
     def test_queue_and_stop(self):
-        self.open("slow")
-        self.s.go.click()
-        self.until(lambda: self.s.ring.b)
-        self.assertEqual(self.s.ring.b, .1)
-        self.w.back()
-        self.assertIn("Installing Slow  10 %", self.buttons())
-        self.open("plain")
-        self.s.go.click()
-        self.assertEqual(self.s.words, "Waiting for Slow")
+        self.open("Slow")
+        go = self.page.go
+        go.click()
+        self.until(lambda: go.text() == "10 %")
+        self.open("Plain")
+        self.page.go.click()
+        self.assertEqual(self.page.go.text(), "Waiting")
         self.assertFalse([l for l in self.log() if "plain" in l])
-        self.w.back()
-        self.open("slow")
-        self.assertEqual((self.s.place, self.s.words, self.s.ring.b), ("install", "Installing", .1))
-        self.s.halt.click()
+        self.page.go.click()
+        self.assertEqual((self.page.go.text(), self.w.queue), ("Install", []))  # taken off the list
+        self.page.go.click()
+        self.open("Slow")
+        self.assertEqual((self.page.go.text(), self.page.go.stops), ("10 %", True))
+        self.page.go.click()
         self.wait()
-        self.assertEqual((self.s.place, self.s.failed), ("app", False))
+        self.assertEqual(self.page.go.text(), "Install")
         self.assertIn("root install plain", self.log())
-        self.assertIn("Plain is ready", self.buttons())
-        self.s.work.click()
-        self.assertEqual((self.s.place, self.s.hero.app["name"]), ("app", "Plain"))
+        self.assertIn("Plain is ready", self.w.notice.words)
 
-    def test_my_apps(self):
-        self.w.installed = {("debian", "chat"), ("flathub", "app/a.Music/x86_64/stable")}
-        self.w.show_mine()
-        self.until(lambda: "Update 1 app" in self.buttons())
-        self.assertEqual(self.names(), ["Music", "Chat"])  # what the user added comes first
-        self.assertIn("Update 1 app", self.buttons())
-        self.s.row[0].click()
+    def test_a_second_start_shows_this_window(self):
+        self.w.showMinimized()
+        self.w.come("", "")
+        self.assertFalse(self.w.isMinimized())
+        self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
+
+    def test_a_double_click_does_not_stop(self):
+        self.open("Slow")
+        go = self.page.go
+        with mock.patch.object(look.Pill, "underMouse", lambda _p: True):
+            go.click()
+            go.click()
+            self.assertTrue(self.w.job and not self.w.job.stopping)
+            app.sendEvent(go, QEvent(QEvent.Type.Leave))
+            go.click()  # the mouse has come back for it
+            self.assertTrue(self.w.job.stopping)
+
+    def test_updates(self):
+        self.w.installed = {("debian", "chat"), ("flathub", "app/a.Music/x86_64/stable"), ("flathub", "app/a.slowshort/x86_64/stable")}
+        self.w.show_tab("Updates")
+        self.assertIn("Looking for updates", self.page.words)
+        self.until(lambda: "Update all" in self.pills())
+        self.assertIn("1 app has a new version", self.words())
+        self.assertEqual((list(self.cards()), self.w.tabs.count), (["Music", "Short", "Chat"], 1))  # what the user added comes first
+        self.assertEqual(self.cards()["Music"].pill.text(), "Update")
+        self.shot("updates")
+        self.cards()["Music"].pill.click()
+        self.wait()
+        self.assertIn("flathub update app/a.Music/x86_64/stable", self.log())
+        self.until(lambda: "Update all" in self.pills())
+        self.pill("Update all").click()
+        self.assertIn("Updating your apps", self.page.words)
         self.wait()
         self.assertIn("flathub update", self.log())
-        self.assertIn("Everything is up to date", self.buttons())
-        self.w.open_app(self.s.bodies[1])
-        self.assertIn("Open", self.buttons())
-        self.s.drop.click()
+        self.assertEqual(self.w.notice.words, "Everything is up to date")
+
+    def test_remove(self):
+        self.w.installed = {("debian", "chat")}
+        self.open("Chat")
+        self.assertIn("Open", self.pills())
+        self.pill("Remove").click()
         self.assertFalse([l for l in self.log() if "remove" in l])  # one click could be a slip
-        self.s.drop.click()
+        self.pill("Yes, remove it").click()
         self.wait()
         self.assertIn("root remove chat", self.log())
-        self.assertEqual(self.s.place, "app")
+        self.assertEqual(self.w.notice.words, "Chat is removed")
 
     def test_closing_finishes_the_work(self):
-        self.open("short")
-        self.s.go.click()
+        self.open("Short")
+        self.page.go.click()
         pause(300)
         with mock.patch.object(QApplication, "quit") as quit_:
             self.assertFalse(self.w.close())
@@ -335,31 +421,78 @@ class TestWindow(unittest.TestCase):
             self.wait()
             quit_.assert_called_once()
 
-    def test_still_when_idle_and_without_animations(self):
-        self.type("chat")
-        self.rest()
+    def test_still_when_idle(self):
+        self.type("game")
+        self.page.setFocus()
         painted = []
-        with mock.patch.object(space.Space, "paint_stars", lambda *_: painted.append(1)):
-            self.s.find.clearFocus()
-            pause(100)
+
+        def quiet():
             painted.clear()
             pause(700)
-            self.assertEqual(painted, [])
-        with mock.patch.object(space.Glide, "still", True):
-            self.w.open_app(self.s.bodies[0])
-            app.processEvents()
-            self.assertFalse(self.s.timer.isActive())
-            self.assertEqual(self.s.hero.x.at(self.s.now()), self.s.hero.x.b)
+            return not painted
+        with mock.patch.object(look, "brush", lambda widget: painted.append(widget) or QPainter(widget)):
+            self.until(quiet, 15)
+
+    def test_without_animations(self):
+        with mock.patch.object(look, "moves", lambda _w: False):
+            self.open("Chat")
+            self.assertTrue(self.w.fade.isHidden())
+            self.page.scroll.to(0)
+            self.assertFalse([m for m in self.w.findChildren(look.Move) if m.state() == look.Move.State.Running])
 
     def test_sizes(self):
-        self.open("chat")
-        for w, h in ((760, 600), (1920, 1080), (1160, 760)):
-            self.w.resize(w, h)
-            self.rest()
-            r = self.s.rect()
-            for b in self.s.buttons:
-                if b.alpha.b:
-                    self.assertTrue(r.contains(b.geometry()), (w, h, b.text()))
+        self.open("Chat")
+        for w, h in ((620, 480), (900, 700), (1920, 1080), (1130, 800)):
+            self.w.resize(look.px(w), look.px(h))
+            pause(60)
+            for b in (*self.w.top.findChildren(look.Pressed), self.w.find):
+                self.assertTrue(b.parent().rect().contains(b.geometry()), (w, h, b.accessibleName()))
+            self.assertFalse(self.w.find.geometry().intersects(self.w.tabs.geometry()), (w, h))
+            inside = self.page.inside
+            for b in self.page.findChildren(look.Pill):
+                if b.isVisible():
+                    self.assertTrue(inside.rect().contains(b.rect().translated(b.mapTo(inside, b.rect().topLeft()))), (w, h, b.text()))
+        self.w.show_group("Games")
+        for w in (620, 900, 1920):
+            self.w.resize(look.px(w), look.px(800))
+            pause(60)
+            last = list(self.cards().values())[-1]
+            self.assertLessEqual(last.geometry().bottom(), last.parent().height())
+
+    def test_windows_installer(self):
+        """Opening an installer for Windows shows the app for Valcon, never runs the file, and gives way to a search."""
+        said = lambda: self.w.stack.currentWidget().words
+        titles = lambda: [l.text() for l in self.w.stack.currentWidget().findChildren(QLabel)]
+        self.w.come("open=/nowhere/ChatSetup-x64.exe")
+        pause(500)
+        self.assertEqual(self.w.place(), "search")
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["chat"])
+        self.assertIn("Here is the app", said())
+        self.w.come("open=/nowhere/Photoshop_Set-Up.exe")
+        pause(500)
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["org.gimp.gimp"])
+        self.assertEqual(said(), "Adobe Photoshop isn't made for Linux. This is the closest.")
+        self.w.come("open=/nowhere/Install VALORANT.exe")
+        self.assertIn("only runs on Windows", said())
+        self.w.installed = {("valcon", "valcon-graphics")}
+        self.w.come("open=/nowhere/NVIDIA_app_v11.0.1.189.exe")
+        self.assertEqual([c.item.key for c in self.w.stack.currentWidget().findChildren(look.Card)], ["valcon-graphics"])
+        self.w.come("open=/nowhere/<b>unknown</b> thing.exe")
+        pause(500)
+        self.assertIn("knows no app", said())
+        self.assertTrue(any("<b>unknown" in t or "&lt;b&gt;" in t for t in titles()) or any("thing.exe" in t for t in titles()))
+        job = mock.Mock(answer={"done": True})
+        self.w.freshened(job)  # a new list came: look again
+        self.assertIn("knows no app", said())
+        with mock.patch.object(window.QProcess, "startDetached") as start:
+            next(b for b in self.w.stack.currentWidget().findChildren(look.Pill) if "Inspect" in b.text()).click()
+        self.assertEqual(start.call_args[0], ("/usr/bin/valcon-inspector", ["/nowhere/<b>unknown</b> thing.exe"]))
+        self.w.find.setText("game")
+        self.w.search()
+        self.assertEqual(self.w.stack.currentWidget().installer, "")
+        for page in ("open=relative.exe", "open=", "other", ""):
+            self.w.come(page)
+            self.assertEqual(self.w.stack.currentWidget().installer, "")
 
 
 class TestPictures(unittest.TestCase):

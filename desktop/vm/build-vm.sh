@@ -22,7 +22,7 @@ size=64G
 machines=${MACHINES:-vmware virtualbox}
 
 [ "$(id -u)" = 0 ] || { echo "build-vm.sh needs root, to mount the new disk" >&2; exit 1; }
-for t in xorriso unsquashfs sfdisk mkfs.ext4 qemu-img zip; do
+for t in xorriso unsquashfs sfdisk mkfs.ext4 mkfs.btrfs qemu-img zip; do
 	command -v $t >/dev/null || { echo "Install $t first" >&2; exit 1; }
 done
 
@@ -49,15 +49,21 @@ if [ -d "$iso" ]; then
 	[ ! -e "$iso/packages" ] && [ ! -e "$iso/etc/debian_chroot" ] || {
 		echo "$iso is left over from an image build. Use the image itself." >&2; exit 1; }
 	files=$(du -sm --apparent-size "$iso" | cut -f1)
+	layout=$(cat "$iso/etc/calamares/modules/mount.conf")
 else
 	xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
 	files=$(unsquashfs -lln "$work/filesystem.squashfs" | awk '/^-/ {n += $3} END {print int(n / 1048576)}')
+	layout=$(unsquashfs -cat "$work/filesystem.squashfs" etc/calamares/modules/mount.conf)
 fi
+# The installer's own list of Btrfs subvolumes, as "FOLDER NAME", so that undo works here too.
+layout=$(echo "$layout" | sed -n 's|.*mountPoint: \([^,]*\), subvolume: /\(@[a-z]*\) .*|\1 \2|p')
+[ -n "$layout" ] || { echo "This image's installer has no Btrfs layout: $iso" >&2; exit 1; }
 # In MiB: the start files, then the system. The first start encrypts all of the second
 # partition and then lets it grow to the end of the disk, so it is only as large as the
-# system needs. An empty space in front of its file system is for the header of the encryption.
+# system needs: Btrfs packs the files to a bit over half. An empty space in front of its file
+# system is for the header of the encryption.
 boot_size=2048 header=16
-root_size=$((files * 112 / 100 + 2048))
+root_size=$((files * 65 / 100 + 2048))
 root_start=$((1 + boot_size))
 truncate -s $size "$work/disk.raw"
 sfdisk -q --label dos "$work/disk.raw" <<-EOF
@@ -72,11 +78,17 @@ boot=$(loop 1 $boot_size)
 part=$(loop $((root_start + header)) $root_size)
 # Write the empty tables now. Linux would do it in the machine, which makes its disk file grow.
 mkfs.ext4 -q -L valcon-boot -E lazy_itable_init=0,lazy_journal_init=0 "$boot"
-mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$part"
+mkfs.btrfs -q -L valcon "$part"
 # GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
 mknod /dev/valcon-root b $(stat -c '0x%t 0x%T' "$part")
 mknod /dev/valcon-boot b $(stat -c '0x%t 0x%T' "$boot")
 mount /dev/valcon-root "$root"
+echo "$layout" | while read -r _folder name; do btrfs -q subvolume create "$root/$name"; done
+umount "$root"
+echo "$layout" | while read -r folder name; do
+	mkdir -p "$root$folder"
+	mount -o "noatime,compress=zstd:1,subvol=/$name" /dev/valcon-root "$root$folder"
+done
 mkdir "$root/boot"
 mount /dev/valcon-boot "$root/boot"
 if [ -d "$iso" ]; then
@@ -100,7 +112,11 @@ uuid=$(blkid -s UUID -o value "$part") boot_uuid=$(blkid -s UUID -o value "$boot
 mkdir -p /dev/disk/by-uuid
 [ -e "/dev/disk/by-uuid/$uuid" ] || ln -s "$part" "/dev/disk/by-uuid/$uuid"
 [ -e "/dev/disk/by-uuid/$boot_uuid" ] || ln -s "$boot" "/dev/disk/by-uuid/$boot_uuid"
-chroot "$root" env -i /tmp/setup-disk.sh "$disk" "$uuid" "$boot_uuid" > "$out/build-vm.log" 2>&1 &&
+{
+	echo "$layout" | sed "s|\(.*\) \(.*\)|UUID=$uuid \1 btrfs defaults,noatime,compress=zstd:1,subvol=/\2 0 0|"
+	echo "UUID=$boot_uuid /boot ext4 defaults,noatime 0 2"
+} > "$root/etc/fstab"
+chroot "$root" env -i /tmp/setup-disk.sh "$disk" > "$out/build-vm.log" 2>&1 &&
 	grep -q "root=UUID=$uuid" "$root/boot/grub/grub.cfg" ||
 	{ tail -n 20 "$out/build-vm.log" >&2; echo "Setting up the disk failed, see $out/build-vm.log" >&2; exit 1; }
 rm -f "/dev/disk/by-uuid/$uuid" "/dev/disk/by-uuid/$boot_uuid" "$root/tmp/setup-disk.sh"
