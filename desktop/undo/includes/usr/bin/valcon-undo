@@ -205,7 +205,8 @@ def delete(top, number):
     shutil.rmtree(SAVED / str(number), ignore_errors=True)
     folder = top / "@undo" / str(number)
     if (folder / "root").exists():
-        run("btrfs", "subvolume", "delete", "-R", str(folder / "root"))
+        # -c writes it to the disk at once. Without it, Btrfs frees the space up to 30 seconds later.
+        run("btrfs", "subvolume", "delete", "-c", "-R", str(folder / "root"))
     shutil.rmtree(folder, ignore_errors=True)
 
 
