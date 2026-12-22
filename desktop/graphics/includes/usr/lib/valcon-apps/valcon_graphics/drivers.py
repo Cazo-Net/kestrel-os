@@ -246,7 +246,6 @@ def install(driver, live=False, without_card=False):
             check_module()
             with addon.span(.9, 1):
                 add_steam_part()
-            boot_menu(True)
         elif driver is AMD:
             subprocess.run(["udevadm", "control", "--reload"])
             subprocess.run(["udevadm", "trigger", "--subsystem-match=kfd"])
@@ -275,18 +274,6 @@ def older_vulkan():
         # Again even if this is the version here, because an interruption can leave it half unpacked.
         addon.apt("install", "-y", "--no-install-recommends", "--reinstall", "--allow-downgrades", *(f"{p}={version}" for p in here))
         addon.mark_auto(along)
-
-
-def boot_menu(offered):
-    """Offer a start with the free driver in the boot menu, for when NVIDIA's one leaves the display black."""
-    entry = pathlib.Path("/etc/grub.d/42_valcon-graphics")
-    if offered:
-        addon.put(DATA / "boot-menu", entry)
-        entry.chmod(0o755)
-    else:
-        entry.unlink(missing_ok=True)
-    if pathlib.Path("/boot/grub/grub.cfg").exists():
-        addon.run("update-grub")
 
 
 def check_module():
@@ -325,7 +312,6 @@ def remove(driver):
         older_vulkan()
     addon.remove_packages(record, *driver.packages)
     if driver.nvidia:
-        boot_menu(False)
         if record["new_account"] and has_account():
             addon.run("userdel", ACCOUNT)
         if record["new_key"] and not shutil.which("dkms"):
@@ -345,7 +331,7 @@ def brief(card):
     if card.driver == "nvidia":
         return "NVIDIA's driver " + (version.read_text().strip() if version.exists() else "")
     if card.nvidia:
-        return "Restart to use its new driver" if waiting() else "A free driver, slower in games"
+        return "Restart to use its new driver" if waiting() else "A free driver, slower in games" if card.driver else "No driver yet"
     if card.driver == "radeon":
         return "Too old for most new games"
     if card.driver and card.vendor in (cards.AMD, cards.INTEL):
@@ -353,8 +339,16 @@ def brief(card):
     return "No driver for it here"
 
 
+def left_out():
+    """True if this start leaves the graphics drivers out, as the boot menu offers for a screen that stays black."""
+    return "nomodeset" in pathlib.Path("/proc/cmdline").read_text().split()
+
+
 def advice(card):
     """What this card can do now."""
+    slow = "The processor draws the screen, which is slow."
+    if not card.driver and left_out():
+        return f"You started Valcon without this card's driver. {slow}"
     if card.virtual:
         return ("This is a virtual machine, where 3D is slower than on the computer itself. For games and heavy 3D "
                 "work, install Valcon on the computer.")
@@ -364,10 +358,13 @@ def advice(card):
         if waiting():
             return ("NVIDIA's driver is installed, but Secure Boot does not accept it yet." if blocked() else
                     "NVIDIA's driver is installed. Restart the computer to use it.")
-        return ("This card uses a free driver, which is slower in games and 3D." + ("" if card.device >= cards.MAXWELL else
-                " It is too old for the drivers that NVIDIA still looks after."))
+        too_old = card.device < cards.MAXWELL
+        if not card.driver:
+            return f"No driver runs this card now. {slow}" + ("" if too_old else " NVIDIA's own driver can run it.")
+        return ("This card uses a free driver, which is slower in games and 3D." +
+                (" It is too old for the drivers that NVIDIA still looks after." if too_old else ""))
     if not card.driver:
-        return "No driver here fits this card. It may be newer than this version of Valcon."
+        return f"No driver runs this card. {slow} It may be newer than this version of Valcon."
     if card.driver == "radeon":
         return "This card works, but it is too old for most new games. Its driver is part of Valcon."
     if card.vendor in (cards.AMD, cards.INTEL):

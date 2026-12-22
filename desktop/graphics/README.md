@@ -26,9 +26,29 @@ A computer with two kinds of cards, such as a laptop with Intel and NVIDIA, gets
 The window reads the cards from the PCI bus. For NVIDIA it goes by the device number:
 NVIDIA's own lists of supported cards agree with the limits in `cards.py`.
 
-The free drivers also need a kernel that knows the card. Valcon has Debian's 6.12, which knows AMD's
-cards up to the RX 9000 series and Intel's up to the Arc B580. On a newer card it can't start the
-desktop.
+The free drivers also need a kernel that knows the card. Valcon has Debian's 6.12, which knows
+NVIDIA's cards up to the RTX 40 series, AMD's up to the RX 9000 series and Intel's up to the Arc
+B580. A newer card gets a [basic picture](#a-card-without-a-driver). For NVIDIA's RTX 50 series that
+is enough to get NVIDIA's own driver, which runs it. A newer card from AMD or Intel has to wait for a
+Valcon with a newer kernel.
+
+## A card without a driver
+
+Without a driver, a card only shows the picture that the computer's firmware set up: one display, one
+resolution, and the processor draws everything. The desktop's window manager can't draw on that, but
+the older display server X.Org can. Before the login screen, `valcon-basic-picture.service` looks
+whether the firmware's picture is still there. If so, no driver has taken over the card with the display,
+and the desktop runs in one window of X.Org that fills the screen. A second card with a driver, such as the
+processor's own graphics, only counts if a display is connected to it. A message after the login says
+why the screen is slow and opens **Graphics**. This happens
+
+- on a card that is newer than the kernel,
+- when Secure Boot refuses NVIDIA's driver, or when that driver can't be built for a new kernel,
+- after choosing **Valcon OS (if the screen stays black)** in the boot menu, which leaves all graphics
+  drivers out. The live image and an installed Valcon both have this entry.
+
+As on every desktop with X.Org, a program can then read what the same user types in other windows. The
+normal desktop doesn't allow that.
 
 ## Where it comes from, and what it means
 
@@ -70,10 +90,8 @@ install or a removal that is cut short, such as by a power failure, is cleaned u
 install or by `valcon-graphics remove`. The live image refuses drivers, because it would lose
 them at shutdown.
 
-If the display stays black with NVIDIA's driver, restart and choose **Valcon OS with the free
-graphics driver** in the boot menu. The tool adds that entry with the driver and removes it
-with the driver. From there, open **Graphics** and remove NVIDIA's driver. The other drivers
-leave the desktop's own ones alone, so they need no such entry.
+If the display stays black with NVIDIA's driver, restart and choose **Valcon OS (if the screen stays
+black)** in the boot menu. From there, open **Graphics** and remove NVIDIA's driver.
 
 ## Test
 
@@ -83,3 +101,8 @@ This installs and removes every part for real, in throwaway containers, and comp
 system before and after. It also uses the window like a person would, with a script in place of
 the commands behind it. Containers have no graphics card. So this shows that the drivers are
 built, signed and complete, not that a card works with them.
+
+    ../tests/basic_picture_test.py --iso ISO
+
+This starts the image in QEMU on graphics cards without a driver: a new one, one that was started from
+that boot menu entry, and one next to a second card, with the display on either of them.
