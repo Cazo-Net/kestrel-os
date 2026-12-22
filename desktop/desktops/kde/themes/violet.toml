@@ -1,0 +1,27 @@
+name = "Violet"
+description = "City glow after sunset"
+dark = true
+
+[ui]
+window = "#1C1829"
+view = "#14111F"
+button = "#2B253F"
+text = "#ECE8F6"
+muted = "#A096B8"
+accent = "#B894F6"
+on_accent = "#140C22"
+
+[ansi]
+red = "#F2708C"
+green = "#7CD0A0"
+yellow = "#F0C070"
+blue = "#88A8F8"
+magenta = "#B894F6"
+cyan = "#74CCE0"
+
+[wallpaper]
+sky = ["#251A4A", "#7A3F86", "#FF93A8"]   # top, middle, horizon
+sun = ["#FFD9A0", "#FF6F91"]   # top, bottom
+hills = ["#8A4C86", "#3C2A66", "#231A42", "#130E26"]   # far to near
+lines = "#C9A4FF"
+falcon = "#160F2C"

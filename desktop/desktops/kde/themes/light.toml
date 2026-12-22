@@ -1,0 +1,27 @@
+name = "Light"
+description = "Morning haze"
+dark = false
+
+[ui]
+window = "#F0F3F7"
+view = "#FFFFFF"
+button = "#FCFDFE"
+text = "#1C2532"
+muted = "#627082"
+accent = "#C46618"
+on_accent = "#FFFFFF"
+
+[ansi]
+red = "#BE2830"
+green = "#188048"
+yellow = "#8A5A00"
+blue = "#1860B0"
+magenta = "#7A3FB0"
+cyan = "#0F7480"
+
+[wallpaper]
+sky = ["#CFE0EC", "#F2E6D4", "#FFD49A"]   # top, middle, horizon
+sun = ["#FFE08A", "#FFA650"]   # top, bottom
+hills = ["#D9C9BC", "#B4BDCB", "#8C9DB4", "#64788F"]   # far to near
+lines = "#FFFFFF"
+falcon = "#33445C"

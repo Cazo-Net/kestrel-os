@@ -55,7 +55,7 @@ def main():
         login = ("P=$(sudo sed -n 's/^bhe_default_admin_password=//p' /var/lib/bloodhound/first-login); "
                  "curl -s -H 'Content-Type: application/json' http://127.0.0.1:8080/api/v2/login "
                  "-d \"{\\\"login_method\\\":\\\"secret\\\",\\\"username\\\":\\\"admin\\\",\\\"secret\\\":\\\"$P\\\"}\" | cut -c1-60")
-        _, out = vm.run(login)
+        _, out = vm.run(login, 1200)  # hashing the password takes minutes under emulation
         check("The first BloodHound login works", "user_id" in out)
         _, out = vm.run("ss -Hltn | grep -E ':(8080|5432|2112) '")
         check("BloodHound listens on this machine only", out and all("127.0.0.1:" in l or "[::1]:" in l for l in out.splitlines()), out.replace("\n", "; "))

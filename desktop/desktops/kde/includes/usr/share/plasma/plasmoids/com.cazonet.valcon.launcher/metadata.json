@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Application Launchers",
+        "Description": "Find and start applications, files and settings",
+        "Icon": "valcon",
+        "Id": "com.cazonet.valcon.launcher",
+        "Name": "Valcon Launcher",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

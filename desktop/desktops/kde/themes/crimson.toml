@@ -1,0 +1,27 @@
+name = "Crimson"
+description = "Red dusk, high contrast"
+dark = true
+
+[ui]
+window = "#1A1416"
+view = "#100C0E"
+button = "#2C2024"
+text = "#F4EAEA"
+muted = "#AE989C"
+accent = "#F05A5A"
+on_accent = "#1A0606"
+
+[ansi]
+red = "#F05A5A"
+green = "#84C88C"
+yellow = "#ECB65C"
+blue = "#84ACE8"
+magenta = "#D08CD0"
+cyan = "#70C4C8"
+
+[wallpaper]
+sky = ["#1E0A0E", "#6E1A20", "#E2483A"]   # top, middle, horizon
+sun = ["#FF8A5A", "#D92B2B"]   # top, bottom
+hills = ["#6A1F24", "#33141A", "#1E0D11", "#100709"]   # far to near
+lines = "#FF6A5E"
+falcon = "#12080A"
