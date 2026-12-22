@@ -39,8 +39,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/inspector")
-    p.add_argument("--file-at", default="900,375", help="where the file's icon is on the screen")
-    p.add_argument("--entry-at", default="997,633", help="where the Inspector's menu entry is")
+    p.add_argument("--file-at", default="660,330", help="where the file's icon is on the screen")
+    p.add_argument("--entry-at", default="767,497", help="where the Inspector's menu entry is")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []

@@ -13,10 +13,11 @@ python3-psutil
 python3-pyside6.qtdbus
 python3-pyside6.qtwidgets
 qt6-svg-plugins
-# native/: Valcon Files, its small pictures and its terminal
+# native/: Valcon Files, its small pictures and its terminal, and what programs call to open a folder
 kio-extras
 konsole-kpart
 libkf6dbusaddons6
 libkf6kiofilewidgets6
 libkf6parts6
 libpoppler-qt6-3t64
+xdg-utils
