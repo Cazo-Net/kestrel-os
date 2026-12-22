@@ -1,0 +1,23 @@
+# Settings for the assistant. To change them for yourself only, copy the lines you want
+# to ~/.config/valcon-ai/config.toml.
+
+# The name the assistant shows and calls itself.
+name = "Valcon AI"
+
+# A model name from "valcon-ai model", or the full path of a .gguf file.
+model = "standard"
+
+# How much text the model can keep in mind, in tokens. More needs more memory.
+context = 12288
+
+# Processor threads. 0 picks one per physical core.
+threads = 0
+
+# Let the model reason at length before it answers. Better answers, but much slower.
+thinking = false
+
+# The most requests per second that a scan may send.
+rate_limit = 50
+
+# Stop a tool that runs longer than this many minutes.
+tool_timeout = 60

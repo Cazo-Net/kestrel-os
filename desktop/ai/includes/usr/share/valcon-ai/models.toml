@@ -1,0 +1,14 @@
+# Models that the assistant knows. "valcon-ai model" lists them.
+#
+# Each file is pinned by its SHA-256. template is for files that do not carry a correct
+# chat template of their own. memory is what the computer should have, in GB.
+
+[standard]
+title = "Qwen3 4B abliterated"
+short = "Qwen3 4B"
+file = "huihui-qwen3-4b-abliterated-v2-q4_k_m.gguf"
+url = "https://registry.ollama.ai/v2/huihui_ai/qwen3-abliterated/blobs/sha256:087261ad87b92af58ece978548eb7a2bd2b9b3a1962388ca3d7dcc33da38dc44"
+sha256 = "087261ad87b92af58ece978548eb7a2bd2b9b3a1962388ca3d7dcc33da38dc44"
+size = 2497276160
+memory = 8
+template = "qwen3.jinja"
