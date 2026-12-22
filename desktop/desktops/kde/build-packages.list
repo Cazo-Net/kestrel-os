@@ -5,6 +5,8 @@ g++
 make
 extra-cmake-modules
 libkdecorations3-dev
+libkf6colorscheme-dev
+libkf6config-dev
 libkf6coreaddons-dev
 qt6-base-dev
 qt6-declarative-dev

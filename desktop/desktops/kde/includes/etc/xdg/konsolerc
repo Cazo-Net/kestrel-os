@@ -1,2 +1,17 @@
 [Desktop Entry]
 DefaultProfile=ValconDark.profile
+
+[MainWindow]
+MenuBar=Disabled
+
+[TabBar]
+CloseTabOnMiddleMouseButton=true
+SearchTabsButton=HideSearchTabsButton
+TabBarVisibility=AlwaysShowTabBar
+
+# The hamburger menu and the buttons of the tool bars are also in the right-click menu.
+[MainWindow][Toolbar mainToolBar]
+Hidden=true
+
+[MainWindow][Toolbar sessionToolbar]
+Hidden=true

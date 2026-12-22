@@ -1,11 +1,32 @@
-#!/bin/sh
-# Valcon's lock screen and volume display take the place of Plasma's. Plasma's own files stay
-# beside them with .plasma at the end, and package updates leave ours alone.
-set -e
-shell=/usr/share/plasma/shells/org.kde.plasma.desktop/contents
-for file in lockscreen/LockScreen.qml osd/OsdItem.qml; do
-	dpkg-divert --local --rename --divert "$shell/$file.plasma" --add "$shell/$file"
-	mv "/usr/share/valcon/shell/${file##*/}" "$shell/$file"
-	test -f "$shell/$file.plasma"
-done
-rmdir /usr/share/valcon/shell
+#!/usr/bin/env python3
+"""Make Valcon's changes to Plasma's desktop shell. Each changed file is diverted, so an update of
+the package does not undo it: dpkg puts its new version beside ours, as FILE.distrib."""
+import json
+import pathlib
+import subprocess
+
+plasma = pathlib.Path("/usr/share/plasma")
+shell = plasma / "shells/org.kde.plasma.desktop/contents"
+
+
+def replace(path, change):
+    subprocess.run(["dpkg-divert", "--local", "--rename", "--add", str(path)], check=True, stdout=subprocess.DEVNULL)
+    old = pathlib.Path(f"{path}.distrib").read_text()
+    new = change(old)
+    assert new != old, f"nothing to change in {path}"
+    path.write_text(new)
+
+
+# New users start with Valcon's home screen (see 0605-valcon-home).
+replace(shell / "defaults", lambda text: text.replace("Containment=org.kde.plasma.folder", "Containment=com.cazonet.valcon.home"))
+
+# The widgets panel, a third of the size of Plasma's.
+ours = pathlib.Path("/usr/share/valcon/shell/WidgetExplorer.qml")
+replace(shell / "explorer/WidgetExplorer.qml", lambda _: ours.read_text())
+ours.unlink()
+ours.parent.rmdir()
+
+# "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
+for name in ("appmenubar", "defaultPanel", "emptyPanel"):
+    replace(plasma / f"layout-templates/org.kde.plasma.desktop.{name}/metadata.json",
+            lambda text: json.dumps(json.loads(text) | {"NoDisplay": True}, ensure_ascii=False, indent=4) + "\n")

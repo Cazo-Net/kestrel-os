@@ -3,6 +3,7 @@
 // computer all the time.
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>

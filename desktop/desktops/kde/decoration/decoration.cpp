@@ -10,66 +10,11 @@
 #include <KDecoration3/DecorationSettings>
 #include <KPluginFactory>
 
-#include <QFile>
-#include <QFontInfo>
-#include <QHash>
-#include <QPainter>
-#include <QPainterPath>
+#include "../frame/frame.h"
 
 using namespace KDecoration3;
-
-namespace
-{
-constexpr qreal Line = 1;
-
-QColor mix(const QColor &a, const QColor &b, qreal t)
-{
-    return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t,
-                            a.greenF() + (b.greenF() - a.greenF()) * t,
-                            a.blueF() + (b.blueF() - a.blueF()) * t);
-}
-
-// Sizes in the header, as shares of the title font.
-struct Sizes {
-    explicit Sizes(const DecorationSettings &settings)
-        : font(QFontInfo(settings.font()).pixelSize())
-    {
-    }
-    const qreal font;
-    const qreal header = qRound(font * 2.6);
-    const qreal icon = qRound(font * 1.22);
-    const qreal edge = qRound(font * 1.1);   // free space left of the icon and right of the title
-    const qreal gap = qRound(font * 0.6);
-    const qreal slant = qRound(font * 1.36);
-};
-
-// The line drawing for a program in the given color, or an empty picture where there is none.
-// A program can name its own icon, so the name must not lead to another folder.
-QPixmap lineIcon(const QString &name, const QColor &color, qreal size, qreal scale)
-{
-    static QHash<QString, QPixmap> drawn;
-    if (name.isEmpty() || name.contains(QLatin1Char('/'))) {
-        return {};
-    }
-    const QString key = QStringLiteral("%1 %2 %3 %4").arg(name, color.name()).arg(size).arg(scale);
-    if (const auto known = drawn.constFind(key); known != drawn.constEnd()) {
-        return *known;
-    }
-    const QString file = QStringLiteral("/usr/share/valcon/lines/app/%1.svg").arg(name);
-    QPixmap picture;
-    if (QFile::exists(file)) {
-        picture = QIcon(file).pixmap(QSizeF(size, size).toSize(), scale);
-        QPainter p(&picture);
-        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        p.fillRect(QRectF(0, 0, size, size), color);
-    }
-    if (drawn.size() > 200) {
-        drawn.clear();
-    }
-    drawn.insert(key, picture);
-    return picture;
-}
-}
+using Frame::mix;
+using Frame::Sizes;
 
 class ValconDecoration : public Decoration
 {
@@ -165,16 +110,9 @@ public:
             return;
         }
         const QRectF cell = geometry();
-        const Sizes sizes(*deco->settings());
+        const Sizes sizes(deco->settings()->font());
         if (type() == DecorationButtonType::Menu) {
-            const QIcon icon = deco->window()->icon();
-            const QRectF place(cell.right() - sizes.icon, cell.center().y() - sizes.icon / 2, sizes.icon, sizes.icon);
-            const QPixmap line = lineIcon(icon.name(), deco->tabTextColor(), sizes.icon, p->device()->devicePixelRatioF());
-            if (line.isNull()) {
-                icon.paint(p, place.toRect());
-            } else {
-                p->drawPixmap(place.topLeft(), line);
-            }
+            Frame::icon(p, deco->window()->icon(), QRectF(cell.right() - sizes.icon, cell.center().y() - sizes.icon / 2, sizes.icon, sizes.icon), deco->tabTextColor());
             return;
         }
 
@@ -184,7 +122,6 @@ public:
         const QColor text = onTab ? deco->tabTextColor() : deco->textColor();
         const bool close = type() == DecorationButtonType::Close;
         QColor glyph = text;
-        p->save();
         if (isHovered() || isPressed()) {
             const QColor strong = close ? deco->window()->color(ColorGroup::Warning, ColorRole::Foreground) : mix(back, text, isPressed() ? 0.28 : 0.16);
             p->fillRect(cell, strong);
@@ -198,30 +135,23 @@ public:
             glyph = mix(glyph, back, 0.6);
         }
 
-        // Drawn on a grid of 24 by 24, like the icons.
-        p->setRenderHint(QPainter::Antialiasing);
-        p->translate(cell.center());
-        p->scale(sizes.icon / 24, sizes.icon / 24);
-        p->setPen(QPen(glyph, 1.7, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-        p->setBrush(Qt::NoBrush);
+        using Frame::Sign;
+        switch (type()) {
+        case DecorationButtonType::Close:
+            return Frame::sign(p, Sign::Close, cell.center(), sizes, glyph);
+        case DecorationButtonType::Minimize:
+            return Frame::sign(p, Sign::Minimize, cell.center(), sizes, glyph);
+        case DecorationButtonType::Maximize:
+            return Frame::sign(p, isChecked() ? Sign::Restore : Sign::Maximize, cell.center(), sizes, glyph);
+        default:
+            break;
+        }
+
+        // The buttons that are not there from the start.
+        Frame::beginSign(p, cell.center(), sizes, glyph);
         const QPolygonF down{QPointF(-6, -3), QPointF(0, 3), QPointF(6, -3)};
         const QPolygonF up{QPointF(-6, 3), QPointF(0, -3), QPointF(6, 3)};
         switch (type()) {
-        case DecorationButtonType::Close:
-            p->drawLine(QPointF(-6, -6), QPointF(6, 6));
-            p->drawLine(QPointF(-6, 6), QPointF(6, -6));
-            break;
-        case DecorationButtonType::Minimize:
-            p->drawLine(QPointF(-6.5, 0), QPointF(6.5, 0));
-            break;
-        case DecorationButtonType::Maximize:
-            if (isChecked()) {
-                p->drawRect(QRectF(-6.5, -3.5, 10, 10));
-                p->drawPolyline(QPolygonF{QPointF(-2.5, -6.5), QPointF(6.5, -6.5), QPointF(6.5, 2.5)});
-            } else {
-                p->drawRect(QRectF(-6.5, -6.5, 13, 13));
-            }
-            break;
         case DecorationButtonType::OnAllDesktops:
             p->setBrush(isChecked() ? QBrush(glyph) : QBrush(Qt::NoBrush));
             p->drawRect(QRectF(-4, -4, 8, 8));
@@ -288,11 +218,11 @@ bool ValconDecoration::init()
 // old values until KWin has taken the new ones over.
 void ValconDecoration::updateGeometry()
 {
-    const Sizes sizes(*settings());
+    const Sizes sizes(settings()->font());
     const bool max = window()->isMaximized();
-    const qreal side = max || settings()->borderSize() == BorderSize::None ? 0 : Line;
+    const qreal side = max || settings()->borderSize() == BorderSize::None ? 0 : Frame::Line;
     const qreal width = window()->width() + 2 * side;
-    setBorders(QMarginsF(side, sizes.header, side, max ? 0 : Line));
+    setBorders(QMarginsF(side, sizes.header, side, max ? 0 : Frame::Line));
     // Easier to grab than the visible line.
     const qreal grab = max ? 0 : settings()->gridUnit();
     setResizeOnlyBorders(QMarginsF(grab, max ? 0 : grab / 2, grab, grab));
@@ -313,7 +243,7 @@ void ValconDecoration::updateGeometry()
 void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
 {
     const auto w = window();
-    const Sizes sizes(*settings());
+    const Sizes sizes(settings()->font());
     const QRectF frame(QPointF(0, 0), size());
     const QRectF header(0, 0, frame.width(), borderTop());
     const QColor window = w->palette().color(QPalette::Active, QPalette::Window);
@@ -329,11 +259,7 @@ void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
     const QString caption = room > sizes.font ? metrics.elidedText(w->caption(), Qt::ElideMiddle, room) : QString();
     const qreal end = start + metrics.horizontalAdvance(caption) + sizes.edge;
     if (room > 0) {
-        QPainterPath tab;
-        tab.addPolygon(QPolygonF{QPointF(0, 0), QPointF(end, 0), QPointF(end + sizes.slant, header.height()), QPointF(0, header.height()), QPointF(0, 0)});
-        p->setRenderHint(QPainter::Antialiasing);
-        p->fillPath(tab, tabColor());
-        p->setRenderHint(QPainter::Antialiasing, false);
+        Frame::tab(p, 0, end, sizes, header.height(), tabColor());
         p->setFont(settings()->font());
         p->setPen(tabTextColor());
         p->drawText(QRectF(start, 0, end - start, header.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, caption);
@@ -343,11 +269,7 @@ void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
     m_right->paint(p, repaintRegion);
 
     if (!w->isMaximized()) {
-        const QColor line = w->isActive() ? accent() : mix(window, w->palette().color(QPalette::Active, QPalette::WindowText), 0.125);
-        p->fillRect(QRectF(0, 0, frame.width(), Line), line);
-        p->fillRect(QRectF(0, frame.height() - Line, frame.width(), Line), line);
-        p->fillRect(QRectF(0, 0, Line, frame.height()), line);
-        p->fillRect(QRectF(frame.width() - Line, 0, Line, frame.height()), line);
+        Frame::outline(p, frame, w->isActive() ? accent() : mix(window, w->palette().color(QPalette::Active, QPalette::WindowText), 0.125));
     }
     p->restore();
 }

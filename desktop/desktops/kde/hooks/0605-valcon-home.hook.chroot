@@ -2,7 +2,7 @@
 """Make Valcon's home screen: a copy of Plasma's desktop with our own layer under the widgets.
 
 The copy keeps what a desktop has to do, such as holding widgets, the right-click menu and
-dropped files. New users get it because Plasma's shell names it as the desktop to start with.
+dropped files. The hook 0640-valcon-shell makes it the desktop that new users start with.
 """
 import pathlib
 import re
@@ -45,4 +45,3 @@ ConfigModel {
     }
 }
 ''')
-change(pathlib.Path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents/defaults"), (r"Containment=org.kde.plasma.folder", f"Containment={name}"))

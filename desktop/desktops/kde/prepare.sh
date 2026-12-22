@@ -22,6 +22,8 @@ install -D -m 644 "$part/shell/Clock.qml" "$out/usr/share/valcon/clock/DigitalCl
 # The home screen goes into a copy of Plasma's desktop with the hook 0605-valcon-home.
 mkdir -p "$out/usr/share/valcon/home"
 cp "$part"/home/*.qml "$out/usr/share/valcon/home/"
+# The widgets panel takes the place of Plasma's with the hook 0640-valcon-shell.
+install -D -m 644 "$part/shell/WidgetExplorer.qml" "$out/usr/share/valcon/shell/WidgetExplorer.qml"
 # The lock screen and the volume display go into Plasma's shell with the hook
 # 0640-valcon-shell. The logout screen is part of every theme.
 mkdir -p "$out/usr/share/valcon/shell"

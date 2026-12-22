@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LayoutTemplate",
+    "KPlugin": {
+        "Authors": [{"Name": "Valcon"}],
+        "Id": "com.cazonet.valcon.bar",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Bar"
+    },
+    "X-Plasma-ContainmentCategories": ["panel"],
+    "X-Plasma-Shell": "plasmashell"
+}

@@ -2,6 +2,8 @@
 // It draws the parts that give an application its character and leaves the rest to Breeze.
 // Shapes are square with thin lines. The main button and the open tab carry Valcon's 45 degree cut.
 // All colours come from the palette, so every Valcon theme gets matching applications.
+#include "terminal.h"
+
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QItemDelegate>
@@ -148,6 +150,7 @@ public:
         if (usual) {
             combo->view()->setItemDelegate(new ChoiceDelegate(combo->view()));
         }
+        Terminal::adopt(widget);
     }
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -187,7 +190,12 @@ public:
         case PE_FrameTabWidget:
             return box(painter, option->rect, Qt::transparent, look.layer(.12));
         case PE_FrameTabBarBase:
-            return tabBarBase(option, painter, look);
+            return Terminal::owns(widget) ? void() : tabBarBase(option, painter, look);
+        case PE_IndicatorTabClose:
+            if (widget && Terminal::owns(widget->parentWidget())) {
+                return Terminal::drawClose(option, painter, widget);
+            }
+            break;
         case PE_PanelTipLabel:
             return box(painter, option->rect, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2));
         case PE_PanelMenu:
@@ -252,10 +260,13 @@ public:
             break;
         case CE_TabBarTabShape:
             if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
-                return tabShape(tab, painter, look);
+                return Terminal::owns(widget) ? Terminal::drawTab(tab, painter, widget) : tabShape(tab, painter, look);
             }
             break;
         case CE_TabBarTabLabel:
+            if (Terminal::owns(widget)) {
+                return;   // drawn with the shape
+            }
             if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && look.enabled && !(tab->state & State_Selected)) {
                 QStyleOptionTab quiet(*tab);
                 quiet.palette.setColor(QPalette::WindowText, faded(look.text, look.hover ? .9 : .65));
@@ -321,6 +332,28 @@ public:
         return metric == PM_ScrollBarExtent ? ScrollBarWidth : QProxyStyle::pixelMetric(metric, option, widget);
     }
 
+    QRect subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const override
+    {
+        if (Terminal::owns(widget)) {
+            switch (element) {
+            case SE_TabWidgetTabBar:
+            case SE_TabWidgetTabPane:
+            case SE_TabWidgetTabContents:
+            case SE_TabWidgetLeftCorner:
+            case SE_TabWidgetRightCorner:
+                return Terminal::tabWidgetPart(element, option, widget);
+            case SE_TabBarTabRightButton:
+                if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
+                    return Terminal::closeButton(tab, widget);
+                }
+                break;
+            default:
+                break;
+            }
+        }
+        return QProxyStyle::subElementRect(element, option, widget);
+    }
+
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
     {
         QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
@@ -332,8 +365,9 @@ public:
             result.rwidth() += 12;
             break;
         case CT_TabBarTab:
-            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option);
-                tab && besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth)) {
+            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && Terminal::owns(widget)) {
+                return Terminal::tabSize(tab, widget);
+            } else if (tab && besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth)) {
                 result.rwidth() += int(Slant);
             }
             break;

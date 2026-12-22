@@ -134,7 +134,7 @@ Item {
                         Row {
                             visible: last.task && work.progress >= 0
                             spacing: 16
-                            Bar { anchors.verticalCenter: parent.verticalCenter; width: 300; height: 8; share: work.progress; color: Kirigami.Theme.highlightColor }
+                            Bar { anchors.verticalCenter: parent.verticalCenter; width: 300; height: 8; share: work.progress; tone: Kirigami.Theme.highlightColor }
                             Words { text: `${work.progress} %` }
                         }
                         Quiet {
@@ -281,13 +281,12 @@ Item {
     component Bar: Rectangle {
         id: bar
         property int share
-        property alias color: filled.color
+        property color tone: Qt.alpha(home.ink, 0.88)
         color: Qt.alpha(home.ink, 0.14)
         Rectangle {
-            id: filled
             width: parent.width * Math.max(0, Math.min(bar.share, 100)) / 100
             height: parent.height
-            color: Qt.alpha(home.ink, 0.88)
+            color: bar.tone
         }
     }
 
