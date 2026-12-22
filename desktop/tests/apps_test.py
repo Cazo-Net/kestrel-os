@@ -386,6 +386,7 @@ def editor(vm, check):
     vm.key("ctrl", "s")
     wait_for_window(vm, "Authentication")
     vm.screenshot("editor-3-a-file-of-the-system")
+    time.sleep(35)  # someone looks up the password; KDE's own way to save stops waiting after 25 seconds
     write(vm, "valcon\n")
     rc, out = vm.wait("head -c1 /etc/hosts | grep -qx ''", 30 * SLOW)
     check("Editor: a file of the system is saved after the password", rc == 0, vm.run("stat -c '%a %U' /etc/hosts")[1])

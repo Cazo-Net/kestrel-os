@@ -4,6 +4,7 @@
 #include "finder.h"
 #include "hidden.h"
 #include "look.h"
+#include "rights.h"
 #include "search.h"
 #include "settings.h"
 #include "shelf.h"
@@ -78,6 +79,15 @@ static bool isInside(const QUrl &url, const QString &path)
 static QString written(const QUrl &url)
 {
 	return url.toString(QUrl::RemovePassword);
+}
+
+/** Where someone who opens a file most likely looks for it. */
+static QUrl start(const Window *window)
+{
+	const QUrl url = window->document() ? window->document()->url() : QUrl();
+	if (!url.isEmpty())
+		return url.adjusted(QUrl::RemoveFilename);
+	return QUrl::fromLocalFile(window->folder().isEmpty() ? QDir::homePath() : window->folder());
 }
 
 // What was used and opened since the last time that it was written down. Opening doesn't wait for the disk
@@ -400,7 +410,7 @@ void Window::buildActions()
 		save(document());
 	});
 	add("save-as", "Save as …", "document-save-as", {key("Ctrl+Shift+S")}, [this] {
-		document()->documentSaveAs();
+		saveAs(document());
 	});
 	add("save-all", "Save all", "document-save-all", {}, [this] {
 		for (Document *d : QList(m_documents)) {
@@ -778,7 +788,7 @@ Document *Window::newText(const QString &text)
 Document *Window::blank() const
 {
 	Document *d = document();
-	return d && d->url().isEmpty() && d->isEmpty() && !d->isModified() ? d : nullptr;
+	return d && d->url().isEmpty() && d->isEmpty() && !d->isModified() && d != m_saving ? d : nullptr;
 }
 
 Document *Window::find(const QUrl &url) const
@@ -896,13 +906,53 @@ Window *Window::openSome(QList<Target> targets)
 
 bool Window::save(Document *document)
 {
-	document->findChild<Disk *>()->look();
-	// Where the file is gone there is nothing to lose, and nothing to ask about
 	const QUrl url = document->url();
-	document->setModifiedOnDiskWarning(!url.isLocalFile() || QFileInfo::exists(url.toLocalFile()));
-	const bool saved = document->documentSave();
-	document->setModifiedOnDiskWarning(true);
-	return document->waitSaveComplete() && saved && !document->isModified();
+	if (url.isEmpty() || !document->isReadWrite())
+		return saveAs(document);
+	document->findChild<Disk *>()->look();
+	return write(document, url);
+}
+
+bool Window::saveAs(Document *document)
+{
+	const QUrl old = document->url();
+	const QPointer<Document> d = document;	// a text without a word can go away meanwhile
+	const QUrl url = QFileDialog::getSaveFileUrl(this, s("Save as"), old.isLocalFile() ? old : start(this));
+	return d && !url.isEmpty() && write(d, url);
+}
+
+/** Save this text at this address, which can be its own, and maybe ask if another program changed the file. */
+bool Window::write(Document *document, const QUrl &url)
+{
+	if (m_saving)
+		return false;
+	m_saving = document;	// it must not go away until this is over, and a password can take a while
+	const bool own = url == document->url();
+	Rights rights;
+	bool saved = !url.isLocalFile() || !Rights::needed(url.toLocalFile()) || rights.ask();
+	if (saved) {
+		// Where the file is gone there is nothing to lose, and nothing to ask about
+		document->setModifiedOnDiskWarning(!url.isLocalFile() || QFileInfo::exists(url.toLocalFile()));
+		saved = own ? document->documentSave() : document->saveAs(url);
+		document->setModifiedOnDiskWarning(true);
+		saved = document->waitSaveComplete() && saved && !document->isModified();
+	} else {
+		say(s("“%1” is not saved. That needs the password of an administrator.").arg(Look::plain(url.fileName(), 60)));
+	}
+	m_saving = nullptr;
+	if (saved)
+		for (Side *side : sides())
+			side->notice()->hide();	// such as that it was not saved
+	return saved;
+}
+
+/** Whether one of these is being saved right now, and has to stay until that is over. */
+bool Window::busy(const QList<Document *> &documents)
+{
+	if (!m_saving || !documents.contains(m_saving))
+		return false;
+	say(s("“%1” is still being saved. Answer the question for the password first.").arg(nameOf(m_saving)));
+	return true;
 }
 
 bool Window::close(Document *document, Side *side)
@@ -925,6 +975,8 @@ bool Window::close(Document *document, Side *side)
 
 bool Window::discard(Document *document)
 {
+	if (busy({document}))
+		return false;
 	drop(document);
 	focusText();
 	return true;
@@ -954,6 +1006,8 @@ void Window::drop(Document *document)
 /** Whether these texts can go: they are saved, or the user says so. */
 bool Window::mayClose(const QList<Document *> &documents)
 {
+	if (busy(documents))
+		return false;
 	QList<QPointer<Document>> changed;
 	for (Document *d : documents) {
 		if (d->isModified() && !(d->url().isEmpty() && d->isEmpty()))
@@ -1105,15 +1159,6 @@ void Window::setFolder(const QString &folder)
 	front();
 }
 
-/** Where someone who opens a file most likely looks for it. */
-static QUrl start(const Window *window)
-{
-	const QUrl url = window->document() ? window->document()->url() : QUrl();
-	if (!url.isEmpty())
-		return url.adjusted(QUrl::RemoveFilename);
-	return QUrl::fromLocalFile(window->folder().isEmpty() ? QDir::homePath() : window->folder());
-}
-
 void Window::askFile()
 {
 	openSome(Target::of(QFileDialog::getOpenFileUrls(this, s("Open"), start(this))));
@@ -1216,7 +1261,7 @@ void Window::trash(const QString &path)
 			return;
 		}
 		for (const auto &[w, d] : below(path)) {
-			if (!d->isModified())
+			if (!d->isModified() && d != w->m_saving)
 				w->drop(d);
 		}
 	});

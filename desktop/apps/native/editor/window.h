@@ -78,7 +78,9 @@ public:
 	using QMainWindow::close;
 	/** Close it on all sides without a question. */
 	bool discard(KTextEditor::Document *document);
+	/** False if it is not saved, whatever the reason. */
 	bool save(KTextEditor::Document *document);
+	bool saveAs(KTextEditor::Document *document);
 	void split();
 	/** Write down what is open. */
 	void keep();
@@ -116,6 +118,8 @@ private:
 	KTextEditor::Document *blank() const;
 	void restoreNext();
 	void drop(KTextEditor::Document *document);
+	bool write(KTextEditor::Document *document, const QUrl &url);
+	bool busy(const QList<KTextEditor::Document *> &documents);
 	bool mayClose(const QList<KTextEditor::Document *> &documents);
 	void tabMenu(KTextEditor::Document *document, const QPoint &where);
 	QString nameOf(const KTextEditor::Document *document) const;
@@ -139,6 +143,7 @@ private:
 	void arrange();
 
 	QList<KTextEditor::Document *> m_documents;
+	KTextEditor::Document *m_saving = nullptr;
 	QPointer<Side> m_side;
 	QSplitter *m_sides, *m_across, *m_down;
 	QWidget *m_sidebar;

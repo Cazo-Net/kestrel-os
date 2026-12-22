@@ -22,6 +22,7 @@
 #include <QClipboard>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusVirtualObject>
 #include <QDialog>
 #include <QDir>
 #include <QDropEvent>
@@ -130,6 +131,55 @@ static void type(const QString &name)
 		d->accept();
 	});
 }
+
+/** Plays polkit, the part of the system that asks for the password. */
+class Authority : public QDBusVirtualObject
+{
+public:
+	Authority()
+		: m_bus(QDBusConnection::connectToBus(QDBusConnection::SystemBus, "polkit"))
+		, works(m_bus.registerService("org.freedesktop.PolicyKit1") && m_bus.registerVirtualObject("/org/freedesktop/PolicyKit1/Authority", this))
+	{
+	}
+	~Authority() override
+	{
+		m_bus.unregisterService("org.freedesktop.PolicyKit1");
+		QDBusConnection::disconnectFromBus("polkit");
+	}
+	QString introspect(const QString &) const override
+	{
+		return {};
+	}
+	bool handleMessage(const QDBusMessage &call, const QDBusConnection &) override
+	{
+		if (call.member() == u"RevokeTemporaryAuthorizationById") {
+			back = call.arguments().value(0).toString();
+			return m_bus.send(call.createReply());
+		}
+		asked = call.signature() + ' ' + call.arguments().value(1).toString();
+		QDBusArgument answer;
+		answer.beginStructure();
+		const bool yes = then();
+		answer << yes << false;
+		answer.beginMap(QMetaType::fromType<QString>(), QMetaType::fromType<QString>());
+		if (yes) {
+			answer.beginMapEntry();
+			answer << u"polkit.temporary_authorization_id"_s << u"tmpauthz1"_s;
+			answer.endMapEntry();
+		}
+		answer.endMap();
+		answer.endStructure();
+		return m_bus.send(call.createReply(QVariant::fromValue(answer)));
+	}
+
+private:
+	QDBusConnection m_bus;
+
+public:
+	const bool works;
+	std::function<bool()> then;	// what the user does, and whether it was the right password
+	QString asked, back;
+};
 
 /** A window that is gone at the end of a test, whatever is in it. */
 class Shown
@@ -471,6 +521,73 @@ private Q_SLOTS:
 		QCOMPARE(w.text(), u"1a\n"_s);
 		QVERIFY(w->document()->isModified());
 		QCOMPARE(read(f("sub/a.txt")), "a\n"_ba);
+	}
+
+	void aFileOfTheSystemNeedsThePassword()
+	{
+		if (!geteuid())
+			QSKIP("root may write everywhere");
+		Authority polkit;
+		if (!polkit.works)
+			QSKIP("A desktop asks for the real password");
+		Folder f;
+		write(f("hosts"), "a\n");
+		QVERIFY(!chmod(qPrintable(f("hosts")), 0400));
+		Shown w({{url(f("hosts"))}});
+		Document *const d = w->document();
+		w.write("1");
+
+		// As long as the question is open, the text has to stay
+		QList<bool> gone;
+		polkit.then = [&] {
+			w.write("2");
+			w.key(Qt::Key_W, Qt::ControlModifier);
+			gone = {w->close(), w->close(d, w->side()), w->discard(d), w->save(d)};
+			return false;
+		};
+		QVERIFY(!w->save(d));
+		QCOMPARE(polkit.asked, u"(sa{sv})sa{ss}us com.cazonet.valcon.editor.save"_s);
+		QCOMPARE(gone, QList<bool>(4, false));
+		QCOMPARE(w->document(), d);
+		QVERIFY(d->isModified());
+		QCOMPARE(read(f("hosts")), "a\n"_ba);
+		QVERIFY2(w.notice().contains("is not saved"), qPrintable(w.notice()));
+		QVERIFY(polkit.back.isEmpty());
+
+		polkit.then = [&] {
+			return !chmod(qPrintable(f("hosts")), 0600);
+		};
+		QVERIFY(w->save(d));
+		QCOMPARE(read(f("hosts")), "12a\n"_ba);
+		QCOMPARE(w.notice(), QString());
+		QTRY_COMPARE(polkit.back, u"tmpauthz1"_s);	// the right is good for this one time
+		QVERIFY(w->close(d, w->side()));
+	}
+
+	void saveAs()
+	{
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		Folder f;
+		write(f("a.txt"), "a\n");
+		Shown w({{url(f("a.txt"))}});
+		w.write("1");
+		type(f("b.txt"));
+		QVERIFY(w->saveAs(w->document()));
+		QCOMPARE(read(f("b.txt")), "1a\n"_ba);
+		QCOMPARE(read(f("a.txt")), "a\n"_ba);
+		QCOMPARE(w->document()->url(), url(f("b.txt")));
+
+		// Another program opens a file, and that takes the place of the empty text that is to get a name
+		w.run("new");
+		answer([&](QDialog *question) {
+			w->open({url(f("a.txt"))});
+			question->findChild<QLineEdit *>()->setText(f("c.txt"));
+			question->accept();
+		});
+		w.run("save-as");
+		QCOMPARE(w->document()->url(), url(f("a.txt")));
+		QVERIFY(!QFile::exists(f("c.txt")));
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
 	}
 
 	void anotherProgramChangesTheFile()
@@ -1124,11 +1241,17 @@ int main(int argc, char **argv)
 {
 	const bool second = argc == 5 && !qstrcmp(argv[1], "--crash");
 	QTemporaryDir home;
+	QProcess bus;
 	if (!second) {
 		s_home = home.path();
 		for (const char *name : {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"})
 			qunsetenv(name);
 		qputenv("HOME", home.path().toUtf8());
+		if (!QFile::exists("/run/dbus/system_bus_socket")) {	// as in a container
+			bus.start("dbus-daemon", {"--session", "--nofork", "--print-address"});
+			if (bus.waitForReadyRead())
+				qputenv("DBUS_SYSTEM_BUS_ADDRESS", bus.readLine().trimmed());
+		}
 	}
 	QApplication app(argc, argv);
 	app.setApplicationName("valcon-editor");	// for its settings in /etc/xdg
@@ -1140,7 +1263,10 @@ int main(int argc, char **argv)
 	if (second)
 		return crash(app.arguments().mid(2));
 	EditorTest test;
-	return QTest::qExec(&test, argc, argv);
+	const int failed = QTest::qExec(&test, argc, argv);
+	bus.kill();
+	bus.waitForFinished();
+	return failed;
 }
 
 #include "editor_test.moc"

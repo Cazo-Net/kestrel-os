@@ -423,6 +423,9 @@ a crash are Valcon's own.
   editor every 2 seconds, in `~/.local/state/valcon/editor`. Only you can read that folder.
 - Pipes and devices are refused, because reading them might never end. A file of more than
   200 MB opens after a question.
+- For a file of the system the editor asks for the password itself. KTextEditor's own question
+  gives up after 25 seconds, and then even the right password saves nothing. The right to save
+  is given back at once, so the next time needs the password again.
 - Names of files are shown without characters that change their direction.
 - Nothing in an opened folder is run or trusted: no project files, no commands, no Git.
 
