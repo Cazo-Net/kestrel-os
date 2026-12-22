@@ -433,6 +433,27 @@ def keep_accounts(old, new):
             os.chown(path, info.st_uid, info.st_gid)
 
 
+def changed_in_place(folder):
+    """Is it marked with "chattr +C"? New files in it get the mark too."""
+    f = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        return bool(int.from_bytes(fcntl.ioctl(f, 0x80086601, bytes(8))[:4], "little") & 0x800000)  # FS_IOC_GETFLAGS, FS_NOCOW_FL
+    finally:
+        os.close(f)
+
+
+def copy(source, target):
+    """Copy a file or folder from one system to the other. Btrfs shares the data, so it takes no space."""
+    # It can't share a file that is changed in place, as databases often are, with one that isn't.
+    for folder, _, _ in os.walk(source) if not source.is_symlink() else ():
+        if changed_in_place(folder):
+            same = target / os.path.relpath(folder, source)
+            same.mkdir(parents=True, exist_ok=True)
+            run("chattr", "+C", str(same))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    run("cp", "-a", "-T", "--reflink=auto", str(source), str(target))
+
+
 def keep_data(old, new):
     packaged, failed = set(), []
     entry = new / STEAM
@@ -451,8 +472,7 @@ def keep_data(old, new):
                     shutil.rmtree(target)
                 else:
                     target.unlink(missing_ok=True)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                run("cp", "-a", "--reflink=auto", str(source), str(target))
+                copy(source, target)
         except (OSError, subprocess.CalledProcessError) as error:
             failed.append(f"{name}: {getattr(error, 'stderr', None) or error}")
     if steam:
