@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon AI
+GenericName=Assistant
+Comment=Ask about this computer, logs, files and authorised security tests
+Exec=valcon-ai window
+Icon=valcon-ai
+Categories=System;Security;Qt;
+Keywords=ai;assistant;chat;help;scan;report;
+StartupWMClass=valcon-ai
+StartupNotify=true
