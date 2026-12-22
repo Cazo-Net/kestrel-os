@@ -3,6 +3,7 @@ bubblewrap
 fonts-inter
 fonts-jetbrains-mono
 ieee-data
+libzxcvbn0
 python3
 python3-nacl
 python3-pyside6.qtdbus
