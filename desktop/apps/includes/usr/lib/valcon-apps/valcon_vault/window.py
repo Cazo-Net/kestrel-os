@@ -2,9 +2,10 @@
 import datetime
 import threading
 import time
+import traceback
 from pathlib import Path
 
-from PySide6.QtCore import SLOT, QBuffer, QLocale, QMimeData, QStandardPaths, QStorageInfo, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import SLOT, QLocale, QMimeData, QStandardPaths, QStorageInfo, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection
 from PySide6.QtGui import QCursor, QDesktopServices, QIcon, QImage, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFormLayout, QFrame, QLineEdit, QListWidgetItem,
@@ -32,7 +33,10 @@ class Job(QThread):
     def run(self):
         try:
             result, error = self.work(self.stop.is_set), None
-        except (VaultError, store.Stopped, OSError, ValueError) as e:
+        except (VaultError, store.Stopped, OSError) as e:
+            result, error = None, e
+        except Exception as e:   # a mistake in Valcon Vault. Without an answer the window would wait forever
+            traceback.print_exc()
             result, error = None, e
         self.ended.emit(result, error)
 
@@ -47,7 +51,7 @@ def date(text):
 
 class Editor(QPlainTextEdit):
     """Plain text. Copied text is marked as secret, so that the clipboard history leaves it out."""
-    pasted = Signal(QImage)
+    pasted = Signal(bytes)
 
     def createMimeDataFromSelection(self):
         data = QMimeData()
@@ -55,12 +59,18 @@ class Editor(QPlainTextEdit):
         data.setData("x-kde-passwordManagerHint", b"secret")
         return data
 
+    @staticmethod
+    def picture(data):
+        """The picture in copied data, as it came. Decoding it here would let a hostile one near the key."""
+        return next((data.data(t).data() for t in ("image/png", "image/jpeg") if data.hasFormat(t)), None)
+
     def canInsertFromMimeData(self, data):
-        return data.hasImage() or data.hasText()
+        return data.hasText() or data.hasFormat("image/png") or data.hasFormat("image/jpeg")
 
     def insertFromMimeData(self, data):
-        if data.hasImage():
-            self.pasted.emit(QImage(data.imageData()))
+        found = self.picture(data)
+        if found is not None:
+            self.pasted.emit(found)
         else:
             self.insertPlainText(data.text())
 
@@ -149,7 +159,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             if not name or name.startswith(".") or "/" in name or len(name.encode()) > 200:
                 raise VaultError("Give the vault a name without a slash or a leading dot.")
-            store.check_password(first)
+            store.check_password(first, name)
             if first != self.second.text():
                 raise VaultError("The two passwords are not the same.")
         except VaultError as e:
@@ -220,7 +230,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             for e in vault.entries():
                 try:
                     texts[e["id"]] = vault.text(e["id"])
-                except store.Damaged:
+                except (VaultError, OSError):
                     texts[e["id"]] = None
             return vault, texts
 
@@ -241,9 +251,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.idle_timer.start()
         self.fill()
         self.list.setFocus()
-        if vault.recovered:
-            ui.tell(self, "The last change to this vault was damaged",
-                    "Valcon Vault opened the version before it. Check your latest entries, and keep a copy of the vault's folder.")
+        if vault.notice:
+            ui.tell(self, "This vault's files are not as they were left", vault.notice)
+        self.renew()
 
     # The open vault
 
@@ -475,13 +485,13 @@ class Window(ui.ThemeWatch, QMainWindow):
         if paths and entry:
             self.busy(lambda stopped: [vault.attach(entry, p, stopped) for p in paths], "Not everything was added")
 
-    def paste_picture(self, image):
-        buffer = QBuffer()
-        buffer.open(QBuffer.OpenModeFlag.WriteOnly)
-        if image.isNull() or not image.save(buffer, "PNG"):
+    def paste_picture(self, data):
+        kind = picture.kind(data)
+        if not kind:
+            ui.tell(self, "The picture could not be added", "Only PNG and JPEG pictures can be pasted.")
             return
-        vault, entry, data = self.vault, self.entry, buffer.data().data()
-        name = f"Screenshot {datetime.datetime.now():%Y-%m-%d %H-%M-%S}.png"
+        vault, entry = self.vault, self.entry
+        name = f"Screenshot {datetime.datetime.now():%Y-%m-%d %H-%M-%S}.{'jpg' if kind == b'jpeg' else 'png'}"
         self.busy(lambda _stopped: vault.attach_bytes(entry, name, data), "The picture could not be added")
 
     def export(self, f):
@@ -550,7 +560,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         for text, f in (("Current password:", old), ("New password:", new), ("New password again:", again)):
             f.setEchoMode(QLineEdit.EchoMode.Password)
             form.addRow(text, f)
-        d = self.dialog("Change password", label("The old password still opens copies of this vault that were made before.", muted=True), form)
+        d = self.dialog("Change password", label("Everything is then encrypted again, which takes longer for large files. The old password "
+                                                    "still opens copies of this vault that were made before.", muted=True), form)
         d.layout().addLayout(box(1, button("Cancel", d.reject), button("Change password", d.accept, main=True), across=True))
         d.setMinimumWidth(460)
         if not d.exec() or not self.vault:
@@ -560,7 +571,12 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         vault, a, b = self.vault, old.text(), new.text()
         self.busy(lambda _stopped: vault.change_password(a, b), "The password was not changed",
-                  lambda _r: self.state.setText("Password changed"))
+                  lambda _r: (self.state.setText("Password changed"), self.renew()))
+
+    def renew(self):
+        """After a password change, encrypt everything again. If this is stopped, it goes on when the vault is next opened."""
+        if self.vault.unfinished:
+            self.busy(self.vault.renew, "Not everything is encrypted with the new key yet")
 
     def reveal(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.vault.folder)))
