@@ -21,7 +21,11 @@ target = pathlib.Path("/usr/local/share/applications")
 target.mkdir(parents=True, exist_ok=True)
 
 for ident, name in NAMES.items():
-    text = pathlib.Path(f"/usr/share/applications/{ident}.desktop").read_text()
+    source = pathlib.Path(f"/usr/share/applications/{ident}.desktop")
+    if not source.exists():
+        print(f"{ident} is not in this image")
+        continue
+    text = source.read_text()
     # The entry itself ends where its first action starts.
     entry, *actions = re.split(r"(?m)^(?=\[(?!Desktop Entry\]))", text)
     own = re.search(r"(?m)^Name=(.*)$", entry)[1]
