@@ -23,6 +23,25 @@ Each download is checked against a pin in `tools.list`: a Go module checksum, a 
 or a SHA-256. The tools marked `debian` come from Debian, which signs them; their versions
 follow Debian's updates, and `tools.list` records the ones last tested.
 
+## Security updates
+
+Debian does not update the tools that we package ourselves, so CAZO has to. Before each
+release, look for new versions of the tools, then for flaws in their libraries:
+
+    docker run ... -e CHECK_FLAWS=1 ... build-packages.sh /out    # reports in /out/flaws/
+
+- **Go tools:** [`go-updates.list`](go-updates.list) raises flawed libraries that a tool's
+  own release still uses. The check needs `vuln.go.dev`; set `FLAWS_DB` to use a copy.
+- **ZAP:** [`zap-addons.list`](zap-addons.list) replaces add-ons with newer ones.
+
+What is left on 22 December 2026, without a fixed version from the makers:
+
+- Nuclei contains an old OpenPGP library (GO-2026-5932), through a GitHub library.
+- ZAP's network add-on contains Netty 4.1.134, and some other add-ons contain old versions of
+  Jackson, Guava and OGNL. We have not checked which of their flaws ZAP can reach.
+- Metasploit's Ruby libraries have no published flaws. BloodHound's web page was built with
+  tools that have some, but we found none in its server.
+
 ## Test
 
     valcon-tools test                            # in the running system
@@ -36,9 +55,9 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 
 ## Good to know
 
-- **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. By
-  default it also uses public servers (`oast.*`) to detect hidden callbacks, so a client's
-  host names can reach them. Add `-no-interactsh` to prevent that.
+- **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. To find
+  hidden callbacks, Nuclei can use public servers (`oast.*`), which then see your client's host
+  names. That is off here; `NUCLEI_CALLBACKS=1 nuclei ...` turns it on.
 - **Naabu** needs `sudo` for its faster SYN scan. Without it, it uses normal connections.
 - **BloodHound** starts with `bloodhound`, and `bloodhound stop` stops it. It listens on this
   machine only. It analyses data that SharpHound collects on a Windows computer in the
@@ -50,13 +69,10 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 
 Each package puts the licences of its program and libraries in `/usr/share/doc/valcon-TOOL/`.
 
-- **GPL and copyleft parts.** Whoever gives out an image must also offer the source code.
-  `build-packages.sh` saves it in `sources/` for the GPL programs it compiles. For Debian's
-  packages, use Debian's source packages of the same versions. SharpHound is GPL and is
-  included as its maker's binary, so its source has to be offered too.
-- **Not ready for a public release.** Other parts also need their source offered, and it is not
-  collected yet: a GPL library in Nuclei and one in BloodHound, MPL libraries in several Go
-  tools, and the LGPL, MPL and GPL parts of ZAP and Metasploit.
+- **Source code.** Whoever gives out an image must also offer the source code of its GPL, LGPL
+  and MPL parts. `build-packages.sh` saves the source of everything it compiles in `sources/`,
+  with SharpHound's. [`packaging/collect-sources.py`](../../packaging/collect-sources.py) adds
+  the rest: pass it that folder with `--add`.
 - **sqlmap.** Its authors count a program that runs sqlmap and reads its results as a derived
   work, and a proprietary installer that contains it. A closed-source program must not
   drive it without a commercial licence.

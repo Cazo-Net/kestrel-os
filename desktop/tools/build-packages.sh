@@ -163,11 +163,20 @@ check_flaws() {
 # save_source NAME VERSION DIR: keep the source in DIR, with all its Go libraries
 save_source() {
 	mkdir -p "$out/sources"
-	rm -f "$out/sources/$1-"*.tar.xz
+	rm -f "$out/sources/$1-"[0-9]*.tar.xz
 	(cd "$3" && go mod vendor)
 	tar -C "$(dirname "$3")" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
 		--exclude=.git --exclude=node_modules --exclude=.complete \
 		-cf - "$(basename "$3")" | xz -T0 > "$out/sources/$1-$2.tar.xz"
+}
+
+# save_git_source FILE ADDRESS COMMIT: keep the source of a program that we include as its
+# maker's binary
+save_git_source() {
+	git init -q "$work/git-$1"
+	git -C "$work/git-$1" fetch -q --depth 1 "$2" "$3"
+	mkdir -p "$out/sources"
+	git -C "$work/git-$1" archive --prefix="$1/" "$3" | xz -T0 > "$out/sources/$1.tar.xz"
 }
 
 build_go() {
@@ -287,6 +296,13 @@ build_msfconsole() {
 		chmod 755 "$root/usr/bin/$command"
 	done
 	package msfconsole "$version" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
+	# The package has the source of its other GPL and LGPL programs in external/source.
+	save_git_source msfconsole-sharphound-1.1.0 https://github.com/SpecterOps/SharpHound \
+		22e5985802c510ad9dc0864d2dd8b476d14248d1
+	save_git_source msfconsole-sharphoundcommon-2.1.0 https://github.com/SpecterOps/SharpHoundCommon \
+		a13a94c4c2c2d6df3fbf55b6dd456dd50851bc08
+	save_git_source msfconsole-udfhack https://github.com/sqlmapproject/udfhack \
+		90b4f771681cc1fbc6cc8bc4189327ba9e5324c9
 	rm -rf "$root"
 }
 
@@ -335,6 +351,10 @@ build_bloodhound() {
 	chmod 755 "$root/DEBIAN/postinst"
 	package bloodhound "${version#v}" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
 	save_source bloodhound "${version#v}" "$dir"
+	save_git_source bloodhound-sharphound-2.18.0 https://github.com/SpecterOps/SharpHound \
+		d82326c2a0ac068a87718c7ad7f214a4f0969c53
+	save_git_source bloodhound-sharphoundcommon-4.9.2 https://github.com/SpecterOps/SharpHoundCommon \
+		96f54e8d39f1c69c0f56011f169811089a04d7fc
 	rm -rf "$root" "$dir"
 }
 
