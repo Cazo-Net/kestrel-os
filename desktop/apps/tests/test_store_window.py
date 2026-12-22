@@ -364,6 +364,17 @@ class TestWindow(unittest.TestCase):
         self.assertIn("root install plain", self.log())
         self.assertIn("Plain is ready", self.w.notice.words)
 
+    def test_a_double_click_does_not_stop(self):
+        self.open("Slow")
+        go = self.page.go
+        with mock.patch.object(look.Pill, "underMouse", lambda _p: True):
+            go.click()
+            go.click()
+            self.assertTrue(self.w.job and not self.w.job.stopping)
+            app.sendEvent(go, QEvent(QEvent.Type.Leave))
+            go.click()  # the mouse has come back for it
+            self.assertTrue(self.w.job.stopping)
+
     def test_updates(self):
         self.w.installed = {("debian", "chat"), ("flathub", "app/a.Music/x86_64/stable"), ("flathub", "app/a.slowshort/x86_64/stable")}
         self.w.show_tab("Updates")

@@ -417,14 +417,14 @@ class Window(QMainWindow):
             if self.place() == "search":
                 self.back()
             return
-        found = self.own(text) + self.catalog.search(text)
+        found = self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
-        note = "" if found else "Nothing has this name."
+        note = "" if found or self.own(text) else "Nothing has this name."
         if other:
             use = self.catalog.by_keys(other["use"])
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
             note = f"{other['title']} isn't made for Linux. These are the closest."
-        self.show_found(found, note, look.Pill("Search every Debian package", self.search_debian))
+        self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
 
     def own(self, text):
         """Valcon's own programs that this search is about."""

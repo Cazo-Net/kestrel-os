@@ -23,7 +23,9 @@
      "origin": "Set up by Valcon Gaming, with the graphics driver that fits this computer. Games run in an account of their own, away from your files."},
     {"key": "valcon-graphics", "name": "Graphics", "summary": "Graphics drivers, and Blender with the driver that it renders fastest with", "categories": "System",
      "names": ["blender", "nvidia", "nvidia driver", "graphics driver", "gpu"], "apps": ["org.blender.blender"],
-     "origin": "Set up by Graphics, a part of Valcon. It comes from blender.org, with the driver that it renders fastest with on this computer."}
+     "origin": "Set up by Graphics, a part of Valcon. It comes from blender.org, with the driver that it renders fastest with on this computer."},
+    {"key": "valcon-editor", "name": "Valcon Editor", "summary": "A quick editor for text and code, already on this computer", "categories": "Development",
+     "names": ["notepad++", "text editor", "editor", "kate"], "apps": [], "origin": ""}
   ],
   "tags": {"net.portswigger.burpsuite-community": "Security", "org.ghidra_sre.ghidra": "Security", "re.rizin.cutter": "Security", "net.werwolv.imhex": "Security"},
   "names": {"org.gimp.gimp": "GIMP", "org.videolan.vlc": "VLC Media Player"},

@@ -167,8 +167,8 @@ class Pill(Pressed):
     GLOW = 9
 
     def __init__(self, text, action=None, main=False, large=False, plain=False, glow=False):
-        super().__init__(text, action)
-        self.glow = glow
+        super().__init__(text, action and (lambda: self.settled() and action()))
+        self.glow, self.fresh = glow, False
         self.main, self.large, self.plain, self.part, self.stops = main, large, plain, None, False
         self.fill = Move(self, lambda _v: self.update(), 0, 350)
         self.setFont(type_(15.5 if large else 13.5, Weight.DemiBold if main else Weight.Medium))
@@ -178,6 +178,7 @@ class Pill(Pressed):
         if (text, part, stops, enabled) == (self.text(), self.part, self.stops, self.isEnabled()):
             return
         if part is None or self.part is None:
+            self.fresh = part is not None  # the mouse still lies where it was clicked
             self.fill.stop()
             self.fill.value = part or 0.
         else:
@@ -189,6 +190,14 @@ class Pill(Pressed):
         self.setEnabled(enabled)
         self.updateGeometry()
         self.update()
+
+    def settled(self):
+        """Whether a click is meant: the second half of a double click must not stop what the first one began."""
+        return not (self.fresh and self.stops and self.underMouse())
+
+    def leaveEvent(self, event):
+        self.fresh = False
+        super().leaveEvent(event)
 
     def edge(self):
         return px(self.GLOW) if self.glow else 0
@@ -233,7 +242,7 @@ class Pill(Pressed):
             round_rect(p, r.adjusted(2, 2, -2, -2), half - 2, None, INK if self.main and self.part is None else AMBER, 1.5)
         p.setPen(color)
         p.setFont(self.font())
-        p.drawText(r, Flag.AlignCenter, "Stop" if self.stops and lit else self.text())
+        p.drawText(r, Flag.AlignCenter, "Stop" if self.stops and lit and not self.fresh else self.text())
 
 
 class Tabs(QWidget):
