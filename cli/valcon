@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""valcon: scan a domain with CAZO's engines, which run on a CAZO server.
+
+    valcon login                 save an API key for this user
+    valcon scan example.com      start a scan, wait for it, show the results
+    valcon scan --resume ID      wait for a scan that was started earlier
+
+This program only talks to the server. It holds no engine code and never
+contacts the domain itself. It needs nothing beyond Python's standard library.
+"""
+import argparse
+import getpass
+import ipaddress
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
+
+FINISHED = {"completed", "failed", "cancelled"}
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+FINDINGS_LIMIT = 500
+FINDINGS_SHOWN = 20
+MAX_RESPONSE = 32 * 1024 * 1024
+RETRIES = 4
+RETRY_WAIT_MAX = 60
+
+
+class ValconError(Exception):
+    """A problem to show the user as one plain sentence."""
+
+
+class Unreachable(ValconError):
+    """The server gave no usable answer, so the request may or may not have run."""
+
+
+def clean(value, limit=200):
+    """Server text made safe for a terminal: no control or invisible characters.
+
+    Finding names and hosts can carry text from a hostile website, which must
+    not be able to move the cursor or rewrite what the user sees.
+    """
+    text = "".join(" " if unicodedata.category(c)[0] in "CZ" else c for c in str(value))
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+# ── Settings ─────────────────────────────────────────────────────────────
+
+
+def key_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "valcon", "api-key")
+
+
+def valid_key(key):
+    return bool(re.fullmatch(r"[\x21-\x7e]{8,512}", key))
+
+
+def load_key():
+    key = os.environ.get("VALCON_API_KEY", "").strip()
+    if not key:
+        path = key_path()
+        try:
+            with open(path, encoding="utf-8") as f:
+                if os.fstat(f.fileno()).st_mode & 0o077:
+                    raise ValconError(f"Other users can read {path}. Run: chmod 600 {path}")
+                key = f.read().strip()
+        except FileNotFoundError:
+            raise ValconError("No API key found. Run: valcon login") from None
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ValconError(f"Could not read {path}: {exc}") from None
+    if not valid_key(key):
+        raise ValconError("The API key is not valid. Run: valcon login")
+    return key
+
+
+def save_key(key):
+    path = key_path()
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    temporary = f"{path}.{os.getpid()}"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(key + "\n")
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+    return path
+
+
+def server_url(value):
+    """The API address. Plain HTTP is allowed only to this machine."""
+    if not value:
+        raise ValconError("No server is set. Use --server or set VALCON_SERVER.")
+    try:
+        url = urllib.parse.urlsplit(value)
+        host, _ = url.hostname, url.port
+    except ValueError:
+        host = None
+    if not host or url.scheme not in ("http", "https") or url.username or url.query or url.fragment:
+        raise ValconError("The server must be an address such as https://server.example/api/v1")
+    if url.scheme == "http":
+        try:
+            local = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            local = host == "localhost"
+        if not local:
+            raise ValconError("The server must use https, so that your API key is protected.")
+    return value.rstrip("/")
+
+
+def domain_name(value):
+    name = value.strip().rstrip(".").lower()
+    try:
+        name = name.encode("idna").decode("ascii")
+    except UnicodeError:
+        name = ""
+    label = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+    if len(name) > 253 or not re.fullmatch(rf"({label}\.)+{label}", name) or name.rsplit(".", 1)[1].isdigit():
+        raise ValconError(f"{clean(value)!r} is not a domain name such as example.com")
+    return name
+
+
+# ── Server ───────────────────────────────────────────────────────────────
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would send the API key to an address the user did not choose."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+MEANINGS = {
+    401: "The server refused the API key. It may be wrong, expired or revoked. Run: valcon login",
+    402: "Your CAZO plan does not allow this scan.",
+    403: "Not allowed. The key may be read-only, or the domain may not be in your authorized scope.",
+    404: "The server did not find that.",
+    429: "The server is receiving too many requests. Try again later.",
+}
+
+
+def reason(body):
+    """The server's own explanation, if it gave one."""
+    try:
+        detail = json.loads(body).get("detail")
+    except (ValueError, AttributeError):
+        return ""
+    if isinstance(detail, list) and detail:
+        detail = detail[0]
+    if isinstance(detail, dict):
+        detail = detail.get("message") or detail.get("msg")
+    return clean(detail, 300) if isinstance(detail, str) else ""
+
+
+class Server:
+    def __init__(self, base, key, timeout=30, sleep=time.sleep):
+        self.base, self.key, self.timeout, self.sleep = base, key, timeout, sleep
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def call(self, method, path, body=None, query=None, headers=None):
+        """One request, tried again when the server is busy or unreachable.
+
+        Safe for starting a scan too, because that request carries an
+        idempotency key: the server never starts the same one twice.
+        """
+        url = self.base + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        data = None if body is None else json.dumps(body).encode()
+        sent = {"Accept": "application/json", "User-Agent": "valcon-cli", "X-API-Key": self.key, **(headers or {})}
+        if data is not None:
+            sent["Content-Type"] = "application/json"
+        for attempt in range(1, RETRIES + 1):
+            wait = 2 ** attempt
+            try:
+                request = urllib.request.Request(url, data=data, headers=sent, method=method)
+                with self.opener.open(request, timeout=self.timeout) as answer:
+                    raw = answer.read(MAX_RESPONSE + 1)
+                if len(raw) > MAX_RESPONSE:
+                    raise ValconError("The server's answer was too large.")
+                try:
+                    return json.loads(raw)
+                except ValueError:
+                    raise ValconError("The server's answer was not valid. Check the server address.") from None
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    why = reason(exc.read(65536))
+                if 300 <= exc.code < 400:
+                    raise ValconError("The server redirected the request, which is not followed. "
+                                      "Check the server address.") from None
+                message = MEANINGS.get(exc.code, f"The server answered with error {exc.code}.")
+                if why:  # the server knows the exact reason, so its words replace the likely ones
+                    message = f"The server refused with error {exc.code}: {why.rstrip('.')}."
+                    if exc.code == 401:
+                        message += " To change the key, run: valcon login"
+                if exc.code not in (429, 502, 503, 504):
+                    raise ValconError(message) from None
+                after = exc.headers.get("Retry-After", "")
+                if after.isdigit():
+                    wait = int(after)
+                if wait > RETRY_WAIT_MAX:
+                    raise ValconError(f"{message} Try again in {wait} seconds.") from None
+                error = ValconError(message)
+            except OSError as exc:  # includes URLError, timeouts and TLS failures
+                error = Unreachable(f"Could not reach the server: {clean(getattr(exc, 'reason', exc))}")
+            except Exception as exc:  # http.client errors: the connection broke mid-answer
+                if isinstance(exc, ValconError):
+                    raise
+                error = Unreachable(f"The connection to the server broke: {clean(exc)}")
+            if attempt < RETRIES:
+                self.sleep(wait)
+        raise error
+
+
+# ── Commands ─────────────────────────────────────────────────────────────
+
+
+def say(text):
+    """Progress goes to stderr, so --json output stays clean."""
+    print(text, file=sys.stderr, flush=True)
+
+
+def expect(value, kind, what):
+    if not isinstance(value, kind):
+        raise ValconError(f"The server sent an unexpected answer for {what}.")
+    return value
+
+
+def scan_state(answer):
+    scan = expect(answer, dict, "the scan")
+    if not all(isinstance(scan.get(k), str) and scan[k] for k in ("id", "domain", "status")):
+        raise ValconError("The server sent an unexpected answer for the scan.")
+    return scan
+
+
+def confirm(domain, kind):
+    say(f"CAZO's server will run a {kind} scan of {domain}. This may use scan credits.")
+    say("Only scan systems you have permission to test.")
+    if not sys.stdin.isatty():
+        raise ValconError("Add --yes to start a scan without being asked.")
+    print("Start the scan? [y/N] ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def wait_for(server, scan, deadline, clock=time.monotonic):
+    shown = None
+    pause = 5
+    while True:
+        progress = scan.get("progress")
+        now = (scan["status"], progress if isinstance(progress, int) else 0)
+        if now != shown:
+            say(f"  {clean(now[0])} {now[1]}%")
+            shown, pause = now, 5
+        if scan["status"] in FINISHED:
+            return scan
+        if clock() >= deadline:
+            raise ValconError("Stopped waiting, but the scan is still running.")
+        server.sleep(pause)
+        pause = min(pause * 1.5, 30)
+        scan = scan_state(server.call("GET", "/scans/" + urllib.parse.quote(scan["id"], safe="")))
+
+
+def results(server, scan):
+    query = {"domain": scan["domain"]}
+    out = {"scan": {k: scan.get(k) for k in ("id", "domain", "status", "coverage_status")},
+           "score": None, "grade": None, "findings": [], "notes": []}
+    try:
+        score = expect(server.call("GET", "/security-score", query=query), dict, "the score")
+        out["score"], out["grade"] = score.get("score"), score.get("grade")
+    except Unreachable:
+        raise
+    except ValconError as exc:
+        # A plan without the score still gives findings: say so, never guess.
+        out["notes"].append(f"The score is not available. {exc}")
+    rows = expect(server.call("GET", "/tracked-findings",
+                              query={**query, "status": "active", "limit": FINDINGS_LIMIT}), list, "the findings")
+    for row in rows:
+        expect(row, dict, "the findings")
+        out["findings"].append({k: row.get(k) for k in ("id", "severity", "name", "host", "status")})
+    if len(rows) >= FINDINGS_LIMIT:
+        out["notes"].append(f"Only the first {FINDINGS_LIMIT} findings are included.")
+    if scan.get("coverage_status") == "partial":
+        out["notes"].append("The scan could not check everything, so there may be more to find.")
+    return out
+
+
+def show(out):
+    print(f"\nResults for {clean(out['scan']['domain'])}")
+    if out["score"] is None:
+        print("Security score: not rated")
+    else:
+        print(f"Security score: {clean(out['score'])}/100, grade {clean(out['grade'])}")
+    findings = out["findings"]
+    if not findings:
+        print("Open findings: none")
+    else:
+        counts = {}
+        for f in findings:
+            counts[str(f["severity"])] = counts.get(str(f["severity"]), 0) + 1
+        order = [s for s in SEVERITIES if s in counts] + sorted(s for s in counts if s not in SEVERITIES)
+        print(f"Open findings: {len(findings)} ({', '.join(f'{counts[s]} {clean(s)}' for s in order)})")
+        findings = sorted(findings, key=lambda f: order.index(str(f["severity"])))
+        for f in findings[:FINDINGS_SHOWN]:
+            print(f"  {clean(f['severity'], 10):<10}{clean(f['name'], 90)}  {clean(f['host'], 80)}")
+        if len(findings) > FINDINGS_SHOWN:
+            print(f"  and {len(findings) - FINDINGS_SHOWN} more. Use --json to see them all.")
+    for note in out["notes"]:
+        print(f"Note: {note}")
+
+
+def command_login(args):
+    if sys.stdin.isatty():
+        key = getpass.getpass("CAZO API key (not shown): ")
+    else:
+        key = sys.stdin.readline()
+    key = key.strip()
+    if not valid_key(key):
+        raise ValconError("That is not a valid API key.")
+    try:
+        say(f"Saved in {save_key(key)}. It has not been checked with a server yet.")
+    except OSError as exc:
+        raise ValconError(f"Could not save the key: {exc}") from None
+    return EXIT_OK
+
+
+def command_scan(args):
+    if bool(args.domain) == bool(args.resume):
+        raise ValconError("Give a domain to scan, or --resume with a scan ID.")
+    server = Server(server_url(args.server), load_key())
+    deadline = time.monotonic() + args.timeout * 60
+    if args.resume:
+        scan = scan_state(server.call("GET", "/scans/" + urllib.parse.quote(args.resume, safe="")))
+    else:
+        domain = domain_name(args.domain)
+        if not args.yes and not confirm(domain, args.type):
+            say("Nothing was started.")
+            return EXIT_FAILED
+        try:
+            scan = scan_state(server.call("POST", "/scans", body={"domain": domain, "scan_type": args.type},
+                                          headers={"Idempotency-Key": str(uuid.uuid4())}))
+        except Unreachable as exc:
+            raise ValconError(f"{exc} The scan may have started. Check your CAZO account before "
+                              "trying again.") from None
+    say(f"Scan {clean(scan['id'])} of {clean(scan['domain'])}")
+    resume = f"Continue later with: valcon scan --resume {clean(scan['id'])}"
+    try:
+        scan = wait_for(server, scan, deadline)
+        if scan["status"] != "completed":
+            raise ValconError(f"The scan ended as {clean(scan['status'])}, so there are no new results.")
+        out = results(server, scan)
+    except KeyboardInterrupt:
+        say(f"\nStopped waiting. The scan was not cancelled. {resume}")
+        return EXIT_INTERRUPTED
+    except ValconError as exc:
+        if scan["status"] in ("failed", "cancelled"):
+            raise
+        raise ValconError(f"{exc} {resume}") from None
+    if args.json:
+        print(json.dumps(out, indent=2))
+    else:
+        show(out)
+    return EXIT_OK
+
+
+def minutes(value):
+    number = int(value)
+    if not 1 <= number <= 1440:
+        raise argparse.ArgumentTypeError("must be from 1 to 1440")
+    return number
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="valcon", description="Scan a domain with CAZO's engines.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    login = commands.add_parser("login", help="save your CAZO API key")
+    login.set_defaults(run=command_login)
+    scan = commands.add_parser("scan", help="scan a domain and show the results")
+    scan.add_argument("domain", nargs="?")
+    scan.add_argument("--type", choices=("quick", "full"), default="full", help="scan type (default: full)")
+    scan.add_argument("--resume", metavar="ID", help="wait for a scan that was started earlier")
+    scan.add_argument("--server", default=os.environ.get("VALCON_SERVER"), help="API address (or set VALCON_SERVER)")
+    scan.add_argument("--timeout", type=minutes, default=90, metavar="MINUTES", help="how long to wait (default: 90)")
+    scan.add_argument("--yes", action="store_true", help="start without asking")
+    scan.add_argument("--json", action="store_true", help="print the results as JSON")
+    scan.set_defaults(run=command_scan)
+    args = parser.parse_args(argv)
+    try:
+        return args.run(args)
+    except ValconError as exc:
+        say(f"valcon: {exc}")
+        return EXIT_FAILED
+    except KeyboardInterrupt:
+        say("\nStopped.")
+        return EXIT_INTERRUPTED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

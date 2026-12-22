@@ -50,7 +50,9 @@ The evidence is in `tests/results/`.
   was run separately, then compared with `scripts/check-reproducible.sh --reuse`.
 - There is no bootloader or installer. QEMU loads the kernel directly.
 - There is no continuous integration.
-- `core/`, `cli/`, `ui/` and `runtime/` are empty placeholders.
+- `core/`, `ui/` and `runtime/` are empty placeholders.
+- `cli/` holds the `valcon scan` client. Its tests pass against a fake local server. It is in
+  no image yet and has not been used with a live CAZO server.
 - Kestrel OS's own code has no license yet.
 - `make legal-info` does not save the Buildroot source itself. Include it, at the pinned
   commit, when you distribute images.
