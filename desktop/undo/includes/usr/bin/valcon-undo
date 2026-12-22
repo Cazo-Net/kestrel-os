@@ -33,7 +33,9 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/hosts", "etc/openvp
                "var/lib/lxc", "var/lib/machines", "var/lib/valcon-security", "var/spool/cron", "var/www",
                # Accounts stay, so what limits the gaming account must stay with it.
                "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/systemd/logind.conf.d/valcon-gaming.conf",
-               "etc/cron.deny", "var/lib/valcon-gaming/account-made")
+               "etc/cron.deny", "var/lib/valcon-gaming/account-made",
+               # The login screen has the colors of the desktop's theme.
+               "usr/share/sddm/themes/valcon/theme.conf.user")
 # The gaming add-on's menu entry goes back with the add-on: without Steam it would open nothing.
 STEAM = "usr/local/share/applications/steam.desktop"
 
@@ -171,7 +173,7 @@ def blocked(root=pathlib.Path("/")):
 def write_menu(found):
     """The points in the boot menu. grub.cfg reads this file, so update-grub isn't needed."""
     uuid = run("findmnt", "-no", "UUID", "/boot").strip()
-    entries = []
+    entries, variables = [], set()
     for p in found:
         # Start it the way it started then: with the first entry of its own boot menu.
         config = (SAVED / str(p["id"]) / "grub.cfg").read_text()
@@ -179,6 +181,7 @@ def write_menu(found):
         initrd = re.search(r"^\s*initrd\s+(.+)$", config, re.M)
         if not kernel or not initrd:
             continue
+        variables |= set(re.findall(r"\$\{?(\w+)", kernel[2]))
         folder = f"/valcon-undo/{p['id']}"
         name = re.sub(r"[^\w ,.:+()-]", "", title(p))
         entries.append(f"""\
@@ -196,6 +199,8 @@ def write_menu(found):
 """)
     # /etc/grub.d/11_valcon-undo sets the title: it says more after a start that failed.
     text = 'submenu "$valcon_undo_title" --class valcon --id valcon-undo {\n' + "".join(entries) + "}\n" if entries else ""
+    # Kernel options may use variables, and entries in a submenu see only those that are exported.
+    text = "".join(f"export {v}\n" for v in sorted(variables)) + text
     write(MENU, text, 0o600)
     STATE.mkdir(exist_ok=True)
     write(STATE / "points.json", json.dumps([{**p, "title": title(p)} for p in found]))
