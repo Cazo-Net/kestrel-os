@@ -73,6 +73,8 @@ def main():
             ok = rc == 0 and now != before[seen] and (want is None or want in now)
             check(f"The assistant changes the {setting}{label}", ok, f"{before[seen]!r} to {now!r}" if rc == 0 else out)
         time.sleep(10 * slow)
+        out = vm.run("kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal")[1].strip()
+        check(f"The desktop is still white after the other changes{label}", out.startswith("240,"), out)
         unlock()
         vm.screenshot("1-look-changed" + newer)
         for setting, _, seen, _ in reversed(CHANGES):
@@ -120,7 +122,9 @@ def main():
                 send(TESTS / test, f"/tmp/{test}")
                 rc, out = vm.run(f"python3 /tmp/{test} 2>&1 | tail -3", 600)
                 check(f"{test} passes in the image", "\nOK" in "\n" + out, " ".join(out.split()))
-        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
+        # The settings that programs in the desktop session have. Without XDG_CONFIG_DIRS, a new accent colour is put
+        # on the default theme and not on the chosen one, which no program in the session would do.
+        vm.run("""for v in $(tr '\\0' '\\n' < /proc/$(pgrep -x plasmashell)/environ | grep -E '^(XDG_|KDE|WAYLAND_|DISPLAY=)'); do export "$v"; done""")
         vm.run("export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus")
         unlock()
         vm.run(f"cp {PICTURE} ~/mine.png")
