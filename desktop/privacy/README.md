@@ -16,6 +16,9 @@ clicked last: a check mark when all traffic goes through the VPN, an empty shiel
 and a filled shield with an exclamation mark for everything else. While nothing is on, it asks
 again only when a connection or the watching service changes.
 
+A hidden bar comes out for a moment whenever the shield changes, for example when the VPN drops,
+and stays as long as the block has failed.
+
 **Valcon Privacy** in the launcher does the same in a window, and **Private Browser** opens
 the browser. Run the command as yourself, not as root.
 
