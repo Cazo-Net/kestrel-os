@@ -5,10 +5,11 @@ while nobody touches it, and nothing needs 3D graphics.
 """
 import os
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap, QRadialGradient)
-from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QSizePolicy, QWidget
+    QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
+from PySide6.QtWidgets import (
+    QAbstractButton, QApplication, QHBoxLayout, QLabel, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 LIGHT = "/usr/share/valcon/light/"
 LINES = "/usr/share/valcon/lines/"
@@ -162,10 +163,11 @@ class Words(QLabel):
         self.recolor()
 
     def recolor(self):
-        color = getattr(Tones(QApplication.instance()), self.tone)
-        colors = self.palette()
-        if colors.color(Role.WindowText) != color:
+        tones, colors = Tones(QApplication.instance()), self.palette()
+        color = getattr(tones, self.tone)
+        if colors.color(QPalette.ColorGroup.Active, Role.WindowText) != color:
             colors.setColor(Role.WindowText, color)
+            colors.setColor(QPalette.ColorGroup.Disabled, Role.WindowText, mix(tones.window, color, .5))
             self.setPalette(colors)
 
     def changeEvent(self, event):
@@ -256,22 +258,26 @@ class Hero(QWidget):
         self.setMinimumHeight(height)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
+    def draw_picture(self, paint, box, tones):
+        """The picture, at the end of the card. The card's outline cuts it."""
+        picture = light(self.picture, tones, self.height(), self.devicePixelRatioF())
+        if picture.isNull():
+            return
+        if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
+            paint.scale(-1, 1)
+            paint.translate(-box.width(), 0)
+        paint.setOpacity(1 if tones.dark else .8)
+        paint.drawPixmap(QPointF(box.right() - picture.width() / picture.devicePixelRatio(), 0), picture)
+
     def paintEvent(self, _event):
         paint = QPainter(self)
         tones = Tones(self)
         box = QRectF(self.rect())
         sheet(paint, box, tones, CARD + 4, CARD_CUT + 10)
-        picture = light(self.picture, tones, self.height(), self.devicePixelRatioF())
-        if not picture.isNull():
-            wide = picture.width() / picture.devicePixelRatio()
-            paint.save()
-            paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3, CARD_CUT + 10))
-            if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
-                paint.scale(-1, 1)
-                paint.translate(-box.width(), 0)
-            paint.setOpacity(1 if tones.dark else .8)
-            paint.drawPixmap(QPointF(box.right() - wide, 0), picture)
-            paint.restore()
+        paint.save()
+        paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3, CARD_CUT + 10))
+        self.draw_picture(paint, box, tones)
+        paint.restore()
         for button in self.findChildren(Button):
             if button.main and button.isEnabled() and tones.dark:   # the light it throws on the card
                 place = QRectF(button.geometry())
@@ -335,6 +341,71 @@ def badge(paint, box, icon, tones, on=False, size=19):
               tones.ink if on else tones.accent if tones.dark else mix(tones.accent, tones.text, .45))
 
 
+class Badge(QWidget):
+    """The drawing in front of a row."""
+
+    def __init__(self, icon):
+        super().__init__()
+        self.icon_name = icon
+        self.setFixedSize(34, 34)
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        if not self.isEnabled():
+            paint.setOpacity(.5)
+        badge(paint, QRectF(self.rect()), self.icon_name, Tones(self))
+
+
+class Row(QWidget):
+    """One setting: its name, a line that explains it, and its control on the right."""
+    first = True        # it has no line above it
+
+    def __init__(self, title, note="", control=None, icon=None):
+        super().__init__()
+        self.control = control
+        self.title = words(title)
+        self.note = words(note, .88, tone="quiet")
+        self.note.setVisible(bool(note))
+        self.lines = QVBoxLayout()
+        self.lines.setSpacing(2)
+        self.lines.addWidget(self.title)
+        self.lines.addWidget(self.note)
+        self.line = QHBoxLayout(self)
+        self.line.setContentsMargins(18, 13, 18, 13)
+        self.line.setSpacing(16)
+        if icon:
+            self.line.addWidget(Badge(icon))
+        self.line.addLayout(self.lines, 1)
+        if control is not None:
+            self.line.addWidget(control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if not control.accessibleName():
+                (control.focusProxy() or control).setAccessibleName(title)
+
+    def set_note(self, note):
+        self.note.setText(note)
+        self.note.setVisible(bool(note))
+
+    def paintEvent(self, _event):
+        if not self.first:
+            QPainter(self).fillRect(18, 0, self.width() - 36, 1, faint(Tones(self).text, .09))
+
+
+class Rows(QWidget):
+    """A lit card with rows below each other."""
+
+    def __init__(self, *rows):
+        super().__init__()
+        self.column = QVBoxLayout(self)
+        self.column.setContentsMargins(1, 3, 1, 3)
+        self.column.setSpacing(0)
+        for i, row in enumerate(rows):
+            row.first = not i
+            self.column.addWidget(row)
+
+    def paintEvent(self, _event):
+        sheet(QPainter(self), QRectF(self.rect()), Tones(self))
+
+
 class Toggle(QAbstractButton):
     """A tile that turns something on and off, and shows it by its color."""
     chosen = Signal(bool)
@@ -382,3 +453,236 @@ class Toggle(QAbstractButton):
         paint.setPen(tones.soft if on else tones.quiet)
         paint.drawText(inside.adjusted(0, top + measure.height(), 0, 0), Qt.AlignmentFlag.AlignTop,
                        small.elidedText(note, Qt.TextElideMode.ElideRight, round(inside.width())))
+
+
+class Switch(QAbstractButton):
+    chosen = Signal(bool)
+
+    def __init__(self, name=""):
+        super().__init__()
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(name)
+        self._place = 0.0
+        self.slide = QPropertyAnimation(self, b"place", self)
+        self.toggled.connect(self.move_knob)
+        self.clicked.connect(self.chosen)
+
+    def sizeHint(self):
+        return QSize(48, 26)
+
+    def move_knob(self, on):
+        self.slide.stop()
+        length = self.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, self)
+        if not length or not self.isVisible():
+            self.place = float(on)
+            return
+        self.slide.setDuration(120)
+        self.slide.setEndValue(float(on))
+        self.slide.start()
+
+    def _get(self):
+        return self._place
+
+    def _set(self, value):
+        self._place = value
+        self.update()
+
+    place = Property(float, _get, _set)
+
+    def show_value(self, on):
+        self.setChecked(bool(on))
+
+    def value(self):
+        return self.isChecked()
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        if not self.isEnabled():
+            paint.setOpacity(0.4)
+        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tones, on = Tones(self), self._place
+        track = QRectF((self.width() - 44) / 2 + .5, (self.height() - 24) / 2 + .5, 43, 23)
+        fill = QLinearGradient(track.topLeft(), track.bottomLeft())
+        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
+        fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
+        path = outline(track, 8, 8)
+        paint.fillPath(path, fill)
+        paint.setPen(QPen(tones.loud if self.hasFocus() else mix(tones.over(.24), tones.accent, on), 1))
+        paint.drawPath(path)
+        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
+
+
+class Segments(QWidget):
+    """Two or three (value, words) side by side, for a choice that is good to see at once."""
+    chosen = Signal(object)
+
+    def __init__(self, options):
+        super().__init__()
+        self.options = list(options)
+        self.at = -1
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        measure = QFontMetrics(QApplication.font())
+        self.widths = [measure.horizontalAdvance(words) + 32 for _value, words in self.options]
+
+    def sizeHint(self):
+        return QSize(sum(self.widths) + 2, 32)
+
+    def show_value(self, value):
+        self.at = next((i for i, (known, _words) in enumerate(self.options) if known == value), -1)
+        if self.at >= 0:
+            self.setAccessibleDescription(self.options[self.at][1])
+        self.update()
+
+    def value(self):
+        return self.options[self.at][0] if self.at >= 0 else None
+
+    def choose(self, i):
+        if 0 <= i < len(self.options) and i != self.at:
+            self.show_value(self.options[i][0])
+            self.chosen.emit(self.options[i][0])
+
+    def mousePressEvent(self, event):
+        left = 1
+        for i, width in enumerate(self.widths):
+            if left <= event.position().x() < left + width:
+                self.choose(i)
+            left += width
+
+    def keyPressEvent(self, event):
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
+        if step:
+            self.choose(self.at + step)
+        else:
+            super().keyPressEvent(event)
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        if not self.isEnabled():
+            paint.setOpacity(0.4)
+        tones = Tones(self)
+        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+        frame = outline(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 11)
+        paint.fillPath(frame, tones.over(.045))
+        paint.setPen(QPen(tones.accent if self.hasFocus() else tones.edge, 1))
+        paint.drawPath(frame)
+        left = 1
+        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
+            box = QRectF(left, 1, width, self.height() - 2)
+            if i == self.at:
+                sheet(paint, box.adjusted(2, 2, -2, -2), tones, 8, 8, warm=.17)
+            paint.setPen(tones.loud if i == self.at else tones.soft)
+            paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
+            left += width
+
+
+class Slider(QWidget):
+    """A slider with its value beside it. Sends at most ten changes a second while it moves."""
+    chosen = Signal(int)
+
+    def __init__(self, low=0, high=100, unit=" %", step=5, describe=None):
+        super().__init__()
+        self.describe = describe or (lambda n: f"{n}{unit}")
+        self.bar = QSlider(Qt.Orientation.Horizontal)
+        self.bar.setRange(low, high)
+        self.bar.setSingleStep(step)
+        self.bar.setPageStep(step)
+        self.bar.setMinimumWidth(200)
+        self.bar.wheelEvent = lambda event: event.ignore()
+        self.number = QLabel()
+        self.number.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.number.setMinimumWidth(max(QFontMetrics(QApplication.font()).horizontalAdvance(self.describe(n)) for n in (low, high)) + 4)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.bar, 1)
+        row.addWidget(self.number)
+        self.setFocusProxy(self.bar)
+        self.showing = False
+        self.later = QTimer(self, singleShot=True, interval=100)
+        self.later.timeout.connect(lambda: self.chosen.emit(self.bar.value()))
+        self.bar.valueChanged.connect(self.moved)
+        self.moved(low)
+        self.later.stop()
+
+    def moved(self, value):
+        self.number.setText(self.describe(value))
+        if not self.showing and not self.later.isActive():
+            self.later.start()
+
+    def show_value(self, value):
+        self.showing = True
+        self.bar.setValue(int(value))
+        self.showing = False
+
+    def value(self):
+        return self.bar.value()
+
+    def busy(self):
+        return self.bar.isSliderDown() or self.later.isActive()
+
+
+class Flow(QWidget):
+    """Tiles of the same width, as many beside each other as there is room for."""
+
+    def __init__(self, least, gap=12, most=99):
+        """least is the smallest width of a tile, most the largest number in a row."""
+        super().__init__()
+        self.least, self.gap, self.most = least, gap, most
+        self.tiles, self.hidden = [], set()
+
+    def add(self, tile):
+        tile.setParent(self)
+        self.tiles.append(tile)
+
+    def show_only(self, tile, shown):
+        """Leave out what this computer doesn't have."""
+        if (tile in self.hidden) == bool(shown):
+            self.hidden.symmetric_difference_update({tile})
+            tile.setVisible(bool(shown))
+            self.arrange()
+
+    def arrange(self):
+        there = [tile for tile in self.tiles if tile not in self.hidden]
+        if not there or self.width() < 10:
+            return
+        across = max(1, min(len(there), self.most, (self.width() + self.gap) // (self.least + self.gap)))
+        if len(there) % across and len(there) > across:     # no single tile alone in the last row
+            across = max(1, -(-len(there) // -(-len(there) // across)))
+        width = (self.width() - self.gap * (across - 1)) / across
+        high = there[0].heightForWidth(round(width)) if there[0].hasHeightForWidth() else there[0].sizeHint().height()
+        for i, tile in enumerate(there):
+            left, right = round(i % across * (width + self.gap)), round(i % across * (width + self.gap) + width)
+            tile.setGeometry(left, i // across * (high + self.gap), right - left, high)
+        self.setFixedHeight(-(-len(there) // across) * (high + self.gap) - self.gap)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange()
+
+
+class Entry(QStyledItemDelegate):
+    """One group in the list: a drawing and its name, with light on the open one."""
+
+    def sizeHint(self, option, index):
+        return QSize(0, 44)
+
+    def paint(self, paint, option, index):
+        paint.save()
+        tones = Tones(self.parent())
+        box = QRectF(option.rect).adjusted(10, 2, -10, -2)
+        picked = bool(option.state & QStyle.StateFlag.State_Selected)
+        if picked:
+            sheet(paint, box, tones, 10, 11, warm=.16)
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+            paint.fillPath(outline(box, 10, 11), faint(tones.text, .06))
+        name = index.data(Qt.ItemDataRole.UserRole)
+        narrow = box.width() < 80
+        left = box.center().x() - 10 if narrow else box.left() + 13
+        line_icon(paint, name, QRectF(round(left), round(box.center().y() - 10), 20, 20), tones.accent if picked else tones.soft)
+        if not narrow:
+            paint.setPen(tones.loud if picked else tones.soft)
+            paint.drawText(box.adjusted(45, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
+        paint.restore()

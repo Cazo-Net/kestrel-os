@@ -4,19 +4,19 @@ import sys
 
 sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # -I leaves the first one out
 
-from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
-from PySide6.QtGui import QIcon, QKeySequence, QLinearGradient, QPainter, QPalette, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QStackedWidget,
-    QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+    QVBoxLayout, QWidget)
 
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Tones, light, line_icon, mix, outline, sheet
-from widgets import Switch, Tabs, over, scaled, text
+from surface import Entry
+from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
 SERVICE_PATH = "/Settings"
@@ -25,32 +25,6 @@ SERVICE_PATH = "/Settings"
 ICONS = {"Home": "home", "Desktop and screen": "device-desktop", "Network": "wifi", "Sound": "volume", "Power": "bolt", "Security": "shield-check",
          "Devices": "keyboard", "System": "cpu"}
 WIDE = 1000      # the widest a page gets; longer rows are hard to read across
-
-
-class Entry(QStyledItemDelegate):
-    """One group in the list: a drawing and its name, with light on the open one."""
-
-    def sizeHint(self, option, index):
-        return QSize(0, 44)
-
-    def paint(self, paint, option, index):
-        paint.save()
-        tones = Tones(self.parent())
-        box = QRectF(option.rect).adjusted(10, 2, -10, -2)
-        picked = bool(option.state & QStyle.StateFlag.State_Selected)
-        if picked:
-            sheet(paint, box, tones, 10, 11, warm=.16)
-        elif option.state & QStyle.StateFlag.State_MouseOver:
-            paint.setRenderHint(QPainter.RenderHint.Antialiasing)
-            paint.fillPath(outline(box, 10, 11), over(self.parent(), .06))
-        name = index.data(Qt.ItemDataRole.UserRole)
-        narrow = box.width() < 80
-        left = box.center().x() - 10 if narrow else box.left() + 13
-        line_icon(paint, name, QRectF(round(left), round(box.center().y() - 10), 20, 20), tones.accent if picked else tones.soft)
-        if not narrow:
-            paint.setPen(tones.loud if picked else tones.soft)
-            paint.drawText(box.adjusted(45, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
-        paint.restore()
 
 
 class Window(QWidget):

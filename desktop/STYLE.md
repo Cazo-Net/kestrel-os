@@ -67,8 +67,10 @@ because not everyone can tell the colors apart.
   to read across.
 
 In Python `surface.py` in `/usr/lib/valcon/` draws all of it, with colors from the palette:
-`Hero`, `Tile`, `Toggle`, `Button`, `Tag` and `sheet()` for a card of your own. In C++ it is
-`frame/shape.h`. The widget style gives the controls of every Qt app the same shapes.
+`Hero`, `Tile`, `Toggle`, `Button`, `Tag` and `sheet()` for a card of your own. It also has what
+pages of settings are made of: `Rows` with a `Row` for each setting, `Switch`, `Segments`,
+`Slider`, `Flow` for tiles and `Entry` for the list of pages. In C++ it is `frame/shape.h`. The
+widget style gives the controls of every Qt app the same shapes.
 
 ## Pictures of light
 
@@ -100,7 +102,9 @@ In QML the cut corner is ready to use:
 
 ## Pages and rows
 
-- A choice of looks is shown as pictures, never as a list of names.
+- A choice of looks is shown as pictures, never as a list of names: `Choices` with a `Picture` for
+  each, from `choices.py`. `miniature.py` draws the whole desktop small, `miniature.theme("dark",
+  size)` in one of the themes, and `Keys` in `choices.py` a shortcut as keys of a keyboard.
 - Each setting has a drawing in front of it, on a small square of its own.
 
 An app with several pages has their list at the left, 196 px wide, with rows of 44 px: a line

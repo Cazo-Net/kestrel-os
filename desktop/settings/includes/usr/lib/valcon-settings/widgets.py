@@ -1,14 +1,13 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
-from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Property, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter, QPalette, QPen
+from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QSlider,
-    QStyle, QVBoxLayout, QWidget)
+    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 import surface
 import system
 from icons import BY_TITLE
-from surface import Tones, mix, outline, sheet
+from surface import Flow, Rows, Segments, Slider, Switch, Tones, faint  # noqa: F401  the pages take them from here
 
 
 def over(widget, part):
@@ -77,65 +76,6 @@ def in_background(function, finished):
 
 # Controls. Each has a signal "chosen" that fires only when the user acts, never when a page shows a value.
 
-class Switch(QAbstractButton):
-    chosen = Signal(bool)
-
-    def __init__(self, name=""):
-        super().__init__()
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName(name)
-        self._place = 0.0
-        self.slide = QPropertyAnimation(self, b"place", self)
-        self.toggled.connect(self.move_knob)
-        self.clicked.connect(self.chosen)
-
-    def sizeHint(self):
-        return QSize(48, 26)
-
-    def move_knob(self, on):
-        self.slide.stop()
-        length = self.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, self)
-        if not length or not self.isVisible():
-            self.place = float(on)
-            return
-        self.slide.setDuration(120)
-        self.slide.setEndValue(float(on))
-        self.slide.start()
-
-    def _get(self):
-        return self._place
-
-    def _set(self, value):
-        self._place = value
-        self.update()
-
-    place = Property(float, _get, _set)
-
-    def show_value(self, on):
-        self.setChecked(bool(on))
-
-    def value(self):
-        return self.isChecked()
-
-    def paintEvent(self, _event):
-        paint = QPainter(self)
-        if not self.isEnabled():
-            paint.setOpacity(0.4)
-        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
-        tones, on = Tones(self), self._place
-        track = QRectF((self.width() - 44) / 2 + .5, (self.height() - 24) / 2 + .5, 43, 23)
-        fill = QLinearGradient(track.topLeft(), track.bottomLeft())
-        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
-        fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
-        path = outline(track, 8, 8)
-        paint.fillPath(path, fill)
-        paint.setPen(QPen(tones.loud if self.hasFocus() else mix(tones.over(.24), tones.accent, on), 1))
-        paint.drawPath(path)
-        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
-
-
 class Choice(QComboBox):
     """A list of (value, words)."""
     chosen = Signal(object)
@@ -170,70 +110,6 @@ class Choice(QComboBox):
         event.ignore()  # scroll the page, don't change the setting
 
 
-class Segments(QWidget):
-    """Two or three (value, words) side by side, for a choice that is good to see at once."""
-    chosen = Signal(object)
-
-    def __init__(self, options):
-        super().__init__()
-        self.options = list(options)
-        self.at = -1
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        measure = QFontMetrics(QApplication.font())
-        self.widths = [measure.horizontalAdvance(words) + 32 for _value, words in self.options]
-
-    def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 32)
-
-    def show_value(self, value):
-        self.at = next((i for i, (known, _words) in enumerate(self.options) if known == value), -1)
-        if self.at >= 0:
-            self.setAccessibleDescription(self.options[self.at][1])
-        self.update()
-
-    def value(self):
-        return self.options[self.at][0] if self.at >= 0 else None
-
-    def choose(self, i):
-        if 0 <= i < len(self.options) and i != self.at:
-            self.show_value(self.options[i][0])
-            self.chosen.emit(self.options[i][0])
-
-    def mousePressEvent(self, event):
-        left = 1
-        for i, width in enumerate(self.widths):
-            if left <= event.position().x() < left + width:
-                self.choose(i)
-            left += width
-
-    def keyPressEvent(self, event):
-        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
-        if step:
-            self.choose(self.at + step)
-        else:
-            super().keyPressEvent(event)
-
-    def paintEvent(self, _event):
-        paint = QPainter(self)
-        if not self.isEnabled():
-            paint.setOpacity(0.4)
-        tones = Tones(self)
-        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
-        frame = outline(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 11)
-        paint.fillPath(frame, tones.over(.045))
-        paint.setPen(QPen(tones.accent if self.hasFocus() else tones.edge, 1))
-        paint.drawPath(frame)
-        left = 1
-        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
-            box = QRectF(left, 1, width, self.height() - 2)
-            if i == self.at:
-                sheet(paint, box.adjusted(2, 2, -2, -2), tones, 8, 8, warm=.17)
-            paint.setPen(tones.loud if i == self.at else tones.soft)
-            paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
-            left += width
-
-
 class Tabs(Segments):
     """The pages of a group, side by side, with light on the open one."""
 
@@ -260,51 +136,6 @@ class Tabs(Segments):
         return QSize(sum(self.widths) + 2, 38)
 
 
-class Slider(QWidget):
-    """A slider with its value beside it. Sends at most ten changes a second while it moves."""
-    chosen = Signal(int)
-
-    def __init__(self, low=0, high=100, unit=" %", step=5, describe=None):
-        super().__init__()
-        self.describe = describe or (lambda n: f"{n}{unit}")
-        self.bar = QSlider(Qt.Orientation.Horizontal)
-        self.bar.setRange(low, high)
-        self.bar.setSingleStep(step)
-        self.bar.setPageStep(step)
-        self.bar.setMinimumWidth(200)
-        self.bar.wheelEvent = lambda event: event.ignore()
-        self.number = QLabel()
-        self.number.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.number.setMinimumWidth(max(QFontMetrics(QApplication.font()).horizontalAdvance(self.describe(n)) for n in (low, high)) + 4)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self.bar, 1)
-        row.addWidget(self.number)
-        self.setFocusProxy(self.bar)
-        self.showing = False
-        self.later = QTimer(self, singleShot=True, interval=100)
-        self.later.timeout.connect(lambda: self.chosen.emit(self.bar.value()))
-        self.bar.valueChanged.connect(self.moved)
-        self.moved(low)
-        self.later.stop()
-
-    def moved(self, value):
-        self.number.setText(self.describe(value))
-        if not self.showing and not self.later.isActive():
-            self.later.start()
-
-    def show_value(self, value):
-        self.showing = True
-        self.bar.setValue(int(value))
-        self.showing = False
-
-    def value(self):
-        return self.bar.value()
-
-    def busy(self):
-        return self.bar.isSliderDown() or self.later.isActive()
-
-
 def button(words, action, icon=None, main=False):
     made = QPushButton(words)
     if icon:
@@ -317,39 +148,15 @@ def button(words, action, icon=None, main=False):
 
 # Cards and rows
 
-class Row(QWidget):
-    """One setting: its name, a line that explains it, and its control on the right."""
+class Row(surface.Row):
+    """A row that the search finds, and that is left out where it makes no sense."""
 
     def __init__(self, title, note="", control=None, words="", advanced=False, icon=None):
-        super().__init__()
+        super().__init__(title, note, control, icon or BY_TITLE.get(title))
         self.words = f"{title} {note} {words}".lower()
         self.title_text, self.advanced = title, advanced
         self.available = True
-        self.control = control
-        self.title = text(title)
-        self.note = scaled(text(note, quiet=True), 0.88)
-        self.note.setVisible(bool(note))
-        icon = icon or BY_TITLE.get(title)
-        self.lines = QVBoxLayout()
-        self.lines.setSpacing(2)
-        self.lines.addWidget(self.title)
-        self.lines.addWidget(self.note)
-        line = QHBoxLayout(self)
-        line.setContentsMargins(18, 13, 18, 13)
-        line.setSpacing(16)
-        if icon:
-            line.addWidget(Badge(icon))
-        line.addLayout(self.lines, 1)
-        self.line = line
-        if control is not None:
-            line.addWidget(control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if not control.accessibleName():
-                (control.focusProxy() or control).setAccessibleName(title)
         self.flash = 0
-
-    def set_note(self, note):
-        self.note.setText(note)
-        self.note.setVisible(bool(note))
 
     def set_available(self, available):
         """Hide a control that this computer has no hardware for."""
@@ -371,31 +178,10 @@ class Row(QWidget):
         self.flash = 0
         self.update()
 
-    def paintEvent(self, _event):
-        paint = QPainter(self)
+    def paintEvent(self, event):
         if self.flash:
-            color = QColor(self.palette().color(QPalette.ColorRole.Highlight))
-            color.setAlphaF(0.22)
-            paint.fillRect(self.rect(), color)
-        if not self.first:
-            paint.fillRect(18, 0, self.width() - 36, 1, over(self, 0.09))
-
-    first = True
-
-
-class Badge(QWidget):
-    """The drawing in front of a row."""
-
-    def __init__(self, icon):
-        super().__init__()
-        self.icon_name = icon
-        self.setFixedSize(34, 34)
-
-    def paintEvent(self, _event):
-        paint = QPainter(self)
-        if not self.isEnabled():
-            paint.setOpacity(.5)
-        surface.badge(paint, QRectF(self.rect()), self.icon_name, Tones(self))
+            QPainter(self).fillRect(self.rect(), faint(Tones(self).accent, .22))
+        super().paintEvent(event)
 
 
 class Card(QFrame):
@@ -408,7 +194,7 @@ class Card(QFrame):
         self.heading = scaled(text(title), 1.14, 600)
         self.heading.setVisible(bool(title))
         self.outer.addWidget(self.heading)
-        self.body = _Body()
+        self.body = Rows()
         self.outer.addWidget(self.body)
         self.enabled_here = True
 
@@ -446,54 +232,6 @@ class Card(QFrame):
         self.heading.setVisible(bool(words and shown) and words != shown[0].title_text)   # say it once
         self.setVisible(bool(shown) and self.enabled_here)
         self.page.count_hidden()
-
-
-class _Body(QFrame):
-    def __init__(self):
-        super().__init__()
-        self.column = QVBoxLayout(self)
-        self.column.setContentsMargins(1, 3, 1, 3)
-        self.column.setSpacing(0)
-
-    def paintEvent(self, _event):
-        sheet(QPainter(self), QRectF(self.rect()), Tones(self))
-
-
-class Flow(QWidget):
-    """Tiles of the same width, as many beside each other as there is room for."""
-
-    def __init__(self, least, gap=12):
-        super().__init__()
-        self.least, self.gap = least, gap
-        self.tiles, self.hidden = [], set()
-
-    def add(self, tile):
-        tile.setParent(self)
-        self.tiles.append(tile)
-
-    def show_only(self, tile, shown):
-        """Leave out what this computer doesn't have."""
-        if (tile in self.hidden) == bool(shown):
-            self.hidden.symmetric_difference_update({tile})
-            tile.setVisible(bool(shown))
-            self.arrange()
-
-    def arrange(self):
-        there = [tile for tile in self.tiles if tile not in self.hidden]
-        if not there or self.width() < 10:
-            return
-        across = max(1, min(len(there), (self.width() + self.gap) // (self.least + self.gap)))
-        if len(there) % across and len(there) > across:     # no single tile alone in the last row
-            across = max(1, -(-len(there) // -(-len(there) // across)))
-        width, high = (self.width() - self.gap * (across - 1)) / across, there[0].sizeHint().height()
-        for i, tile in enumerate(there):
-            left, right = round(i % across * (width + self.gap)), round(i % across * (width + self.gap) + width)
-            tile.setGeometry(left, i // across * (high + self.gap), right - left, high)
-        self.setFixedHeight(-(-len(there) // across) * (high + self.gap) - self.gap)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.arrange()
 
 
 class Page(QWidget):
