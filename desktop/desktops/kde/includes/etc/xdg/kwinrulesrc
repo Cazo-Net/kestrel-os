@@ -1,0 +1,11 @@
+# A picture-in-picture video stays in front. On Wayland a browser cannot ask for that itself.
+[1]
+Description=Picture-in-picture videos stay in front
+above=true
+aboverule=3
+title=^Picture.in.[Pp]icture$
+titlematch=3
+
+[General]
+count=1
+rules=1

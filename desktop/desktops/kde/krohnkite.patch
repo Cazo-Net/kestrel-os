@@ -6,15 +6,27 @@ over changed settings, such as the gaps, without a restart of the script.
 It also forgot the place of each window at every change of a setting: it put them in the middle
 of the screen. That is needed only for a window whose place is on another screen.
 
-KWin doesn't tell scripts when a bar takes or gives back space. Tiles then slid off the screen,
-or left the space empty. Look at it whenever a bar changes, and arrange the windows again.
-
 KWin's keys for half of the screen, and dragging a window to the edge, did nothing to a tile.
 Let it change places with its neighbor on that side.
 
+KWin doesn't tell scripts when a bar takes or gives back space. Tiles then slid off the screen,
+or left the space empty. Look at it whenever a bar changes, and arrange the windows again.
+
+A window that needs more room than its share covered its neighbor, such as a wide program beside
+a terminal on a small screen. Give each one what it needs, as long as there is enough for all.
+
+Without snapping, a window that was maximized before is maximized again. A floating program that
+starts maximized stays so.
+
+"Below" was the layer of all tiles. The user can choose the normal one, but the script then also
+took back what the user set, such as "keep above others". Let it take back only its own changes.
+
+When a display came back, its windows stayed on the other one, because they were arranged
+before KWin had put them back. Wait half a second for it.
+
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
-@@ -1307,7 +1307,42 @@
+@@ -1307,7 +1307,50 @@
              this.addWindow(clients[i]);
          }
      }
@@ -26,7 +38,10 @@ Let it change places with its neighbor on that side.
 +    }
 +    stop() {
 +        const places = [];
-+        Object.values(this.windowMap.items).filter((window) => window.tileable).forEach((window) => {
++        this.entered = true; // the changes below are not the user's
++        Object.values(this.windowMap.items).filter((window) => WindowClass.isTileableState(window.internalState) && !window.window.fullScreen).forEach((window) => {
++            const client = window.window.window;
++            const mode = client.maximizeMode || window.maximizeMode;
 +            const place = window.floatGeometry;
 +            const area = window.surface.workingArea;
 +            while (places.some((other) => other.x === place.x && other.y === place.y)) {
@@ -34,8 +49,13 @@ Let it change places with its neighbor on that side.
 +                place.y += Math.round(area.height / 48);
 +            }
 +            places.push(place);
++            if (client.maximizeMode)
++                client.setMaximize(false, false);
++            window.window.maximized = false;
 +            window.state = WindowState.Floating;
 +            window.commit();
++            if (mode)
++                client.setMaximize((mode & 1) > 0, (mode & 2) > 0);
 +        });
 +        this.workspace = undefined; // each signal handler disconnects itself when it sees this
 +    }
@@ -57,16 +77,45 @@ Let it change places with its neighbor on that side.
          if (!client.deleted &&
              client.pid >= 0 &&
              !client.popupWindow &&
-@@ -1315,6 +1350,8 @@
+@@ -1315,10 +1358,21 @@
              !client.hidden &&
              client.width * client.height > 10) {
              const window = this.windowMap.add(client);
 +            if (!window.shouldIgnore && !window.shouldFloat)
 +                client.tile = null;
++            if (client.maximizeMode && window.shouldFloat) {
++                window.window.maximized = true;
++                window.shouldCommitFloat = false;
++            }
++            else if (client.maximizeMode) { // KWin doesn't tell which size it had before
++                const area = window.surface.workingArea;
++                window.floatGeometry = new Rect(...[area.x + area.width / 6, area.y + area.height / 6, area.width / 1.5, area.height / 1.5].map(Math.round));
++                window.maximizeMode = client.maximizeMode;
++            }
              this.control.onWindowAdded(this, window);
              if (window.state !== WindowState.Unmanaged) {
                  this.bindWindowEvents(window, client);
-@@ -1526,6 +1563,8 @@
+-                if (client.maximizeMode > 0)
++                if (client.maximizeMode > 0 && !window.shouldFloat)
+                     client.setMaximize(false, false);
+                 LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.newWindowAdded, "", debugWin(client), {
+                     winClass: [`${client.resourceClass}`],
+@@ -1492,7 +1546,13 @@
+     bindEvents() {
+         this.connect(this.workspace.screensChanged, () => {
+             LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.screensChanged, "eventFired");
+-            this.control.onSurfaceUpdate(this);
++            const change = this.engine.paused = Date.now(); // KWin puts windows back on a display that returns
++            this.setTimeout(() => {
++                if (this.engine.paused !== change)
++                    return;
++                this.engine.paused = 0;
++                this.control.onSurfaceUpdate(this);
++            }, 500);
+         });
+         this.connect(this.workspace.virtualScreenGeometryChanged, () => {
+             LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.virtualScreenGeometryChanged, "eventFired");
+@@ -1526,6 +1586,8 @@
              if (!client)
                  return;
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.windowRemoved, "eventFired", `window: caption:${client.caption} internalID:${client.internalId}`, { winClass: [`${client.resourceClass}`] });
@@ -75,7 +124,7 @@ Let it change places with its neighbor on that side.
              const window = this.windowMap.get(client);
              if (window) {
                  this.control.onWindowRemoved(this, window);
-@@ -1547,8 +1586,10 @@
+@@ -1547,8 +1609,10 @@
              else if (resizing)
                  this.control.onWindowResize(this, window);
              else {
@@ -87,7 +136,7 @@ Let it change places with its neighbor on that side.
              }
          });
          this.connect(client.desktopsChanged, () => {
-@@ -1601,6 +1642,14 @@
+@@ -1601,6 +1665,14 @@
                      this.control.onWindowResizeOver(this, window);
              }
          });
@@ -102,7 +151,20 @@ Let it change places with its neighbor on that side.
          this.connect(client.outputChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.outputChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId} output: ${client.output.name}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "screen=" + client.output.name);
-@@ -2074,10 +2123,12 @@
+@@ -1804,10 +1876,11 @@
+                 this.window.keepAbove = true;
+             else if (windowLayer === 0)
+                 this.window.keepBelow = true;
+-            else if (windowLayer === 1) {
++            else if (windowLayer === 1 && this.layered) {
+                 this.window.keepAbove = false;
+                 this.window.keepBelow = false;
+             }
++            this.layered = windowLayer !== 1;
+         }
+         if (geometry !== undefined) {
+             geometry = this.adjustGeometry(geometry);
+@@ -2074,10 +2147,12 @@
              if (window.floatGeometry.height > workingArea.height) {
                  window.floatGeometry.height = workingArea.height;
              }
@@ -119,6 +181,140 @@ Let it change places with its neighbor on that side.
              this.engine.arrange(ctx);
          }
      }
+@@ -2388,6 +2463,8 @@
+             this.resizeTile(window, dir, step);
+     }
+     arrange(ctx) {
++        if (this.paused)
++            return;
+         ctx.screens.forEach((srf) => {
+             this.arrangeScreen(ctx, srf);
+         });
+@@ -2450,7 +2527,7 @@
+     enforceSize(ctx, window) {
+         if (window.tiled && !window.actualGeometry.equals(window.geometry))
+             ctx.setTimeout(() => {
+-                if (window.tiled)
++                if (window.tiled && !this.paused)
+                     window.commit();
+             }, 10);
+     }
+@@ -4004,6 +4081,11 @@
+         this.primarySize = 1;
+         this.ratio = 0.5;
+     }
++    fitRatio(area, tiles, gap) {
++        const needs = [tiles.slice(0, this.primarySize), tiles.slice(this.primarySize)]
++            .map((part) => Math.max(...LayoutUtils.needs(part, this.horizontal)));
++        return LayoutUtils.fit([this.ratio, 1 - this.ratio], needs, (this.horizontal ? area.width : area.height) - gap)[0];
++    }
+     adjust(area, tiles, basis, delta, gap) {
+         const basisIndex = tiles.indexOf(basis);
+         if (basisIndex < 0)
+@@ -4022,6 +4104,7 @@
+             else {
+                 delta = this.secondary.adjust(area, tiles.slice(this.primarySize), basis, delta, gap);
+             }
++            this.ratio = this.fitRatio(area, tiles, gap);
+             this.ratio = LayoutUtils.adjustAreaHalfWeights(area, this.reversed ? 1 - this.ratio : this.ratio, gap, this.reversed ? 1 - targetIndex : targetIndex, delta, this.horizontal);
+             if (this.reversed)
+                 this.ratio = 1 - this.ratio;
+@@ -4054,7 +4137,8 @@
+         }
+         else {
+             const reversed = this.reversed;
+-            const ratio = reversed ? 1 - this.ratio : this.ratio;
++            const fitting = this.fitRatio(area, tiles, gap);
++            const ratio = reversed ? 1 - fitting : fitting;
+             const [area1, area2] = LayoutUtils.splitAreaHalfWeighted(area, ratio, gap, this.horizontal);
+             const result1 = this.primary.apply(reversed ? area2 : area1, tiles.slice(0, this.primarySize), gap);
+             const result2 = this.secondary.apply(reversed ? area1 : area2, tiles.slice(this.primarySize), gap);
+@@ -4063,8 +4147,11 @@
+     }
+ }
+ class StackLayoutPart {
++    fitWeights(area, tiles, gap) {
++        return LayoutUtils.fit(tiles.map((tile) => tile.weight), LayoutUtils.needs(tiles, false), area.height - (tiles.length - 1) * gap);
++    }
+     adjust(area, tiles, basis, delta, gap) {
+-        const weights = LayoutUtils.adjustAreaWeights(area, tiles.map((tile) => tile.weight), gap, tiles.indexOf(basis), delta, false);
++        const weights = LayoutUtils.adjustAreaWeights(area, this.fitWeights(area, tiles, gap), gap, tiles.indexOf(basis), delta, false);
+         weights.forEach((weight, i) => {
+             tiles[i].weight = weight * tiles.length;
+         });
+@@ -4072,8 +4159,7 @@
+         return new RectDelta(delta.east, delta.west, idx === tiles.length - 1 ? delta.south : 0, idx === 0 ? delta.north : 0);
+     }
+     apply(area, tiles, gap) {
+-        const weights = tiles.map((tile) => tile.weight);
+-        return LayoutUtils.splitAreaWeighted(area, weights, gap);
++        return LayoutUtils.splitAreaWeighted(area, this.fitWeights(area, tiles, gap), gap);
+     }
+ }
+ class RotateLayoutPart {
+@@ -4081,6 +4167,10 @@
+         this.inner = inner;
+         this.angle = angle;
+     }
++    turn() { // width and height change places
++        if (this.angle % 180)
++            LayoutUtils.turned = !LayoutUtils.turned;
++    }
+     adjust(area, tiles, basis, delta, gap) {
+         switch (this.angle) {
+             case 0:
+@@ -4097,7 +4187,9 @@
+                 delta = new RectDelta(delta.north, delta.south, delta.east, delta.west);
+                 break;
+         }
++        this.turn();
+         delta = this.inner.adjust(area, tiles, basis, delta, gap);
++        this.turn();
+         switch (this.angle) {
+             case 0:
+                 delta = delta;
+@@ -4127,7 +4219,9 @@
+                 area = new Rect(area.y, area.x, area.height, area.width);
+                 break;
+         }
++        this.turn();
+         const innerResult = this.inner.apply(area, tiles, gap);
++        this.turn();
+         switch (this.angle) {
+             case 0:
+                 return innerResult;
+@@ -4157,6 +4251,23 @@
+     }
+ }
+ class LayoutUtils {
++    static needs(tiles, horizontal) { // the smallest width or height of each window
++        const side = horizontal !== LayoutUtils.turned ? "width" : "height";
++        return tiles.map((tile) => tile.window.minSize[side] + 1);
++    }
++    static fit(weights, needs, length) { // shares that add up to 1, none smaller than needed, if there is room for all
++        const small = weights.map(() => false); // these get just what they need
++        if (needs.reduce((sum, need) => sum + need, 0) > length)
++            needs = needs.map(() => 0);
++        for (;;) {
++            let weight = 0, room = length;
++            weights.forEach((w, i) => { small[i] ? room -= needs[i] : weight += w; });
++            const next = weights.findIndex((w, i) => !small[i] && w * room < needs[i] * weight);
++            if (next < 0)
++                return weights.map((w, i) => (small[i] ? needs[i] : w * room / weight) / length);
++            small[next] = true;
++        }
++    }
+     static splitWeighted([begin, length], weights, gap) {
+         gap = gap !== undefined ? gap : 0;
+         const n = weights.length;
+@@ -4241,6 +4352,7 @@
+         return LayoutUtils.calculateWeights(parts);
+     }
+ }
++LayoutUtils.turned = false;
+ class MonocleLayout {
+     constructor() {
+         this.description = "Monocle";
 --- a/contents/ui/main.qml
 +++ b/contents/ui/main.qml
 @@ -43,6 +43,13 @@

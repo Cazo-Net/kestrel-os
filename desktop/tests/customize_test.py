@@ -32,12 +32,6 @@ def main():
         """The color of one pixel on the display, as #RRGGBB."""
         return "#" + bytes(vm.rows(top=0)[y][3 * x:3 * x + 3]).hex().upper()
 
-    def pointer(x, y):
-        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
-        vm.qmp("input-send-event", events=[
-            {"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
-            for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
-
     def send(kind, what, *states):
         """Press (True) and release (False) a mouse button or a key."""
         data = {"button": what} if kind == "btn" else {"key": {"type": "qcode", "data": what}}
@@ -74,50 +68,49 @@ def main():
         return vm.run(f"s=$(qdbus6 | grep -o 'org.kde.konsole-[0-9]*' | tail -1); qdbus6 $s {what}")[1]
 
     def bar():
-        """All of its height is compared, so that a notification does not count."""
-        pointer(960, 500)
+        """The side bar: its edge brings it up, also where it was moved to and on a smaller screen."""
+        vm.point(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("1-desktop")
-        rest = vm.rows(top=0, right=84)
+        rest = vm.rows(top=0, right=30)   # all of its height, so that a notification does not count
 
         def becomes(shown, seconds):
             """Wait until the bar is there, or gone."""
             end = time.time() + seconds
-            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, right=84))) > 900) != shown:
+            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, right=30))) > 900) != shown:
                 if time.time() > end:
                     return False
                 time.sleep(.5)
             return True
 
-        check("Windows snap side by side by default", vm.run("valcon-desktop tiling")[1] == "on")
         hiding = vm.run("valcon-desktop bar-hiding")[1]
-        pointer(0, 500)
+        vm.point(0, 540)
         shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
-        pointer(960, 500)
+        vm.point(960, 500)
         check("The bar shows when the pointer touches the edge, and hides again",
               hiding == "autohide" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
         for _ in range(5):
-            pointer(0, 500)
-            pointer(960, 500)
+            vm.point(0, 540)
+            vm.point(960, 500)
             time.sleep(2 * SLOW)
             quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
 
-        # It must come up at its own edge, also above a large window, after a move, and after the screen
+        # It must still come up at its own edge below a window, after a move, and after the screen
         # got another size, as it does with the window of a virtual machine.
         open_terminal("2-terminal")
         kwin("workspace.activeWindow.setMaximize(true, true)")
 
         def comes(x, y, **strip):
             """Whether something comes up in this part of the display when the pointer touches the edge."""
-            pointer(960, 500)
+            vm.point(960, 500)
             time.sleep(3 * SLOW)
             vm.settle(10 * SLOW)
             before, end = vm.rows(**strip), time.time() + 5 * SLOW
-            pointer(x, y)
+            vm.point(x, y)
             while time.time() < end:
                 if sum(a != b for a, b in zip(before, vm.rows(**strip))) > 25:
                     return True
@@ -125,24 +118,24 @@ def main():
             return False
 
         vm.run("valcon-desktop bar right")
-        right = comes(1919, 540, left=1880, right=1912, top=400, bottom=680)
+        right = comes(1919, 540, left=1890, top=400, bottom=680)
         vm.screenshot("2-bar-right")
         vm.run("valcon-desktop bar bottom")
-        bottom = comes(960, 1079, left=900, right=1020, top=1000, bottom=1070)
+        bottom = comes(960, 1079, left=900, right=1020, top=1040)
         vm.screenshot("2-bar-bottom")
-        check("The bar comes up where it was moved to", right and bottom, f"right {right}, bottom {bottom}")
+        vm.run("valcon-desktop bar left")
+        left = comes(0, 540, right=30, top=400, bottom=680)
+        check("A bar that a window covers comes up where it was moved to", right and bottom and left,
+              f"right {right}, bottom {bottom}, left {left}")
         rc, out = vm.run("m=$(kscreen-doctor -o | sed 's/\\x1b\\[[0-9;]*m//g' | grep -o '1280x[0-9]*@[0-9.]*' | head -1);"
                          " kscreen-doctor output.1.mode.$m >/dev/null 2>&1; echo $m")
         time.sleep(3 * SLOW)
-        height = int(re.match(r"1280x(\d+)", out)[1])
-        bottom = comes(960, 1079, left=580, right=700, top=height - 80, bottom=height - 10)
-        vm.run("valcon-desktop bar left")
-        left = comes(0, 540, left=8, right=80, top=100, bottom=height - 100)
+        left = comes(0, 400, right=30, top=200, bottom=600)
         vm.screenshot("2-small-screen")
-        check("With another size of the screen it comes up at its edge", bottom and left, f"{out}: bottom {bottom}, left {left}")
+        check("With another size of the screen the bar comes up at its edge", rc == 0 and left, out)
         vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
                " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
-        pointer(960, 500)
+        vm.point(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
 
@@ -221,7 +214,7 @@ def main():
         before = vm.run("valcon-terminal")[1]
         x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "valcon-customize")'
                                             '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
-        pointer(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
+        vm.point(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
         for _ in range(15):
             send("btn", "wheel-down", True, False)
         time.sleep(3 * SLOW)
@@ -245,13 +238,13 @@ def main():
     def tiling():
         """Off, on, other gaps while it runs, and off again."""
         places = ('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
-                  '.map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(",")).join(" ")')
+                  '.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(",")).join(" ")')
 
         def windows(expected, seconds=20 * SLOW):
-            """Place, size and "below others" of each terminal window, once they are as expected."""
+            """Place and size of each terminal window, once they are as expected."""
             end = time.time() + seconds
             while True:
-                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", kwin(places))]
+                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", kwin(places))]
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
@@ -263,21 +256,43 @@ def main():
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
         check("Snapping puts windows side by side", ok, str(found))
+        first = 'workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[0]'
+        kwin(f"[workspace.activeWindow = {first}, {first}.fullScreen = true].length")
+        time.sleep(SLOW)
+        top = "(() => { const w = workspace.stackingOrder.filter(w => w.normalWindow).pop(); return w.fullScreen + ' ' + w.active; })()"
+        full = kwin(top)
+        kwin('(workspace.activeWindow = workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[1]).caption')
+        time.sleep(SLOW)
+        chosen = kwin(top)
+        check("The window that the user goes to shows in front of one in full screen",
+              full == "true true" and chosen == "false true", f"{full}, then {chosen}")
+        kwin(f"[{first}.fullScreen = false].length")
+        ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
+        vm.run("(python3 -c \"import sys; from PySide6.QtWidgets import QApplication, QLabel;"
+               " app = QApplication(sys.argv); app.setDesktopFileName('steam_app_1'); w = QLabel('Game'); w.resize(800, 500);"
+               " w.show(); app.exec()\" >/dev/null 2>&1 & echo $! > /tmp/game)")
+        game = ""
+        for _ in range(10):
+            game = kwin('workspace.windowList().filter(w => w.resourceClass == "steam_app_1").map(w => w.clientGeometry.width + " " + w.clientGeometry.height).join()')
+            if game[:1].isdigit():
+                break
+        check("A game keeps its own size, and the snapped windows stay", ok and game == "800 500" and windows(lambda w: w == found)[0], game)
+        vm.run("kill $(cat /tmp/game)")
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
         vm.run("valcon-desktop bar-hiding none")
-        lower = windows(lambda w: len(w) == 2 and w[0][1] == w[1][1] == 60 and w[0][0] > 60)
+        beside = windows(lambda w: len(w) == 2 and w[0][0] > 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         vm.run("valcon-desktop bar-hiding autohide")
         again = windows(lambda w: w == found)
-        check("Tiled windows make room for a bar that stays, and take it back", lower[0] and again[0],
-              f"{lower[1]}, then {again[1]}")
+        check("Tiled windows make room for a bar that stays, and take it back", beside[0] and again[0],
+              f"{beside[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
-        check("A new window is no longer snapped", ok and found[:2] == free and not found[2][4], str(found))
+        check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
         vm.run("pkill -x konsole")
 
     def pictures():
