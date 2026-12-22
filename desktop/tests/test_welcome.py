@@ -106,10 +106,10 @@ class OnlyWhatIsThere(Case):
 
     def test_the_installer_is_named_only_in_a_live_system_that_has_it(self):
         self.install("io.calamares.calamares")
-        self.assertNotIn("Install Valcon OS", self.text(welcome.Tour(), 4))
+        self.assertNotIn("Keep Valcon on this computer", self.text(welcome.Tour(), 4))
         welcome.LIVE.mkdir()
         tour = welcome.Tour()
-        self.assertIn("Install Valcon OS", self.text(tour, 4))
+        self.assertIn("Keep Valcon on this computer", self.text(tour, 4))
         self.assertIn("forgets your changes", self.text(tour, 0))
 
     def test_permission_reminder_is_always_there(self):

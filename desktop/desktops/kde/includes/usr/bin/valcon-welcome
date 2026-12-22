@@ -58,6 +58,9 @@ _loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
 desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
 _loader.exec_module(desktop)
 
+# Round corners in pixels, from the style guide: cards, then smaller things.
+CORNER, SMALL_CORNER = 10, 6
+
 # The shortcuts worth learning first, by their description in shortcuts.tsv.
 SHORTCUTS = ("Open a terminal", "Open the browser", "Open files", "Search and run", "Close the window",
              "See all windows", "Go to workspace 2", "Turn tiling on or off", "Lock the screen")
@@ -97,14 +100,14 @@ def style():
     #title {{ font-size: {size * 1.7:.1f}pt; font-weight: 600; }}
     #heading {{ font-size: {size * 1.2:.1f}pt; font-weight: 600; }}
     #muted {{ color: {p.color(QPalette.ColorRole.PlaceholderText).name()}; }}
-    #card, #theme {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .16)}; border-radius: 10px; }}
+    #card, #theme {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .16)}; border-radius: {CORNER}px; }}
     #theme {{ padding: 8px 8px 6px 8px; }}
     #theme:hover {{ background: {mix(text, back, .13)}; }}
     #theme:focus {{ border-color: {mix(text, back, .6)}; }}
     #theme:checked {{ border: 2px solid {accent.name()}; padding: 7px 7px 5px 7px; font-weight: 600; }}
     #theme:checked:focus {{ background: {mix(text, back, .13)}; }}
     #key {{ background: {mix(text, back, .13)}; border: 1px solid {mix(text, back, .26)}; border-bottom-width: 3px;
-            border-radius: 6px; padding: 3px 9px; font-weight: 600; }}
+            border-radius: {SMALL_CORNER}px; padding: 3px 9px; font-weight: 600; }}
     #dot {{ background: {mix(text, back, .28)}; border-radius: 4px; }}
     #dot[here="true"] {{ background: {accent.name()}; }}
     """
@@ -298,7 +301,7 @@ class Tour(QDialog):
             choice.setCheckable(True)
             choice.setChecked(name == now)
             choice.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            choice.setIcon(QIcon(rounded(theme["preview"], size, 6, self.devicePixelRatioF())))
+            choice.setIcon(QIcon(rounded(theme["preview"], size, SMALL_CORNER, self.devicePixelRatioF())))
             choice.setIconSize(size)
             choice.setText(theme["title"].removeprefix("Valcon "))
             choice.setToolTip(theme["description"])
@@ -369,7 +372,7 @@ class Tour(QDialog):
                  ("valcon-welcome", "Take the tour again", "Open the launcher and type “tour”.")]
         if self.live and installed("io.calamares.calamares"):
             notes.append(("valcon-install", "Keep Valcon on this computer",
-                          "Choose Install Valcon OS in the dock. It shows you a summary before it changes a disk."))
+                          "Open the launcher and type “install”. The installer shows you a summary before it changes a disk."))
         for icon, title, text in notes:
             box.addWidget(card(icon, title, text)[0])
             box.addSpacing(6)
