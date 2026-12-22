@@ -112,6 +112,7 @@ def update():
     seen = LOG.stat().st_size if LOG.exists() else 0
     says = tempfile.NamedTemporaryFile("r")
     environment = {**os.environ, "PATH": f"{QUIET}:{os.environ['PATH']}", "STEAM_SAYS": says.name}
+    environment.pop("DISPLAY", None)  # In spite of -textmode, the 64-bit client shows its progress in a grey window.
     process = subprocess.Popen([COMMAND, "-textmode", "-exitsteam"], env=environment, stdin=subprocess.DEVNULL,
                                start_new_session=True)
     started, updated, size, wrong = False, False, 0, ""

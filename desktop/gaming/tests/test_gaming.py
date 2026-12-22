@@ -331,7 +331,9 @@ class Download(ContainerCase):
         self.assertFalse(self.steam.READY.exists())
 
     def test_steam_is_ready_once_it_finds_nothing_more_to_update(self):
-        told = self.fetch(self.UPDATES, self.UPDATES, self.NOTHING_NEW)
+        with mock.patch.dict(os.environ, DISPLAY=":0"):
+            told = self.fetch(self.UPDATES, self.UPDATES, self.NOTHING_NEW, then='echo "$DISPLAY" >> screen')
+        self.assertEqual((self.home / "screen").read_text(), "\n\n\n", "Steam could open windows of its own")
         self.assertIn("Downloading, 252 of 504 MB", told)
         shares = [float(share) for share in re.findall("^%% ([0-9.]+)", told, re.M)]
         self.assertEqual(shares, sorted(shares))
