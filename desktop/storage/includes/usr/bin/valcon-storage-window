@@ -12,7 +12,7 @@ import sys
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QApplication, QCheckBox, QDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
     QPushButton, QVBoxLayout, QWidget)
 
 TOOL = ["sudo", "-n", "/usr/bin/valcon-storage"]
@@ -39,9 +39,9 @@ def keyboard():
     return ["--layout", layouts[i], *(["--variant", variants[i]] if i < len(variants) and variants[i] else [])]
 
 
-class Window(QWidget):
+class Window(QDialog):  # a dialog, so that Enter presses the default button
     def __init__(self, now):
-        super().__init__()
+        super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(NAME)
         self.setMinimumWidth(620)
         self.job = None
@@ -85,6 +85,9 @@ class Window(QWidget):
             row.addWidget(button)
         self.box.addStretch()
         self.box.addLayout(row)
+        self.body.show()
+        self.outer.activate()
+        self.resize(self.width(), self.outer.totalHeightForWidth(self.width()))  # wrapped text needs this
 
     def button(self, text, action, default=False):
         button = QPushButton(text)
@@ -109,10 +112,11 @@ class Window(QWidget):
             text = ("The storage could not be opened at the start, because its file system is damaged. "
                     "Repairing it usually saves the files." if now["problem"] else
                     "You started without opening it, so nothing from this session is kept.")
-            self.page("Your storage is closed", text, "To open it, restart and enter the passphrase when Valcon asks for it.")
+            self.page("Your storage is closed", text, f"To open it, {'repair it and then ' if now['problem'] else ''}restart and "
+                      "enter the passphrase when Valcon asks for it.")
             self.buttons(self.button("Delete storage…", self.delete),
-                         *([self.button("Repair…", self.repair)] if now["problem"] else []),
-                         self.button("Restart", self.restart))
+                         *([self.button("Repair…", self.repair, default=True)] if now["problem"] else []),
+                         self.button("Restart", self.restart, default=not now["problem"]))
         elif state == "none":
             self.show_create(now, stick)
         else:
@@ -224,6 +228,9 @@ class Window(QWidget):
         self.job.start(TOOL[0], TOOL[1:] + arguments)
         self.job.write("".join(line + "\n" for line in lines).encode())
         self.job.closeWriteChannel()
+
+    def reject(self):
+        self.close()  # Escape
 
     def closeEvent(self, event):
         if self.job:

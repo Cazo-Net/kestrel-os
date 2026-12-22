@@ -1,0 +1,63 @@
+{
+  "iso": "one.iso",
+  "version": "0.1.0-alpha",
+  "accelerator": "tcg (no KVM)",
+  "stages": {
+    "first": {
+      "firmware": "bios",
+      "seconds": 453,
+      "checks": [
+        {
+          "check": "A stick without storage starts without a question",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "A partition named persistence on the computer's own disk is ignored",
+          "passed": true,
+          "detail": "ls: cannot access '/etc/trap': No such file or directory\nls: cannot access '/run/live/persistence': No such file or directory"
+        },
+        {
+          "check": "Without storage, no updates are installed into memory",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The stick is recognized",
+          "passed": true,
+          "detail": "{\"problem\": \"\", \"disk\": \"/dev/sda\", \"name\": \"QEMU QEMU HARDDISK\", \"size\": 16000000000, \"state\": \"none\", \"available\": 7410065408}"
+        },
+        {
+          "check": "A short passphrase is refused",
+          "passed": true,
+          "detail": "The passphrase needs at least 12 characters. Four or more random words work well."
+        },
+        {
+          "check": "The window sets the storage up",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "It is closed until the next start",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The storage is encrypted with LUKS2",
+          "passed": true,
+          "detail": "Version: 2 cipher: aes-xts-plain64 PBKDF: argon2id Memory: 88437"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    }
+  }
+}

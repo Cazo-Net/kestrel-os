@@ -37,7 +37,7 @@ terminal-box: "menu_*.png"
 	left = 50%-360
 	top = 46%
 	width = 720
-	height = 236
+	height = 306
 	menu_pixmap_style = "menu_*.png"
 	selected_item_pixmap_style = "select_*.png"
 	item_color = "#C3CBD7"
@@ -46,7 +46,7 @@ terminal-box: "menu_*.png"
 	selected_item_font = "Inter Regular Regular 22"
 	item_height = 44
 	item_padding = 14
-	item_spacing = 16
+	item_spacing = 6
 	icon_width = 0
 	icon_height = 0
 	item_icon_space = 0
@@ -55,7 +55,7 @@ terminal-box: "menu_*.png"
 + progress_bar {
 	id = "__timeout__"
 	left = 50%-120
-	top = 46%+280
+	top = 46%+346
 	width = 240
 	height = 4
 	text = ""
@@ -65,7 +65,7 @@ terminal-box: "menu_*.png"
 }
 + label {
 	left = 0
-	top = 46%+306
+	top = 46%+366
 	width = 100%
 	align = "center"
 	text = "Arrow keys choose, Enter starts, E edits"

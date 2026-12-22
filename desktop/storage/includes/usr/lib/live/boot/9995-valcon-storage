@@ -35,7 +35,7 @@ find_persistence_media ()
 	modprobe -q dm-crypt
 	while true
 	do
-		# The boot screen shows pictures for exactly this text, see valcon.script.
+		# The boot screen shows pictures for a text that starts like this one, see valcon.script.
 		pass=$(/lib/cryptsetup/askpass "Passphrase of your Valcon storage (press Enter to start without it): ")
 		if [ -z "${pass}" ]
 		then

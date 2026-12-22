@@ -33,13 +33,13 @@ Plymouth.SetRefreshFunction(refresh);
 
 // Passphrase of an encrypted disk: a field in place of the moving bar. Everything is an
 // image, because fonts are not available this early.
-prompt = place("prompt.png", 84);
-field = place("field.png", 118);
-wrong = place("wrong.png", 180);
+prompt = place("prompt.png", 114);
+field = place("field.png", 146);
+wrong = place("wrong.png", 202);
 // The storage of a USB stick, which can also stay closed. See storage/.
-storage = place("storage.png", 84);
-skip = place("skip.png", 206);
-storage_text = "Passphrase of your Valcon storage (press Enter to start without it): ";
+storage = place("storage.png", 114);
+skip = place("skip.png", 228);
+storage_text = "Passphrase of your Valcon";
 most = 24;
 for (i = 0; i < most; i++) {
     dots[i] = Sprite(Image("bullet.png"));
@@ -61,14 +61,15 @@ fun ask(text, bullets) {
     global.answered = 1;
     track.SetOpacity(0);
     runner.SetOpacity(0);
-    is_storage = text == storage_text;
+    // askpass can cut the end of the text off, so look only at how it starts.
+    is_storage = text.SubString(0, 25) == storage_text;
     prompt.SetOpacity(!is_storage);
     storage.SetOpacity(is_storage);
     skip.SetOpacity(is_storage);
     field.SetOpacity(1);
     count = Math.Min(bullets, most);
     for (i = 0; i < most; i++) {
-        dots[i].SetPosition(centre_x + (i - count / 2) * 14 + 3, centre_y + 136, 4);
+        dots[i].SetPosition(centre_x + (i - count / 2) * 14 + 3, centre_y + 164, 4);
         dots[i].SetOpacity(i < count);
     }
 }
