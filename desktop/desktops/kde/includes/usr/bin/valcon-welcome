@@ -251,11 +251,12 @@ class Tour(QDialog):
             dot.style().polish(dot)
         self.setAccessibleDescription(f"Step {number + 1} of {self.pages.count()}")
 
-    def changeEvent(self, event):
-        super().changeEvent(event)
+    def event(self, event):
+        """Follow a new theme. Qt does not pass this event on to changeEvent."""
         if event.type() == QEvent.Type.ApplicationPaletteChange:
             self.setStyleSheet(style())
             self.picture.load()
+        return super().event(event)
 
     # Pages
     def page(self, title, text):

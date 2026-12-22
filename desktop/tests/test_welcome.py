@@ -16,7 +16,8 @@ SOURCE = pathlib.Path(__file__).resolve().parents[1] / "desktops/kde/includes"
 PROGRAM = SOURCE / "usr/bin/valcon-welcome"
 
 try:
-    from PySide6.QtGui import QImage
+    from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QColor, QImage, QPalette
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QToolButton
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
@@ -150,6 +151,20 @@ class Moving(Case):
         while tour.running:
             tour.running.waitForFinished(5000)
         self.assertEqual(log.read_text().split(), ["dark", "forest"])
+
+    def test_a_new_theme_recolors_the_open_tour(self):
+        old = self.app.palette()
+        self.addCleanup(self.app.setPalette, old)
+        tour = welcome.Tour()
+        tour.show()
+        QTimer.singleShot(0, lambda: self.app.setPalette(QPalette(QColor("#123456"), QColor("#654321"))))
+        QTimer.singleShot(200, self.app.quit)
+        self.app.exec()
+        new = self.app.palette()
+        self.assertNotEqual(new.color(QPalette.ColorRole.Window), old.color(QPalette.ColorRole.Window))
+        self.assertEqual(tour.styleSheet(), welcome.style())
+        for widget in (tour, tour.next, tour.pages.widget(1)):
+            self.assertEqual(widget.palette().color(QPalette.ColorRole.Window), new.color(QPalette.ColorRole.Window))
 
     def test_every_button_can_be_named_by_a_screen_reader(self):
         self.install("valcon-customize")

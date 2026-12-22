@@ -27,7 +27,7 @@ def main():
         checks.append({"check": name, "passed": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
 
-    vm = VM(a.iso, a.results, None)
+    vm, password = VM(a.iso, a.results, None), ""
 
     def wait(command, timeout):
         end = time.time() + timeout * SLOW
@@ -41,7 +41,13 @@ def main():
         return wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300)
 
     def log_in_again():
+        """At the login screen, because the live system logs in by itself only once."""
         vm.run("sudo systemctl restart sddm; sleep 5")
+        wait("pgrep sddm-greeter", 60)
+        time.sleep(8 * SLOW)
+        for k in (*password, "ret"):
+            vm.key(k)
+            time.sleep(0.3)
         return desktop()
 
     def press(*names, wait=2):
@@ -58,7 +64,8 @@ def main():
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         if b"assword" in vm.expect(r"[Pp]assword:|\$ ", 60 * SLOW)[0]:
-            vm.serial.sendall(b"valcon\n")
+            password = "valcon"  # images with the installer have none
+            vm.serial.sendall(password.encode() + b"\n")
             vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
@@ -81,9 +88,18 @@ def main():
         check("Choosing a theme changes the desktop", chosen, vm.run("valcon-desktop theme | grep '^\\*'")[1])
         time.sleep(6 * SLOW)
         vm.screenshot("3-theme-changed")
-        for name in ("4-shortcuts", "5-apps", "6-ready"):
+        for name in ("4-shortcuts", "5-apps"):
             press("ret")
             vm.screenshot(name)
+        press("tab")  # to the first Open button
+        press("spc")
+        opened = wait("pgrep -f '^/usr/bin/python3 .*/valcon-customize'", 30)
+        check("Open starts Valcon Customize, and the tour stays", opened and vm.run(TOUR)[0] == 0)
+        time.sleep(4 * SLOW)
+        vm.run("pkill -f valcon-customize")
+        time.sleep(2 * SLOW)
+        press("ret")
+        vm.screenshot("6-ready")
         press("ret")
         check("The last button closes the tour", wait(f"! {TOUR}", 10))
         check("The tour does not come back at the next login", log_in_again() and not time.sleep(15 * SLOW) and vm.run(TOUR)[0] == 1)
