@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run a command, and pause background work until it ends:
+#
+#   valcon-quiet COMMAND [ARGUMENT...]
+#
+# The heavy scanners are links to this file in /usr/local/bin, so they do it by themselves.
+# The command keeps its terminal, folder, signals and exit status. Without a user session,
+# such as with sudo, it just runs.
+name=${0##*/}
+if [ "$name" != valcon-quiet ]; then
+	set -- "/usr/bin/$name" "$@"
+elif [ $# = 0 ]; then
+	echo "usage: valcon-quiet COMMAND [ARGUMENT...]" >&2
+	exit 2
+fi
+# The AI assistant starts tools with an almost empty environment.
+[ -n "$XDG_RUNTIME_DIR" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+if [ -z "$VALCON_QUIET" ] && [ "$(id -u)" != 0 ] && systemctl --user --quiet is-active basic.target 2>/dev/null; then
+	export VALCON_QUIET=1
+	# The scope needs the service, and the service ends with the last scope that needs it,
+	# also when the command crashes.
+	exec systemd-run --user --scope --quiet --collect \
+		--property=Wants=valcon-quiet.service --property=After=valcon-quiet.service -- "$@"
+fi
+exec "$@"
