@@ -1,5 +1,5 @@
 # Valcon's apps
-Keywords: app vault password note screenshot evidence secret keep folder editor text code scan network device port monitor memory processor slow traffic connection program store game steam driver
+Keywords: app vault password note screenshot evidence secret keep folder editor text code scan network device port monitor memory processor slow traffic connection program store game steam driver windows move bookmark
 These come with Valcon. To open one, press the Meta key and type its name, or press the keys shown.
 - Steam and games: open Valcon Gaming, which installs Steam and what games need, then start Steam from the launcher. Do not use the Store for Steam. Installed Valcon only.
 - Graphics card drivers: open Graphics.
@@ -9,3 +9,4 @@ These come with Valcon. To open one, press the Meta key and type its name, or pr
 - Valcon Files (Meta+E): folders, files, disks and servers.
 - Valcon Editor: texts and code, with a search in all files of a folder.
 - Valcon Store: find, install and remove apps from Debian and Flathub.
+- Move from Windows: copies documents, pictures and browser bookmarks from a Windows disk, also one locked with BitLocker. Windows stays unchanged. Saved passwords and programs do not come along.
