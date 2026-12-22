@@ -233,7 +233,7 @@ def text_of(parser):
     return "".join(f"[{s}]\n" + "".join(f"{k}={v}\n" for k, v in parser[s].items()) + "\n" for s in parser.sections())
 
 
-def apply():
+def apply(history=False):
     """Write Konsole's files from the saved settings and update the open terminals."""
     mine, theme = wanted(), desktop_theme()
     DATA.mkdir(parents=True, exist_ok=True)
@@ -293,23 +293,24 @@ def apply():
     if not (MENUS / "konsoleui.rc").exists():
         reset_keys()   # an account from before Valcon had split keys of its own
 
-    update_open_terminals(scheme_name)
+    update_open_terminals(scheme_name, history)
     for path in old:
         if path.stem not in (active, scheme_name):
             path.unlink(missing_ok=True)
 
 
-def update_open_terminals(scheme):
+def update_open_terminals(scheme, history):
     """Tell each open Konsole tab the new values, with the escape code that konsoleprofile uses.
 
-    Konsole keeps the old font in open tabs, whichever way it is told.
+    Konsole keeps the old font in open tabs, whichever way it is told. It drops all pictures in
+    them, such as the falcon of the greeting, when it is told how many lines to keep.
     """
     now = effective()
     values = {key: words[now[name]] if words else now[name] for name, (_, key, words) in PROFILE.items()}
     cursor = {key: values.pop(key) for key in ("CursorShape", "BlinkingCursorEnabled")}
-    values.update(ColorScheme=scheme, HistoryMode="2" if now["history"] == "unlimited" else "1")
-    if now["history"] != "unlimited":
-        values["HistorySize"] = now["history"]
+    values["ColorScheme"] = scheme
+    if history:
+        values.update({"HistoryMode": "2"} if now["history"] == "unlimited" else {"HistoryMode": "1", "HistorySize": now["history"]})
     screens = []
     for service in run("qdbus6").split():
         if not service.startswith("org.kde.konsole"):
@@ -368,13 +369,14 @@ def reset_keys():
 
 
 def save(values):
+    history = values.get("history") != saved().get("history")
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     text = "# Written by valcon-terminal. Only what differs from the Valcon defaults is here.\n"
     text += "".join(f"{k.upper().replace('-', '_')}={shlex.quote(v)}\n" for k, v in sorted(values.items()))
     temporary = SETTINGS.with_suffix(".new")
     temporary.write_text(text)
     temporary.replace(SETTINGS)
-    apply()
+    apply(history)
 
 
 def change(name, value):

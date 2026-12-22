@@ -69,7 +69,7 @@ class WallpaperPage(QWidget):
         for name, folder in self.desktop.wallpapers().items():
             title = folder.name.removeprefix("Valcon")
             if folder.name == theme:   # first: it is the way back from any other picture
-                found = {"theme": f"{title} (follows the theme)"} | found
+                found = {"theme": f"{title} (theme)"} | found
             else:
                 found[name] = title
         if found != self.pictures:

@@ -37,6 +37,7 @@ def main():
 
     def page(name, screenshot):
         """Open a page of Valcon Customize."""
+        vm.key("shift")   # the screen dims after five idle minutes
         vm.run(f"pkill -f valcon-customize; (kstart -- valcon-customize {name} >/dev/null 2>&1 &)")
         time.sleep(8 * SLOW)
         vm.settle(20 * SLOW)
@@ -243,6 +244,7 @@ def main():
         vm.run("sudo loginctl unlock-sessions")
         time.sleep(3 * SLOW)
         check("The Wallpapers page opens", page("wallpapers", "12-wallpapers-page"))
+        vm.key("shift")
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
