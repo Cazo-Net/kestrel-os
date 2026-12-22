@@ -28,7 +28,7 @@ SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].s
 from PySide6.QtWidgets import QApplication, QLabel
 
 from valcon_ai.scope import Scope, ScopeError
-from valcon_apps import ui
+from valcon_apps import tables, ui
 from valcon_netscan import engine, ports, space, window
 
 app = QApplication([])
@@ -91,7 +91,10 @@ class TestAnswers(unittest.TestCase):
 
     def test_table_has_no_formulas(self):
         self.feed(kind="device", address="10.0.0.5", mac="", maker="=cmd|' /C calc'!A0")
-        self.assertEqual(self.net.table()[1][4][:2], "'=")
+        file = pathlib.Path(home.name, "table.csv")
+        with open(file, "w", newline="") as f:
+            tables.write(f, self.net.table())
+        self.assertIn(",'=cmd|", file.read_text())
 
     def test_same_card_at_two_addresses(self):
         for a in ("10.0.0.5", "10.0.0.6"):
@@ -199,14 +202,18 @@ class TestScan(unittest.TestCase):
             self.assertFalse(any(w.net.is_new(d) for d in w.net.devices.values()))
 
             # A second scan: one device left, one came, one opened a port
-            for last in (20, 10):
-                lab.remove(last)
+            lab.remove(20)
+            lab.remove(10, forget=True)
             lab.add(10, "00:11:32:00:00:10", "22=" + r"SSH-2.0-OpenSSH_9.2p1\r\n", "23=login:", "445=", "5000=" + WEB, "mdns=attic.local")
             lab.add(40, "dc:a6:32:00:00:40", "554=", "mdns=<b>cam</b>.local")
             subprocess.run(["ping", "-c1", "-W1", "10.9.0.2"], stdout=subprocess.DEVNULL)
+            lab.pause()
             w.start_or_stop()
             self.wait()
             self.assertEqual([d["address"] for d in w.net.devices.values() if w.net.is_new(d)], ["10.9.0.40"])
+            here = [d["address"] for d in w.net.devices.values() if d["last"] == w.net.number]
+            self.assertNotIn("10.9.0.20", here, "it left, although the kernel still knows it")
+            self.assertIn("10.9.0.30", here, "it is quiet, and the kernel is asking for it again")
             self.assertEqual(w.net.listed()[-1][1]["address"], "10.9.0.20", "the one that left comes last")
             w.list.setCurrentRow(2)
             w.label_field.setText("Attic storage")
@@ -219,7 +226,7 @@ class TestScan(unittest.TestCase):
             self.assertEqual(again["devices"]["00:11:32:00:00:10"]["label"], "Attic storage")
 
             # Another network with the same addresses, such as in a hotel
-            lab.remove(2)
+            lab.remove(2, forget=True)
             lab.add(2, "50:c7:bf:99:99:02", "80=")
             network_lab.ip("route", "replace", "default", "via", "10.9.0.2")
             subprocess.run(["ping", "-c1", "-W1", "10.9.0.2"], stdout=subprocess.DEVNULL)

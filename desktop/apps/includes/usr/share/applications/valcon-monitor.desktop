@@ -2,17 +2,25 @@
 Type=Application
 Name=Valcon Monitor
 GenericName=System Monitor
-Comment=See what the computer is doing, which programs run and who they talk to
+Comment=See what the computer is doing, which programs run and who they talk to, live
 Exec=/usr/bin/valcon-monitor
 Icon=valcon-monitor
 Categories=Qt;System;Monitor;
-Keywords=task;manager;process;cpu;memory;network;connection;port;kill;end;program;
-Actions=programs;network;
+Keywords=task;manager;process;cpu;memory;ram;network;traffic;wifi;upload;download;connection;port;kill;end;program;
+Actions=traffic;programs;memory;network;
 X-KDE-Shortcuts=Meta+Esc
+
+[Desktop Action traffic]
+Name=Live traffic
+Exec=/usr/bin/valcon-monitor --traffic
 
 [Desktop Action programs]
 Name=Running programs
 Exec=/usr/bin/valcon-monitor --programs
+
+[Desktop Action memory]
+Name=Memory use
+Exec=/usr/bin/valcon-monitor --memory
 
 [Desktop Action network]
 Name=Network connections
