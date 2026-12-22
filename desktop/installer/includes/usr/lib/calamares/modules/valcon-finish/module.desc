@@ -1,0 +1,6 @@
+---
+type: "job"
+name: "valcon-finish"
+interface: "python"
+script: "main.py"
+noconfig: true

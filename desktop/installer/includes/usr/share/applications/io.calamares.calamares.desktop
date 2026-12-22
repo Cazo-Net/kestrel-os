@@ -1,0 +1,9 @@
+# Named after the window that the installer opens, so that the window gets this icon.
+[Desktop Entry]
+Type=Application
+Name=Install Valcon OS
+Comment=Put Valcon on this computer's disk
+Exec=install-valcon
+Icon=valcon-install
+Categories=Qt;System;
+Keywords=installer;setup;disk;

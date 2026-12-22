@@ -7,6 +7,28 @@ sudo
 locales
 # Valcon boot screen
 plymouth
+# Firmware and what laptops need: Wi-Fi, graphics, sound, processor updates, battery.
+# NetworkManager can't use Wi-Fi without wpasupplicant.
+amd64-microcode
+intel-microcode
+firmware-amd-graphics
+firmware-atheros
+firmware-brcm80211
+firmware-cirrus
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-iwlwifi
+firmware-mediatek
+firmware-misc-nonfree
+firmware-nvidia-graphics
+firmware-realtek
+firmware-sof-signed
+alsa-ucm-conf
+power-profiles-daemon
+upower
+wireless-regdb
+wpasupplicant
 # Network, sound, virtual machine support
 network-manager
 pipewire-audio
