@@ -3,10 +3,12 @@ borgbackup
 bubblewrap
 fonts-inter
 fonts-jetbrains-mono
+ieee-data
 libzxcvbn0
 openssh-client
 python3
 python3-nacl
+python3-psutil
 python3-pyside6.qtdbus
 python3-pyside6.qtwidgets
 qt6-svg-plugins

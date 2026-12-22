@@ -4,7 +4,7 @@
 Runs each app's tests inside the system, starts the app the way the launcher does, uses it
 with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
-import argparse, io, json, pathlib, re, subprocess, tarfile, tempfile, time
+import argparse, http.server, io, json, pathlib, re, subprocess, tarfile, tempfile, threading, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
@@ -21,9 +21,18 @@ def write(vm, text):
         time.sleep(0.05 * SLOW)
 
 
+def wait_for_window(vm, name):
+    """Wait until an app has a window, so that no key goes to another one. KWin lists the windows for the search."""
+    rc, _ = vm.wait(f"busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {name} | grep -q ') [1-9]'", 60 * SLOW)
+    if rc:
+        vm.screenshot(f"no-window-{name}")
+        raise TimeoutError(f"{name} has no window")
+    time.sleep(3 * SLOW)
+
+
 def launch(vm, name):
     vm.run(f"(kstart --application {name} >/dev/null 2>&1 &)")
-    time.sleep(8 * SLOW)
+    wait_for_window(vm, name)
 
 
 def vault(vm, check):
@@ -149,7 +158,59 @@ def backup(vm, check):
     check("Backup: nothing on the USB disk is readable", found == "0", f"{found} matches in the disk's image")
 
 
-APPS = {"vault": vault, "backup": backup}
+def netscan(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_netscan.py > netscan.log 2>&1; {OUTCOME} netscan.log; grep took netscan.log", 300 * SLOW)
+    check("Network Scanner: the tests pass on a made-up network", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    # QEMU's own small network: a router at 10.0.2.2, which is this computer, and a name server at 10.0.2.3
+    page = type("Page", (http.server.BaseHTTPRequestHandler,), {
+        "log_message": lambda *a: None, "do_GET": lambda s: (s.send_response(200), s.end_headers(), s.wfile.write(b"<title>Test page</title>"))})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8123), page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    launch(vm, "valcon-netscan")
+    write(vm, "Test network\t\tQEMU user network\t \t\n")
+    time.sleep(3 * SLOW)
+    vm.key("f5")
+    rc, out = vm.run("cd ~/engagements/test-network; for i in $(seq 60); do sleep 3; grep -q '\"result\": \"done\"' network.json && break; done; "
+                     "python3 -c 'import json; d = json.load(open(\"network.json\"))[\"devices\"]; "
+                     "print({v[\"address\"]: {p: q[\"text\"] for p, q in v[\"ports\"].items()} for v in d.values()})'; cd", 240 * SLOW)
+    check("Network Scanner: finds the devices of the real network", all(a in out for a in ("10.0.2.2'", "10.0.2.3'", "10.0.2.15'")), out)
+    check("Network Scanner: names the service on an open port", "'8123': 'Test page" in out)
+    vm.key("tab")
+    vm.key("down")
+    time.sleep(2 * SLOW)
+    vm.screenshot("netscan")
+    server.shutdown()
+    vm.run("pkill -f /usr/bin/valcon-netscan")
+
+
+def monitor(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_monitor.py > monitor.log 2>&1; {OUTCOME} monitor.log; grep takes monitor.log", 200 * SLOW)
+    check("Monitor: the tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    launch(vm, "org.kde.konsole")
+    vm.key("meta_l", "esc")
+    wait_for_window(vm, "valcon-monitor")
+    rc, out = vm.run("pgrep -af valcon-monitor")
+    check("Monitor: Meta+Esc opens it", "/usr/bin/valcon-monitor" in out, out)
+    vm.screenshot("monitor-1-overview")
+    vm.key("ctrl", "2")
+    time.sleep(4 * SLOW)
+    vm.key("ctrl", "f")
+    write(vm, "konsole")
+    vm.key("tab")
+    vm.key("down")
+    time.sleep(3 * SLOW)
+    vm.screenshot("monitor-2-programs")
+    vm.key("ctrl", "3")
+    vm.key("esc")
+    time.sleep(4 * SLOW)
+    vm.screenshot("monitor-3-network")
+    rc, out = vm.run("p=$(pgrep -f /usr/bin/valcon-monitor); a=$(cut -d' ' -f14,15 /proc/$p/stat); sleep 60; b=$(cut -d' ' -f14,15 /proc/$p/stat); "
+                     "echo $a $b | awk '{print ($3 + $4 - $1 - $2) / 60}'; grep VmRSS /proc/$p/status", 120)
+    print("Monitor, open on its last page: percent of one processor and memory:", " ".join(out.split()), flush=True)
+    vm.run("pkill -f /usr/bin/valcon-monitor; pkill konsole")
+
+
+APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor}
 
 
 def main():
@@ -193,6 +254,8 @@ def main():
         rc, out = vm.run(f"cd && curl -sf http://10.0.2.2:{port}/ | tar xz")
         check("Test files reach the system", rc == 0, out)
         vm.run(SESSION)
+        # A sleeping computer answers no more, and the kernel's messages would end up in the answers.
+        vm.run("sudo systemctl mask --runtime suspend.target; sudo dmesg --console-level alert")
         for name in a.apps:
             APPS[name](vm, check)
         vm.serial.sendall(b"sudo systemctl poweroff\n")
