@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Valcon refuses every connection from outside. Debian's own version of this zone lets SSH in. -->
+<zone>
+  <short>Public</short>
+  <description>Other computers can't connect to this one, except to the ports opened in Valcon Settings.</description>
+  <service name="dhcpv6-client"/>
+  <forward/>
+</zone>

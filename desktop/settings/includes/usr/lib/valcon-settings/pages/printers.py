@@ -1,0 +1,48 @@
+"""Printers and scanners. CUPS prints; most printers of the last ten years need no driver."""
+from system import as_admin, has, open_app, open_module, run
+from widgets import Page, Row, Switch, button
+
+
+def printers():
+    default = run("lpstat", "-d", check=False).partition(": ")[2]
+    return [(name, name == default) for name in run("lpstat", "-e", check=False).split()]
+
+
+def looking():
+    return run("systemctl", "is-enabled", "avahi-daemon.service", check=False) == "enabled"
+
+
+class Printers(Page):
+    name, title, icon = "printers", "Printers and scanners", "printer-symbolic"
+    also = ("printer", "scanner")
+    note = "Printers connected by cable or over the network."
+    words = "print scan paper cups"
+    more = (("kcm_printer_manager", "Printer options and queue"),)
+
+    def build(self):
+        self.list = self.card()
+        card = self.card()
+        card.row("Add a printer", "", button("Add", lambda: self.do(lambda: open_module("kcm_printer_manager"))), words="new install")
+        self.look = card.row("Look for printers on the network", "Finds printers and scanners by themselves. While it is on, "
+                             "other devices on the network can see this computer's name.", Switch(), words="discover wifi airprint avahi mdns")
+        self.look.control.chosen.connect(lambda on: self.do(lambda: as_admin("discovery", "on" if on else "off")))
+        self.scan = card.row("Scan a page", "", button("Open", lambda: self.do(lambda: open_app("skanpage"))), words="scanner copy")
+        self.shown = None
+
+    def load(self):
+        return {"printers": printers(), "look": looking(), "scan": has("skanpage")}
+
+    def show_state(self, state):
+        self.look.control.show_value(state["look"])
+        self.scan.set_available(state["scan"])
+        if state["printers"] != self.shown:
+            self.shown = state["printers"]
+            self.list.replace_rows([self.printer_row(*each) for each in self.shown] or
+                                   [Row("No printer yet", "A printer with a cable appears by itself. For one on the network, let Valcon look for it.")])
+
+    def printer_row(self, name, default):
+        row = Row(name.replace("_", " "), "Used unless you choose another" if default else "", icon="printer")
+        if not default:
+            row.line.addWidget(button("Use by default", lambda: self.do(lambda: run("lpoptions", "-d", name))))
+        row.line.addWidget(button("Test page", lambda: self.do(lambda: run("lp", "-d", name, "/usr/share/cups/data/default-testpage.pdf", timeout=30))))
+        return row

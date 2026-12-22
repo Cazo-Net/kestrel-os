@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "System Information",
+        "Description": "Wi-Fi, volume, brightness, VPN and more in one place",
+        "Icon": "valcon-settings",
+        "Id": "com.cazonet.valcon.controls",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Quick Panel",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
