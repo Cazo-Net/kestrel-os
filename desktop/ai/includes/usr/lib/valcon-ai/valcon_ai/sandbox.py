@@ -23,9 +23,18 @@ def safe(folder):
                 or any(Path(h).is_relative_to(folder) for h in HIDDEN))
 
 
-def wrap(argv, work=None, cwd=None, show=None):
-    """show is one file that the command must be able to see."""
-    if cwd and not safe(cwd):
+def closed(path, hide, keep=None):
+    """Whether a path is inside one of the hidden folders, and not inside the one folder kept open."""
+    path = Path(path).resolve()
+    if keep and path.is_relative_to(Path(keep).resolve()):
+        return False
+    return any(path.is_relative_to(Path(h).resolve()) for h in hide)
+
+
+def wrap(argv, work=None, cwd=None, show=None, hide=(), keep=None):
+    """show is one file that the command must be able to see. The folders in hide are empty for the
+    command, except for keep: that is how one client's chat cannot read another client's files."""
+    if cwd and (not safe(cwd) or closed(cwd, hide, keep)):
         cwd = None
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
@@ -36,6 +45,11 @@ def wrap(argv, work=None, cwd=None, show=None):
         args += ["--ro-bind", str(cwd), str(cwd)]
     if show:
         args += ["--ro-bind", str(show), str(show)]
+    for folder in hide:   # after the folders above, or the user's home would bring them back
+        if Path(folder).is_dir():
+            args += ["--tmpfs", str(Path(folder).resolve())]
+    if keep:
+        args += ["--ro-bind", str(keep), str(keep)]
     if work:
         args += ["--bind", str(work), str(work)]
     args += ["--chdir", str(cwd or work or "/"), "--clearenv", "--setenv", "PATH", PATH, "--setenv", "TERM", "dumb",
