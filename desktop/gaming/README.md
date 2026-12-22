@@ -72,7 +72,8 @@ graphics have no Vulkan.
 ### Security mode
 
 [Valcon Security](../security/README.md) turns Bluetooth off, and keeps USB devices off that are
-plugged in later. Turn it off to play with a controller.
+plugged in later. Turn it off to play with a controller. The gaming account's window says so
+while it is on.
 
 ## What the gaming account does not keep apart
 
@@ -89,7 +90,8 @@ The window says most of this before anything is installed.
 
 While Steam runs, it also listens for other computers on the local network. Valve lists UDP
 27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB).
-This was not tested.
+Valcon's firewall refuses those connections. To play on another device in your network, open
+these ports in Valcon Settings, under **Security**, **Protection**. This was not tested.
 
 ## When something goes wrong
 
