@@ -1,0 +1,93 @@
+#!/bin/sh
+# Go back to an earlier system, chosen in the boot menu with valcon.undo=N. Runs when the
+# disk is unlocked and nothing is mounted. If any step before the switch fails, the system
+# starts as it is. Choosing the same entry again finishes a switch that was interrupted.
+# A hibernated system must wake up before anything touches its disk.
+[ "$1" != prereqs ] || { echo btrfs resume; exit 0; }
+number='' boot_id=''
+for word in $(cat /proc/cmdline); do
+	case $word in
+		valcon.undo=*) number=${word#*=} ;;
+		valcon.boot=*) boot_id=${word#*=} ;;
+	esac
+done
+case $number in ''|*[!0-9]*) exit 0 ;; esac
+
+. /scripts/functions
+work=/run/valcon-undo
+top=$work/top boot=$work/boot
+mkdir -p $top $boot
+
+finish() {
+	sync
+	umount $boot 2>/dev/null
+	umount $top 2>/dev/null
+	exit 0
+}
+fail() {
+	printf 'result=failed\nerror=%s\n' "$1" > $work/result
+	log_failure_msg "Valcon could not go back: $1"
+	finish
+}
+
+tries=0
+until device=$(blkid -U "$boot_id") && [ -n "$device" ]; do
+	tries=$((tries + 1))
+	[ $tries -lt 10 ] || fail "the boot partition did not appear"
+	sleep 1
+done
+mount -t btrfs -o subvolid=5 "$ROOT" $top || fail "the disk could not be opened"
+mount -t ext4 "$device" $boot || fail "the boot partition could not be opened"
+point=$top/@undo/$number kernels=$boot/valcon-undo/$number
+[ -d "$point/root" ] && [ -s "$kernels/grub.cfg" ] || fail "this point is incomplete"
+
+# Prepare the earlier system beside the current one.
+if [ -d $top/@new ]; then
+	btrfs subvolume delete -R $top/@new >/dev/null 2>&1
+fi
+btrfs subvolume snapshot "$point/root" $top/@new >/dev/null || fail "the disk is full or damaged"
+note=$top/@new/var/lib/valcon-undo
+
+# Keep the current system as a point too, so that going back can itself be undone.
+old=1
+for f in $top/@undo/* $boot/valcon-undo/*; do
+	n=${f##*/}
+	case $n in *[!0-9]*) continue ;; esac
+	[ "$n" -lt "$old" ] || old=$((n + 1))
+done
+if [ -d $top/@ ]; then
+	mkdir $top/@undo/$old $boot/valcon-undo/$old || fail "the disk is full"
+	for f in $boot/vmlinuz-* $boot/initrd.img-* $boot/config-* $boot/System.map-*; do
+		[ ! -f "$f" ] || ln "$f" $boot/valcon-undo/$old/ || fail "the boot partition is full"
+	done
+	cp -p $boot/grub/grub.cfg $boot/valcon-undo/$old/ || fail "the boot partition is full"
+	printf '{"time": %s, "kind": "undo", "note": "", "packages": [], "process": []}\n' "$(date +%s)" > $top/@undo/$old/info.json
+else
+	# The last try was cut off right after it had put the current system there.
+	old=$((old - 1))
+fi
+for f in "$kernels"/*; do
+	name=${f##*/}
+	[ "$name" != grub.cfg ] && [ ! "$f" -ef "$boot/$name" ] || continue
+	rm -f $boot/.valcon-undo
+	ln "$f" $boot/.valcon-undo && mv -f $boot/.valcon-undo "$boot/$name" || fail "the boot partition is full"
+done
+cp -p "$kernels/grub.cfg" $boot/grub/grub.cfg.valcon-undo || fail "the boot partition is full"
+# For "valcon-undo after-undo", which keeps the accounts and finishes the work.
+mkdir -p $note && printf 'result=done\npoint=%s\nold=%s\n' "$number" "$old" > $note/result || fail "the disk is full"
+sync
+
+# The switch.
+if [ -d $top/@ ]; then
+	mv $top/@ $top/@undo/$old/root || fail "the current system could not be moved"
+fi
+if ! mv $top/@new $top/@; then
+	mv $top/@undo/$old/root $top/@
+	fail "the earlier system could not be moved"
+fi
+sync
+mv -f $boot/grub/grub.cfg.valcon-undo $boot/grub/grub.cfg
+for f in $boot/vmlinuz-* $boot/initrd.img-* $boot/config-* $boot/System.map-*; do
+	[ -e "$kernels/${f##*/}" ] || rm -f "$f"
+done
+finish

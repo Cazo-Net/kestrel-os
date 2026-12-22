@@ -26,8 +26,11 @@ fi
 
 # Another system on this computer: offer the choice at every start.
 if grep -q osprober- $menu; then
+	# After a start that failed, undo/ has already opened the menu for longer.
 	cat <<-END
-		set timeout_style=menu
-		set timeout=10
+		if [ "\${valcon_starting}" != 1 ]; then
+			set timeout_style=menu
+			set timeout=10
+		fi
 	END
 fi

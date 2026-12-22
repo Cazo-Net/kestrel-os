@@ -24,9 +24,13 @@ install -d -o sddm -g sddm -m 750 /var/lib/sddm
 printf '[Last]\nUser=%s\n' "$user" > /var/lib/sddm/state.conf
 chown sddm:sddm /var/lib/sddm/state.conf
 
+# Change files in place there, or Btrfs scatters games, databases and virtual disks over the disk
+# with time. New files take this over from their folder. Other file systems don't know it.
+find /home /var/lib/libvirt -type d -exec chattr +C {} + 2>/dev/null || true
+
 # GRUB goes in while the installer's packages are still here, because apt removes what
 # nothing needs any more at the end.
-apt-mark manual cryptsetup-initramfs efibootmgr os-prober >/dev/null
+apt-mark manual cryptsetup-initramfs efibootmgr os-prober btrfs-progs busybox >/dev/null
 mkdir -p /boot/grub/themes
 cp -r /usr/share/grub/themes/valcon /boot/grub/themes/
 if [ "$firmware" = efi ]; then

@@ -143,10 +143,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         elsewhere = button("Open another folder", self.browse, "folder-open")
         if self.only:
             elsewhere.hide()
-        return ui.page(1, box(1, ui.page(label(self.client or "Valcon Vault", "title"),
-                                         label("Encrypted notes, screenshots and files" + (" for this client." if self.only else ", with one vault for each client."),
-                                               muted=True), self.temporary, self.vaults, box(self.new_button, elsewhere, 1, across=True), self.form,
-                                         gap=12), 1, across=True), 2, margins=24)
+        inside = ui.page(label(self.client or "Valcon Vault", "title"),
+                         label("Encrypted notes, screenshots and files" + (" for this client." if self.only else ", with one vault for each client."),
+                               muted=True), self.temporary, self.vaults, box(self.new_button, elsewhere, 1, across=True), self.form, gap=12)
+        return ui.Scroll(ui.page(1, box(1, inside, 1, across=True), 2, margins=24))
 
     def name_window(self, vault=""):
         self.setWindowTitle(" – ".join(filter(None, (vault, self.client, "Valcon Vault" if not vault else ""))))

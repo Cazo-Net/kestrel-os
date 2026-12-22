@@ -28,7 +28,8 @@ def places():
     def walk(devices, model, removable):
         for device in devices:
             name, gone = device.get("model") or model, removable or device["rm"] or device["hotplug"]
-            where = [m for m in device.get("mountpoints") or [] if m and not m.startswith(SKIP) and m != "[SWAP]"]
+            # An installed Valcon has its disk in several places, and lsblk lists them in any order. "/" comes first here.
+            where = sorted(m for m in device.get("mountpoints") or [] if m and not m.startswith(SKIP) and m != "[SWAP]")
             if where:
                 use = shutil.disk_usage(where[0])
                 found.append({"path": device["path"], "where": where[0], "name": device["label"] or ("System" if where[0] == "/" else name or where[0]),
