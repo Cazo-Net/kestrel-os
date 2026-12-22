@@ -1,0 +1,11 @@
+Window.SetBackgroundTopColor(0.039, 0.055, 0.086);
+Window.SetBackgroundBottomColor(0.102, 0.133, 0.200);
+logo = Sprite(Image("logo.png"));
+logo.SetX(Window.GetWidth() / 2 - logo.GetImage().GetWidth() / 2);
+logo.SetY(Window.GetHeight() / 2 - logo.GetImage().GetHeight() / 2);
+tick = 0;
+fun refresh() {
+    tick++;
+    logo.SetOpacity(0.75 + 0.25 * Math.Cos(tick / 25));
+}
+Plymouth.SetRefreshFunction(refresh);

@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Boot the Kestrel OS desktop ISO in QEMU and check that it works.
+
+Boots through the ISO's own GRUB menu, picks the serial console entry, waits for the
+Plasma session, checks it over the serial console, takes screenshots of the real virtual
+display and powers off. No host disk is attached. Results go to tests/results/.
+"""
+import argparse, json, os, pathlib, re, shlex, socket, subprocess, sys, tempfile, time
+
+HERE = pathlib.Path(__file__).resolve().parent
+TOP = HERE.parent.parent
+VERSION = (TOP / "VERSION").read_text().strip()
+KVM = os.access("/dev/kvm", os.W_OK)
+
+
+class VM:
+    def __init__(self, iso, results, uefi):
+        self.results, self.log = results, open(results / "serial.log", "wb")
+        self.dir = tempfile.TemporaryDirectory()
+        q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
+        cmd = ["qemu-system-x86_64", "-m", "4G", "-smp", str(min(4, os.cpu_count() or 1)),
+               "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
+               "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
+               "-nic", "user,model=virtio-net-pci",
+               "-qmp", f"unix:{q},server=on,wait=off",
+               "-serial", f"unix:{s},server=on,wait=off"]
+        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
+               ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
+        if uefi:
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
+        self.proc = subprocess.Popen(cmd)
+        self.qmp_file = self.connect(q).makefile("rw")
+        self.qmp_file.readline()
+        self.qmp("qmp_capabilities")
+        self.serial = self.connect(s)
+        self.buf = b""
+
+    @staticmethod
+    def connect(path):
+        for _ in range(100):
+            try:
+                c = socket.socket(socket.AF_UNIX)
+                c.connect(path)
+                return c
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("QEMU did not start")
+
+    def qmp(self, command, **args):
+        self.qmp_file.write(json.dumps({"execute": command, "arguments": args}) + "\n")
+        self.qmp_file.flush()
+        while True:
+            reply = json.loads(self.qmp_file.readline())
+            if "error" in reply:
+                raise RuntimeError(reply["error"])
+            if "return" in reply:
+                return reply["return"]
+
+    def key(self, *names):
+        self.qmp("send-key", keys=[{"type": "qcode", "data": n} for n in names])
+
+    def screenshot(self, name):
+        self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
+        print(f"screenshot {name}.png", flush=True)
+
+    def expect(self, pattern, timeout):
+        end, rx = time.time() + timeout, re.compile(pattern.encode())
+        while not (m := rx.search(self.buf)):
+            left = end - time.time()
+            if left <= 0:
+                raise TimeoutError(f"no {pattern!r} within {timeout} s; last output: {self.buf[-300:]!r}")
+            self.serial.settimeout(left)
+            try:
+                data = self.serial.recv(65536)
+            except TimeoutError:
+                continue
+            if not data:
+                raise RuntimeError("the virtual machine stopped")
+            self.log.write(data)
+            self.log.flush()
+            self.buf += data
+        self.buf = self.buf[m.end():]
+        return m
+
+    def run(self, command, timeout=300):
+        """Run a shell command (echo is off) and return (exit status, output)."""
+        self.buf = b""
+        self.serial.sendall(f"echo '@@'start; eval {shlex.quote(command)}; echo '@@'end$?\n".encode())
+        self.expect(r"@@start", timeout)
+        status = int(self.expect(r"@@end(\d+)", timeout)[1])
+        self.log.flush()
+        out = (self.results / "serial.log").read_bytes()
+        out = out[out.rindex(b"@@start") + 7:out.rindex(b"@@end")]
+        out = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r", b"", out).decode(errors="replace")
+        return status, "\n".join(l.removeprefix("$ ") for l in out.split("\n")).strip(" $\n")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--iso", type=pathlib.Path,
+                   default=TOP / f"output-desktop/kestrel-desktop-{VERSION}-amd64.iso")
+    p.add_argument("--results", type=pathlib.Path, default=HERE / "results")
+    p.add_argument("--uefi", help="path to an OVMF firmware image, to test UEFI boot")
+    a = p.parse_args()
+    a.results.mkdir(parents=True, exist_ok=True)
+    slow = 1 if KVM else 6
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append({"check": name, "passed": bool(ok), "detail": detail})
+        print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
+
+    started = time.time()
+    vm = VM(a.iso, a.results, a.uefi)
+    try:
+        time.sleep(5 if KVM else 12)
+        vm.key("up")   # any key stops the countdown
+        vm.screenshot("1-boot-menu")
+        for k in ("home", "down", "down", "ret"):
+            vm.key(k)
+            time.sleep(0.5)
+        vm.expect(r"kestrel login:", 200 * slow)
+        check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
+        vm.serial.sendall(b"kestrel\n")
+        vm.expect(r"[Pp]assword:", 60 * slow)
+        vm.serial.sendall(b"live\n")
+        vm.expect(r"\$ ", 60 * slow)
+        vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
+        time.sleep(2)
+
+        rc, out = vm.run("kestrel-info")
+        check("Identifies as Kestrel OS", f"Kestrel OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
+
+        # Wait for the desktop: shell and compositor running, splash gone.
+        end = time.time() + 300 * slow
+        while time.time() < end:
+            rc, _ = vm.run("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml")
+            if rc == 0:
+                break
+            time.sleep(5)
+        check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
+        time.sleep(15 * slow)
+        vm.screenshot("2-desktop")
+
+        rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
+        check("Session is Wayland, user kestrel", "Type=wayland" in out and "Name=kestrel" in out, out.replace("\n", "; "))
+        rc, out = vm.run("kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage; kreadconfig6 --file kdeglobals --group General --key ColorScheme")
+        check("Kestrel theme is active", "com.cazonet.kestrel" in out and "Kestrel" in out.split("\n")[-1], out.replace("\n", "; "))
+        rc, out = vm.run("systemctl --failed --no-legend --plain; systemctl --user --failed --no-legend --plain")
+        failed = [l for l in out.splitlines() if l]
+        note = ""
+        if not KVM and failed and all(l.startswith("plasma-ksplash.service") for l in failed):
+            # The splash has a fixed 40 s start limit, which software emulation can exceed.
+            failed, note = [], "except plasma-ksplash, which timed out under software emulation"
+        check("No failed services", not failed, "; ".join(failed) or note)
+        rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
+        check("Network is up", rc == 0 and ":connected" in out, " ".join(out.split("\n")[:3]))
+        rc, out = vm.run("sudo -n true && python3 -c 'print(6*7)'")
+        check("sudo and Python work", rc == 0 and "42" in out)
+        rc, out = vm.run("free -m | awk '/Mem:/{print $3\" MiB used of \"$2\" MiB\"}'")
+        check("Memory in use on the idle desktop", rc == 0, out)
+
+        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
+        # Applications: start each in the session, then look at it.
+        vm.run("(kstart -- konsole --hold -e kestrel-info >/dev/null 2>&1 &)")
+        time.sleep(5 * slow)
+        rc, _ = vm.run("pgrep -x konsole")
+        check("Terminal opens", rc == 0)
+        vm.screenshot("3-terminal")
+        vm.key("meta_l")
+        time.sleep(3 * slow)
+        vm.screenshot("4-menu")
+        vm.key("esc")
+        # Serve a page over HTTP, so the browser check covers its network path too.
+        vm.run("pkill konsole; mkdir -p /tmp/www; echo '<h1>Kestrel OS browser test</h1>' > /tmp/www/index.html; "
+               "(python3 -m http.server -d /tmp/www 8000 >/tmp/http.log 2>&1 &)")
+        vm.run("(kstart -- firefox-esr http://localhost:8000/ >/dev/null 2>&1 &)")
+        time.sleep(15 * slow)
+        rc, out = vm.run("grep 'GET / ' /tmp/http.log")
+        check("Browser opens and loads a page", rc == 0, out)
+        vm.screenshot("5-browser")
+
+        # Turn automatic login off and log in by typing the password.
+        vm.run("pkill firefox; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
+        time.sleep(8 * slow)
+        rc, _ = vm.run("pgrep plasmashell")
+        vm.screenshot("6-login")
+        for k in ("l", "i", "v", "e", "ret"):
+            vm.key(k)
+            time.sleep(0.3)
+        time.sleep(15 * slow)
+        rc2, _ = vm.run("pgrep plasmashell")
+        check("Password login at the login screen", rc != 0 and rc2 == 0)
+        vm.screenshot("7-after-login")
+
+        vm.serial.sendall(b"sudo systemctl poweroff\n")
+        try:
+            vm.proc.wait(90 * slow)
+            check("Shuts down cleanly", vm.proc.returncode == 0)
+        except subprocess.TimeoutExpired:
+            check("Shuts down cleanly", False, "still running")
+    except (TimeoutError, RuntimeError) as e:
+        check("Test run completed", False, str(e))
+        try:
+            vm.screenshot("failure")
+        except Exception:
+            pass
+    finally:
+        if vm.proc.poll() is None:
+            vm.proc.kill()
+        vm.log.close()
+
+    (a.results / "results.json").write_text(json.dumps({
+        "iso": a.iso.name, "version": VERSION, "accelerator": "kvm" if KVM else "tcg (no KVM)",
+        "firmware": "uefi" if a.uefi else "bios", "seconds": round(time.time() - started), "checks": checks}, indent=2) + "\n")
+    failed = [c for c in checks if not c["passed"]]
+    print(f"{len(checks) - len(failed)} of {len(checks)} checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
