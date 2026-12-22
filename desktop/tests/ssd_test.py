@@ -168,8 +168,9 @@ def main():
         disk = pc.sh("lsblk -nrso NAME,TYPE $(findmnt -no SOURCE /) | awk '$2 == \"disk\" {print \"/dev/\" $1}'")[1]
         cipher = pc.sh(f"cryptsetup luksDump {disk}3 | grep cipher:")[1]
         check("The SSD is encrypted", "aes-xts-plain64" in cipher and "null" not in cipher, cipher)
-        rc, out = pc.sh(f"lsblk -no NAME,RO {OWN}; dd if=/dev/zero of={OWN} count=1; dd if=/dev/zero of={OWN}p2 count=1; "
-                        f"mount {OWN}p2 /mnt && touch /mnt/new")
+        # The whole disk comes last: udev reads the partitions again after that, and they are gone for a moment.
+        rc, out = pc.sh(f"lsblk -no NAME,RO {OWN}; mount {OWN}p2 /mnt && touch /mnt/new; written=$?; "
+                        f"for d in {OWN}p2 {OWN}; do dd if=/dev/zero of=$d count=1 conv=nocreat; done; sleep 2; udevadm settle; exit $written")
         check("Not even an administrator can write to the computer's own disk", out.count("Operation not permitted") +
               out.count("Read-only file system") >= 2 and rc != 0, out)
         rc, out = pc.sh(f"udisksctl info -b {OWN}p2 | grep HintIgnore; udisksctl info -b {disk}2 | grep HintIgnore")
