@@ -168,6 +168,7 @@ def backup_to_usb(vm, check):
     ok, out = finished(5)
     check("Backup: none starts by itself during a game, and one that is due follows after it", waits and ok, out)
 
+    vm.run("(busctl --user monitor --json=short --match \"type='signal',member='NotificationClosed'\" > closed.log 2>&1 &)")
     vm.run(f"head -c 400M /dev/urandom > ~/large.bin; {due}; systemctl --user start --no-block valcon-backup.service")
     vm.wait("python3 -c \"import json, os; print(json.load(open(os.environ['XDG_RUNTIME_DIR'] + '/valcon-backup/progress'))['bytes'] > 1 << 26 or exit(1))\"", 60 * SLOW)
     unplug()
@@ -175,14 +176,14 @@ def backup_to_usb(vm, check):
     rc, out = vm.run(state)
     vm.screenshot("backup-5-unplugged-too-early")
     check("Backup: a disk that is pulled out too early ends the backup, with the reason", "disconnected before the end" in out, " ".join(out.split()))
+    failure = re.search(r'"id": "(\d+)"', vm.run("cat $XDG_RUNTIME_DIR/valcon-backup/failure")[1])
     unplug = usb_disk(vm, image)
     ok, out = finished(5)
     rc, whole = vm.run(f"{python}c = s.config()\nwith places.ready(c['target']) as a: worker.test(borg.Repo(a, s.passphrase()), c)\nprint('whole')\"", 60 * SLOW)
     check("Backup: the next one starts when the disk is back, and the backup is whole", ok and whole == "whole" and '"error": ""' in out, f"{whole}; {out}")
-    end = time.time() + 20 * SLOW
-    while vm.differ(before, vm.rows(**corner)) and time.time() < end:
-        time.sleep(1)
-    check("Backup: after that, the notification of the failure is gone", time.time() < end)
+    # Plasma says which notification it closed. 3 means that a program asked for it, here Valcon Backup.
+    rc, closed = vm.run("grep -o '\"data\":.*' closed.log; pkill -f 'busctl --user monitor'")
+    check("Backup: after that, the notification of the failure is gone", failure and f"[{failure[1]},3]" in closed, " ".join(closed.split()))
 
     vm.run("rm -r ~/large.bin ~/Documents ~/Vaults/Eastwind")
     launch(vm, "valcon-backup")
