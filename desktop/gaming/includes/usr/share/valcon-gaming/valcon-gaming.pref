@@ -1,0 +1,9 @@
+# Added by the Valcon Gaming add-on, and deleted when it is removed.
+# Take only steam-installer from Debian's contrib section, and nothing else.
+Package: steam-installer
+Pin: release o=Debian,c=contrib
+Pin-Priority: 500
+
+Package: *
+Pin: release o=Debian,c=contrib
+Pin-Priority: -1
