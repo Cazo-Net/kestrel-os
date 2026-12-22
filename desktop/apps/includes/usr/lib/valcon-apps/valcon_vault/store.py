@@ -202,6 +202,26 @@ def lock_key(key, other):
     return base64.b64encode(SecretBox(key).encrypt(other)).decode()
 
 
+def check_place(folder):
+    """Raise unless a folder and the one above it are real folders of this user. The first may still be missing.
+
+    Whoever can change a client's folder could put a link there, which leads to another client's vaults.
+    """
+    if not folder.is_absolute():
+        raise VaultError("Give the full path of the folder for vaults.")
+    for path in (folder.parent, folder):
+        try:
+            about = path.lstat()
+        except FileNotFoundError:
+            if path == folder:
+                return
+            raise VaultError(f"{path} does not exist.") from None
+        except OSError as e:
+            raise VaultError(f"{path} cannot be used: {e.strerror}.") from e
+        if not stat.S_ISDIR(about.st_mode) or about.st_uid != os.getuid():
+            raise VaultError(f"{path} is a link, a file, or belongs to another user, so vaults are not kept there.")
+
+
 def is_vault(folder):
     return (Path(folder) / "vault.json").is_file()
 

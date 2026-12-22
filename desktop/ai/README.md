@@ -61,3 +61,7 @@ computer with at least 8 GB.
 With the real model, 15 of 17 questions passed on the full run. The other two passed when asked again after a fix
 (`tests/results/`). It still gets details wrong: in one passing answer it named a package that Debian does not have.
 Check what it says before you rely on it.
+
+The smaller model for slow computers, Qwen3.5 2B (`valcon-ai model get light`, 1.3 GB), passed 8 of 13 questions
+with an earlier version of the assistant's code and used at most 2.1 GB of memory. Its speed has not been compared
+with the standard model under equal conditions. It is less accurate, so it is only an option.
