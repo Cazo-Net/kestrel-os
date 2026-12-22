@@ -30,24 +30,24 @@ def style(palette):
     accent = palette.color(QPalette.ColorRole.Highlight)
     on_accent = palette.color(QPalette.ColorRole.HighlightedText)
     return f"""
-    #window {{ background: {back.name()}; border: 1px solid {mix(text, back, .22)}; border-radius: 10px; }}
-    #window[full="true"] {{ border-radius: 0; border: none; }}
+    #window {{ background: {back.name()}; border: 1px solid {mix(text, back, .22)}; }}
+    #window[full="true"] {{ border: none; }}
     #titlebar {{ border: none; border-bottom: 1px solid {mix(text, back, .16)}; }}
     #title {{ font-weight: 600; font-size: 11pt; }}
-    #user, #answer, #proposal {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .12)}; border-radius: 10px; }}
+    #user, #answer, #proposal {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .12)}; }}
     #user {{ background: {mix(text, back, .15)}; }}
     #proposal {{ border-color: {accent.name()}; }}
-    #badge {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .14)}; border-radius: 19px; }}
-    #pill {{ background: {mix(text, back, .13)}; border-radius: 10px; padding: 3px 10px; color: {mix(text, back, .8)}; font-size: 9pt; }}
-    #command {{ font-family: monospace; background: {mix(text, back, .12)}; border-radius: 6px; padding: 8px; }}
+    #badge {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .14)}; }}
+    #pill {{ background: {mix(text, back, .13)}; padding: 3px 10px; color: {mix(text, back, .8)}; font-size: 9pt; }}
+    #command {{ font-family: monospace; background: {mix(text, back, .12)}; padding: 8px; }}
     #note, #label {{ color: {mix(text, back, .65)}; font-size: 9pt; }}
-    #ask {{ background: {mix(text, back, .05)}; border: 1px solid {accent.name()}; border-radius: 8px; }}
+    #ask {{ background: {mix(text, back, .05)}; border: 1px solid {accent.name()}; }}
     #ask QLineEdit {{ background: transparent; border: none; padding: 10px 6px 10px 12px; font-size: 10.5pt; }}
-    QToolButton {{ background: transparent; border: none; border-radius: 6px; padding: 5px; }}
+    QToolButton {{ background: transparent; border: none; padding: 5px; }}
     QToolButton:hover, QToolButton:focus {{ background: {mix(text, back, .14)}; }}
     QToolButton::menu-indicator {{ image: none; }}
     QPushButton#yes {{ background: {accent.name()}; color: {on_accent.name()}; }}
-    QPushButton#yes, QPushButton#no {{ border: 1px solid {accent.name()}; border-radius: 6px; padding: 6px 16px; }}
+    QPushButton#yes, QPushButton#no {{ border: 1px solid {accent.name()}; padding: 6px 16px; }}
     QPushButton:disabled {{ color: {mix(text, back, .4)}; background: transparent; border-color: {mix(text, back, .2)}; }}
     QScrollArea, #messages {{ background: transparent; border: none; }}
     """
@@ -75,7 +75,7 @@ def draw(kind, colour, size=18):
         path((13.5, 4.5), (4.5, 13.5))
     elif kind == "stop":
         p.setBrush(colour)
-        p.drawRoundedRect(QRectF(5, 5, 8, 8), 1.5, 1.5)
+        p.drawRect(QRectF(5, 5, 8, 8))
     elif kind == "send":
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(colour)

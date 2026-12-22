@@ -200,16 +200,24 @@ public:
             return box(painter, option->rect, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2));
         case PE_PanelMenu:
             return box(painter, option->rect, option->palette.color(QPalette::Window), look.layer(.2));
-        case PE_Frame:
-            // A list shows where the focus is by its selected row.
-            if (qobject_cast<const QAbstractItemView *>(widget) && option->state & (State_HasFocus | State_MouseOver)) {
-                if (const auto frame = qstyleoption_cast<const QStyleOptionFrame *>(option)) {
-                    QStyleOptionFrame quiet(*frame);
-                    quiet.state &= ~(State_HasFocus | State_MouseOver);
-                    return QProxyStyle::drawPrimitive(element, &quiet, painter, widget);
+        case PE_Frame: {
+            const auto frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
+            const bool list = qobject_cast<const QAbstractItemView *>(widget);
+            const bool someSides = widget && (widget->property("_breeze_borders_sides").isValid() || widget->property("_kde_side_panel_view").toBool());
+            if (frame && !someSides) {
+                if (option->state & (State_Sunken | State_Raised)) {
+                    // A list shows where the focus is by its selected row.
+                    box(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look));
                 }
+                return;
+            }
+            if (frame && list) {
+                QStyleOptionFrame quiet(*frame);
+                quiet.state &= ~(State_HasFocus | State_MouseOver);
+                return QProxyStyle::drawPrimitive(element, &quiet, painter, widget);
             }
             break;
+        }
         default:
             break;
         }

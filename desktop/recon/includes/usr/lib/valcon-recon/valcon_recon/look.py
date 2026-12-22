@@ -26,20 +26,18 @@ class Colours:
     def sheet(self):
         edge, soft, muted = self.line.name(), self.soft.name(), self.muted.name()
         return f"""
-        #card, #stage {{ background: {soft}; border: 1px solid {edge}; border-radius: 10px; }}
+        #card, #stage {{ background: {soft}; border: 1px solid {edge}; }}
         #stage[state="running"] {{ border-color: {self.accent.name()}; }}
         #muted {{ color: {muted}; }}
         #small {{ color: {muted}; font-size: 9pt; }}
         #big {{ font-size: 19pt; font-weight: 600; }}
         #heading {{ font-size: 13pt; font-weight: 600; }}
         #strong {{ font-weight: 600; }}
-        #mono {{ font-family: "JetBrains Mono", monospace; font-size: 9pt; background: {mix(self.text, self.back, .12).name()};
-                 border-radius: 6px; padding: 7px; }}
+        #mono {{ font-family: "JetBrains Mono", monospace; font-size: 9pt; background: {mix(self.text, self.back, .12).name()}; padding: 7px; }}
         #side {{ border: none; border-left: 1px solid {edge}; background: transparent; }}
         #side > QWidget > QWidget, #inside {{ background: transparent; }}
         #bar {{ border: none; border-bottom: 1px solid {edge}; }}
-        QPushButton {{ background: {mix(self.text, self.back, .10).name()}; color: {self.text.name()}; border: 1px solid {edge};
-                       border-radius: 7px; padding: 7px 14px; }}
+        QPushButton {{ background: {mix(self.text, self.back, .10).name()}; color: {self.text.name()}; border: 1px solid {edge}; padding: 7px 14px; }}
         QPushButton:hover {{ background: {mix(self.text, self.back, .17).name()}; }}
         QPushButton:focus {{ border-color: {self.accent.name()}; }}
         QPushButton:checked {{ background: {mix(self.accent, self.back, .30).name()}; border-color: {self.accent.name()}; }}
@@ -48,11 +46,11 @@ class Colours:
         QPushButton#row {{ text-align: left; background: transparent; border-color: transparent; padding: 6px 8px; }}
         QPushButton#row:hover, QPushButton#row:focus {{ background: {mix(self.text, self.back, .12).name()}; }}
         QPushButton:disabled {{ color: {mix(self.text, self.back, .4).name()}; background: transparent; border-color: {edge}; }}
-        QProgressBar {{ background: {mix(self.text, self.back, .14).name()}; border: none; border-radius: 2px; max-height: 4px; min-height: 4px; }}
-        QProgressBar::chunk {{ background: {self.accent.name()}; border-radius: 2px; }}
+        QProgressBar {{ background: {mix(self.text, self.back, .14).name()}; border: none; max-height: 4px; min-height: 4px; }}
+        QProgressBar::chunk {{ background: {self.accent.name()}; }}
         QTableWidget {{ border: none; gridline-color: {edge}; }}
         QTableWidget::item {{ padding-left: 5px; }}
-        QPlainTextEdit, QLineEdit {{ background: {self.view.name()}; border: 1px solid {edge}; border-radius: 6px; padding: 5px; }}
+        QPlainTextEdit, QLineEdit {{ background: {self.view.name()}; border: 1px solid {edge}; padding: 5px; }}
         QPlainTextEdit:focus, QLineEdit:focus {{ border-color: {self.accent.name()}; }}
         QHeaderView::section {{ background: {self.back.name()}; color: {muted}; border: none; border-bottom: 1px solid {edge}; padding: 7px; }}
         """

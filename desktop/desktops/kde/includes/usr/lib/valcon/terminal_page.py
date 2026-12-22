@@ -5,7 +5,7 @@ import os
 import subprocess
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QIcon, QKeySequence, QPainter, QPainterPath,
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QIcon, QKeySequence, QPainter,
                            QPixmap)
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QComboBox, QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QMessageBox,
@@ -55,18 +55,13 @@ class Preview(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         area = QRectF(self.rect())
-        clip = QPainterPath()
-        clip.addRoundedRect(area, 10, 10)
-        p.setClipPath(clip)
         ratio = area.width() / area.height()
         height = self.wallpaper.width() / ratio
         source = QRectF(0, max(0, (self.wallpaper.height() - height) * .45), self.wallpaper.width(), height)
         p.drawPixmap(area, self.wallpaper, source)
 
         window = area.adjusted(26, 18, -26, -18)
-        shape = QPainterPath()
-        shape.addRoundedRect(window, 9, 9)
-        p.setClipPath(shape)
+        p.setClipRect(window)
         if v["blur"] == "on":
             small = self.wallpaper.scaled(QSize(44, 25), Qt.AspectRatioMode.IgnoreAspectRatio,
                                           Qt.TransformationMode.SmoothTransformation)
@@ -96,7 +91,7 @@ class Preview(QWidget):
 
     def draw_text(self, p, window, v):
         font = QFont(v["font"])
-        font.setPointSizeF(int(v["font-size"]))
+        font.setPointSizeF(float(v["font-size"]))
         font.setStyleHint(QFont.StyleHint.Monospace)
         bold = QFont(font)
         bold.setBold(True)
@@ -306,7 +301,7 @@ class TerminalPage(QWidget):
             spin.setKeyboardTracking(False)
             spin.installEventFilter(self)
             spin.valueChanged.connect(lambda n: self.change(name, str(n)))
-            self.row(form, name, label, spin, lambda v: spin.setValue(int(v)))
+            self.row(form, name, label, spin, lambda v: spin.setValue(round(float(v))))   # a theme may use 11.25
 
     def color(self, form, name, label):
         button = ColorButton(label)

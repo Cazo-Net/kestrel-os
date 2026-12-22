@@ -158,7 +158,7 @@ class Map(QWidget):
         back.setAlpha(225)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(back)
-        p.drawRoundedRect(box, 5, 5)
+        p.drawRect(box)
         p.setPen(colour)
         p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
 
@@ -170,7 +170,7 @@ class Map(QWidget):
         wide = p.fontMetrics().horizontalAdvance(text) + 34
         p.setPen(QPen(c.accent, 1.6))
         p.setBrush(mix(c.accent, c.view, .16))
-        p.drawRoundedRect(QRectF(at.x() - wide / 2, at.y() - 17, wide, 34), 17, 17)
+        p.drawRect(QRectF(at.x() - wide / 2, at.y() - 17, wide, 34))
         p.setPen(c.text)
         p.drawText(QRectF(at.x() - wide / 2, at.y() - 17, wide, 34), Qt.AlignmentFlag.AlignCenter, text)
 

@@ -86,7 +86,7 @@ def card(level, *widgets):
     frame = QFrame()
     frame.setObjectName("card")
     frame.setStyleSheet(f"#card {{ border: 1px solid palette(mid); border-left: 4px solid {COLOURS[level]};"
-                        " border-radius: 6px; background: palette(base); }")
+                        " background: palette(base); }")
     box = QVBoxLayout(frame)
     box.setContentsMargins(14, 10, 14, 12)
     box.setSpacing(4)
