@@ -66,7 +66,8 @@ are copied to `~/.local/share/wallpapers`, so they stay when the original is gon
 
 Windows snap side by side: each new one takes a part of the free space. `Meta` with an arrow
 key moves a window to that side, `Meta+Alt` with an arrow key goes to another one, and
-`Meta+Shift+F` lets a window float.
+`Meta+Shift+F` lets a window float. Steam, games, System Settings and small windows with a few
+choices keep their own size.
 
 `Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
 `Ctrl+Shift` keys the terminal. You can change them all from there.
@@ -208,7 +209,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
-| `desktops/kde/krohnkite.patch` | Repairs the snapping of windows: turning it off, and moving a window with the keys |
+| `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |

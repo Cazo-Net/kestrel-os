@@ -8,5 +8,5 @@ By hand, open Valcon Customize from the menu, or System Settings:
 - Virtual desktops (workspaces): Window Management, then Virtual Desktops.
 - Screen size and scale: Display & Monitor.
 - Side bar (apps, clock, network, sound, battery): it comes out when the pointer touches the left edge of the screen, and hides again. To change it, right-click it, then Show Panel Configuration. To keep it visible: Valcon Customize, then Side bar.
-- Windows snap side by side by themselves. Meta+T turns that off and on, Meta+Shift+F lets one window float.
+- Windows snap side by side by themselves. Meta+T turns that off and on, Meta+Shift+F lets one window float. Steam, games and System Settings keep their own size.
 - Welcome tour (themes, shortcuts and Valcon's apps): type "tour" in the launcher, or run `valcon-welcome`.
