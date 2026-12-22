@@ -31,6 +31,7 @@ LABEL = "valcon-storage"
 MEDIUM = "/run/live/medium"
 STORE = pathlib.Path("/run/live/persistence/valcon-storage")
 PROBLEM = pathlib.Path("/run/valcon-storage.problem")
+ANSWERS = pathlib.Path("/run/valcon-setup/answers.json")  # what the first-start setup was told
 USER = "valcon"
 
 
@@ -209,6 +210,9 @@ def create(passphrase, layout, variant):
                     # Take along what this session has so far.
                     run("rsync", "-aHAX", "--exclude", "/*/.cache", "/home/", f"{folder}/home")
                     run("rsync", "-aHAX", "/etc/NetworkManager/system-connections/", f"{folder}/networks")
+                    if ANSWERS.is_file():
+                        (folder / "setup").mkdir(mode=0o700)
+                        run("cp", "--preserve=mode", str(ANSWERS), f"{folder}/setup/")
                     save_password(folder, passphrase)
                 finally:
                     run("umount", str(folder))

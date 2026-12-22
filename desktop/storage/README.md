@@ -53,6 +53,8 @@ unpacks the image onto it can destroy the storage.
   same keys give on a US keyboard. A character that can't be typed there is refused.
 - `persistence.conf` is written at each start. Changes to the system go in a folder named
   after the image, `system-<id>`, so they are never laid over a different image.
+- Anything else that has to survive a newer image goes, as root, in its own folder in
+  `/run/live/persistence/valcon-storage/`. The first-start setup keeps its answers in `setup/` there.
 - The image must stay under 8 GiB. `build.sh` checks that.
 
 To read the storage on another Linux computer, with the stick as `/dev/sdX`:
