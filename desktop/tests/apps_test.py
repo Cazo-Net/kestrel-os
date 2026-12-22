@@ -156,8 +156,9 @@ def traffic(vm, check):
 
 
 def files(vm, check):
-    rc, out = vm.run(f"SLOW={SLOW} LD_LIBRARY_PATH=apps apps/files-test > files.log 2>&1; grep -E '^(Totals|FAIL|QINFO)' files.log", 200 * SLOW)
-    check("Files: the tests pass on the desktop", "Totals" in out and " 0 failed" in out, out.replace("\n", " "))
+    rc, out = vm.run(f"SLOW={SLOW} LD_LIBRARY_PATH=apps apps/files-test > files.log 2>&1; grep -aE '^(Totals|FAIL|QFATAL|QINFO)' files.log", 200 * SLOW)
+    passed = "Totals" in out and " 0 failed" in out
+    check("Files: the tests pass on the desktop", passed, (out if passed else out + "\n" + vm.run("tail -n 8 files.log")[1]).replace("\n", " "))
     vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; cp /usr/share/wallpapers/Valcon*/contents/images/*.png ~/Pictures/Site; "
            "cp /bin/true ~/Documents/invoice.pdf")
     vm.key("meta_l", "e")
