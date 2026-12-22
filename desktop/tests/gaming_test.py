@@ -53,6 +53,12 @@ FORBIDDEN = {
     "schedule a job": ("echo '@daily true' | crontab -", "crontab -r"),
     "stay running after logout": ("loginctl enable-linger", "loginctl disable-linger"),
 }
+# Actions that would bring up a password prompt in an account's desktop: pkcheck exits with 2 for those.
+PROMPTS = """sudo sh -c 'P=$(pgrep -u {} -x plasmashell); for a in {}; do
+    pkcheck --action-id $a --process $P >/dev/null 2>&1; [ $? = 2 ] && echo $a; done'"""
+# What the power buttons offer: "yes", "no", or "challenge" for a password.
+POWER = "; ".join(f"busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager Can{action}"
+                  for action in ("PowerOff", "Reboot", "Suspend"))
 REFUSED = re.compile("not authorized|not allowed|denied", re.I)  # nmcli can say this and still exit with 0
 LOCKED = "loginctl show-session $(loginctl show-user $USER -p Display --value) -p LockedHint --value"
 SCREEN = "cat /sys/class/tty/tty0/active"
@@ -193,6 +199,7 @@ def exercise(vm, check):
         if rc or REFUSED.search(out):
             broken.append(f"cannot {what}: {out[-200:]}")
     check("The work account can do all that games may not", not broken, "; ".join(broken))
+    offered = me.work(POWER)[1]
     me.work(f"udisksctl mount -b {DRIVE} && echo secret > /media/$USER/CLIENT/client.txt")
     me.run("systemd-run --user --quiet --unit=scan sleep infinity")  # client work that is still running
 
@@ -241,7 +248,12 @@ def exercise(vm, check):
         rc, out = me.game(command)
         check(f"A game cannot {what}", REFUSED.search(out), out.split("\n")[0])
     rc, out = me.game("timeout 30 pkexec /usr/bin/valcon-gaming status")
-    check("A game cannot ask for the administrator's password to change Valcon", REFUSED.search(out), out.split("\n")[0])
+    at_work = me.run(PROMPTS.format("valcon", "org.freedesktop.policykit.exec"))[1]
+    at_play = me.run(PROMPTS.format("gaming", "$(pkaction)"), 300)[1]
+    check("A game cannot bring up a password prompt", REFUSED.search(out) and at_work and not at_play, at_play or out.split("\n")[0])
+    offered, out = offered.replace("\n", " "), me.game(POWER)[1].replace("\n", " ")
+    check("A game can put the computer to sleep, but not shut it down while client work is open",
+          (offered, out) == ('s "yes" s "yes" s "yes"', 's "no" s "no" s "yes"'), f"work account: {offered}; gaming: {out}")
     rc, out = me.run("nmcli -t -f NAME connection show --active")
     check("The VPN in use is still connected", "office-vpn" in out and "client-vpn" not in out, out.replace("\n", ", "))
 

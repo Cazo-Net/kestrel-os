@@ -16,7 +16,7 @@ window and its menu entry.
 | The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
 | Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
-| A polkit rule for that account: no network settings, no saved VPNs, no drives you plug in, no installing software | Debian allows the first three to anyone at the screen | Removed |
+| A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
 | A Steam menu entry that locks the work desktop and then opens the login screen | So that Steam does not start in the work account. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
@@ -34,7 +34,8 @@ The window says most of this before anything is installed.
 - **Files outside home folders**, such as in `/tmp` or `/opt`, if their permissions let every
   account read them.
 - **Devices that Debian gives to whoever is at the screen:** the microphone, cameras, phones,
-  CDs, security keys and the switch that turns Wi-Fi off.
+  CDs, security keys and the switch that turns Wi-Fi off. A game that opened one of them
+  keeps it until the gaming account logs out.
 
 While Steam runs, it also listens for other computers on the local network. Valve lists UDP
 27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB),
@@ -45,6 +46,9 @@ and Valcon has no firewall. This was not tested.
 An install that fails is undone. One that is cut short, such as by a power failure, is
 cleaned up by `valcon-gaming remove`. The live image refuses the add-on, because it would
 lose it at shutdown.
+
+If an administrator has set `KillUserProcesses=yes` for logind, which is off in Debian, the
+add-on's `KillOnlyUsers=gaming` turns that off for the other accounts. Name them there too.
 
 ## Steam's license
 

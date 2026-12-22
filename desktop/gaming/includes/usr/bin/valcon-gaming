@@ -57,8 +57,9 @@ WARNINGS = [
     "Close your client work first. Games can see which programs are running and the options they were given, "
     "such as a client's name or a password.",
     "Keep client files in your home folder. Games may be able to read files that you store anywhere else.",
-    "While you play, games can use the microphone, the camera, and a phone or security key that is plugged in.",
-    "Log out of the gaming account when you finish. Until then, Steam keeps running in the background.",
+    "Never type your work password in the gaming account. Valcon does not ask for it there, so only a game would.",
+    "Log out of the gaming account when you finish. Until then, Steam keeps running, and games can use the "
+    "microphone, the camera, and a phone or security key that is plugged in.",
     "Valve's terms allow personal, non-commercial use only, and you accept them with Valve, not with CAZO NET.",
     "If a client's rules forbid games or closed software on this computer, don't add this.",
 ]
