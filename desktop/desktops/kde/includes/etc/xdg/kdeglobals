@@ -20,3 +20,7 @@ Theme=valcon
 
 [Icons]
 Theme=ValconDark
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
