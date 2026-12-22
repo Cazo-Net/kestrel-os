@@ -29,14 +29,14 @@ SETTINGS = CONFIG / "valcon/terminal.conf"
 OWN = "ValconCustom"
 REGULAR = ",-1,5,400,0,0,0,0,0,0,0,0,0,0,1"   # the rest of a Qt font description
 
-COLOR = re.compile(r"#[0-9a-fA-F]{6}$")
+COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 # What each setting accepts: a list of choices, a (lowest, highest) range or a check.
 SPEC = {
     "colors": ("Color theme", lambda v: v in schemes()),
     "background": ("Background color", COLOR.match),
     "text": ("Text color", COLOR.match),
     "accent": ("Prompt color", COLOR.match),
-    "font": ("Font", lambda v: re.match(r"[\w .+-]+$", v)),
+    "font": ("Font", lambda v: re.fullmatch(r"[\w .+-]+", v)),
     "font-size": ("Font size", (6, 40)),
     "line-spacing": ("Space between lines, in pixels", (0, 20)),
     "margin": ("Space around the text, in pixels", (0, 60)),
@@ -197,7 +197,8 @@ def scheme_values(name):
     scheme = ini(schemes()[name])
 
     def color(group):
-        return "#" + "".join(f"{int(n):02X}" for n in scheme.get(group, "Color").split(",")[:3])
+        value = scheme.get(group, "Color", fallback="128,128,128")
+        return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
 
     return {"background": color("Background"), "text": color("Foreground"), "accent": color("Color3"),
             "opacity": str(round(100 * scheme.getfloat("General", "Opacity", fallback=1))),
@@ -409,7 +410,7 @@ def change_keys(name, value):
     action, _text, default = KEYS[name]
     if value == "default":
         value = default
-    elif value and not re.match(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})$", value):
+    elif value and not re.fullmatch(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})", value):
         sys.exit("Write the keys like Ctrl+Shift+T")
     used = [KEYS[n][1] for n, v in keys().items() if value and v == value and n != name]
     used += [TAKEN[value]] if value in TAKEN else []
