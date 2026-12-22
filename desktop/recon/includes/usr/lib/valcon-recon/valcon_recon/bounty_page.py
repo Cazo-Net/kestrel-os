@@ -328,7 +328,7 @@ class Start(QStackedWidget):
         self.header, self.rate = QLineEdit(), QSpinBox()
         self.header.setPlaceholderText("Optional, such as X-Bug-Bounty: your-name")
         self.rate.setRange(1, 1000)
-        self.rate.setValue(bounty.RATE)
+        self.rate.setValue(bounty.allowed_rate(program.rules))
         self.rate.setSuffix(" a second")
         form = QFormLayout()
         form.addRow(label("Header that the program asks for"), self.header)
