@@ -14,3 +14,6 @@ python3-fonttools
 python3-numpy
 python3-pil
 vorbis-tools
+# Needed to cut the falcon into characters for the terminal.
+python3-fonttools
+python3-pyclipper

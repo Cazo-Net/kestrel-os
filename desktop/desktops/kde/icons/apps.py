@@ -33,6 +33,11 @@ PAGE = ('<path d="M20 15 H37 L45 23 V46 a3 3 0 0 1 -3 3 H20 a3 3 0 0 1 -3 -3 V18
         '<path d="M37 15 V20 a3 3 0 0 0 3 3 H45 Z" fill="#B9C0CC"/>')
 
 
+# Eight teeth around a ring.
+GEAR = ('<g fill="#F2F4F7">' + "".join(f'<rect x="28.4" y="14" width="7.2" height="9" rx="2" transform="rotate({45 * i} 32 32)"/>' for i in range(8))
+        + '</g><circle cx="32" cy="32" r="10.5" fill="none" stroke="#F2F4F7" stroke-width="5.5"/>')
+
+
 def apps(falcon):
     """The first name is the file, the others are links to it."""
     return {
@@ -64,5 +69,22 @@ def apps(falcon):
             tile('<rect x="21" y="21" width="22" height="22" rx="4" fill="none" stroke="#F2F4F7" stroke-width="3"/>'
                  + line("M27 15 V18 M37 15 V18 M27 46 V49 M37 46 V49 M15 27 H18 M15 37 H18 M46 27 H49 M46 37 H49", WHITE, 2.5)
                  + bar(28, 28, 8, 8, AMBER)),
+        # Valcon's own apps.
+        "valcon-inspector": tile('<path d="M19 14 H34 L42 22 V31 A11 11 0 0 0 30 47 L30.5 48 H19 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>'
+                                 '<path d="M34 14 V19 a3 3 0 0 0 3 3 H42 Z" fill="#B9C0CC"/>'
+                                 + line("M22 26 H34 M22 32 H29", "#5A6474", 2)
+                                 + f'<circle cx="39.5" cy="39.5" r="7" fill="none" stroke="{AMBER}" stroke-width="3"/>' + line("M44.8 44.8 L49.5 49.5", AMBER, 3.5)),
+        "valcon-recon": tile(line("M32 32 L19 20 M32 32 L46 22 M32 32 L45 45 M32 32 L19 43", WHITE, 2.5)
+                             + dot(19, 20, 4) + dot(46, 22, 4) + dot(45, 45, 4) + dot(19, 43, 4) + dot(32, 32, 7, AMBER)),
+        "valcon-netscan": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0", WHITE, 2.5) + line("M32 32 m-9 0 a9 9 0 1 1 18 0 a9 9 0 1 1 -18 0", WHITE, 2)
+                               + f'<path d="M32 32 L43 18 A17.8 17.8 0 0 1 49.5 28.5 Z" fill="{AMBER}" fill-opacity=".45"/>' + line("M32 32 L43.5 18.5", AMBER) + dot(24, 38, 2.8, AMBER)),
+        "valcon-vault": tile('<path d="M20 14 H42 a4 4 0 0 1 4 4 V46 a4 4 0 0 1 -4 4 H20 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>' + bar(17, 14, 5, 36, "#B9C0CC", 2)
+                             + line("M29.5 31 V27 a4.5 4.5 0 0 1 9 0 V31", "#C96F08", 2.8) + bar(26, 30, 16, 12, AMBER, 2.5) + dot(34, 35.2, 1.8, "#14100A") + bar(33.1, 35.4, 1.8, 3.6, "#14100A", .9)),
+        "valcon-monitor": tile(line("M18.5 43 A17 17 0 1 1 45.5 43", WHITE, 3.5) + line("M32 33 L41 23.5", AMBER, 3.5) + dot(32, 33, 4, AMBER)
+                               + line("M26 45 H38", WHITE, 2.5)),
+        "valcon-settings": tile(GEAR + dot(32, 32, 5.5, AMBER)),
+        "valcon-welcome": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0")
+                               + f'<path d="M41 23 L35.4 35.4 L28.6 28.6 Z" fill="{AMBER}" stroke="{AMBER}" stroke-width="1.5" stroke-linejoin="round"/>'
+                               '<path d="M23 41 L28.6 28.6 L35.4 35.4 Z" fill="#F2F4F7" stroke="#F2F4F7" stroke-width="1.5" stroke-linejoin="round"/>'),
         "kmenuedit": tile("".join(bar(17 + 11 * (i % 3), 17 + 11 * (i // 3), 8, 8, AMBER if i == 4 else WHITE, 2) for i in range(9))),
     }

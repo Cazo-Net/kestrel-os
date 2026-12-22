@@ -9,6 +9,7 @@ out=$1
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
+python3 "$part/terminal/symbols.py" "$out" art/logo.svg
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"

@@ -117,7 +117,6 @@ until the desktop is ready.
   back as soon as the desktop is up, or when a start fails.
 
 
-- Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
