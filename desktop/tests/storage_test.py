@@ -286,10 +286,11 @@ def installer(vm, a, check):
     vm.wait_text("Next", timeout=120)
     check("The installer starts without asking for the storage's passphrase", '"locked"' in vm.sh("valcon-storage status --json")[1])
     vm.forward("Region")
+    time.sleep(3 * SLOW)  # the map loads, and a click during that is lost
     vm.forward("Keyboard model")
     vm.forward("Erase disk")
     _, (x, y) = vm.wait_text("Select storage device")
-    vm.click(x + 400, y)  # open the list of disks
+    vm.click(x + 250, y)  # open the list of disks
     time.sleep(3 * SLOW)
     vm.screenshot("8-installer-disks")
     seen = " / ".join(text for text, _ in vm.words() if "/dev/" in text)
