@@ -185,7 +185,7 @@ class Display(Page):
             self.column.insertWidget(self.column.indexOf(self.night.card) + 1 + i, card)
             rows = {"card": card,
                     "on": card.row("Use this screen", "", Switch(), words="enable disable external"),
-                    "main": card.row("Main screen", "Shows the top bar and the dock.", Switch(), words="primary"),
+                    "main": card.row("Main screen", "Shows the side bar.", Switch(), words="primary"),
                     "size": card.row("Resolution", "", Choice(), words="pixels size"),
                     "rate": card.row("Refresh rate", "Higher is smoother and uses more power.", Choice(), words="hertz hz fps"),
                     "vary": card.row("Variable refresh rate", "The screen waits for each picture, so movement does not tear.", Choice(VARY),

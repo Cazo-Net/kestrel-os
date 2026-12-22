@@ -89,10 +89,13 @@
 				<Category>Core</Category>
 				<Not><Category>KDE</Category></Not>
 			</And>
+			<Filename>org.gnome.ColorProfileViewer.desktop</Filename>
 			<Filename>org.kde.drkonqi.coredump.gui.desktop</Filename>
 			<Filename>org.kde.kinfocenter.desktop</Filename>
 			<Filename>org.kde.kmenuedit.desktop</Filename>
 			<Filename>org.kde.plasma.emojier.desktop</Filename>
+			<Filename>system-config-printer.desktop</Filename>
+			<Filename>systemsettings.desktop</Filename>
 			<Filename>vim.desktop</Filename>
 		</Exclude>
 	</Menu>

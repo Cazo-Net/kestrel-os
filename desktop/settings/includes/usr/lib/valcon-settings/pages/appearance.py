@@ -97,7 +97,7 @@ class Theme(QAbstractButton):
 class Appearance(Page):
     name, title, icon, again = "look", "Desktop", "draw-brush-symbolic", 0
     also = ("themes", "appearance")
-    note = "Themes, dock, windows and terminal."
+    note = "Themes, side bar, windows and terminal."
     words = "theme color colour dark light wallpaper background dock terminal font icons look"
     more = (("kcm_wallpaper", "Wallpaper"), ("kcm_colors", "Colors"), ("kcm_fonts", "Fonts"), ("kcm_icons", "Icons"),
             ("kcm_cursortheme", "Pointer"), ("kcm_style", "Look of the controls"), ("kcm_desktoptheme", "Look of the panels"),
@@ -126,15 +126,15 @@ class Appearance(Page):
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
         self.snap.control.chosen.connect(self.set_snap)
-        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
+        self.hide_bar = self.switch(look, "Hide the side bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
-        self.bar = look.row("Bar position", "Where the main bar sits.", Segments((("left", "Left"), ("right", "Right"), ("bottom", "Bottom"))), words="panel dock side")
+        self.bar = look.row("Edge of the side bar", "Right-click the bar to change what is in it.",
+                            Segments((("left", "Left"), ("right", "Right"), ("bottom", "Bottom"))), words="panel dock taskbar launcher")
         self.bar.control.chosen.connect(lambda side: self.do(lambda: run(TOOL, "bar", side)))
         self.fast = self.switch(look, "Performance mode", "Fewer effects and less work in the background, for slower computers.", "fast speed slow lag effects blur",
                                 lambda on: run(TOOL, "performance", "on" if on else "off"))
         for title, note, page, words in (
                 ("Windows and workspaces", "Arrange windows side by side, gaps, number of workspaces.", "windows", "tiling virtual desktops"),
-                ("Dock", "Its place and when it hides.", "dock", "panel taskbar launcher"),
                 ("Terminal", "Colors, font, transparency and prompt.", "terminal", "konsole console shell prompt cursor opacity")):
             look.row(title, note, button("Open", lambda p=page: self.do(lambda: open_app("valcon-customize", p))), words=words)
         self.speed = look.row("Speed of animations", "", Choice(((0.0, "Off"), (0.5, "Fast"), (0.75, "Valcon's own speed"), (1.0, "Normal"), (2.0, "Slow"))),

@@ -61,7 +61,7 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     highlightMoveDuration: 0
     onCurrentIndexChanged: Qt.callLater(selectBest)
-    PC3.ScrollBar.vertical: PC3.ScrollBar {}
+    PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
     delegate: MouseArea {
         id: result
@@ -71,7 +71,9 @@ ListView {
         readonly property bool current: ListView.isCurrentItem
         readonly property color ink: current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
 
-        width: list.width
+        // Beside the scroll bar, not below it
+        x: sheet.mirrored ? list.width - width : 0
+        width: list.width - (bar.visible ? bar.width : 0)
         height: 58
         hoverEnabled: true
         onContainsMouseChanged: if (containsMouse && sheet.pointing) list.choose(index)

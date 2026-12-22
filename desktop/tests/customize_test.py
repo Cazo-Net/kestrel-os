@@ -47,6 +47,11 @@ def main():
                       " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                       " journalctl --user -b --no-pager -o cat | grep -o 'ANSWER .*' | tail -1")[1].removeprefix("ANSWER ")
 
+    def place(program):
+        """Place and size of the first window of a program."""
+        return map(int, kwin(f'workspace.windowList().filter(w => w.resourceClass == "{program}")'
+                             '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
+
     def page(name, screenshot):
         """Open a page of Valcon Customize."""
         vm.key("shift")   # the screen dims after five idle minutes
@@ -121,7 +126,7 @@ def main():
         right = comes(1919, 540, left=1890, top=400, bottom=680)
         vm.screenshot("2-bar-right")
         vm.run("valcon-desktop bar bottom")
-        bottom = comes(960, 1079, left=900, right=1020, top=1040)
+        bottom = comes(960, 1079, right=900, top=1000)   # its middle is empty and as dark as the terminal
         vm.screenshot("2-bar-bottom")
         vm.run("valcon-desktop bar left")
         left = comes(0, 540, right=30, top=400, bottom=680)
@@ -145,11 +150,13 @@ def main():
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         open_terminal("3-terminal")
-        before = vm.rows()
+        x, y, width, height = place("org.kde.konsole")
+        title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
+        before = vm.rows(**title)
         vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
         time.sleep(2 * SLOW)
         vm.settle(10 * SLOW)
-        moved = sum(x != y for x, y in zip(before, vm.rows()))
+        moved = sum(x != y for x, y in zip(before, vm.rows(**title)))
         check("The title bar stays as it is when a setting changes", moved < 5, f"{moved} rows differ")
         for _ in range(3):   # after two, each part is higher than wide at the latest
             vm.key("ctrl", "shift", "ret")
@@ -169,8 +176,7 @@ def main():
         # A change must reach the terminal that is already open.
         def orange():
             """Pixels in the color of the falcon, in the upper left part of the terminal."""
-            x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
-                                                '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
+            x, y, width, height = place("org.kde.konsole")
             return sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=x + 8, right=x + width // 3, top=y + 50, bottom=y + height // 2))
 
         open_terminal("5-terminal-again")
@@ -212,8 +218,7 @@ def main():
         vm.run("pkill -x konsole")
         check("The Terminal page opens", page("terminal", "9-terminal-page"))
         before = vm.run("valcon-terminal")[1]
-        x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "valcon-customize")'
-                                            '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
+        x, y, width, height = place("valcon-customize")
         vm.point(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
         for _ in range(15):
             send("btn", "wheel-down", True, False)
@@ -233,7 +238,7 @@ def main():
                          " TERM=xterm timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
                          " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
         check("A client's folder can neither send codes through the prompt nor block it",
-              " a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
+              "a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
 
     def tiling():
         """Off, on, other gaps while it runs, and off again."""

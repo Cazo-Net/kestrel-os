@@ -100,6 +100,8 @@ const names = {
     "org.kde.kate": "Editor",
     "org.kde.gwenview": "Photos",
     "org.kde.okular": "Reader",
+    "org.kde.partitionmanager": "Partitions",
+    "org.kde.skanpage": "Scan",
     "org.kde.ark": "Archives",
     "org.kde.spectacle": "Screenshot",
     "org.kde.plasma-systemmonitor": "Monitor",
