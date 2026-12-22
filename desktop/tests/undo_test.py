@@ -48,7 +48,9 @@ def repository(target):
         repo = target / "opt/repo" / stage
         repo.mkdir(parents=True)
         package(repo, "demo-app", f"{stage}.0", {"usr/share/demo-app/version": stage + "\n"},
-                "echo \"${LD_PRELOAD:-none}\" > /usr/share/demo-app/preload\nwhile [ -e /run/wait ]; do sleep 1; done\n")
+                "waits() { grep -q eatmydata /proc/$1/maps && echo no || echo yes; }\n"
+                "echo \"dpkg waits: $(waits $PPID), its scripts: $(waits $$)\" > /usr/share/demo-app/waits\n"
+                "while [ -e /run/wait ]; do sleep 1; done\n")
         package(repo, "demo-tool", f"{stage}.0", {"usr/share/demo-tool/x": stage})
         if stage == "2":  # an update after which nothing starts: no init, and a broken newer kernel
             package(repo, "demo-boot", "2.0", {"usr/share/demo-boot/x": "2"},
@@ -75,6 +77,11 @@ def make_disk(a):
     extra.mkdir()
     shutil.copytree(DESKTOP / "undo", extra / "undo")
     repository(extra / "system")
+    # Stands in for the VPN block of valcon-privacy, which looks for the owner's choice early in the start.
+    block = extra / "system/usr/lib/systemd/system/valcon-privacy-block.service"
+    block.parent.mkdir(parents=True)
+    block.write_text("[Unit]\nDefaultDependencies=no\nAfter=local-fs.target\nConditionPathExists=/etc/valcon-privacy/block.json\n"
+                     "[Service]\nType=oneshot\nExecStart=/usr/bin/touch /run/blocked\n[Install]\nWantedBy=multi-user.target\n")
     first = "size=300M,type=uefi" if a.firmware == "uefi" else "size=2M,type=21686148-6449-6E6F-744E-656564454649"
     grub = "grub-install --target=i386-pc /dev/vdb" if a.firmware == "bios" else \
         "grub-install --target=x86_64-efi --no-nvram --force-extra-removable; mkdir -p /boot/efi/EFI/debian; cp -n /boot/efi/EFI/*/grub.cfg /boot/efi/EFI/debian/ || true"
@@ -126,12 +133,13 @@ cp /src/undo/hooks/*.chroot $t/tmp/hook
 cat > $t/tmp/setup <<-'EOF'
 	set -ex
 	sh /tmp/hook
+	systemctl enable valcon-privacy-block
 	useradd -m -s /bin/bash -G audio robin
 	echo robin:first-password | chpasswd
 	ln -s 1 /opt/repo/now
 	apt-get update
 	apt-get install -y demo-app demo-boot demo-tool
-	grep none /usr/share/demo-app/preload
+	grep 'dpkg waits: yes' /usr/share/demo-app/waits
 	{grub}
 	update-initramfs -u -k all
 	update-grub
@@ -295,13 +303,13 @@ def main():
         upgrade = "export DEBIAN_FRONTEND=noninteractive; ln -sfn {} /opt/repo/now; apt-get update -qq; "
         rc, out = vm.sh(upgrade.format(2) + "apt-get install -y demo-app 2>&1; valcon-undo list")
         check("The update installs and can be undone", rc == 0 and "Before updating demo-app" in out, out.splitlines()[-1])
-        rc, out = vm.sh("cat /usr/share/demo-app/preload; ls -A /run/valcon-undo; grub-editenv /boot/grub/grubenv list")
+        rc, out = vm.sh("cat /usr/share/demo-app/waits; ls -A /run/valcon-undo; grub-editenv /boot/grub/grubenv list")
         check("dpkg does not wait for the disk, and the update counts as finished",
-              "eatmydata" in out and "updating" not in out, out)
+              "dpkg waits: no, its scripts: yes" in out and "updating" not in out, out)
         rc, out = vm.sh("""echo mine > /home/robin/later; echo robin:second-password | chpasswd
 useradd -m newcomer; echo newcomer:third-password | chpasswd; usermod -aG video robin
 mkdir -p /etc/NetworkManager/system-connections; echo psk > /etc/NetworkManager/system-connections/cafe
-mkdir /opt/mine; echo tool | tee /opt/mine/x > /usr/local/bin/x
+mkdir /opt/mine /etc/valcon-privacy; echo tool | tee /opt/mine/x > /usr/local/bin/x; echo on > /etc/valcon-privacy/block.json
 echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; echo goes > /etc/later; valcon-undo back""")
         check("'valcon-undo back' prepares it", rc == 0 and "next restart" in out and vm.undo_list()["planned"], out)
         vm.restart()
@@ -313,6 +321,8 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
                         "getent shadow robin newcomer | cmp - /home/robin/hashes && id -nG robin && id newcomer")
         check("Files, own tools, passwords, accounts and Wi-Fi stay as they are now",
               rc == 0 and "mine\nstays\npsk\ntool\ntool" in out and "video" in out, out)
+        rc, out = vm.sh("ls /run/blocked")
+        check("The VPN block works from that start on", rc == 0, out)
         before = len(vm.undo_list()["points"])
         rc, out = vm.sh("apt-get update -qq; apt-get -s upgrade | grep ^Inst; unattended-upgrade -v 2>&1 | tail -5; dpkg-query -W 'demo-*'")
         check("The undone version does not come back by itself", "demo-app\t1.0" in out and "Inst demo-app" not in out, out[-300:])

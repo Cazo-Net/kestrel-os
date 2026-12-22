@@ -28,9 +28,13 @@ NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # The same goes for what they put in /opt themselves. Home folders are on a subvolume of their own.
 OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/valcon-privacy", "usr/local", "var/mail",
                "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containers", "var/lib/docker",
-               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/spool/cron", "var/www",
+               "var/lib/fprint", "var/lib/mysql", "var/lib/postgresql", "var/lib/valcon-security", "var/spool/cron",
+               "var/www",
                # Accounts stay, so what limits the gaming account must stay with it.
-               "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/cron.deny", "var/lib/valcon-gaming/account-made")
+               "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/systemd/logind.conf.d/valcon-gaming.conf",
+               "etc/cron.deny", "var/lib/valcon-gaming/account-made")
+# The gaming add-on's menu entry goes back with the add-on: without Steam it would open nothing.
+STEAM = "usr/local/share/applications/steam.desktop"
 
 
 def run(*command, **options):
@@ -419,6 +423,8 @@ def keep_accounts(old, new):
 
 def keep_data(old, new):
     packaged, failed = set(), []
+    entry = new / STEAM
+    steam = entry.read_text() if entry.exists() else None
     for root in (old, new):
         for f in (root / "var/lib/dpkg/info").glob("*.list"):
             packaged |= set(re.findall(r"^/opt/([^/\n]+)", f.read_text(), re.M))
@@ -435,6 +441,11 @@ def keep_data(old, new):
                 run("cp", "-a", "--reflink=auto", str(source), str(target))
         except (OSError, subprocess.CalledProcessError) as error:
             failed.append(f"{name}: {getattr(error, 'stderr', None) or error}")
+    if steam:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        write(entry, steam)
+    elif entry.exists() and "valcon-gaming" in entry.read_text():
+        entry.unlink()
     if failed:
         raise OSError("; ".join(failed))
 

@@ -22,7 +22,8 @@ If the computer goes off during an update, its next start goes back to before it
 | --- | --- |
 | Programs from packages, and the kernel | Home folders, `/root`, `/srv` and logs |
 | The system's settings in `/etc` | Accounts, passwords and groups |
-| Everything not in the other column | Wi-Fi, VPN and Bluetooth connections, the VPN block, scheduled jobs |
+| Everything not in the other column | Wi-Fi, VPN and Bluetooth connections, scheduled jobs |
+| | The VPN block, the security mode, and the limits of the gaming account |
 | | Databases, containers, virtual machines, and web pages in `/var/www` |
 | | Flatpak apps, and what you put in `/opt` or `/usr/local` yourself |
 
@@ -69,7 +70,8 @@ Going back can be undone too: the system you left is in the list.
 dpkg normally waits for the disk after every file, so that a power cut can't leave half a
 system. Here the earlier system is already safe on the disk. So dpkg doesn't wait, and
 `valcon-undo after-apt` writes everything out at the end. If the power goes before that, the
-next start goes back. Only an update of GRUB waits as usual, because going back needs GRUB.
+next start goes back. The scripts in the packages still wait, and so does an update of GRUB,
+because going back needs GRUB.
 
 Snapper would take the snapshots as well. It doesn't cover a separate `/boot`, the entry in
 the boot menu, or the accounts, and those are most of this folder.

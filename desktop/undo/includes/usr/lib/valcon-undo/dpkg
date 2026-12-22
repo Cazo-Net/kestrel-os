@@ -2,5 +2,6 @@
 # apt starts dpkg through this. While the system as it was is safe on the disk, dpkg need not
 # wait for the disk after every file: "valcon-undo after-apt" writes everything out at the end.
 # If the computer goes off in between, its next start goes back to before the update.
-[ ! -s /run/valcon-undo/updating ] || export LD_PRELOAD=libeatmydata.so.1
-exec /usr/bin/dpkg "$@"
+# Started this way, only dpkg itself doesn't wait. LD_PRELOAD would reach the packages' scripts too.
+[ -s /run/valcon-undo/updating ] || exec /usr/bin/dpkg "$@"
+exec /lib64/ld-linux-x86-64.so.2 --argv0 dpkg --preload libeatmydata.so.1 /usr/bin/dpkg "$@"

@@ -6,6 +6,8 @@ ConditionPathExists=|/run/valcon-undo/result
 RequiresMountsFor=/boot /var/log
 After=systemd-remount-fs.service local-fs.target
 Before=sysinit.target systemd-tmpfiles-setup.service
+# These look at once for the choices that this service brings over.
+Before=valcon-privacy-block.service valcon-security.service
 
 [Service]
 Type=oneshot
