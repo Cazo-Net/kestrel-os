@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
+#include <QProcess>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
@@ -169,6 +170,12 @@ public:
     {
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
                                                                                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("activateLauncherMenu")));
+    }
+
+    /** A home folder can be older than the side bar. */
+    Q_INVOKABLE void renew() const
+    {
+        QProcess::startDetached(QStringLiteral("valcon-desktop"), {QStringLiteral("renew")});
     }
 
 Q_SIGNALS:

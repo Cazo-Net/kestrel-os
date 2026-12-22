@@ -18,6 +18,7 @@
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
+  valcon-desktop renew               give a home folder from before the side bar today's look
 
 Without a value, a setting prints the current one. "wallpaper current" does that for the
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
@@ -401,6 +402,23 @@ def reset():
     set_wallpaper("theme")
 
 
+def renew():
+    """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
+    It has the bar and the dock of that time, and the older settings of its theme."""
+    layout = home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
+    if "com.cazonet.valcon.tasks" in layout.read_text():
+        return   # the user has put the launcher on a bar of its own
+    name = current_theme()
+    set_theme(name if name in themes() else "dark")
+    state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
+    state.mkdir(parents=True, exist_ok=True)
+    shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
+    plasma("""for (const p of panels()) {
+        if (p.widgets("com.cazonet.valcon.launcher").length || p.widgets("org.kde.plasma.icontasks").length) p.remove();
+    }
+    loadTemplate("com.cazonet.valcon.bar");""")
+
+
 def shortcuts():
     """The current keys for the actions Valcon sets, as [(description, keys)]."""
     return [(text, keys) for _, text, keys in grouped_shortcuts()]
@@ -457,6 +475,8 @@ def main(args):
         print(CURRENT[args[0]]())
     elif args == ["reset"]:
         reset()
+    elif args == ["renew"]:
+        renew()
     elif args == ["shortcuts"]:
         group = ""
         for title, text, keys in grouped_shortcuts():

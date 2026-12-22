@@ -330,6 +330,9 @@ def newer(vm, a, check):
     check("Files and networks carry over", "kept" in out and "test-net" in out and out.endswith("valcon"), out.replace("\n", "; "))
     rc, out = vm.sh("sleep 20; ls -d /run/live/persistence/valcon-storage/system-*; cat /usr/share/valcon/image-id; which tree; grep ^valcon: /etc/shadow | cut -c1-12")
     check("System changes of the old image are gone, the password stays", out.count("system-") == 1 and "/tree" not in out and ":$6$" in out, out)
+    rc, out = vm.sh("cat /home/valcon/.config/plasma-org.kde.plasma.desktop-appletsrc")
+    check("The home folder has this image's side bar", "com.cazonet.valcon.tasks" in out and "org.kde.plasma.icontasks" not in out)
+    vm.screenshot("9-newer")
     vm.off()
 
 

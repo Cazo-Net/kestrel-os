@@ -125,6 +125,9 @@ The side bar appears when the pointer touches the left edge of the screen, and h
 after that. Its falcon button, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it.
 
+A home folder from an older Valcon still has the top bar and the dock of that time. It gets the
+side bar, and the new look of its theme, a few seconds after the first login.
+
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
 folder with 150,000 files that takes 0.15 seconds. Hidden folders, other disks and the folders of

@@ -154,6 +154,10 @@ PlasmoidItem {
     Timer {
         interval: 5000
         running: !content.active
-        onTriggered: content.active = true
+        onTriggered: {
+            content.active = true;
+            // A bar without the open apps is from before the side bar.
+            if (!Plasmoid.containment.applets.some(a => a.pluginName === "com.cazonet.valcon.tasks")) System.Shell.renew();
+        }
     }
 }
