@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Security
+GenericName=Security mode
+Comment=Turn on stricter protection, and see which parts really work
+Exec=valcon-security window
+Icon=valcon-security
+Categories=System;Security;Settings;Qt;
+Keywords=security;firewall;usb;lock;harden;protection;privacy;
+StartupWMClass=valcon-security
