@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Name the applications after what they do: Files, Terminal, Text Editor.
+
+The changed entries go to /usr/local/share/applications, which comes before /usr/share, so
+the packages stay as they are. The application's own name becomes its description, so the
+launcher still finds it by that name. Other languages use the description they already have.
+"""
+import pathlib
+import re
+
+NAMES = {
+    "org.kde.ark": "Archive Manager",
+    "org.kde.dolphin": "Files",
+    "org.kde.gwenview": "Image Viewer",
+    "org.kde.kate": "Text Editor",
+    "org.kde.kinfocenter": "System Information",
+    "org.kde.konsole": "Terminal",
+    "org.kde.okular": "Document Viewer",
+    "org.kde.spectacle": "Screenshot",
+}
+target = pathlib.Path("/usr/local/share/applications")
+target.mkdir(parents=True, exist_ok=True)
+
+for ident, name in NAMES.items():
+    text = pathlib.Path(f"/usr/share/applications/{ident}.desktop").read_text()
+    # The entry itself ends where its first action starts.
+    entry, *actions = re.split(r"(?m)^(?=\[(?!Desktop Entry\]))", text)
+    own = re.search(r"(?m)^Name=(.*)$", entry)[1]
+    names = [f"Name={name}"] + [f"Name{language}={value}" for language, value in re.findall(r"(?m)^GenericName(\[.+?\])=(.*)$", entry)
+                                if ident != "org.kde.kinfocenter"]
+    entry = re.sub(r"(?m)^(Generic)?Name(\[.+?\])?=.*\n", "", entry)
+    entry = entry.replace("[Desktop Entry]\n", "\n".join(["[Desktop Entry]", *names, f"GenericName={own}", ""]), 1)
+    (target / f"{ident}.desktop").write_text("".join([entry, *actions]))
+    print(f"{own} is called {name}")

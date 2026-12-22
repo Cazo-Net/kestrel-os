@@ -1,5 +1,5 @@
 # Only for the build, not installed in the image.
-# Needed to compile decoration/.
+# Needed to compile decoration/ and style/.
 cmake
 g++
 make

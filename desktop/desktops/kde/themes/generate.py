@@ -106,7 +106,7 @@ def main():
             "X-Plasma-APIVersion": "2"}, indent=4) + "\n")
         icons = "ValconDark" if t["dark"] else "ValconLight"
         write(f"{package}/contents/defaults", f"""[kdeglobals][KDE]
-widgetStyle=Breeze
+widgetStyle=Valcon
 
 [kdeglobals][General]
 ColorScheme={scheme}

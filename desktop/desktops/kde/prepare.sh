@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run by build.sh inside the build chroot: generate the themes and the startup, compile the
-# window decoration and unpack downloads.
+# Run by build.sh inside the build chroot: generate the themes and the startup, compile the window
+# decoration, the widget style and a startup program, and unpack downloads.
 # usage: prepare.sh INCLUDES_DIR
 set -eu
 part=$(dirname "$0")
@@ -15,10 +15,12 @@ python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"
 oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
 
-# The window decoration is a compiled plugin.
-cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build "$part/decoration/build" --parallel
-DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
+# The window decoration and the widget style are compiled plugins.
+for plugin in decoration style; do
+	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+	cmake --build "$part/$plugin/build" --parallel
+	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
+done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng
 
