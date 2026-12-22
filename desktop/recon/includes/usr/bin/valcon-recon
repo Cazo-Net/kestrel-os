@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+import sys
+
+sys.path[:0] = ["/usr/lib/valcon-recon", "/usr/lib/valcon-ai"]
+
+from valcon_recon.window import main
+
+sys.exit(main())
