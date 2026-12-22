@@ -113,10 +113,11 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.places.setIconSize(QSize(20, 20))
         for name, icon in ICONS.items():
             item = QListWidgetItem(QIcon.fromTheme(icon), name)
+            item.setData(APP, name)
             item.setSizeHint(QSize(160, 38))
             self.places.addItem(item)
-        self.places.currentItemChanged.connect(lambda item, _old: item and self.open_place(item.text()))
-        self.places.itemClicked.connect(lambda item: self.open_place(item.text()))
+        self.places.currentItemChanged.connect(lambda item, _old: item and self.open_place())
+        self.places.itemClicked.connect(lambda item: self.open_place())
 
         self.find = QLineEdit()
         self.find.setPlaceholderText("Search all apps")
@@ -179,6 +180,17 @@ class Window(ui.ThemeWatch, QMainWindow):
         have = catalog.Catalog.info(catalog.CACHE / "catalog.db")
         if old or have.get("made_from") != catalog.stamp(catalog.sources()):
             self.start(Job(["/usr/bin/nice", *WORKER, "refresh"], "Getting the latest list of apps", then=self.freshened, quiet=True))
+        self.look_for_updates()
+
+    def look_for_updates(self):
+        if not self.looked and any(s == "flathub" for s, _ in self.installed):
+            self.looked = True
+            self.start(Job([*WORKER, "updates"], "Looking for updates", then=self.found_updates, quiet=True))
+
+    def count_updates(self):
+        """Show the number of updates beside Installed, where it is seen from every page."""
+        item = self.places.item(self.places.count() - 1)
+        item.setText(f"{item.data(APP)} ({len(self.updates)})" if self.updates else item.data(APP))
 
     def freshened(self, job):
         if job.answer.get("error"):
@@ -241,7 +253,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.more.setText(text)
         self.more.clicked.connect(lambda: action())
 
-    def open_place(self, _name):
+    def open_place(self):
         if self.find.text():
             self.find.clear()
             self.typing.stop()
@@ -252,7 +264,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.pages.setCurrentIndex(0)
         if self.find.text().strip():
             return self.search()
-        name = self.places.currentItem().text()
+        name = self.places.currentItem().data(APP)
         self.heading.setText(name)
         self.offer_more()
         self.note.setText("")
@@ -321,9 +333,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.note.setText("Debian's apps are updated together with the system.")
         elif self.updates is None:
             self.note.setText("Looking for updates")
-            if not self.looked:
-                self.looked = True
-                self.start(Job([*WORKER, "updates"], "Looking for updates", then=self.found_updates, quiet=True))
+            self.look_for_updates()
         elif self.updates:
             self.note.setText(f"{len(self.updates)} {'app has' if len(self.updates) == 1 else 'apps have'} an update. Debian's apps are updated together with the system.")
             self.offer_more("Update all", lambda: self.start(Job([*WORKER, "update"], "Updating apps", "update", self.updated)))
@@ -335,12 +345,14 @@ class Window(ui.ThemeWatch, QMainWindow):
             # Runtimes that apps share count as one update of their own only when no app has one.
             every = job.answer["updates"]
             self.updates = [r for r in every if r.startswith("app/")] or every[:1]
-        if self.pages.currentIndex() == 0 and self.places.currentItem().text() == "Installed" and not self.find.text():
+        self.count_updates()
+        if self.pages.currentIndex() == 0 and self.places.currentItem().data(APP) == "Installed" and not self.find.text():
             self.show_updates() if job.answer.get("done") else self.note.setText("Could not look for updates. Check the internet connection.")
 
     def updated(self, job):
         if job.answer.get("done"):
             self.updates = []
+        self.count_updates()
         if self.pages.currentIndex() == 0:
             self.show_place()
 
@@ -496,6 +508,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def changed(self, _job):
         self.read_installed()
         self.updates, self.looked = None, False
+        self.look_for_updates()
         if self.pages.currentIndex():
             self.draw_app()
         else:

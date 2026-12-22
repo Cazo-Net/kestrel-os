@@ -82,7 +82,8 @@ Choose an app, then **Install**. The page of an app says where it comes from:
 - Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
   opens without a network, and `apt update` does not get bigger. New ones come with a new image.
 - Flathub's list is fetched when you open the store and the last one is older than a day. The
-  first time it takes about 115 MB of disk space. Nothing runs while the store is closed.
+  first time it takes about 115 MB of disk space. It also looks for updates of
+  installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
 - Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
