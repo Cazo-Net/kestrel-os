@@ -16,7 +16,7 @@ mime = pathlib.Path("/usr/share/mime")
 generic = dict(line.replace("/", "-").split(":") for line in (mime / "generic-icons").read_text().split())
 names = {line.replace("/", "-") for line in (mime / "types").read_text().split()} | set(generic.values())
 names |= {icon.stem for icon in pathlib.Path("/usr/share/icons/breeze/mimetypes/64").glob("*.svg")}
-taken = {icon.stem for directory in ("apps", "large") for icon in (theme / directory).iterdir()}
+taken = {icon.stem for directory in ("apps", "large", "emblems") for icon in (theme / directory).iterdir()}
 
 
 def kind_of(name):

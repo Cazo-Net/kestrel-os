@@ -91,8 +91,8 @@ LINES = {
     "system-reboot object-rotate-right": [TURN],
     "object-rotate-left": ["M4.5 11 a6.5 6.5 0 1 0 2 -4.7 M4.2 3.5 V7.2 H7.9"],
     "system-log-out application-exit": [G["logout"]],
-    "system-lock-screen object-locked lock emblem-locked": [G["lock"]],
-    "object-unlocked emblem-unlocked": [G["lock"].replace("a3.5 3.5 0 0 1 7 0 V10", "a3.5 3.5 0 0 1 6.7 -1.4")],
+    "system-lock-screen object-locked lock": [G["lock"]],
+    "object-unlocked": [G["lock"].replace("a3.5 3.5 0 0 1 7 0 V10", "a3.5 3.5 0 0 1 6.7 -1.4")],
     "system-switch-user system-users group": [G["people"]],
     "user user-identity actor im-user": [G["person"]],
     "system-run": [G["prompt"]],
@@ -122,6 +122,8 @@ LINES = {
     # Going places
     "go-previous arrow-left go-previous-view": ["M13.5 5 L7.5 11 L13.5 17"],
     "go-next arrow-right go-next-view": ["M8.5 5 L14.5 11 L8.5 17"],
+    "valcon-enter": ["M4.5 11 H17.5 M12 5.5 L17.5 11 L12 16.5"], # the button on the lock screen
+    "valcon-enter-rtl": ["M17.5 11 H4.5 M10 5.5 L4.5 11 L10 16.5"],
     "go-up arrow-up go-up-search": ["M5 13.8 L11 7.8 L17 13.8"],
     "go-down arrow-down go-down-search": ["M5 8.2 L11 14.2 L17 8.2"],
     "arrow-up-double go-top go-first-view": ["M5 10.5 L11 5 L17 10.5 M5 16.5 L11 11 L17 16.5"],
@@ -179,7 +181,9 @@ LINES = {
     "mail-send document-send": ["M3.5 10.5 L18.5 4 L13.5 18 L10.5 12.5 Z M10.5 12.5 L18.5 4"],
     "bookmark-new": [G["bookmark"], "M11 6.3 V11.3 M8.5 8.8 H13.5"],
     "bookmarks bookmarks-organize": [G["bookmark"]],
-    "rating": [G["star"]],
+    "rating starred": [G["star"], ("solid", G["star"])],
+    "rating-half": [G["star"], ("solid", "M11 3.5 V15.4 L6.3 18 L7.3 12.7 L3.4 9 L8.7 8.4 Z")],
+    "rating-unrated non-starred": [G["star"]],
     "tools-report-bug": ["M7 10 a4 4 0 0 1 8 0 V13 a4 4 0 0 1 -8 0 Z M11 9.5 V17 M8.5 6.7 L7 4.5 M13.5 6.7 L15 4.5 M7 11.5 H3.5 M15 11.5 H18.5 "
                          "M7.4 15 L4.5 17 M14.6 15 L17.5 17"],
     "tools-check-spelling": ["M3.5 13.5 L7 4.5 L10.5 13.5 M4.8 10.5 H9.2", "M9.5 16 L12.5 19 L18.5 11.5"],
@@ -256,11 +260,11 @@ LINES = {
     "audio-headphones audio-headset": ["M4 13.5 V11 a7 7 0 0 1 14 0 V13.5", panel(3.5, 12.5, 3.5, 6, 1) + panel(15, 12.5, 3.5, 6, 1)],
 
     # Messages
-    "dialog-error data-error state-error emblem-error": [("NegativeText", CIRCLE), ("NegativeText", "M8.2 8.2 L13.8 13.8 M13.8 8.2 L8.2 13.8")],
-    "dialog-warning data-warning state-warning emblem-warning emblem-important": [("NeutralText", TRIANGLE)],
-    "dialog-information data-information state-information emblem-information": [("Highlight", INFO)],
-    "dialog-question emblem-question": [("Highlight", ASK)],
-    "dialog-positive data-success state-ok emblem-success emblem-checked task-complete": [("PositiveText", CIRCLE), ("PositiveText", "M7.5 11.3 L10 13.8 L14.6 8.6")],
+    "dialog-error data-error state-error": [("NegativeText", CIRCLE), ("NegativeText", "M8.2 8.2 L13.8 13.8 M13.8 8.2 L8.2 13.8")],
+    "dialog-warning data-warning state-warning": [("NeutralText", TRIANGLE)],
+    "dialog-information data-information state-information": [("Highlight", INFO)],
+    "dialog-question": [("Highlight", ASK)],
+    "dialog-positive data-success state-ok task-complete": [("PositiveText", CIRCLE), ("PositiveText", "M7.5 11.3 L10 13.8 L14.6 8.6")],
     "dialog-password": [G["key"]],
     "security-high": [("PositiveText", G["shield"])],
     "security-medium": [("NeutralText", SHIELD + "M11 7.3 V11.5" + point((11, 14.5)))],

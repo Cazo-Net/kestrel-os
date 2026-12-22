@@ -197,7 +197,7 @@ MouseArea {
     }
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(root.panel, 0.45)
+        color: Qt.alpha(root.panel, 0.2)
         opacity: root.awake ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     }
@@ -334,7 +334,7 @@ MouseArea {
                 RoundButton {
                     size: 46
                     text: i18nd("plasma_shell_org.kde.plasma.desktop", "Unlock")
-                    icon.name: root.passwordless ? "object-unlocked" : LayoutMirroring.enabled ? "go-previous" : "go-next"
+                    icon.name: root.passwordless ? "object-unlocked" : root.LayoutMirroring.enabled ? "valcon-enter-rtl" : "valcon-enter"
                     fill: root.accent
                     sign: Kirigami.Theme.highlightedTextColor
                     enabled: !pause.running

@@ -84,7 +84,7 @@ FOLD = "M39 5 L52 18 H43 a4 4 0 0 1 -4 -4 Z"
 
 def file(glyph, color):
     return (f'<path d="{PAGE}" fill="#EEF1F6"/><path d="{PAGE}" fill="none" stroke="#000" stroke-opacity=".16"/>'
-            f'<path d="{FOLD}" fill="{color}" fill-opacity=".85"/>' + mark(glyph, 32, 37, 28, color, 1, 2))
+            f'<path d="{FOLD}" fill="{color}" fill-opacity=".85"/>' + (mark(glyph, 32, 37, 28, color, 1, 2) if glyph else ""))
 
 
 # What a file is: its mark, the color of the mark, and a pattern for the names of its icons.
@@ -93,17 +93,18 @@ INK, AMBER, BLUE, GREEN, RED, VIOLET, TEAL = "#5A6474", "#D97706", "#2F6FC2", "#
 # Small icons have no page behind them, so the same colors must work on light and on dark.
 BRIGHT = {INK: None, AMBER: "#E8891C", BLUE: "#4C8DE8", GREEN: "#45A870", RED: "#E05A5A", VIOLET: "#9475E6", TEAL: "#2FA3B3"}
 FILES = {
+    "empty": (None, INK, r"zerosize"),
     "certificate": ("shield", GREEN, r"certificate|pkcs|pkix|x509|pem-key"),
     "key": ("key", AMBER, r"pgp|encrypted|keygroup|keystore|kwallet|vpn"),
     "capture": ("pulse", TEAL, r"pcap"),
     "database": ("database", TEAL, r"sql|database|access|kexi"),
     "machine": ("stack", BLUE, r"virtualbox-(vbox|ov)|\bovf|\bova"),
     "package": ("package", AMBER, r"package|appimage|flatpak|snap\b|x-deb|rpm|xpinstall|extension|x-jar|java-archive"),
-    "disc": ("disc", INK, r"\biso|cd-image|disk|squashfs|ms-wim|-cue|cda$|k3b|efi|virtualbox"),
-    "book": ("book", RED, r"pdf|postscript|djvu|dvi|epub|mobi|comic|fictionbook|fb2|chm|viewps"),
+    "disc": ("disc", INK, r"\biso|cd-image|disk|squashfs|ms-wim|-cue|cda$|k3b|\befi|virtualbox|blockdevice|x-content|media-floppy"),
+    "book": ("book", RED, r"pdf|postscript|djvu|dvi|epub|mobi|comic|fictionbook|fb2|chm|winhlp|viewps"),
     "archive": ("archive", AMBER, r"zip|compress|\b(us)?tar|zstd|lz4|lzma|\brar|7z|-ace|-arc|-arj|-ar$|archive|cpio|lha$|lzop|tzo|zoo|\bxz|macbinary|binhex"),
     "font": ("font", INK, r"font"),
-    "message": ("mail", BLUE, r"^message|msoutlook|mail|mbox"),
+    "message": ("mail", BLUE, r"^message|^multipart|msoutlook|ms-tnef|mail|mbox"),
     "calendar": ("calendar", RED, r"calendar"),
     "contact": ("person", BLUE, r"vcard|contact|address-book|ldif"),
     "table": ("table", GREEN, r"spreadsheet|excel|csv|tab-separated|calc|gnumeric|quattro|\.xl[st]|siag"),
@@ -112,11 +113,12 @@ FILES = {
     "formula": ("formula", INK, r"formula|math|labplot"),
     "chart": ("chart", GREEN, r"chart"),
     "document": ("lines", BLUE, r"document|word|writer|rtf|abiword|odf|oasis|libreoffice|lyx|publisher|onenote|scribus|mswrite|office\.do"),
+    "model": ("package", VIOLET, r"^model|blender"),
     "image": ("image", VIOLET, r"^image|krita|qpicture"),
-    "audio": ("music", RED, r"^audio|podcast|audacity|midi"),
-    "video": ("film", RED, r"^video|flash|realmedia|quicktime|kdenlive|mplayer|^uri-|subrip|srt|sami|vtt|microdvd|mpsub|ssa$|subviewer|n-ogg"),
+    "audio": ("music", RED, r"^audio|podcast|audacity|midi|mpegurl|-ram$"),
+    "video": ("film", RED, r"^video|ms-asf|flash|realmedia|quicktime|kdenlive|mplayer|^uri-|subrip|srt|sami|vtt|microdvd|mpsub|ssa$|subviewer|n-ogg"),
     "web": ("globe", BLUE, r"html|rss|atom|css|mswinurl"),
-    "link": ("link", INK, r"shortcut|desktop$|directory$"),
+    "link": ("link", INK, r"shortcut|desktop$|directory$|symlink|symbolic-link|fifo|socket"),
     "transfer": ("download", INK, r"torrent|nzb|partial|getlist"),
     "data": ("braces", TEAL, r"json|cbor|xml|xsl|xsd|yaml|toml|relaxng|rdf|opml|dtd|sgml|schema|wml|glade|designer|resource"),
     "script": ("prompt", GREEN, r"shellscript|powershell|fishscript|nuscript|x-bat|x-csh|executable|awk|perl|msdownload|dosexec|wasm|troff-man|"
@@ -126,8 +128,8 @@ FILES = {
     "code": ("code", AMBER, r"^text-x-(?!generic|plain|readme|authors|copying|credits|install|nfo|hex)|script|python|php|ruby|rust|java|"
                             r"csharp|dockerfile|x-m4|kcsrc|qml|gettext|linguist|translation|xliff"),
     "binary": ("binary", INK, r"octet-stream|hex|firmware|rom$|pak$|-it87|rdata"),
-    "game": ("gamepad", VIOLET, r"game|godot|blender"),
-    "discarded": ("trash", INK, r"trash|zerosize|temporary"),
+    "game": ("gamepad", VIOLET, r"game|godot"),
+    "discarded": ("trash", INK, r"trash|temporary"),
     "text": ("lines", INK, r"^text|readme|copying|authors"),
     "unknown": ("question", INK, r"."),
 }

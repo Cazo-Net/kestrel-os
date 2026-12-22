@@ -18,7 +18,7 @@ from apps import apps, drawing_tile
 from files import BRIGHT, FILES, FOLDERS, SCHEME, TINTS, file, folder, trash
 from glyphs import GLYPHS
 from lines import FOLDER, LINES
-from messages import MESSAGES
+from messages import EMBLEMS, MESSAGES
 from settings import SETTINGS
 
 THEME = pathlib.Path(sys.argv[1]) / "usr/share/icons/ValconDark"
@@ -32,7 +32,7 @@ HARDWARE = ("drive-harddisk drive-harddisk-root drive-partition drive-multidisk 
             "smartphone phone", "network-wired", "network-wireless", "network-bluetooth preferences-system-bluetooth")
 
 SIZES = {"apps": (22, 512, "Applications"), "lines": (16, 31, "Actions"), "large": (32, 512, "Places"), "files": (32, 512, "MimeTypes"),
-         "files-small": (16, 31, "MimeTypes")}
+         "files-small": (16, 31, "MimeTypes"), "emblems": (8, 64, "Emblems")}
 
 
 def write(directory, names, size, body):
@@ -82,6 +82,8 @@ for names in HARDWARE:
     write("large", names, 64, drawing_tile(" ".join(paths)))
 for names, body in MESSAGES.items():
     write("large", names, 64, SCHEME + body)
+for names, body in EMBLEMS.items():
+    write("emblems", names, 16, SCHEME + body)
 
 for glyph, names in FOLDERS.items():
     write("lines", symbolic(names), 22, wire([GLYPHS[glyph] if glyph else FOLDER]))
@@ -96,7 +98,7 @@ write("large", "user-trash-full", 64, trash(full=True))
 
 for kind, (glyph, color, pattern) in FILES.items():
     write("files", f"valcon-{kind}", 64, file(glyph, color))
-    small = wire([GLYPHS[glyph]])
+    small = wire([GLYPHS[glyph or "page"]])
     write("files-small", f"valcon-{kind}", 22, small.replace('stroke="currentColor"', f'stroke="{BRIGHT[color]}"') if BRIGHT[color] else small)
 # The hook 0620-valcon-file-icons gives these icons the names of all file types, and removes this list.
 (THEME / "files/kinds.json").write_text(json.dumps({kind: pattern for kind, (_, _, pattern) in FILES.items()}, indent=1) + "\n")
