@@ -101,7 +101,7 @@ def main():
         klipper = "busctl --user call org.kde.klipper /klipper org.kde.klipper.klipper"
         vm.run(f"{klipper} setClipboardContents s northwind-password")
         _, copied = vm.run(f"{klipper} getClipboardHistoryMenu")
-        pid = vm.run("pgrep -f '/usr/bin/valcon-client' | tail -1")[1].split()[-1]
+        pid = vm.run("pgrep -x valcon-client")[1].split()[-1]   # the window, which clears the clipboard last
         _, out = vm.run("for p in $(pgrep -f 'valcon-client|valcon-inside'); do grep -H -E '^(Name|RssAnon)' /proc/$p/status; done")
         print("memory:", " ".join(out.split()), flush=True)
         vm.key("alt", "tab")
