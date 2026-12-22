@@ -3,6 +3,7 @@
 
     python3 test_inspector.py          run as an ordinary user, not root
 """
+import datetime
 import hashlib
 import io
 import json
@@ -14,12 +15,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "includes/usr/lib/valcon-inspector"))
 sys.path.insert(0, str(HERE))
 import inspector
+import malware
 import report
 import samples
 import sandbox
@@ -31,7 +34,13 @@ class Case(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.dir = pathlib.Path(d.name)
+        self.dir = pathlib.Path(d.name) / "files"
+        self.dir.mkdir()
+        # Never the database of the person who runs the tests.
+        self.data = pathlib.Path(d.name) / "data"
+        environment = unittest.mock.patch.dict(os.environ, XDG_DATA_HOME=str(self.data))
+        environment.start()
+        self.addCleanup(environment.stop)
 
     def inspect(self, name, contents):
         path = self.dir / name
@@ -165,6 +174,107 @@ class HostileFiles(Case):
         return str(self.dir / "f")
 
 
+class KnownMalware(Case):
+    """Uses a tiny database made here. Real ones are signed and are not in the repository."""
+
+    STATE = {"date": "2026-12-20T08:00:00+00:00", "age_days": 2, "old": False, "version": 1, "signatures": 3}
+
+    def setUp(self):
+        super().setUp()
+        folder = pathlib.Path(malware.folder())
+        folder.mkdir(parents=True)
+        (folder / "test.hdb").write_text(f"{hashlib.md5(samples.EICAR).hexdigest()}:{len(samples.EICAR)}:Win.Test.EICAR_HDB-1\n")
+        (folder / "test.ndb").write_text(f"Win.Test.Marker-1:0:*:{b'VALCON-MARKER'.hex()}\nPUA.Test.Marker-2:0:*:{b'VALCON-UNWANTED'.hex()}\n")
+        self.folder = folder
+
+    def scan(self, name, contents, **state):
+        with unittest.mock.patch.object(malware, "status", return_value={**self.STATE, **state}):
+            return self.inspect(name, contents)
+
+    def names(self, r, finding):
+        return [e["text"] for f in r["findings"] if f["id"] == finding for e in f["evidence"] if e["kind"] == "signature"]
+
+    def test_known_malware_is_named_also_inside_archives(self):
+        deep = samples.zipped({"b.zip": samples.zipped({"a.txt": b"xx VALCON-MARKER xx"})})
+        for name, contents in (("a.txt", b"xx VALCON-MARKER xx"), ("deep.zip", deep),
+                               ("a.tar.gz", samples.tarred({"a.txt": b"xx VALCON-MARKER xx"}, mode="w:gz"))):
+            with self.subTest(name):
+                r = self.scan(name, contents)
+                self.assertEqual(self.names(r, "known-malware"), ["Win.Test.Marker-1.UNOFFICIAL"])
+                self.assertEqual((r["summary"]["level"], r["findings"][0]["id"]), ("high", "known-malware"))
+                self.assertIn("Win.Test.Marker-1", report.as_text(r))
+                self.assertIn("Win.Test.Marker-1", report.as_html(r))
+
+    def test_packed_databases_load(self):
+        # Real databases are packed like this one, which is the unsigned kind.
+        rule = f"Win.Test.Packed-1:0:*:{b'VALCON-PACKED'.hex()}\n".encode()
+        start, end = "ClamAV-VDB:22 Dec 2026 08-00 +0000:1:1:90:", ":x:test:1798000000"
+        info = f"{start}X{end}\npacked.ndb:{len(rule)}:{hashlib.sha256(rule).hexdigest()}\n".encode()
+        body = samples.tarred({"COPYING": b"x", "packed.info": info, "packed.ndb": rule}, mode="w:gz")
+        (self.folder / "packed.cud").write_bytes(f"{start}{hashlib.md5(body).hexdigest()}{end}".encode().ljust(512) + body)
+        r = self.scan("a.txt", b"xx VALCON-PACKED xx")
+        self.assertEqual(self.names(r, "known-malware"), ["Win.Test.Packed-1.UNOFFICIAL"])
+
+    def test_eicar_is_called_a_test(self):
+        r = self.scan("eicar.txt", samples.EICAR)
+        self.assertEqual(self.names(r, "eicar-test-file"), ["Win.Test.EICAR_HDB-1.UNOFFICIAL"])
+        self.assertNotIn("known-malware", self.ids(r))
+
+    def test_unwanted_programs_are_not_called_malware(self):
+        r = self.scan("a.txt", b"VALCON-UNWANTED")
+        self.assertEqual(r["summary"]["level"], "medium")
+        self.assertIn("suspected-malware", self.ids(r))
+
+    def test_no_match_is_never_called_safe(self):
+        r = self.scan("a.txt", b"hello")
+        self.assertEqual(r["findings"], [])
+        self.assertIn("does not mean the file is safe", r["summary"]["text"])
+        self.assertIn("Malware that is not in the database, which is from 20 December 2026, 2 days old.", r["not_checked"])
+        self.assertIn("20 December 2026", str(r["facts"]))
+        self.assertIn({"id": "malware", "title": "Known malware", "status": "done", "detail": ""}, r["checks"])
+        self.assertIn("Update it", " ".join(self.scan("a.txt", b"hello", age_days=30, old=True)["not_checked"]))
+
+    def test_encrypted_parts_are_a_gap(self):
+        r = self.scan("locked.zip", samples.encrypted_zip())
+        self.assertIn("Known malware inside password-protected parts.", r["not_checked"])
+
+    def test_a_failed_scan_makes_the_report_incomplete(self):
+        (self.folder / "daily.cvd").write_bytes(b"ClamAV-VDB:damaged" + bytes(600))
+        r = self.scan("a.txt", b"hello")
+        self.assertTrue(r["summary"]["incomplete"])
+        self.assertIn("Known malware, at least in part.", " ".join(r["not_checked"]))
+
+    def test_too_little_memory(self):
+        with unittest.mock.patch.object(malware, "MEMORY_PER_SIGNATURE", 1 << 50):
+            r = self.scan("a.txt", b"hello")
+        self.assertTrue(r["summary"]["incomplete"])
+        self.assertIn("not have enough free memory", " ".join(r["not_checked"]))
+
+    def test_hostile_output(self):
+        r = malware.result("/file: \x1b[2J FOUND\n/file: A B FOUND\n/file: Good-1 FOUND\nother: X FOUND\n/file: OK\n", self.STATE)
+        self.assertEqual([[e["text"] for e in f["evidence"]] for f in r["findings"]], [["Good-1"]])
+
+    def test_without_a_database(self):
+        self.assertIsNone(malware.status())
+        r = self.inspect("a.txt", b"hello")
+        self.assertIsNone(r["malware_database"])
+        self.assertIn("has not been downloaded", " ".join(r["not_checked"]))
+
+    def test_age(self):
+        for name, stamp in (("main.cvd", 1_700_000_000), ("daily.cld", 1_797_900_000)):
+            head = f"ClamAV-VDB:01 Jan 2026 00-00 +0000:27:1000:90:{'0' * 32}:sig:builder:{stamp}"
+            (self.folder / name).write_bytes(head.encode().ljust(512) + b"data")
+        now = datetime.datetime.fromtimestamp(1_797_900_000, datetime.timezone.utc)
+        state = malware.status(now + datetime.timedelta(days=3, hours=1))
+        self.assertEqual((state["age_days"], state["old"], state["signatures"]), (3, False, 2000))
+        self.assertTrue(malware.status(now + datetime.timedelta(days=8))["old"])
+
+    def test_nothing_is_downloaded_during_an_inspection(self):
+        with unittest.mock.patch.object(malware, "update_command", side_effect=AssertionError):
+            self.scan("a.txt", b"hello")
+            self.inspect("b.txt", b"hello")
+
+
 class TheFileIsLeftAlone(Case):
     def test_nothing_about_the_file_changes(self):
         path = self.dir / "a.sh"
@@ -200,7 +310,7 @@ class TheFileIsLeftAlone(Case):
         real = sandbox.command
         self.addCleanup(setattr, sandbox, "command", real)
         for broken in (["/nonexistent"], ["/bin/false"]):
-            sandbox.command = lambda *a: broken
+            sandbox.command = lambda *a, broken=broken: broken
             with self.assertRaises(sandbox.InspectorError):
                 self.inspect("a.txt", b"hello")
 
