@@ -37,6 +37,8 @@ PUBLIC_6 = ipaddress.ip_network("2000::/3")
 OUT = re.compile(r"out[- ]of[- ]scope|not in scope|exclu(?:ded|sions?)\b", re.I)
 IN = re.compile(r"\W*(?:targets? )?in[- ]scope(?: targets?)?\W*\Z", re.I)
 # Lines of the rules that a tester should see first. This only finds them, it doesn't judge them.
+PACE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.\d+)?\s*(?:(?:https?\s+)?(?:requests?|reqs?|queries|calls)\s*(?:/|per|an?|each|every)\s*|r(?=p[sm]\b)p?)"
+                  r"(s(?:ec(?:ond)?)?|m(?:in(?:ute)?)?)\b", re.I)
 KEY = re.compile(r"automat|scann|\brate\b|rate.?limit|requests? (?:per|a|/)|per second|throttl|\bheaders?\b|user.?agent|\bvpn\b|gateway|nuclei|"
                  r"out[- ]of[- ]scope|not in scope|do not|don't|must not|prohibit|forbid|not allowed|not permitted", re.I)
 HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
@@ -405,6 +407,12 @@ def important(rules):
     """The lines of the rules to read first, in the program's own words."""
     found = [line(t, 400) for t in clean(rules).splitlines() if KEY.search(t)]
     return list(dict.fromkeys(found))[:15]
+
+
+def allowed_rate(rules):
+    """The rate to start with: the lowest one that the rules name in figures, and never more than RATE."""
+    found = [int(n.replace(",", "")) // (60 if unit.lower().startswith("m") else 1) for n, unit in PACE.findall(clean(rules))]
+    return max(1, min([RATE, *found]))
 
 
 # Keeping

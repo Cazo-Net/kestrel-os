@@ -215,6 +215,17 @@ class Reading(unittest.TestCase):
                 bounty.check_header(bad)
 
 
+class Pace(unittest.TestCase):
+    def test_a_limit_in_the_rules_lowers_the_start(self):
+        for text, rate in (("At most 5 requests per second.", 5), ("max 3 req/s", 3), ("2 rps", 2), ("120 requests per minute", 2), ("60 rpm", 1), ("10 requests/minute", 1),
+                           ("4 HTTP requests a second", 4), ("5 requests per second, 2 requests per second on the API", 2), ("0 requests per second", 1), ("1.5 requests per second", 1)):
+            self.assertEqual(bounty.allowed_rate(text), rate, text)
+
+    def test_nothing_in_the_rules_raises_it(self):
+        for text in ("", "Be gentle.", "50 requests per second", "1,000 requests per second", "Reward: 5 to 10 per second report"):
+            self.assertEqual(bounty.allowed_rate(text), bounty.RATE, text)
+
+
 class Home(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
@@ -429,7 +440,7 @@ class Pages(Asking):
         for part in ("Send the header X-Bug-Bounty", "At most 5 requests per second", "blog.acme.test", "May be tested: 121", "Office network"):
             self.assertIn(part, said)
         b.header.setText("X-Bug-Bounty: me")
-        b.rate.setValue(5)
+        self.assertEqual(b.rate.value(), 5)     # from the rules
         self.button(b.check, "Create and open in Recon").click()
         self.assertEqual(w.pages.currentIndex(), 1)
         r = w.recon

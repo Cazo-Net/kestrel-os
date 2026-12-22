@@ -62,7 +62,8 @@ program's page. One button makes the workspace and opens it in Recon, or in Clie
 
 The program's rules stay beside the scope, with the lines about scanning, speed and headers first. Before the first connection
 you must confirm that the rules allow automated scans. If you enter a header that the program asks for, httpx and Nuclei send
-it. The number of requests a second that you enter is the most that you can set for a scan.
+it. The number of requests a second that you enter is the most that you can set for a scan. It starts at
+10, or lower if the rules name a lower number of requests per second or minute.
 
 Read the program again at any time to update the scope. The findings and the earlier scope are kept.
 
