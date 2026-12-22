@@ -156,6 +156,8 @@ public:
 			back = call.arguments().value(0).toString();
 			return m_bus.send(call.createReply());
 		}
+		if (call.member() != u"CheckAuthorization")
+			return false;	// KDE's own library looks at polkit as soon as it is there
 		asked = call.signature() + ' ' + call.arguments().value(1).toString();
 		QDBusArgument answer;
 		answer.beginStructure();
