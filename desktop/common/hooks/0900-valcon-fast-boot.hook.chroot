@@ -9,6 +9,9 @@ locale-gen
 . /etc/default/locale 2>/dev/null || true
 LANG=${LANG:-en_US.UTF-8} setupcon --save-only
 [ -f /etc/console-setup/cached_setup_terminal.sh ]
+# console-setup trusts these files only while they are newer than its settings, and the
+# image gives everything that changed during the build the same time.
+touch -d 2000-01-01 /etc/default/keyboard /etc/default/console-setup
 # NetworkManager runs the network. ifupdown would only bring up the loopback interface,
 # which systemd already does.
 systemctl disable networking.service
