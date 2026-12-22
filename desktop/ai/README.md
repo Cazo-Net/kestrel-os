@@ -12,7 +12,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - Commands the model suggests run in a sandbox: no network, read-only disk, one writable work folder.
 - Scans run only against targets in the client's `scope.toml`, inside its dates, with an allowed list of options.
 - Text from files, logs and scanners is marked as untrusted before the model sees it.
-- A finding is saved only if its evidence is in the saved output of a run, and the user confirms it.
+- A finding is saved only if a run's saved output shows it on a line about that target, and the user confirms it. The evidence kept is the output's own words, not the model's.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
