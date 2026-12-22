@@ -187,7 +187,8 @@ serial log and screenshots of the virtual display in `tests/results/`.
 `tests/customize_test.py` does the same for everything that the user can change about the
 look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration.
 `tests/inspector_test.py` is for Valcon Inspector, `tests/privacy_test.py` for Valcon
-Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/settings_test.py` works the
+Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` goes through
+Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
@@ -259,7 +260,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |

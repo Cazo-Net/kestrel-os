@@ -12,7 +12,9 @@ libkf6dbusaddons-dev
 libkf6guiaddons-dev
 libkf6kio-dev
 libkf6parts-dev
+libkf6texteditor-dev
 libkf6windowsystem-dev
+libkf6xmlgui-dev
 libpoppler-qt6-dev
 ninja-build
 pkgconf

@@ -291,7 +291,7 @@ def main():
         vm.screenshot("4-menu")
         launcher = dict(right=800, bottom=600)
         before = vm.rows(**launcher)
-        for k in "kate":
+        for k in "kate":   # what KDE's editor is called finds Valcon's as well
             vm.key(k)
             time.sleep(0.3)
         found = vm.wait_for_change(before, 30 * slow, **launcher)
@@ -302,9 +302,9 @@ def main():
         edge = amber.index(True) if any(amber) else 0
         check("Launcher selects the best result", any(amber[edge + 2:edge + 30]))
         vm.key("ret")
-        rc, _ = vm.wait("pgrep -x kate", 30 * slow)
+        rc, _ = vm.wait("pgrep -x valcon-editor", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
-        vm.run("pkill kate")
+        vm.run("pkill -x valcon-editor")
         rc, out = vm.run("qdbus6 org.kde.KWin /KWin supportInformation | grep -E '^Plugin: |^Compositing Type'")
         check("Windows use the Valcon decoration", "com.cazonet.valcon" in out, out.replace("\n", "; "))
         rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -E 'com.cazonet.valcon.*(Error|error|not a type|not installed)'")
