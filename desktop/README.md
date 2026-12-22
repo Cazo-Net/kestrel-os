@@ -24,11 +24,12 @@ location, a keyboard layout, a disk, and your name and password.
 
 - **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
   when there is room, installing beside another system are the alternatives.
-- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with LUKS2. The boot screen asks
-  for the passphrase. It can't be recovered. With manual partitioning, add an unencrypted
-  `/boot` of 1 GiB, or the installer stops.
-- The password you choose is the only one on the system. It needs at least 8 characters.
-  The root account has none; use `sudo`.
+- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
+  characters and must be hard to guess: four unrelated words work well. With manual
+  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+- The password you choose is the only one on the system. It needs at least 8 characters and
+  can't be a common word. The root account has none; use `sudo`.
 
 The installed system gets Debian's security updates every day by itself. Run
 `sudo apt update && sudo apt upgrade` for the rest.
@@ -88,7 +89,8 @@ needs only PySide6.
 This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
 from that disk, logs in, checks the system, updates it and restarts again. It needs
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
-`tests/results/install-<name>/`.
+`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
+refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
 
 ## Change it
 

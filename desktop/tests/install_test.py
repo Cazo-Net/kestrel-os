@@ -14,6 +14,7 @@ from desktop_test import KVM, TOP, VERSION, VM as LiveVM
 
 SLOW = 1 if KVM else 6
 USER, PASSWORD, PASSPHRASE = "robin", "Kestrel-flies-42", "open sesame 77"
+WEAK = "Summer2026"  # as a disk passphrase
 WIDTH, HEIGHT = 1920, 1080
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret"}
 # Keys that are elsewhere on a German keyboard, for --layout de.
@@ -201,6 +202,10 @@ class VM(LiveVM):
         raise TimeoutError(command)
 
 
+class Finished(Exception):
+    pass
+
+
 def wait_desktop(vm, user, timeout=300):
     end = time.time() + timeout * SLOW
     while time.time() < end:
@@ -257,9 +262,9 @@ def install(vm, a, check):
         vm.press("Encrypt system")  # it is on unless turned off
     else:
         vm.press("Passphrase")
-        vm.type(PASSPHRASE)
-        vm.key("tab")
-        vm.type(PASSPHRASE)
+        for field in range(2):
+            vm.type(WEAK if a.weak else PASSPHRASE)
+            vm.key("tab")
         time.sleep(2 * SLOW)
         vm.words()
         check("The installer takes a disk passphrase", vm.button is not None)
@@ -278,6 +283,14 @@ def install(vm, a, check):
     vm.press("Choose a password to keep your account safe", dy=32)
     for field in range(2):
         vm.key("ctrl", "a")
+        vm.type("password1")
+        vm.key("tab")
+    time.sleep(2 * SLOW)
+    vm.words()
+    check("A common password is refused", vm.button is None and vm.find("dictionary check") is not None)
+    vm.press("Choose a password to keep your account safe", dy=32)
+    for field in range(2):
+        vm.key("ctrl", "a")
         vm.type(PASSWORD)
         vm.key("tab")
         if field == 0:
@@ -290,6 +303,12 @@ def install(vm, a, check):
     vm.forward("Continue with Installation")
     vm.screenshot("09-confirm")
     vm.key("ret")  # Install Now
+    if a.weak:
+        vm.wait_text("disk passphrase is too weak", timeout=300)
+        vm.screenshot("10-weak-passphrase")
+        rc, out = vm.sh("lsblk -no NAME /dev/vda; blkid /dev/vda")
+        check("A weak disk passphrase stops the installer before it changes the disk", out == "vda", out)
+        return
     started = time.time()
     time.sleep(20 * SLOW)
     vm.screenshot("10-installing")
@@ -357,6 +376,7 @@ def main():
     p.add_argument("--work", type=pathlib.Path, required=True, help="folder for the virtual disk")
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true")
+    p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
     p.add_argument("--cpus", type=int, default=min(4, os.cpu_count() or 1))
@@ -384,6 +404,8 @@ def main():
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
+        if a.weak:
+            raise Finished
 
         # First start from the disk, without the ISO.
         vm = VM(a, results, None)
@@ -394,8 +416,9 @@ def main():
         check("It runs from the disk", "ext4" in root and "overlay" not in root, root)
         (results / "disks.txt").write_text(out + "\n")
         if a.encrypt:
-            rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:'")
-            check("The disk is encrypted with LUKS2", rc == 0 and "2" in out and root.startswith("/dev/mapper/luks"), " ".join(out.split()))
+            rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:|cipher: |Cipher key:'")
+            check("The disk is encrypted with LUKS2, AES-XTS and a 512-bit key", rc == 0 and root.startswith("/dev/mapper/luks") and all(
+                w in " ".join(out.split()) for w in ("Version: 2", "argon2id", "cipher: aes-xts-plain64", "Cipher key: 512 bits")), " ".join(out.split()))
         if a.firmware == "secureboot":
             rc, out = vm.sh("mokutil --sb-state")
             check("Secure Boot is on", "SecureBoot enabled" in out, out)
@@ -440,6 +463,8 @@ def main():
         check("Files and updates are still there after a restart", "kept" in out and "install ok installed" in out, out.replace("\n", "; "))
         stop(vm)
         check("It shuts down", vm.proc.returncode == 0)
+    except Finished:
+        pass
     except Exception as e:  # a failed run must still leave its results
         check("Test run completed", False, f"{type(e).__name__}: {e}")
         try:
