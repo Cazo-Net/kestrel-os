@@ -14,7 +14,7 @@ if [ "${1:-}" = --greeting ]; then
 		row '' "Developed by CAZO NET"
 		row '' "Debian $(cat /etc/debian_version)   $(uname -m)"
 		row '' "Kernel $(uname -r)"
-	} < /usr/share/valcon/falcon.txt
+	} < /usr/share/valcon/falcon-symbols.txt
 	printf '\n'
 	exit
 fi

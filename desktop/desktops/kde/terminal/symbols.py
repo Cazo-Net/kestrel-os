@@ -5,7 +5,7 @@ usage: symbols.py OUTPUT_DIR LOGO_SVG
 
 A terminal forgets pictures when its window changes size, but it keeps text. Each piece fills
 one cell of JetBrains Mono, the terminal's font, and takes the color of the text around it.
-valcon-info prints the large falcon from usr/share/valcon/falcon.txt. Prompts can use the
+valcon-info prints the large falcon from usr/share/valcon/falcon-symbols.txt. Prompts can use the
 small one, which is two characters wide.
 """
 import pathlib
@@ -101,4 +101,4 @@ fonts.mkdir(parents=True, exist_ok=True)
 font.save(fonts / "ValconSymbols.ttf")
 share = out / "usr/share/valcon"
 share.mkdir(parents=True, exist_ok=True)
-(share / "falcon.txt").write_text("\n".join(large) + "\n")
+(share / "falcon-symbols.txt").write_text("\n".join(large) + "\n")

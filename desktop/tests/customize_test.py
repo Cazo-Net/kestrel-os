@@ -149,6 +149,8 @@ def main():
         vm.run("valcon-desktop tiling off")   # so that the window has a size of its own
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
+        lines, size = map(int, vm.run("valcon-info --greeting | wc -lc")[1].split())
+        check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
         open_terminal("3-terminal")
         x, y, width, height = place("org.kde.konsole")
         title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
