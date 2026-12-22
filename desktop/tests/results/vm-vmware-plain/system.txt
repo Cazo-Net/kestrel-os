@@ -1,0 +1,7 @@
+d995882f18d64b049e7f216f4179d94d
+00:03.0 VGA compatible controller: Red Hat, Inc. Virtio 1.0 GPU (rev 01)
+	Subsystem: Red Hat, Inc. QEMU
+	Kernel driver in use: virtio-pci
+00:04.0 SCSI storage controller: VMware PVSCSI SCSI Controller (rev 02)
+1280x800
+qemu
