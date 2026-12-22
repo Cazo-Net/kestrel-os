@@ -107,6 +107,9 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/ap
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+# The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
+mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
+cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
 
 # The Valcon AI assistant: its files, our own build of the model server, and the model.

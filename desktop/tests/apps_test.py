@@ -4,7 +4,7 @@
 Runs each app's tests inside the system, starts the app the way the launcher does, uses it
 with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
-import argparse, io, json, pathlib, tarfile, time
+import argparse, http.server, io, json, pathlib, tarfile, threading, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
@@ -53,7 +53,32 @@ def vault(vm, check):
     vm.run("pkill -f /usr/bin/valcon-vault")
 
 
-APPS = {"vault": vault}
+def netscan(vm, check):
+    rc, out = vm.run(f"python3 -B apps/tests/test_netscan.py > netscan.log 2>&1; {OUTCOME} netscan.log; grep took netscan.log", 300 * SLOW)
+    check("Network Scanner: the tests pass on a made-up network", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    # QEMU's own small network: a router at 10.0.2.2, which is this computer, and a name server at 10.0.2.3
+    page = type("Page", (http.server.BaseHTTPRequestHandler,), {
+        "log_message": lambda *a: None, "do_GET": lambda s: (s.send_response(200), s.end_headers(), s.wfile.write(b"<title>Test page</title>"))})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8123), page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    launch(vm, "valcon-netscan")
+    write(vm, "Test network\t\tQEMU user network\t \t\n")
+    time.sleep(3 * SLOW)
+    vm.key("f5")
+    rc, out = vm.run("cd ~/engagements/test-network; for i in $(seq 60); do sleep 3; grep -q '\"result\": \"done\"' network.json && break; done; "
+                     "python3 -c 'import json; d = json.load(open(\"network.json\"))[\"devices\"]; "
+                     "print({v[\"address\"]: {p: q[\"text\"] for p, q in v[\"ports\"].items()} for v in d.values()})'; cd", 240 * SLOW)
+    check("Network Scanner: finds the devices of the real network", all(a in out for a in ("10.0.2.2'", "10.0.2.3'", "10.0.2.15'")), out)
+    check("Network Scanner: names the service on an open port", "'8123': 'Test page" in out)
+    vm.key("tab")
+    vm.key("down")
+    time.sleep(2 * SLOW)
+    vm.screenshot("netscan")
+    server.shutdown()
+    vm.run("pkill -f /usr/bin/valcon-netscan")
+
+
+APPS = {"vault": vault, "netscan": netscan}
 
 
 def main():
