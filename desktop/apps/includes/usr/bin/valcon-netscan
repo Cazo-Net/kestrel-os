@@ -1,0 +1,9 @@
+#!/usr/bin/python3 -I
+import sys
+
+sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-ai"]
+
+from valcon_apps import ui
+from valcon_netscan.window import Window
+
+ui.start("valcon-netscan", "Valcon Network Scanner", Window)

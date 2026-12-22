@@ -1,0 +1,555 @@
+"""The monitor's window: an overview, the programs, and the network connections."""
+import datetime
+import os
+import re
+import signal
+import sys
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QLocale, QProcess, Qt, QTimer
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout, QHeaderView, QLineEdit, QMainWindow,
+                               QScrollArea, QSplitter, QStackedWidget, QTabBar, QTreeWidget, QTreeWidgetItem)
+
+from valcon_apps import ui
+from valcon_apps.ui import Card, box, button, label, plain
+from valcon_netscan.ports import KNOWN
+
+from . import model
+from .chart import Chart, Key, Meter
+from .model import size
+
+PAGES = ("overview", "programs", "network")
+INSPECTOR = "/usr/bin/valcon-inspector"
+Role = Qt.ItemDataRole
+
+
+def percent(n):
+    return f"{n:.0f} %" if n >= 9.95 or n < .05 else f"{n:.1f} %"
+
+
+class Row(QTreeWidgetItem):
+    """A row that sorts by its values and not by their text."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.values = ()
+
+    def show(self, values, texts):
+        self.values = values
+        for i, text in enumerate(texts):
+            if self.text(i) != text:
+                self.setText(i, text)
+
+    def __lt__(self, other):
+        i = self.treeWidget().sortColumn()
+        a, b = self.values[i], other.values[i]
+        return a < b if a != b else self.values[0] > other.values[0]
+
+
+def table(columns, wide=0):
+    t = QTreeWidget()
+    t.setHeaderLabels(columns)
+    t.setFrameShape(QFrame.Shape.NoFrame)
+    t.setUniformRowHeights(True)
+    t.setAllColumnsShowFocus(True)
+    t.setSortingEnabled(True)
+    t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    t.header().setStretchLastSection(False)
+    for i in range(len(columns)):
+        t.header().setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i == wide else QHeaderView.ResizeMode.Interactive)
+    return t
+
+
+class Apps:
+    """Names and icons of installed apps, from their desktop files."""
+
+    FOLDERS = (Path.home() / ".local/share/applications", Path("/usr/local/share/applications"), Path("/usr/share/applications"),
+               Path("/var/lib/flatpak/exports/share/applications"))
+
+    def __init__(self):
+        self.known = {}
+
+    def find(self, unit):
+        if unit not in self.known:
+            self.known[unit] = ("", "")
+            for folder in self.FOLDERS if unit and "/" not in unit else ():
+                try:
+                    text = (folder / f"{unit}.desktop").read_text(errors="replace").split("\n[", 1)[0]
+                except OSError:
+                    continue
+                name, icon = (re.search(rf"^{key}=(.+)$", text, re.M) for key in ("Name", "Icon"))
+                self.known[unit] = (name[1].strip() if name else "", icon[1].strip() if icon else "")
+                break
+        return self.known[unit]
+
+
+class Window(ui.ThemeWatch, QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Valcon Monitor")
+        self.resize(1120, 740)
+        self.load, self.programs, self.apps = model.Load(), model.Programs(), Apps()
+        self.shown = None        # key of the program in the details
+        self.rows, self.links = {}, {}
+        self.beat, self.at = 0, time.monotonic()
+        self.tabs = QTabBar()
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        for text, icon in (("Overview", "utilities-system-monitor"), ("Programs", "view-list-details"), ("Network", "network-wired")):
+            self.tabs.addTab(QIcon.fromTheme(icon), text)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search")
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(QIcon.fromTheme("edit-find"), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setMaximumWidth(300)
+        self.search.textChanged.connect(lambda: self.refresh())
+        self.everything = QCheckBox("Show system programs")
+        self.everything.setToolTip("Also show programs of the system and of other users")
+        self.everything.toggled.connect(lambda: self.refresh())
+        self.pages = QStackedWidget()
+        for page in (self.make_overview(), self.make_programs(), self.make_network()):
+            self.pages.addWidget(page)
+        self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
+                                      self.pages, gap=0))
+        self.tabs.currentChanged.connect(self.turn)
+        for i in range(3):
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, lambda i=i: self.tabs.setCurrentIndex(i))
+        QShortcut(QKeySequence("Ctrl+F"), self, self.find)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.search.clear)
+        self.clock = QTimer(self, interval=1000)
+        self.clock.timeout.connect(self.tick)
+        self.programs.look()
+        chosen = next((a.removeprefix("--") for a in sys.argv[1:] if a.removeprefix("--") in PAGES), "overview")
+        self.tabs.setCurrentIndex(PAGES.index(chosen))
+        self.turn(PAGES.index(chosen))
+
+    def find(self):
+        if not self.pages.currentIndex():
+            self.tabs.setCurrentIndex(1)
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def turn(self, i):
+        self.pages.setCurrentIndex(i)
+        self.search.setVisible(i > 0)
+        self.everything.setVisible(i > 0)
+        self.refresh()
+
+    # Only a window that can be seen does any work
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.clock.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.clock.stop()
+
+    def tick(self):
+        if not self.windowHandle().isExposed():
+            return   # minimized
+        before, self.at = self.at, time.monotonic()
+        if self.at - before > 3:   # it was hidden or asleep, and the charts have no gaps to show that
+            for chart in self.charts:
+                chart.values.clear()
+            self.load.read()
+            return
+        self.beat += 1
+        self.take_load()
+        page = self.pages.currentIndex()
+        if self.beat % 2 == 0 and page < 2 or self.beat % 3 == 0 and page == 2:
+            self.refresh()
+
+    def refresh(self):
+        page = self.pages.currentIndex()
+        if page == 0:
+            self.programs.look()
+            self.fill_overview()
+        elif page == 1:
+            self.programs.look()
+            self.fill_programs()
+        else:
+            self.fill_network()
+
+    # Overview
+
+    def make_overview(self):
+        self.cpu = Chart(("",), percent, most=100)
+        self.memory = Chart(("",), percent, most=100)
+        self.network = Chart(("received", "sent"), lambda n: size(n, "/s"), least=100_000)
+        self.disk = Chart(("read", "written"), lambda n: size(n, "/s"), least=1_000_000)
+        self.charts = (self.cpu, self.memory, self.network, self.disk)
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        self.values = {}
+        for i, (title, chart) in enumerate(zip(("Processor", "Memory", "Network", "Disk"), self.charts)):
+            card, self.values[title] = self.chart_card(title, chart)
+            grid.addWidget(card, i // 2, i % 2)
+            grid.setRowStretch(i // 2, 1)
+            grid.setColumnStretch(i % 2, 1)
+        self.busy_rows = [(label("", wrap=False), label("", muted=True, wrap=False)) for _ in range(5)]
+        lines = box(gap=6)
+        for name, value in self.busy_rows:
+            lines.addLayout(box(name, 1, value, across=True))
+        busy = Card(box(label("Busiest programs", "heading"), 1, button("All programs", lambda: self.tabs.setCurrentIndex(1)), across=True), lines, 1)
+        self.disks = box(gap=10)
+        disks = Card(label("Storage", "heading"), self.disks, 1)
+        grid.addWidget(busy, 2, 0)
+        grid.addWidget(disks, 2, 1)
+        return ui.page(grid, margins=16)
+
+    def chart_card(self, title, chart):
+        chart.setAccessibleName(title)
+        note = label("", "note", wrap=False)
+        if len(chart.names) == 1:
+            value = label("", "title", wrap=False)
+            top = box(box(label(title, "strong", wrap=False), note, gap=2), 1, value, across=True)
+            return Card(top, chart, margins=(16, 12, 16, 10)), (value, note)
+        values = [label("", "strong", wrap=False) for _ in chart.names]
+        parts = [p for n, name in enumerate(chart.names) for p in (Key(chart, n), values[n], label(name, "note", wrap=False))]
+        top = box(box(label(title, "strong", wrap=False), note, gap=2), 1, *parts, across=True, gap=6)
+        return Card(top, chart, margins=(16, 12, 16, 10)), (*values, note)
+
+    def take_load(self):
+        cpu, memory, received, sent, read, written = self.load.read()
+        used = memory.total - memory.available
+        self.cpu.add(cpu)
+        self.memory.add(used / memory.total * 100)
+        self.network.add(received, sent)
+        self.disk.add(read, written)
+        if self.pages.currentIndex():
+            return
+        self.values["Processor"][0].setText(percent(cpu))
+        self.values["Memory"][0].setText(size(used))
+        self.values["Memory"][1].setText(f"of {size(memory.total)}")
+        for name, amounts in (("Network", (received, sent)), ("Disk", (read, written))):
+            for w, n in zip(self.values[name], amounts):
+                w.setText(size(n, "/s"))
+        if self.beat % 5 == 1:
+            heat = model.temperature()
+            self.values["Processor"][1].setText(f"{model.CORES} core{'s' * (model.CORES > 1)}" + (f"  ·  {heat:.0f} °C" if heat else ""))
+        if self.beat % 10 == 1:
+            self.fill_disks()
+
+    def fill_disks(self):
+        ui.clear(self.disks)
+        for place, used, total in model.storage()[:4]:
+            meter = Meter()
+            meter.set(used / total)
+            name = {"/": "System", str(Path.home()): "Home"}.get(place, os.path.basename(place) or place)
+            self.disks.addLayout(box(box(label(plain(name, 40), wrap=False), 1, label(f"{size(total - used)} free of {size(total)}", muted=True, wrap=False),
+                                         across=True), meter, gap=4))
+
+    def fill_overview(self):
+        groups = [(sum(p.cpu for p in all_), sum(p.memory for p in all_), key, main) for key, main, all_ in self.programs.groups(True) if not main.kernel]
+        groups.sort(key=lambda g: (round(g[0], 1), g[1]), reverse=True)
+        for (name, value), (cpu, memory, _key, main) in zip(self.busy_rows, groups):
+            name.setText(plain(self.title_of(main), 40))
+            value.setText(f"{percent(cpu)}  ·  {size(memory)}")
+
+    # Programs
+
+    def make_programs(self):
+        self.tree = table(("Program", "Processor", "Memory", "User", "Process"))
+        for i, w in ((1, 110), (2, 100), (3, 100), (4, 120)):
+            self.tree.setColumnWidth(i, w)
+        self.tree.sortByColumn(1, Qt.SortOrder.DescendingOrder)
+        self.tree.currentItemChanged.connect(lambda item, _old: self.show_program(item.data(0, Role.UserRole) if item else None))
+        self.details = box(margins=16, gap=10)
+        self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setWidget(ui.page(self.details))
+        area.setMinimumWidth(320)
+        split = QSplitter()
+        split.addWidget(self.tree)
+        split.addWidget(area)
+        split.setSizes([740, 380])
+        split.setStretchFactor(0, 1)
+        split.setChildrenCollapsible(False)
+        return split
+
+    def title_of(self, main):
+        return self.apps.find(main.unit)[0] or main.name
+
+    def fill_programs(self):
+        """Update the list in place, so that the selection and the scroll position stay."""
+        words = self.search.text().casefold().split()
+        self.tree.blockSignals(True)   # Qt selects a neighbor when a row goes, and End must never move to another program
+        self.tree.setSortingEnabled(False)
+        self.tree.setColumnHidden(3, not self.everything.isChecked())
+        self.groups, seen = {}, set()
+        for key, main, all_ in self.programs.groups(self.everything.isChecked()):
+            title = "Kernel" if main.kernel else self.title_of(main)
+            hay = f"{title} {main.name} {main.pid} {' '.join(p.name for p in all_)} {model.user(main.uid)}".casefold()
+            if not all(w in hay for w in words):
+                continue
+            self.groups[key] = (title, main, all_)
+            self.put(key, None, title, main, all_, self.apps.find(main.unit)[1])
+            seen.add(key)
+            if len(all_) > 1:
+                for p in all_:
+                    self.put((key, p.pid, p.started), key, p.name, p, [p], "")
+                    seen.add((key, p.pid, p.started))
+        for key in [k for k in self.rows if k not in seen]:
+            row = self.rows.pop(key)
+            try:
+                (row.parent() or self.tree.invisibleRootItem()).removeChild(row)
+            except RuntimeError:
+                pass   # it went with its group
+        self.tree.setSortingEnabled(True)
+        if self.shown not in seen:
+            self.tree.setCurrentItem(None)
+        self.tree.blockSignals(False)
+        if self.shown and self.shown not in seen:
+            self.show_program(None)
+        elif self.shown:
+            self.update_details()
+
+    def put(self, key, parent, title, main, all_, icon):
+        row = self.rows.get(key)
+        if row is None:
+            row = self.rows[key] = Row(self.rows[parent] if parent else self.tree)
+            row.setData(0, Role.UserRole, key)
+            for i in (1, 2, 4):
+                row.setTextAlignment(i, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if not parent:
+                row.setIcon(0, QIcon.fromTheme(icon or "application-x-executable") if not icon.startswith("/") else QIcon(icon))
+        cpu, memory = sum(p.cpu for p in all_), sum(p.memory for p in all_)
+        row.show((title.casefold(), cpu, memory, main.uid, main.pid),
+                 (plain(title, 80), percent(cpu), size(memory), model.user(main.uid), str(main.pid) if len(all_) == 1 else f"{len(all_)} processes"))
+
+    def chosen(self):
+        """The name, main process and processes of what is shown in the details."""
+        if self.shown in self.groups:
+            return self.groups[self.shown]
+        if len(self.shown or ()) == 3:
+            p = self.programs.all.get(self.shown[1])
+            if p and p.started == self.shown[2]:
+                return p.name, p, [p]
+        return None
+
+    def show_program(self, key):
+        self.shown = key
+        ui.clear(self.details)
+        self.live = self.described = None
+        found = self.chosen() if key else None
+        if not found:
+            self.shown = None
+            self.details.addWidget(label("Choose a program to see where it comes from and who it talks to.", muted=True))
+            return
+        title, main, all_ = found
+        self.details.addWidget(label(plain(title, 80), "title"))
+        self.live = label("", muted=True)
+        self.details.addWidget(self.live)
+        if main.kernel:
+            self.details.addWidget(label("These are parts of the Linux kernel and not programs.", muted=True))
+            self.show_load(all_)
+            return
+        pids = {p.pid for p in all_}
+        links = [s for s in model.sockets() if s.pid in pids]
+        notes = []
+        for p in all_:
+            notes += [n for n in p.notes(any(s.open_to_network for s in links if s.pid == p.pid)) if n not in notes]
+        if notes:
+            self.details.addWidget(Card(label("Worth knowing", "strong"), *(label(n) for n in notes), margins=12))
+        file = main.exe.removesuffix(" (deleted)")
+        self.origin = label("", select=True)
+        self.details.addWidget(Card(ui.facts(
+            ("User", model.user(main.uid)), ("Started", self.date(self.programs.began(main))),
+            ("Program file", file or ("Hidden by the program" if main.mine else "Only its owner can see this")),
+            *([("Script", main.script)] if main.script else ()), ("Comes from", self.origin)), margins=12))
+        self.look_up(main, file)
+        if main.command:
+            command = label(plain(" ".join(main.command), 1500), "fixed", select=True)
+            self.details.addWidget(Card(label("Command", "strong"), command, margins=12))
+        if links:
+            rows = [label(self.link_words(s)) for s in links[:8]]
+            if len(links) > 8:
+                rows.append(label(f"and {len(links) - 8} more", muted=True))
+            self.details.addWidget(Card(label("Network", "strong"), *rows, margins=12, gap=4))
+        acts = [button("End", self.end, "process-stop")] if main.mine else []
+        if file and not main.elsewhere and os.path.isfile(file) and os.path.isfile(INSPECTOR):
+            acts.append(button("Inspect its file", lambda: QProcess.startDetached(INSPECTOR, [file])))
+        if acts:
+            self.details.addLayout(box(*acts, 1, across=True))
+        self.described = self.facts_of(main, all_)
+        self.show_load(all_)
+
+    @staticmethod
+    def facts_of(main, all_):
+        """What the details say that can change while they are shown, as when a program turns into another one."""
+        return main, main.name, {n for p in all_ for n in p.notes()}
+
+    def update_details(self):
+        found = self.chosen()
+        if found and self.described and self.described != self.facts_of(*found[1:]):
+            self.show_program(self.shown)
+        elif found and self.live:
+            self.show_load(found[2])
+
+    def show_load(self, all_):
+        many = f"  ·  {len(all_)} processes" if len(all_) > 1 else f"  ·  process {all_[0].pid}"
+        self.live.setText(f"{percent(sum(p.cpu for p in all_))} of the processor  ·  {size(sum(p.memory for p in all_))}{many}")
+
+    def look_up(self, main, file):
+        """Which package a program belongs to."""
+        file, unsure = main.script or file, ", if its command line is true" if main.script else ""
+        if not file or main.elsewhere:
+            self.origin.setText("Unknown")
+        elif re.match(r"/usr/(bin|lib|libexec)/valcon-", file):
+            self.origin.setText(f"Valcon{unsure}")
+        else:
+            self.origin.setText("…")
+            ask, origin = QProcess(self), self.origin
+
+            def answered(code, _status):
+                try:
+                    package = bytes(ask.readAllStandardOutput().data()).decode(errors="replace").split(":")[0].split(",")[0]
+                    ask.deleteLater()
+                    origin.setText(f"Package {plain(package, 60)}{unsure}" if code == 0 and package else "No package. It was put there by hand or by another program.")
+                except RuntimeError:
+                    pass   # another program is shown by now, or the window is closed
+            ask.finished.connect(answered)
+            ask.start("/usr/bin/dpkg-query", ["-S", "--", re.sub(r"([*?\[\\])", r"\\\1", file)])
+
+    @staticmethod
+    def date(seconds):
+        return QLocale().toString(datetime.datetime.fromtimestamp(seconds), QLocale.FormatType.ShortFormat)
+
+    def end(self):
+        found = self.chosen()
+        if not found:
+            return
+        title, main, all_ = found
+        needed = [p for p in all_ if p.session]
+        text = ("It is a part of your desktop. Ending it can close your session and everything in it." if any(p.exe for p in needed) else
+                "It calls itself a part of your desktop. If that is true, ending it can close your session and everything in it." if needed else
+                "Work in it that is not saved will be lost.")
+        if ui.ask(self, f"End {plain(title, 60)}?", text, "End", danger=True):
+            targets = [(p.pid, p.started) for p in all_ if p.mine]
+            self.send(targets, signal.SIGTERM)
+            QTimer.singleShot(5000, lambda: self.insist(title, targets))
+
+    def insist(self, title, targets):
+        """Offer force to a program that did not end by itself."""
+        left = [t for t in targets if self.alive(*t)]
+        if left and ui.ask(self, f"{plain(title, 60)} is still running", "Force it to end? It gets no chance to save anything.", "Force it", danger=True):
+            self.send(left, signal.SIGKILL)
+
+    @staticmethod
+    def alive(pid, started):
+        try:
+            text = Path(f"/proc/{pid}/stat").read_text(errors="replace")
+        except OSError:
+            return False
+        rest = text[text.rindex(")") + 2:].split()
+        return int(rest[19]) == started and rest[0] not in "ZX"
+
+    def send(self, targets, number):
+        failed = 0
+        for pid, started in targets:
+            try:
+                fd = os.pidfd_open(pid)   # holds on to this process, so that a new one with the same number is safe
+            except OSError:
+                continue
+            try:
+                if self.alive(pid, started):
+                    signal.pidfd_send_signal(fd, number)
+            except ProcessLookupError:
+                pass
+            except OSError:
+                failed += 1
+            finally:
+                os.close(fd)
+        if failed:
+            ui.tell(self, "Not everything could be ended", "Some of its processes belong to another user.")
+        self.refresh()
+
+    # Network
+
+    def make_network(self):
+        self.doors = label("", "strong")
+        self.doors_note = label("", muted=True)
+        self.links_table = table(("Program", "Connection", "With", "Service", "User"), wide=2)
+        for i, w in ((0, 220), (1, 190), (3, 170), (4, 100)):
+            self.links_table.setColumnWidth(i, w)
+        self.links_table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
+        self.links_table.setRootIsDecorated(False)
+        self.links_table.itemActivated.connect(lambda item, _c: self.go_to(item.data(0, Role.UserRole)))
+        return ui.page(Card(self.doors, self.doors_note, gap=4), self.links_table,
+                       label("Activate a row to see its program. Programs of the system are shown with their user only.", "note"), margins=16, gap=12)
+
+    def link_words(self, s):
+        service = KNOWN.get(s.remote_port if s.remote else s.port, ("",))[0]
+        if s.remote:
+            return f"{s.state} to {s.remote} port {s.remote_port}" + (f", {service}" if service else "")
+        return f"Waits for connections on port {s.port}" + (", from this computer only" if s.local.is_loopback else "")
+
+    def fill_network(self):
+        everything, words = self.everything.isChecked(), self.search.text().casefold().split()
+        self.programs.look()
+        merged = {}
+        for s in model.sockets():
+            p = self.programs.all.get(s.pid)
+            name = self.title_of(p) if p else "System" if s.uid == 0 else "Unknown program" if s.uid == self.programs.me else "Another user's program"
+            what = s.state if s.remote else ("Open to the network" if s.open_to_network else "On this computer only" if s.local.is_loopback else "Waits for answers")
+            mine = s.uid == self.programs.me
+            key = (name, s.kind, what, str(s.remote or ""), s.remote_port or s.port, s.uid)
+            merged.setdefault(key, [0, s, p, mine])[0] += 1
+        doors = sorted({(k[0], s.port, s.kind) for k, (_, s, _, _) in merged.items() if s.open_to_network})
+        programs = sorted({d[0] for d in doors}, key=str.casefold)
+        if doors:
+            self.doors.setText(f"{len(programs)} program{'s' * (len(programs) > 1)} accept{'s' * (len(programs) == 1)} connections from other computers")
+            self.doors_note.setText(plain("; ".join(f"{n} on port {', '.join(str(p) for m, p, _ in doors if m == n)}" for n in programs), 300)
+                                    + ". The firewall may still block them.")
+        else:
+            self.doors.setText("No program accepts connections from other computers")
+            self.doors_note.setText("Programs on this computer can still open connections themselves, and get answers.")
+        if waiting := sum(k[2] == "Waits for answers" for k in merged):
+            self.doors_note.setText(f"{self.doors_note.text()} Answers over UDP come in at {waiting} port{'s' * (waiting > 1)}, where strangers can send something too "
+                                    "unless the firewall blocks them.")
+        t, seen = self.links_table, set()
+        t.setSortingEnabled(False)
+        t.setColumnHidden(4, not everything)
+        for key, (count, s, p, mine) in merged.items():
+            name, kind, what, remote, port, uid = key
+            service = KNOWN.get(port, ("",))[0]
+            hay = " ".join(map(str, (name, what, remote, port, service, model.user(uid)))).casefold()
+            if not (mine or everything or s.open_to_network) or not all(w in hay for w in words):
+                continue
+            row = self.links.get(key)
+            if row is None:
+                row = self.links[key] = Row(t)
+                row.setIcon(0, QIcon.fromTheme(self.apps.find(p.unit)[1] if p and self.apps.find(p.unit)[1] else "application-x-executable"))
+                row.setToolTip(2, f"{kind}, port {port}")
+            row.setData(0, Role.UserRole, (p.pid, p.started) if p else None)
+            texts = (plain(name, 60), what + (f" ({count})" if count > 1 else ""), f"{remote}" if remote else f"Port {port}",
+                     service or f"Port {port}" if remote else service or kind, model.user(uid))
+            row.show((name.casefold(), (s.open_to_network, bool(remote), what), (remote, port), service or str(port), uid), texts)
+            seen.add(key)
+        for key in [k for k in self.links if k not in seen]:
+            row = self.links.pop(key)
+            t.takeTopLevelItem(t.indexOfTopLevelItem(row))
+        t.setSortingEnabled(True)
+
+    def go_to(self, who):
+        p = self.programs.all.get(who[0]) if who else None
+        if not p or p.started != who[1]:
+            return
+        self.search.clear()
+        self.tabs.setCurrentIndex(1)
+        key = (p.uid, p.unit) if p.unit else (p.uid, p.pid)
+        if key not in self.rows:
+            self.everything.setChecked(True)
+        if key in self.rows:
+            self.tree.setCurrentItem(self.rows[key])
+            self.tree.scrollToItem(self.rows[key])
+
+    def restyle(self):
+        for chart in self.charts:
+            chart.update()

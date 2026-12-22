@@ -61,6 +61,17 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## In a virtual machine
+
+Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
+(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
+the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
+processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
+in `/etc/environment` and log in again.
+
+open-vm-tools is included, so in VMware the desktop follows the size of the window. The
+larger sound buffer that virtual machines need is in `valcon-vm.conf`.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -108,7 +119,7 @@ refuses a weak passphrase. `installer/tests/` checks the same without a virtual 
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
@@ -131,5 +142,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The installer has been tested with "Erase disk" only, not beside another system.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
   Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

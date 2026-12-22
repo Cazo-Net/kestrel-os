@@ -19,7 +19,7 @@ SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].s
 
 from PySide6.QtCore import QBuffer, QMimeData, QTimer
 from PySide6.QtGui import QColor, QImage, QPalette
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton
 
 from valcon_apps import ui
 from valcon_vault import picture, store, window
@@ -279,6 +279,86 @@ class TestWindow(unittest.TestCase):
             app.setPalette(p)
             self.wait()
             again.assert_called()
+
+
+class TestOneClient(unittest.TestCase):
+    """With --folder, as the workspace of a client starts it."""
+
+    def setUp(self):
+        self.said = []
+        p = mock.patch.object(ui, "tell", lambda *a, **k: self.said.append(a))
+        p.start()
+        self.addCleanup(p.stop)
+        self.client = pathlib.Path(tempfile.mkdtemp(dir=home.name)) / "northwind"
+        self.client.mkdir()
+        self.other = pathlib.Path(tempfile.mkdtemp(dir=home.name))
+        store.Vault.create(self.other / "Contoso", GOOD).close()
+        self.w = window.of_client(self.client / "vaults", "Northwind <b>Ltd</b>\n")
+        self.addCleanup(self.w.close)
+        self.w.show()
+
+    wait = TestWindow.wait
+    shot = TestWindow.shot
+
+    def make(self, name="Notes"):
+        w = self.w
+        w.show_form()
+        w.name.setText(name)
+        w.first.setText(GOOD)
+        w.second.setText(GOOD)
+        w.create()
+        self.wait()
+
+    def listed(self):
+        self.w.show_start()
+        return [self.w.vaults.item(i).text() for i in range(self.w.vaults.count())]
+
+    def test_only_this_clients_vaults(self):
+        w = self.w
+        self.assertEqual((self.listed(), w.windowTitle()), ([], "Northwind <b>Ltd</b> – Valcon Vault"))
+        self.assertFalse(any(b.isVisible() for b in w.findChildren(QPushButton) if b.text() == "Open another folder"))
+        self.shot("vault-client")
+        self.make()
+        self.assertEqual((w.pages.currentIndex(), w.windowTitle()), (2, "Notes – Northwind <b>Ltd</b>"))
+        self.assertEqual((self.client / "vaults").stat().st_mode & 0o777, 0o700)
+        w.lock()
+        self.assertEqual(w.windowTitle(), "Northwind <b>Ltd</b> – Valcon Vault")
+        w.password.setText(GOOD)
+        w.unlock()
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 2)
+        w.lock()
+        self.assertEqual(self.listed(), ["Notes"])
+
+    def test_links_to_other_vaults_are_not_followed(self):
+        self.make()
+        self.w.lock()
+        (self.client / "vaults/Contoso").symlink_to(self.other / "Contoso")
+        self.assertEqual(self.listed(), ["Notes"])
+        self.w.ask_password(self.client / "vaults/Notes")
+        (self.client / "vaults/Notes").rename(self.client / "vaults/Old")
+        (self.client / "vaults/Notes").symlink_to(self.other / "Contoso")
+        self.w.password.setText(GOOD)
+        self.w.unlock()
+        self.wait()
+        self.assertIn("is a link", self.w.unlock_note.text())
+        self.assertIsNone(self.w.vault)
+
+    def test_the_folder_becomes_a_link(self):
+        (self.client / "vaults").symlink_to(self.other)
+        self.assertEqual(self.listed(), [])
+        self.make()
+        self.assertIn("is a link", self.w.form_error.text())
+        self.assertEqual([p.name for p in self.other.iterdir()], ["Contoso"])
+
+    def test_it_does_not_start_in_an_unsafe_place(self):
+        link = self.client.parent / "link"
+        link.symlink_to(self.client)
+        for folder in (link / "vaults", self.client / "no/vaults"):
+            with mock.patch.object(window.os, "_exit", side_effect=SystemExit) as gone, self.assertRaises(SystemExit):
+                window.of_client(folder, "")
+            gone.assert_called_once_with(1)
+        self.assertEqual([s[1] for s in self.said], ["These vaults cannot be opened"] * 2)
 
 
 class TestPictures(unittest.TestCase):
