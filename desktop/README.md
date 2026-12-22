@@ -28,16 +28,20 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 15 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
-    valcon-desktop tiling on         # arrange windows side by side (Meta+T)
+    valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop bar-hiding none   # always show the top bar
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
 A theme changes the wallpaper, colors and terminal together, but keeps a wallpaper or accent
 color that you chose. To follow the theme again, use `theme` as the value. Your own pictures
 are copied to `~/.local/share/wallpapers`, so they stay when the original is gone.
+
+Windows snap side by side: each new one takes a part of the free space. `Meta` with an arrow
+key moves a window to that side, `Meta+Alt` with an arrow key goes to another one, and
+`Meta+Shift+F` lets a window float.
 
 `Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
 `Ctrl+Shift` keys the terminal. You can change them all from there.
@@ -50,6 +54,10 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal font-size 15     # change one; "default" undoes it
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
+
+The prompt is the folder on the accent color, then the git branch and the Python environment.
+How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
+brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
 `Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
 puts the new part below.
@@ -89,7 +97,7 @@ only PySide6.
 | `common/` | Packages, files and hooks that any desktop needs |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
-| `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
+| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
@@ -97,7 +105,7 @@ only PySide6.
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
-| `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
+| `desktops/kde/krohnkite.patch` | Repairs the snapping of windows: turning it off, and moving a window with the keys |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
