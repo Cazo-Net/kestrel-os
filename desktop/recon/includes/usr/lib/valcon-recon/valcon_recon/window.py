@@ -193,7 +193,7 @@ class Window(QMainWindow):
             self.views.addButton(b, i)
             row.addWidget(b)
         row.addSpacing(10)
-        self.report_button = button("Report", self.show_report)
+        self.report_button = button("Report", self.report)
         row.addWidget(self.report_button)
         self.go = QPushButton("Start scan", objectName="go")
         self.go.clicked.connect(self.start_or_stop)
@@ -453,11 +453,45 @@ class Window(QMainWindow):
 
     # The report
 
-    def show_report(self):
+    def report(self):
+        """One click makes the PDF and opens it. The panel then offers changes."""
+        if not self.space.findings() and self.recon.issues:
+            self.show_report()      # nobody has confirmed anything yet, so ask first
+        else:
+            self.write_report()
+
+    def summary(self):
+        """The tester's own summary, or one made from the records."""
+        path = self.space.folder / "summary.txt"
+        own = path.read_text() if path.exists() else ""
+        return own if own.strip() else report.draft(self.space, self.recon)
+
+    def write_report(self):
+        try:
+            path = report.make(self.space, self.recon, self.summary(), settings.load())
+        except (OSError, ValueError) as e:
+            self.show_report()
+            self.tell("The report was not written", clean(str(e)))
+            return
+        self.show_report(path)
+        self.open_file(path)
+
+    def open_file(self, path):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def show_report(self, path=None):
         self.clear_panel()
         self.picked = ("report", None)
         brand, found = settings.load(), self.space.findings()
         self.panel.addWidget(label("Report", "heading"))
+        if path:
+            self.panel.addWidget(card(label(f"{path.name} is ready", "strong"),
+                                      label(f"It is in {path.parent}. Read it before you send it.", "small")))
+            self.panel.addWidget(button("Open it", lambda: self.open_file(path)))
+        elif not found and self.recon.issues:
+            self.panel.addWidget(label("You have not confirmed any issue yet, so the report would have no findings. "
+                                       "Open an issue, check it, and add it to the report.", "muted"))
+            self.panel.addWidget(button("Show the issues", lambda: self.pick("")))
         self.panel.addWidget(label(f"{len(found)} confirmed finding{'' if len(found) == 1 else 's'}. Only issues that you confirmed are included.", "muted"))
         self.panel.addWidget(label("Summary for the client", "small"))
         summary = QPlainTextEdit()
@@ -465,7 +499,7 @@ class Window(QMainWindow):
         summary.setFixedHeight(140)
         summary.setTabChangesFocus(True)
         saved = self.space.folder / "summary.txt"
-        summary.setPlainText(saved.read_text() if saved.exists() else "")
+        summary.setPlainText(self.summary())
         self.panel.addWidget(summary)
         form, fields = QFormLayout(), {}
         for key, name, hint in (("company", "Company", "Your company"), ("tester", "Tester", "Your name"),
@@ -481,25 +515,18 @@ class Window(QMainWindow):
             if path:
                 fields["logo"].setText(path)
         self.panel.addWidget(button("Choose a logo", choose))
-        done = label("", "muted", True)
 
         def write():
+            words = summary.toPlainText()
             try:
-                saved.write_text(summary.toPlainText())
+                # Text that nobody changed is not kept, so that it follows the findings.
+                saved.write_text("" if words.strip() == report.draft(self.space, self.recon).strip() else words)
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
-                path = report.make(self.space, self.recon, summary.toPlainText(), settings.load())
-            except (OSError, ValueError) as e:
+            except OSError as e:
                 self.tell("The report was not written", clean(str(e)))
                 return
-            done.setText(f"Saved as {path}. Read it before you send it.")
-            view.show()
-            view.clicked.disconnect()
-            view.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
-        self.panel.addWidget(button("Create PDF", write, "go"))
-        self.panel.addWidget(done)
-        view = button("Open it", lambda: None)
-        view.hide()
-        self.panel.addWidget(view)
+            self.write_report()
+        self.panel.addWidget(button("Create it again" if path else "Create PDF", write, "go"))
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
@@ -774,6 +801,7 @@ class Window(QMainWindow):
                 box.style().unpolish(box)
                 box.style().polish(box)
         self.report_button.setVisible(bool(r.started))
+        self.report_button.setEnabled(not self.runner)
         self.go.setText("Stop" if self.runner else "Scan again" if r.started else "Start scan")
         busy = []
         if self.runner:
