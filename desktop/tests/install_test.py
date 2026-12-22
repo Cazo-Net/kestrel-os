@@ -227,7 +227,9 @@ def install(vm, a, check):
     vm.key("ret")
     vm.wait_agent()
     vm.wait_text("Welcome to Valcon", timeout=200)
+    vm.button_area = .7, .5, .9  # the setup's button, left of its falcon
     vm.press("Next")
+    del vm.button_area
     check("The live desktop starts after the setup", wait_desktop(vm, "valcon"))
     # A slow guest takes a short key press for a held key. This changes the live session only.
     vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
