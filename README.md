@@ -36,7 +36,8 @@ host's bootloader or disks.
 | `tests/` | The boot test, with its last log and results in `tests/results/` |
 | `docs/` | Design notes |
 | `desktop/` | The separate Debian-based desktop preview |
-| `core/`, `cli/`, `ui/`, `runtime/` | Reserved, not implemented yet |
+| `cli/` | The `valcon` command: scans a domain through a CAZO server |
+| `core/`, `ui/`, `runtime/` | Reserved, not implemented yet |
 
 Buildroot is fetched into `upstream/` and is never modified or committed here.
 
