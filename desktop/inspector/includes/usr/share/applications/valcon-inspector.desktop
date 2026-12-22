@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Inspector
+GenericName=Suspicious File Analyzer
+Comment=Analyze a suspicious file on this computer without opening it
+Exec=/usr/bin/valcon-inspector %F
+Icon=valcon
+Categories=System;Security;
+Keywords=malware;virus;suspicious;analyze;file;
+StartupWMClass=valcon-inspector
