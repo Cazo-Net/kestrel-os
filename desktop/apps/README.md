@@ -12,8 +12,9 @@ with your own rights, never as root. They are in every desktop image.
 ## Valcon Vault
 
 Open **Valcon Vault** from the launcher and make a vault with a password of at least 12
-characters. An entry has a title, text and any number of files. Paste a screenshot, or drop
-files on the window, to add them. Text is saved as you type.
+characters. It refuses a password that is easy to guess, such as a common one with a year, or
+the name of the vault. An entry has a title, text and any number of files. Paste a screenshot,
+or drop files on the window, to add them. Text is saved as you type.
 
 - **If you forget the password, the contents are lost.** There is no other way in.
 - Adding a file copies it. The original stays where it is, unencrypted. On SSDs and USB
@@ -24,6 +25,10 @@ files on the window, to add them. Text is saved as you type.
 - Each file's SHA-256 is recorded when it is added and compared when you save a copy. The
   activity record under **More** lists what was added, copied out and deleted.
 - Vaults are folders in `~/Vaults`. To back one up, copy its folder while it is locked.
+- **More > Change password** also gives the vault a new key and encrypts everything again.
+  The old password then opens only copies of the vault that were made before.
+- Whoever made a vault knows its key. If someone else gave you one, change its password before
+  you add anything.
 
 | Key | Action |
 | --- | --- |
@@ -44,9 +49,14 @@ The layout is described in `valcon_vault/store.py`.
    refused, and `Check for damage` finds it.
 3. Every change is written to a new file and then renamed, so a crash leaves the old version
    or the new one. The list has a spare copy from before the last change.
+4. A vault from someone else is not trusted, even though its password is right. The list of
+   entries must have the expected shape before anything in it is used, and links and pipes in
+   the vault's folder are refused.
+5. Data that the list never named is not deleted, because the folder may be only half copied.
+   A damaged list, or a spare copy that is newer than the list, is kept as `index.kept-1`.
 
-Pictures can be hostile, so they are decoded in a sandbox without network or files, and only
-when you choose **Show**.
+Pictures can be hostile. A pasted one is stored as it came, and pictures are decoded in a
+sandbox without network or files, only when you choose **Show**.
 
 ### What it does not protect against
 
@@ -55,6 +65,9 @@ when you choose **Show**.
   after locking, and memory can reach an unencrypted swap area.
 - Someone who puts back an older copy of the whole vault. The vault cannot tell.
 - What the folder shows from outside: its name, the number of files, their sizes and dates.
+- Someone who tries passwords for a long time. Valcon Vault estimates with
+  [zxcvbn](https://github.com/tsyrogit/zxcvbn-c) how many guesses a password would take, and
+  asks for at least nine billion. Each guess needs 256 MiB of memory and about half a second.
 - Text that you copy goes to the clipboard, where other apps can read it. It is marked as
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
