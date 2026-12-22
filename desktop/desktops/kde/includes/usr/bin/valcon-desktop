@@ -200,7 +200,9 @@ def apply_lighter():
         on = read("--file", "kwinrc", "--group", "Plugins", "--key", f"{effect}Enabled", default="true") == "true"
         dbus("org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{'load' if on else 'unload'}Effect", effect, check=False)
     indexing = read("--file", "baloofilerc", "--group", "Basic Settings", "--key", "Indexing-Enabled", default="true")
-    run("balooctl6", "enable" if indexing == "true" else "disable", check=False)
+    # The indexer that this starts keeps the output open, so reading it would never end.
+    subprocess.run(["balooctl6", "enable" if indexing == "true" else "disable"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def set_performance(state):

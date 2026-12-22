@@ -161,6 +161,8 @@ def main():
         rc, out = vm.run("systemctl show -P ConditionResult ldconfig.service systemd-journal-catalog-update.service; "
                          "systemctl is-enabled networking.service; ls /usr/lib/locale/locale-archive")
         check("Startup repeats no setup work", out.split()[:3] == ["no", "no", "disabled"] and rc == 0, " ".join(out.split()))
+        rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -c kconf_update:")
+        check("Login repeats no conversion of old settings", out == "0", out)
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
