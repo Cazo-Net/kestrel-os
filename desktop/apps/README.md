@@ -6,6 +6,8 @@ with your own rights, never as root. They are in every desktop image.
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
+| Valcon Monitor | `valcon-monitor` | The computer's load, the running programs and who they talk to |
 
 ## Valcon Vault
 
@@ -70,6 +72,65 @@ sandbox without network or files, only when you choose **Show**.
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
+## Valcon Network Scanner
+
+Open **Valcon Network Scanner** and approve the network first: its addresses, and who allowed
+the scan. **Scan** then lists the devices with their names, makers and open ports. The next
+scan marks what is new, so that you notice a device you don't know.
+
+- It contacts only the addresses that you approved. The scope is the same `scope.toml` in
+  `~/engagements` that Valcon AI and Valcon Recon use, so exclusions and end dates that were
+  set there count here too. A scope can have up to 4,096 addresses.
+- Many networks use the same addresses. If you are on another network than before, for
+  example in a hotel, it asks whether that one is approved too.
+- It opens ordinary connections, reads what services say about themselves and logs in nowhere.
+  It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
+- A phone or computer that is asleep can be missing. Scan again later.
+- The kind of device is a guess from its open ports.
+
+| Depth | Ports on each device | Extra time for each device that ignores the scan |
+| --- | --- | --- |
+| Quick | The 73 that devices use most | Less than a second |
+| Thorough | 1 to 10000 and the usual high ones | About 1 minute |
+| All ports | All 65,535 | About 5 minutes |
+
+A quick scan of the test network, 254 addresses with 5 devices, takes 7 seconds.
+
+### How it is built
+
+The part that talks to devices, `valcon_netscan/engine.py`, runs in bubblewrap with the network
+and nothing else: no files of yours, no desktop and no D-Bus. It needs no root, because it uses
+normal TCP connections and reads the hardware addresses that the kernel learned. The window
+checks each of its results against the scope and shows them as plain text. The makers come from
+the IEEE's list in Debian's `ieee-data`.
+
+It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
+
+## Valcon Monitor
+
+Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's System Monitor.
+
+- **Overview** shows the last two minutes of the processor, memory, network and disk, the
+  busiest programs, and how full the disks are. Point at a chart to read a moment.
+- **Programs** groups processes by the app that they belong to. Choose one to see where its
+  file came from, how it was started and its connections, or to end it.
+- **Network** lists connections, and says which programs accept them from other computers.
+
+**Worth knowing** points out facts that deserve a look: a program that runs from a temporary
+folder, whose file was replaced, that takes the name of a kernel process, or that other
+computers can reach. None of them proves that something is wrong, and a program without them
+is not proven safe. Malware with root rights can hide from any monitor that runs on the same
+system.
+
+It has no root rights, so it shows the connections of system services without the name of
+their program, and it can end only your own programs. It reads `/proc` and changes nothing,
+keeps no history on the disk, and does no work while its window is hidden or minimized.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Overview, programs, network |
+| `Ctrl+F` | Search |
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -81,6 +142,9 @@ Don't use style sheets: they switch off the theme's own controls.
 
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
+    xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
+    xvfb-run python3 tests/test_monitor.py         # the monitor
 
-Both need the packages in `packages.list`. The second needs a system where bubblewrap works.
-`../tests/apps_test.py` boots the image in QEMU and runs both there.
+They need the packages in `packages.list` and, apart from the first, a system where bubblewrap
+works. `tests/network_lab.py` makes the network inside its own namespaces, so nothing real is
+scanned. `../tests/apps_test.py` boots the image in QEMU and runs them there.

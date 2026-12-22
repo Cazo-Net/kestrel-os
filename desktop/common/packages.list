@@ -25,6 +25,18 @@ fonts-hack
 fonts-cascadia-code
 fonts-noto-core
 fonts-noto-color-emoji
+# Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,
+# manual pages, remote login, and disks from Windows and cameras.
+fonts-noto-cjk
+hunspell-en-us
+man-db
+manpages
+openssh-client
+exfatprogs
+ntfs-3g
+# Security profiles for programs, and the correct time
+apparmor
+systemd-timesyncd
 # live-build runs with recommended packages off, so these are named here
 7zip
 bash-completion
