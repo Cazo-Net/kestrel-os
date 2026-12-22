@@ -100,7 +100,7 @@ class VM(LiveVM):
             data = io.BytesIO()
             picture.resize((picture.width * 2, picture.height * 2)).save(data, "PNG", compress_level=1)
             tsv = subprocess.run(["tesseract", "-", "-", "--psm", mode, "tsv"], input=data.getvalue(),
-                                 capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "2"}).stdout.decode()
+                                 capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout.decode()
             for row in tsv.splitlines()[1:]:
                 f = row.split("\t")
                 if len(f) == 12 and f[11].strip():
@@ -211,6 +211,8 @@ def install(vm, a, check):
     vm.key("ret")
     vm.wait_agent()
     check("The live desktop starts", wait_desktop(vm, "valcon"))
+    # A slow guest takes a short key press for a held key. This changes the live session only.
+    vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")
     fields = {l.split(":")[0]: l.split(":")[1] for l in out.splitlines() if ":" in l}
     check("The live user has no shared password", fields["valcon"] == "" and fields["root"][0] in "*!", out.splitlines()[0])
@@ -247,7 +249,8 @@ def install(vm, a, check):
         vm.key("tab")
         vm.type(PASSPHRASE)
         time.sleep(2 * SLOW)
-        check("The installer takes a disk passphrase", vm.find("do not match") is None)
+        vm.words()
+        check("The installer takes a disk passphrase", vm.button is not None)
     vm.screenshot("05-disk")
     vm.forward("What is your name")
     vm.press("What is your name", dy=32)
@@ -319,7 +322,11 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    time.sleep(12 * SLOW)
+    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
+    while not (panel := (vm.find("Valcon OS") or (0, HEIGHT))[1] < 40) and time.time() < end:
+        time.sleep(3)
+    check("The desktop shows its top bar", panel)
+    time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
 
