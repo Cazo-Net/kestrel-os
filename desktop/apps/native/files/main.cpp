@@ -56,11 +56,12 @@ int main(int argc, char **argv)
 	});
 	new FileManager1(&app);
 	act(parser, QDir::currentPath());
-	if (Window::all().isEmpty()) {
-		QTimer::singleShot(20s, &app, [] {
-			if (Window::all().isEmpty())
-				QCoreApplication::quit();
-		});
-	}
+	QTimer::singleShot(20s, &app, [] {	// nobody asked for anything
+		const QWidgetList all = QApplication::topLevelWidgets();
+		if (std::none_of(all.begin(), all.end(), [](const QWidget *w) {
+				return w->isVisible();
+			}))
+			QCoreApplication::quit();
+	});
 	return app.exec();
 }

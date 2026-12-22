@@ -114,19 +114,23 @@ Details::Details(QWidget *parent)
 
 void Details::show(const KFileItemList &items, const KFileItem &folder, const QString &summary)
 {
-	const bool same = items == m_items && folder == m_folder && (items.size() != 1 || items.first().cmp(m_items.first()));
-	if (same && summary == m_summary)
-		return;
+	const bool same = items == m_items && folder == m_folder;
+	const bool changed = items.isEmpty() ? !folder.cmp(m_folder) : items.size() == 1 && !items.first().cmp(m_items.value(0));
 	m_items = items;
 	m_folder = folder;
 	m_summary = summary;
-	m_soon.start(same ? 400ms : 60ms);	// who walks through a list does not read all of it
+	if (!same)
+		m_soon.start(60ms);	// who walks through a list does not read all of it
+	else if (changed)
+		m_soon.start(400ms);	// a file that is being written changes all the time
+	else if (m_count)
+		m_count->setText(summary);
 }
 
-void Details::add(const QString &name, const QString &value, QGridLayout *grid)
+QLabel *Details::add(const QString &name, const QString &value, QGridLayout *grid)
 {
 	if (value.isEmpty())
-		return;
+		return nullptr;
 	const int row = grid->rowCount();
 	auto *n = Look::label(name, Look::Note), *v = Look::label(value);
 	n->setWordWrap(false);
@@ -134,6 +138,7 @@ void Details::add(const QString &name, const QString &value, QGridLayout *grid)
 	v->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	grid->addWidget(n, row, 0, Qt::AlignTop);
 	grid->addWidget(v, row, 1);
+	return v;
 }
 
 void Details::build()
@@ -143,7 +148,7 @@ void Details::build()
 	m_preview = nullptr;
 	m_odd = nullptr;
 	m_facts = nullptr;
-	m_text = m_sum = m_same = nullptr;
+	m_count = m_text = m_sum = m_same = nullptr;
 	m_hash = nullptr;
 	m_path.clear();
 
@@ -174,14 +179,15 @@ void Details::build()
 	all->addLayout(m_facts);
 
 	if (m_items.size() > 1) {
-		all->addWidget(Look::label(m_summary, Look::Normal, true));
+		m_count = Look::label(m_summary, Look::Normal, true);
+		all->addWidget(m_count);
 	} else if (!item.isNull()) {
 		const bool chosen = !m_items.isEmpty();
 		add(QStringLiteral("Kind"), item.mimeComment(), m_facts);
 		if (!item.isDir())
 			add(QStringLiteral("Size"), Look::size(qint64(item.size())), m_facts);
 		else if (!chosen)
-			add(QStringLiteral("Holds"), m_summary, m_facts);
+			m_count = add(QStringLiteral("Holds"), m_summary, m_facts);
 		add(QStringLiteral("Changed"), Look::moment(item.time(KFileItem::ModificationTime)), m_facts);
 		if (item.isLink())
 			add(QStringLiteral("Link to"), Look::shown(item.linkDest()), m_facts);

@@ -155,7 +155,31 @@ def traffic(vm, check):
     server.shutdown()
 
 
-APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic}
+def files(vm, check):
+    rc, out = vm.run("apps/files-test > files.log 2>&1; grep -E '^(Totals|FAIL|QINFO)' files.log", 200 * SLOW)
+    check("Files: the tests pass on the desktop", "Totals" in out and " 0 failed" in out, out.replace("\n", " "))
+    vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; cp /usr/share/wallpapers/Valcon*/contents/images/*.png ~/Pictures/Site; "
+           "cp /bin/true ~/Documents/invoice.pdf")
+    vm.key("meta_l", "e")
+    wait_for_window(vm, "Valcon")
+    rc, out = vm.run("pgrep -af valcon-files")
+    check("Files: Meta+E opens it", "/usr/bin/valcon-files" in out, out)
+    vm.screenshot("files-1-home")
+    vm.run("pkill -x valcon-files; sleep 1")
+    rc, out = vm.run("(xdg-open ~/Pictures/Site >/dev/null 2>&1 &); sleep %d; busctl --user status org.freedesktop.FileManager1 | grep -E '^(Comm|UserUnit)'" % (8 * SLOW))
+    check("Files: other programs open folders with it", "valcon-files" in out, out)
+    vm.screenshot("files-2-pictures")
+    vm.run("pkill -x valcon-files; sleep 1")
+    rc, out = vm.run("busctl --user call org.freedesktop.FileManager1 /org/freedesktop/FileManager1 org.freedesktop.FileManager1 ShowItems ass 1 "
+                     "file:///home/valcon/Documents/invoice.pdf ''; systemctl --user is-active valcon-files", 60 * SLOW)
+    check("Files: a program that wants to show a file starts it", rc == 0 and out.endswith("active") and "inactive" not in out, out)
+    time.sleep(5 * SLOW)
+    vm.screenshot("files-3-a-program-that-pretends")
+    print("Files, memory with one window:", vm.run("grep -h Pss: /proc/$(pgrep -x valcon-files)/smaps_rollup")[1], flush=True)
+    vm.run("pkill -x valcon-files")
+
+
+APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic, "files": files}
 
 
 def main():
@@ -175,6 +199,8 @@ def main():
     with tarfile.open(fileobj=packed, mode="w:gz") as t:
         for f in sorted((TOP / "desktop/apps/tests").glob("*.py")):
             t.add(f, f"apps/tests/{f.name}")
+        if "files" in a.apps:
+            t.add(TOP / "output-desktop/files-test", "apps/files-test")   # build.sh compiled it
     port = serve(packed.getvalue())
 
     vm = VM(a.iso, a.results, None)

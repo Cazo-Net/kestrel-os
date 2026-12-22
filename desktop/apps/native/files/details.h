@@ -18,7 +18,7 @@ class Details : public QScrollArea
 public:
 	explicit Details(QWidget *parent = nullptr);
 
-	/** Show these files, or the folder if there are none. */
+	/** Show these files, or the folder if there are none. The summary says how many there are. */
 	void show(const KFileItemList &items, const KFileItem &folder, const QString &summary);
 	/** Everything it says, for tests. */
 	QString words() const;
@@ -32,7 +32,7 @@ protected:
 private:
 	class Preview;
 	void build();
-	void add(const QString &name, const QString &value, QGridLayout *grid);
+	QLabel *add(const QString &name, const QString &value, QGridLayout *grid);
 	void looked();
 	void showHash(const QString &path);
 	void hashed();
@@ -44,7 +44,7 @@ private:
 	Preview *m_preview = nullptr;
 	QBoxLayout *m_odd = nullptr;
 	QGridLayout *m_facts = nullptr;
-	QLabel *m_text = nullptr, *m_sum = nullptr, *m_same = nullptr;
+	QLabel *m_count = nullptr, *m_text = nullptr, *m_sum = nullptr, *m_same = nullptr;
 	QPushButton *m_hash = nullptr;
 	QFutureWatcher<Facts::Look> m_look;
 	QFutureWatcher<QString> m_hashing;

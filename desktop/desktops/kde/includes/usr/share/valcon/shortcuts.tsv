@@ -1,7 +1,7 @@
 # Shown in Valcon Customize: section in kglobalshortcutsrc, action, description
 services][org.kde.konsole.desktop	_launch	Open a terminal
 services][firefox-esr.desktop	_launch	Open the browser
-services][org.kde.dolphin.desktop	_launch	Open files
+services][valcon-files.desktop	_launch	Open files
 services][org.kde.krunner.desktop	_launch	Search and run
 services][valcon-customize.desktop	_launch	Customize the desktop
 services][valcon-next-theme.desktop	_launch	Switch to the next theme

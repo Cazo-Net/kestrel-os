@@ -879,8 +879,9 @@ void Window::count()
 	const KFileItemList items = p->view()->chosen();
 	const QString text = summary();
 	m_count->setText(text);
-	if (!m_details->isHidden())
-		m_details->show(items, folderItem(), text);
+	const bool soon = items.isEmpty() && p->model()->isBusy() && p->model()->folder().isNull();	// more is known in a moment
+	if (!m_details->isHidden() && !soon)
+		m_details->show(items, folderItem(), !text.isEmpty() ? text : p->model()->isBusy() ? QStringLiteral("…") : QStringLiteral("nothing"));
 
 	const auto enable = [this](const char *name, bool on) {
 		action(QString::fromLatin1(name))->setEnabled(on);

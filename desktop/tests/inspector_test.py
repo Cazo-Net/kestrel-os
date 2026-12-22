@@ -89,7 +89,7 @@ def main():
         vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
                "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")
         vm.run("sha256sum Suspicious/Invoice.docm > before")
-        vm.run("(dolphin --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
+        vm.run("(valcon-files --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
         time.sleep(12 * SLOW)
         vm.screenshot("1-file-manager")
         click(vm, *map(int, a.file_at.split(",")), "right")
