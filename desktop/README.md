@@ -91,8 +91,8 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
-all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
-[privacy/README.md](privacy/README.md).
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
+comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
 
 ## When something freezes or crashes
 

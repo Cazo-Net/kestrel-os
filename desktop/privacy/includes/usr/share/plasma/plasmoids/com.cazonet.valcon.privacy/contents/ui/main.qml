@@ -19,8 +19,14 @@ PlasmoidItem {
     property string running: ""
     property string problem: ""
     readonly property bool warns: !["on", "off"].includes(now.state) && now.title !== "Checking"
+    readonly property bool broken: warns && now.state === "unknown"
     readonly property string symbol: `valcon-privacy-${now.state === "on" ? "on" : warns ? "warning" : "off"}-symbolic`
     readonly property color ink: now.state === "on" ? Kirigami.Theme.highlightColor : warns ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
+
+    // A hidden bar comes out for a moment when the shield changes, so that a dropped VPN is seen, and
+    // stays while the block has failed.
+    Plasmoid.status: news.running || broken ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+    onSymbolChanged: news.restart()
 
     toolTipMainText: `Privacy: ${now.title}`
     toolTipSubText: now.detail
@@ -90,6 +96,10 @@ PlasmoidItem {
         folder: "file:///run"
         showFiles: false
         onWatchedChanged: soon.restart()
+    }
+    Timer {
+        id: news
+        interval: 8000
     }
     Timer {
         id: soon
