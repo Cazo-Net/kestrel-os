@@ -240,13 +240,18 @@ class TerminalPage(QWidget):
         return super().eventFilter(control, event)
 
     def choice(self, form, name, label, choices):
+        def show(value):
+            if combo.findData(value) < 0:   # set with the command, to something that is not in the list
+                combo.addItem(value, value)
+            combo.setCurrentIndex(combo.findData(value))
+
         combo = QComboBox()
         for value, text in choices:
             combo.addItem(text, value)
         combo.activated.connect(lambda i: self.change(name, combo.itemData(i)))
         combo.installEventFilter(self)
         combo.setMinimumWidth(230)
-        self.row(form, name, label, combo, lambda v: combo.setCurrentIndex(combo.findData(v)))
+        self.row(form, name, label, combo, show)
 
     def words(self, form, name, label):
         self.choice(form, name, label, [(v, LABELS[v]) for v in terminal.SPEC[name][1]])

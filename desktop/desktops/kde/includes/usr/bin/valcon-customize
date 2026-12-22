@@ -48,6 +48,7 @@ class Window(QWidget):
         self.resize(1000, 760)
         self.jobs = []
         self.running = None
+        self.shown_keys = None
         self.later = QTimer(self, singleShot=True, interval=2000)
         self.later.timeout.connect(self.refresh)
         self.menu = QListWidget()
@@ -76,7 +77,8 @@ class Window(QWidget):
             self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
             self.pages.addWidget(page)
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
-        self.pages.currentChanged.connect(lambda i: names[i] == "dock" and self.load_dock())
+        self.loaders = {names.index("windows"): self.load_windows, names.index("dock"): self.load_dock}
+        self.pages.currentChanged.connect(self.load_page)
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
         if sys.argv[1:] == ["shortcuts"]:
             self.search.setFocus()  # press Meta+/ and type what you look for
@@ -88,8 +90,16 @@ class Window(QWidget):
         elif event.type() == QEvent.Type.PaletteChange and self.isVisible():
             self.later.start()  # a shortcut may have changed the theme; its other parts follow the colors
 
+    def load_page(self):
+        """Show what is set now on the pages that are only filled while they are open."""
+        try:
+            self.loaders.get(self.pages.currentIndex(), lambda: None)()
+        except SystemExit:
+            pass   # the desktop is just starting again, so it can't say
+
     def refresh(self):
         """Show what is set now."""
+        self.load_page()
         self.terminal.load()
         self.terminal.preview.show_wallpaper(desktop.small_picture(desktop.wallpaper()))
         if self.wallpapers.isVisible():
@@ -173,26 +183,30 @@ class Window(QWidget):
     def windows_page(self):
         widget, box = self.page("Windows and workspaces", "Tiling arranges your windows side by side for you.")
         form = QFormLayout()
-        tiling = QCheckBox("Arrange windows automatically")
-        tiling.setChecked(desktop.tiling())
-        tiling.toggled.connect(lambda on: self.apply("tiling", "on" if on else "off"))
-        gaps = QSpinBox()
-        gaps.setRange(0, 48)
-        gaps.setSuffix(" px")
-        gaps.setValue(desktop.gaps())
-        gaps.setKeyboardTracking(False)
-        gaps.valueChanged.connect(lambda n: self.apply("gaps", n))
-        count = QSpinBox()
-        count.setRange(1, 10)
-        count.setValue(desktop.workspaces())
-        count.setKeyboardTracking(False)
-        count.valueChanged.connect(lambda n: self.apply("workspaces", n))
-        form.addRow("Tiling:", tiling)
-        form.addRow("Space between windows:", gaps)
-        form.addRow("Workspaces:", count)
+        self.tiling = QCheckBox("Arrange windows automatically")
+        self.tiling.clicked.connect(lambda on: self.apply("tiling", "on" if on else "off"))
+        self.gaps = QSpinBox()
+        self.gaps.setRange(0, 48)
+        self.gaps.setSuffix(" px")
+        self.gaps.setKeyboardTracking(False)
+        self.gaps.valueChanged.connect(lambda n: self.apply("gaps", n))
+        self.workspaces = QSpinBox()
+        self.workspaces.setRange(1, 10)
+        self.workspaces.setKeyboardTracking(False)
+        self.workspaces.valueChanged.connect(lambda n: self.apply("workspaces", n))
+        form.addRow("Tiling:", self.tiling)
+        form.addRow("Space between windows:", self.gaps)
+        form.addRow("Workspaces:", self.workspaces)
         box.addLayout(form)
         box.addStretch()
         return widget
+
+    def load_windows(self):
+        self.tiling.setChecked(desktop.tiling())
+        for field, value in ((self.gaps, desktop.gaps()), (self.workspaces, desktop.workspaces())):
+            field.blockSignals(True)
+            field.setValue(value)
+            field.blockSignals(False)
 
     def dock_page(self):
         widget, box = self.page("Dock and top bar", "To add, remove or reorder what is on them, right-click one and choose "
@@ -253,6 +267,9 @@ class Window(QWidget):
         """List the desktop's and the terminal's keys, with a heading above each group."""
         terminal = terminal_page.terminal
         rows = desktop.grouped_shortcuts() + [("Terminal", terminal.KEYS[name][1], keys or "Not set") for name, keys in terminal.keys().items()]
+        if rows == self.shown_keys:
+            return   # stay where the user has scrolled to
+        self.shown_keys = rows
         self.table.setRowCount(0)
         group = None
         for title, *texts in rows:
