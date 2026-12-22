@@ -6,3 +6,9 @@ set -e
 for unit in clamav-freshclam.service clamav-freshclam-once.service clamav-freshclam-once.timer; do
 	ln -sf /dev/null "/etc/systemd/system/$unit"
 done
+
+# The package notes the proxy that this image was built with, and would ask it for the database.
+# Write its settings again without one.
+rm /etc/clamav/freshclam.conf
+echo 'clamav-freshclam clamav-freshclam/http_proxy string' | debconf-set-selections
+env -u http_proxy UCF_FORCE_CONFFMISS=1 dpkg-reconfigure -f noninteractive clamav-freshclam
