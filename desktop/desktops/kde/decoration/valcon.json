@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Description": "Valcon OS window decoration",
+        "EnabledByDefault": true,
+        "Id": "com.cazonet.valcon",
+        "Name": "Valcon"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "kcmodule": false,
+        "recommendedBorderSize": "Normal"
+    }
+}

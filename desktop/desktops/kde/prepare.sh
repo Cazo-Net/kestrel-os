@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run by build.sh inside the build chroot: generate the themes, compile the window
+# decoration and unpack downloads.
+# usage: prepare.sh INCLUDES_DIR
+set -eu
+part=$(dirname "$0")
+out=$1
+
+python3 "$part/themes/generate.py" "$out"
+python3 "$part/icons/generate.py" "$out" art/logo.svg
+python3 "$part/plasma-style/generate.py" "$out"
+
+# The window decoration is a compiled plugin.
+cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$part/decoration/build" --parallel
+DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
+
+# The boot menu shows the logo where the falcon flies, so its background goes without.
+grep -v 'translate(1573 140)' "$out/usr/share/wallpapers/ValconDark/contents/images/3840x2160.svg" \
+	| rsvg-convert -w 1920 -o config/wallpaper.png
+for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
+	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
+	rsvg-convert "$f" -o "${f%.svg}.png"
+	rm "$f"
+done
+
+mkdir -p "$out/usr/share/kwin/scripts/krohnkite"
+python3 -m zipfile -e "$part/downloads/krohnkite.kwinscript" "$out/usr/share/kwin/scripts/krohnkite"
+mkdir -p "$out/usr/share/doc/krohnkite"
+mv "$out/usr/share/valcon/krohnkite-LICENSE" "$out/usr/share/doc/krohnkite/copyright"

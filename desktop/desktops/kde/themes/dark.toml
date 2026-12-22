@@ -1,0 +1,27 @@
+name = "Dark"
+description = "Amber light over a midnight ridge"
+dark = true
+
+[ui]
+window = "#151B26"
+view = "#0D121B"
+button = "#1E2837"
+text = "#E6EAF0"
+muted = "#8E9BAD"
+accent = "#F7931E"
+on_accent = "#14100A"
+
+[ansi]
+red = "#F06262"
+green = "#6EC88C"
+yellow = "#F9A62B"
+blue = "#7AB0F0"
+magenta = "#C494EC"
+cyan = "#60C8D0"
+
+[wallpaper]
+sky = ["#5C3F3A", "#B9632F", "#F38E2C"]   # top, middle, horizon
+sun = ["#FFB52E", "#F4602A"]   # top, bottom
+hills = ["#6E4634", "#2A2B3A", "#161D2C", "#0C1220"]   # far to near
+lines = "#E8893A"
+falcon = "#0C1220"

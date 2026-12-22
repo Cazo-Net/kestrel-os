@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Turn window tiling on or off
+Comment=Arrange windows automatically
+Exec=valcon-desktop tiling toggle
+Icon=valcon-customize
+Categories=Settings;
+NoDisplay=true

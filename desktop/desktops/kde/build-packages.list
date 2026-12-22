@@ -1,0 +1,8 @@
+# Needed to compile decoration/. Not installed in the image.
+cmake
+g++
+make
+extra-cmake-modules
+libkdecorations3-dev
+libkf6coreaddons-dev
+qt6-base-dev
