@@ -376,6 +376,10 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
               and f'"blocked": {json.dumps(undone)}' in out and "3.0" not in vm.sh("cat /etc/apt/preferences.d/valcon-undo")[1]
               and "valcon_updating" not in out, out)
         vm.settled()
+        # The first system that was put aside works, and is needed again below. The two broken
+        # ones go, or it would be the next to go, because only the newest 6 stay.
+        aside = [q["id"] for q in vm.undo_list()["points"] if q["kind"] == "undo"]
+        vm.sh("".join(f"valcon-undo delete {n};" for n in aside[:-1]))
 
         # Programs such as Discover install updates through PackageKit, at once or during a restart.
         rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update demo-tool; dpkg-query -W 'demo-*'", timeout=900)
@@ -398,8 +402,9 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         check("Nothing is blocked once newer versions are in", not found["blocked"], found["blocked"])
 
         # Undo the undo: the system that was put aside first.
-        first = [q for q in found["points"] if q["kind"] == "undo"][-1]
-        vm.sh(f"valcon-undo back {first['id']}")
+        rc, out = vm.sh(f"valcon-undo back {aside[-1]}")
+        if rc:
+            raise RuntimeError(out)
         vm.settled()
         vm.restart()
         vm.wait_up()
