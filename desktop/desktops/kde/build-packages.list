@@ -20,7 +20,6 @@ python3-numpy
 python3-pil
 vorbis-tools
 # Needed to cut the falcon into characters for the terminal.
-python3-fonttools
 python3-pyclipper
 # For krohnkite.patch.
 patch
@@ -37,4 +36,3 @@ libxcb-sync-dev
 libxcb-xfixes0-dev
 libxkbcommon-dev
 pkgconf
-qt6-declarative-dev
