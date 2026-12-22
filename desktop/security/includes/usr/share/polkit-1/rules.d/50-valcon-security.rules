@@ -1,0 +1,6 @@
+// More protection needs no password from an administrator at this computer. Less does.
+polkit.addRule(function(action, subject) {
+    if (action.id === "com.cazonet.valcon.security.on" && subject.local && subject.active && subject.isInGroup("sudo"))
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});
