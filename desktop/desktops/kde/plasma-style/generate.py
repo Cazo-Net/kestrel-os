@@ -49,7 +49,10 @@ class Drawing:
         self.y += height + 4
 
     def hint(self, name, width, height):
-        self.parts.append(f'<rect id="{name}" x="0" y="{self.y}" width="{width}" height="{height}" fill="#808080"/>')
+        # Plasma takes a hint of size 0 for a missing one. A thousandth already puts the bar's entries
+        # between two pixels, and without 3D acceleration their last line then stays unpainted.
+        least = "0.000000001"
+        self.parts.append(f'<rect id="{name}" x="0" y="{self.y}" width="{width or least}" height="{height or least}" fill="#808080"/>')
         self.y += height + 4
 
     def margins(self, prefix, top, right, bottom, left):
@@ -101,7 +104,7 @@ def background(margins, thick=None, gap=None, line=.14):
 
 
 for folder in ("", "translucent/", "solid/", "opaque/"):
-    background((.001, .001, .001, .001), (4, 4, 4, 4), (12, 12, 12, 12), line=.11).save(f"{folder}widgets/panel-background.svg")
+    background((0, 0, 0, 0), (4, 4, 4, 4), (12, 12, 12, 12), line=.11).save(f"{folder}widgets/panel-background.svg")
     background((8, 8, 8, 8), line=.2).save(f"{folder}dialogs/background.svg")
 background((6, 9, 6, 9), line=.2).save("widgets/tooltip.svg")
 background((8, 8, 8, 8)).save("widgets/background.svg", "widgets/translucentbackground.svg")
@@ -131,12 +134,12 @@ buttons = Drawing()
 for state, fill, line, margin in (("normal", .06, .2, 6), ("pressed", .18, .3, 6), ("hover", .06, .16, 0),
                                   ("toolbutton-hover", .09, 0, 4), ("toolbutton-pressed", .17, 0, 4)):
     buttons.frame(f"{state}-", "Text", fill, "Text", line)
-    buttons.margins(f"{state}-", *[margin or .001] * 4)
+    buttons.margins(f"{state}-", *[margin] * 4)
 for state in ("focus", "toolbutton-focus"):
     buttons.frame(f"{state}-", "Highlight", 0, "Highlight", 1)
-    buttons.margins(f"{state}-", .001, .001, .001, .001)
+    buttons.margins(f"{state}-", 0, 0, 0, 0)
 buttons.frame("shadow-", "Background", 0)
-buttons.margins("shadow-", .001, .001, .001, .001)
+buttons.margins("shadow-", 0, 0, 0, 0)
 buttons.frame("mask-normal-", "Background", 1)
 buttons.save("widgets/button.svg")
 
@@ -145,9 +148,9 @@ field.frame("base-", "Text", .03, "Text", .2)
 field.margins("base-", 6, 6, 6, 6)
 for state, *line in (("hover", "Text", .16), ("focus", "Highlight", 1)):
     field.frame(f"{state}-", "Text", 0, *line)
-    field.margins(f"{state}-", .001, .001, .001, .001)
+    field.margins(f"{state}-", 0, 0, 0, 0)
 field.frame("focusframe-", "Text", 0)
-field.margins("focusframe-", .001, .001, .001, .001)
+field.margins("focusframe-", 0, 0, 0, 0)
 field.hint("hint-focus-over-base", 4, 4)
 field.hint("hint-tile-center", 4, 4)
 field.save("widgets/lineedit.svg")
