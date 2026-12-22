@@ -89,14 +89,14 @@ class VM(LiveVM):
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
         top, right, bottom = self.button_area
-        red, green, blue = (c.crop((0, 0, int(im.width * right), int(im.height * bottom))) for c in im.split())
+        above = int(im.height * top)
+        red, green, blue = (c.crop((0, above, int(im.width * right), int(im.height * bottom))) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
-        orange.paste(0, (0, 0, im.width, int(im.height * top)))
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
-            box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
+            box = (box[0] - 8, above + box[1] - 8, box[2] + 8, above + box[3] + 8)
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
@@ -127,7 +127,7 @@ class VM(LiveVM):
                     return sum(w[1] for w in hit) / len(hit), hit[0][2]
         return None
 
-    def wait_text(self, *texts, timeout=60):
+    def wait_text(self, *texts, timeout=60, pause=2):
         end = time.time() + timeout * SLOW
         while True:
             for text in texts:
@@ -138,7 +138,7 @@ class VM(LiveVM):
             if time.time() > end:
                 seen = " / ".join(t for t, _ in self.words())
                 raise TimeoutError(f"{texts} not on the screen; it shows: {seen[:600]}")
-            time.sleep(2)
+            time.sleep(pause)
 
     def forward(self, page, timeout=60):
         """Press the orange button, Next or Install, and wait for text on the page it leads to."""
@@ -320,7 +320,7 @@ def install(vm, a, check):
     started = time.time()
     time.sleep(20 * SLOW)
     vm.screenshot("10-installing")
-    text, _ = vm.wait_text("All done", "Installation Failed", timeout=1800)
+    text, _ = vm.wait_text("All done", "Installation Failed", timeout=1800, pause=20)
     vm.screenshot("11-finished")
     rc, log = vm.sh("cat /root/.cache/calamares/session.log /run/install-valcon/calamares/session.log 2>/dev/null")
     (vm.results / "installer.log").write_text(log)
@@ -346,7 +346,7 @@ def log_in(vm, a, number, check):
     if a.encrypt:
         time.sleep(10 * SLOW)
         if number == 1:
-            vm.wait_text("Enter the passphrase for this disk", timeout=120)
+            vm.wait_text("for this disk", timeout=120)
             vm.type("wrong")
             vm.key("ret")
             vm.wait_text("Try again", timeout=60)
@@ -355,7 +355,7 @@ def log_in(vm, a, number, check):
             vm.screenshot("22-passphrase")
             vm.type(PASSPHRASE[4:])
         else:
-            vm.wait_text("Enter the passphrase for this disk", timeout=120)
+            vm.wait_text("for this disk", timeout=120)
             vm.type(PASSPHRASE)
         vm.key("ret")
     vm.wait_agent()
