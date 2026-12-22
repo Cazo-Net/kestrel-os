@@ -103,6 +103,7 @@ class Worker(QThread):
     ready, idle = Signal(), Signal()
     failed, streamed, said, ran_, opened = Signal(str), Signal(str), Signal(str), Signal(str), Signal(object)
     proposed = Signal(object)
+    loading = Signal(int)
 
     def __init__(self, settings, engagement):
         super().__init__()
@@ -134,7 +135,7 @@ class Worker(QThread):
             self.failed.emit(clean(str(e)))
             return
         try:
-            self.model.wait()
+            self.model.wait(self.loading.emit)
             self.open(self.engagement)
             self.ready.emit()
             while (job := self.jobs.get()) is not None:
@@ -228,8 +229,13 @@ class Window(QWidget):
         body.addLayout(holder)
         self.restyle()
 
-        w = self.worker = Worker(settings, engagement)
+        self.start_worker(engagement)
+        self.input.setFocus()
+
+    def start_worker(self, engagement):
+        w = self.worker = Worker(self.settings, engagement)
         w.ready.connect(self.on_ready)
+        w.loading.connect(lambda percent: self.set_status(f"Starting {percent}%", "#9aa3ad"))
         w.failed.connect(self.on_failed)
         w.streamed.connect(self.on_text)
         w.said.connect(self.on_note)
@@ -239,7 +245,14 @@ class Window(QWidget):
         w.idle.connect(self.on_idle)
         self.set_status("Starting", "#9aa3ad")
         w.start()
-        self.input.setFocus()
+
+    def retry(self, button):
+        button.setEnabled(False)
+        self.worker.wait(8000)
+        self.busy, self.answer = False, None
+        self.input.setEnabled(True)
+        self.show_send()
+        self.start_worker(self.worker.engagement)
 
     # Title bar
 
@@ -497,6 +510,9 @@ class Window(QWidget):
         self.set_status("Not running", "#e5484d")
         self.on_note(text)
         self.input.setEnabled(False)
+        again = QPushButton("Try again", objectName="no")
+        again.clicked.connect(lambda: self.retry(again))
+        self.add(again)
 
     def on_idle(self):
         self.busy = False

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 SERVER = "/usr/lib/valcon-ai/llama-server"
-START_TIMEOUT = 300
+STALL = 300  # seconds of loading with no progress before giving up; a slow drive can take far longer in all
 
 
 class ModelError(Exception):
@@ -32,6 +32,19 @@ class Connection(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 
+def resident(pid):
+    """Memory in use, in bytes, by a process and everything it started."""
+    total, found = 0, [str(pid)]
+    while found:
+        p = found.pop()
+        try:
+            found += Path(f"/proc/{p}/task/{p}/children").read_text().split()
+            total += int(Path(f"/proc/{p}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, IndexError, ValueError):
+            pass
+    return total
+
+
 def physical_cores():
     cores = set()
     for cpu in os.sched_getaffinity(0):
@@ -45,6 +58,7 @@ def physical_cores():
 class Model:
     def __init__(self, path, config, template=None):
         self.config, self.active, self.stopped = config, None, False
+        self.size = Path(path).stat().st_size if Path(path).is_file() else 0
         self.dir = tempfile.TemporaryDirectory(prefix="valcon-ai-", dir=os.environ.get("XDG_RUNTIME_DIR"))
         self.socket = Path(self.dir.name) / "s.sock"
         self.log = open(Path(self.dir.name) / "server.log", "w+b")
@@ -65,10 +79,15 @@ class Model:
                 "--jinja", "--offline", "--load-mode", "none", "--no-slots", "--no-ui", "--cache-ram", "0",
                 *(["--chat-template-file", str(template)] if template else [])]
 
-    def wait(self):
-        """Block until the model is loaded."""
-        end = time.monotonic() + START_TIMEOUT
+    def wait(self, progress=lambda percent: None):
+        """Block until the model is loaded, however long that takes while it still gets on."""
+        most, end = 0, time.monotonic() + STALL
         while time.monotonic() < end:
+            used = resident(self.proc.pid)
+            if used > most + 8_000_000:
+                most, end = used, time.monotonic() + STALL
+                if self.size:
+                    progress(min(99, used * 100 // self.size))
             if self.proc.poll() is not None:
                 raise ModelError(f"The model could not start.\n{self.tail()}")
             try:
@@ -79,7 +98,7 @@ class Model:
             except OSError:
                 pass
             time.sleep(0.2)
-        raise ModelError("The model took too long to start.")
+        raise ModelError("The model stopped loading and did not start.")
 
     def tail(self):
         self.log.flush()
