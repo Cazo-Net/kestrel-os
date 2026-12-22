@@ -295,7 +295,8 @@ class Rows(QStyledItemDelegate):
         if icon:
             inside.setLeft(inside.left() + (50 if self.large else 34))
         if self.large:
-            inside.adjust(0, 3, 0, -3)
+            inside.adjust(0, 3, -26, -3)
+            surface.line_icon(p, "chevron-right", QRectF(area.right() - 30, round(area.center().y() - 8), 16, 16), tones.quiet)
         for part, kind, color, where in ((index.data(), "strong", tones.loud, Qt.AlignmentFlag.AlignTop),
                                          (index.data(self.NOTE), "note", tones.quiet, Qt.AlignmentFlag.AlignBottom)):
             p.setFont(font(kind))

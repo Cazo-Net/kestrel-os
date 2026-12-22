@@ -320,7 +320,219 @@ def mind(d):
         d.circle((.22, 0, 0), radius, light)
 
 
-THINGS = {"radar": radar, "globe": globe, "vault": vault, "stack": stack, "shield": shield, "chip": chip, "pad": pad, "mind": mind}
+def hunt(d):
+    """A bug in the cross hairs, for bug bounties."""
+    middle, facing = np.array([.2, 0, .56]), unit([-.34, -.92, .14])
+    across = unit(np.cross(facing, UP))
+    up = np.cross(across, facing)
+
+    def at(x, z, depth=0.):
+        return middle + across * x + up * z + facing * depth
+
+    def ring(radius, light, depth=0., **how):
+        d.circle(middle + facing * depth, radius, light, across, up, **how)
+    for radius, light in ((.47, .34), (.455, .10), (.36, .16), (.25, .08)):
+        ring(radius, light)
+    ring(.47, .12, -.08)
+    for k in range(120):
+        angle, long = k * np.pi / 60, .028 if k % 10 == 0 else .013
+        side = np.cos(angle), np.sin(angle)
+        d.thread([at(side[0] * .47, side[1] * .47), at(side[0] * (.47 + long), side[1] * (.47 + long))], .3)
+    for x, z in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        d.thread([at(x * .30, z * .30), at(x * .56, z * .56)], [.5, .16])
+        d.star(at(x * .30, z * .30), .018, .6)
+    for start, end, radius, light in ((.35, 1.25, .54, .34), (1.92, 2.8, .54, .34), (3.5, 4.35, .54, .34), (5.05, 5.95, .54, .34), (.9, 2.4, .61, .10), (4.0, 5.6, .61, .10)):
+        ring(radius, light, start=start, end=end)
+    turn = np.linspace(0, 2 * np.pi, 120)
+    lean = .5       # the way the bug looks
+
+    def bug(x, z, depth=0.):
+        return at((np.cos(lean) * x - np.sin(lean) * z) * 1.22, (np.sin(lean) * x + np.cos(lean) * z) * 1.22, depth)
+    for part, light in ((1, .5), (.86, .10), (.72, .10), (.56, .08), (.4, .08)):     # its back, higher towards the middle
+        d.thread([bug(.105 * part * np.cos(a), -.035 + .145 * part * np.sin(a), .06 * (1 - part ** 2)) for a in turn], light)
+        d.thread([bug(.055 * part * np.cos(a), .135 + .042 * part * np.sin(a), .04 * (1 - part ** 2)) for a in turn], light * .8)
+    d.thread([bug(0, .105, .03), bug(0, -.02, .062), bug(0, -.18, 0)], .4)
+    for side in (-1, 1):
+        for z, reach, bend in ((.05, .19, .12), (-.03, .22, -.02), (-.10, .19, -.15)):
+            d.thread([bug(side * .09, z), bug(side * (reach - .05), z + bend * .4, .05), bug(side * reach, z + bend), bug(side * (reach + .035), z + bend * 1.35)], [.42, .4, .3, .16])
+        d.thread([bug(side * .025, .172), bug(side * .055, .22, .02), bug(side * .115, .262)], [.4, .34, .2])
+        d.star(bug(side * .115, .262), .012, .5)
+        for x, z in ((.045, -.09), (.055, .005)):
+            d.star(bug(side * x, z, .045), .018, .4)
+    for radius, light in ((1.5, .06), (1.05, .1), (.62, .14)):
+        d.circle((.2, 0, 0), radius, light)
+
+
+def cube(d):
+    """A sealed room of glass. What is inside stays inside."""
+    middle, turn, size = np.array([.22, .05, .50]), .62, .33
+    across, away = np.array([np.cos(turn), np.sin(turn), 0]), np.array([-np.sin(turn), np.cos(turn), 0])
+
+    def at(x, y, z):
+        return middle + across * x + away * y + UP * z
+
+    def box(size, light, height=None):
+        high = height or size
+        for a, b in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            near = 1.5 if (a, b) == (-1, -1) else .55 if (a, b) == (1, 1) else 1
+            for line in (((a * size, b * size, -high), (a * size, b * size, high)), ((-size, a * size, b * high), (size, a * size, b * high)),
+                         ((a * size, -size, b * high), (a * size, size, b * high))):
+                d.thread([at(*line[0]), at(*line[1])], light * near)
+    box(size, .30)
+    box(size * .965, .07)
+    for k in np.linspace(-1, 1, 13)[1:-1]:      # its panes
+        for a, b in (((k * size, -size, -size), (k * size, -size, size)), ((-size, -size, k * size), (size, -size, k * size)),
+                     ((-size, k * size, -size), (-size, k * size, size)), ((-size, -size, k * size), (-size, size, k * size)),
+                     ((k * size, -size, size), (k * size, size, size)), ((-size, k * size, size), (size, k * size, size))):
+            d.thread([at(*a), at(*b)], .04)
+    for x, y, z in ((a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)):
+        d.star(at(x * size, y * size, z * size), .016, .5 if (x, y) != (1, 1) else .15)
+    for k, depth in enumerate((.09, 0, -.09)):       # sheets of paper in it
+        corners = [(-.12, depth, -.16), (.12, depth, -.16), (.12, depth, .10), (.06, depth, .16), (-.12, depth, .16), (-.12, depth, -.16)]
+        d.thread([at(x + depth * .6, y, z + depth * .3) for x, y, z in corners], (.14, .22, .5)[k])
+    for k in range(6):
+        d.thread([at(-.08 - .054, -.09, .08 - k * .038 - .027), at(-.08 - .054 + (.15, .12, .16, .09, .14, .06)[k], -.09, .08 - k * .038 - .027)], .3)
+    d.circle(at(0, 0, 0), .52, .16, across, away)
+    d.circle(at(0, 0, 0), .52, .28, across, away, 2.6, 4.1)
+    d.star(at(-.52, 0, 0), .022, .6)
+    for radius, light in ((1.5, .06), (1.05, .1), (.66, .14)):
+        d.circle((.22, .05, 0), radius, light)
+
+
+def stick(d):
+    """A USB stick that keeps the files, locked."""
+    middle, along = np.array([.2, 0, .50]), unit([.86, .28, .38])
+    across = unit(np.cross(along, [.1, -1, .3]))
+    up = np.cross(across, along)
+    up = up if up[1] < 0 else -up        # its face looks this way
+
+    def at(x, y, z=0.):
+        return middle + along * x + across * y + up * z
+
+    def plate(low, high, half, depth, light, round_off=.03):
+        c = round_off
+        corners = [(low + c, -half), (high - c, -half), (high, -half + c), (high, half - c), (high - c, half), (low + c, half), (low, half - c), (low, -half + c), (low + c, -half)]
+        d.thread([at(x, y, depth) for x, y in corners], light)
+        return corners
+    for depth, light in ((-.045, .12), (0, .12), (.045, .42)):
+        corners = plate(-.40, .30, .145, depth, light)
+    for x, y in corners[:-1]:
+        d.thread([at(x, y, -.045), at(x, y, .045)], .2)
+    for k in np.linspace(-.38, .28, 34):
+        d.thread([at(k, -.145, .045), at(k, .145, .045)], .028)
+    plate(-.37, .27, .118, .047, .14)
+    for depth, light in ((-.026, .14), (.026, .42)):        # the end that goes into the computer
+        plate(.30, .52, .092, depth, light, .004)
+    for y in (-.092, .092):
+        d.thread([at(.52, y, -.026), at(.52, y, .026)], .3)
+    for y in (-.045, .045):
+        d.thread([at(x, y + z, .027) for x, z in ((.39, -.02), (.43, -.02), (.43, .02), (.39, .02), (.39, -.02))], .4)
+    for y in (-.05, -.017, .017, .05):
+        d.thread([at(.33, y, -.026), at(.51, y, -.026)], .12)
+
+    def lock(x, y):
+        return at(-.05 + y, -x, .06)
+    body = [(-.058, -.075), (.058, -.075), (.058, .012), (-.058, .012), (-.058, -.075)]
+    d.thread([lock(*p) for p in body], .6)
+    d.thread([lock(*p) for p in [(x * .8, -.031 + (y + .031) * .75) for x, y in body]], .16)
+    d.thread([lock(-.038, .012), lock(-.038, .045), *(lock(-.038 * np.cos(a), .045 + .038 * np.sin(a)) for a in np.linspace(0, np.pi, 20)), lock(.038, .012)], .5)
+    d.star(lock(0, -.03), .014, .8)
+    for k in range(26):         # files on their way into it
+        end = at(.54, d.random.uniform(-.07, .07), d.random.uniform(-.02, .02))
+        start = end + np.array([d.random.uniform(.7, 1.1), d.random.uniform(-.5, .5), d.random.uniform(-.35, .5)])
+        way = np.linspace(0, 1, 50)[:, None]
+        path = start + (end - start) * (1 - (1 - way) ** 1.8)
+        path[:, 2] += .12 * np.sin(np.pi * way[:, 0]) * d.random.uniform(-1, 1)
+        d.thread(path, .02 + .16 * way[:, 0] ** 2)
+        d.star(path[d.random.integers(5, 46)], .011, d.random.uniform(.1, .5))
+    for radius, light in ((1.5, .06), (1.05, .1), (.66, .14)):
+        d.circle((.2, 0, 0), radius, light)
+
+
+def paper(d):
+    """A file under a beam that reads it."""
+    middle, facing = np.array([.2, 0, .57]), unit([-.40, -.88, .24])
+    across = unit(np.cross(facing, UP))
+    up = np.cross(across, facing)
+
+    def at(x, z, depth=0.):
+        return middle + across * x + up * z + facing * depth
+    for depth, light in ((-.10, .10), (-.05, .14), (0, .42)):
+        d.thread([at(x + depth * .5, z - depth * .3, depth) for x, z in ((-.30, -.42), (.30, -.42), (.30, .28), (.16, .42), (-.30, .42), (-.30, -.42))], light)
+    d.thread([at(.16, .42), at(.16, .28), at(.30, .28)], .34)
+    beam = -.055
+    for k in range(17):
+        z = .33 - k * .043
+        words, x = [], -.24
+        while x < (.10 if z > .26 else .22):
+            wide = d.random.uniform(.02, .085)
+            words.append((x, min(x + wide, .24)))
+            x += wide + .016
+        if k % 5 == 4:
+            words = words[:max(1, len(words) // 2)]
+        for a, b in words:
+            near = max(0, 1 - abs(z - beam) / .16)
+            d.thread([at(a, z), at(b, z)], .10 + .5 * near ** 2 + (.14 if z > beam else 0))
+    d.thread([at(-.46, beam, .05), at(.46, beam, .05)], [.25, .9])
+    d.thread([at(-.46, beam, .05), at(.46, beam, .05)], .5)
+    for k in range(60):         # the light it throws on the page
+        fall = k / 60
+        d.thread([at(-.42, beam + fall * .17, .05 * (1 - fall)), at(.42, beam + fall * .17, .05 * (1 - fall))], .055 * (1 - fall) ** 2)
+    for side in (-1, 1):
+        d.star(at(side * .46, beam, .05), .026, .7)
+        d.circle(at(side * .46, beam, .05), .05, .22, across, up)
+    for x, z in ((-.13, .115), (.08, .244)):          # what it has found
+        d.circle(at(x, z), .05, .5, across, up)
+        d.circle(at(x, z), .066, .14, across, up)
+        d.thread([at(x + .036, z - .036), at(x + .075, z - .075)], .5)
+    for k in range(46):
+        d.star(at(d.random.uniform(-.42, .42), beam + d.random.uniform(0, .5), .05 + d.random.uniform(0, .22)), .008, d.random.random() ** 2 * .5)
+    for radius, light in ((1.5, .06), (1.05, .1), (.66, .14)):
+        d.circle((.2, 0, 0), radius, light)
+
+
+def tunnel(d):
+    """A way through the network that nobody else can look into."""
+    way = np.linspace(0, 1, 40)
+
+    def centre(t):
+        return np.array([-.28 + .95 * t + .10 * np.sin(t * 3.0), -.30 + 1.75 * t, .56 + .07 * np.sin(t * 4.2)])
+    for k, t in enumerate(way):
+        at, along = centre(t), unit(centre(t + .01) - centre(t))
+        side = unit(np.cross(along, UP))
+        up = np.cross(side, along)
+        size = .40 + .02 * np.sin(t * 9)
+        light = (.30 if k % 5 == 0 else .035) * (1 - .72 * t)
+        d.circle(at, size, light, side, up)
+        if k % 5 == 0:
+            d.circle(at, size * .965, light * .3, side, up)
+            start = k * .7
+            d.circle(at, size * 1.06, light * .9, side, up, start, start + 1.1)
+            d.circle(at, size * 1.06, light * .9, side, up, start + 3.1, start + 4.0)
+    fine = np.linspace(0, 1, 90)
+    for k in range(24):
+        angle, path = k * np.pi / 12, []
+        for t in fine:
+            at, along = centre(t), unit(centre(t + .01) - centre(t))
+            side = unit(np.cross(along, UP))
+            path.append(at + (np.cos(angle) * side + np.sin(angle) * np.cross(side, along)) * (.40 + .02 * np.sin(t * 9)))
+        d.thread(path, .022 * (1 - .75 * fine))
+    for k in range(9):          # what travels through it
+        angle, reach, path = d.random.uniform(0, 2 * np.pi), d.random.uniform(.02, .20), []
+        for t in fine:
+            at, along = centre(t), unit(centre(t + .01) - centre(t))
+            side = unit(np.cross(along, UP))
+            path.append(at + (np.cos(angle + t * 2) * side + np.sin(angle + t * 2) * np.cross(side, along)) * reach)
+        d.thread(path, .13 - .07 * fine)
+        for at in d.random.integers(4, 70, 3):
+            d.star(path[at], .016, d.random.uniform(.2, .6))
+    d.star(centre(1), .05, .5)
+    for radius, light in ((1.5, .05), (1.05, .07), (.66, .08)):
+        d.circle((.2, 0, 0), radius, light)
+
+
+THINGS = {"radar": radar, "globe": globe, "vault": vault, "stack": stack, "shield": shield, "chip": chip, "pad": pad, "mind": mind, "hunt": hunt, "cube": cube,
+          "stick": stick, "paper": paper, "tunnel": tunnel}
 
 
 def thing(name):

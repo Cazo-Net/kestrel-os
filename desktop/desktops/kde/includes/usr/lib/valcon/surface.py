@@ -176,12 +176,37 @@ class Words(QLabel):
             self.recolor()
 
 
-class Button(QAbstractButton):
-    """A button. The main one of a window is filled with the accent color, and the card below it glows."""
+class Line(Words):
+    """A label of one line. Where there is no room for all of it, it ends in an ellipsis."""
 
-    def __init__(self, text, action=None, icon="", main=False):
+    def __init__(self, text="", factor=1., weight=None, tone="text"):
+        super().__init__(tone)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+        if factor != 1 or weight:
+            self.setFont(sized(factor, weight))
+
+    def minimumSizeHint(self):
+        return QSize(40, super().minimumSizeHint().height())
+
+    def paintEvent(self, _event):
+        paint = QPainter(self)
+        paint.setPen(self.palette().color(QPalette.ColorGroup.Active if self.isEnabled() else QPalette.ColorGroup.Disabled, Role.WindowText))
+        paint.drawText(self.contentsRect(), self.alignment(),
+                       self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.contentsRect().width()))
+
+
+class Button(QAbstractButton):
+    """A button. The main one of a window is filled with the accent color, and the card below it glows.
+
+    One with a drawing alone is a square. It needs a name of its own, for screen readers and as its tool tip."""
+
+    def __init__(self, text, action=None, icon="", main=False, name=""):
         super().__init__()
         self.setText(text)
+        if name:
+            self.setAccessibleName(name)
+            self.setToolTip(name)
         self.icon_name, self.main = icon, main
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -191,6 +216,8 @@ class Button(QAbstractButton):
             self.clicked.connect(lambda: action())
 
     def sizeHint(self):
+        if not self.text():
+            return QSize(38, 38)
         measure = QFontMetrics(self.font())
         return QSize(measure.horizontalAdvance(self.text()) + 38 + (24 if self.icon_name else 0), 38)
 
@@ -217,7 +244,7 @@ class Button(QAbstractButton):
             paint.setBrush(Qt.BrushStyle.NoBrush)
             paint.drawPath(outline(box.adjusted(1.5, 1.5, -1.5, -1.5), SMALL - 1, SMALL_CUT))
         if self.icon_name:
-            line_icon(paint, self.icon_name, QRectF(box.left() + 14, box.center().y() - 9, 18, 18), ink)
+            line_icon(paint, self.icon_name, QRectF(box.left() + (14 if self.text() else 10), box.center().y() - 9, 18, 18), ink)
             box.setLeft(box.left() + 24)
         paint.setPen(ink)
         paint.setFont(self.font())
@@ -525,6 +552,7 @@ class Segments(QWidget):
         super().__init__()
         self.options = list(options)
         self.at = -1
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         measure = QFontMetrics(QApplication.font())

@@ -24,9 +24,10 @@ import tomllib
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 DESKTOP = pathlib.Path(__file__).resolve().parents[2]
-for part in ("ai", "recon"):
+for part in ("ai", "recon", "apps"):
     tree = DESKTOP / part / f"includes/usr/lib/valcon-{part}"
     sys.path.insert(0, str(tree) if tree.is_dir() else f"/usr/lib/valcon-{part}")
+sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 
 import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
@@ -160,9 +161,9 @@ def main():
               f"{len(with_header)} requests with it, {len(asked) - len(with_header)} without, for {without}")
     w.pick("")
     shot("4-map")
-    w.views.button(1).click()
+    w.views.choose(1)
     shot("5-hosts")
-    w.views.button(0).click()
+    w.views.choose(0)
 
     if r.issues:
         issue = next((i for i in r.issues if i["at"].endswith(".env") and i["about"]), r.issues[0])

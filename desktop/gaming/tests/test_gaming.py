@@ -22,7 +22,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
+sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps", "/usr/lib/valcon-gaming", "/desktop/desktops/kde/includes/usr/lib/valcon"]
 from addon_case import AddonCase, ContainerCase, WindowCase, sh, snapshot
 
 TOOL = "/usr/bin/valcon-gaming"
