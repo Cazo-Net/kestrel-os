@@ -201,7 +201,9 @@ build_zaproxy() {
 	download "$origin" "$pin"
 	mkdir -p "$root/opt/zaproxy" "$root/usr/bin"
 	tar -xzf "$archive" -C "$root/opt/zaproxy" --strip-components=1
-	ln -s /opt/zaproxy/zap.sh "$root/usr/bin/zaproxy"
+	# -notel: don't send usage data to the makers of ZAP.
+	printf '#!/bin/sh\nexec /opt/zaproxy/zap.sh -notel "$@"\n' > "$root/usr/bin/zaproxy"
+	chmod 755 "$root/usr/bin/zaproxy"
 	package zaproxy "$version" default-jre "$root"
 	rm -rf "$root"
 }

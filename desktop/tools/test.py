@@ -95,7 +95,7 @@ def tests(d):
         "fingerprintx": (f"fingerprintx -t 127.0.0.1:{WEB} --json", r'"protocol":\s*"http"'),
         "httpx": (f"echo {URL} | httpx -duc -silent -title -status-code -web-server -no-color", r"200.*Valcon test site.*Apache/2\.4\.49"),
         "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
-                      f"gowitness scan single -u {URL} --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
+                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
                       f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
         "testssl": (f"testssl --quiet --color 0 --protocols --server-defaults --ip 127.0.0.1 https://localhost:{TLS}", r"(?s)TLS 1\.3.*test\.valcon\.internal"),
         "katana": (f"katana -duc -silent -u {URL} -d 3", r"/deep/hidden-by-link"),

@@ -33,7 +33,7 @@ def main():
         vm.expect(a.user + r" login:|" + a.user + "@", 200 * slow)
         vm.serial.sendall(a.user.encode() + b"\n")
         vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"live\n")
+        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
@@ -42,7 +42,7 @@ def main():
         check("BloodHound and its database are off until needed", "\nactive" not in "\n" + out, out.replace("\n", "; "))
         rc, out = vm.run("valcon-tools")
         check("The tools are listed", rc == 0 and "nuclei" in out)
-        rc, out = vm.run("valcon-tools test", 3000)
+        rc, out = vm.run("valcon-tools test", 5000)
         lines = [l for l in out.splitlines() if l.startswith(("PASS", "FAIL"))]
         for l in lines:
             check("Tool " + l.split()[1], l.startswith("PASS"), l)

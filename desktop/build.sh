@@ -7,7 +7,7 @@
 #   sudo ./build.sh              build with KDE Plasma
 #   sudo DESKTOP=name ./build.sh build with desktops/name/ instead
 #
-# TOOLS=1    add the attack surface tools in tools/ (about 1 GB more to download and store)
+# TOOLS=1    add the attack surface tools, see tools/README.md
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
