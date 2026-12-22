@@ -28,17 +28,20 @@ class Preview(QWidget):
         self.setMinimumHeight(250)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setAccessibleName("Preview of the terminal")
-        self.values, self.wallpaper, self.theme = {}, QPixmap(), None
+        self.values, self.wallpaper, self.path = {}, QPixmap(), None
         self.logo = QIcon.fromTheme("valcon")
 
     def show_values(self, values):
         self.values = values
-        theme = terminal.desktop_theme()
-        if theme != self.theme:
-            self.theme = theme
-            image = QPixmap(f"/usr/share/wallpapers/{theme}/contents/images/3840x2160.png")
-            self.wallpaper = image.scaledToWidth(1100, Qt.TransformationMode.SmoothTransformation) if image else image
+        if not self.path:
+            self.show_wallpaper(f"/usr/share/wallpapers/{terminal.desktop_theme()}/contents/screenshot.jpg")
         self.update()
+
+    def show_wallpaper(self, path):
+        if path != self.path:
+            self.path = path
+            self.wallpaper = QPixmap(str(path)).scaledToWidth(1100, Qt.TransformationMode.SmoothTransformation)
+            self.update()
 
     def paintEvent(self, _event):
         v = self.values
@@ -51,7 +54,8 @@ class Preview(QWidget):
         clip.addRoundedRect(area, 10, 10)
         p.setClipPath(clip)
         ratio = area.width() / area.height()
-        source = QRectF(0, self.wallpaper.height() * .28, self.wallpaper.width(), self.wallpaper.width() / ratio)
+        height = self.wallpaper.width() / ratio
+        source = QRectF(0, max(0, (self.wallpaper.height() - height) * .45), self.wallpaper.width(), height)
         p.drawPixmap(area, self.wallpaper, source)
 
         window = area.adjusted(26, 18, -26, -18)
@@ -176,7 +180,7 @@ class TerminalPage(QWidget):
         box.addLayout(heading)
         self.preview = Preview()
         box.addWidget(self.preview)
-        tabs = QTabWidget()
+        self.pages = tabs = QTabWidget()
         for title, page in (("Look", self.look()), ("Prompt and cursor", self.prompt()),
                             ("Tabs and split views", self.tabs()), ("Shortcuts", self.shortcuts())):
             scroll = QScrollArea()
@@ -319,13 +323,16 @@ class TerminalPage(QWidget):
                      lambda v, e=editor: e.setKeySequence(QKeySequence.fromString(v)))
         return page
 
+    def show_shortcuts(self):
+        self.pages.setCurrentIndex(3)
+
     # Showing and changing values
 
     def load(self):
         """Show the saved settings, for example after the desktop theme changed."""
         if self.waiting:
             return
-        self.values, mine = terminal.effective(), terminal.saved()
+        self.values, mine = terminal.effective(), terminal.changed()
         self.loading = True
         for name, value in (self.values | {f"key-{n}": k for n, k in terminal.keys().items()}).items():
             self.setters[name](value)
@@ -350,10 +357,11 @@ class TerminalPage(QWidget):
         keys = editor.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
         if self.loading or keys == terminal.keys()[name]:
             return
-        used = [n for n, k in terminal.keys().items() if keys and k == keys and n != name]
+        used = [terminal.KEYS[n][1] for n, k in terminal.keys().items() if keys and k == keys and n != name]
+        used += [terminal.TAKEN[keys]] if keys in terminal.TAKEN else []
         if used:
-            QMessageBox.information(self, "Already used", f"{keys} is already used for: {terminal.KEYS[used[0]][1]}")
-            self.load()
+            self.load()   # first, because the field reports its keys again when the message takes the focus
+            QMessageBox.information(self, "Already used", f"{keys} is already used for: {used[0]}")
         else:
             self.change(f"key-{name}", keys)
 

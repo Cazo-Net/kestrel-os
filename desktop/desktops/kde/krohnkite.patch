@@ -1,0 +1,52 @@
+Krohnkite 0.9.9.2 keeps tiling after KWin unloads it, because its signal handlers stay
+connected. Give the windows back their own size and let go of the signals instead. Also take
+over changed settings, such as the gaps, without a restart of the script.
+
+--- a/contents/code/script.js
++++ b/contents/code/script.js
+@@ -1307,6 +1307,19 @@
+             this.addWindow(clients[i]);
+         }
+     }
++    reconfigure() {
++        CONFIG = KWINCONFIG = new KWinConfig();
++        DefaultGapsCfg._gapsInstance = undefined;
++        this.engine._defaultGaps = null;
++        this.enter(() => this.control.onSurfaceUpdate(this));
++    }
++    stop() {
++        Object.values(this.windowMap.items).filter((window) => window.tileable).forEach((window) => {
++            window.state = WindowState.Floating;
++            window.commit();
++        });
++        this.workspace = undefined; // each signal handler disconnects itself when it sees this
++    }
+     addWindow(client) {
+         if (!client.deleted &&
+             client.pid >= 0 &&
+--- a/contents/ui/main.qml
++++ b/contents/ui/main.qml
+@@ -43,6 +43,13 @@
+         }
+     }
+ 
++    property var driver
++    Component.onDestruction: driver.stop()
++    Connections {
++        target: Options
++        function onConfigChanged() { driver.reconfigure(); }
++    }
++
+     Component.onCompleted: {
+         console.log("KROHNKITE: starting the script");
+         const api = {
+@@ -52,7 +59,8 @@
+             "shortcuts": shortcutsLoader.item
+         };
+ 
+-        (new K.KWinDriver(api)).main();
++        driver = new K.KWinDriver(api);
++        driver.main();
+     }
+     Loader {
+         id: shortcutsLoader;

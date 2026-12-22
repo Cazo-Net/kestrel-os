@@ -14,10 +14,11 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
-from xml.sax.saxutils import quoteattr
+from xml.etree import ElementTree
 
 HOME = pathlib.Path.home()
 CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
@@ -71,14 +72,21 @@ WINDOW = {
                      {"auto": "ShowSplitHeaderWhenNeeded", "always": "AlwaysShowSplitHeader",
                       "never": "AlwaysHideSplitHeader"}),
 }
-# Terminal shortcuts: our name -> (Konsole's action, description, Konsole's own keys).
+# Terminal shortcuts: our name -> (Konsole's action, description, keys).
+# Meta+Return opens a terminal, so Return with other keys splits one.
 KEYS = {
     "new-tab": ("new-tab", "New tab", "Ctrl+Shift+T"),
     "close-tab": ("close-session", "Close the tab or split view", "Ctrl+Shift+W"),
     "next-tab": ("next-tab", "Next tab", "Shift+Right"),
     "previous-tab": ("previous-tab", "Previous tab", "Shift+Left"),
+    "split": ("split-view-auto", "Split in the direction that fits", "Ctrl+Shift+Return"),
+    "split-down": ("split-view-top-bottom", "Split top and bottom", "Ctrl+Alt+Return"),
     "split-right": ("split-view-left-right", "Split side by side", "Ctrl+("),
-    "split-down": ("split-view-top-bottom", "Split top and bottom", "Ctrl+)"),
+    "focus-left": ("focus-view-left", "Go to the split view on the left", "Ctrl+Shift+Left"),
+    "focus-right": ("focus-view-right", "Go to the split view on the right", "Ctrl+Shift+Right"),
+    "focus-up": ("focus-view-above", "Go to the split view above", "Ctrl+Shift+Up"),
+    "focus-down": ("focus-view-below", "Go to the split view below", "Ctrl+Shift+Down"),
+    "maximize": ("toggle-maximize-current-view", "Enlarge a split view, or back", "Ctrl+Shift+E"),
     "copy": ("edit_copy", "Copy", "Ctrl+Shift+C"),
     "paste": ("edit_paste", "Paste", "Ctrl+Shift+V"),
     "find": ("edit_find", "Find", "Ctrl+Shift+F"),
@@ -86,6 +94,30 @@ KEYS = {
     "smaller": ("shrink-font", "Smaller text", "Ctrl+-"),
     "clear": ("clear-history-and-reset", "Clear the terminal", "Ctrl+Shift+K"),
 }
+# KDE keeps changed keys in the user's copy of an application's menus. Konsole has one file for
+# its window and one for the sessions in it, which these actions belong to.
+MENUS = DATA.parent / "kxmlgui5/konsole"
+OUR_MENU = pathlib.Path("/etc/skel/.local/share/kxmlgui5/konsole/konsoleui.rc")
+SESSION = {"close-session", "edit_copy", "edit_paste", "edit_find", "enlarge-font", "shrink-font",
+           "clear-history-and-reset"}
+# Keys that Konsole uses for something else. With one key for two actions, neither works.
+TAKEN = {
+    "Ctrl+Shift+N": "New window", "Ctrl+Shift+Q": "Close the window", "Ctrl+Shift+M": "Menu bar",
+    "Ctrl+Shift+D": "Select text with the keyboard", "Ctrl+Shift+H": "Move the split view to a new window",
+    "Ctrl+Shift+Z": "Enlarge a split view and its text", "Ctrl+Shift+B": "Bookmark", "Ctrl+Shift+P": "Print",
+    "Ctrl+Shift+G": "Find the previous match", "F3": "Find the next match", "Shift+F3": "Find the previous match",
+    "Ctrl+Shift+R": "Watch for a prompt", "Ctrl+Shift+A": "Watch for activity", "Ctrl+Shift+I": "Watch for silence",
+    "Ctrl+Shift+[": "Make the split view smaller", "Ctrl+Shift+]": "Make the split view larger",
+    "Ctrl+Shift+\\": "Make all split views the same size", "Ctrl+Shift+.": "Type in several tabs",
+    "Ctrl+Shift+/": "Stop typing in several tabs", "Ctrl+Shift+Ins": "Paste the selection",
+    "Ctrl+Shift+F1": "Quick commands", "Ctrl+Shift+F2": "SSH manager", "Ctrl+Shift+F10": "Menu", "Shift+F10": "Menu",
+    "F11": "Full screen", "Ctrl+Ins": "Copy", "Shift+Ins": "Paste", "Ctrl+PgDown": "Next tab",
+    "Ctrl+PgUp": "Previous tab", "Ctrl+Tab": "Last used tab", "Ctrl+Shift+Tab": "Last used tab, backwards",
+    "Ctrl+Alt+Left": "Move the tab left", "Ctrl+Alt+Right": "Move the tab right", "Ctrl+Alt+S": "Rename the tab",
+    "Ctrl+Alt+N": "Next profile", "Ctrl+Alt+M": "Previous profile", "Ctrl+Alt+U": "Upload with ZModem",
+    "Ctrl+Alt+0": "Normal text size", "Ctrl+Alt+[": "Show where commands start", "Ctrl+Alt+]": "Mark where commands start",
+    "Ctrl+Alt+\\": "Line numbers",
+} | {f"Alt+{n}": f"Go to tab {n or 10}" for n in range(10)}
 
 
 def ini(path):
@@ -123,8 +155,17 @@ def saved():
                 values[name.strip().lower().replace("_", "-")] = "".join(shlex.split(value, comments=True))
             except ValueError:
                 pass
-    return {k: v for k, v in values.items()
-            if k in SPEC and valid(k, v) or k.removeprefix("key-") in KEYS and k.startswith("key-")}
+    return {k: v for k, v in values.items() if k in SPEC and valid(k, v)}
+
+
+def wanted():
+    """What differs from the desktop theme: the user's changes, and the desktop's accent color."""
+    mine = saved()
+    if not mine.keys() & {"colors", "accent"}:
+        color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
+        if color:
+            mine["accent"] = "#" + "".join(f"{int(n):02X}" for n in color.split(",")[:3])
+    return mine
 
 
 def valid(name, value):
@@ -164,7 +205,7 @@ def scheme_values(name):
 
 def effective():
     """The value in use for every setting."""
-    mine, values = saved(), defaults()
+    mine, values = wanted(), defaults()
     values["colors"] = mine.get("colors", values["colors"])
     values.update(scheme_values(values["colors"]))
     values.update({k: v for k, v in mine.items() if k in SPEC})
@@ -172,8 +213,15 @@ def effective():
 
 
 def keys():
-    mine = saved()
-    return {name: mine.get(f"key-{name}", default) for name, (_, _, default) in KEYS.items()}
+    """The keys of every shortcut that can be changed here."""
+    now = {part.get("name"): part.get("shortcut") for action in ("new-tab", "edit_copy")   # one from each file
+           for part in changes(menu(action)[1]) if part.get("shortcut") is not None}
+    return {name: now.get(action, default) for name, (action, _text, default) in KEYS.items()}
+
+
+def changed():
+    """The names of the settings and, with key- in front, the shortcuts that the user has changed."""
+    return {*saved(), *(f"key-{name}" for name, value in keys().items() if value != KEYS[name][2])}
 
 
 def write_config(group, key, value):
@@ -187,7 +235,7 @@ def text_of(parser):
 
 def apply():
     """Write Konsole's files from the saved settings and update the open terminals."""
-    mine, theme = saved(), desktop_theme()
+    mine, theme = wanted(), desktop_theme()
     DATA.mkdir(parents=True, exist_ok=True)
     old = [p for p in DATA.glob(OWN + "*") if p.suffix in (".profile", ".colorscheme")]
 
@@ -242,7 +290,8 @@ def apply():
 
     for name, (group, key, words) in WINDOW.items():
         write_config(group, key, words[mine[name]] if name in mine else None)
-    write_shortcuts(mine)
+    if not (MENUS / "konsoleui.rc").exists():
+        reset_keys()   # an account from before Valcon had split keys of its own
 
     update_open_terminals(scheme_name)
     for path in old:
@@ -285,19 +334,37 @@ def update_open_terminals(scheme):
         time.sleep(.3)
 
 
-def write_shortcuts(mine):
-    changed = {n.removeprefix("key-"): v for n, v in mine.items() if n.startswith("key-")}
-    path = DATA / "shortcuts/Valcon"
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        actions = "".join(f"  <Action name={quoteattr(KEYS[n][0])} shortcut={quoteattr(v)}/>\n"
-                          for n, v in changed.items())
-        path.write_text('<gui version="1" name="konsole">\n <ActionProperties>\n' + actions
-                        + " </ActionProperties>\n</gui>\n")
-        write_config("Shortcut Schemes", "Current Scheme", "Valcon")
-    elif path.exists():
-        path.unlink()
-        write_config("Shortcut Schemes", "Current Scheme", None)
+def menu(action):
+    """The file with the keys of one of Konsole's actions, and what is in it."""
+    path = MENUS / ("sessionui.rc" if action in SESSION else "konsoleui.rc")
+    try:
+        return path, ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError):
+        return path, ElementTree.Element("gui", name="konsole", version="0")   # Konsole adds its menus
+
+
+def changes(root):
+    """The part of a menu file that holds the user's keys."""
+    for part in root.iterfind("ActionProperties"):
+        if part.get("scheme", "Default") == "Default":
+            return part
+    return ElementTree.SubElement(root, "ActionProperties", scheme="Default")
+
+
+def write_key(action, value):
+    path, root = menu(action)
+    part = changes(root)
+    for old in part.findall(f"Action[@name='{action}']"):
+        part.remove(old)
+    ElementTree.SubElement(part, "Action", name=action, shortcut=value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ElementTree.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def reset_keys():
+    (MENUS / "sessionui.rc").unlink(missing_ok=True)
+    MENUS.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OUR_MENU, MENUS / "konsoleui.rc")
 
 
 def save(values):
@@ -333,33 +400,33 @@ def change(name, value):
     save(values)
 
 
-def change_keys(action, value):
-    if action not in KEYS:
-        sys.exit(f"No action called {action}. Available: {', '.join(KEYS)}")
-    if value and value != "default" and not re.match(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})$", value):
+def change_keys(name, value):
+    if name not in KEYS:
+        sys.exit(f"No action called {name}. Available: {', '.join(KEYS)}")
+    action, _text, default = KEYS[name]
+    if value == "default":
+        value = default
+    elif value and not re.match(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})$", value):
         sys.exit("Write the keys like Ctrl+Shift+T")
-    values = saved()
-    taken = [n for n, v in keys().items() if v == value and n != action and value]
-    if taken and value != "default":
-        sys.exit(f"{value} is already used for: {KEYS[taken[0]][1]}")
-    if value in ("default", KEYS[action][2]):
-        values.pop(f"key-{action}", None)
-    else:
-        values[f"key-{action}"] = value
-    save(values)
+    used = [KEYS[n][1] for n, v in keys().items() if value and v == value and n != name]
+    used += [TAKEN[value]] if value in TAKEN else []
+    if used:
+        sys.exit(f"{value} is already used for: {used[0]}")
+    write_key(action, value)
 
 
 def main(args):
     if not args:
-        mine = saved()
+        mine = changed()
         for name, value in sorted(effective().items(), key=lambda item: list(SPEC).index(item[0])):
             print(f"{'*' if name in mine else ' '} {name:14} {value:16} {SPEC[name][0]}")
         for name, value in keys().items():
-            print(f"{'*' if 'key-' + name in mine else ' '} keys {name:14} {value:16} {KEYS[name][1]}")
+            print(f"{'*' if 'key-' + name in mine else ' '} keys {name:14} {value or 'none':18} {KEYS[name][1]}")
         print("\n* = changed by you. The rest follows the desktop theme.")
     elif args == ["apply"]:  # called when the desktop theme changes
         apply()
     elif args == ["reset"]:
+        reset_keys()
         save({})
     elif len(args) == 3 and args[0] == "keys":
         change_keys(*args[1:])
