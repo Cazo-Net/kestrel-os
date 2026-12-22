@@ -5,9 +5,9 @@
 # disks are added and removed. See fstab(5).
 #
 # <file system>             <mount point>  <type>  <options>  <dump>  <pass>
-UUID=1118-EB43                            /boot/efi      vfat    defaults,umask=0077 0 2
-UUID=67aaedf2-1eec-4161-a04c-16cc316e172a /boot          ext4    defaults,noatime 0 2
-UUID=080e9f3c-5e10-44d6-adc5-951e769f2a23 /              ext4    defaults,noatime 0 1
+UUID=9800-9E40                            /boot/efi      vfat    defaults,umask=0077 0 2
+UUID=dfc07b32-fa18-4e8c-83dc-c491861fb562 /boot          ext4    defaults,noatime 0 2
+UUID=94b54e12-6d8e-431a-94bb-847a79c55c80 /              ext4    defaults,noatime 0 1
 /swapfile                                 swap           swap    defaults   0 0
 # /etc/crypttab: mappings for encrypted partitions.
 #
@@ -30,6 +30,6 @@ vda             60G
 ├─vda2          16M 
 ├─vda3 ntfs   29.6G 
 ├─vda4 ntfs    600M 
-├─vda5 ext4      1G /boot
+├─vda5 ext4   1023M /boot
 └─vda6 ext4   28.6G /
 /dev/vda6 ext4
