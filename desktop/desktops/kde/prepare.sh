@@ -20,7 +20,7 @@ cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Relea
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
 
-cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng
+cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 
 # The startup writes in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"
