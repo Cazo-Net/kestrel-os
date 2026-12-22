@@ -216,6 +216,7 @@ private Q_SLOTS:
 		QCOMPARE(Look::shown(u"Übung – 報告 😀 مرحبا"_s), u"Übung – 報告 😀 مرحبا"_s);
 		QCOMPARE(Look::plain("one\n two\t three"), "one two three");
 		QCOMPARE(Look::plain(QString(500, 'x'), 10).size(), 10);
+		QCOMPARE((QStringList{Look::size(0), Look::size(1), Look::size(999), Look::size(1234567)}).join('|'), u"0\u00A0bytes|1\u00A0byte|999\u00A0bytes|1.2\u00A0MB"_s);
 	}
 
 	void namesThatPretend_data()
@@ -639,10 +640,14 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		Shown w(url(f()));
 		w.choose({"report.tar.gz"});
 		w.key(Qt::Key_F2);
-		QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
 		auto *edit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-		QTRY_COMPARE(edit->selectedText(), "report");	// the ending stays
-		QTest::keyClicks(edit, "result");
+		QVERIFY(edit);
+		QCOMPARE(edit->selectedText(), "report");	// the ending stays, also for those who type at once
+		QTest::keyClicks(edit, "res");
+		// It grows meanwhile, such as a download
+		write(f("report.tar.gz"), "RRR");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->count().bytes, 3, 10000);
+		QTest::keyClicks(edit, "ult");
 		QTest::keyClick(edit, Qt::Key_Return);
 		QTRY_VERIFY(QFile::exists(f("result.tar.gz")));
 		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().value(0).name(), "result.tar.gz", 10000);
@@ -877,6 +882,12 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		w.key(Qt::Key_Return);
 		QTRY_VERIFY2(w->pane()->notice()->text().contains("this is a program for Linux"), qPrintable(w->pane()->notice()->text()));
 		QTRY_VERIFY2(w->details()->words().contains("this is a program for Linux"), qPrintable(w->details()->words()));
+		// On a server it goes by the name
+		const KFileItem there(QUrl("sftp://server.example/invoice.pdf.exe"), "application/octet-stream", S_IFREG | 0644);
+		w->open({there});
+		QVERIFY2(w->pane()->notice()->text().contains("ends in “.exe”"), qPrintable(w->pane()->notice()->text()));
+		w->details()->show({there}, {}, {});
+		QTRY_VERIFY2(w->details()->words().contains("ends in “.exe”"), qPrintable(w->details()->words()));
 	}
 
 	void theDetails()
@@ -885,9 +896,9 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		write(f("abc.txt"), "abc");
 		write(f("<b>bold &amp; more.txt"), "<i>text</i>");
 		Shown w(url(f()));
-		QTRY_VERIFY2(w->details()->words().contains("2 files, 14 bytes"), qPrintable(w->details()->words()));
+		QTRY_VERIFY2(w->details()->words().contains(u"2 files, 14\u00A0bytes"_s), qPrintable(w->details()->words()));
 		w.choose({"abc.txt"});
-		QTRY_VERIFY2(w->details()->words().contains("3 bytes"), qPrintable(w->details()->words()));
+		QTRY_VERIFY2(w->details()->words().contains(u"3\u00A0bytes"_s), qPrintable(w->details()->words()));
 		QApplication::clipboard()->setText("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  abc.txt");
 		for (QPushButton *b : w->details()->findChildren<QPushButton *>()) {
 			if (b->text() == "SHA-256")

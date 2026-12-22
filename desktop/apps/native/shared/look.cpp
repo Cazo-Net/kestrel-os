@@ -36,7 +36,8 @@ QString plain(const QString &text, int limit)
 
 QString size(qint64 bytes)
 {
-	return QLocale().formattedDataSize(bytes, bytes < 1000 ? 0 : 1, QLocale::DataSizeSIFormat);
+	QString text = bytes == 1 ? QStringLiteral("1 byte") : QLocale().formattedDataSize(bytes, bytes < 1000 ? 0 : 1, QLocale::DataSizeSIFormat);
+	return text.replace(QLatin1Char(' '), QChar(QChar::Nbsp));	// the number and its unit stay on one line
 }
 
 QString moment(const QDateTime &when)

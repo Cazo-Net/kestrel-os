@@ -108,5 +108,25 @@
     "check": "Store: installing needs a password, and Valcon's own parts stay",
     "passed": true,
     "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
+  },
+  {
+    "check": "Files: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 244 ms, all after 19254 ms, sorted twice in 105 ms, all chosen in 1181 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2255 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 90378ms"
+  },
+  {
+    "check": "Files: Meta+E opens it",
+    "passed": true,
+    "detail": "1482 /usr/bin/valcon-files\n1502 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesQlOZNf.1.kioworker.socket"
+  },
+  {
+    "check": "Files: other programs open folders with it",
+    "passed": true,
+    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@900de0ffed514e44a5015b3fe34a6c53.service"
+  },
+  {
+    "check": "Files: a program that wants to show a file starts it",
+    "passed": true,
+    "detail": "active"
   }
 ]

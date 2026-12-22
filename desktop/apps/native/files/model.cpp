@@ -75,7 +75,10 @@ FolderModel::FolderModel(QWidget *window, QObject *parent)
 	});
 	connect(m_lister, &KCoreDirLister::canceled, this, ended);
 	connect(m_lister, &KCoreDirLister::jobError, this, [this](KIO::Job *job) {
-		Q_EMIT failed(job->errorString());
+		const QString host = m_lister->url().host();
+		// This is what KIO says when an SSH connection breaks, and it asks for a report to KDE
+		const bool broken = job->error() == KIO::ERR_INTERNAL && !host.isEmpty();
+		Q_EMIT failed(broken ? QStringLiteral("The connection to %1 broke. Press F5 to try again.").arg(Look::plain(host)) : job->errorString());
 	});
 	connect(&Previews::self(), &Previews::ready, this, [this](const QUrl &url) {
 		if (const int r = row(url); r >= 0)
