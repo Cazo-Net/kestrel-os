@@ -151,7 +151,7 @@ until the desktop is ready.
 | --- | --- | --- |
 | Start menu | GRUB | `bootloader/` for the live image; `/etc/default/grub.d/z-valcon-startup.cfg`, `/etc/grub.d/06_valcon` and `45_valcon` for an installed system |
 | Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
-| Until the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c` |
+| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
@@ -173,6 +173,8 @@ until the desktop is ready.
 - **The text console stays hidden** until the desktop runs, so that it can't cut into the
   animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the console
   back as soon as the desktop is up, or when a start fails.
+- **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
+  writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
 
 
 - Konsole drops the logo from its greeting when the window is resized.
