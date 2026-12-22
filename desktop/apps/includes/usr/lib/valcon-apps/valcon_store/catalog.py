@@ -273,7 +273,7 @@ class Catalog:
         return self.rows("""SELECT app.* FROM words JOIN app ON app.id = words.rowid WHERE words MATCH ?
                             ORDER BY lower(app.name) = lower(?) DESC, bm25(words, 10, 4, 2) LIMIT ?""", query, text.strip(), limit)
 
-    def group(self, title, limit=400):
+    def group(self, title, limit=None):
         wanted = GROUPS[title]
         found = [a for a in self.rows("SELECT * FROM app ORDER BY name COLLATE NOCASE") if wanted & set(a["categories"].split())]
         return found[:limit]

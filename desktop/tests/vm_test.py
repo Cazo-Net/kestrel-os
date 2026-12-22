@@ -38,7 +38,7 @@ class VM(InstallVM):
         self.proc = subprocess.Popen([
             "qemu-system-x86_64", "-m", "4G", "-smp", "4", "-display", "none",
             "-device", f"virtio-vga,xres={SCREEN[0]},yres={SCREEN[1]}",
-            *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]),
+            *(["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Westmere"]),
             "-drive", f"file={disk},if=none,id=d,cache=unsafe", *DEVICES[machine],
             "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-output,audiodev=a", "-usb", "-device", "usb-tablet",
             "-qmp", f"unix:{q},server=on,wait=off", "-device", "virtio-serial",
@@ -244,6 +244,9 @@ def main():
 
         vm.sh("echo kept > ~/kept.txt; sync", user=USER)
         for start in (2, 3):  # what is wrong at the second start may not show at the first
+            if start == 3:  # and with this one the system goes back to how it was a moment ago
+                rc, out = vm.sh("valcon-undo save test && touch /etc/changed-later && valcon-undo back")
+                check("Undo keeps the system as it is", rc == 0, out)
             vm.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
             time.sleep(10 * SLOW)
             if a.encrypt:
@@ -251,6 +254,10 @@ def main():
             vm.wait_agent()
             check(f"Start {start} asks for the password and opens the desktop", log_in(6 + 2 * start))
         check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")
+        rc, out = vm.sh("cat /var/lib/valcon-undo/last.json; ls /etc/changed-later")
+        check("Undo took the system back", rc != 0 and '"ok": true' in out and '"problems": []' in out, out)
+        rc, out = vm.sh("stat -c %a /root /var/tmp")  # both are subvolumes of their own
+        check("Private and shared folders have the right permissions", out.split() == ["700", "1777"], out)
         vm.sh("(sleep 1; systemctl poweroff) >/dev/null 2>&1 &")
         vm.proc.wait(timeout=90 * SLOW)
         check("It shuts down", True)

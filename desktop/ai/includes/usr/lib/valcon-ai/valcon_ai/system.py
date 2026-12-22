@@ -78,7 +78,11 @@ def summary():
     memory = next((int(s.split()[1]) / 2**20 for s in Path("/proc/meminfo").read_text().splitlines() if s.startswith("MemTotal")), 0)
     cpu = next((s.split(":", 1)[1].strip() for s in Path("/proc/cpuinfo").read_text().splitlines() if s.startswith("model name")), platform.machine())
     disk = shutil.disk_usage("/")
-    live = " Running from the live image, so files are lost at shutdown." if Path("/run/live/medium").exists() else ""
+    live = ""
+    if Path("/run/live/medium").exists():
+        kept = ("but Valcon Storage is open, so files are kept on the USB stick." if os.path.ismount("/run/live/persistence/valcon-storage")
+                else "so all files of this session are lost at shutdown or restart.")
+        live = f" Running from the live image: Valcon is not installed on this computer's disk, {kept}"
     return (f"This computer: {release()}, Linux {platform.release()} on {platform.machine()}, {cpu}, {memory:.0f} GB memory, "
             f"{disk.free / 1e9:.0f} GB disk free.{live} User: {os.environ.get('USER', '?')}. Folder: {Path.cwd()}")
 
