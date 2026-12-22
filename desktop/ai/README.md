@@ -77,10 +77,15 @@ computer with at least 8 GB. With less than 4.7 GB free it says so and does not 
 Real-model results are in `tests/results/`:
 
 - `model-results.json`: 17 questions with the scanners installed, including a scan, a finding and a report. 15
-  passed on the full run and 2 when asked again after a fix.
+  passed on the full run and 2 when asked again after a fix. In one passing answer it named a package that
+  Debian does not have.
 - `model-results-image.json`: 13 questions run from the built image's own files with no network, without the
   scanners. All 13 passed the automatic check, but reading them shows two weak answers. Asked about CVE-2021-44228
   it described a Windows SMB flaw, which is wrong; the check passed only because Valcon added its own warning that
   it had no record. Asked how to confirm a SQL injection it first looked at the network for no reason.
 
 It is a small model. Check what it says before you rely on it.
+
+The smaller model for slow computers, Qwen3.5 2B (`valcon-ai model get light`, 1.3 GB), passed 8 of 13 questions
+with an earlier version of the assistant's code and used at most 2.1 GB of memory. Its speed has not been compared
+with the standard model under equal conditions. It is less accurate, so it is only an option.

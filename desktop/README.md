@@ -30,6 +30,7 @@ undone with `valcon-desktop reset`.
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
     valcon-desktop tiling on         # arrange windows side by side (Meta+T)
     valcon-desktop shortcuts         # list the shortcuts
+    valcon-desktop performance on    # for older computers
 
 A theme changes the wallpaper, colors and terminal together. Any shortcut can be
 changed in System Settings, which Valcon Customize opens for you.
@@ -37,6 +38,32 @@ changed in System Settings, which Valcon Customize opens for you.
 The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
+
+### Performance mode
+
+One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
+off animations, the blur behind panels, and the background indexing of your files (which is
+off unless you turn it on), and it makes the Valcon AI assistant use its smaller model if
+that is on the computer. It changes only your own settings, no security setting, and turning
+it off restores what you had.
+
+During a game or a heavy scan, background work waits by itself: file indexing pauses, no new
+backup starts, and the computer does not go to sleep. It carries on when the last one ends,
+also after a crash. A backup that is already running finishes. Security updates are never
+held back, they only give way to other programs. The heavy scanners and Valcon Recon do this
+on their own; for anything else, put `valcon-quiet` in front of the command. A program that
+only reports its start and end can start and stop the user unit `valcon-quiet@NAME.target`.
+
+## In a virtual machine
+
+Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
+(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
+the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
+processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
+in `/etc/environment` and log in again.
+
+open-vm-tools is included, so in VMware the desktop follows the size of the window. The
+larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Welcome tour
 
@@ -49,6 +76,11 @@ A live system forgets that you have seen it, so there it opens at every start. I
 closed when you choose the installer in the boot menu. To turn it off, add
 `valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
+## Add gaming
+
+Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
+account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -59,6 +91,25 @@ serial log and screenshots of the virtual display in `tests/results/`.
 `tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
 for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
 needs only PySide6.
+
+`boot_time.py` measures how long the desktop takes to start, to compare two images:
+
+    python3 tests/boot_time.py --iso NEW.iso --compare OLD.iso
+
+It fails if startup, idle memory or size got more than 10% worse. Run nothing else on the
+machine meanwhile.
+
+## Keep it fast
+
+A live system starts from the same image every time, so anything it sets up at the first
+start is set up again at every start. The hooks `0900-valcon-fast-boot` and
+`9900-valcon-updated` do that work during the build. `desktop_test.py` fails if it comes
+back, or if a new service runs in the background without being on its list. Security
+tools and applications must start when they are opened.
+
+Memory: `zram-generator.conf` adds compressed memory, as large as the computer's own up to
+8 GB. It stays in memory and is never written to a disk. With a program filling 3.4 GB of a
+4 GB test machine, the desktop answered within 0.6 s; without it the machine hung for minutes.
 
 ## Change it
 
@@ -74,8 +125,9 @@ needs only PySide6.
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
@@ -95,5 +147,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

@@ -719,9 +719,10 @@ class SettingsTest(unittest.TestCase):
                     config.load([pathlib.Path(f.name)])
 
     def test_a_small_computer_is_told_before_loading(self):
-        with self.assertRaisesRegex(model.ModelError, "4.7 GB.*2.4 GB.*3.9 GB.*8 GB"):
+        with self.assertRaisesRegex(model.ModelError, "4.7 GB.*2.4 GB.*3.9 GB.*8 GB.*get light"):
             model.check_memory(2_497_276_160, (2_400_000_000, 3_900_000_000))
         model.check_memory(2_497_276_160, (6_500_000_000, 8_200_000_000))
+        model.check_memory(1_274_396_992, (2_600_000_000, 4_100_000_000))   # the smaller model fits a 4 GB computer
 
     def test_the_name_is_used(self):
         with tempfile.TemporaryDirectory() as d:

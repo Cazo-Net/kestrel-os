@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 SERVER = "/usr/lib/valcon-ai/llama-server"
-BESIDE = 2_200_000_000  # memory the server needs besides the model file: 4.7 GB in all was measured for 2.5 GB
 STALL = 300  # seconds of loading with no progress before giving up; a slow drive can take far longer in all
 
 
@@ -54,11 +53,13 @@ def check_memory(size, now=None):
             now = [int(found[name].split()[0]) * 1024 for name in ("MemAvailable", "MemTotal")]
         except (OSError, KeyError, ValueError):
             return  # the kernel does not say
-    need = size + BESIDE
+    need = size * 188 // 100   # 4.7 GB in all was measured for the 2.5 GB model; the smaller one stayed under this share
     if size and now[0] < need:
+        advice = ('Valcon AI is meant for computers with 8 GB or more, so give a virtual machine 8 GB. On a smaller '
+                  'computer, "valcon-ai model get light" fetches a smaller model.' if size > 2e9 else
+                  "In a virtual machine, give it more memory.")
         raise ModelError(f"There is not enough free memory to start the model. It needs {need / 1e9:.1f} GB, and "
-                         f"{now[0] / 1e9:.1f} GB of this computer's {now[1] / 1e9:.1f} GB is free. Close other programs, or use "
-                         "a computer with 8 GB or more. In a virtual machine, give it 8 GB.")
+                         f"{now[0] / 1e9:.1f} GB of this computer's {now[1] / 1e9:.1f} GB is free. Close other programs. {advice}")
 
 
 def physical_cores():
@@ -94,6 +95,7 @@ class Model:
                 SERVER, "--host", "/run/valcon-ai/s.sock", "--model", "/model.gguf", "--alias", "valcon",
                 "--ctx-size", str(self.config["context"]), "--parallel", "1", "--threads", str(threads),
                 "--jinja", "--offline", "--load-mode", "none", "--no-slots", "--no-ui", "--cache-ram", "0",
+                *(["--sleep-idle-seconds", str(self.config["free_memory"] * 60)] if self.config["free_memory"] else []),
                 *(["--chat-template-file", str(template)] if template else [])]
 
     def wait(self, progress=lambda percent: None):
