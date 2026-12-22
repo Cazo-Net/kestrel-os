@@ -4,7 +4,7 @@
 Runs each app's tests inside the system, starts the app the way the launcher does, uses it
 with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
-import argparse, csv, http.server, io, json, pathlib, tarfile, threading, time
+import argparse, csv, http.server, io, json, pathlib, re, subprocess, tarfile, tempfile, threading, time
 
 from desktop_test import KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
@@ -60,6 +60,155 @@ def vault(vm, check):
     time.sleep(6 * SLOW)
     vm.screenshot("vault-2-locked-with-the-screen")
     vm.run("pkill -f /usr/bin/valcon-vault")
+
+
+def usb_disk(vm, image):
+    """Connect the image as a USB disk. Returns a function that unplugs it."""
+    if not getattr(vm, "usb", None):
+        vm.qmp("device_add", driver="qemu-xhci", id="usb")
+        vm.usb = True
+        time.sleep(3 * SLOW)
+    vm.qmp("blockdev-add", **{"node-name": "disk", "driver": "raw", "file": {"driver": "file", "filename": str(image)}})
+    vm.qmp("device_add", driver="usb-storage", id="stick", bus="usb.0", drive="disk", removable=True)
+    time.sleep(3 * SLOW)
+
+    def unplug():
+        vm.qmp("device_del", id="stick")
+        time.sleep(3 * SLOW)
+        vm.qmp("blockdev-del", **{"node-name": "disk"})
+    return unplug
+
+
+def backup(vm, check):
+    parts = "TestBackup", "TestTrouble", "TestVaults TestSchedule TestPlaces"
+    tests = "python3 -B -W ignore apps/tests/test_backup.py"
+    vm.run("".join(f"({tests} {part} > backup{n}.log 2>&1; touch backup{n}.done) & " for n, part in enumerate(parts)))
+    for n, part in enumerate((*parts, "TestWindow")):
+        if n < len(parts):
+            vm.wait(f"[ -e backup{n}.done ]", 250 * SLOW)
+        else:
+            vm.run(f"{tests} {part} > backup{n}.log 2>&1", 250 * SLOW)
+        rc, out = vm.run(f"{OUTCOME} backup{n}.log")
+        check(f"Backup: {part.replace('Test', '').lower()} tests pass", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
+    backup_to_usb(vm, check)
+
+
+def backup_to_usb(vm, check):
+    """Needs mkfs.exfat on this computer. The USB disk is a file in a temporary folder."""
+    folder = tempfile.TemporaryDirectory()
+    image = pathlib.Path(folder.name) / "disk.img"
+    with open(image, "wb") as f:
+        f.truncate(2 << 30)
+    subprocess.run(["mkfs.exfat", "-L", "BACKUP", str(image)], check=True, stdout=subprocess.DEVNULL)
+    unplug = usb_disk(vm, image)
+    # As a service, because only programs of the desktop may mount disks, not those of the serial console
+    python = ("systemd-run --user --wait --pipe --quiet --collect python3 -c \"import sys; sys.path.insert(0, '/usr/lib/valcon-apps'); "
+              "from valcon_backup import borg, places, restore, settings as s, worker\n")
+    state = "cat ~/.local/state/valcon-backup/state.json; systemctl --user is-active valcon-backup.service"
+
+    def idle():
+        """Wait until the window has finished with the disk. It uses it two times to show a backup."""
+        time.sleep(2 * SLOW)
+        quiet = 0
+        for _ in range(100):
+            quiet = 0 if vm.run("find $XDG_RUNTIME_DIR/valcon-backup -name 'used-*' -size +0 | grep .")[0] == 0 else quiet + 1
+            if quiet == 3:
+                break
+            time.sleep(SLOW / 2)
+
+    def finished(since):
+        """Wait until a backup newer than since is complete."""
+        for _ in range(100):
+            rc, out = vm.run(state)
+            last = re.search(r'"last": (\d+)', out)
+            if last and int(last[1]) > since and "inactive" in out:
+                return True, " ".join(out.split())
+            time.sleep(SLOW)
+        return False, " ".join(out.split())
+
+    vm.run("mkdir -p ~/Documents && echo 'the northwind password is hunter2' > ~/Documents/report.txt")
+    vault = "from valcon_vault.store import Vault; folder, password = s.HOME / 'Vaults/Eastwind', 'correct horse battery staple'\n"
+    vm.run(f"{python}{vault}v = Vault.create(folder, password); v.write(v.add('Admin login')['id'], 'Admin login', 'no rate limit'); v.close()\"")
+    launch(vm, "valcon-backup")
+    vm.screenshot("backup-1-place")
+    vm.key("home")
+    vm.key("ret")
+    idle()
+    write(vm, "correct horse battery staple\tcorrect horse battery staple\t\t ")
+    time.sleep(2 * SLOW)
+    vm.screenshot("backup-2-passphrase")
+    vm.key("shift", "tab")
+    vm.key("shift", "tab")
+    vm.key("ret")
+    ok, out = finished(0)
+    check("Backup: the first backup to a USB disk, set up with the keyboard", ok, out)
+    time.sleep(2 * SLOW)
+    vm.screenshot("backup-3-done")
+    rc, out = vm.run("lsblk -nro MOUNTPOINTS /dev/disk/by-label/BACKUP; systemctl --user is-active valcon-backup.timer; "
+                     "pkill -f /usr/bin/valcon-backup; sleep 2; pgrep -fc /usr/bin/valcon-backup")
+    check("Backup: the disk is free to unplug, and nothing keeps running", out.split() == ["active", "0"], " ".join(out.split()))
+
+    due = "sed -i 's/\"last\": [0-9.]*/\"last\": 5/' ~/.local/state/valcon-backup/state.json"
+    vm.run(f"echo 'added later' > ~/Documents/later.txt; {due}")
+    unplug()
+    corner = {"left": 1400, "bottom": 500}
+    before = vm.rows(**corner)
+    vm.run("systemctl --user start valcon-backup.service")
+    shown = vm.wait_for_change(before, 20 * SLOW, **corner)   # it goes away after a few seconds
+    time.sleep(1)
+    vm.screenshot("backup-4-due-without-disk")
+    check("Backup: a notification asks for the disk when a backup is due", shown)
+    unplug = usb_disk(vm, image)
+    ok, out = finished(5)
+    rc, count = vm.run(f"{python}with places.ready(s.config()['target']) as a: print(len(borg.Repo(a, s.passphrase()).archives()))\"")
+    check("Backup: a backup that is due starts by itself when the disk is connected", ok and count == "2", f"{count} backups; {out}")
+    rc, out = vm.run(f"{due}; (valcon-quiet sleep {8 * SLOW} >/dev/null 2>&1 &); sleep {2 * SLOW}; systemctl --user start valcon-backup.service; {state}; "
+                     "systemctl --user is-active valcon-quiet.service")
+    waits = '"last": 5,' in out and out.endswith("inactive\nactive")
+    ok, out = finished(5)
+    check("Backup: none starts by itself during a game, and one that is due follows after it", waits and ok, out)
+
+    vm.run("(busctl --user monitor --json=short --match \"type='signal',member='NotificationClosed'\" > closed.log 2>&1 &)")
+    vm.run(f"head -c 400M /dev/urandom > ~/large.bin; {due}; systemctl --user start --no-block valcon-backup.service")
+    vm.wait("python3 -c \"import json, os; print(json.load(open(os.environ['XDG_RUNTIME_DIR'] + '/valcon-backup/progress'))['bytes'] > 1 << 26 or exit(1))\"", 60 * SLOW)
+    unplug()
+    vm.wait("[ $(systemctl --user is-active valcon-backup.service) != activating ]", 60 * SLOW)
+    rc, out = vm.run(state)
+    vm.screenshot("backup-5-unplugged-too-early")
+    check("Backup: a disk that is pulled out too early ends the backup, with the reason", "disconnected before the end" in out, " ".join(out.split()))
+    failure = re.search(r'"id": "(\d+)"', vm.run("cat $XDG_RUNTIME_DIR/valcon-backup/failure")[1])
+    unplug = usb_disk(vm, image)
+    ok, out = finished(5)
+    rc, whole = vm.run(f"{python}c = s.config()\nwith places.ready(c['target']) as a: worker.test(borg.Repo(a, s.passphrase()), c)\nprint('whole')\"", 60 * SLOW)
+    check("Backup: the next one starts when the disk is back, and the backup is whole", ok and whole == "whole" and '"error": ""' in out, f"{whole}; {out}")
+    # Plasma says which notification it closed. 3 means that a program asked for it, here Valcon Backup.
+    rc, closed = vm.run("grep -o '\"data\":.*' closed.log; pkill -f 'busctl --user monitor'")
+    check("Backup: after that, the notification of the failure is gone", failure and f"[{failure[1]},3]" in closed, " ".join(closed.split()))
+
+    vm.run("rm -r ~/large.bin ~/Documents ~/Vaults/Eastwind")
+    launch(vm, "valcon-backup")
+    vm.key("tab")
+    vm.key("spc")
+    idle()
+    vm.screenshot("backup-6-restore")
+    vm.key("ctrl", "f")
+    write(vm, "later")
+    time.sleep(2 * SLOW)
+    for k in ("tab", "home", "spc", "tab", "tab", "spc"):
+        vm.key(k)
+        time.sleep(SLOW)
+    idle()
+    vm.screenshot("backup-7-restored")
+    rc, out = vm.run("cat ~/Restored*/Documents/later.txt")
+    check("Backup: a deleted file comes back, chosen in the window", out == "added later", out)
+    rc, out = vm.run(
+        f"{python}with places.ready(s.config()['target']) as a: r = borg.Repo(a, s.passphrase()); restore.restore(r, r.archives()[0], [], False)\n"
+        f"{vault}v = Vault.open(folder, password); print(len(v.entries()), v.check())\"; cat ~/Documents/report.txt", 60 * SLOW)
+    check("Backup: everything comes back, and the restored vault opens undamaged", out == "1 []\nthe northwind password is hunter2", out)
+    vm.run("pkill -f /usr/bin/valcon-backup; sync")
+    unplug()
+    found = subprocess.run(["grep", "-c", "-a", "-i", "-e", "hunter2", "-e", "eastwind", "-e", "later.txt", str(image)], capture_output=True, text=True)
+    check("Backup: nothing on the USB disk is readable", found.stdout.strip() == "0", f"{found.stdout.strip()} matches in the disk's image")
 
 
 def store(vm, check):
@@ -202,7 +351,7 @@ def files(vm, check):
     vm.run("pkill -x valcon-files")
 
 
-APPS = {"vault": vault, "netscan": netscan, "monitor": monitor, "traffic": traffic, "store": store, "files": files}
+APPS = {"vault": vault, "backup": backup, "netscan": netscan, "monitor": monitor, "traffic": traffic, "store": store, "files": files}
 
 
 def main():
@@ -252,6 +401,9 @@ def main():
         # The screen locks after five minutes without a key, and what this types later would go to the lock screen.
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false; "
                "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver configure")
+        # It also turns off after a while, and a slow computer would repeat letters.
+        vm.run("(kde-inhibit --power --screenSaver sleep infinity >/dev/null 2>&1 &); "
+               "kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing")
         for name in a.apps:
             APPS[name](vm, check)
         vm.serial.sendall(b"sudo systemctl poweroff\n")
