@@ -29,7 +29,7 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
         setattr(gi.repository, n, types.SimpleNamespace())
     sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 
-from valcon_store import catalog, debian, flathub
+from valcon_store import catalog, debian, flathub, ratings
 
 DEBIAN = """---
 File: DEP-11
@@ -178,6 +178,14 @@ class TestFlathub(unittest.TestCase):
         self.assertTrue(flathub.REF.fullmatch("app/org.gimp.GIMP/x86_64/stable"))
         for ref in ("app/../x", "runtime/org.kde.Platform/x86_64/6.9", "--x", "app/a.b/x86_64/stable\n", "app/a.b/aarch64/stable", "app/a.b/x86_64/../../x"):
             self.assertFalse(flathub.REF.fullmatch(ref), ref)
+
+    def test_ratings(self):
+        stars = lambda *n: {"star0": 0, **{f"star{i}": c for i, c in enumerate(n, 1)}, "total": sum(n)}
+        self.assertEqual(ratings.means({"org.videolan.VLC": stars(1, 0, 0, 0, 9), "org.videolan.vlc.desktop": stars(12, 0, 0, 0, 0), "a.Few": stars(0, 0, 0, 0, 9),
+                                        "a.Bad": {"star1": "99"}, "a.Less": stars(-5, 0, 0, 0, 99), "a.List": []}), {"org.videolan.vlc": [1.0, 12]})
+        for damaged in ([], None, "x"):
+            self.assertEqual(ratings.means(damaged), {})
+        self.assertEqual(ratings.read(), {})
 
     def test_permissions(self):
         say = lambda text: {words: broad for broad, words in flathub.permissions(text)}
