@@ -33,6 +33,9 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<-'EOF'
 	APT::Periodic::Unattended-Upgrade "1";
 	APT::Periodic::CleanInterval "1";
 EOF
+# This one lets an update that is running finish before the computer turns off.
+systemctl enable unattended-upgrades.service
+systemctl --no-block start unattended-upgrades.service
 dpkg-query -W -f '${Package}\n' 'linux-image-*' | xargs -r apt-mark hold >/dev/null
 sed -i 's/^update_initramfs=.*/update_initramfs=no/' /etc/initramfs-tools/update-initramfs.conf
 touch /var/lib/live/config/valcon-storage

@@ -67,6 +67,7 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<-EOF
 	APT::Periodic::Update-Package-Lists "1";
 	APT::Periodic::Unattended-Upgrade "1";
 EOF
+systemctl enable unattended-upgrades.service
 
 # Remove what only the live system needs.
 apt-get purge -y calamares live-boot live-boot-initramfs-tools live-config live-config-systemd user-setup

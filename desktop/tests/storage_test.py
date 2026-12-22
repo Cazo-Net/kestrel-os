@@ -194,8 +194,8 @@ def open_(vm, a, check):
     rc, out = vm.sh("cat /etc/shadow | grep ^valcon: | cut -c1-12; cat /etc/xdg/kscreenlockerrc; systemctl show getty@tty3 -p ExecStart")
     check("The user has a password, the screen locks, text consoles ask", ":$6$" in out and "Autolock=false" not in out and "autologin" not in out, out[-200:])
     check("The passphrase unlocks the screen", unlocks(vm, FIRST))
-    rc, out = vm.sh("cat /etc/apt/apt.conf.d/20auto-upgrades; apt-mark showhold; systemctl is-enabled apt-daily-upgrade.timer")
-    check("Security updates are on, except for the kernel", 'Unattended-Upgrade "1"' in out and "linux-image" in out and "enabled" in out, out.replace("\n", "; "))
+    rc, out = vm.sh("cat /etc/apt/apt.conf.d/20auto-upgrades; apt-mark showhold; systemctl is-enabled apt-daily-upgrade.timer unattended-upgrades; systemctl is-active unattended-upgrades")
+    check("Security updates are on, except for the kernel", 'Unattended-Upgrade "1"' in out and "linux-image" in out and out.endswith("enabled\nenabled\nactive"), out.replace("\n", "; "))
     if a.apt_proxy:
         rc, out = vm.sh(f"echo 'Acquire::http::Proxy \"{a.apt_proxy}\";' > /etc/apt/apt.conf.d/99test; apt-get update 2>&1 | tail -3; "
                         "apt-get install -y tree 2>&1 | tail -3; unattended-upgrade -v 2>&1 | tail -5", timeout=1800)
