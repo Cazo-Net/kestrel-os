@@ -20,6 +20,9 @@ git
 nano
 fonts-inter
 fonts-jetbrains-mono
+fonts-firacode
+fonts-hack
+fonts-cascadia-code
 fonts-noto-core
 fonts-noto-color-emoji
 # live-build runs with recommended packages off, so these are named here

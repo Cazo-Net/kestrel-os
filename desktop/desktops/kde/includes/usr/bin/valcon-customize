@@ -5,7 +5,7 @@ import importlib.util
 import subprocess
 import sys
 
-from PySide6.QtCore import QProcess, QSize, Qt
+from PySide6.QtCore import QEvent, QProcess, QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
@@ -18,6 +18,8 @@ sys.dont_write_bytecode = True
 _loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
 desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
 _loader.exec_module(desktop)
+sys.path.insert(0, "/usr/lib/valcon")
+import terminal_page  # noqa: E402
 
 
 def heading(title, text):
@@ -39,7 +41,7 @@ class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Valcon Customize")
-        self.resize(980, 680)
+        self.resize(1000, 760)
         self.jobs = []
         self.running = None
         self.menu = QListWidget()
@@ -50,19 +52,28 @@ class Window(QWidget):
         row = QHBoxLayout(self)
         row.addWidget(self.menu)
         row.addWidget(self.pages, 1)
+        self.terminal = terminal_page.TerminalPage(
+            heading("Terminal", "It follows the desktop theme, except for what you change here."),
+            lambda *args: self.apply(*args, tool=terminal_page.TOOL))
         for title, icon, page in (("Themes", "preferences-desktop-theme-global", self.themes_page()),
                                   ("Windows", "preferences-system-windows", self.windows_page()),
                                   ("Dock", "preferences-desktop-taskbar", self.dock_page()),
+                                  ("Terminal", "utilities-terminal", self.terminal),
                                   ("Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
                                   ("More", "configure", self.more_page())):
             self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
             self.pages.addWidget(page)
-        pages = {"themes": 0, "windows": 1, "dock": 2, "shortcuts": 3, "more": 4}
+        pages = {"themes": 0, "windows": 1, "dock": 2, "terminal": 3, "shortcuts": 4, "more": 5}
         self.menu.setCurrentRow(pages.get(sys.argv[1] if len(sys.argv) > 1 else "themes", 0))
 
-    def apply(self, *args):
-        """Queue one valcon-desktop command, so that quick changes run in order."""
-        self.jobs.append([str(a) for a in args])
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and not self.running:
+            self.terminal.load()  # valcon-terminal may have been used in the meantime
+
+    def apply(self, *args, tool=TOOL):
+        """Queue one command, so that quick changes run in order."""
+        self.jobs.append((tool, [str(a) for a in args]))
         self.start_next()
 
     def start_next(self):
@@ -70,13 +81,15 @@ class Window(QWidget):
             return
         self.running = QProcess(self)
         self.running.finished.connect(self.finished)
-        self.running.start(TOOL, self.jobs.pop(0))
+        self.running.start(*self.jobs.pop(0))
 
     def finished(self, code, _status):
         error = bytes(self.running.readAllStandardError()).decode(errors="replace").strip()
         self.running = None
         if code:
             QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{error}")
+        if not self.jobs:
+            self.terminal.load()
         self.start_next()
 
     def page(self, title, text):
@@ -191,7 +204,7 @@ class Window(QWidget):
 
     def reset(self):
         answer = QMessageBox.question(self, "Reset the desktop?",
-                                      "This restores the default theme, tiling, workspaces and dock. "
+                                      "This restores the default theme, terminal, tiling, workspaces and dock. "
                                       "Your files and shortcuts are not changed.")
         if answer == QMessageBox.StandardButton.Yes:
             self.apply("reset")

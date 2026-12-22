@@ -74,17 +74,10 @@ def set_theme(name):
     theme = available[name]
     wallpaper = f"/usr/share/wallpapers/{theme['scheme']}"
     run("plasma-apply-lookandfeel", "--apply", theme["id"])
+    run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     run("plasma-apply-wallpaperimage", wallpaper)
     run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
         "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{wallpaper}/")
-    run("kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry",
-        "--key", "DefaultProfile", f"{theme['scheme']}.profile")
-    # Recolor the terminals that are already open.
-    for service in run("qdbus6", check=False).split():
-        if service.startswith("org.kde.konsole"):
-            for path in run("qdbus6", service, check=False).split():
-                if path.startswith("/Sessions/"):
-                    dbus(service, path, "org.kde.konsole.Session.setProfile", theme["scheme"], check=False)
     print(theme["title"])
 
 
@@ -155,6 +148,7 @@ def reset():
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
+    run("valcon-terminal", "reset")
     set_theme("dark")
 
 

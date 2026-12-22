@@ -28,6 +28,15 @@ undone with `valcon-desktop reset`.
 A theme changes the wallpaper, colors and terminal together. Any shortcut can be
 changed in System Settings, which Valcon Customize opens for you.
 
+The terminal has its own page in Valcon Customize: colors, font, transparency, cursor, prompt,
+greeting, tabs, split views and shortcuts. It follows the desktop theme except for what you
+change. `valcon-terminal` does the same from a terminal.
+
+    valcon-terminal                  # list the settings
+    valcon-terminal font-size 15     # change one; "default" undoes it
+    valcon-terminal keys new-tab Ctrl+T
+    valcon-terminal reset
+
 The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
@@ -39,7 +48,8 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector.
+`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/terminal_test.py` for
+the terminal settings.
 
 ## Change it
 

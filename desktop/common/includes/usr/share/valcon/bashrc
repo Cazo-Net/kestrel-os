@@ -1,6 +1,46 @@
-# Valcon prompt and terminal greeting. Added to each new user's ~/.bashrc; remove the line
-# there to turn both off. The color comes from the terminal theme.
-PS1='\[\e[1;33m\]\u@\h\[\e[0m\]:\[\e[1m\]\w\[\e[0m\]\$ '
-if [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 1 ]; then
+# Valcon prompt and terminal greeting, added to each new user's ~/.bashrc. Change both with
+# valcon-terminal or Valcon Customize. The colors come from the terminal theme.
+__valcon_style= __valcon_greeting=
+while IFS== read -r __valcon_name __valcon_value; do
+	case $__valcon_name in
+		PROMPT) __valcon_style=$__valcon_value ;;
+		GREETING) __valcon_greeting=$__valcon_value ;;
+	esac
+done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
+
+# valcon@valcon:~/project (main)$   The sign at the end is red when the last command failed.
+__valcon_prompt() {
+	local status=$? dir=$PWD git line sign
+	__valcon_branch=
+	while [ -n "$dir" ] && [ ! -e "$dir/.git" ]; do
+		dir=${dir%/*}
+	done
+	if [ -n "$dir" ]; then
+		git=$dir/.git
+		# In a worktree or a submodule .git is a file that names the real folder.
+		if [ -f "$git" ] && read -r line < "$git"; then
+			line=${line#gitdir: }
+			[ "${line#/}" = "$line" ] && git=$dir/$line || git=$line
+		fi
+		if read -r line 2> /dev/null < "$git/HEAD"; then
+			case $line in
+				ref:*) __valcon_branch=" (${line#ref: refs/heads/})" ;;
+				*) __valcon_branch=" (${line:0:8})" ;;
+			esac
+		fi
+	fi
+	# The branch stays a variable here: its name must never run as a command.
+	local accent='\[\e[1;33m\]' off='\[\e[0m\]' branch='\[\e[0;2m\]$__valcon_branch\[\e[0m\]'
+	[ $status = 0 ] && sign='\[\e[0m\]' || sign='\[\e[0;31m\]'
+	case $__valcon_style in
+		short) PS1="$accent\\W$branch$sign \\\$$off " ;;
+		two-line) PS1="$accent\\u@\\h$off \\[\\e[1m\\]\\w$branch\\n${sign/0m/0;33m}❯$off " ;;
+		minimal) PS1="${sign/0m/0;33m}❯$off " ;;
+		*) PS1="$accent\\u@\\h$off:\\[\\e[1m\\]\\w$branch$sign\\\$$off " ;;
+	esac
+}
+PROMPT_COMMAND=__valcon_prompt
+if [ "$__valcon_greeting" != off ] && [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 1 ]; then
 	valcon-info --greeting
 fi
+unset __valcon_name __valcon_value __valcon_greeting

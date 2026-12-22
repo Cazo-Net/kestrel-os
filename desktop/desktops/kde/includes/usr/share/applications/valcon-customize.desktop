@@ -1,8 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Valcon Customize
-Comment=Themes, windows, dock and shortcuts
+Comment=Themes, windows, dock, terminal and shortcuts
 Exec=valcon-customize
 Icon=valcon-customize
 Categories=Qt;KDE;Settings;
-Keywords=theme;tiling;workspace;shortcut;dock;
+Keywords=theme;tiling;workspace;shortcut;dock;terminal;console;font;prompt;
+Actions=terminal;
+
+[Desktop Action terminal]
+Name=Customize the terminal
+Icon=utilities-terminal
+Exec=valcon-customize terminal
