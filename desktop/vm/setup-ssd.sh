@@ -4,8 +4,15 @@
 # Windows keeps the computer's clock in local time. The setup asks for the time zone.
 printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
 
-# The computer has a menu of its own for the systems on its disks.
-echo GRUB_DISABLE_OS_PROBER=true > /etc/default/grub.d/zz-ssd.cfg
+# The computer has a menu of its own for the systems on its disks. The start menu shows itself every
+# time, because this can be a graphics card that Valcon was never tried on, and the way around it is
+# in the menu. The size is the screen's, even if a virtual machine builds this.
+cat > /etc/default/grub.d/zz-ssd.cfg <<-EOF
+	GRUB_DISABLE_OS_PROBER=true
+	GRUB_TIMEOUT=5
+	GRUB_TIMEOUT_STYLE=menu
+	GRUB_GFXMODE=auto
+EOF
 
 # The computer keeps a list of the systems that it can start. Stay out of it, now and in updates.
 echo "grub-efi-amd64 grub2/update_nvram boolean false" | debconf-set-selections
