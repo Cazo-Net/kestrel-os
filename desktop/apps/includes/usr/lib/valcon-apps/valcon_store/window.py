@@ -281,6 +281,8 @@ class Window(QMainWindow):
         elif page.tab == "search":
             self.tabs.go("")
         self.sure = False
+        wanted = self.shots and len(self.shots.full) < sum(x is not None for x in self.shots.sizes)
+        self.loader.load([address for address, *_ in page.shown] if wanted else [])
         self.show_states()
 
     def back(self):
@@ -290,7 +292,6 @@ class Window(QMainWindow):
             def change():
                 self.drop(self.stack.currentWidget())
                 self.stack.setCurrentWidget(self.behind.pop())
-            self.loader.load([])
             self.fade.over(self.stack, change)
             self.arrived()
             if self.place() != "search":
@@ -342,7 +343,6 @@ class Window(QMainWindow):
     def show_tab(self, name):
         self.typing.stop()
         self.find.clear()
-        self.loader.load([])
         page = look.Page(name)
         if name == "Discover":
             self.fill_discover(page)
@@ -437,7 +437,6 @@ class Window(QMainWindow):
             self.drop(old)
             self.arrived()
         else:
-            self.loader.load([])
             self.show_page(page, keep=True)
 
     def search_debian(self):
@@ -526,7 +525,6 @@ class Window(QMainWindow):
             page.add(look.Words(item.app["about"][:6000]))
         page.column.addStretch(1)
         self.show_page(page, keep=True)
-        self.loader.load([s[0] for s in page.shown])
         self.learn(item)
         page.go.setFocus(Qt.FocusReason.OtherFocusReason)
 
