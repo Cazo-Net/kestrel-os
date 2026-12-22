@@ -92,7 +92,7 @@ NVIDIA_580 = Driver(
     short="NVIDIA's driver",
     about="Valcon starts with a free driver for your card. It shows the desktop, but it can't run the card at full speed. "
           "NVIDIA's own driver can. NVIDIA keeps version 580 of it for cards from the GTX 750 to the GTX 1080.",
-    packages=("nvidia-driver", "nvidia-driver-cuda", "nvidia-kernel-dkms", "linux-headers-amd64", "openssl"),
+    packages=("nvidia-driver", "nvidia-driver-cuda", "nvidia-kernel-dkms", "linux-headers-amd64", "openssl", "kbd"),
     gigabytes=4,
     changes=(
         ("NVIDIA's driver, which is closed source", "It runs with full rights in the system's core, and neither CAZO NET "
@@ -103,6 +103,7 @@ NVIDIA_580 = Driver(
         *BUILT_HERE),
     warnings=NVIDIA_WARNINGS,
     terms=NVIDIA_TERMS,
+    files={"nvidia-580-sleep.conf": "/etc/systemd/system/systemd-suspend.service.d/valcon-nvidia-580.conf"},
     pinned="nvidia-580.list")
 SIGNING = ("A signing key", "This computer uses Secure Boot, which lets only approved software start. A key is made here to "
            "sign the driver, and you approve it when you restart. Someone who gets administrator rights could use it to "
