@@ -5,8 +5,8 @@
 # disks are added and removed. See fstab(5).
 #
 # <file system>             <mount point>  <type>  <options>  <dump>  <pass>
-UUID=5699d9c0-4cdb-4dad-a04a-29a8039d564f /boot          ext4    defaults,noatime 0 2
-UUID=8434799b-c19c-4480-9947-905ee1ce01bc /              ext4    defaults,noatime 0 1
+UUID=7b602cd6-cdd6-4bd8-9cce-fb4db5804e7c /boot          ext4    defaults,noatime 0 2
+UUID=39d37fd3-5de5-4639-ac19-2f2eb3bed983 /              ext4    defaults,noatime 0 1
 /swapfile                                 swap           swap    defaults   0 0
 # /etc/crypttab: mappings for encrypted partitions.
 #
@@ -24,6 +24,7 @@ UUID=8434799b-c19c-4480-9947-905ee1ce01bc /              ext4    defaults,noatim
 NAME   FSTYPE  SIZE MOUNTPOINTS
 fd0              4K 
 sr0           1024M 
+zram0  swap    3.8G [SWAP]
 vda             30G 
 ├─vda1 ext4      1G /boot
 └─vda2 ext4     29G /

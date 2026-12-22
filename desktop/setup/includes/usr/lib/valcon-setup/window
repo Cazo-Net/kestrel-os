@@ -1,0 +1,670 @@
+#!/usr/bin/python3
+"""Valcon's first start: a few questions before the desktop.
+
+A ready-made machine asks for the region, the owner's account and the protection of the disk.
+The live system asks for the region and then whether to install or to try. The installer asks
+the rest, so nobody answers twice. apply saves the answers as root.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+import disk
+import rules
+
+from PySide6.QtCore import QLocale, QPointF, QProcess, QRect, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter, QPixmap, QPolygonF
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+HERE = Path(__file__).resolve().parent
+APPLY = ["sudo", "-n", str(HERE / "apply")]
+PICTURE = Path("/usr/share/valcon/setup.png")
+STORAGE = Path("/run/live/persistence/valcon-storage")  # open when the USB stick keeps files
+DESK, PANEL, FIELD = "#07080A", "#0C0E11", "#14171B"
+LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", "#8D969F", "#FF9A1F", "#0A0B0D"
+ALIGN = Qt.AlignmentFlag
+CUT = 26
+# The Talon look: black and amber, square, one cut corner.
+STYLE = f"""
+* {{ font-family: Saira, Inter; font-size: 16px; color: {TEXT}; }}
+#title {{ font-size: 32px; font-weight: 500; }}
+#quiet, #label {{ color: {QUIET}; }}
+#label {{ font-size: 14px; }}
+#error {{ color: #FF8A7A; }}
+QLineEdit, QComboBox {{ background: {FIELD}; border: 1px solid {STRONG}; padding: 0 14px; min-height: 42px;
+    selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
+QLineEdit:focus, QComboBox:focus, QListWidget:focus {{ border-color: {ACCENT}; }}
+QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; min-height: 0; }}
+QComboBox {{ combobox-popup: 0; }}
+QComboBox::drop-down {{ width: 36px; border: 0; }}
+QComboBox::down-arrow {{ image: url(/usr/share/icons/breeze-dark/actions/16/arrow-down.svg); width: 16px; }}
+QAbstractItemView, QListWidget {{ background: {FIELD}; border: 1px solid {STRONG}; outline: 0;
+    selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
+QAbstractItemView::item, QListWidget::item {{ min-height: 36px; padding: 0 12px; }}
+QListWidget::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}
+QPushButton {{ background: {FIELD}; border: 1px solid {STRONG}; min-height: 44px; padding: 0 26px; }}
+QPushButton:hover, QPushButton:focus {{ border-color: {ACCENT}; }}
+#main {{ background: {ACCENT}; border: 1px solid {ACCENT}; color: {ON_ACCENT}; font-weight: 600; }}
+#main:hover, #main:focus {{ background: #FFB453; border-color: #FFFFFF; }}
+QPushButton:disabled {{ color: #5A626B; }}
+#main:disabled {{ background: #6B4a1c; border-color: #6B4a1c; color: {ON_ACCENT}; }}
+QCheckBox {{ spacing: 14px; font-weight: 500; min-height: 30px; }}
+QCheckBox::indicator {{ width: 20px; height: 20px; border: 1px solid {STRONG}; background: {FIELD}; }}
+QCheckBox::indicator:checked {{ width: 10px; height: 10px; background: {ACCENT}; border: 6px solid {STRONG}; }}
+QCheckBox:focus {{ color: {ACCENT}; }}
+QProgressBar {{ background: {LINE}; border: 0; max-height: 6px; min-height: 6px; }}
+QProgressBar::chunk {{ background: {ACCENT}; }}
+QScrollBar:vertical {{ background: {FIELD}; width: 10px; }}
+QScrollBar::handle:vertical {{ background: {STRONG}; min-height: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+"""
+
+
+def text(words, kind="", **how):
+    label = QLabel(words, objectName=kind, wordWrap=True, **how)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
+def secret():
+    return QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+
+
+def nmcli(*args):
+    try:
+        return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def cut_shape(rect, cut=CUT):
+    """A box whose lower right corner is cut off."""
+    r = rect
+    return QPolygonF([QPointF(r.left(), r.top()), QPointF(r.right(), r.top()), QPointF(r.right(), r.bottom() - cut),
+                      QPointF(r.right() - cut, r.bottom()), QPointF(r.left(), r.bottom())])
+
+
+class Panel(QWidget):
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QColor(STRONG))
+        p.setBrush(QColor(PANEL))
+        p.drawPolygon(cut_shape(self.rect().toRectF().adjusted(.5, .5, -.5, -.5)))
+
+
+class Choice(QAbstractButton):
+    """A large answer with a title and a sentence."""
+
+    def __init__(self, title, note):
+        super().__init__(checkable=True, autoExclusive=True)
+        self.setText(title)
+        self.note = note
+        self.setAccessibleDescription(note)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFixedHeight(92)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        chosen = self.isChecked()
+        p.setPen(QColor(ACCENT if chosen else QUIET if self.hasFocus() else STRONG))
+        p.setBrush(QColor("#1D1710" if chosen else FIELD))
+        p.drawPolygon(cut_shape(self.rect().toRectF().adjusted(.5, .5, -.5, -.5), 16))
+        if chosen:
+            p.fillRect(QRect(0, 0, 5, self.height()), QColor(ACCENT))
+        font = QFont(self.font())
+        inside = self.rect().adjusted(24, 14, -20, -12)
+        p.setPen(QColor(QUIET))
+        p.setFont(font)
+        p.drawText(inside, ALIGN.AlignBottom | Qt.TextFlag.TextWordWrap, self.note)
+        font.setPixelSize(19)
+        font.setWeight(QFont.Weight.Medium)
+        p.setFont(font)
+        p.setPen(QColor(TEXT))
+        p.drawText(inside, ALIGN.AlignTop, self.text())
+
+
+class Steps(QWidget):
+    """Which question this is."""
+
+    def __init__(self):
+        super().__init__()
+        self.count, self.here = 1, 0
+        self.setFixedHeight(4)
+
+    def paintEvent(self, _event):
+        p, gap = QPainter(self), 6
+        width = (self.width() + gap) // self.count - gap
+        for i in range(self.count):
+            p.fillRect(i * (width + gap), 0, width, 4, QColor(ACCENT if i <= self.here else LINE))
+
+
+class Page(QWidget):
+    """One question. next_problem() returns (text, field) when an answer is missing."""
+    title = lead = ""
+    button = "Next"
+
+    def __init__(self, setup):
+        super().__init__()
+        self.setup = setup
+        self.box = QVBoxLayout(self)
+        self.box.setContentsMargins(0, 0, 0, 0)
+        self.box.setSpacing(6)
+        self.box.addWidget(text(self.title, "title"))
+        if self.lead:
+            self.box.addWidget(text(self.lead, "quiet"))
+        self.box.addSpacing(8)
+        self.first = None
+        self.build()
+        self.box.addStretch(1)
+
+    def field(self, label, widget):
+        self.box.addSpacing(4)
+        line = text(label, "label")
+        line.setBuddy(widget)
+        widget.setAccessibleName(label)
+        self.box.addWidget(line)
+        self.box.addWidget(widget)
+        self.first = self.first or widget
+        if isinstance(widget, QLineEdit):
+            widget.textEdited.connect(self.setup.clear_error)
+            widget.returnPressed.connect(self.setup.forward)
+        return widget
+
+    def needed(self):
+        return True
+
+    def enter(self):
+        pass
+
+    def next_problem(self):
+        return None
+
+    def answers(self):
+        return {}
+
+
+class Region(Page):
+    title = "Welcome to Valcon"
+    lead = "A few questions, and it is yours."
+
+    def build(self):
+        self.touched = set()
+        self.language, self.layout, self.zone = QComboBox(), QComboBox(), QComboBox(editable=True)
+        for locale, name, _layout, _zone in shown_languages():
+            self.language.addItem(name, locale)
+        for name, code in rules.layouts():
+            self.layout.addItem(name, code)
+        self.zone.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        for zone in rules.zones():
+            self.zone.addItem(zone.replace("_", " "), zone)
+        self.zone.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.zone.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.field("Language", self.language)
+        self.field("Keyboard", self.layout)
+        self.hint = text("", "label")
+        self.box.addWidget(self.hint)
+        self.field("Time zone (type a city)", self.zone)
+        self.language.currentIndexChanged.connect(self.suggest)
+        self.layout.activated.connect(lambda: (self.touched.add("layout"), self.use_layout()))
+        self.zone.activated.connect(lambda: self.touched.add("zone"))
+        self.zone.lineEdit().textEdited.connect(lambda: (self.touched.add("zone"), self.setup.clear_error()))
+        self.suggest()
+
+    def suggest(self):
+        """Choose the usual keyboard and time zone of a language, unless they were chosen by hand."""
+        _, _, layout, zone = next(l for l in rules.languages() if l[0] == self.language.currentData())
+        if "layout" not in self.touched:
+            self.layout.setCurrentIndex(self.layout.findData(layout))
+            self.use_layout()
+        if "zone" not in self.touched:
+            self.zone.setCurrentIndex(self.zone.findData(zone))
+
+    def use_layout(self):
+        """Type with the chosen layout from now on, so a password is the same later."""
+        layout, options = rules.keyboard(self.layout.currentData())
+        self.hint.setText("You start with English letters. Alt+Shift changes to this keyboard and back." if options else "")
+        self.hint.setVisible(bool(options))
+        if not shutil.which("kwriteconfig6"):
+            return
+        for key, value in (("Use", "true"), ("LayoutList", layout), ("Options", options), ("ResetOldOptions", "true")):
+            subprocess.run(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", key, "--", value], check=False)
+        subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], check=False)
+
+    def next_problem(self):
+        if self.zone.findText(self.zone.currentText(), Qt.MatchFlag.MatchFixedString) < 0:
+            return "Choose a time zone from the list.", self.zone
+
+    def answers(self):
+        zone = self.zone.findText(self.zone.currentText(), Qt.MatchFlag.MatchFixedString)
+        return {"language": self.language.currentData(), "layout": self.layout.currentData(), "zone": self.zone.itemData(zone)}
+
+
+class Network(Page):
+    title = "Connect to Wi-Fi"
+    lead = "You can also do this later, from the desktop."
+
+    def build(self):
+        self.list = QListWidget()
+        self.list.setMinimumHeight(190)
+        self.field("Networks nearby", self.list)
+        self.password = self.field("Password", secret())
+        self.job = None
+
+    def needed(self):
+        """Only with a Wi-Fi adapter, and only while no network is connected."""
+        devices = [line.split(":") for line in nmcli("-t", "-f", "TYPE,STATE", "device").splitlines()]
+        online = any(kind in ("ethernet", "wifi") and state.startswith("connected") for kind, state, *_ in devices)
+        return not online and any(kind == "wifi" and state != "unavailable" for kind, state, *_ in devices)
+
+    def enter(self):
+        self.list.clear()
+        self.list.addItem("Go on without a network")
+        self.list.setCurrentRow(0)
+        seen = set()
+        # A colon inside a value has a backslash before it.
+        for line in nmcli("-t", "-f", "BSSID,SIGNAL,SECURITY,SSID", "device", "wifi", "list").splitlines():
+            parts = line.replace("\\\\", "\0").replace("\\:", "\1").split(":", 3)
+            if len(parts) != 4:
+                continue
+            bssid, _signal, security, name = (p.replace("\1", ":").replace("\0", "\\") for p in parts)
+            if name and name not in seen and "802.1X" not in security:
+                seen.add(name)
+                shown = "".join(c if c.isprintable() else " " for c in name)
+                item = QListWidgetItem(shown + ("" if security.strip() else "   (no password)"))
+                item.setData(Qt.ItemDataRole.UserRole, (bssid, bool(security.strip())))
+                self.list.addItem(item)
+
+    def next_problem(self):
+        item = self.list.currentItem()
+        if self.list.currentRow() < 1:
+            return None
+        bssid, locked = item.data(Qt.ItemDataRole.UserRole)
+        if locked and len(self.password.text()) < 8:
+            return "Type the password of this network.", self.password
+        self.setup.busy("Connecting")
+        extra = ["password", self.password.text()] if locked else []
+        result = subprocess.run(["nmcli", "--wait", "25", "device", "wifi", "connect", bssid, *extra],
+                                capture_output=True, text=True)
+        self.setup.busy("")
+        if result.returncode:
+            return "That did not connect. Check the password, or go on without a network.", self.password
+
+
+class Account(Page):
+    title = "Make your account"
+    lead = "You log in, unlock the screen and change the system with this password."
+
+    def build(self):
+        self.name = self.field("Your name", QLineEdit())
+        self.user = self.field("User name", QLineEdit())
+        self.password = self.field("Password, at least 8 characters" + (", or 12 to encrypt the disk with it" if disk.available() else ""),
+                                   secret())
+        self.again = self.field("Password again", secret())
+        self.own_user = False
+        self.name.textEdited.connect(lambda name: self.own_user or self.user.setText(rules.user_name_from(name)))
+        self.user.textEdited.connect(lambda: setattr(self, "own_user", True))
+
+    def next_problem(self):
+        user = self.user.text()
+        taken = rules.taken_names()
+        for problem, field in ((rules.name_problem(self.name.text()), self.name), (rules.user_problem(user, taken), self.user),
+                               (rules.password_problem(self.password.text(), user), self.password)):
+            if problem:
+                return problem, field
+        if self.password.text() != self.again.text():
+            return "The two passwords are not the same.", self.again
+
+    def answers(self):
+        return {"name": self.name.text(), "user": self.user.text(), "password": self.password.text()}
+
+
+class Protect(Page):
+    title = "Last choices"
+    button = "Set up Valcon"
+
+    def build(self):
+        self.encrypt = QCheckBox("Encrypt the disk (recommended)")
+        self.encrypt.setChecked(True)
+        self.other = QCheckBox("Use a different password for the disk")
+        self.disk_fields = QWidget()
+        fields = QHBoxLayout(self.disk_fields)
+        fields.setContentsMargins(34, 0, 0, 6)
+        self.password, self.again = secret(), secret()
+        for field, name in ((self.password, "At least 12 characters"), (self.again, "Disk password again")):
+            field.setPlaceholderText(name)
+            field.setAccessibleName(name)
+            field.textEdited.connect(self.setup.clear_error)
+            field.returnPressed.connect(self.setup.forward)
+            fields.addWidget(field)
+        self.backup = QCheckBox("Set up encrypted backup after I log in")
+        self.backup.setChecked(True)
+        if disk.available():
+            self.add(self.encrypt, "Without your password, nobody can read your files, even with a copy of this machine. "
+                                   "If you forget the password, the files are lost.")
+            self.box.addWidget(self.other)
+            self.box.addWidget(self.disk_fields)
+            self.box.addSpacing(10)
+            self.first = self.encrypt
+        else:
+            self.encrypt.setChecked(False)
+        if shutil.which("valcon-backup"):
+            self.add(self.backup, "Copies go to a USB disk or your own server. You choose which one at the desktop.")
+            self.first = self.first or self.backup
+        else:
+            self.backup.setChecked(False)
+        self.games = QCheckBox("Play games on this computer")
+        if shutil.which("valcon-gaming"):
+            self.add(self.games, "Adds Steam and the driver for your graphics card. You see what it adds before anything "
+                                 "is installed.")
+            self.first = self.first or self.games
+        self.encrypt.toggled.connect(self.show_fields)
+        self.other.toggled.connect(self.show_fields)
+        self.show_fields()
+
+    def add(self, box, note):
+        self.box.addWidget(box)
+        line = text(note, "quiet")
+        line.setContentsMargins(34, 0, 0, 6)
+        self.box.addWidget(line)
+
+    def show_fields(self):
+        self.setup.clear_error()
+        self.other.setVisible(self.encrypt.isChecked() and disk.available())
+        self.disk_fields.setVisible(self.encrypt.isChecked() and self.other.isChecked())
+
+    def needed(self):
+        return self.first is not None
+
+    def next_problem(self):
+        if not self.encrypt.isChecked():
+            return None
+        user = self.setup.account.user.text()
+        if not self.other.isChecked():
+            if problem := rules.disk_password_problem(self.setup.account.password.text(), user):
+                self.other.setChecked(True)
+                return problem, self.password
+        elif problem := rules.disk_password_problem(self.password.text(), user):
+            return problem, self.password
+        elif self.password.text() != self.again.text():
+            return "The two disk passwords are not the same.", self.again
+
+    def answers(self):
+        own = self.password if self.other.isChecked() else self.setup.account.password
+        return {"disk_password": own.text() if self.encrypt.isChecked() else "", "backup": self.backup.isChecked(),
+                "games": self.games.isChecked()}
+
+
+class WhatNext(Page):
+    title = "Install it, or try it first?"
+    button = "Continue"
+
+    def build(self):
+        self.install = Choice("Install Valcon on this computer", "Next you choose the disk, encryption, your user name and password.")
+        self.trial = Choice("Try Valcon without installing", "Nothing changes on this computer, and nothing is kept at shutdown.")
+        self.install.setChecked(True)
+        for choice in (self.install, self.trial):
+            self.box.addWidget(choice)
+            self.box.addSpacing(6)
+            choice.toggled.connect(self.show_fields)
+        self.lock = QCheckBox("Lock this session with a password")
+        self.box.addWidget(self.lock)
+        self.fields = QWidget()
+        fields = QHBoxLayout(self.fields)
+        fields.setContentsMargins(34, 0, 0, 0)
+        self.password, self.again = secret(), secret()
+        for field, name in ((self.password, "Password"), (self.again, "Password again")):
+            field.setPlaceholderText(name)
+            field.setAccessibleName(name)
+            field.textEdited.connect(self.setup.clear_error)
+            field.returnPressed.connect(self.setup.forward)
+            fields.addWidget(field)
+        self.box.addWidget(self.fields)
+        self.lock.toggled.connect(self.show_fields)
+        self.first = self.install
+        self.show_fields()
+
+    def show_fields(self):
+        self.setup.clear_error()
+        self.lock.setVisible(self.trial.isChecked())
+        self.fields.setVisible(self.trial.isChecked() and self.lock.isChecked())
+
+    def needed(self):
+        # "Install Valcon OS" in the start menu is an answer to this question already. With the
+        # storage of the USB stick open, the installer can't run, and there is a password.
+        return not (self.asked_to_install() or STORAGE.is_mount())
+
+    @staticmethod
+    def asked_to_install():
+        return "valcon.install" in Path("/proc/cmdline").read_text().split()
+
+    def next_problem(self):
+        if self.trial.isChecked() and self.lock.isChecked():
+            if problem := rules.password_problem(self.password.text(), "valcon"):
+                return problem, self.password
+            if self.password.text() != self.again.text():
+                return "The two passwords are not the same.", self.again
+
+    def answers(self):
+        if not self.needed():
+            return {"next": "install" if self.asked_to_install() else "try", "password": ""}
+        trial = self.trial.isChecked()
+        return {"next": "try" if trial else "install", "password": self.password.text() if trial and self.lock.isChecked() else ""}
+
+
+class Resume(Page):
+    title = "Finish protecting the disk"
+    lead = "Valcon was switched off before the disk was encrypted. Nothing is lost. Type the disk password to go on."
+    button = "Continue"
+
+    def build(self):
+        self.password = self.field("Disk password", secret())
+
+    def next_problem(self):
+        if not self.password.text():
+            return "Type the disk password.", self.password
+
+    def answers(self):
+        return {"disk_password": self.password.text()}
+
+
+class Working(Page):
+    title = "Setting up Valcon"
+
+    def build(self):
+        self.step = text("", "quiet")
+        self.bar = QProgressBar(textVisible=False)
+        self.bar.setRange(0, 100)
+        self.note = text("", "label")
+        for widget in (self.step, self.bar, self.note):
+            self.box.addWidget(widget)
+            self.box.addSpacing(8)
+
+    def show(self, step="", percent=None):
+        if step:
+            self.step.setText(step)
+            # No moving bar here: without 3D graphics, drawing it takes more than the work itself.
+            self.bar.setVisible("Encrypting" in step)
+            self.note.setText("This happens once and takes a few minutes. If the power goes off, nothing is lost."
+                              if "Encrypting" in step else "This can take a minute.")
+        if percent is not None:
+            self.bar.setValue(percent)
+            self.step.setText(f"Encrypting the disk: {percent} %")
+
+
+class Ready(Page):
+    title = "Valcon is yours"
+    button = "Log in"
+
+    def build(self):
+        self.line = text("", "quiet")
+        self.box.addWidget(self.line)
+
+    def enter(self):
+        user = self.setup.answers.get("user")
+        self.line.setText((f"Your user name is {user}. " if user else "") + "Log in with your password." +
+                          (" From the next start, Valcon first asks for the disk password."
+                           if self.setup.answers.get("disk_password") else ""))
+
+
+def shown_languages():
+    """The languages that a font in this system can show."""
+    writing = QFontDatabase.WritingSystem
+    needs = {"ar": writing.Arabic, "hi": writing.Devanagari, "ja": writing.Japanese, "ko": writing.Korean, "zh": writing.SimplifiedChinese,
+             "ru": writing.Cyrillic, "uk": writing.Cyrillic}
+    return [l for l in rules.languages() if l[0][:2] not in needs or QFontDatabase.families(needs[l[0][:2]])]
+
+
+class Setup(QWidget):
+    def __init__(self, live, resume):
+        super().__init__()
+        self.setWindowTitle("Valcon setup")
+        self.live, self.answers, self.job, self.errors, self.left = live, {}, None, "", b""
+        self.picture, self.background = QPixmap(str(PICTURE)), None
+        self.error = text("", "error")
+        self.steps = Steps()
+        self.back = QPushButton("Back", clicked=self.backward)
+        self.next = QPushButton("Next", objectName="main", clicked=self.forward)
+        self.next.setAutoDefault(True)
+        self.back.setAutoDefault(True)
+        self.stack = QStackedWidget()
+        if resume:
+            self.pages = [Resume(self)]
+        elif live:
+            self.pages = [Region(self), Network(self), WhatNext(self)]
+        else:
+            self.account = Account(self)
+            self.pages = [Region(self), Network(self), self.account, Protect(self)]
+        self.working, self.ready = Working(self), Ready(self)
+        for page in [*self.pages, self.working, self.ready]:
+            self.stack.addWidget(page)
+        self.pages = [p for p in self.pages if p.needed()]
+        self.steps.count = len(self.pages)
+
+        self.panel = Panel()
+        foot = QHBoxLayout()
+        foot.addWidget(self.back)
+        foot.addStretch(1)
+        foot.addWidget(self.next)
+        box = QVBoxLayout(self.panel)
+        box.setContentsMargins(40, 34, 40, 34)
+        box.setSpacing(12)
+        box.addWidget(self.steps)
+        box.addSpacing(8)
+        box.addWidget(self.stack, 1)
+        box.addWidget(self.error)
+        box.addLayout(foot)
+        self.panel.setParent(self)
+        self.show_page(self.pages[0])
+
+    # The picture behind the panel
+    def resizeEvent(self, _event):
+        width, height = min(620, self.width() - 32), min(680, self.height() - 32)
+        self.panel.setGeometry(max(16, self.width() // 16), (self.height() - height) // 2, width, height)
+        self.background = None
+
+    def paintEvent(self, _event):
+        if not self.background:
+            size = self.size() * self.devicePixelRatio()
+            self.background = QPixmap(size)
+            self.background.fill(QColor(DESK))
+            if not self.picture.isNull():
+                p = QPainter(self.background)
+                shown = self.picture.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+                p.drawPixmap(size.width() - shown.width(), (size.height() - shown.height()) // 2, shown)
+                p.end()
+        QPainter(self).drawPixmap(self.rect(), self.background)
+
+    def closeEvent(self, event):
+        event.ignore()
+
+    # Moving through the questions
+    def show_page(self, page):
+        self.stack.setCurrentWidget(page)
+        asking = page in self.pages
+        number = self.pages.index(page) if asking else len(self.pages) - 1
+        self.steps.here = number
+        self.steps.setAccessibleName(f"Step {number + 1} of {len(self.pages)}")
+        self.steps.update()
+        self.back.setVisible(asking and number > 0)
+        self.next.setVisible(asking or page is self.ready)
+        self.next.setText(page.button)
+        page.enter()
+        (page.first or self.next).setFocus()
+
+    def clear_error(self):
+        self.error.clear()
+
+    def busy(self, words):
+        self.next.setEnabled(not words)
+        self.next.setText(words or self.stack.currentWidget().button)
+        QApplication.processEvents()
+
+    def fail(self, words, field=None):
+        self.error.setText(words)
+        if field:
+            field.setFocus()
+            if isinstance(field, QLineEdit):
+                field.selectAll()
+
+    def backward(self):
+        self.clear_error()
+        self.show_page(self.pages[self.pages.index(self.stack.currentWidget()) - 1])
+
+    def forward(self):
+        page = self.stack.currentWidget()
+        if page is self.ready:
+            return QApplication.exit()
+        self.clear_error()
+        if problem := page.next_problem():
+            return self.fail(*problem)
+        if page is not self.pages[-1]:
+            return self.show_page(self.pages[self.pages.index(page) + 1])
+        for page in self.pages:
+            self.answers |= page.answers()
+        if self.live and "next" not in self.answers:
+            self.answers["next"] = "install"
+        self.save()
+
+    # Saving
+    def save(self):
+        self.show_page(self.working)
+        self.errors, self.left = "", b""
+        self.job = QProcess(self)
+        self.job.readyReadStandardOutput.connect(self.read)
+        self.job.readyReadStandardError.connect(lambda: setattr(self, "errors", self.errors + bytes(self.job.readAllStandardError()).decode(errors="replace")))
+        self.job.finished.connect(self.saved)
+        self.job.errorOccurred.connect(lambda what: what == QProcess.ProcessError.FailedToStart and self.saved(1))
+        self.job.start(APPLY[0], APPLY[1:])
+        self.job.write(json.dumps(self.answers).encode())
+        self.job.closeWriteChannel()
+
+    def read(self):
+        *lines, self.left = (self.left + bytes(self.job.readAllStandardOutput())).split(b"\n")
+        for line in lines:
+            if line.startswith(b"{"):
+                self.working.show(**json.loads(line))
+
+    def saved(self, status, *_):
+        if status:
+            self.show_page(self.pages[-1])
+            lines = self.errors.strip().splitlines()
+            return self.fail(lines[-1] if lines else "That did not work. Try again.")
+        if self.live:
+            return QApplication.exit()
+        self.show_page(self.ready)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    window = Setup(Path("/run/live/medium").is_dir(), disk.STATE.exists())
+    window.showFullScreen()
+    sys.exit(app.exec())

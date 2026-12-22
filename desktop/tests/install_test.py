@@ -77,6 +77,8 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
+    button_area = .62, .8, 1, 1  # left, top, right and bottom end of where the button can be
+
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
         shot = self.sock / "eyes.png"
@@ -84,9 +86,10 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always at the bottom right, beside the dock's orange icons.
-        across, above = im.width * 3 // 5, im.height * 4 // 5
-        red, green, blue = (c.crop((across, above, im.width, im.height)) for c in im.split())
+        # On most pages it is at the bottom right, beside the dock's orange icons.
+        left, top, right, bottom = self.button_area
+        across, above = int(im.width * left), int(im.height * top)
+        red, green, blue = (c.crop((across, above, int(im.width * right), int(im.height * bottom))) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
         # Close the holes that the label makes, then leave out smaller orange things, such as
@@ -283,15 +286,39 @@ def bar_comes(vm):
     return False
 
 
+def answer_setup(vm, zone="", ask=True):
+    """Go through the live system's setup: "Next", then "Try", unless the boot menu chose to install."""
+    vm.wait_text("Welcome to Valcon", timeout=200)
+    vm.button_area = 0, .7, .5, .9  # the setup's button, left of its falcon
+    if zone:
+        time.sleep(2 * SLOW)
+        vm.key("tab")
+        vm.key("tab")
+        vm.key("ctrl", "a")
+        vm.type(zone)
+        time.sleep(2 * SLOW)
+        vm.key("down")
+        vm.key("ret")
+        time.sleep(1 * SLOW)
+    vm.press("Next")
+    if ask:
+        vm.wait_text("or try it first", timeout=60)
+        vm.press("Try Valcon without installing")
+        vm.press("Continue")
+    del vm.button_area
+
+
 def install(vm, a, check):
     """From the boot menu to the end of the installer."""
-    vm.wait_text("Install Valcon OS", timeout=60)
+    boot_menu(vm, "Install Valcon OS")
     vm.screenshot("01-boot-menu")
     vm.key("down")
     time.sleep(1)
     vm.key("ret")
     vm.wait_agent()
-    check("The live desktop starts", wait_desktop(vm, "valcon"))
+    check("The menu's second entry installs", vm.sh("grep -w valcon.install /proc/cmdline")[0] == 0)
+    answer_setup(vm, ask=False)
+    check("The live desktop starts after the setup", wait_desktop(vm, "valcon"))
     # A slow guest takes a short key press for a held key. This changes the live session only.
     vm.sh("kwriteconfig6 --notify --file kcminputrc --group Keyboard --key KeyRepeat nothing", user="valcon")
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")
@@ -413,12 +440,12 @@ def install(vm, a, check):
         raise RuntimeError("installation failed, see installer.log")
 
 
-def boot_menu(vm):
-    """Wait for the installed system's boot menu, and keep it from going on by itself."""
+def boot_menu(vm, text="Advanced options for"):
+    """Wait for the boot menu, and keep it from going on by itself."""
     for _ in range(5 if KVM else 16):
         time.sleep(1)
         vm.key("up")
-    vm.wait_text("Advanced options for", timeout=60)
+    vm.wait_text(text, timeout=60)
 
 
 def start_windows(vm, check):
