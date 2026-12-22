@@ -227,8 +227,10 @@ def install(vm, a, check):
     vm.screenshot("04-keyboard")
     vm.forward("Erase disk")
     vm.press("Erase disk")
-    if a.encrypt:
-        vm.press("Encrypt system")
+    time.sleep(2 * SLOW)
+    if not a.encrypt:
+        vm.press("Encrypt system")  # it is on unless turned off
+    else:
         vm.press("Passphrase")
         vm.type(PASSPHRASE)
         vm.key("tab")
@@ -377,6 +379,9 @@ def main():
         check("Valcon theme and the chosen keyboard layout", "com.cazonet.valcon" in out and out.endswith(a.layout), out.replace("\n", "; "))
         rc, out = vm.sh("cat /etc/hostname /etc/timezone; . /etc/os-release; echo $PRETTY_NAME; cat /etc/machine-id; nmcli -t -f DEVICE,STATE device")
         check("Identity and network", f"Valcon OS {VERSION}" in out and ":connected" in out, out.replace("\n", "; "))
+
+        rc, out = vm.sh("unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'; systemctl is-enabled apt-daily-upgrade.timer; apt-config dump APT::Periodic::Unattended-Upgrade")
+        check("Security updates install by themselves", "codename=trixie-security" in out and "enabled" in out and '"1"' in out, out.replace("\n", "; "))
 
         # Updates: install a package, rebuild what kernel and GRUB updates rebuild, restart.
         proxy = f"-o Acquire::http::Proxy={a.apt_proxy}" if a.apt_proxy else ""

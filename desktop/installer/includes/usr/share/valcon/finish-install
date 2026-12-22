@@ -34,7 +34,7 @@ if [ "$firmware" = efi ]; then
 	extra=false
 	[ -e /boot/efi/EFI/BOOT/BOOTX64.EFI ] || extra=true
 	echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean $extra" | debconf-set-selections
-	apt-get install -y --no-download "$packages"/grub-efi-amd64_*.deb
+	apt-get install -y "$packages"/grub-efi-amd64_*.deb
 	apt-mark manual grub-efi-amd64-signed shim-signed >/dev/null
 	if $extra; then
 		grub-install --target=x86_64-efi --force-extra-removable
@@ -51,7 +51,7 @@ else
 	else
 		echo "grub-pc grub-pc/install_devices_empty boolean true" | debconf-set-selections
 	fi
-	apt-get install -y --no-download "$packages"/grub-pc_*.deb
+	apt-get install -y "$packages"/grub-pc_*.deb
 	[ -z "$disk" ] || grub-install --target=i386-pc "$disk"
 fi
 

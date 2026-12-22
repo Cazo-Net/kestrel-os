@@ -118,15 +118,14 @@ def main():
             vm.key("up")   # any key stops the countdown, once the menu is there
         time.sleep(1)
         vm.screenshot("1-boot-menu")
-        for k in ("home", "down", "down", "ret"):
+        for k in ("home", "down", "down", "down", "ret"):  # the serial console entry
             vm.key(k)
             time.sleep(0.5)
         vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
         vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
+        check("The live user needs no password", True)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
 
@@ -244,18 +243,16 @@ def main():
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
         check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
-        # Turn automatic login off and log in by typing the password.
+        # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         vm.run("for i in $(seq 100); do pgrep sddm-greeter && break; sleep 2; done")
         time.sleep(5 * slow)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
-        for k in (*"valcon", "ret"):
-            vm.key(k)
-            time.sleep(0.3)
+        vm.key("ret")
         time.sleep(15 * slow)
         rc2, _ = vm.run("pgrep plasmashell")
-        check("Password login at the login screen", rc != 0 and rc2 == 0)
+        check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.screenshot("9-after-login")
 
         asked = time.time()
