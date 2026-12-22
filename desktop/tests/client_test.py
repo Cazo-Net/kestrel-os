@@ -55,7 +55,13 @@ def main():
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6")
 
         send(TOP / "desktop/recon/tests/test_client.py", "/tmp/t/desktop/recon/tests/test_client.py")
-        _, out = vm.run("python3 /tmp/t/desktop/recon/tests/test_client.py 2>&1 | tail -40", 900)
+        vm.run("((python3 /tmp/t/desktop/recon/tests/test_client.py; echo ended) >/tmp/attacks 2>&1 &)")
+        for _ in range(90):
+            vm.key("shift")  # the screen locks after five idle minutes
+            if vm.run("tail -1 /tmp/attacks | grep -x ended")[0] == 0:
+                break
+            time.sleep(10)
+        _, out = vm.run("tail -40 /tmp/attacks")
         check("The attacks from inside a workspace fail", "\nOK" in "\n" + out, " ".join(out.split())[-900:])
 
         vm.run("""python3 -c "import sys; sys.path.insert(0, '/usr/lib/valcon-ai'); from valcon_ai.cli import create; """
