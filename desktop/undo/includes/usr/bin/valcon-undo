@@ -27,10 +27,11 @@ NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
 # Data in the system's own folders that belongs to the owner: going back leaves it as it is now.
 # keep_data() adds what they put in /opt themselves, and what services keep in /var/lib.
 # Home folders are on a subvolume of their own.
-OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/hosts", "etc/openvpn", "etc/valcon-privacy",
-               "etc/wireguard", "usr/local", "var/mail", "var/lib/AccountsService", "var/lib/bluetooth",
-               "var/lib/containerd", "var/lib/containers", "var/lib/docker", "var/lib/fprint", "var/lib/incus",
-               "var/lib/lxc", "var/lib/machines", "var/lib/valcon-security", "var/spool/cron", "var/www",
+OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cups/printers.conf", "etc/firewalld",
+               "etc/hosts", "etc/libvirt/qemu", "etc/libvirt/secrets", "etc/libvirt/storage", "etc/openvpn",
+               "etc/valcon-privacy", "etc/wireguard", "usr/local", "var/mail", "var/lib/AccountsService",
+               "var/lib/bluetooth", "var/lib/containerd", "var/lib/containers", "var/lib/docker", "var/lib/fprint",
+               "var/lib/incus", "var/lib/lxc", "var/lib/machines", "var/lib/valcon-security", "var/spool/cron", "var/www",
                # Accounts stay, so what limits the gaming account must stay with it.
                "etc/polkit-1/rules.d/40-valcon-gaming.rules", "etc/systemd/logind.conf.d/valcon-gaming.conf",
                "etc/cron.deny", "var/lib/valcon-gaming/account-made",
