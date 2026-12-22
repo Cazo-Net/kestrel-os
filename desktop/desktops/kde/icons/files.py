@@ -7,19 +7,20 @@ SCHEME = ('<style id="current-color-scheme" type="text/css">.ColorScheme-Text { 
           '.ColorScheme-PositiveText { color:#4DAE6E; }</style>')
 
 
-BACK = "M6 16 a5 5 0 0 1 5 -5 H23 a5 5 0 0 1 3.6 1.5 L30 16 H53 a5 5 0 0 1 5 5 V40 H6 Z"
-FRONT = "M6 29 a4 4 0 0 1 4 -4 H54 a4 4 0 0 1 4 4 V48 a5 5 0 0 1 -5 5 H11 a5 5 0 0 1 -5 -5 Z"
+SHEET = "#14181D"
+TAB = "M6 11 H24.5 L30.5 17 H58 V22 H6 Z"
+BODY = "M7 21 H57 V42.5 L47.5 52 H7 Z"
 
 
 def folder(glyph=None, color=None):
-    """A folder in the accent color of the theme, or in a color of its own."""
-    fill = f'fill="{color}"' if color else 'class="ColorScheme-Highlight" fill="currentColor"'
-    return (SCHEME + '<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF" stop-opacity=".42"/>'
-            '<stop offset="1" stop-color="#FFF" stop-opacity=".2"/></linearGradient></defs>'
-            f'<path d="{BACK}" {fill}/><path d="{BACK}" fill="#000" fill-opacity=".1"/>'
-            '<rect x="9" y="20" width="46" height="14" rx="2" fill="#FFF"/>'
-            f'<path d="{FRONT}" {fill}/><path d="{FRONT}" fill="url(#f)"/>'
-            + (mark(glyph, 32, 39, 21, "#1B1206", .62) if glyph else ""))
+    """A dark folder with its edge in the accent color of the theme, or in a color of its own.
+
+    One corner is cut, as on the tiles of the applications.
+    """
+    paint = f'color="{color}"' if color else 'class="ColorScheme-Highlight"'
+    return (SCHEME + f'<path d="{BODY}" fill="{SHEET}"/><path {paint} d="{BODY}" fill="none" stroke="currentColor" stroke-width="2"/>'
+            f'<path {paint} d="{TAB}" fill="currentColor"/>'
+            + (mark(glyph, 31, 36.5, 20, "currentColor", 1, 1.9).replace("<path", f"<path {paint}") if glyph else ""))
 
 
 FOLDERS = {
@@ -67,30 +68,31 @@ FOLDERS = {
 
 def trash(full):
     """The bin, with paper sticking out when there is something in it."""
-    paper = ('<path d="M20 30 L24 10 L37 13 L34 30 Z" fill="#FFF"/><path d="M31 30 L36 16 L47 21 L43 32 Z" fill="#F7931E"/>' if full else
-             '<path d="M26 14 V12 a3 3 0 0 1 3 -3 H35 a3 3 0 0 1 3 3 V14" fill="none" stroke="#8A93A2" stroke-width="3"/>'
-             '<rect x="12" y="14" width="40" height="7" rx="3" fill="#AEB6C4"/>')
-    return (paper + '<path d="M15.5 24 H48.5 L45.9 52.4 a4 4 0 0 1 -4 3.6 H22.1 a4 4 0 0 1 -4 -3.6 Z" fill="#D5DAE3"/>'
-            '<path d="M25 30 L26 50 M32 30 V50 M39 30 L38 50" fill="none" stroke="#8A93A2" stroke-width="3" stroke-linecap="round"/>')
+    paper = ('<path d="M20 30 V9 H33 L38 14 V30 Z" fill="#CFD5DE"/><path d="M33 9 L38 14 H33 Z" fill="#8A93A2"/>'
+             '<path class="ColorScheme-Highlight" d="M34 30 V17 H45 V30 Z" fill="currentColor"/>' if full else
+             '<path d="M25 14 V9 H39 V14" fill="none" stroke="#AEB6C4" stroke-width="3"/><path d="M11 14 H53 V20 H11 Z" fill="#AEB6C4"/>')
+    return (SCHEME + paper + f'<path d="M15 25 H49 V46 L38 57 H15 Z" fill="{SHEET}" stroke="#AEB6C4" stroke-width="2"/>'
+            '<path d="M24 32 V49 M32 32 V49 M40 32 V45" fill="none" stroke="#AEB6C4" stroke-width="3"/>')
 
 
 # The colors a person can give a folder in the file manager.
-TINTS = {"black": "#3B4250", "grey": "#8A93A2", "blue": "#4C8DE8", "cyan": "#35B4C4", "green": "#4DAE6E", "yellow": "#EDB92E",
+TINTS = {"black": "#5A6474", "grey": "#8A93A2", "blue": "#4C8DE8", "cyan": "#35B4C4", "green": "#4DAE6E", "yellow": "#EDB92E",
          "orange": "#F0802B", "red": "#DE5252", "magenta": "#C95AA8", "violet": "#8D6AE0", "brown": "#9A6B45"}
 
-PAGE = "M16 5 H39 L52 18 V54 a5 5 0 0 1 -5 5 H17 a5 5 0 0 1 -5 -5 V10 a5 5 0 0 1 5 -5 Z"
-FOLD = "M39 5 L52 18 H43 a4 4 0 0 1 -4 -4 Z"
+PAGE = "M13.75 6.75 H38.7 L50.25 18.3 V57.25 H13.75 Z"
+FOLD = "M39 6 L51 18 H39 Z"
 
 
 def file(glyph, color):
-    return (f'<path d="{PAGE}" fill="#EEF1F6"/><path d="{PAGE}" fill="none" stroke="#000" stroke-opacity=".16"/>'
-            f'<path d="{FOLD}" fill="{color}" fill-opacity=".85"/>' + (mark(glyph, 32, 37, 28, color, 1, 2) if glyph else ""))
+    """A dark page whose cut corner has the color of what is in it."""
+    return (f'<path d="{PAGE}" fill="{SHEET}" stroke="#FFF" stroke-opacity=".3" stroke-width="1.5"/>'
+            f'<path d="{FOLD}" fill="{color}"/>' + (mark(glyph, 32, 38, 26, color, 1, 2) if glyph else ""))
 
 
 # What a file is: its mark, the color of the mark, and a pattern for the names of its icons.
 # The first pattern that fits decides. link-file-icons uses them on the names Breeze has.
-INK, AMBER, BLUE, GREEN, RED, VIOLET, TEAL = "#5A6474", "#D97706", "#2F6FC2", "#2E8B57", "#C93C3C", "#7A54C7", "#17808F"
-# Small icons have no page behind them, so the same colors must work on light and on dark.
+INK, AMBER, BLUE, GREEN, RED, VIOLET, TEAL = "#9AA3AE", "#F0912B", "#5C9BF0", "#4FB87A", "#EA6868", "#A086EE", "#3BB2C3"
+# Small icons have no page behind them, so these colors must work on light and on dark.
 BRIGHT = {INK: None, AMBER: "#E8891C", BLUE: "#4C8DE8", GREEN: "#45A870", RED: "#E05A5A", VIOLET: "#9475E6", TEAL: "#2FA3B3"}
 FILES = {
     "empty": (None, INK, r"zerosize"),
