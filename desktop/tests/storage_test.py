@@ -95,6 +95,30 @@ def make_trap(disk):
     subprocess.run(["dd", f"if={part}", f"of={disk}", "bs=1M", "seek=1", "conv=notrunc", "status=none"], check=True)
 
 
+def locked(vm):
+    return "true" in vm.sh("busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive", user="valcon")[1]
+
+
+def unlocks(vm, password):
+    """Lock the screen, check that a wrong password keeps it locked, and unlock it."""
+    vm.sh("loginctl lock-sessions")
+    time.sleep(10 * SLOW)
+    vm.key("shift")
+    time.sleep(3 * SLOW)
+    vm.type("not this one\n")
+    time.sleep(10 * SLOW)
+    if not locked(vm):
+        return False
+    for _ in range(3):  # the field can lose the first keys while it is still being drawn
+        vm.key("ctrl", "a")
+        vm.type(password + "\n")
+        time.sleep(10 * SLOW)
+        if not locked(vm):
+            return True
+        vm.screenshot("failure-locked")
+    return False
+
+
 # The stages. Each is one start of the computer and leaves the stick for the next.
 
 def first(vm, a, check):
@@ -109,7 +133,7 @@ def first(vm, a, check):
     now = json.loads(vm.sh("valcon-storage status --json")[1])
     check("The stick is recognized", now["state"] == "none", json.dumps(now))
     vm.sh("echo from-the-first-session > ~/before.txt", user="valcon")
-    vm.sh("printf '[connection]\\nid=test-net\\ntype=ethernet\\nautoconnect=false\\n' > /etc/NetworkManager/system-connections/t.nmconnection;"
+    vm.sh("printf '[connection]\\nid=test-net\\ntype=dummy\\ninterface-name=dummy7\\nautoconnect=false\\n' > /etc/NetworkManager/system-connections/t.nmconnection;"
           "chmod 600 /etc/NetworkManager/system-connections/t.nmconnection")
     rc, out = vm.valcon("create", "--stdin", lines=["too short"])
     check("A short passphrase is refused", rc != 0 and "at least 12" in out, out)
@@ -154,14 +178,7 @@ def open_(vm, a, check):
     check("A saved network is there", "test-net" in out, out.replace("\n", "; "))
     rc, out = vm.sh("cat /etc/shadow | grep ^valcon: | cut -c1-12; cat /etc/xdg/kscreenlockerrc; systemctl show getty@tty3 -p ExecStart")
     check("The user has a password, the screen locks, text consoles ask", ":$6$" in out and "Autolock=false" not in out and "autologin" not in out, out[-200:])
-    vm.sh("loginctl lock-sessions")
-    time.sleep(5 * SLOW)
-    vm.key("shift")
-    time.sleep(3 * SLOW)
-    vm.type(FIRST + "\n")
-    time.sleep(8 * SLOW)
-    rc, out = vm.sh("busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive", user="valcon")
-    check("The passphrase unlocks the screen", "false" in out, out)
+    check("The passphrase unlocks the screen", unlocks(vm, FIRST))
     rc, out = vm.sh("cat /etc/apt/apt.conf.d/20auto-upgrades; apt-mark showhold; systemctl is-enabled apt-daily-upgrade.timer")
     check("Security updates are on, except for the kernel", 'Unattended-Upgrade "1"' in out and "linux-image" in out and "enabled" in out, out.replace("\n", "; "))
     if a.apt_proxy:
@@ -200,6 +217,8 @@ def recover(vm, a, check):
     check("Starts after a power cut, with the keys of a German keyboard", wait_desktop(vm, "valcon", 400))
     rc, out = vm.sh("cat /home/valcon/later.txt; dmesg | grep -ci 'ext4-fs error'")
     check("Files survive the power cut", "kept" in out and out.endswith("0"), out)
+    vm.layout = "us"  # the desktop still has the US layout
+    check("The new passphrase unlocks the screen", unlocks(vm, SECOND))
     if a.apt_proxy:
         check("The installed application is still there", vm.sh("tree --version")[0] == 0)
     vm.off()
@@ -266,11 +285,13 @@ def main():
     p.add_argument("--only", default=",".join(STAGES), help="stages to run, separated by commas")
     p.add_argument("--uefi-stages", default="recover", help="stages that use UEFI with Secure Boot instead of BIOS")
     p.add_argument("--apt-proxy", default="", help="HTTP proxy for apt inside the machine; without it nothing is installed")
+    p.add_argument("--results", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent / "results" / "storage")
     p.add_argument("--cpus", type=int, default=min(4, os.cpu_count() or 1))
     a = p.parse_args()
+    a.work = a.work.resolve()
     a.work.mkdir(parents=True, exist_ok=True)
     a.stick, a.disk = a.work / "stick.img", a.work / "computer.img"
-    results = pathlib.Path(__file__).resolve().parent / "results" / "storage"
+    results = a.results
     results.mkdir(parents=True, exist_ok=True)
     report = results / "results.json"
     done = json.loads(report.read_text())["stages"] if report.exists() else {}

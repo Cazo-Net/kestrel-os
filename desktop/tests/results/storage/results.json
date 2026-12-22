@@ -58,6 +58,27 @@
           "detail": ""
         }
       ]
+    },
+    "open": {
+      "firmware": "bios",
+      "seconds": 14,
+      "checks": [
+        {
+          "check": "Stage open completed",
+          "passed": false,
+          "detail": "[Errno 32] Broken pipe"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
     }
   }
 }

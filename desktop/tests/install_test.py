@@ -160,6 +160,13 @@ class VM(LiveVM):
         while time.time() < end:
             number = int(time.time() * 1000)
             try:
+                # Drop answers to earlier questions, or each one would be read a turn too late.
+                self.agent.settimeout(0.2)
+                while self.agent.recv(1 << 20):
+                    pass
+            except TimeoutError:
+                pass
+            try:
                 if self.ask("guest-sync", timeout=5, id=number) == number:
                     return
             except (TimeoutError, ValueError, RuntimeError):
