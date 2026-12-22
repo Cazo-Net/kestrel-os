@@ -80,6 +80,9 @@ def main():
         rc, out = vm.run("valcon-inspect --self-test", 60 * SLOW)
         check("The isolation self-test passes as user valcon", rc == 0,
               f"{out.count('PASS')} passed, {out.count('FAIL')} failed")
+        rc, out = vm.run("systemctl is-enabled clamav-freshclam.service clamav-freshclam-once.timer; pgrep -x freshclam; valcon-inspect --database")
+        check("Nothing updates the malware database by itself, and none is in the image",
+              out.count("masked") == 2 and "No malware database" in out, out)
         vm.run(SESSION)
         vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
                "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")
@@ -98,9 +101,9 @@ def main():
         rc, out = vm.run("sha256sum -c before")
         check("The inspected file is unchanged", rc == 0, out)
         # Side by side, because emulation without KVM is slow.
-        rc, out = vm.run("for t in Findings HostileFiles TheFileIsLeftAlone CommandLine; do "
+        rc, out = vm.run("for t in Findings HostileFiles KnownMalware TheFileIsLeftAlone CommandLine; do "
                          "python3 -B inspector/tests/test_inspector.py $t > $t.log 2>&1 & done; wait; grep -hE '^(Ran|OK|FAILED|FAIL:|ERROR:)' *.log", 400 * SLOW)
-        check("The Inspector's tests pass in the system", out.split().count("OK") == 4 and "FAIL" not in out,
+        check("The Inspector's tests pass in the system", out.split().count("OK") == 5 and "FAIL" not in out,
               " ".join(l for l in out.split("\n") if not l.startswith("[")))
         vm.serial.sendall(b"sudo systemctl poweroff\n")
         vm.proc.wait(90 * SLOW)
