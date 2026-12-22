@@ -200,9 +200,9 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 `tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
 `tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
 Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
-`mtools` and `dosfstools`. With `--encrypt --weak` the test only checks that the installer refuses
-a weak passphrase. `installer/tests/` has tests of that and of the hardware check that need no
-virtual machine.
+`mtools` and `dosfstools`. `--bitlocker` locks that Windows, and Valcon goes into the free space.
+With `--encrypt --weak` the test only checks that the installer refuses a weak passphrase.
+`installer/tests/` has tests of that and of the hardware check that need no virtual machine.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
 
@@ -288,8 +288,9 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
-- Installing beside Windows has been tested on a virtual disk laid out like a Windows computer, not
-  with a real Windows, and not with BitLocker. "Replace a partition" and manual partitioning are untested.
+- Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
+  them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
+  and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
 - On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
