@@ -1,5 +1,6 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
 import shutil
+import subprocess
 import sys
 import threading
 
@@ -13,7 +14,7 @@ from valcon_ai.cli import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import explain, report, settings
+from . import bounty_page, explain, report, settings
 from .look import SEVERITY, Colours, card, label
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
@@ -56,7 +57,7 @@ def empty(layout):
 
 
 class Window(QMainWindow):
-    def __init__(self, folder=None, explainer=None):
+    def __init__(self, folder=None, explainer=None, bounty=False):
         super().__init__()
         self.setWindowTitle("Valcon Recon")
         self.setWindowIcon(QIcon.fromTheme("valcon-recon", QIcon(LOGO)))
@@ -72,11 +73,17 @@ class Window(QMainWindow):
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_start())
         self.pages.addWidget(self.make_main())
+        self.bounty = bounty_page.Start(HOME)
+        self.bounty.left.connect(self.go_back)
+        self.bounty.opened.connect(self.begin_bounty)
+        self.pages.addWidget(self.bounty)
         self.restyle()
         if folder:
             self.open(folder)
         else:
             self.fill_start()
+        if bounty:
+            self.start_bounty()
 
     # Start page
 
@@ -95,7 +102,11 @@ class Window(QMainWindow):
         self.clients.setSpacing(6)
         middle.addLayout(self.clients)
         self.new_button = button("New client", lambda: self.form.setVisible(not self.form.isVisible()))
-        middle.addWidget(self.new_button, 0, Qt.AlignmentFlag.AlignLeft)
+        row = QHBoxLayout()
+        row.addWidget(self.new_button)
+        row.addWidget(button("Start a bug bounty", self.start_bounty))
+        row.addStretch(1)
+        middle.addLayout(row)
         self.form = QFrame(objectName="card")
         form = QFormLayout(self.form)
         form.setContentsMargins(18, 16, 18, 16)
@@ -140,16 +151,37 @@ class Window(QMainWindow):
             self.form_error.setText(clean(str(e)))
             self.form_error.show()
 
+    def start_bounty(self):
+        self.bounty.setCurrentIndex(0)
+        self.bounty.choose_platform()       # with a saved key, this asks the platform for the programs
+        self.pages.setCurrentWidget(self.bounty)
+
+    def begin_bounty(self, folder, sealed):
+        if not sealed:
+            self.open(folder)
+            return
+        self.fill_start()
+        self.pages.setCurrentIndex(0)
+        try:
+            subprocess.Popen(["valcon-client", str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as e:
+            self.tell("The sealed workspace did not open", clean(str(e)))
+
     def open(self, folder):
+        space = None
         try:
             space = Space(folder)
+            recon = Recon(space)
         except (ScopeError, OSError, Busy) as e:
+            if space:
+                space.close()
             self.tell("This client cannot be opened", clean(str(e)))
             if self.recon is None:
                 self.fill_start()
             return
         self.leave()
-        self.space, self.recon, self.words = space, Recon(space), {}
+        self.space, self.recon, self.words = space, recon, {}
         self.client.setText(line(space.scope.client, 60))
         self.setWindowTitle(f"{line(space.scope.client, 60)} - Valcon Recon")
         self.approved.setText("Approved: " + line(", ".join(space.scope.targets), 120))
@@ -419,7 +451,7 @@ class Window(QMainWindow):
         self.panel.addWidget(label("Scan with CAZO EASM", "heading"))
         if not domains:
             self.panel.addWidget(label("CAZO's servers scan a whole domain, so the client must have approved the domain and all its "
-                                       "subdomains, with none excluded. That is not so for this client.", "muted"))
+                                       "subdomains, with none excluded. That is not so for this client, or it is a bug bounty program.", "muted"))
             return
         self.panel.addWidget(label("CAZO's servers scan the domain from outside, and the issues they report are added to this map.", "muted"))
         self.panel.addWidget(card(label("This sends to CAZO", "strong"), label("The domain's name, and nothing else. No finding, host or client "
@@ -583,6 +615,15 @@ class Window(QMainWindow):
         self.panel.addWidget(label("So far nothing has connected to the client's systems. These steps do, and their monitoring may notice:", "muted"))
         self.panel.addWidget(card(*[label(f"{s.title}: {s.does}.") for s in SECOND]))
         self.boxes = {}
+        self.allowed = None
+        if program := self.recon.program:
+            self.panel.addWidget(label(bounty_page.read_on(program), "strong"))
+            for part in bounty_page.rule_cards(program):
+                self.panel.addWidget(part)
+            self.allowed = QCheckBox("I read the program's rules, and they\nallow automated scans")
+            self.allowed.toggled.connect(self.count)
+            self.panel.addWidget(self.allowed)
+            self.panel.addWidget(button("Read all the rules", self.show_rules))
         rows = []
         for name in live:
             b = self.boxes[name] = QCheckBox(name)
@@ -597,7 +638,7 @@ class Window(QMainWindow):
         self.depth.addItem("Full: can take hours", "full")
         self.ports.addItem("100 most common", "100")
         self.ports.addItem("1,000 most common", "1000")
-        self.rate.setRange(1, 1000)
+        self.rate.setRange(1, self.recon.program["rate"] if self.recon.program else 1000)
         self.rate.setValue(self.recon.rate)
         self.rate.setSuffix(" a second")
         for name, w in (("Checks", self.depth), ("Ports", self.ports), ("Requests", self.rate)):
@@ -621,11 +662,13 @@ class Window(QMainWindow):
             return
         n = sum(b.isChecked() for b in self.boxes.values())
         self.yes.setText(f"Test {n} host{'' if n == 1 else 's'}")
-        self.yes.setEnabled(bool(n) and ready)
+        self.yes.setEnabled(bool(n) and ready and (self.allowed is None or self.allowed.isChecked()))
 
     def approve(self):
         if self.runner:
             return
+        if self.recon.program:
+            self.space.log("rules read", program=self.recon.program["name"], automated_scans=self.allowed.isChecked())
         self.recon.rate = self.rate.value()
         self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
         self.picked = ("host", "")
@@ -679,8 +722,29 @@ class Window(QMainWindow):
                 rest.insert(0, label(f"Answers with status {p['status']}", "small"))
             self.panel.addWidget(card(label(title, "strong"), *rest))
 
+    def show_rules(self):
+        """The rules of the bug bounty program, as they were when its scope was read."""
+        self.clear_panel()
+        self.picked = ("rules", None)
+        p = self.recon.program
+        self.panel.addWidget(button("‹ Back", lambda: self.pick("")), 0, Qt.AlignmentFlag.AlignLeft)
+        self.panel.addWidget(label(line(" ".join(filter(None, (p["platform"], p["name"])))), "heading", True))
+        self.panel.addWidget(label(bounty_page.read_on(p), "muted"))
+        if p["link"].startswith("https://"):
+            self.panel.addWidget(button("Open the program's page", lambda: QDesktopServices.openUrl(QUrl(p["link"]))))
+        for part in bounty_page.rule_cards(p):
+            self.panel.addWidget(part)
+        for title, texts in (("Notes on the targets", [f"{t}: {n}" for t, n in p["notes"]]),
+                             ("Left out, because it is not clear", [": ".join(x) for x in p["unclear"]]),
+                             ("Not hosts, so not tested here", [f"{x[0]} ({x[1]})" for x in p["others"]])):
+            if texts:
+                self.panel.addWidget(bounty_page.rows(title, texts))
+        self.panel.addWidget(card(label("The program's text", "strong"), label(p["rules"] or "It was not read with the scope. Read it on the program's page.", selectable=True)))
+
     def show_overview(self):
         r, issues = self.recon, self.recon.issues
+        if r.program:
+            self.panel.addWidget(button("The program's rules", self.show_rules))
         if not r.started:
             self.panel.addWidget(label("Ready to scan", "heading"))
             self.panel.addWidget(label("Start scan looks the approved domains up in public sources and DNS. "
@@ -865,6 +929,7 @@ class Window(QMainWindow):
             self.read(last=True)
             self.recon.finish(self.stage, "stopped")
         self.explainer.close()
+        self.bounty.wait()
         self.leave()
         event.accept()
 
@@ -875,12 +940,12 @@ def main(argv=None):
     app = QApplication(argv[:1])
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")
-    folder = None
-    if len(argv) > 1:
+    folder, bounty = None, argv[1:] == ["--bounty"]
+    if len(argv) > 1 and not bounty:
         folder = next((f for f in (Path(argv[1]), HOME / argv[1]) if (f / "scope.toml").is_file()), None)
         if not folder:
             print(f"valcon-recon: there is no client folder {argv[1]!r}", file=sys.stderr)
             return 1
-    w = Window(folder)
+    w = Window(folder, bounty=bounty)
     w.show()
     return app.exec()

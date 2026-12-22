@@ -1,11 +1,11 @@
 {
-  "iso": "final.iso",
+  "iso": "iso23.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "stages": {
     "first": {
       "firmware": "bios",
-      "seconds": 339,
+      "seconds": 404,
       "checks": [
         {
           "check": "A stick without storage starts without a question",
@@ -66,7 +66,7 @@
     },
     "open": {
       "firmware": "bios",
-      "seconds": 670,
+      "seconds": 827,
       "checks": [
         {
           "check": "A wrong passphrase is refused and asked again",
@@ -106,7 +106,7 @@
         {
           "check": "Security updates are on, except for the kernel",
           "passed": true,
-          "detail": "APT::Periodic::Update-Package-Lists \"1\";; APT::Periodic::Unattended-Upgrade \"1\";; APT::Periodic::CleanInterval \"1\";; linux-image-6.12.122+deb13-amd64; linux-image-6.12.122+deb13-amd64-unsigned; linux-image-amd64; enabled"
+          "detail": "APT::Periodic::Update-Package-Lists \"1\";; APT::Periodic::Unattended-Upgrade \"1\";; APT::Periodic::CleanInterval \"1\";; linux-image-6.12.122+deb13-amd64; linux-image-6.12.122+deb13-amd64-unsigned; linux-image-amd64; enabled; enabled; active"
         },
         {
           "check": "An application installs, and the updater runs",
@@ -116,7 +116,7 @@
         {
           "check": "The installer refuses to run beside an open storage",
           "passed": true,
-          "detail": "2057 kdialog --icon valcon-install --title Install Valcon OS --msgbox Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
+          "detail": "2542 kdialog --icon valcon-install --title Install Valcon OS --msgbox Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
         },
         {
           "check": "An open storage can't be deleted",
@@ -147,7 +147,7 @@
     },
     "recover": {
       "firmware": "secureboot",
-      "seconds": 475,
+      "seconds": 521,
       "checks": [
         {
           "check": "The old passphrase no longer works",
@@ -188,7 +188,7 @@
     },
     "without": {
       "firmware": "bios",
-      "seconds": 271,
+      "seconds": 407,
       "checks": [
         {
           "check": "Enter alone starts Valcon without the storage",
@@ -214,7 +214,7 @@
     },
     "nothing": {
       "firmware": "bios",
-      "seconds": 269,
+      "seconds": 425,
       "checks": [
         {
           "check": "The menu entry that keeps nothing starts without a question",
@@ -224,7 +224,7 @@
         {
           "check": "(preparation) the file system is damaged",
           "passed": true,
-          "detail": "1+0 records in\n1+0 records out\n4096 bytes (4.1 kB, 4.0 KiB) copied, 0.020006 s, 205 kB/s"
+          "detail": "1+0 records in\n1+0 records out\n4096 bytes (4.1 kB, 4.0 KiB) copied, 0.0677651 s, 60.4 kB/s"
         },
         {
           "check": "The start of the stick is unchanged, byte for byte",
@@ -240,7 +240,7 @@
     },
     "damaged": {
       "firmware": "bios",
-      "seconds": 364,
+      "seconds": 507,
       "checks": [
         {
           "check": "Starts with a damaged storage",
@@ -276,7 +276,7 @@
     },
     "installer": {
       "firmware": "bios",
-      "seconds": 391,
+      "seconds": 484,
       "checks": [
         {
           "check": "The installer starts without asking for the storage's passphrase",
@@ -286,38 +286,7 @@
         {
           "check": "The installer offers only the computer's disk",
           "passed": true,
-          "detail": "vda - 20.00 GiB (/dev/vda)"
-        },
-        {
-          "check": "The start of the stick is unchanged, byte for byte",
-          "passed": true,
-          "detail": ""
-        },
-        {
-          "check": "The computer's own disk is unchanged, byte for byte",
-          "passed": true,
-          "detail": ""
-        }
-      ]
-    },
-    "newer": {
-      "firmware": "bios",
-      "seconds": 385,
-      "checks": [
-        {
-          "check": "A newer image opens the same storage",
-          "passed": true,
-          "detail": ""
-        },
-        {
-          "check": "Files and networks carry over",
-          "passed": true,
-          "detail": "kept; Wired connection 1; lo; test-net; valcon"
-        },
-        {
-          "check": "System changes of the old image are gone, the password stays",
-          "passed": true,
-          "detail": "/run/live/persistence/valcon-storage/system-48934c82-8768-4cd5-a21b-b260e22881c2\n48934c82-8768-4cd5-a21b-b260e22881c2\nvalcon:$6$UT"
+          "detail": "vda - 20.00 GiB (/dev/vda) | pick is deleted with all its files. Free space is"
         },
         {
           "check": "The start of the stick is unchanged, byte for byte",
@@ -333,7 +302,7 @@
     },
     "remove": {
       "firmware": "bios",
-      "seconds": 314,
+      "seconds": 353,
       "checks": [
         {
           "check": "The storage is deleted",

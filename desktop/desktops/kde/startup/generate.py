@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Draw Valcon's startup: the boot screen (a Plymouth theme), the loading screen between login and
-desktop, and the pictures of the login screen and of the question before leaving. scene.py holds the
-animation.
+"""Draw Valcon's startup: the boot and shutdown screen (a Plymouth theme), the loading screen between
+login and desktop, and the pictures of the login screen and of the question before leaving. scene.py
+holds the animation.
 
 The pictures of light are the same in every theme, only their palette differs. So the system holds
 each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
@@ -28,6 +28,7 @@ PER_SECOND = 25
 ARRIVAL, IGNITION, ROUND = (round(s * PER_SECOND) for s in (scene.ARRIVAL, scene.IGNITION, scene.LOOP))
 MOMENTS = ([(k / PER_SECOND, False) for k in range(-ARRIVAL, 0)] + [(k / PER_SECOND, True) for k in range(IGNITION)]
            + [(scene.LOOP + k / PER_SECOND, False) for k in range(ROUND)])
+LEAVING = [k / PER_SECOND for k in range(round((scene.LEAVE - .6) * PER_SECOND), round((scene.LEAVE + scene.DEPARTURE) * PER_SECOND))]
 SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[2])
 LINE, FIELD = "#363C44", "#0C0E11"
 
@@ -49,10 +50,11 @@ def cut(name, picture):
 
 def boot_picture(job):
     """Write one picture of light. Returns its name and place."""
-    name, light = job
-    picture, x, y = cropped(scene.moving(*light) if isinstance(name, int) else light)
+    folders, name, light = job
+    picture, x, y = cropped(scene.moving(*light) if isinstance(light, tuple) else light)
     for number, piece in enumerate(cut(name, picture), 1):
-        (OUT / f"valcon/startup/{name}.{number}").write_bytes(piece)
+        for folder in folders:
+            (OUT / f"valcon/{folder}/{name}.{number}").write_bytes(piece)
     return name, x, y
 
 
@@ -68,7 +70,8 @@ def field(accent):
 def filled(file, **values):
     """One of the files beside this one, with its @values@ filled in."""
     values |= {"WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "NAME_Y": scene.NAME_Y, "PER_SECOND": PER_SECOND,
-               "ARRIVAL": ARRIVAL, "FIRST": ARRIVAL + IGNITION, "ROUND": ROUND}
+               "ARRIVAL": ARRIVAL, "FIRST": ARRIVAL + IGNITION, "ROUND": ROUND,
+               "LEAVING": len(LEAVING)}
     content = (HERE / file).read_text()
     for key, value in values.items():
         content = content.replace(f"@{key}@", str(value))
@@ -77,16 +80,20 @@ def filled(file, **values):
 
 def boot_screen(themes):
     """Write the Plymouth theme and the pieces of its pictures. Returns the pictures' places."""
-    pieces, theme = OUT / "valcon/startup", OUT / "plymouth/themes/valcon"
-    for folder in (pieces, theme):
+    pieces, last, theme = OUT / "valcon/startup", OUT / "valcon/shutdown", OUT / "plymouth/themes/valcon"
+    for folder in (pieces, last, theme):
         folder.mkdir(parents=True, exist_ok=True)
     still = {"radar": scene.radar() * (1 - SHAPE), "dark": DARK, "lit": together(LIT, HALO), "flash": np.minimum(SHAPE + 1.5 * HALO, 1)}
-    jobs = list(still.items()) + [(k, (t, SHAPE, ignite)) for k, (t, ignite) in enumerate(MOMENTS)]
+    # The shutdown's pictures have a folder of their own, because the initramfs doesn't need them.
+    jobs = ([(("startup", "shutdown"), *item) for item in still.items()]
+            + [(("startup",), k, (t, SHAPE, ignite)) for k, (t, ignite) in enumerate(MOMENTS)]
+            + [(("shutdown",), f"leave{k}", (t, SHAPE)) for k, t in enumerate(LEAVING)])
     with Pool() as pool:
         places = pool.map(boot_picture, jobs, 4)
-    (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
-    for slug, t in themes.items():
-        (pieces / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
+    for folder in (pieces, last):
+        (folder / "end").write_bytes(entry("TRAILER!!!", 0))
+        for slug, t in themes.items():
+            (folder / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
 
     pictures, row = letters()
     for c, picture in pictures.items():
@@ -97,6 +104,8 @@ def boot_screen(themes):
     text("Enter the passphrase of your Valcon storage", font(17, 400), INK, 28).save(theme / "storage.png")
     text("Or press Enter to start without it. Nothing will be kept.", font(14, 400), FAINT, 24).save(theme / "skip.png")
     text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("Shutting down", font(15, 400), FAINT, 24, 1).save(theme / "shutdown.png")
+    text("Restarting", font(15, 400), FAINT, 24, 1).save(theme / "reboot.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
     field(LINE).save(theme / "entry.png")
     dot = Image.new("L", (40, 40))
@@ -108,7 +117,8 @@ def boot_screen(themes):
     (theme / "valcon.script").write_text(filled(
         "valcon.script", LETTER_COUNT=len(row),
         PLACES="\n".join(f'place_x["{n}"] = {x};  place_y["{n}"] = {y};' for n, x, y in places),
-        LETTERS="\n".join(f'letter[{i}] = picture("{c}", 5);  letter_x[{i}] = {x:.1f};' for i, (c, x) in enumerate(row))))
+        LETTERS="\n".join(f'letter[{i}] = picture("{c}", 5);  letter_x[{i}] = {x:.1f};' for i, (c, x) in enumerate(row)))
+        + filled("shutdown.script"))
     where = "/usr/share/plymouth/themes/valcon"
     (theme / "valcon.plymouth").write_text(
         "[Plymouth Theme]\nName=Valcon\nDescription=The boot screen of Valcon OS\nModuleName=script\n\n"

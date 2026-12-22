@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Move from Windows
+GenericName=Bring Files and Bookmarks
+Comment=Copy your files and browser bookmarks from a Windows disk
+Exec=/usr/bin/valcon-move
+Icon=valcon-move
+Categories=Qt;System;Utility;
+Keywords=windows;migrate;import;transfer;copy;move;files;bookmarks;chrome;edge;documents;bitlocker;onedrive;
