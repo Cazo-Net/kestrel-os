@@ -264,7 +264,8 @@ def bar(script):
 def set_dock(side):
     if side not in ("bottom", "left", "right"):
         sys.exit("Choose bottom, left or right")
-    dock(f'p.location = "{side}";')
+    # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
+    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
 
 
 def set_dock_hiding(mode):
