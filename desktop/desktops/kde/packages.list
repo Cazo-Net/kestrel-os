@@ -4,6 +4,7 @@ plasma-workspace
 plasma-nm
 plasma-pa
 plasma-systemmonitor
+bluedevil
 kscreen
 powerdevil
 polkit-kde-agent-1
@@ -24,6 +25,8 @@ gwenview
 kde-spectacle
 kinfocenter
 kmenuedit
+python3-pyside6.qtwidgets
+qdbus-qt6
 # live-build runs with recommended packages off, so these are named here
 kde-cli-tools
 kde-config-screenlocker

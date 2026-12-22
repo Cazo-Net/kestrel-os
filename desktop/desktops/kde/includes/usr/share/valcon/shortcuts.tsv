@@ -1,0 +1,30 @@
+# Shown in Valcon Customize: section in kglobalshortcutsrc, action, description
+services][org.kde.konsole.desktop	_launch	Open a terminal
+services][firefox-esr.desktop	_launch	Open the browser
+services][org.kde.dolphin.desktop	_launch	Open files
+services][org.kde.krunner.desktop	_launch	Search and run
+services][valcon-customize.desktop	_launch	Customize the desktop
+services][valcon-next-theme.desktop	_launch	Switch to the next theme
+services][valcon-toggle-tiling.desktop	_launch	Turn tiling on or off
+kwin	Window Close	Close the window
+kwin	Window Fullscreen	Full screen
+kwin	KrohnkiteToggleFloat	Float or tile this window
+kwin	KrohnkiteNextLayout	Next tiling layout
+kwin	Switch Window Left	Go to the window on the left
+kwin	Switch Window Right	Go to the window on the right
+kwin	Switch Window Up	Go to the window above
+kwin	Switch Window Down	Go to the window below
+kwin	KrohnkiteShiftLeft	Move the tiled window left
+kwin	KrohnkiteShiftRight	Move the tiled window right
+kwin	KrohnkiteShiftUp	Move the tiled window up
+kwin	KrohnkiteShiftDown	Move the tiled window down
+kwin	Switch to Desktop 1	Go to workspace 1
+kwin	Switch to Desktop 2	Go to workspace 2
+kwin	Switch to Desktop 3	Go to workspace 3
+kwin	Switch to Desktop 4	Go to workspace 4
+kwin	Window to Desktop 1	Send the window to workspace 1
+kwin	Window to Desktop 2	Send the window to workspace 2
+kwin	Window to Desktop 3	Send the window to workspace 3
+kwin	Window to Desktop 4	Send the window to workspace 4
+kwin	Overview	See all windows
+ksmserver	Lock Session	Lock the screen

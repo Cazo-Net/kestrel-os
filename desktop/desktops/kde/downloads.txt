@@ -1,0 +1,3 @@
+# sha256, file name, address. Checked by build.sh.
+# Krohnkite 0.9.9.2: window tiling for KWin, MIT licence
+42f7f66531d366c74b5fc860381da3517ccb4cdccd1f80c122fcab6e9a8fcf7e krohnkite.kwinscript https://github.com/anametologin/krohnkite/releases/download/0.9.9.2/krohnkite.kwinscript
