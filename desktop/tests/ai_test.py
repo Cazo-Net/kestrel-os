@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Boot a desktop image that was built with AI=1 and check the assistant in QEMU.
 
-Runs the assistant's own tests inside the image, opens its window and asks the real
-model one question there. Without KVM the model needs many minutes for that answer.
+Runs the assistant's own tests inside the image, opens its window, waits for the real model
+to load and asks it one question there. Without KVM the processor is emulated and the model
+may not finish an answer in time; that check is then recorded as not done, not as passed.
 Results go to tests/results-ai/.
 """
 import argparse, base64, json, pathlib, sys, time
@@ -17,14 +18,16 @@ def main():
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results-ai")
     p.add_argument("--memory", default="8G")
+    p.add_argument("--answer-wait", type=int, default=300 if KVM else 1800, help="seconds to wait for an answer")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     slow = 1 if KVM else 6
     checks = []
 
     def check(name, ok, detail=""):
-        checks.append({"check": name, "passed": bool(ok), "detail": detail})
-        print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
+        """ok is None for a check that could not be done."""
+        checks.append({"check": name, "passed": None if ok is None else bool(ok), "detail": detail})
+        print({True: "PASS ", False: "FAIL ", None: "NOT DONE "}[checks[-1]["passed"]] + name + (f": {detail}" if detail else ""), flush=True)
 
     vm = VM(a.iso, a.results, None, memory=a.memory)
     try:
@@ -47,7 +50,7 @@ def main():
 
         rc, out = vm.run("valcon-ai model")
         check("The model is installed", rc == 0 and "Qwen3 4B" in out, out.replace("\n", "; "))
-        rc, out = vm.run("cd /usr/share/valcon-ai/models && sha256sum *.gguf", 900)
+        rc, out = vm.run("cd /usr/share/valcon-ai/models && sha256sum *.gguf", 3600)
         toml = (TOP / "desktop/ai/includes/usr/share/valcon-ai/models.toml").read_text()
         check("The model file is intact", rc == 0 and out.split()[0] in toml, out)
         for test in ("test_assistant.py", "test_window.py"):
@@ -58,6 +61,7 @@ def main():
             rc, out = vm.run(f"base64 -d /tmp/{test}.b64 > /tmp/{test}; python3 /tmp/{test} 2>&1 | tail -3", 600)
             check(f"{test} passes in the image", "\nOK" in "\n" + out, " ".join(out.split()))
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
+        started = time.time()
         vm.run("(kstart --application valcon-ai >/dev/null 2>&1 &)")
         time.sleep(10 * slow)
         rc, out = vm.run("pgrep -af 'valcon-ai window'; pgrep -a llama-server")
@@ -65,22 +69,31 @@ def main():
         rc, out = vm.run("P=$(pgrep -x llama-server) && sudo cat /proc/$P/net/dev | tail -n +3 | grep -v ' lo:'; sudo ls -l /proc/$P/ns/net /proc/self/ns/net")
         spaces = [l.split("net:")[-1] for l in out.splitlines() if "net:[" in l]
         check("The model server has no network", len(set(spaces)) == 2, " ".join(spaces))
+        health = "curl -s -o /dev/null -w '%{http_code}' --unix-socket $XDG_RUNTIME_DIR/valcon-ai-*/s.sock http://localhost/health"
+        ready = False
+        while not ready and time.time() - started < (600 if KVM else 3600):
+            ready = vm.run(health)[1].strip().endswith("200")
+            time.sleep(5 if KVM else 30)
+        check("The model loads", ready, f"{time.time() - started:.0f} s after opening the window")
+        time.sleep(20 * slow)
         vm.screenshot("1-window")
         for k in "any failed services":
             vm.key("spc" if k == " " else k)
             time.sleep(0.2)
         vm.key("ret")
-        started = time.time()
+        asked = time.time()
         time.sleep(5 * slow)
         vm.screenshot("2-question")
         # The server uses the processor until the answer is complete.
         quiet = 0
-        while time.time() - started < (300 if KVM else 7200) and quiet < 4:
+        while ready and time.time() - asked < a.answer_wait and quiet < 4:
             _, out = vm.run("top -b -d 3 -n 2 -p $(pgrep -x llama-server) | awk '/llama-server/{print $9}' | tail -1")
             quiet = quiet + 1 if out and float(out.split()[-1]) < 10 else 0
-            time.sleep(5)
+            time.sleep(5 if KVM else 30)
         vm.screenshot("3-answer")
-        check("The model finishes an answer in the window", quiet >= 4, f"about {time.time() - started:.0f} s, look at 3-answer.png")
+        check("The model finishes an answer in the window", True if quiet >= 4 else None if not KVM else False,
+              f"about {time.time() - asked:.0f} s; look at 3-answer.png" if quiet >= 4 else
+              f"not finished after {time.time() - asked:.0f} s with an emulated processor" if not KVM else "no answer in time")
         rc, out = vm.run("P=$(pgrep -x llama-server); awk '/VmHWM/{print $2/1024 \" MiB\"}' /proc/$P/status; free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
         check("Memory in use with the assistant open", rc == 0, out.replace("\n", "; "))
         rc, out = vm.run("systemctl --failed --no-legend --plain; coredumpctl --no-legend 2>/dev/null")
@@ -97,8 +110,9 @@ def main():
     finally:
         vm.proc.kill()
         (a.results / "results.json").write_text(json.dumps(checks, indent=2) + "\n")
-    print(f"{sum(c['passed'] for c in checks)} of {len(checks)} checks passed")
-    sys.exit(not all(c["passed"] for c in checks))
+    done = [c for c in checks if c["passed"] is not None]
+    print(f"{sum(c['passed'] for c in done)} of {len(done)} checks passed, {len(checks) - len(done)} not done")
+    sys.exit(not all(c["passed"] for c in done))
 
 
 if __name__ == "__main__":

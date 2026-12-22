@@ -1,0 +1,4 @@
+#!/bin/sh
+# The bloodhound command starts its database when it is needed, not at every boot.
+set -e
+systemctl disable postgresql.service

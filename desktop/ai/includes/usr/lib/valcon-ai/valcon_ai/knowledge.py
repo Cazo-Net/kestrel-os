@@ -38,14 +38,19 @@ def cves(text):
     return list(dict.fromkeys(c.upper() for c in CVE.findall(text)))
 
 
-def cve(number):
-    """What this computer's own records say about a CVE. A small model must not answer from memory."""
+def record(number):
+    """What this computer's own records say about a CVE, or nothing."""
     for path in sorted(TEMPLATES.glob(f"*/cves/{number[4:8]}/{number}.yaml")):
         info = re.split(r"^(?!info:)[a-z-]+:", path.read_text(errors="replace").partition("\ninfo:")[2], flags=re.M)[0]
         keep = re.split(r"^  (?=[a-z-]+:)", info, flags=re.M)
         fields = [f.strip() for f in keep if f.startswith(("name:", "severity:", "description:", "impact:", "remediation:"))]
         return f"Record of {number}:\n" + "\n".join(fields)[:1800] + f"\nnuclei can check for it: option id={number}"
-    return (f"There is no record of {number} on this computer. Say that you cannot confirm what it is, "
+    return ""
+
+
+def cve(number):
+    """The note about a CVE for the model."""
+    return record(number) or (f"There is no record of {number} on this computer. Say that you cannot confirm what it is, "
             "do not describe it, and point the user to https://nvd.nist.gov.")
 
 

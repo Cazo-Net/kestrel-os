@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -I
+import ctypes
+import resource
+import sys
+
+# Before anything secret is in memory: no crash dumps, and no other program of this user may read it.
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):  # PR_SET_DUMPABLE
+    sys.exit("valcon-vault: could not protect its memory")
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps import ui
+from valcon_vault.window import Window
+
+ui.start("valcon-vault", "Valcon Vault", Window)

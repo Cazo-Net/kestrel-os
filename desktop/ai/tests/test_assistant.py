@@ -320,6 +320,12 @@ class ChatTest(unittest.TestCase):
         self.assertIn("announced or offered a step", c.messages[-2]["content"])
         self.assertEqual(c.messages[-1]["content"], "Would you like me to run it?")
 
+    def test_a_cve_without_a_record_is_said_by_valcon_itself(self):
+        self.model = FakeModel((None, "It is a Windows flaw."))
+        with mock.patch.object(knowledge, "TEMPLATES", self.dir / "none"), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.new_chat().ask("What is CVE-2021-44228?")
+        self.assertIn("Valcon has no record of CVE-2021-44228", out.getvalue())
+
     def test_a_cve_from_memory_is_pointed_out(self):
         self.chat((None, "It is CVE-2019-0708."))
         self.assertIn("CVE-2019-0708 came from the model's memory", self.shown)

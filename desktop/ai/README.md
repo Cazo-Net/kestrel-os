@@ -15,14 +15,17 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - A finding is saved only if its evidence is in the saved output of a run, and the user confirms it.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
-- CVE descriptions come from the nuclei templates on the computer. A CVE number that the model brings up from
-  memory is pointed out.
+- CVE descriptions come from the nuclei templates on the computer, which the scanning tools bring (`TOOLS=1`).
+  Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE
+  number that the model brings up from memory is pointed out.
 
 The model server runs in its own sandbox and is reached through a socket in the user's private folder.
 
 ## Build
 
     sudo AI=1 ./desktop/build.sh
+
+Add `TOOLS=1` for the scanners and their CVE records. An image with both has not been built yet.
 
 The first build compiles the model server (about 8 minutes on 4 cores) and downloads the 2.5 GB model. Both are kept in
 `output-desktop/ai/`. An image built without `AI=1` is unchanged.
@@ -47,3 +50,13 @@ Results of the last real-model run are in `tests/results/`.
 
 To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai.desktop`. To add a model, add it to
 `models.toml`. Licences are in `includes/usr/share/doc/valcon-ai/THIRD-PARTY.md`.
+
+## Measured
+
+On a 4-core 2.1 GHz cloud machine without a GPU: the model loads in about 5 seconds from a fast disk, uses about
+4.7 GB of memory and writes about 5 tokens a second, so an answer takes 20 seconds to 2 minutes. Use it on a
+computer with at least 8 GB.
+
+With the real model, 15 of 17 questions passed on the full run. The other two passed when asked again after a fix
+(`tests/results/`). It still gets details wrong: in one passing answer it named a package that Debian does not have.
+Check what it says before you rely on it.

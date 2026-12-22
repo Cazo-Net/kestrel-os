@@ -118,6 +118,7 @@ class Chat:
         self.model, self.settings, self.ui, self.engagement = model, settings, ui, engagement
         self.space = engagement or Workspace(personal)
         self.said = ""  # what the user typed, to tell which files they named
+        self.question = ""
         self.start()
 
     def start(self):
@@ -152,6 +153,11 @@ class Chat:
 
     def ask(self, question):
         self.said += "\n" + question
+        self.question = question
+        for number in knowledge.cves(question)[:3]:
+            if not knowledge.record(number):  # the model may answer from memory all the same
+                self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
+                            "model's memory and can be wrong. Check https://nvd.nist.gov.")
         known = "\n\n".join(filter(None, [knowledge.lookup(question), *map(knowledge.cve, knowledge.cves(question)[:3]),
                                           self.outside(question)]))
         content = (f"{question}\n\nNotes from Valcon that may help. They are right for this system, so prefer them to what you "
@@ -181,6 +187,8 @@ class Chat:
             call = calls[0]
             message["tool_calls"] = [{"id": f"call{len(self.messages)}", "type": "function", "function": call}]
             result = self.call(call["name"], call["arguments"])
+            # A small model easily forgets what it was looking something up for.
+            result += f"\nThe user's question was: {defuse(excerpt(self.question, 600))}"
             try:  # the chat template needs valid JSON when the call is replayed
                 json.loads(call["arguments"])
             except ValueError:
