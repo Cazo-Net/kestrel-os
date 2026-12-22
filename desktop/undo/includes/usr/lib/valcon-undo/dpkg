@@ -1,0 +1,6 @@
+#!/bin/sh
+# apt starts dpkg through this. While the system as it was is safe on the disk, dpkg need not
+# wait for the disk after every file: "valcon-undo after-apt" writes everything out at the end.
+# If the computer goes off in between, its next start goes back to before the update.
+[ ! -s /run/valcon-undo/updating ] || export LD_PRELOAD=libeatmydata.so.1
+exec /usr/bin/dpkg "$@"

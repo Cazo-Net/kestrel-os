@@ -26,7 +26,8 @@ location, a keyboard layout, a disk, and your name and password.
   when there is room, installing beside another system are the alternatives.
 - **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with LUKS2. The boot screen asks
   for the passphrase. It can't be recovered. With manual partitioning, add an unencrypted
-  `/boot` of 1 GiB, or the installer stops.
+  `/boot` of 2 GiB, or the installer stops. [Undo](undo/README.md) also needs that partition,
+  with ext4, and Btrfs for the system.
 - The password you choose is the only one on the system. It needs at least 8 characters.
   The root account has none; use `sudo`.
 
@@ -105,6 +106,7 @@ from that disk, logs in, checks the system, updates it and restarts again. It ne
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `undo/` | [Going back](undo/README.md) to how the system was before an update |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |

@@ -1,0 +1,570 @@
+#!/usr/bin/python3 -I
+"""Go back to how Valcon was before an update.
+
+Before apt changes anything, the system's Btrfs subvolume is snapshotted and the kernels in
+/boot are kept beside it. An entry in the boot menu puts both back; the work is then done by
+the initramfs, before the system starts, so it also helps when Valcon no longer starts.
+
+On the disk, next to the subvolume of the system (@):
+    @undo/N/root         the system as it was, read-only
+    @undo/N/info.json    when it was kept, and which packages were about to change
+and on the boot partition, which Btrfs snapshots don't cover:
+    valcon-undo/N/       the kernels and grub.cfg of that moment
+"""
+import argparse, contextlib, fcntl, glob, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+
+BOOT = pathlib.Path("/boot")
+SAVED = BOOT / "valcon-undo"
+MENU = BOOT / "grub/valcon-undo.cfg"
+GRUBENV = "/boot/grub/grubenv"
+PINS = "etc/apt/preferences.d/valcon-undo"
+STATE = pathlib.Path("/var/lib/valcon-undo")
+RUN = pathlib.Path("/run/valcon-undo")
+UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
+KERNEL_FILES = ("vmlinuz-*", "initrd.img-*", "config-*", "System.map-*")
+NEWEST, DAYS = 6, 4  # how many points to keep; fewer when the disk fills up
+# Data that lives in the system's own folders but belongs to the owner: going back leaves it alone.
+OWNERS_DATA = ("etc/NetworkManager/system-connections", "var/lib/bluetooth", "var/lib/postgresql",
+               "var/lib/mysql", "var/lib/docker", "var/lib/containers")
+
+
+def run(*command, **options):
+    return subprocess.run(command, check=True, capture_output=True, text=True, **options).stdout
+
+
+def mounted(path):
+    """(subvolume, file system type, device) of a mount point, or None."""
+    found = None
+    for line in open("/proc/self/mountinfo"):
+        left, right = line.split(" - ")
+        fields = left.split()
+        if fields[4] == path:
+            found = (fields[3], *right.split()[:2])
+    return found
+
+
+def in_chroot():
+    """True while an image is built or Valcon is being installed. Only root can tell."""
+    try:
+        return not os.path.samefile("/proc/1/root", "/")
+    except PermissionError:
+        return False
+
+
+def problem():
+    """Why undo can't work on this computer, or None."""
+    root, boot = mounted("/"), mounted("/boot")
+    if in_chroot():
+        return "this is not the running system"
+    if not root or root[1] != "btrfs" or root[0] != "/@":
+        return "the system is not on a Btrfs disk laid out by the Valcon installer"
+    if not boot or boot[1] != "ext4":
+        return "there is no separate boot partition"
+    return None
+
+
+@contextlib.contextmanager
+def disk():
+    """The top of the Btrfs disk, mounted where only this process sees it."""
+    os.unshare(os.CLONE_NEWNS)
+    run("mount", "--make-rprivate", "/")
+    RUN.mkdir(exist_ok=True)
+    lock = open(RUN / "lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    top = pathlib.Path(tempfile.mkdtemp(prefix="valcon-undo-", dir="/run"))
+    try:
+        run("mount", "-t", "btrfs", "-o", "subvolid=5", mounted("/")[2], str(top))
+        try:
+            (top / "@undo").mkdir(mode=0o700, exist_ok=True)
+            yield top
+        finally:
+            run("umount", str(top))
+    finally:
+        top.rmdir()
+        lock.close()
+
+
+def points(top):
+    """Every complete point, newest first."""
+    found = []
+    for folder in (top / "@undo").iterdir():
+        try:
+            info = json.loads((folder / "info.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if folder.name.isdigit() and (folder / "root").is_dir() and (SAVED / folder.name / "grub.cfg").exists():
+            found.append({"id": int(folder.name), **info})
+    return sorted(found, key=lambda p: -p["id"])
+
+
+def write(path, text, mode=0o644):
+    """Replace a file in one step, so that a power cut leaves the old one or the new one."""
+    new = path.with_name(path.name + ".new")
+    with open(new, "w") as f:
+        os.fchmod(f.fileno(), mode)
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(new, path)
+    folder = os.open(path.parent, os.O_RDONLY)
+    os.fsync(folder)
+    os.close(folder)
+
+
+def title(point):
+    when = time.strftime("%-d %B, %H:%M", time.localtime(point["time"]))
+    if point["kind"] == "undo":
+        return f"As it was before going back ({when})"
+    if point["kind"] == "manual":
+        return f"{point['note'] or 'Saved by hand'} ({when})"
+    old, new = [p[1] for p in point["packages"]], [p[2] for p in point["packages"]]
+    verb = "installing" if set(old) == {"-"} else "removing" if set(new) == {"-"} else "updating"
+    # What a program needs is installed before it, so the last name is the one people know.
+    more = f" and {len(old) - 1} more" if len(old) > 1 else ""
+    return f"Before {verb} {point['packages'][-1][0]}{more} ({when})"
+
+
+def grub_value(name):
+    """A value that the boot menu reads at the next start, or an empty text."""
+    try:
+        found = re.search(rf"^{name}=(.*)$", run("grub-editenv", GRUBENV, "list"), re.M)
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return found[1] if found else ""
+
+
+def planned():
+    """The number of the point that the next restart goes back to, or None."""
+    found = re.fullmatch(r"valcon-undo>valcon-undo-(\d+)", grub_value("next_entry"))
+    return int(found[1]) if found else None
+
+
+def blocked(root=pathlib.Path("/")):
+    """Updates that were undone and must not return, as {(package, version)}."""
+    try:
+        return set(re.findall(r"^Package: (\S+)\nPin: version (\S+)$", (root / PINS).read_text(), re.M))
+    except OSError:
+        return set()
+
+
+def write_menu(found):
+    """The points in the boot menu. grub.cfg reads this file, so update-grub isn't needed."""
+    uuid = run("findmnt", "-no", "UUID", "/boot").strip()
+    entries = []
+    for p in found:
+        # Start it the way it started then: with the first entry of its own boot menu.
+        config = (SAVED / str(p["id"]) / "grub.cfg").read_text()
+        kernel = re.search(r"^\s*linux\s+/(\S+)\s+(.*)$", config, re.M)
+        initrd = re.search(r"^\s*initrd\s+(.+)$", config, re.M)
+        if not kernel or not initrd:
+            continue
+        folder = f"/valcon-undo/{p['id']}"
+        name = re.sub(r"[^\w ,.:+()-]", "", title(p))
+        entries.append(f"""\
+	menuentry '{name}' --class valcon --id valcon-undo-{p['id']} {{
+		load_video
+		set gfxpayload=keep
+		insmod gzio
+		insmod part_gpt
+		insmod part_msdos
+		insmod ext2
+		search --no-floppy --fs-uuid --set=root {uuid}
+		linux {folder}/{kernel[1]} {kernel[2]} valcon.undo={p['id']} valcon.boot={uuid}
+		initrd {' '.join(folder + f for f in initrd[1].split())}
+	}}
+""")
+    # /etc/grub.d/11_valcon-undo sets the title: it says more after a start that failed.
+    text = 'submenu "$valcon_undo_title" --class valcon --id valcon-undo {\n' + "".join(entries) + "}\n" if entries else ""
+    write(MENU, text, 0o600)
+    STATE.mkdir(exist_ok=True)
+    write(STATE / "points.json", json.dumps([{**p, "title": title(p)} for p in found]))
+
+
+def delete(top, number):
+    # Its boot files go first: without them it is no longer offered.
+    shutil.rmtree(SAVED / str(number), ignore_errors=True)
+    folder = top / "@undo" / str(number)
+    if (folder / "root").exists():
+        run("btrfs", "subvolume", "delete", "-R", str(folder / "root"))
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def full():
+    """Is the disk or the boot partition short of space for the next update?"""
+    root, boot = os.statvfs("/"), os.statvfs(BOOT)
+    free = root.f_bavail * root.f_frsize
+    initrd = max((os.path.getsize(f) for f in glob.glob("/boot/initrd.img-*")), default=0)
+    return (free < min(10 << 30, root.f_blocks * root.f_frsize // 10)
+            or boot.f_bavail * boot.f_frsize < 3 * initrd + (50 << 20))
+
+
+def spare(found):
+    """The points that can go: all but the newest, and the first of each of the days before.
+
+    One evening of installing programs must not push out the state of last week.
+    """
+    first = {}
+    for p in found[NEWEST:]:
+        first[time.strftime("%F", time.localtime(p["time"]))] = p["id"]
+    keep = {p["id"] for p in found[:NEWEST]} | set(list(first.values())[:DAYS])
+    return [p for p in found if p["id"] not in keep]
+
+
+def clean(top):
+    """Remove what interrupted runs left behind, and the points that are too many or don't fit."""
+    found, wanted = points(top), planned()
+    names = {f.name for folder in (top / "@undo", SAVED) if folder.exists() for f in folder.iterdir()}
+    for name in names - {str(p["id"]) for p in found}:
+        delete(top, name)
+    for p in spare(found):
+        if p["id"] != wanted:
+            delete(top, p["id"])
+            found.remove(p)
+    for p in found[:0:-1]:  # from the oldest; the newest stays
+        if not full():
+            break
+        if p["id"] != wanted:
+            delete(top, p["id"])
+            found.remove(p)
+            try:  # wait until the space is really free
+                run("btrfs", "subvolume", "sync", str(top), timeout=60)
+            except subprocess.TimeoutExpired:
+                break
+    return found
+
+
+def save(top, kind, packages=(), note="", process=()):
+    """Keep the system as it is now."""
+    used = [int(f.name) for f in (*(top / "@undo").iterdir(), *SAVED.glob("*")) if f.name.isdigit()]
+    number = max(used, default=0) + 1
+    folder, boot = top / "@undo" / str(number), SAVED / str(number)
+    folder.mkdir()
+    boot.mkdir(parents=True, mode=0o700)
+    SAVED.chmod(0o700)
+    # Kernels are never changed in place, so a link keeps the old one and takes no space.
+    for pattern in KERNEL_FILES:
+        for f in BOOT.glob(pattern):
+            os.link(f, boot / f.name)
+    write(boot / "grub.cfg", (BOOT / "grub/grub.cfg").read_text(), 0o600)
+    run("btrfs", "subvolume", "snapshot", "-r", str(top / "@"), str(folder / "root"))
+    write(folder / "info.json", json.dumps({"time": int(time.time()), "kind": kind, "note": note,
+                                            "packages": list(packages), "process": list(process)}), 0o600)
+    return number
+
+
+# apt
+
+def apt_changes(lines):
+    """What apt is about to do, as [name, old version, new version]. '-' means none."""
+    changes = {}
+    for line in lines:
+        f = line.split()
+        if len(f) == 9 and f[8] != "**CONFIGURE**":
+            changes[f[0]] = [f[0], f[1], f[5]]
+    return list(changes.values())
+
+
+def updater():
+    """The background updater, if it asked for this change, as [name:pid:start time]."""
+    pid, found = os.getppid(), []
+    while pid > 1:
+        try:
+            stat = pathlib.Path(f"/proc/{pid}/stat").read_text()
+        except OSError:
+            break
+        name = stat[stat.index("(") + 1:stat.rindex(")")]
+        rest = stat[stat.rindex(")") + 2:].split()
+        # The background updater works in many small steps, each in a process of its own.
+        if name.startswith("unattended-upgr"):
+            found = [f"{name}:{pid}:{rest[19]}"]
+        pid = int(rest[1])
+    return found
+
+
+def before_apt():
+    if problem():
+        return
+    after_apt()  # in case apt was killed the last time
+    packages = apt_changes(sys.stdin)
+    if not packages:
+        return
+    process = updater()
+    with disk() as top:
+        newest = next(iter(points(top)), None)
+        if newest and process and newest["process"] == process:
+            number = newest["id"]
+            file = top / "@undo" / str(number) / "info.json"
+            info = json.loads(file.read_text())
+            changes = {p[0]: p for p in info["packages"]}
+            for name, old, new in packages:
+                changes[name] = [name, changes.get(name, (name, old))[1], new]
+            info["packages"] = list(changes.values())
+            write(file, json.dumps(info), 0o600)
+        else:
+            clean(top)
+            number = save(top, "update", packages, process=process)
+        write_menu(points(top))
+    # If the computer goes off before after_apt, its next start goes back to this point. So
+    # dpkg need not wait for the disk after every file, see /usr/lib/valcon-undo/dpkg. Only an
+    # update of the boot loader does, because going back needs it.
+    run("grub-editenv", GRUBENV, "set", f"valcon_updating={number}")
+    careful = any(name.startswith(("grub", "shim")) for name, *_ in packages)
+    UPDATING.write_text("" if careful else "fast\n")
+
+
+def after_apt():
+    """Write the finished update to the disk. From here on it survives a power cut."""
+    if UPDATING.exists():
+        run("sync", "-f", *(p for p in ("/", "/boot", "/boot/efi") if mounted(p)))
+        UPDATING.unlink()
+        run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+
+
+def stopping():
+    """At shutdown. An update that is still running is cut off, and undone at the next start."""
+    with open("/var/lib/dpkg/lock-frontend", "w") as lock:
+        try:
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        after_apt()
+
+
+# After going back
+
+def installed(root):
+    """Installed packages below a folder, as {name: version}."""
+    found = {}
+    for block in (root / "var/lib/dpkg/status").read_text().split("\n\n"):
+        f = dict(re.findall(r"^(Package|Architecture|Version|Status): (.*)$", block, re.M))
+        if f.get("Status", "").endswith(" installed"):
+            # apt's preferences don't know the architecture "all".
+            name = f["Package"] if f["Architecture"] == "all" else f"{f['Package']}:{f['Architecture']}"
+            found[name] = f["Version"]
+    return found
+
+
+def newer(a, b):
+    return a != b and subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+
+
+def block_updates(old, new):
+    """Refuse exactly the versions that were undone, or they would return within a day."""
+    before, now = installed(old), installed(new)
+    undone = blocked(old) | set(before.items())
+    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(undone) if n in now and newer(v, now[n])]
+    if lines:
+        (new / PINS).parent.mkdir(exist_ok=True)
+        write(new / PINS, "# Updates that were undone. Newer versions install as usual.\n"
+              "# \"valcon-undo allow\" removes this file.\n\n" + "\n".join(lines))
+    else:
+        (new / PINS).unlink(missing_ok=True)
+
+
+def is_person(line):
+    f = line.split(":")
+    return len(f) > 3 and f[2].isdigit() and 1000 <= int(f[2]) < 60000
+
+
+def keep_accounts(old, new):
+    """Accounts and passwords of people stay as they are now, or an old password would work again."""
+    def read(root, name):
+        return (root / "etc" / name).read_text().splitlines()
+
+    was, now = read(new, "passwd"), read(old, "passwd")
+    people = {l.split(":")[0] for l in now if is_person(l)}
+    everyone = people | {l.split(":")[0] for l in was if is_person(l)}
+    groups = {l.split(":")[0] for root in (old, new) for l in read(root, "group") if is_person(l)}
+    members = {l.split(":")[0]: [m for m in l.split(":")[3].split(",") if m in people] for l in read(old, "group")}
+
+    def of(names, name, keys):  # the system's own lines from the snapshot, the owner's from now
+        return [l for l in read(new, name) if l.split(":")[0] not in keys] + \
+               [l for l in read(old, name) if l.split(":")[0] in keys & names]
+
+    current = {l.split(":")[0] for l in read(old, "group")}
+    result = {"passwd": of(people, "passwd", everyone),
+              "shadow": of(people | {"root"}, "shadow", everyone | {"root"}),
+              "gshadow": of(current, "gshadow", groups), "group": []}
+    for name in ("subuid", "subgid"):
+        if (old / "etc" / name).exists() and (new / "etc" / name).exists():
+            result[name] = of(people, name, everyone)
+    for line in of(current, "group", groups):
+        f = line.split(":")
+        rest = [m for m in f[3].split(",") if m and m not in everyone]
+        f[3] = ",".join(rest + members.get(f[0], [m for m in f[3].split(",") if m in people]))
+        result["group"].append(":".join(f))
+    with open(new / "etc/.pwd.lock", "w") as lock:  # the lock of passwd and systemd-sysusers
+        fcntl.lockf(lock, fcntl.LOCK_EX)
+        for name, lines in result.items():
+            path = new / "etc" / name
+            info = path.stat()
+            write(path, "\n".join(lines) + "\n", info.st_mode & 0o777)
+            os.chown(path, info.st_uid, info.st_gid)
+
+
+def keep_data(old, new):
+    for name in OWNERS_DATA:
+        if (old / name).is_dir():
+            if (new / name).exists():
+                shutil.rmtree(new / name)
+            (new / name).parent.mkdir(parents=True, exist_ok=True)
+            run("cp", "-a", "--reflink=auto", str(old / name), str(new / name))
+
+
+def after_undo():
+    """First start after going back, before anything reads the accounts or connections."""
+    result = dict(l.split("=", 1) for l in (RUN / "result").read_text().split("\n") if "=" in l)
+    report = {"ok": result.get("result") == "done", "error": result.get("error", ""), "problems": [],
+              "interrupted": bool(grub_value("valcon_updating"))}
+    if report["ok"]:
+        with disk() as top:
+            old, new = top / "@undo" / result["old"] / "root", top / "@"
+            # An update that was only cut off is welcome to return.
+            for step in (keep_accounts, keep_data, *([] if report["interrupted"] else [block_updates])):
+                try:
+                    step(old, new)
+                except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                    print(f"{step.__name__}: {error}", file=sys.stderr)
+                    report["problems"].append(step.__name__)
+            # The initramfs may have read a clock that keeps local time.
+            info = json.loads((old.parent / "info.json").read_text())
+            write(old.parent / "info.json", json.dumps({**info, "time": int(time.time())}), 0o600)
+            run("btrfs", "property", "set", "-ts", str(old), "ro", "true")
+            write_menu(points(top))
+            report["title"] = next((title(p) for p in points(top) if str(p["id"]) == result["point"]), "")
+    STATE.mkdir(exist_ok=True)
+    write(STATE / "last.json", json.dumps(report))
+    run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+
+
+def started():
+    """Tell the boot menu that this start worked. Waits until someone can log in."""
+    if subprocess.run(["systemctl", "is-active", "--quiet", "display-manager"]).returncode == 0:
+        steady = 0
+        while steady < 3:  # a login screen that keeps crashing is not a working start
+            time.sleep(5)
+            sessions = [s.split() for s in run("loginctl", "list-sessions", "--no-legend").splitlines()]
+            steady = steady + 1 if any("seat0" in s for s in sessions) else 0
+    run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if UPDATING.exists() else ["valcon_updating"]))
+    with disk() as top:
+        write_menu(clean(top))
+
+
+def tell():
+    """Show the owner what happened, once they are logged in."""
+    report = json.loads((STATE / "last.json").read_text())
+    if report["ok"]:
+        count = len({n for n, _ in blocked()})
+        text = f"{report['title']}. Your files, accounts and connections are as you left them."
+        if report["interrupted"]:
+            text = f"The computer went off during an update. {text} The update can be installed again."
+        elif count:
+            text += f" {count} undone update{'s stay' if count > 1 else ' stays'} off until a newer version arrives."
+        run("notify-send", "-a", "Valcon", "-i", "valcon", "Valcon went back", text)
+    else:
+        run("notify-send", "-a", "Valcon", "-i", "dialog-warning", "Valcon could not go back",
+            f"Nothing was changed: {report['error']}.")
+
+
+# Commands for people
+
+def need_root():
+    if os.geteuid():
+        sys.exit("This needs an administrator: run it with sudo.")
+
+
+def available():
+    if why := problem():
+        sys.exit(f"Undo is not available: {why}.")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="valcon-undo", description="Go back to how Valcon was before an update. "
+                                "Your own files, accounts and Wi-Fi connections stay as they are.")
+    sub = p.add_subparsers(dest="command", metavar="COMMAND", required=True)
+    c = sub.add_parser("list", help="show what you can go back to")
+    c.add_argument("--json", action="store_true")
+    c = sub.add_parser("back", help="go back at the next restart")
+    c.add_argument("number", type=int, nargs="?", help="from \"valcon-undo list\"; the newest if left out")
+    sub.add_parser("cancel", help="don't go back at the next restart")
+    c = sub.add_parser("save", help="keep the system as it is now")
+    c.add_argument("note", nargs="?", default="")
+    c = sub.add_parser("delete", help="remove a saved point")
+    c.add_argument("number", type=int)
+    sub.add_parser("allow", help="let updates that were undone install again")
+    for name in ("before-apt", "after-apt", "after-undo", "started", "stopping", "tell"):  # for apt, systemd, the desktop
+        sub.add_parser(name)
+    a = p.parse_args()
+
+    if a.command in ("before-apt", "after-apt"):
+        # An update must never fail because of this.
+        step, failed = {"before-apt": (before_apt, "this change can't be undone later"),
+                        "after-apt": (after_apt, "the next start will undo this change")}[a.command]
+        try:
+            step()
+        except Exception as error:
+            print(f"valcon-undo: {failed}: {getattr(error, 'stderr', None) or error}", file=sys.stderr)
+        return
+    if a.command == "stopping":
+        stopping()
+        return
+    if a.command == "tell":
+        tell()
+        return
+    if a.command == "list":
+        why = problem()
+        try:
+            found = [] if why else json.loads((STATE / "points.json").read_text())
+        except OSError:
+            found = []
+        next_one = planned()
+        if a.json:
+            print(json.dumps({"available": not why, "why": why, "planned": next_one,
+                              "blocked": sorted({n for n, _ in blocked()}), "points": found}))
+            return
+        available()
+        if not found:
+            print("Nothing yet. Valcon keeps the system before every update.")
+        for q in found:
+            print(f"{q['id']:4}  {q['title']}" + ("  <- at the next restart" if q["id"] == next_one else ""))
+        if names := sorted({n for n, _ in blocked()}):
+            print(f"\nUndone updates that stay off until a newer version arrives: {' '.join(names)}")
+        return
+    need_root()
+    if a.command == "allow":
+        pathlib.Path("/", PINS).unlink(missing_ok=True)
+        print("The updates that were undone can install again.")
+        return
+    available()
+    if a.command == "after-undo":
+        after_undo()
+    elif a.command == "started":
+        started()
+    elif a.command == "cancel":
+        run("grub-editenv", GRUBENV, "unset", "next_entry")
+        print("The next restart is a normal one.")
+    elif a.command == "back":
+        with disk() as top:
+            found = points(top)
+        chosen = [q for q in found if a.number in (None, q["id"])]
+        if not chosen:
+            sys.exit("There is no such point. See \"valcon-undo list\"." if found else "There is nothing to go back to yet.")
+        run("grub-editenv", GRUBENV, "set", f"next_entry=valcon-undo>valcon-undo-{chosen[0]['id']}")
+        print(f"At the next restart Valcon goes back to: {title(chosen[0])}.\n"
+              "Your own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting.")
+    elif a.command == "save":
+        with disk() as top:
+            clean(top)
+            number = save(top, "manual", note=re.sub(r"[^\w ,.:+-]", "", a.note)[:60])
+            write_menu(points(top))
+        print(f"Saved as number {number}.")
+    elif a.command == "delete":
+        with disk() as top:
+            if a.number not in [q["id"] for q in points(top)]:
+                sys.exit("There is no such point. See \"valcon-undo list\".")
+            delete(top, a.number)
+            write_menu(points(top))
+
+
+if __name__ == "__main__":
+    main()

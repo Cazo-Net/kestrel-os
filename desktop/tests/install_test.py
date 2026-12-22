@@ -385,8 +385,11 @@ def main():
         log_in(vm, a, 1, check)
         rc, out = vm.sh("cat /etc/fstab /etc/crypttab; lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS; findmnt -no SOURCE,FSTYPE /")
         root = out.splitlines()[-1]
-        check("It runs from the disk", "ext4" in root and "overlay" not in root, root)
+        check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
+        rc, out = vm.sh("swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
+        undo = json.loads(out.splitlines()[-1])
+        check("Swap is on, and undo is ready with nothing saved yet", "/swap/swapfile" in out and undo["available"] and not undo["points"], out)
         if a.encrypt:
             rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:'")
             check("The disk is encrypted with LUKS2", rc == 0 and "2" in out and root.startswith("/dev/mapper/luks"), " ".join(out.split()))
@@ -432,6 +435,38 @@ def main():
         log_in(vm, a, 3, check)
         rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree | grep Status")
         check("Files and updates are still there after a restart", "kept" in out and "install ok installed" in out, out.replace("\n", "; "))
+
+        # Go back to before "tree" was installed.
+        rc, out = vm.sh("valcon-undo list --json")
+        point = next(q for q in json.loads(out)["points"] if any(p[0] == "tree" for p in q["packages"]))
+        rc, out = vm.sh(f"valcon-undo back {point['id']}")
+        check("The updates can be undone", rc == 0 and "next restart" in out, out.replace("\n", " "))
+        stop(vm)
+        vm = VM(a, results, None)
+        vm.layout = a.layout
+        log_in(vm, a, 4, check)
+        rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; cat /var/lib/valcon-undo/last.json; systemctl --failed --no-legend")
+        check("Going back removes the update and keeps the owner's files", "kept" in out and "is not installed" in out
+              and '"ok": true' in out and '"problems": []' in out and "failed" not in out, out.replace("\n", "; "))
+
+        # An update that leaves nothing to start: no initramfs and no init.
+        vm.sh("while systemctl is-active -q valcon-undo-started; do sleep 1; done", timeout=600)
+        vm.sh(f"apt-get {proxy} install -y tree && rm /usr/lib/systemd/systemd && echo broken > $(ls /boot/initrd.img-* | tail -1); sync", timeout=900)
+        vm.qmp("system_reset")
+        time.sleep(30 * SLOW)
+        vm.qmp("system_reset")
+        vm.wait_text("Undo an update", timeout=60)
+        check("After a start that failed, the menu shows itself and offers the way back", True)
+        vm.screenshot("25-after-a-failed-start")
+        for key in ("down", "down", "ret"):
+            vm.key(key)
+            time.sleep(1)
+        vm.wait_text("Before installing tree")
+        vm.screenshot("26-undo-an-update")
+        vm.key("ret")
+        log_in(vm, a, 5, check)
+        rc, out = vm.sh(f"cat /home/{USER}/note; dpkg -s tree 2>&1 | head -1; systemctl --failed --no-legend; valcon-undo list")
+        check("The menu entry repairs a system that no longer starts", "kept" in out and "is not installed" in out and "failed" not in out, out.replace("\n", "; "))
         stop(vm)
         check("It shuts down", vm.proc.returncode == 0)
     except Exception as e:  # a failed run must still leave its results
