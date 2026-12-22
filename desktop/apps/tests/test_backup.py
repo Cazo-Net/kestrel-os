@@ -41,6 +41,7 @@ GOOD = "correct horse battery staple"
 VOLUME = {"path": "/dev/none", "uuid": "1234-ABCD", "label": "Backup {now}::1", "fstype": "exfat", "size": 64 << 30, "fsavail": 60 << 30, "ro": False,
           "model": "", "parttypename": "", "tran": "usb", "outside": True, "system": False, "mounts": [str(DISK)]}
 TARGET = places.disk_target(VOLUME)
+TELL = worker.tell
 
 real_volumes = places.volumes
 places.volumes = lambda: [VOLUME] if DISK.is_dir() else []   # the folder is the one USB disk, while it exists
@@ -470,8 +471,9 @@ class TestTrouble(Case):
 
 
 class TestVaults(Case):
-    def vault(self):
-        vault = store.Vault.create(HOME / "Vaults/Northwind", GOOD)
+    def vault(self, folder="Vaults"):
+        (HOME / folder).mkdir(parents=True)
+        vault = store.Vault.create(HOME / folder / "Northwind", GOOD)
         entry = vault.add("Admin login")
         vault.write(entry["id"], "Admin login", "no rate limit")
         vault.attach_bytes(entry["id"], "shot.png", b"p" * 3_000_000)
@@ -489,24 +491,27 @@ class TestVaults(Case):
         again.close()
 
     def test_a_vault_that_changes_meanwhile_is_copied_again(self):
-        vault, entry = self.vault()
-        real, count = borg.Repo.create, []
+        real = borg.Repo.create
+        for folder in ("Vaults", "engagements/acme/vaults"):   # the second belongs to one client
+            self.setUp()
+            vault, entry = self.vault(folder)
+            count = []
 
-        def create(repo, *a, **k):
-            done = real(repo, *a, **k)
-            if not count:
-                vault.write(entry, "Admin login", "changed meanwhile")
-            count.append(1)
-            return done
-        with mock.patch.object(borg.Repo, "create", create):
-            repo, _ = self.backed_up()
-        vault.close()
-        self.assertEqual((len(count), len(repo.archives())), (2, 1))
-        shutil.rmtree(HOME / "Vaults")
-        self.restored(repo)
-        again = store.Vault.open(HOME / "Vaults/Northwind", GOOD)
-        self.assertEqual(again.text(entry), "changed meanwhile")
-        again.close()
+            def create(repo, *a, **k):
+                done = real(repo, *a, **k)
+                if not count:
+                    vault.write(entry, "Admin login", "changed meanwhile")
+                count.append(1)
+                return done
+            with mock.patch.object(borg.Repo, "create", create):
+                repo, _ = self.backed_up()
+            vault.close()
+            self.assertEqual((len(count), len(repo.archives())), (2, 1), folder)
+            shutil.rmtree(HOME / folder)
+            self.restored(repo)
+            again = store.Vault.open(HOME / folder / "Northwind", GOOD)
+            self.assertEqual(again.text(entry), "changed meanwhile")
+            again.close()
 
     def test_two_states_of_a_vault_are_never_mixed(self):
         vault, entry = self.vault()
@@ -548,6 +553,8 @@ class TestSchedule(Case):
             away.rename(DISK)
             with mock.patch.object(worker, "CALM", 1e9):   # right after login
                 self.assertEqual(worker.main(), 0)
+            with mock.patch.object(settings, "systemctl", return_value=mock.Mock(stdout="active\n")):   # a game runs
+                self.assertEqual(worker.main(), 0)
             self.assertEqual(len(repo.archives()), 1)
             self.assertEqual(worker.main(), 0, settings.state())
             self.assertGreater(settings.state()["last"], 0)
@@ -566,6 +573,23 @@ class TestSchedule(Case):
                 self.assertFalse(settings.asked())
                 self.assertEqual("tested" in settings.state(), tested)
         self.assertEqual(len(repo.archives()), 4)
+
+    def test_the_notification_of_a_failure_goes_away(self):
+        calls, owner = [], [":1.5"]
+
+        def call(name, *args):
+            calls.append(args)
+            return owner[0] if args[0] == "GetNameOwner" else "7"
+        with mock.patch.object(worker, "call", call):
+            for urgent, same, closed in ((True, True, True), (True, False, False), (False, True, False)):
+                calls.clear()
+                owner[0] = ":1.5"
+                TELL("The backup failed", "a <b> & c", urgent)
+                self.assertIn("a &lt;b&gt; &amp; c", calls[0])
+                owner[0] = ":1.5" if same else ":1.9"   # the desktop crashed, so the number can be another app's now
+                worker.take_back()
+                worker.take_back()
+                self.assertEqual(calls.count(("CloseNotification", "u", "7")), closed, (urgent, same))
 
     def test_systemd_waits_for_the_disk(self):
         calls = []

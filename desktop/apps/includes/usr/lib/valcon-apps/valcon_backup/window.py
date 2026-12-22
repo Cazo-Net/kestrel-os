@@ -287,7 +287,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         for f in (self.first, self.second):
             f.returnPressed.connect(self.set_up)
         page = in_middle(self.secret_title, self.secret_text, ui.Card(form, box(1, self.suggest_button, across=True)), self.warning, self.automatic,
-                         label("For this, the passphrase is kept in your home folder, where only your account can read it.", "note"),
+                         label("For this, the passphrase is kept in your home folder. Only your account can read it there, and whoever takes the disk "
+                               "of a computer that is not encrypted.", "note"),
                          self.secret_note, box(button("Back", self.show_place), 1, self.secret_button, across=True))
         QShortcut(QKeySequence(Qt.Key.Key_Escape), page, lambda: self.job or self.show_place(), context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         return page

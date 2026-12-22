@@ -136,6 +136,11 @@ def systemctl(*args):
     return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
 
 
+def quiet():
+    """Whether a game or a heavy scan runs. Afterwards, valcon-quiet starts the timer again, and that looks at once whether a backup is due."""
+    return systemctl("is-active", "valcon-quiet.service").stdout.strip() in ("active", "activating")
+
+
 def schedule(c):
     """Let systemd start the worker when a backup can be due, and when the backup disk is connected."""
     for old in UNITS.glob("*.device.wants/valcon-backup.service"):

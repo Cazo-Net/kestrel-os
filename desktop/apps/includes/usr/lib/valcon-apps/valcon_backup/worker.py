@@ -13,14 +13,36 @@ from .settings import HOME
 REMIND = 3 * 24 * settings.HOUR
 CALM = 300         # seconds after login in which no backup starts by itself
 MOST = 200         # warnings that are kept
+NOTES = "org.freedesktop.Notifications"
+
+
+def call(name, *args):
+    """Call D-Bus. Returns the last word of the answer, or nothing when it fails."""
+    done = subprocess.run(["busctl", "--user", "--", "call", name, "/" + name.replace(".", "/"), name, *args], capture_output=True, text=True)
+    return "".join(done.stdout.split()[-1:])
+
+
+def notifier():
+    """Who shows the notifications now. After a crash it is another one, and it counts them from the start again."""
+    return call("org.freedesktop.DBus", "GetNameOwner", "s", NOTES)
+
+
+def take_back():
+    """Close the notification of a failure, which stays until then."""
+    shown = settings.read(settings.RUN / "failure")
+    (settings.RUN / "failure").unlink(missing_ok=True)
+    if shown and shown["by"] == notifier():
+        call(NOTES, "CloseNotification", "u", shown["id"])
 
 
 def tell(title, text, urgent=False):
-    """Show a notification. The desktop reads its text as markup."""
+    """Show a notification, in place of an earlier failure. The desktop reads its text as markup."""
+    take_back()
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    subprocess.run(["busctl", "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                    "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Valcon Backup", "0", "valcon-backup", title, text, "0",
-                    "2", "desktop-entry", "s", "valcon-backup", "urgency", "y", "2" if urgent else "1", "-1"], capture_output=True)
+    shown = call(NOTES, "Notify", "susssasa{sv}i", "Valcon Backup", "0", "valcon-backup", title, text, "0",
+                 "2", "desktop-entry", "s", "valcon-backup", "urgency", "y", "2" if urgent else "1", "-1")
+    if urgent and shown:
+        settings.write(settings.RUN / "failure", json.dumps({"id": shown, "by": notifier()}))
 
 
 def left_out(c):
@@ -32,7 +54,7 @@ def left_out(c):
 def vaults():
     """The state of the user's vaults. A vault that changes while it is copied can end up with a list that does not fit its data."""
     seen = {}
-    for vault in (HOME / "Vaults").glob("*/vault.json"):
+    for vault in (*(HOME / "Vaults").glob("*/vault.json"), *(HOME / "engagements").glob("*/vaults/*/vault.json")):
         for f in (*vault.parent.glob("*"), *(vault.parent / "data").glob("*")):
             try:
                 s = f.stat()
@@ -134,6 +156,7 @@ def do(c, what, secret, asked):
         with places.ready(c["target"]) as address:
             repo = borg.Repo(address, secret, 60 if asked else settings.HOUR)   # the window can be busy with a long restore
             {"backup": back_up, "test": test}[what](repo, c)
+        take_back()
         if address.unplug:
             tell("Backup finished" if what == "backup" else "Test finished", f"You can unplug {places.name(c['target'])}.")
         return 0
@@ -166,11 +189,11 @@ def do(c, what, secret, asked):
 
 
 def may_start(c):
-    """Whether a backup is due that can start by itself. Not right after login, when everything else loads."""
+    """Whether a backup is due that can start by itself. Not right after login, when everything else loads, and not during a game."""
     # The parent is the user's systemd, which starts with the login. Field 22 of its stat is when, in ticks since the computer started.
     with open("/proc/uptime") as now, open(f"/proc/{os.getppid()}/stat") as parent:
         since = float(now.read().split()[0]) - int(parent.read().rpartition(")")[2].split()[19]) / os.sysconf("SC_CLK_TCK")
-    return since >= CALM and settings.due(c, settings.state()) and settings.passphrase() is not None
+    return since >= CALM and settings.due(c, settings.state()) and settings.passphrase() is not None and not settings.quiet()
 
 
 def main():

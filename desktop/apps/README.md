@@ -130,10 +130,12 @@ passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
 
 Between backups nothing of it is in memory. A systemd timer looks whether one is due 10 minutes
 after login, at 12:30 and at 17:30, and systemd starts it when the backup disk is connected. The
-backup runs with the lowest priority. A disk that it mounted itself is unmounted at the end.
+backup runs with the lowest priority, and during a game or a heavy scan none starts by itself. A
+disk that it mounted itself is unmounted at the end.
 
 A vault that changes while it is copied is copied again, so its parts always fit together. This
-covers the vaults in `~/Vaults`. A restored vault never overwrites or mixes with a newer one.
+covers the vaults in `~/Vaults` and in the workspaces of clients. A restored vault never overwrites
+or mixes with a newer one.
 
 Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
 elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
