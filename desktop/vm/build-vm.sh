@@ -7,9 +7,9 @@
 # The first start makes the owner's account and encrypts the disk, see ../setup/README.md.
 # Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.ova to output-desktop/.
 #
-# For a quick test, ISO may be the folder that the image was packed from
 # For a quick test, ISO may be a folder: the unpacked filesystem.squashfs of an image, with
 # changes in it. MACHINES=vmware makes only that machine.
+set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(dirname "$(dirname "$here")")
