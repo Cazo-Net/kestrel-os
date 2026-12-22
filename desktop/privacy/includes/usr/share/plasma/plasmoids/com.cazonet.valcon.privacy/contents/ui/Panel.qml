@@ -20,6 +20,19 @@ Item {
     Layout.preferredHeight: Layout.minimumHeight
     Layout.maximumHeight: Layout.minimumHeight
 
+    // The keyboard starts at the switch, or at "Add a VPN" when there is none yet.
+    function takeFocus() {
+        if (hub.expanded) {
+            (power.visible ? power : add).forceActiveFocus(Qt.ShortcutFocusReason);
+        }
+    }
+    Component.onCompleted: takeFocus()
+    Connections {
+        target: panel.hub
+        function onExpandedChanged() { Qt.callLater(panel.takeFocus); }
+        function onKnownChanged() { Qt.callLater(panel.takeFocus); }
+    }
+
     component Words: PC3.Label {
         Layout.fillWidth: true
         textFormat: Text.PlainText
@@ -59,7 +72,6 @@ Item {
                 id: power
                 visible: panel.hub.known.length > 0 || panel.active
                 enabled: !panel.busy
-                focus: true
                 Accessible.name: "VPN"
                 // A click changes nothing here by itself: the switch follows the real state.
                 checked: panel.active
@@ -102,6 +114,7 @@ Item {
             }
         }
         PC3.Button {
+            id: add
             visible: !power.visible
             text: "Add a VPN…"
             icon.name: "list-add"
