@@ -72,7 +72,8 @@ graphics have no Vulkan.
 ### Security mode
 
 [Valcon Security](../security/README.md) turns Bluetooth off, and keeps USB devices off that are
-plugged in later. Turn it off to play with a controller.
+plugged in later. Turn it off to play with a controller. The gaming account's window says so
+while it is on.
 
 ## What the gaming account does not keep apart
 
