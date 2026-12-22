@@ -57,6 +57,13 @@ On a 4-core 2.1 GHz cloud machine without a GPU: the model loads in about 5 seco
 4.7 GB of memory and writes about 5 tokens a second, so an answer takes 20 seconds to 2 minutes. Use it on a
 computer with at least 8 GB.
 
-With the real model, 15 of 17 questions passed on the full run. The other two passed when asked again after a fix
-(`tests/results/`). It still gets details wrong: in one passing answer it named a package that Debian does not have.
-Check what it says before you rely on it.
+Real-model results are in `tests/results/`:
+
+- `model-results.json`: 17 questions with the scanners installed, including a scan, a finding and a report. 15
+  passed on the full run and 2 when asked again after a fix.
+- `model-results-image.json`: 13 questions run from the built image's own files with no network, without the
+  scanners. All 13 passed the automatic check, but reading them shows two weak answers. Asked about CVE-2021-44228
+  it described a Windows SMB flaw, which is wrong; the check passed only because Valcon added its own warning that
+  it had no record. Asked how to confirm a SQL injection it first looked at the network for no reason.
+
+It is a small model. Check what it says before you rely on it.
