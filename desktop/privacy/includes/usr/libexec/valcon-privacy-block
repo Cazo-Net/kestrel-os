@@ -12,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -163,6 +164,36 @@ def turn_off():
     run("systemctl", "--no-block", "start", "NetworkManager.service")  # it does not start when the block can't be loaded
 
 
+def sent_and_received():
+    """Packets of the tunnel. IPv6 multicast is left out, because nobody answers it."""
+    try:
+        rx, tx = (int(pathlib.Path(f"/sys/class/net/{TUNNEL}/statistics/{n}_packets").read_text()) for n in ("rx", "tx"))
+    except OSError:
+        return None
+    try:
+        multicast = re.search(r"^Ip6OutMcastPkts\s+(\d+)", pathlib.Path(f"/proc/net/dev_snmp6/{TUNNEL}").read_text(), re.M)
+    except OSError:
+        multicast = None
+    return tx - (int(multicast[1]) if multicast else 0), rx
+
+
+def ask():
+    """Ask the VPN's own DNS server for something that it has to answer, so that a quiet VPN is not taken for a dead one."""
+    try:
+        servers = re.findall(r"^nameserver\s+(\S+)", pathlib.Path("/etc/resolv.conf").read_text(), re.M)
+        for server in servers[:2]:
+            if f" dev {TUNNEL} " not in run("ip", "-o", "route", "get", server).stdout:
+                continue
+            with socket.socket(socket.AF_INET6 if ":" in server else socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, TUNNEL.encode())  # never outside
+                s.settimeout(1)
+                s.connect((server, 53))
+                s.send(os.urandom(2) + bytes.fromhex("01000001000000000000 0000020001"))  # the name servers of "."
+                s.recv(4096)
+    except OSError:
+        pass  # no answer: the packet counters show it
+
+
 def watch():
     """Say every two seconds whether the block is in force and whether the VPN's server answers.
 
@@ -182,14 +213,13 @@ def watch():
             works = in_force()
         # A tunnel stays up when its server is gone. It shows as traffic without answers, and for
         # WireGuard as an old handshake.
-        try:
-            now = [int(pathlib.Path(f"/sys/class/net/{TUNNEL}/statistics/{n}_packets").read_text()) for n in ("rx", "tx")]
-        except OSError:
-            now = None
-        if not now or not counted or now[0] != counted[0]:
+        now = sent_and_received()
+        if not now or not counted or now[1] != counted[1]:
             unanswered = 0
-        elif now[1] > counted[1] and not unanswered:
+        elif now[0] > counted[0] and not unanswered:
             unanswered = time.time()
+        if unanswered:
+            ask()
         counted = now
         shown = run("wg", "show", TUNNEL, "latest-handshakes").stdout.split() if tunnel else []
         times = [int(t) for t in shown[1::2]]

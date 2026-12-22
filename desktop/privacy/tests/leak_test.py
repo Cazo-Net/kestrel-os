@@ -7,6 +7,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import threading
 import time
 
 import lab
@@ -187,6 +188,15 @@ def test_block_openvpn():
     switch("block", "on")
     now = until("on")
     check("OpenVPN connects again", now["state"] == "on" and web(), now["title"])
+    # Someone stays signed in, because NetworkManager ends a user's VPN when the user signs out.
+    person = threading.Thread(target=as_user, args=("valcon", "sleep", "40"))
+    person.start()
+    time.sleep(3)
+    lab.sh("ping -c3 -i0.3 -W1 -I valcon-vpn 224.0.0.251", False)  # sent into the VPN, and nobody answers it
+    time.sleep(16)
+    now = status()
+    check("A quiet VPN is not taken for a dead one", now["state"] == "on", now["title"])
+    person.join()
 
 
 def test_wireguard_server_dies():

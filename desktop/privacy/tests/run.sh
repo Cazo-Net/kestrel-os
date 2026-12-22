@@ -78,6 +78,7 @@ fi
 # The files under test are copied in on every run, and the hook runs as it does in the image.
 cp "$here/tests/raw.py" "$root/usr/local/sbin/"
 cp -r "$here/includes/." "$root/"
+ln -sf /dev/null "$root/etc/systemd/system/serial-getty@ttyS0.service" # it would cut off the test's output
 for h in "$here"/hooks/*.hook.chroot; do
 	cp "$h" "$root/tmp/hook" && chroot "$root" sh /tmp/hook && rm "$root/tmp/hook"
 done

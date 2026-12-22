@@ -80,6 +80,7 @@ Where a network blocks Tor, put `UseBridges 1` and `Bridge` lines in `/etc/valco
 
 ## Known limits
 
+- The VPN ends when its user signs out. The block stays.
 - A program that runs as root can remove the block.
 - A VPN that needs a proxy or a `tap` device is not supported.
 - Behind a sign-in page, such as a hotel's, turn the switch off to sign in.
