@@ -1,0 +1,11 @@
+// Added by the Valcon Gaming add-on, and deleted when it is removed.
+// Games run as "gaming". That account may not change the network or install software,
+// and is refused without a password prompt.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "gaming")
+        return polkit.Result.NOT_HANDLED;
+    if (action.id.indexOf("org.freedesktop.NetworkManager.settings.modify.") === 0 ||
+        action.id.indexOf("org.freedesktop.packagekit.") === 0)
+        return polkit.Result.NO;
+    return polkit.Result.NOT_HANDLED;
+});

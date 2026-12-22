@@ -32,6 +32,11 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## Add gaming
+
+Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
+account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -54,6 +59,7 @@ serial log and screenshots of the virtual display in `tests/results/`.
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `gaming/` | The optional Gaming add-on |
 | `bootloader/` | Boot menu and its theme |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 

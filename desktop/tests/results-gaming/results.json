@@ -1,0 +1,76 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "accelerator": "tcg (no KVM)",
+  "checks": [
+    {
+      "check": "Desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Nothing is added before it is chosen",
+      "passed": true,
+      "detail": "not installed\nls: cannot access '/usr/games/steam': No such file or directory"
+    },
+    {
+      "check": "The live image refuses the add-on",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Gaming installs from its window",
+      "passed": true,
+      "detail": "473 s"
+    },
+    {
+      "check": "No failed services or broken packages",
+      "passed": true,
+      "detail": "ok"
+    },
+    {
+      "check": "Steam's menu entry opens the login screen",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The work session is locked",
+      "passed": true,
+      "detail": "LockedHint=yes"
+    },
+    {
+      "check": "The gaming account logs in",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Steam's own question opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The gaming account cannot read the work files",
+      "passed": true,
+      "detail": "ls: cannot open directory '/home/valcon': Permission denied\n2"
+    },
+    {
+      "check": "The work session is still open",
+      "passed": true,
+      "detail": "ls: cannot open directory '/home/valcon': Permission denied\n2"
+    },
+    {
+      "check": "Gaming is removed while in use",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Nothing is left behind",
+      "passed": true,
+      "detail": "not installed; ls: cannot access '/home/gaming': No such file or directory; ls: cannot access '/usr/games/steam': No such file or directory; desktop-running"
+    },
+    {
+      "check": "The work desktop survived",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

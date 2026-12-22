@@ -1,0 +1,394 @@
+#!/usr/bin/python3 -I
+"""Add or remove Valcon's optional Gaming add-on: Steam, in an account of its own.
+
+Nothing here runs until the user asks for it. Every change is written to STATE before it
+is made, so that `remove` can undo a finished install or one that was cut short.
+"""
+import argparse
+import getpass
+import json
+import os
+import pathlib
+import platform
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+
+USER = "gaming"
+DATA = pathlib.Path("/usr/share/valcon-gaming")
+STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
+WINDOW = "/usr/lib/valcon-gaming/window.py"
+TERMS = "https://store.steampowered.com/subscriber_agreement/"
+SOURCES = "/etc/apt/sources.list.d/valcon-gaming.sources"
+PIN = "/etc/apt/preferences.d/valcon-gaming.pref"
+FILES = {
+    "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
+    # /usr/local comes before /usr, so this replaces the menu entry of Debian's package.
+    "steam.desktop": "/usr/local/share/applications/steam.desktop",
+}
+# steam-installer is Debian's package. It holds no Valve software: it downloads Steam from
+# Valve the first time someone starts it. The rest are packages it recommends, which this
+# image's apt settings would leave out. steam-devices is left out on purpose, because it
+# lets every program of the active user create virtual keyboards and mice.
+PACKAGES = ["steam-installer", "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "libegl1:i386",
+            "libgbm1:i386", "libasound2-plugins:i386", "fonts-liberation"]
+FREE_GB = 5
+
+CHANGES = [
+    ("32-bit software support", "Steam is a 32-bit program, so Debian's 32-bit libraries are added. "
+     "This is more software to keep updated, and more that an attacker could use."),
+    ("One more Debian package source", "Debian's \"contrib\" section, limited to the Steam installer package."),
+    ("Steam, which is closed source", "It is downloaded from Valve the first time you start it, and it updates itself. "
+     "Neither CAZO NET nor Debian can check what it does."),
+    ("A separate account named \"gaming\"", "Steam and your games run there, without administrator rights and "
+     "without access to your home folder. If your home folder is open to other accounts, it is made private."),
+]
+WARNINGS = [
+    "Games share this computer's network. Don't play while you are connected to a client's network or VPN.",
+    "Log out of the gaming account when you finish. Until then, Steam keeps running in the background.",
+    "Valve's terms allow personal, non-commercial use only, and you accept them with Valve, not with CAZO NET.",
+    "If a client's rules forbid games or closed software on this computer, don't add this.",
+]
+
+
+class Problem(Exception):
+    """Something the user should read, without a traceback."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def run(*command, **options):
+    say("$ " + " ".join(command))
+    if subprocess.run(command, **options).returncode:
+        raise Problem(f"This step failed: {' '.join(command[:3])}")
+
+
+def output(*command):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode:
+        raise Problem(result.stderr.strip() or f"This step failed: {' '.join(command[:3])}")
+    return result.stdout
+
+
+def apt(*args):
+    run("apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Use-Pty=0", *args,
+        env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, stdin=subprocess.DEVNULL)
+
+
+def plain(name):
+    """Name a package as apt does: the architecture is shown only when it is not this computer's own."""
+    return name.removesuffix(":" + output("dpkg", "--print-architecture").strip())
+
+
+def installed():
+    """The packages on this computer, including any that an interruption left half installed."""
+    native = ":" + output("dpkg", "--print-architecture").strip()
+    rows = output("dpkg-query", "-W", "-f", "${binary:Package}\t${db:Status-Abbrev}\n").splitlines()
+    return {name.removesuffix(native) for name, status in (row.split("\t") for row in rows) if status[1] not in "nc"}
+
+
+def foreign():
+    return output("dpkg", "--print-foreign-architectures").split()
+
+
+def load():
+    try:
+        return json.loads(STATE.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def save(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    new = STATE.with_suffix(".new")
+    new.write_text(json.dumps(state, indent=2) + "\n")
+    new.replace(STATE)
+
+
+def account():
+    try:
+        return pwd.getpwnam(USER)
+    except KeyError:
+        return None
+
+
+def is_live():
+    return "boot=live" in pathlib.Path("/proc/cmdline").read_text().split()
+
+
+def has_nvidia():
+    """True if a display controller here is made by NVIDIA."""
+    for device in pathlib.Path("/sys/bus/pci/devices").glob("*"):
+        if (device / "vendor").read_text().strip() == "0x10de" and (device / "class").read_text().startswith("0x03"):
+            return True
+    return False
+
+
+def put(name, target, text=None):
+    target = pathlib.Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text or (DATA / name).read_text())
+    target.chmod(0o644)
+
+
+def add_contrib():
+    """Add Debian's contrib section beside each Debian source this system already uses.
+
+    The mirror and signing key are copied, because apt refuses all sources when two entries
+    for one archive name different keys.
+    """
+    targets = [dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+               for block in output("apt-get", "indextargets", "Created-By: Packages").split("\n\n")]
+    debian = [t for t in targets if t.get("Origin") == "Debian"]
+    if any(t["Component"] == "contrib" for t in debian):
+        return say("This system already uses Debian's contrib section.")
+    entries = {(t["Repo-URI"], t["Release"], t.get("Signed-By", "")) for t in debian if t["Component"] == "main"}
+    if not entries:
+        raise Problem("Cannot find Debian in this system's package sources.")
+    text = "# Added by the Valcon Gaming add-on, and deleted when it is removed.\n"
+    for uri, release, key in sorted(entries):
+        text += f"Types: deb\nURIs: {uri}\nSuites: {release}\nComponents: contrib\n"
+        text += (f"Signed-By: {key}\n" if key else "") + "\n"
+    put("valcon-gaming.pref", PIN)
+    put("valcon-gaming.sources", SOURCES, text)
+
+
+def make_homes_private():
+    for user in pwd.getpwall():
+        home = pathlib.Path(user.pw_dir)
+        if 1000 <= user.pw_uid < 60000 and home.is_dir() and home.stat().st_mode & 0o007:
+            say(f"Making {home} private")
+            home.chmod(home.stat().st_mode & ~0o007)
+
+
+def install(password, live=False):
+    state = load()
+    if state and state.get("finished"):
+        raise Problem("The Gaming add-on is already installed.")
+    if state:
+        raise Problem("An earlier install was cut short. Run: valcon-gaming remove")
+    if platform.machine() != "x86_64":
+        raise Problem("Steam needs a 64-bit Intel or AMD computer.")
+    if is_live() and not live:
+        raise Problem("Valcon is running from its live image, which loses everything at shutdown. "
+                      "Install Valcon on this computer first, then add gaming.")
+    if len(password) < 8 or not password.isprintable():
+        raise Problem("The password for the gaming account needs at least 8 characters.")
+    kept = account()
+    marker = pathlib.Path(kept.pw_dir, ".valcon-gaming") if kept else None
+    if kept and not marker.exists():
+        raise Problem(f'This computer already has an account named "{USER}" that this add-on did not make.')
+    if shutil.disk_usage("/var").free < FREE_GB * 10**9:
+        raise Problem(f"At least {FREE_GB} GB of free disk space is needed, before any games.")
+
+    state = {"finished": False, "added_i386": "i386" not in foreign(), "packages": [], "new_account": not kept}
+    save(state)
+    try:
+        say("\n== Adding the package source")
+        if state["added_i386"]:
+            run("dpkg", "--add-architecture", "i386")
+        apt("update")
+        add_contrib()
+        apt("update")
+
+        say("\n== Installing packages from Debian")
+        plan = output("apt-get", "-s", "install", "--no-install-recommends", *PACKAGES)
+        if removed := re.findall(r"^Remv (\S+)", plan, re.M):
+            raise Problem("Debian's packages would remove software you have: " + ", ".join(removed))
+        before = installed()
+        # Recorded first: if the power fails halfway, remove still knows what was being added.
+        state["packages"] = sorted({plain(p) for p in re.findall(r"^Inst (\S+)", plan, re.M)} - before)
+        save(state)
+        apt("install", "-y", "--no-install-recommends", *PACKAGES)
+        # Only steam-installer counts as chosen, so the rest can go when it goes.
+        rest = [p for p in state["packages"] if p != "steam-installer"]
+        if rest:
+            run("apt-mark", "auto", *rest, stdout=subprocess.DEVNULL)
+
+        say("\n== Preparing the gaming account")
+        for name, target in FILES.items():
+            put(name, target)
+        make_homes_private()
+        if not kept:
+            run("useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--comment", "Games", USER)
+            home = pathlib.Path(account().pw_dir)
+            home.chmod(0o700)
+            (home / ".valcon-gaming").touch()
+            autostart = home / ".config/autostart"
+            autostart.mkdir(parents=True, exist_ok=True)
+            shutil.copy(DATA / "steam.desktop", autostart / "steam.desktop")
+            run("chown", "-R", f"{USER}:{USER}", str(home))
+        else:
+            run("usermod", "--expiredate", "", USER)
+        run("chpasswd", input=f"{USER}:{password}\n", text=True)
+        state["finished"] = True
+        save(state)
+    except (Exception, KeyboardInterrupt) as error:
+        say(f"\n{error or 'Stopped.'}\nUndoing the changes made so far.")
+        remove(delete_games=state["new_account"])
+        raise Problem(f"Gaming was not added. {error}") from None
+    say("\nGaming is ready. Choose Steam in the applications menu, then log in as \"gaming\".")
+
+
+def removes_only(packages):
+    plan = output("apt-get", "-s", "purge", *packages)
+    return {plain(p) for p in re.findall(r"^(?:Remv|Purg) (\S+)", plan, re.M)} <= set(packages)
+
+
+def unneeded(packages):
+    """Which of these packages nothing else on this computer needs."""
+    present = installed() & set(packages)
+    if not present:
+        return []
+    if "steam-installer" in present:
+        run("apt-mark", "auto", "steam-installer", stdout=subprocess.DEVNULL)
+    options = [o for name in ("Recommends", "Suggests") for o in ("-o", f"APT::AutoRemove::{name}Important=false")]
+    plan = output("apt-get", "-s", *options, "autoremove")
+    chosen = sorted(present & {plain(p) for p in re.findall(r"^Remv (\S+)", plan, re.M)})
+    if chosen and not removes_only(chosen):
+        say("Other software still uses some of the added libraries, so they stay.")
+        return [p for p in chosen if p == "steam-installer"]
+    return chosen
+
+
+def remove(delete_games=False):
+    state = load()
+    if not state:
+        if delete_games and account():
+            return delete_account()
+        raise Problem("The Gaming add-on is not installed.")
+    say("\n== Closing the gaming account")
+    if account():
+        # An expired account cannot log in. Its files stay unless their deletion was asked for.
+        subprocess.run(["loginctl", "terminate-user", USER], stderr=subprocess.DEVNULL)
+        run("usermod", "--expiredate", "1", USER)
+    say("\n== Removing packages")
+    if not state["finished"]:
+        # Let dpkg and apt finish or undo what an interruption left halfway.
+        subprocess.run(["dpkg", "--configure", "-a"], stdin=subprocess.DEVNULL)
+        apt("install", "-y", "--fix-broken")
+    packages = unneeded(state["packages"])
+    if packages:
+        apt("purge", "-y", *packages)
+    for target in (SOURCES, PIN, *FILES.values()):
+        pathlib.Path(target).unlink(missing_ok=True)
+    left = sorted(p for p in installed() if p.endswith(":i386"))
+    if left and set(left) <= set(state["packages"]) and removes_only(left):
+        # Debian marks the base 32-bit libraries as essential even when nothing uses them, so
+        # autoremove keeps them. Only packages named :i386 that this add-on brought are here.
+        apt("purge", "-y", "--allow-remove-essential", *left)
+        left = []
+    if state["added_i386"] and "i386" in foreign():
+        if left:
+            say("32-bit support stays, because other software uses it: " + ", ".join(left))
+        else:
+            run("dpkg", "--remove-architecture", "i386")
+    subprocess.run(["apt-get", "-q", "update"], stdin=subprocess.DEVNULL)  # drop the old package lists
+    STATE.unlink()
+    shutil.rmtree(STATE.parent, ignore_errors=True)
+    if delete_games:
+        delete_account()
+    elif account():
+        say(f"Your games and saves are still in {account().pw_dir}. That account can no longer log in.\n"
+            "To delete them too, run: valcon-gaming remove --delete-games")
+    say("\nGaming was removed.")
+
+
+def delete_account():
+    entry = account()
+    if not entry:
+        return
+    if not pathlib.Path(entry.pw_dir, ".valcon-gaming").exists():
+        raise Problem(f'The account "{USER}" was not made by this add-on, so it was left alone.')
+    say("\n== Deleting the gaming account, its games and its saves")
+    subprocess.run(["loginctl", "terminate-user", USER], stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-KILL", "-u", USER])
+    run("userdel", "--remove", USER)
+
+
+def play(links):
+    if getpass.getuser() == USER:
+        os.execv("/usr/games/steam", ["steam", *links])
+    if not (load() or {}).get("finished"):
+        raise Problem("The Gaming add-on is not installed.")
+    # Lock this session, then show the login screen on a new display beside it.
+    subprocess.run(["loginctl", "lock-session"])
+    seat = os.environ.get("XDG_SEAT_PATH", "/org/freedesktop/DisplayManager/Seat0")
+    run("dbus-send", "--system", "--print-reply", "--dest=org.freedesktop.DisplayManager", seat,
+        "org.freedesktop.DisplayManager.Seat.SwitchToGreeter", stdout=subprocess.DEVNULL)
+
+
+def information():
+    lines = ["Gaming adds Steam to this computer. It is off until you add it, and you can remove it.", "", "What it adds:"]
+    lines += [f"  - {title}. {text}" for title, text in CHANGES]
+    lines += ["", "Before you choose:"] + [f"  - {text}" for text in WARNINGS]
+    if has_nvidia():
+        lines.append("  - " + NVIDIA)
+    return "\n".join(lines + ["", f"Valve's terms: {TERMS}"])
+
+
+NVIDIA = ("This computer has an NVIDIA graphics card. Many games need NVIDIA's own closed driver, which this add-on "
+          "does not install. See https://wiki.debian.org/NvidiaGraphicsDrivers")
+
+
+def status():
+    state = load()
+    if not state:
+        kept = account() and pathlib.Path(account().pw_dir, ".valcon-gaming")
+        return "not installed" + (", games kept" if kept else "")
+    return "installed" if state["finished"] else "incomplete: run valcon-gaming remove"
+
+
+def read_password():
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\n")
+    say(information())
+    if input("\nAdd gaming to this computer? Type yes to continue: ").strip().lower() != "yes":
+        raise Problem("Nothing was changed.")
+    first = getpass.getpass("Choose a password for the gaming account: ")
+    if first != getpass.getpass("Type it again: "):
+        raise Problem("The passwords are different. Nothing was changed.")
+    return first
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="valcon-gaming", description="Add or remove Steam on this computer.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("info", help="say what the add-on changes")
+    commands.add_parser("status", help="say if it is installed")
+    add = commands.add_parser("install", help="add it (needs an administrator)")
+    add.add_argument("--live", action="store_true", help="allow it on the live image, which forgets it at shutdown")
+    drop = commands.add_parser("remove", help="remove it (needs an administrator)")
+    drop.add_argument("--delete-games", action="store_true", help="also delete the gaming account and its files")
+    commands.add_parser("play", help="go to the gaming account").add_argument("links", nargs="*")
+    commands.add_parser("window", help="open the window")
+    args = parser.parse_args()
+    if args.command in ("install", "remove") and os.geteuid():
+        raise Problem(f"This needs an administrator. Run: sudo valcon-gaming {args.command}")
+    if args.command in ("install", "remove"):
+        # pkexec gives a bare environment, and the output of apt is read below.
+        os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
+        os.umask(0o022)
+    if args.command == "info":
+        say(information())
+    elif args.command == "status":
+        say(status())
+    elif args.command == "install":
+        install(read_password(), args.live)
+    elif args.command == "remove":
+        remove(args.delete_games)
+    elif args.command == "play":
+        play(args.links)
+    else:
+        os.execv("/usr/bin/python3", ["python3", "-I", WINDOW])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as problem:
+        sys.exit(str(problem))
