@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QHBoxLayou
                                QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
 from valcon_apps import ui
+from valcon_apps.awake import Awake
 from valcon_apps.job import Job
 
 FALCON = Path("/usr/share/valcon/falcon.txt")
@@ -365,6 +366,7 @@ class Stage(Scene):
     def __init__(self):
         super().__init__()
         self.job, self.log = None, []
+        self.awake = Awake(QApplication.applicationDisplayName())
 
     def work(self, command, steps, done, secret="", note="You can keep working. Leave this window open.", strip=None):
         """Run command. steps are its titles, each with a short name and about how long it takes compared to the others.
@@ -385,6 +387,7 @@ class Stage(Scene):
         self.job.begin()
 
     def step(self, title):
+        self.awake.hold(title)
         self.log.append("== " + title)
         self.title.say(title)
         number = next((n for n, step in enumerate(self.steps) if step[0] == title), None)
@@ -405,6 +408,7 @@ class Stage(Scene):
     def end(self, code):
         job, self.job = self.job, None
         job.deleteLater()
+        self.awake.let_go()
         self.show_progress(1)
         self.done(code, "\n".join(self.log))
 

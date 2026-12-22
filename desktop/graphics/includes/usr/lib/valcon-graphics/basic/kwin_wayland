@@ -1,0 +1,6 @@
+#!/bin/sh
+# basic-session puts this before the real window manager, which then draws into a window of X.Org
+# that fills the screen.
+export DISPLAY="$VALCON_OUTER_DISPLAY" XAUTHORITY="$VALCON_OUTER_XAUTHORITY"
+size=$(xdpyinfo | sed -n 's/^ *dimensions: *\([0-9]*\)x\([0-9]*\) .*/--width \1 --height \2/p')
+exec /usr/bin/kwin_wayland --x11-display "$DISPLAY" $size "$@"

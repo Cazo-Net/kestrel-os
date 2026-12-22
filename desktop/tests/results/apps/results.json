@@ -57,7 +57,7 @@
   {
     "check": "Network Scanner: finds the devices of the real network",
     "passed": true,
-    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page · BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
+    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
   },
   {
     "check": "Network Scanner: names the service on an open port",
@@ -233,5 +233,25 @@
     "check": "Store: double-click on installers for Windows in Valcon Files (by hand)",
     "passed": true,
     "detail": "OBS Studio's, named \"download (2).exe\": the store offers OBS Studio. Notepad++'s: Kate and Geany. \"Inspect this file\" opens Valcon Inspector. The current code was copied into an older image."
+  },
+  {
+    "check": "Move from Windows: files arrive, one that is only in OneDrive is named, and the bookmarks are added once (move_disk.py, by hand)",
+    "passed": true,
+    "detail": "[\"Anna\", 7, 1, [], 3, 0]. The current code was copied into an older image."
+  },
+  {
+    "check": "Move from Windows: the disk stays the same to the last byte",
+    "passed": true,
+    "detail": "unchanged"
+  },
+  {
+    "check": "Move from Windows: no settings for tests stay in Firefox",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Move from Windows: the window, on a disk locked with BitLocker (by hand)",
+    "passed": true,
+    "detail": "cryptsetup's test disk bitlk-aes-xts-128, with a new file system inside. A wrong key is refused, the recovery key opens it, 6 files arrive unchanged, and the disk is locked again when the window closes. The current code was copied into an older image."
   }
 ]
