@@ -7,9 +7,10 @@ people keep their files and need no installer.
     sudo apt install xorriso squashfs-tools qemu-utils zip
     sudo ./build-vm.sh                 # uses the image that ../build.sh made
 
-It needs about 12 GB of free disk and takes about 8 minutes. The image must contain the
-installer, because its last step, `finish-install`, also finishes these machines. The disk is
-a file. No physical disk is touched.
+It takes about 8 minutes and needs about 12 GB of free disk, or 24 GB when the image has the
+security tools and the assistant. The image must contain the installer, because its last
+step, `finish-install`, also finishes these machines. The disk is a file. No physical disk
+is touched.
 
 ## First start
 
