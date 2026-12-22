@@ -414,7 +414,11 @@ class Chat:
                 + "\nPass on this verdict and say what was not checked. Never call a file safe, and advise not to open it if there is any finding.")
 
     def change_look(self, args):
-        change = self.look.plan(str(args["setting"]), str(args.get("value") or ""))
+        setting, value = str(args["setting"]), str(args.get("value") or "")
+        # A wallpaper is looked for from the home folder, and another client's picture stays closed like any file.
+        if setting == "wallpaper" and self.space.closed(Path.home() / Path(value.strip().strip("'\"")).expanduser()):
+            raise ScopeError("that is in the files of another client, which stay closed while this client is open")
+        change = self.look.plan(setting, value)
         rows = [] if change.title.startswith(("undo:", "open ")) else [("Undo", 'say "undo", or press Undo')]
         self.space.log("suggested", change=change.title, commands=change.commands)
         shown = "\n".join(shlex.join(c) for c in change.commands)

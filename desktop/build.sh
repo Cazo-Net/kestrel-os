@@ -9,7 +9,7 @@
 #
 # TOOLS=1    add the attack surface tools, see tools/README.md
 # AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
-# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems
+# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
@@ -55,11 +55,11 @@ if [ ! -f "$builder/.ready" ]; then
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
-# What the build itself needs. A desktop can add its own, such as a compiler.
+# What the build itself needs. A desktop and our own apps can add more, such as a compiler.
 tools="live-build librsvg2-bin python3 fonts-inter grub-common"
-if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
-	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
-fi
+for list in "$here/desktops/$desktop/build-packages.list" "$here/apps/build-packages.list"; do
+	[ ! -f "$list" ] || tools="$tools $(grep -v '^#' "$list" | tr '\n' ' ')"
+done
 if ! chroot "$builder" dpkg -s $tools >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
@@ -100,7 +100,7 @@ in_builder "lb config \
 
 # Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -110,6 +110,10 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/pr
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+# The traffic counter of Valcon Monitor is the one part of our apps that has to be compiled.
+rm -rf "$work/traffic"
+cp -r "$here/apps/traffic" "$work/traffic"
+in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
@@ -174,7 +178,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
-	cp "$here/art/recon.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
+	for a in recon client; do
+		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
+	done
 fi
 
 # Render the artwork.
@@ -182,6 +188,7 @@ i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
+cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
 # A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
 cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \

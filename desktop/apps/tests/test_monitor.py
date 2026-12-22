@@ -17,10 +17,12 @@ LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-app
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtDBus import QDBusConnection
+from PySide6.QtGui import QShortcut
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
-from valcon_apps import ui
-from valcon_monitor import chart, model, window
+from valcon_apps import single, ui
+from valcon_monitor import chart, ending, model, window
 
 app = QApplication([])
 
@@ -71,6 +73,69 @@ class TestReading(unittest.TestCase):
                 ("0::/user.slice/user-1000.slice/session-2.scope", ""), ("0::/user.slice/user-1000.slice/user@1000.service/init.scope", ""),
                 ("0::/", ""), ("", "")):
             self.assertEqual(model.unit(text), expected, text)
+
+    def test_what_the_user_started(self):
+        user = "0::/user.slice/user-1000.slice/user@1000.service"
+        for path, expected in (
+                (f"{user}/app.slice/app-firefox\\x2desr@77d1.service", True), (f"{user}/app.slice/app-org.kde.konsole-1234.scope/tab(1).scope", True),
+                (f"{user}/app.slice/app-flatpak-org.gimp.GIMP-12.scope", True), ("0::/user.slice/user-1000.slice/session-2.scope", True),
+                (f"{user}/app.slice/app-org.kde.discover.notifier@autostart.service", False), (f"{user}/session.slice/pipewire.service", False),
+                (f"{user}/app.slice/app-dbus-:1.2-org.kde.kwalletd6@0.service", False), (f"{user}/app.slice/dbus-:1.2-org.kde.kwalletd6@0.service", False),
+                (f"{user}/init.scope", False), ("0::/system.slice/ssh.service", False), ("0::/", False), ("", False)):
+            self.assertEqual(bool(model.OF_THE_USER(path)), expected, path)
+
+    def weigh(self, programs, *parts):
+        """Let the kernel say how much of a process's 40 kB of memory counts."""
+        for pid, part in enumerate(parts, 20):
+            (self.root / str(pid) / "smaps_rollup").write_text(f"5500-7ffd ---p 00000000 00:00 0    [rollup]\nRss:       40 kB\nPss:       {part} kB\nPss_Dirty:  1 kB\n")
+        programs.look()
+        programs.weigh(programs.all.values())
+        return [programs.all[pid].memory // 1024 for pid in sorted(programs.all)]
+
+    def test_shared_memory_counts_in_part(self):
+        for pid in (20, 21, 22):
+            self.process(pid, "x")
+        programs = model.Programs(self.root)
+        programs.page = 4096
+        programs.look()
+        self.assertEqual([p.memory for p in programs.all.values()], [40960] * 3)
+        self.assertEqual(self.weigh(programs, 30, 4), [30, 4, 40])      # the last one does not tell
+        self.assertEqual(self.weigh(programs, 10, 4), [30, 4, 40])      # nothing has changed, so nothing is read
+        self.process(20, "x", pages=20)
+        self.assertEqual(self.weigh(programs, 20, 8), [20, 4, 40])
+        with mock.patch.object(model.time, "monotonic", return_value=time.monotonic() + 31):
+            self.assertEqual(self.weigh(programs, 20, 8), [20, 8, 40])
+
+    def test_weighing_stops_in_time(self):
+        for pid in range(20, 60):
+            self.process(pid, "x")
+        programs = model.Programs(self.root)
+        self.weigh(programs)
+        later, moments = time.monotonic() + 100, iter(n * .004 for n in range(100))
+        with mock.patch.object(model.time, "monotonic", lambda: later + next(moments)), mock.patch.object(model, "small_file", return_value="Pss: 1 kB") as read:
+            programs.weigh(programs.all.values())
+            self.assertEqual(read.call_count, 2)    # of those that it knows, as many as 10 ms allow
+            programs.weigh(programs.all.values())
+        self.assertEqual(len({c[0][0] for c in read.call_args_list}), 4)    # and then it goes on with others
+
+    def test_steam_games(self):
+        steam = "/user.slice/user-0.slice/user@0.service/app.slice/app-steam@1.service"
+        top = "/home/x/.local/share/Steam"
+        self.process(20, "steam", [f"{top}/ubuntu12_32/steam"], cgroup=steam)
+        self.process(21, "reaper", [f"{top}/ubuntu12_32/reaper", "SteamLaunch", "AppId=1245620", "--", f"{top}/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point",
+                                    "--", f"{top}/steamapps/common/Proton 9.0/proton", "waitforexitandrun", f"{top}/steamapps/common/ELDEN RING/Game/start.exe"],
+                     cgroup=steam, parent=20, started=110)
+        self.process(22, "wineserver", cgroup=steam, parent=21, started=120)
+        self.process(23, "eldenring.exe", cgroup=steam, parent=22, started=130)
+        self.process(24, "steamwebhelper", cgroup=steam, parent=20, started=105)
+        self.process(25, "reaper", [f"{top}/ubuntu12_32/reaper", "SteamLaunch", "AppId=7", "--", "/games/x"], cgroup=steam, parent=20, started=140)
+        self.process(26, "reaper", ["/usr/bin/reaper", "AppId=8"], cgroup=steam, parent=20, started=150)
+        programs = model.Programs(self.root)
+        programs.look()
+        self.assertEqual({(main.name, main.is_game): [p.pid for p in all_] for _, main, all_ in programs.groups()},
+                         {("steam", ""): [20, 24, 26], ("ELDEN RING", "1245620"): [21, 22, 23], ("Steam game 7", "7"): [25]})
+        self.process(21, "reaper-new", [f"{top}/ubuntu12_32/reaper"], cgroup=steam, parent=20, started=110)
+        self.assertEqual(programs.look()[21].name, "ELDEN RING")
 
     def test_groups_and_load(self):
         app_ = "/user.slice/user@0.service/app.slice/app-firefox@1.service"
@@ -229,6 +294,28 @@ class TestDisguises(unittest.TestCase):
         self.assertIn("look into it", self.look(p, lambda q: not q.exe).notes()[0])
 
 
+START = """
+import sys, time
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QWidget
+from valcon_apps import ui
+
+class Window(QWidget):
+    def __init__(self):
+        super().__init__()
+        time.sleep(1)
+        print("opened", flush=True)
+
+    def come(self, page, token):
+        print(page, flush=True)
+        self.asked = getattr(self, "asked", 0) + 1
+        if self.asked == 2:
+            QTimer.singleShot(500, QApplication.quit)   # the other start needs its answer first, or it opens a window itself
+
+ui.start("NAME", "Test", Window, single=True)
+"""
+
+
 class TestWindow(unittest.TestCase):
     def setUp(self):
         self.w = window.Window()
@@ -262,6 +349,13 @@ class TestWindow(unittest.TestCase):
                 return self.w.rows[key if len(all_) == 1 else (key, p.pid, p.started)]
         return None
 
+    def test_no_page_has_a_control_without_words(self):
+        for page in range(len(window.PAGES)):
+            self.w.tabs.setCurrentIndex(page)
+            for b in self.w.findChildren(QAbstractButton):
+                if b.isVisible() and not isinstance(b, QToolButton):   # those are the arrow and the cross inside Qt's own controls
+                    self.assertTrue(b.text() or not b.icon().isNull(), f"{b} on page {page}")
+
     def test_overview(self):
         self.wait(30, lambda: len(self.w.cpu.values) > 2)
         self.assertGreaterEqual(len(self.w.cpu.values), 3)
@@ -271,7 +365,7 @@ class TestWindow(unittest.TestCase):
 
     def test_end_a_program(self):
         p = self.child()
-        self.w.tabs.setCurrentIndex(1)
+        self.w.tabs.setCurrentIndex(window.PROGRAMS)
         self.w.tree.setCurrentItem(self.row(p.pid))
         self.wait(30, lambda: self.w.origin.text() != "…")
         self.assertIn(f"process {p.pid}", self.w.live.text())
@@ -292,7 +386,7 @@ class TestWindow(unittest.TestCase):
         p = self.child("import os; print('ready', flush=True); input(); os.execv('/usr/bin/sleep', ['python3', '100'])", stdin=subprocess.PIPE)
         self.addCleanup(p.stdin.close)
         p.stdout.readline()
-        self.w.tabs.setCurrentIndex(1)
+        self.w.tabs.setCurrentIndex(window.PROGRAMS)
         self.w.refresh()
         self.w.tree.setCurrentItem(self.row(p.pid))
         self.wait(30, lambda: self.w.origin.text() != "…")
@@ -308,7 +402,7 @@ class TestWindow(unittest.TestCase):
         started = model.Programs().look()[p.pid].started
         with mock.patch.object(ui, "ask", return_value=True):
             self.w.send([(p.pid, started)], signal.SIGTERM)
-            self.assertTrue(self.w.alive(p.pid, started))
+            self.assertTrue(ending.alive(p.pid, started))
             self.w.insist("x", [(p.pid, started)])
         self.assertEqual(p.wait(5), -signal.SIGKILL)
 
@@ -321,7 +415,7 @@ class TestWindow(unittest.TestCase):
     def test_connections(self):
         with socket.create_server(("0.0.0.0", 0)) as wide, socket.create_server(("127.0.0.1", 0)) as local, \
                 socket.create_connection(local.getsockname()) as c:
-            self.w.tabs.setCurrentIndex(2)
+            self.w.tabs.setCurrentIndex(window.NETWORK)
             t = self.w.links_table
             rows = {t.topLevelItem(i).text(2): t.topLevelItem(i).text(1) for i in range(t.topLevelItemCount())}
             self.assertEqual(rows[f"Port {wide.getsockname()[1]}"], "Open to the network")
@@ -331,13 +425,63 @@ class TestWindow(unittest.TestCase):
             self.w.search.setText(str(wide.getsockname()[1]))
             self.assertEqual(t.topLevelItemCount(), 1)
             self.w.go_to(t.topLevelItem(0).data(0, window.Role.UserRole))
-            self.assertEqual(self.w.pages.currentIndex(), 1)
+            self.assertEqual(self.w.pages.currentIndex(), window.PROGRAMS)
             self.assertTrue(any("other computers" in x.text() for x in self.w.findChildren(QLabel)))
             c.close()
 
+    def test_programs_without_a_window(self):
+        p, q = self.child(), self.child()
+        w = self.w
+        w.open("memory")
+        self.assertEqual((w.pages.currentIndex(), w.tree.sortColumn(), w.tree.header().sortIndicatorOrder()), (window.PROGRAMS, 2, window.Qt.SortOrder.DescendingOrder))
+        self.assertRegex(w.in_use.text(), r"^[\d.]+ [GM]B of [\d.]+ [GM]B of memory in use$")
+        w.windows.stop()             # KWin's answer would come in between
+        w.windows.pids = {q.pid, 1}
+        for each in w.programs.look().values():
+            each.terminal, each.by_user = False, each.pid in (p.pid, q.pid)
+        with mock.patch.object(window, "SOON", 0):
+            w.refresh()
+            self.assertIn("1 program without a window holds ", w.in_use.text())
+            self.assertEqual(w.no_window.text(), "Without a window (1)")
+            self.assertEqual((self.row(p.pid).text(4), self.row(q.pid).text(4)), (f"No window  ·  {p.pid}", str(q.pid)))
+            w.no_window.setChecked(True)
+            self.assertEqual(list(w.groups), [(p_.uid, p_.pid) if not p_.unit else (p_.uid, p_.unit) for p_ in [w.programs.all[p.pid]]])
+            w.tree.setCurrentItem(self.row(p.pid))
+            self.assertTrue(any("goes on without a window" in x.text() for x in w.findChildren(QLabel)))
+            self.shot("monitor-memory")
+            with mock.patch.object(ui, "ask", return_value=True):
+                next(k for k in w.tree.findChildren(QShortcut) if k.key() == window.Qt.Key.Key_Delete).activated.emit()
+            self.assertEqual(p.wait(5), -signal.SIGTERM)
+            w.refresh()
+            self.assertEqual((w.tree.topLevelItemCount(), w.no_window.isVisible()), (0, True))
+            w.no_window.setChecked(False)
+            self.assertFalse(w.no_window.isVisible())
+        w.windows.pids = {1}
+        w.refresh()
+        self.assertNotIn(q.pid, [key[1] for key in w.alone], "a program that has just started may still open its window")
+        w.windows.pids = None   # not KWin, or it does not answer
+        with mock.patch.object(window, "SOON", 0):
+            w.refresh()
+        self.assertEqual((w.alone, w.no_window.isVisible()), ({}, False))
+
+    @unittest.skipUnless(QDBusConnection.sessionBus().interface().isServiceRegistered("org.kde.KWin").value(), "needs KWin")
+    def test_kwin_tells_who_has_a_window(self):
+        single.Door().shown_by_another("valcon-monitor")   # KWin answers to the app's name
+        self.w.open("programs")
+        self.wait(30, lambda: self.w.windows.pids is not None)
+        p = self.child("from PySide6.QtWidgets import *; a = QApplication([]); w = QLabel('Test'); w.show(); a.exec()")
+        self.wait(60, lambda: p.pid in self.w.windows.pids)
+        self.assertIn(p.pid, self.w.windows.pids)
+        self.assertIn(os.getpid(), self.w.windows.pids)
+        p.kill()
+        self.wait(60, lambda: p.pid not in self.w.windows.pids)
+        self.assertNotIn(p.pid, self.w.windows.pids)
+        self.w.open("overview")
+        self.assertIsNone(self.w.windows.pids)
+
     def test_search_and_selection_survive_updates(self):
         p = self.child()
-        self.w.tabs.setCurrentIndex(1)
+        self.w.tabs.setCurrentIndex(window.PROGRAMS)
         self.w.tree.setCurrentItem(self.row(p.pid))
         shown = self.w.shown
         for column in range(5):
@@ -350,8 +494,26 @@ class TestWindow(unittest.TestCase):
         self.w.search.clear()
         self.assertGreater(self.w.tree.topLevelItemCount(), 0)
 
+    def test_a_second_start_shows_the_open_window(self):
+        door = single.Door()
+        self.assertFalse(door.shown_by_another("valcon-monitor"))
+        door.lead_to(self.w)
+        for page in ("--network", "--no-such-page", "--traffic"):
+            other = subprocess.Popen([sys.executable, "-c", START.replace("NAME", "valcon-monitor"), page], env=os.environ | {"PYTHONPATH": sys.path[0]})
+            self.wait(30, lambda: other.poll() is not None)
+            self.assertEqual(other.poll(), 0)
+            self.assertEqual(self.w.pages.currentIndex(), window.TRAFFIC if page == "--traffic" else window.NETWORK)
+
+    def test_starts_at_the_same_moment_give_one_window(self):
+        """As when the user clicks an icon three times, because the computer is slow."""
+        all_ = [subprocess.Popen([sys.executable, "-c", START.replace("NAME", "valcon-test"), f"--page{i}"], stdout=subprocess.PIPE, text=True,
+                                 env=os.environ | {"PYTHONPATH": sys.path[0]}) for i in range(3)]
+        said = [p.communicate(timeout=30)[0].split() for p in all_]
+        self.assertEqual(sorted(map(len, said)), [0, 0, 3])
+        self.assertEqual(len(set(sum(said, []))), 3, said)
+
     def test_it_is_light(self):
-        self.w.tabs.setCurrentIndex(1)
+        self.w.tabs.setCurrentIndex(window.PROGRAMS)
         before = time.process_time()
         for _ in range(20):
             self.w.refresh()

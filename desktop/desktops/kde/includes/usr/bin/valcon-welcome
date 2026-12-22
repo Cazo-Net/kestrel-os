@@ -71,6 +71,7 @@ SHORTCUTS = ("Open a terminal", "Open the browser", "Open files", "Search and ru
 APPS = (
     ("valcon-customize", "Customize", "Change themes, windows, the dock and shortcuts."),
     ("valcon-recon", "Recon", "Map a client's systems inside the scope, then report."),
+    ("valcon-client", "Client mode", "Open a sealed workspace for one client's job."),
     ("valcon-ai", "Valcon AI", "Ask about this computer and your tests. Works offline."),
     ("valcon-vault", "Vault", "Keep encrypted notes and evidence for each client."),
     ("valcon-privacy", "Privacy", "Use your own VPN, and see whether it really works."),

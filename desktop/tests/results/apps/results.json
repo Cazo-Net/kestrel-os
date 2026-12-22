@@ -5,14 +5,74 @@
     "detail": ""
   },
   {
+    "check": "Traffic: the tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 28 tests in 39.824s OK With 400 connections, an update of the page takes 114 ms, and one picture 28.2 ms 5,000 new connections in one second take 1087 ms to sort"
+  },
+  {
+    "check": "Traffic: the counter runs once the page is open, and not as root",
+    "passed": true,
+    "detail": "active\n62449    /usr/lib/valcon-apps/valcon-traffic\nStarted valcon-traffic.service - Traffic counter for Valcon Monitor."
+  },
+  {
+    "check": "Traffic: a download by a program that has ended is counted right",
+    "passed": true,
+    "detail": "20,556,906 of 20,000,000 bytes. 700\nTime,Program,Program file,Direction,Other computer,Address,Network owner,Country,Service,Received bytes,Sent bytes\n2026-12-22 16:18,systemd-timesyncd,,Outgoing,10.0.2.3,10.0.2.3,Private network,,DNS,2920,2920\n2026-12-22 16:18,curl,,Outgoing,shop.example.org,10.0.2.2,Your router,,TCP port 8124,20556906,15653"
+  },
+  {
+    "check": "Traffic: the name in a TLS greeting is shown",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Traffic: recordings are private",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Monitor: a second start shows a page in the open window",
+    "passed": true,
+    "detail": "1"
+  },
+  {
+    "check": "Traffic: the counter ends with the monitor",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Monitor: the tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 35 tests in 92.777s OK One update of the program list takes 121.2 ms for 135 processes, of which 35.8 ms are for reading what the kernel says about them"
+  },
+  {
+    "check": "Monitor: Meta+Esc opens it",
+    "passed": true,
+    "detail": "2263 /usr/bin/python3 -I /usr/bin/valcon-monitor"
+  },
+  {
+    "check": "Network Scanner: the tests pass on a made-up network",
+    "passed": true,
+    "detail": "Ran 11 tests in 49.256s OK A quick scan of 10.9.0.0/24 took 13.3 s"
+  },
+  {
+    "check": "Network Scanner: finds the devices of the real network",
+    "passed": true,
+    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
+  },
+  {
+    "check": "Network Scanner: names the service on an open port",
+    "passed": true,
+    "detail": ""
+  },
+  {
     "check": "Vault: the storage and encryption tests pass",
     "passed": true,
-    "detail": "Ran 22 tests in 41.490s OK"
+    "detail": "Ran 40 tests in 131.387s OK"
   },
   {
     "check": "Vault: the window tests pass on the desktop",
     "passed": true,
-    "detail": "Ran 12 tests in 44.667s OK"
+    "detail": "Ran 19 tests in 58.843s OK"
   },
   {
     "check": "Vault: a vault made with the keyboard is private",
@@ -22,36 +82,11 @@
   {
     "check": "Vault: other programs of the user cannot look into it",
     "passed": true,
-    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/1902/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/1902/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 14:00 /proc/1902/exe"
+    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/2052/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/2052/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 16:44 /proc/2052/exe"
   },
   {
     "check": "Vault: the text is nowhere on the disk in the clear",
     "passed": true,
     "detail": ""
-  },
-  {
-    "check": "Network Scanner: the tests pass on a made-up network",
-    "passed": true,
-    "detail": "Ran 11 tests in 55.763s OK A quick scan of 10.9.0.0/24 took 13.1 s"
-  },
-  {
-    "check": "Network Scanner: finds the devices of the real network",
-    "passed": true,
-    "detail": "{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
-  },
-  {
-    "check": "Network Scanner: names the service on an open port",
-    "passed": true,
-    "detail": ""
-  },
-  {
-    "check": "Monitor: the tests pass on the desktop",
-    "passed": true,
-    "detail": "Ran 26 tests in 47.378s OK One update of the program list takes 104.8 ms for 132 processes, of which 35.6 ms are for reading what the kernel says about them"
-  },
-  {
-    "check": "Monitor: Meta+Esc opens it",
-    "passed": true,
-    "detail": "2001 /usr/bin/python3 -I /usr/bin/valcon-monitor"
   }
 ]

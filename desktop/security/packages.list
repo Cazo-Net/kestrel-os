@@ -1,0 +1,7 @@
+# Security mode: firewall rules, asking for the administrator, and Firefox's isolation.
+# AppArmor limits programs for everyone, with Debian's own profiles.
+apparmor
+bubblewrap
+nftables
+pkexec
+xdg-dbus-proxy
