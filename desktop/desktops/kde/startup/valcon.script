@@ -1,0 +1,208 @@
+// The boot screen. A falcon of light flies in, lights the Valcon mark and circles it until the
+// login screen or the desktop appears. Nothing waits for it. scene.py draws the pictures, and
+// generate.py fills in the @values@.
+//
+// The pictures of light are in /run/valcon-startup, where the initramfs puts them in the colors of
+// the chosen theme. There they are in memory, so that the falcon doesn't compete with the starting
+// system for the disk. Each one is loaded when its time comes: all at once would take 200 MB.
+//
+// Everything follows the clock. A slow computer draws fewer pictures and doesn't start later.
+
+LIGHTS = "../../../../../run/valcon-startup/";  // from this theme's folder
+WIDTH = @WIDTH@;
+HEIGHT = @HEIGHT@;
+PER_SECOND = @PER_SECOND@;
+ARRIVAL = @ARRIVAL@;                            // pictures until the falcon lights the mark
+FIRST = @FIRST@;                                // pictures until it repeats itself
+ROUND = @ROUND@;                                // pictures of one round
+// The place of each picture.
+@PLACES@
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+// How far now is between two moments, from 0 to 1.
+fun part(now, from, to) {
+    return Math.Clamp((now - from) / (to - from), 0, 1);
+}
+
+fun picture(name, z) {
+    sprite = Sprite(Image(name + ".png"));
+    sprite.SetZ(z);
+    sprite.SetOpacity(0);
+    return sprite;
+}
+
+fun put(sprite, x, y) {
+    image = sprite.GetImage();
+    sprite.SetX(Math.Int(x - image.GetWidth() / 2));
+    sprite.SetY(Math.Int(y - image.GetHeight() / 2));
+}
+
+still[0] = "radar";  still[1] = "dark";  still[2] = "lit";  still[3] = "flash";
+for (i = 0; i < 4; i++) glow[still[i]] = Sprite();
+light = Sprite();
+@LETTERS@
+LETTERS = @LETTER_COUNT@;
+maker = picture("maker", 5);
+entry = picture("entry", 7);
+hint = picture("hint", 7);
+retry = picture("retry", 7);
+caps = picture("caps", 7);
+
+// Runs at the start, and again when a screen is added or changes its size.
+fun arrange() {
+    global.width = Window.GetWidth();
+    global.height = Window.GetHeight();
+    if (!width || !height) return;
+    global.centre_x = Window.GetX() + width / 2;
+    global.centre_y = Window.GetY() + height / 2;
+    global.left = Math.Int(centre_x - WIDTH / 2);
+    global.top = Math.Int(centre_y - HEIGHT / 2);
+    global.name_y = Math.Min(top + @NAME_Y@, Window.GetY() + height - 50);
+    put(maker, centre_x, name_y + 30);
+    put(entry, centre_x, name_y);
+    put(hint, centre_x, name_y - 48);
+    put(retry, centre_x, name_y - 48);
+    put(caps, centre_x, name_y + 40);
+    for (i = 0; i < 24; i++) if (dot[i]) put(dot[i], centre_x + (i - 11.5) * 13, name_y);
+    global.moved = 1;
+}
+
+// The parts of the scene that stay.
+fun load_still() {
+    for (i = 0; i < 4; i++) {
+        image = Image(LIGHTS + still[i] + ".png");
+        if (!image) return 0;                   // the initramfs isn't ready
+        glow[still[i]].SetImage(image);
+        glow[still[i]].SetOpacity(0);
+    }
+    return 1;
+}
+
+fun show(number) {
+    image = Image(LIGHTS + number + ".png");
+    if (!image) return;                         // /run is moving from the initramfs to the system
+    light.SetImage(image);
+    light.SetPosition(left + place_x[number], top + place_y[number], 6);
+    global.shown = number;
+}
+
+// Everything but the falcon, now seconds after it reaches the mark.
+fun compose(now) {
+    if (moved) {
+        for (i = 0; i < 4; i++) glow[still[i]].SetPosition(left + place_x[still[i]], top + place_y[still[i]], i + 1);
+        global.moved = 0;
+    }
+    glow["dark"].SetOpacity(1);
+    glow["radar"].SetOpacity(part(now, 0, 0.4));
+    glow["lit"].SetOpacity(part(now, -0.04, 0.12));
+    if (now < 0) glow["flash"].SetOpacity(0);
+    else glow["flash"].SetOpacity(Math.Pow(0.0067, now));  // gone after a second
+    if (asking) return;
+    slow = 1 - part(now, 0.1, 1.3);
+    spread = 1 - 0.2 * slow * slow * slow;
+    for (i = 0; i < LETTERS; i++) {
+        put(letter[i], centre_x + letter_x[i] * spread, name_y);
+        letter[i].SetOpacity(part(now, 0.1, 0.8));
+    }
+    maker.SetOpacity(part(now, 0.7, 1.3));
+}
+
+seconds = 0;      // since the boot screen program started
+begin = -1;       // when the falcon started, on the same clock
+clock = 0;        // since the falcon started
+ready = 0;
+shown = -1;
+finished = 0;
+drawn = 0;        // when the last picture was drawn
+rest = 0;         // no picture before this moment
+ending = 0;       // when the system was ready
+asking = 0;
+
+fun tell(time, progress) {
+    global.seconds = time;
+}
+Plymouth.SetBootProgressFunction(tell);
+
+fun refresh() {
+    if (!width) return;
+    if (!ready) {
+        global.ready = load_still();
+        if (!ready) return;
+        global.begin = seconds;
+    }
+    global.clock = Math.Max(clock + 0.02, seconds - begin);
+    now = clock - ARRIVAL / PER_SECOND;
+    if (now < 2 || !finished || moved) {
+        compose(now);
+        global.finished = now >= 2;
+    }
+    if (ending) {
+        light.SetOpacity(0.5 - part(clock, ending, ending + 0.02));
+        return;
+    }
+    if (asking || clock < rest) return;
+
+    // The first moment after a picture shows how long it took. A computer that needs more than a
+    // blink for it has better things to do, and gets half of the time to itself.
+    if (drawn) {
+        took = clock - drawn;
+        global.drawn = 0;
+        if (took > 0.1) { global.rest = clock + took; return; }
+    }
+    number = Math.Int(clock * PER_SECOND);
+    if (number >= FIRST) number = FIRST + (number - ARRIVAL) % ROUND;
+    if (number != shown) {
+        show(number);
+        global.drawn = clock;
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+arrange();
+Plymouth.SetDisplayHotplugFunction(arrange);
+
+// The falcon leaves before the display changes hands (see sddm.service.d/valcon.conf). What stays
+// is the lit mark, which looks finished and not like a computer that hangs.
+fun status(text) {
+    if (text != "valcon-ready" || ending) return;
+    global.ending = clock + 0.01;
+    if (ready) compose(2);
+}
+Plymouth.SetUpdateStatusFunction(status);
+
+// The password for an encrypted disk.
+attempts = 0;
+fun ask(prompt, count) {
+    if (!asking) {
+        global.asking = 1;
+        global.attempts++;
+        light.SetOpacity(0);
+        for (i = 0; i < LETTERS; i++) letter[i].SetOpacity(0);
+        maker.SetOpacity(0);
+        entry.SetOpacity(1);
+        if (attempts > 1) retry.SetOpacity(1);
+        else hint.SetOpacity(1);
+        global.begin = begin - 9;               // the mark is lit
+    }
+    caps.SetOpacity(Plymouth.GetCapslockState() == 1);
+    for (i = 0; i < 24; i++) {
+        if (i < count && !dot[i]) {
+            global.dot[i] = picture("dot", 8);
+            put(dot[i], centre_x + (i - 11.5) * 13, name_y);
+        }
+        if (dot[i]) dot[i].SetOpacity(i < count);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(ask);
+
+fun carry_on() {
+    if (!asking) return;
+    global.asking = 0;
+    global.finished = 0;
+    entry.SetOpacity(0);  hint.SetOpacity(0);  retry.SetOpacity(0);  caps.SetOpacity(0);
+    for (i = 0; i < 24; i++) if (dot[i]) dot[i].SetOpacity(0);
+    light.SetOpacity(1);
+}
+Plymouth.SetDisplayNormalFunction(carry_on);

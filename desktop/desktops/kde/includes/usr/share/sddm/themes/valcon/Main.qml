@@ -68,13 +68,13 @@ Rectangle {
         }
         Text {
             text: Qt.formatTime(clock.now, Qt.locale().timeFormat(Locale.ShortFormat))
-            color: "white"
+            color: config.clock
             font { family: config.font; pixelSize: 64; weight: Font.DemiBold }
         }
         Text {
             leftPadding: 4
             text: clock.now.toLocaleDateString(Qt.locale(), "dddd, MMMM d")
-            color: "white"
+            color: config.clock
             font { family: config.font; pixelSize: 20; weight: Font.Medium }
         }
     }
@@ -140,7 +140,7 @@ Rectangle {
                     size: 46
                     text: strings.login
                     path: "M5 12 H19 M13 6 L19 12 L13 18"
-                    ink: "#14100A"
+                    ink: config.onAccent
                     fill: config.accent
                     enabled: !root.busy
                     opacity: enabled ? 1 : 0.5

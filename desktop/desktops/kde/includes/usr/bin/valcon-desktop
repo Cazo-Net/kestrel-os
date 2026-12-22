@@ -8,6 +8,8 @@
   valcon-desktop workspaces COUNT
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop sound on|off        the sound when the desktop opens
+  valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
 """
@@ -20,6 +22,8 @@ import sys
 PACKAGES = pathlib.Path("/usr/share/plasma/look-and-feel")
 PREFIX = "com.cazonet.valcon."
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
+SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
+SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
 GAPS = ("screenGapLeft", "screenGapRight", "screenGapTop", "screenGapBottom", "screenGapBetween")
 
 
@@ -85,6 +89,9 @@ def set_theme(name):
             for path in run("qdbus6", service, check=False).split():
                 if path.startswith("/Sessions/"):
                     dbus(service, path, "org.kde.konsole.Session.setProfile", theme["scheme"], check=False)
+    # The boot and login screens belong to the whole computer, so a small helper changes them.
+    # That can fail, for example over a remote connection, and does not matter for the desktop.
+    run("pkexec", "/usr/libexec/valcon-startup-theme", name, check=False)
     print(theme["title"])
 
 
@@ -147,11 +154,31 @@ def set_dock_hiding(mode):
     plasma(DOCK % f'p.hiding = "{mode}";')
 
 
+def sound():
+    return "Sound" in read(*SOUND)
+
+
+def set_sound(state):
+    run("kwriteconfig6", *SOUND, {"on": "Sound", "off": "None"}[state])
+    print(f"Startup sound {state}")
+
+
+def splash():
+    return read(*SPLASH, default="KSplashQML") != "none"
+
+
+def set_splash(state):
+    run("kwriteconfig6", *SPLASH, {"on": "KSplashQML", "off": "none"}[state])
+    print(f"Splash {state}")
+
+
 def reset():
     run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "--delete")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
     reload_kwin()
+    for key in (SOUND, SPLASH):
+        run("kwriteconfig6", *key, "--delete")
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
@@ -175,7 +202,7 @@ def shortcuts():
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "theme": set_theme}
+            "dock-hiding": set_dock_hiding, "sound": set_sound, "splash": set_splash, "theme": set_theme}
 
 
 def main(args):

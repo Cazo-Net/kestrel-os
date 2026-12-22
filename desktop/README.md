@@ -66,7 +66,8 @@ needs only PySide6.
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
 | `desktops/kde/` | Everything specific to KDE Plasma |
-| `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
+| `desktops/kde/themes/` | One file of colors per theme, and the panel layout |
+| `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
@@ -76,10 +77,10 @@ needs only PySide6.
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
-| `bootloader/` | Boot menu and its theme |
+| `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
-| `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
+| `art/` | Logo and icons, as SVG |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
 build again. Window frames, icons and panels take their colors from the theme, so they
@@ -88,7 +89,33 @@ need no change.
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
 
-## Known gaps
+## Startup
+
+One picture carries the whole start: the Valcon mark on black in the start menu, then a
+falcon of light that lights the mark and circles it, and the same scene after the login
+until the desktop is ready.
+
+| Step | Program | Files |
+| --- | --- | --- |
+| Start menu | GRUB | `bootloader/` for the live image, `/etc/default/grub.d/z-valcon-startup.cfg` and `/etc/grub.d/06_valcon` for an installed system |
+| Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
+| Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
+| Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
+
+- **Open the start menu:** press Esc right after the computer's own logo, or hold Shift.
+  Otherwise Valcon starts without waiting. In VMware, hold Shift, because Esc opens
+  VMware's own menu.
+- **See the messages:** press Esc during the boot screen, or choose "Start messages and
+  serial console" in the start menu.
+- **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
+  installed system remembers the last chosen theme in GRUB's environment.
+- **The pictures are drawn once.** `falcon.py` and `scene.py` draw every step of the
+  animation while the image is built. The boot screen and the loading screen put the
+  colors on when they start, so six themes need the space of one.
+- **The text console stays hidden** until the desktop runs, so that it can't cut into the
+  animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the console
+  back as soon as the desktop is up, or when a start fails.
+
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
@@ -96,4 +123,3 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.
-- The splash screen after login can time out in a virtual machine without KVM.

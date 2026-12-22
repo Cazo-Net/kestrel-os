@@ -1,0 +1,11 @@
+#!/bin/sh
+# Use Valcon's boot screen, and check that every theme has its colors.
+set -e
+plymouth-set-default-theme valcon
+for theme in dark light arctic forest violet crimson; do
+	test -f /usr/share/valcon/startup/$theme.palette
+	test -f /usr/share/sddm/themes/valcon/palettes/$theme.conf
+	test -f /usr/share/sddm/themes/valcon/palettes/$theme.png
+	test -f /usr/share/grub/themes/valcon/screen-$theme.png
+done
+test -s /usr/share/sounds/valcon/stereo/desktop-login.oga

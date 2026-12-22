@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Draw the start menu, a theme for GRUB and the first thing Valcon shows.
+
+Normally nobody sees the menu itself. GRUB only shows the dark mark, in the place where the boot
+screen will light it. The menu opens with Esc or Shift. GRUB's letters are coarse, so in the menu
+of the ISO each entry's text is part of its icon. An installed system has entries that nobody knows
+beforehand, so there GRUB writes them.
+
+usage: start_menu.py LOGO_SVG INSTALLED_DIR LIVE_DIR
+"""
+import io
+import pathlib
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+import numpy as np
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from PIL import Image, ImageDraw
+
+import scene
+from pictures import HERE, INK, SAIRA, font, levels, name, ramp, together
+
+THEMES = {path.stem: tomllib.loads(path.read_text())["ui"]["accent"] for path in sorted((HERE.parent / "themes").glob("*.toml"))}
+ACCENT = THEMES["dark"]
+SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[1])
+QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
+ROW, WIDTH, GAP, ROWS = 62, 500, 4, 7
+WORDS = 390                   # of the icon with words. GRUB wants room for a few letters beside it.
+SIZES = {"virtual": (1280, 800), "screen": (1920, 1080)}  # bootloader/config.cfg says which is for what
+
+# Icons on a grid of 24 lines
+ICONS = {
+    "start": "M7 4.5v15l12-7.5z",
+    "install": "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4",
+    "login": "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1",
+    "console": "M4 6l6 6-6 6M12 18h8",
+    "firmware": "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+    "off": "M12 3v9M7 6.2a8 8 0 1 0 10 0",
+    "undo": "M4 10h11a5 5 0 0 1 0 10H9M8 5.5L3.5 10 8 14.5",
+    "windows": "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
+    "os": "M4 5h16v11H4zM8 20h8M12 16v4",
+}
+LIVE = {
+    "start": ("Start Valcon OS", "Nothing on this computer changes"),
+    "install": ("Install Valcon OS", "On a disk of this computer"),
+    "login": ("Login screen", "Start with a login instead of the desktop"),
+    "console": ("Start messages", "Everything as text, also on a serial port"),
+    "firmware": ("Firmware settings", "Start order, Secure Boot and more"),
+    "off": ("Power off", "Turn this computer off"),
+}
+INSTALLED = {"valcon": "start"} | {name: name for name in ("undo", "windows", "os", "firmware")}  # by GRUB's classes
+
+
+def icon(name):
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="{ICONS[name]}" fill="none" '
+           f'stroke="{ACCENT}" stroke-width="1.6" stroke-linecap="square"/></svg>')
+    return Image.open(io.BytesIO(subprocess.run(["rsvg-convert"], input=svg.encode(), capture_output=True, check=True).stdout))
+
+
+def write(picture, words, x, y, color, size, weight):
+    """Write on a picture, with the start of the base line at x and y."""
+    mask = Image.new("L", (4 * picture.width, 4 * picture.height))
+    ImageDraw.Draw(mask).text((4 * x, 4 * y), words, 255, font(size, weight), anchor="ls")
+    ink = Image.new("RGBA", picture.size, color)
+    ink.putalpha(mask.resize(picture.size, Image.LANCZOS))
+    picture.alpha_composite(ink)
+
+
+def live_entry(slug):
+    title, explanation = LIVE[slug]
+    picture = Image.new("RGBA", (WORDS, ROW))
+    picture.alpha_composite(icon(slug), (25, 19))
+    write(picture, title, 70, 28, INK, 19, 500)
+    write(picture, explanation, 70, 47, QUIET, 13, 400)
+    return picture
+
+
+def installed_entry(slug):
+    picture = Image.new("RGBA", (70, 24))
+    picture.alpha_composite(icon(INSTALLED[slug]), (25, 0))
+    return picture
+
+
+def chosen_row():
+    """The row the arrow keys are on. Its corner is cut like those of Valcon's windows."""
+    w, h, corner = 4 * WIDTH, 4 * ROW, 4 * 14
+    big = Image.new("RGB", (w, h))
+    draw = ImageDraw.Draw(big)
+    draw.polygon([(0, 0), (w - 1, 0), (w - 1, h - corner), (w - corner, h - 1), (0, h - 1)], CHOSEN, ACCENT, 4)
+    draw.rectangle((0, 0, 19, h - 1), ACCENT)
+    return big.resize((WIDTH, ROW), Image.LANCZOS)
+
+
+def keys(*hints):
+    """What keys do: some keys in frames, and a word."""
+    picture, x = Image.new("RGBA", (460, 28)), 0
+    for names, does in hints:
+        for key in names:
+            w = round(font(12, 500).getlength(key) / 4) + 16
+            frame = Image.new("RGBA", (4 * w, 4 * 24))
+            ImageDraw.Draw(frame).rectangle((2, 2, 4 * w - 3, 4 * 24 - 3), None, LINE, 4)
+            picture.alpha_composite(frame.resize((w, 24), Image.LANCZOS), (x, 2))
+            write(picture, key, x + 8, 18, QUIET, 12, 500)
+            x += w + 8
+        write(picture, does, x, 18, QUIET, 13, 400)
+        x += round(font(13, 400).getlength(does) / 4) + 24
+    return picture.crop((0, 0, x - 24, 28))
+
+
+def colored(light, accent):
+    return Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8))
+
+
+def first_picture(size, accent, hint=None):
+    """The dark mark, where the boot screen begins with it."""
+    picture = Image.new("RGB", size)
+    x, y = (size[0] - scene.WIDTH) // 2, (size[1] - scene.HEIGHT) // 2
+    picture.paste(colored(DARK, accent), (x, y))
+    if hint:
+        picture.paste(hint, ((size[0] - hint.width) // 2, y + scene.NAME_Y - 14), hint)
+    return picture.quantize(255)
+
+
+def falcon():
+    """The scene that the boot screen ends with, a little smaller."""
+    picture = Image.new("RGBA", (scene.WIDTH, 676), "black")
+    picture.paste(colored(together(scene.radar() * (1 - SHAPE), LIT, HALO), ACCENT), (0, 0))
+    picture.alpha_composite(name(), ((scene.WIDTH - 440) // 2, scene.NAME_Y - 22))
+    return picture.crop((200, 80, 1000, 676)).convert("RGB").resize((576, 429), Image.LANCZOS)
+
+
+def theme(live):
+    # GRUB's own words in the live menu have the color of their background, because the icon says them.
+    ink, chosen, width, height, space = ("#000000", CHOSEN, WORDS, ROW, 10) if live else (INK, INK, 70, 24, 0)
+    return f"""# Drawn by startup/start_menu.py
+title-text: ""
+desktop-color: "#000000"
+terminal-font: "Unifont Regular 16"
+terminal-left: "8%"
+terminal-top: "10%"
+terminal-width: "84%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ image {{
+	left = 27%-288
+	top = 50%-214
+	file = "falcon.png"
+}}
++ boot_menu {{
+	left = 53%
+	top = 50%-{ROWS * (ROW + GAP) // 2}
+	width = {WIDTH}
+	height = {ROWS * (ROW + GAP)}
+	item_height = {ROW}
+	item_spacing = {GAP}
+	item_padding = 0
+	icon_width = {width}
+	icon_height = {height}
+	item_icon_space = {space}
+	item_font = "Saira Medium 20"
+	item_color = "{ink}"
+	selected_item_color = "{chosen}"
+	selected_item_pixmap_style = "chosen_*.png"
+	scrollbar = false
+}}
++ image {{
+	left = 53%
+	top = 50%+{ROWS * (ROW + GAP) // 2 + 26}
+	file = "keys.png"
+}}
+"""
+
+
+def main():
+    pictures = {"falcon": falcon(), "keys": keys((("↑", "↓"), "Choose"), (("Enter",), "Start"), (("E",), "Edit"))}
+    row = chosen_row()        # Its right edge is a picture of its own, so that GRUB's words end before it.
+    pictures |= {"chosen_c": row.crop((0, 0, WIDTH - 2, ROW)), "chosen_e": row.crop((WIDTH - 2, 0, WIDTH, ROW))}
+    hint = keys((("Esc", "Shift"), "Options"))
+    live = {kind: first_picture(size, ACCENT, hint) for kind, size in SIZES.items()}
+    live |= {f"icons/{slug}": live_entry(slug) for slug in LIVE}
+    installed = {f"{kind}-{slug}": first_picture(size, accent) for kind, size in SIZES.items() for slug, accent in THEMES.items()}
+    installed |= {f"icons/{slug}": installed_entry(slug) for slug in INSTALLED}
+
+    with tempfile.NamedTemporaryFile(suffix=".ttf") as medium:
+        instantiateVariableFont(TTFont(SAIRA), {"wght": 500, "wdth": 100}).save(medium.name)
+        for folder, own in ((pathlib.Path(sys.argv[2]), installed), (pathlib.Path(sys.argv[3]), live)):
+            (folder / "icons").mkdir(parents=True, exist_ok=True)
+            for file, picture in (pictures | own).items():
+                picture.save(folder / f"{file}.png", optimize=True)
+            (folder / "theme.txt").write_text(theme(own is live))
+            subprocess.run(["grub-mkfont", "-n", "Saira Medium", "-s", "20", "-r", "0x20-0x7E,0xA0-0x17F,0x2013-0x2026",
+                            "-o", folder / "saira-20.pf2", medium.name], check=True)
+
+
+if __name__ == "__main__":
+    main()

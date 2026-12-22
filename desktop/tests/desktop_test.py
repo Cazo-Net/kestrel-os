@@ -163,9 +163,9 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
+        for _ in range(40 if KVM else 80):   # opens the start menu, once the system is loaded
+            time.sleep(0.2)
+            vm.key("esc")
         time.sleep(1)
         vm.screenshot("1-boot-menu")
         for k in ("home", "down", "down", "ret"):

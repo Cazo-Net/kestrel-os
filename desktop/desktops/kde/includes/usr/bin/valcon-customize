@@ -54,10 +54,11 @@ class Window(QWidget):
                                   ("Windows", "preferences-system-windows", self.windows_page()),
                                   ("Dock", "preferences-desktop-taskbar", self.dock_page()),
                                   ("Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
+                                  ("Startup", "system-run", self.startup_page()),
                                   ("More", "configure", self.more_page())):
             self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
             self.pages.addWidget(page)
-        pages = {"themes": 0, "windows": 1, "dock": 2, "shortcuts": 3, "more": 4}
+        pages = {"themes": 0, "windows": 1, "dock": 2, "shortcuts": 3, "startup": 4, "more": 5}
         self.menu.setCurrentRow(pages.get(sys.argv[1] if len(sys.argv) > 1 else "themes", 0))
 
     def apply(self, *args):
@@ -166,6 +167,23 @@ class Window(QWidget):
                 table.setItem(i, j, QTableWidgetItem(text))
         box.addWidget(table)
         box.addWidget(self.settings_button("Change shortcuts", "kcm_keys"), alignment=Qt.AlignmentFlag.AlignLeft)
+        return widget
+
+    def startup_page(self):
+        widget, box = self.page("Startup", "The boot screen, the login screen and the picture while the desktop "
+                                           "opens all follow the theme you choose.")
+        for text, command, now in (("Play a sound when the desktop opens", "sound", desktop.sound()),
+                                   ("Show the sunrise while the desktop opens", "splash", desktop.splash())):
+            option = QCheckBox(text)
+            option.setChecked(now)
+            option.toggled.connect(lambda on, c=command: self.apply(c, "on" if on else "off"))
+            box.addWidget(option)
+        listen = QPushButton(QIcon.fromTheme("media-playback-start"), "Hear the sound")
+        listen.clicked.connect(lambda: subprocess.Popen(
+            ["pw-play", "/usr/share/sounds/valcon/stereo/desktop-login.oga"], stderr=subprocess.DEVNULL))
+        box.addSpacing(8)
+        box.addWidget(listen, alignment=Qt.AlignmentFlag.AlignLeft)
+        box.addStretch()
         return widget
 
     def settings_button(self, text, module):

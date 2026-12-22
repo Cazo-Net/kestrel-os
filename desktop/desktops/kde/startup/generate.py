@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Draw Valcon's startup: the boot screen (a Plymouth theme), the loading screen between login and
+desktop, and the colors of the login screen. scene.py holds the animation.
+
+The pictures of light are the same in every theme, only their palette differs. So the system holds
+each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
+How it does that is in includes/usr/share/initramfs-tools/scripts/init-top/valcon.
+
+usage: generate.py OUTPUT_DIR LOGO_SVG
+"""
+import pathlib
+import sys
+import tomllib
+from multiprocessing import Pool
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+import scene
+from pictures import (FAINT, INK, MAKER, PALETTE_SIZE, cropped, font, letters, levels, name, palette, png, ramp,
+                      text, together)
+
+HERE = pathlib.Path(__file__).resolve().parent
+OUT = pathlib.Path(sys.argv[1]) / "usr/share"
+PER_SECOND = 25
+ARRIVAL, IGNITION, ROUND = (round(s * PER_SECOND) for s in (scene.ARRIVAL, scene.IGNITION, scene.LOOP))
+MOMENTS = ([(k / PER_SECOND, False) for k in range(-ARRIVAL, 0)] + [(k / PER_SECOND, True) for k in range(IGNITION)]
+           + [(scene.LOOP + k / PER_SECOND, False) for k in range(ROUND)])
+SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[2])
+LINE, FIELD = "#363C44", "#0C0E11"
+
+
+def entry(name, size):
+    """The start of a file in a cpio archive."""
+    name = name.encode() + b"\0"
+    fields = (1, 0o100644, 0, 0, 1, 0, size, 0, 0, 0, 0, len(name), 0)
+    start = b"070701" + b"".join(b"%08X" % field for field in fields) + name
+    return start + bytes(-len(start) % 4)
+
+
+def cut(name, picture):
+    """A picture as a file of a cpio archive, in two pieces with room for the palette in between."""
+    header, rest = png(picture)
+    size = len(header) + PALETTE_SIZE + len(rest)
+    return entry(f"{name}.png", size) + header, rest + bytes(-size % 4)
+
+
+def boot_picture(job):
+    """Write one picture of light. Returns its name and place."""
+    name, light = job
+    picture, x, y = cropped(scene.moving(*light) if isinstance(name, int) else light)
+    for number, piece in enumerate(cut(name, picture), 1):
+        (OUT / f"valcon/startup/{name}.{number}").write_bytes(piece)
+    return name, x, y
+
+
+def field(accent):
+    """The frame for a disk's password. One corner is cut like Valcon's windows."""
+    w, h, corner = 380, 46, 14
+    big = Image.new("RGBA", (4 * w, 4 * h))
+    outline = [(2, 2), (4 * w - 3, 2), (4 * w - 3, 4 * (h - corner)), (4 * (w - corner), 4 * h - 3), (2, 4 * h - 3)]
+    ImageDraw.Draw(big).polygon(outline, FIELD, accent, 5)
+    return big.resize((w, h), Image.LANCZOS)
+
+
+def filled(file, **values):
+    """One of the files beside this one, with its @values@ filled in."""
+    values |= {"WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "NAME_Y": scene.NAME_Y, "PER_SECOND": PER_SECOND,
+               "ARRIVAL": ARRIVAL, "FIRST": ARRIVAL + IGNITION, "ROUND": ROUND}
+    content = (HERE / file).read_text()
+    for key, value in values.items():
+        content = content.replace(f"@{key}@", str(value))
+    return content
+
+
+def boot_screen(themes):
+    """Write the Plymouth theme and the pieces of its pictures. Returns the pictures' places."""
+    pieces, theme = OUT / "valcon/startup", OUT / "plymouth/themes/valcon"
+    for folder in (pieces, theme):
+        folder.mkdir(parents=True, exist_ok=True)
+    still = {"radar": scene.radar() * (1 - SHAPE), "dark": DARK, "lit": together(LIT, HALO), "flash": np.minimum(SHAPE + 1.5 * HALO, 1)}
+    jobs = list(still.items()) + [(k, (t, SHAPE, ignite)) for k, (t, ignite) in enumerate(MOMENTS)]
+    with Pool() as pool:
+        places = pool.map(boot_picture, jobs, 4)
+    (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
+    for slug, t in themes.items():
+        (pieces / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
+
+    pictures, row = letters()
+    for c, picture in pictures.items():
+        picture.save(theme / f"{c}.png")
+    text(*MAKER).save(theme / "maker.png")
+    text("Enter the password for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
+    text("That password didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
+    field(LINE).save(theme / "entry.png")
+    dot = Image.new("L", (40, 40))
+    ImageDraw.Draw(dot).ellipse((4, 4, 35, 35), 255)
+    picture = Image.new("RGBA", (10, 10), INK)
+    picture.putalpha(dot.resize((10, 10), Image.LANCZOS))
+    picture.save(theme / "dot.png")
+
+    (theme / "valcon.script").write_text(filled(
+        "valcon.script", LETTER_COUNT=len(row),
+        PLACES="\n".join(f'place_x["{n}"] = {x};  place_y["{n}"] = {y};' for n, x, y in places),
+        LETTERS="\n".join(f'letter[{i}] = picture("{c}", 5);  letter_x[{i}] = {x:.1f};' for i, (c, x) in enumerate(row))))
+    where = "/usr/share/plymouth/themes/valcon"
+    (theme / "valcon.plymouth").write_text(
+        "[Plymouth Theme]\nName=Valcon\nDescription=The boot screen of Valcon OS\nModuleName=script\n\n"
+        f"[script]\nImageDir={where}\nScriptFile={where}/valcon.script\n")
+    return places
+
+
+def loading_screen(slug, accent, places):
+    """The splash after login, inside the global theme that themes/generate.py wrote."""
+    out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
+    (out / "splash/images").mkdir(parents=True, exist_ok=True)
+    (out / "previews").mkdir(exist_ok=True)
+    picture, x, y = cropped(together(scene.radar() * (1 - SHAPE), LIT, HALO))
+    start, rest = png(picture)
+    (out / "splash/images/still.png").write_bytes(start + palette(accent) + rest)
+    name().save(out / "splash/images/name.png")
+    qml = filled("Splash.qml", STILL_X=x, STILL_Y=y, PLACES=", ".join(f"[{x}, {y}]" for n, x, y in places if isinstance(n, int)))
+    (out / "splash/Splash.qml").write_text(qml)
+
+    # A small picture of it for KDE's settings.
+    light = together(scene.moving(scene.LOOP * .9, SHAPE), scene.radar() * (1 - SHAPE), LIT, HALO)
+    picture = Image.new("RGBA", (1200, 676), "black")
+    picture.paste(Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8)), (0, 0))
+    picture.alpha_composite(name(), (380, scene.NAME_Y - 22))
+    picture.convert("RGB").resize((600, 338), Image.LANCZOS).quantize(255).save(out / "previews/splash.png", optimize=True)
+
+
+def login_screen(slug, t):
+    u = t["ui"]
+    out = OUT / "sddm/themes/valcon/palettes"
+    out.mkdir(parents=True, exist_ok=True)
+    x, y = scene.WIDTH // 2, scene.MARK_Y
+    start, rest = png(levels(together(LIT, HALO)[y - 144:y + 144, x - 144:x + 144]))
+    (out / f"{slug}.png").write_bytes(start + palette(u["accent"]) + rest)
+    (out / f"{slug}.conf").write_text(f"""[General]
+background=/usr/share/wallpapers/Valcon{t["name"]}/contents/images/3840x2160.png
+logo=palettes/{slug}.png
+panel={u["window"]}
+text={u["text"]}
+muted={u["muted"]}
+accent={u["accent"]}
+onAccent={u["on_accent"]}
+error={t["ansi"]["red"]}
+clock={"#FFFFFF" if t["dark"] else u["text"]}
+""")
+
+
+def main():
+    themes = {path.stem: tomllib.loads(path.read_text()) for path in sorted((HERE.parent / "themes").glob("*.toml"))}
+    places = boot_screen(themes)
+    for slug, t in themes.items():
+        loading_screen(slug, t["ui"]["accent"], places)
+        login_screen(slug, t)
+
+
+if __name__ == "__main__":
+    main()

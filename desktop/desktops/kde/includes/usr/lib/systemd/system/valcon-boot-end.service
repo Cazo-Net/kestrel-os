@@ -1,0 +1,9 @@
+[Unit]
+Description=End the boot screen when the login screen or the desktop has appeared
+After=sddm.service
+OnFailure=plymouth-quit.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/valcon-boot-end

@@ -27,12 +27,16 @@ kinfocenter
 kmenuedit
 python3-pyside6.qtwidgets
 qdbus-qt6
+# con2fbmap in this package turns the text console on again after the boot screen
+fbset
 # live-build runs with recommended packages off, so these are named here
 kde-cli-tools
 kde-config-screenlocker
 kio-extras
 ksystemstats
+libcanberra-pulse
 libkf6kcmutils-bin
+pkexec
 qt6-image-formats-plugins
 qt6-svg-plugins
 qt6-virtualkeyboard-plugin
