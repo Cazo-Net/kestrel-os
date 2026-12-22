@@ -9,3 +9,4 @@ Categories=System;Security;Qt;
 Keywords=ai;assistant;chat;help;scan;report;
 StartupWMClass=valcon-ai
 StartupNotify=true
+X-KDE-Shortcuts=Meta+A

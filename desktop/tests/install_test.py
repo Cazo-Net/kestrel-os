@@ -70,9 +70,7 @@ class VM(LiveVM):
             time.sleep(0.15 if KVM else 0.3)
 
     def click(self, x, y):
-        move = [{"type": "abs", "data": {"axis": n, "value": int(v * 32767 / size)}}
-                for n, v, size in (("x", x, WIDTH), ("y", y, HEIGHT))]
-        self.qmp("input-send-event", events=move)
+        self.point(x, y)
         time.sleep(0.3)
         for down in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
@@ -215,6 +213,18 @@ def wait_desktop(vm, user, timeout=300):
         if vm.sh(f"pgrep -u {user} -x plasmashell && pgrep -u {user} -x kwin_wayland && ! pgrep -x ksplashqml")[0] == 0:
             return True
         time.sleep(3)
+    return False
+
+
+def bar_comes(vm):
+    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
+    while time.time() < end:
+        vm.point(WIDTH // 2, HEIGHT // 2)
+        time.sleep(SLOW)
+        vm.point(WIDTH // 2, 0)
+        time.sleep(2 * SLOW)
+        if any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words()):
+            return True
     return False
 
 
@@ -369,10 +379,7 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while not (panel := any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words())) and time.time() < end:
-        time.sleep(3)
-    check("The desktop shows its top bar", panel)
+    check("The top bar comes out when the pointer touches its edge", bar_comes(vm))
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 

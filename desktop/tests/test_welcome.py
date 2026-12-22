@@ -29,7 +29,7 @@ loader.exec_module(welcome)
 
 THEMES = {name: {"title": f"Valcon {name.title()}", "description": name, "scheme": f"Valcon{name.title()}"}
           for name in ("dark", "light", "forest")}
-KEYS = [("Open a terminal", "Meta+Return"), ("Search and run", "Meta+Space or Alt+Space"), ("Close the window", "Not set")]
+KEYS = [("Terminal", "Meta+Return"), ("Search for anything", "Meta+Space or Alt+Space"), ("Close the window", "Not set")]
 
 
 class Case(unittest.TestCase):
@@ -96,13 +96,25 @@ class OnlyWhatIsThere(Case):
         for title, there in (("Customize", True), ("Inspector", True), ("Recon", False), ("Valcon AI", False), ("Security tools", False)):
             self.assertEqual(title in text, there, title)
 
+    def test_no_text_is_cut_when_every_app_is_there(self):
+        self.install(*(name for name, _title, _text in welcome.APPS))
+        welcome.TOOLS.write_text("Discover|amass|go\n")
+        tour = welcome.Tour()
+        tour.show()
+        for number in range(tour.pages.count()):
+            tour.show_page(number)
+            self.app.processEvents()
+            for label in tour.pages.widget(number).findChildren(QLabel):
+                if label.wordWrap():
+                    self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()), label.text())
+
     def test_tools_are_counted_without_data(self):
         welcome.TOOLS.write_text("# stage | command\nDiscover|amass|go\nScan|nuclei|go\nData|seclists|git\n")
         self.assertIn("2 tools", self.text(welcome.Tour(), 3))
 
     def test_shortcuts_are_the_users_own_and_unset_ones_are_left_out(self):
         text = self.text(welcome.Tour(), 2)
-        self.assertIn("Open a terminal\nMeta\nEnter", text)
+        self.assertIn("Terminal\nMeta\nEnter", text)
         self.assertNotIn("Close the window", text)
 
     def test_the_installer_is_named_only_in_a_live_system_that_has_it(self):

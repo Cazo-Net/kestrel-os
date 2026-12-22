@@ -1,0 +1,443 @@
+#!/usr/bin/python3
+"""Change the look and behavior of the terminal, for the current user only.
+
+  valcon-terminal                    show the settings and their values
+  valcon-terminal NAME VALUE         change one, for example: valcon-terminal font-size 15
+  valcon-terminal NAME default       let one follow the desktop theme again
+  valcon-terminal keys ACTION KEYS   change a shortcut, for example: keys new-tab Ctrl+T
+  valcon-terminal reset              go back to the Valcon defaults
+"""
+import configparser
+import glob
+import hashlib
+import os
+import pathlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from xml.etree import ElementTree
+
+HOME = pathlib.Path.home()
+CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "konsole"
+SYSTEM = pathlib.Path("/usr/share/konsole")
+# Also read by /usr/share/valcon/bashrc, so it holds plain NAME='value' lines.
+SETTINGS = CONFIG / "valcon/terminal.conf"
+OWN = "ValconCustom"
+REGULAR = ",-1,5,400,0,0,0,0,0,0,0,0,0,0,1"   # the rest of a Qt font description
+
+COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
+# What each setting accepts: a list of choices, a (lowest, highest) range or a check.
+SPEC = {
+    "colors": ("Color theme", lambda v: v in schemes()),
+    "background": ("Background color", COLOR.match),
+    "text": ("Text color", COLOR.match),
+    "accent": ("Prompt color", COLOR.match),
+    "font": ("Font", lambda v: re.fullmatch(r"[\w .+-]+", v)),
+    "font-size": ("Font size", (6, 40)),
+    "line-spacing": ("Space between lines, in pixels", (0, 20)),
+    "margin": ("Space around the text, in pixels", (0, 60)),
+    "opacity": ("How solid the background is, in percent", (30, 100)),
+    "blur": ("Blur what is behind the window", ("on", "off")),
+    "cursor": ("Cursor shape", ("block", "bar", "underline")),
+    "cursor-blink": ("Blinking cursor", ("on", "off")),
+    "prompt": ("Prompt style", ("valcon", "short", "two-line", "minimal")),
+    "greeting": ("Falcon and system details in a new terminal", ("on", "off")),
+    "tab-bar": ("Tab bar", ("auto", "always", "never")),
+    "tab-position": ("Position of the tab bar", ("top", "bottom")),
+    "split-titles": ("Titles above split views", ("auto", "always", "never")),
+    "scroll-bar": ("Scroll bar", ("hidden", "left", "right")),
+    "history": ("Lines to keep, or unlimited", lambda v: v == "unlimited" or v.isdigit() and 100 <= int(v) <= 1000000),
+}
+# Values that apply when the theme's profile does not say otherwise.
+FALLBACK = {"line-spacing": "0", "margin": "1", "opacity": "100", "blur": "off", "cursor": "block",
+            "cursor-blink": "off", "prompt": "valcon", "greeting": "on", "tab-bar": "auto",
+            "tab-position": "top", "split-titles": "auto", "scroll-bar": "right", "history": "1000"}
+# Where Konsole keeps each setting: group, key and the values for our words.
+PROFILE = {
+    "line-spacing": ("Appearance", "LineSpacing", None),
+    "margin": ("General", "TerminalMargin", None),
+    "cursor": ("Cursor Options", "CursorShape", {"block": "0", "bar": "1", "underline": "2"}),
+    "cursor-blink": ("Terminal Features", "BlinkingCursorEnabled", {"on": "true", "off": "false"}),
+    "scroll-bar": ("Scrolling", "ScrollBarPosition", {"left": "0", "right": "1", "hidden": "2"}),
+}
+WINDOW = {
+    "tab-bar": ("TabBar", "TabBarVisibility",
+                {"auto": "ShowTabBarWhenNeeded", "always": "AlwaysShowTabBar", "never": "AlwaysHideTabBar"}),
+    "tab-position": ("TabBar", "TabBarPosition", {"top": "Top", "bottom": "Bottom"}),
+    "split-titles": ("SplitView", "SplitViewVisibility",
+                     {"auto": "ShowSplitHeaderWhenNeeded", "always": "AlwaysShowSplitHeader",
+                      "never": "AlwaysHideSplitHeader"}),
+}
+# Terminal shortcuts: our name -> (Konsole's action, description, keys).
+# Meta+Return opens a terminal, so Return with other keys splits one.
+KEYS = {
+    "new-tab": ("new-tab", "New tab", "Ctrl+Shift+T"),
+    "close-tab": ("close-session", "Close the tab or split view", "Ctrl+Shift+W"),
+    "next-tab": ("next-tab", "Next tab", "Shift+Right"),
+    "previous-tab": ("previous-tab", "Previous tab", "Shift+Left"),
+    "split": ("split-view-auto", "Split in the direction that fits", "Ctrl+Shift+Return"),
+    "split-down": ("split-view-top-bottom", "Split top and bottom", "Ctrl+Alt+Return"),
+    "split-right": ("split-view-left-right", "Split side by side", "Ctrl+("),
+    "focus-left": ("focus-view-left", "Go to the split view on the left", "Ctrl+Shift+Left"),
+    "focus-right": ("focus-view-right", "Go to the split view on the right", "Ctrl+Shift+Right"),
+    "focus-up": ("focus-view-above", "Go to the split view above", "Ctrl+Shift+Up"),
+    "focus-down": ("focus-view-below", "Go to the split view below", "Ctrl+Shift+Down"),
+    "maximize": ("toggle-maximize-current-view", "Enlarge a split view, or back", "Ctrl+Shift+E"),
+    "copy": ("edit_copy", "Copy", "Ctrl+Shift+C"),
+    "paste": ("edit_paste", "Paste", "Ctrl+Shift+V"),
+    "find": ("edit_find", "Find", "Ctrl+Shift+F"),
+    "larger": ("enlarge-font", "Larger text", "Ctrl++"),
+    "smaller": ("shrink-font", "Smaller text", "Ctrl+-"),
+    "clear": ("clear-history-and-reset", "Clear the terminal", "Ctrl+Shift+K"),
+}
+# KDE keeps changed keys in the user's copy of an application's menus. Konsole has one file for
+# its window and one for the sessions in it, which these actions belong to.
+MENUS = DATA.parent / "kxmlgui5/konsole"
+OUR_MENU = pathlib.Path("/etc/skel/.local/share/kxmlgui5/konsole/konsoleui.rc")
+SESSION = {"close-session", "edit_copy", "edit_paste", "edit_find", "enlarge-font", "shrink-font",
+           "clear-history-and-reset"}
+# Keys that Konsole uses for something else. With one key for two actions, neither works.
+TAKEN = {
+    "Ctrl+Shift+N": "New window", "Ctrl+Shift+Q": "Close the window", "Ctrl+Shift+M": "Menu bar",
+    "Ctrl+Shift+D": "Select text with the keyboard", "Ctrl+Shift+H": "Move the split view to a new window",
+    "Ctrl+Shift+Z": "Enlarge a split view and its text", "Ctrl+Shift+B": "Bookmark", "Ctrl+Shift+P": "Print",
+    "Ctrl+Shift+G": "Find the previous match", "F3": "Find the next match", "Shift+F3": "Find the previous match",
+    "Ctrl+Shift+R": "Watch for a prompt", "Ctrl+Shift+A": "Watch for activity", "Ctrl+Shift+I": "Watch for silence",
+    "Ctrl+Shift+[": "Make the split view smaller", "Ctrl+Shift+]": "Make the split view larger",
+    "Ctrl+Shift+\\": "Make all split views the same size", "Ctrl+Shift+.": "Type in several tabs",
+    "Ctrl+Shift+/": "Stop typing in several tabs", "Ctrl+Shift+Ins": "Paste the selection",
+    "Ctrl+Shift+F1": "Quick commands", "Ctrl+Shift+F2": "SSH manager", "Ctrl+Shift+F10": "Menu", "Shift+F10": "Menu",
+    "F11": "Full screen", "Ctrl+Ins": "Copy", "Shift+Ins": "Paste", "Ctrl+PgDown": "Next tab",
+    "Ctrl+PgUp": "Previous tab", "Ctrl+Tab": "Last used tab", "Ctrl+Shift+Tab": "Last used tab, backwards",
+    "Ctrl+Alt+Left": "Move the tab left", "Ctrl+Alt+Right": "Move the tab right", "Ctrl+Alt+S": "Rename the tab",
+    "Ctrl+Alt+N": "Next profile", "Ctrl+Alt+M": "Previous profile", "Ctrl+Alt+U": "Upload with ZModem",
+    "Ctrl+Alt+0": "Normal text size", "Ctrl+Alt+[": "Show where commands start", "Ctrl+Alt+]": "Mark where commands start",
+    "Ctrl+Alt+\\": "Line numbers",
+} | {f"Alt+{n}": f"Go to tab {n or 10}" for n in range(10)}
+
+
+def ini(path):
+    parser = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
+    parser.optionxform = str
+    parser.read(path)
+    return parser
+
+
+def run(*command):
+    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+
+
+def schemes():
+    """The installed color themes as {name: file}, without our own generated one."""
+    return {pathlib.Path(p).stem: p for folder in (SYSTEM, DATA)
+            for p in sorted(glob.glob(f"{glob.escape(str(folder))}/*.colorscheme"))
+            if not pathlib.Path(p).stem.startswith(OWN)}
+
+
+def desktop_theme():
+    """The name of the terminal theme that belongs to the desktop theme."""
+    package = run("kreadconfig6", "--file", "kdeglobals", "--group", "KDE", "--key", "LookAndFeelPackage")
+    name = "Valcon" + package.rpartition(".")[2].capitalize()
+    return name if (SYSTEM / f"{name}.profile").exists() else "ValconDark"
+
+
+def saved():
+    """What the user has changed, and nothing else."""
+    values = {}
+    if SETTINGS.exists():
+        for line in SETTINGS.read_text().splitlines():
+            name, _, value = line.partition("=")
+            try:
+                values[name.strip().lower().replace("_", "-")] = "".join(shlex.split(value, comments=True))
+            except ValueError:
+                pass
+    return {k: v for k, v in values.items() if k in SPEC and valid(k, v)}
+
+
+def wanted():
+    """What differs from the desktop theme: the user's changes, and the desktop's accent color."""
+    mine = saved()
+    if not mine.keys() & {"colors", "accent"}:
+        color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
+        if color:
+            mine["accent"] = "#" + "".join(f"{int(n):02X}" for n in color.split(",")[:3])
+    return mine
+
+
+def valid(name, value):
+    rule = SPEC[name][1]
+    if callable(rule):
+        return bool(rule(value))
+    if isinstance(rule[0], int):
+        return value.isdigit() and rule[0] <= int(value) <= rule[1]
+    return value in rule
+
+
+def defaults(theme=None):
+    """The value of every setting when the user has not changed it."""
+    theme = theme or desktop_theme()
+    values = dict(FALLBACK, colors=theme)
+    profile = ini(SYSTEM / f"{theme}.profile")
+    font = profile.get("Appearance", "Font", fallback="JetBrains Mono,12").split(",")
+    values["font"], values["font-size"] = font[0], font[1]
+    for name, (group, key, words) in PROFILE.items():
+        value = profile.get(group, key, fallback=None)
+        if value is not None:
+            values[name] = {v: k for k, v in words.items()}.get(value, values[name]) if words else value
+    return values
+
+
+def scheme_values(name):
+    """The parts of a color theme that can be changed one by one."""
+    scheme = ini(schemes()[name])
+
+    def color(group):
+        value = scheme.get(group, "Color", fallback="128,128,128")
+        return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
+
+    return {"background": color("Background"), "text": color("Foreground"), "accent": color("Color3"),
+            "opacity": str(round(100 * scheme.getfloat("General", "Opacity", fallback=1))),
+            "blur": "on" if scheme.get("General", "Blur", fallback="false") == "true" else "off"}
+
+
+def effective():
+    """The value in use for every setting."""
+    mine, values = wanted(), defaults()
+    values["colors"] = mine.get("colors", values["colors"])
+    values.update(scheme_values(values["colors"]))
+    values.update({k: v for k, v in mine.items() if k in SPEC})
+    return values
+
+
+def keys():
+    """The keys of every shortcut that can be changed here."""
+    now = {part.get("name"): part.get("shortcut") for action in ("new-tab", "edit_copy")   # one from each file
+           for part in changes(menu(action)[1]) if part.get("shortcut") is not None}
+    return {name: now.get(action, default) for name, (action, _text, default) in KEYS.items()}
+
+
+def changed():
+    """The names of the settings and, with key- in front, the shortcuts that the user has changed."""
+    return {*saved(), *(f"key-{name}" for name, value in keys().items() if value != KEYS[name][2])}
+
+
+def write_config(group, key, value):
+    run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key,
+        *(["--delete"] if value is None else [value]))
+
+
+def text_of(parser):
+    return "".join(f"[{s}]\n" + "".join(f"{k}={v}\n" for k, v in parser[s].items()) + "\n" for s in parser.sections())
+
+
+def apply(history=False):
+    """Write Konsole's files from the saved settings and update the open terminals."""
+    mine, theme = wanted(), desktop_theme()
+    DATA.mkdir(parents=True, exist_ok=True)
+    old = [p for p in DATA.glob(OWN + "*") if p.suffix in (".profile", ".colorscheme")]
+
+    scheme_name, scheme_text = mine.get("colors", theme), ""
+    if mine.keys() & {"background", "text", "accent", "opacity", "blur"}:
+        scheme = ini(schemes()[scheme_name])
+        for name, groups in (("background", ("Background", "BackgroundIntense")),
+                             ("text", ("Foreground", "ForegroundIntense")), ("accent", ("Color3", "Color3Intense"))):
+            for group in groups if name in mine else ():
+                if not scheme.has_section(group):
+                    scheme.add_section(group)
+                scheme[group]["Color"] = ",".join(str(int(mine[name][i:i + 2], 16)) for i in (1, 3, 5))
+        if "opacity" in mine:
+            scheme["General"]["Opacity"] = str(int(mine["opacity"]) / 100)
+        if "blur" in mine:
+            scheme["General"]["Blur"] = "true" if mine["blur"] == "on" else "false"
+        scheme["General"]["Description"] = "My Valcon colors"
+        scheme_text = text_of(scheme)
+
+    profile = configparser.RawConfigParser()
+    profile.optionxform = str
+
+    def put(group, key, value):
+        if not profile.has_section(group):
+            profile.add_section(group)
+        profile[group][key] = value
+
+    for name, (group, key, words) in PROFILE.items():
+        if name in mine:
+            put(group, key, words[mine[name]] if words else mine[name])
+    if mine.keys() & {"font", "font-size"}:
+        base = defaults(theme)
+        put("Appearance", "Font", f"{mine.get('font', base['font'])},{mine.get('font-size', base['font-size'])}" + REGULAR)
+    if "history" in mine:
+        unlimited = mine["history"] == "unlimited"
+        put("Scrolling", "HistoryMode", "2" if unlimited else "1")
+        if not unlimited:
+            put("Scrolling", "HistorySize", mine["history"])
+
+    if scheme_text:
+        # Konsole reads a color theme only once, so open terminals see a change only under a new name.
+        scheme_name = f"{OWN}-{hashlib.sha256(scheme_text.encode()).hexdigest()[:6]}"
+        (DATA / f"{scheme_name}.colorscheme").write_text(scheme_text)
+    active = theme
+    if profile.sections() or scheme_name != theme:
+        active = OWN
+        put("Appearance", "ColorScheme", scheme_name)
+        put("General", "Name", active)
+        put("General", "Parent", str(SYSTEM / f"{theme}.profile"))
+        (DATA / f"{active}.profile").write_text(text_of(profile))
+    write_config("Desktop Entry", "DefaultProfile", f"{active}.profile")
+
+    for name, (group, key, words) in WINDOW.items():
+        write_config(group, key, words[mine[name]] if name in mine else None)
+    if not (MENUS / "konsoleui.rc").exists():
+        reset_keys()   # an account from before Valcon had split keys of its own
+
+    update_open_terminals(scheme_name, history)
+    for path in old:
+        if path.stem not in (active, scheme_name):
+            path.unlink(missing_ok=True)
+
+
+def update_open_terminals(scheme, history):
+    """Tell each open Konsole tab the new values, with the escape code that konsoleprofile uses.
+
+    Konsole keeps the old font in open tabs, whichever way it is told. It drops all pictures in
+    them, such as the falcon of the greeting, when it is told how many lines to keep.
+    """
+    now = effective()
+    values = {key: words[now[name]] if words else now[name] for name, (_, key, words) in PROFILE.items()}
+    cursor = {key: values.pop(key) for key in ("CursorShape", "BlinkingCursorEnabled")}
+    values["ColorScheme"] = scheme
+    if history:
+        values.update({"HistoryMode": "2"} if now["history"] == "unlimited" else {"HistoryMode": "1", "HistorySize": now["history"]})
+    screens = []
+    for service in run("qdbus6").split():
+        if not service.startswith("org.kde.konsole"):
+            continue
+        for path in run("qdbus6", service).split():
+            if path.startswith("/Sessions/"):
+                pid = run("qdbus6", service, path, "org.kde.konsole.Session.processId")
+                try:
+                    screens.append(os.readlink(f"/proc/{int(pid)}/fd/0"))
+                except (OSError, ValueError):
+                    pass  # the tab was closed, or runs as another user
+    # The cursor goes last and on its own, because Konsole resets it when it applies the rest.
+    for part in (values, cursor) if screens else ():
+        message = "\033]50;" + ";".join(f"{k}={v}" for k, v in part.items()) + "\a"
+        for screen in screens:
+            if screen.startswith("/dev/pts/"):
+                try:
+                    with open(os.open(screen, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK), "w") as tab:
+                        tab.write(message)
+                except OSError:
+                    pass
+        time.sleep(.3)
+
+
+def menu(action):
+    """The file with the keys of one of Konsole's actions, and what is in it."""
+    path = MENUS / ("sessionui.rc" if action in SESSION else "konsoleui.rc")
+    try:
+        return path, ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError):
+        return path, ElementTree.Element("gui", name="konsole", version="0")   # Konsole adds its menus
+
+
+def changes(root):
+    """The part of a menu file that holds the user's keys."""
+    for part in root.iterfind("ActionProperties"):
+        if part.get("scheme", "Default") == "Default":
+            return part
+    return ElementTree.SubElement(root, "ActionProperties", scheme="Default")
+
+
+def write_key(action, value):
+    path, root = menu(action)
+    part = changes(root)
+    for old in part.findall(f"Action[@name='{action}']"):
+        part.remove(old)
+    ElementTree.SubElement(part, "Action", name=action, shortcut=value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ElementTree.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def reset_keys():
+    (MENUS / "sessionui.rc").unlink(missing_ok=True)
+    MENUS.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OUR_MENU, MENUS / "konsoleui.rc")
+
+
+def save(values):
+    history = values.get("history") != saved().get("history")
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    text = "# Written by valcon-terminal. Only what differs from the Valcon defaults is here.\n"
+    text += "".join(f"{k.upper().replace('-', '_')}={shlex.quote(v)}\n" for k, v in sorted(values.items()))
+    temporary = SETTINGS.with_suffix(".new")
+    temporary.write_text(text)
+    temporary.replace(SETTINGS)
+    apply(history)
+
+
+def change(name, value):
+    if name not in SPEC:
+        sys.exit(f"No setting called {name}. Run valcon-terminal to see them all.")
+    values = saved()
+    if value == "default":
+        values.pop(name, None)
+        if name == "colors":  # single colors belong to the color theme they were chosen for
+            for part in ("background", "text", "accent"):
+                values.pop(part, None)
+    elif valid(name, value):
+        values[name] = value
+        if name == "colors":
+            for part in ("background", "text", "accent"):
+                values.pop(part, None)
+    else:
+        rule = SPEC[name][1]
+        allowed = (", ".join(schemes()) if name == "colors" else "a color such as #1A2B3C" if rule == COLOR.match
+                   else "100 to 1000000, or unlimited" if name == "history" else "the name of an installed font" if callable(rule)
+                   else f"{rule[0]} to {rule[1]}" if isinstance(rule[0], int) else ", ".join(rule))
+        sys.exit(f"{name} can be: {allowed}")
+    save(values)
+
+
+def change_keys(name, value):
+    if name not in KEYS:
+        sys.exit(f"No action called {name}. Available: {', '.join(KEYS)}")
+    action, _text, default = KEYS[name]
+    if value == "default":
+        value = default
+    elif value and not re.fullmatch(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})", value):
+        sys.exit("Write the keys like Ctrl+Shift+T")
+    used = [KEYS[n][1] for n, v in keys().items() if value and v == value and n != name]
+    used += [TAKEN[value]] if value in TAKEN else []
+    if used:
+        sys.exit(f"{value} is already used for: {used[0]}")
+    write_key(action, value)
+
+
+def main(args):
+    if not args:
+        mine = changed()
+        for name, value in sorted(effective().items(), key=lambda item: list(SPEC).index(item[0])):
+            print(f"{'*' if name in mine else ' '} {name:14} {value:16} {SPEC[name][0]}")
+        for name, value in keys().items():
+            print(f"{'*' if 'key-' + name in mine else ' '} keys {name:14} {value or 'none':18} {KEYS[name][1]}")
+        print("\n* = changed by you. The rest follows the desktop theme.")
+    elif args == ["apply"]:  # called when the desktop theme changes
+        apply()
+    elif args == ["reset"]:
+        reset_keys()
+        save({})
+    elif len(args) == 3 and args[0] == "keys":
+        change_keys(*args[1:])
+    elif len(args) == 2 and args[0] != "keys":
+        change(*args)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
