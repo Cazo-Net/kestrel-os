@@ -1,0 +1,21 @@
+# The languages the setup offers: locale, name in its own language, keyboard layout, time zone.
+# The last two are only the first suggestion. A language is left out when no font can show it.
+en_US	English (United States)	us	America/New_York
+en_GB	English (United Kingdom)	gb	Europe/London
+ar_EG	العربية	ara	Africa/Cairo
+de_DE	Deutsch	de	Europe/Berlin
+es_ES	Español	es	Europe/Madrid
+fr_FR	Français	fr	Europe/Paris
+hi_IN	हिन्दी	in	Asia/Kolkata
+id_ID	Bahasa Indonesia	us	Asia/Jakarta
+it_IT	Italiano	it	Europe/Rome
+ja_JP	日本語	jp	Asia/Tokyo
+ko_KR	한국어	kr	Asia/Seoul
+ms_MY	Bahasa Melayu	us	Asia/Kuala_Lumpur
+nl_NL	Nederlands	us	Europe/Amsterdam
+pl_PL	Polski	pl	Europe/Warsaw
+pt_BR	Português (Brasil)	br	America/Sao_Paulo
+ru_RU	Русский	ru	Europe/Moscow
+tr_TR	Türkçe	tr	Europe/Istanbul
+uk_UA	Українська	ua	Europe/Kyiv
+zh_CN	简体中文	us	Asia/Shanghai

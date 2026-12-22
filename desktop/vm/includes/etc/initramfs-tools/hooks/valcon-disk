@@ -1,0 +1,8 @@
+#!/bin/sh
+# What scripts/local-top/valcon-disk needs before the disk is open.
+[ "$1" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/sbin/cryptsetup
+mkdir -p "$DESTDIR/etc/valcon-disk"
+cp /etc/valcon-disk/key /etc/valcon-disk/partition "$DESTDIR/etc/valcon-disk/"
+manual_add_modules dm_mod dm_crypt crypto_null ecb xts aes_generic aesni_intel sha256_generic af_alg algif_skcipher algif_hash
