@@ -1,0 +1,37 @@
+"""Keep the computer awake for work that goes on without the user.
+
+After 15 minutes without keyboard and mouse, KDE puts a computer to sleep, but never a virtual
+machine. This holds off only that: pressing Sleep or closing a laptop still works.
+"""
+import sys
+
+from gi.repository import Gio, GLib
+
+SLEEP, SCREEN = "org.freedesktop.PowerManagement.Inhibit", "org.freedesktop.ScreenSaver"
+PLACES = {SLEEP: "/org/freedesktop/PowerManagement/Inhibit", SCREEN: "/ScreenSaver"}
+
+
+class Awake:
+    """who is the name in KDE's list of what keeps the computer awake. With SCREEN, the screen stays on too."""
+
+    def __init__(self, who, what=SLEEP):
+        self.who, self.what, self.number = who, what, None
+        self.bus = None  # KDE takes everything back when this closes, such as at the end of the program
+
+    def hold(self, why):
+        if self.number is None:
+            self.number = self.ask("Inhibit", "(ss)", self.who, why)
+
+    def let_go(self):
+        if self.number is not None:
+            self.ask("UnInhibit", "(u)", self.number)
+            self.number = None
+
+    def ask(self, method, types, *values):
+        try:
+            self.bus = self.bus or Gio.bus_get_sync(Gio.BusType.SESSION)
+            answer = self.bus.call_sync(self.what, PLACES[self.what], self.what, method, GLib.Variant(types, values), None,
+                                        Gio.DBusCallFlags.NONE, 5000, None)
+            return answer.unpack()[0] if method == "Inhibit" else None
+        except GLib.Error as error:  # such as on a desktop without KDE's power service
+            print(f"The computer may go to sleep: {error.message}", file=sys.stderr)

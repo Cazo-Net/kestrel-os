@@ -453,6 +453,7 @@ share the rest:
 | Module | What it does |
 | --- | --- |
 | `addon.py` | Adds packages, writes down each change before it is made, and takes everything away again |
+| `awake.py` | Keeps the computer awake during work that goes on without the user. `scene.py` does it for each `Job` |
 | `job.py` | Runs a command that takes minutes, and follows how far it is |
 | `launch.py` | Picks the faster graphics card for a game or a 3D program, and starts what lasts as long as that program, such as full power |
 | `single.py` | A second start of an app shows the window that is already open |

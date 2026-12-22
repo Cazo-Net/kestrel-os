@@ -7,12 +7,11 @@ import os
 import select
 import sys
 
-from gi.repository import Gio, GLib
+sys.path.insert(0, "/usr/lib/valcon-apps")
+from valcon_apps.awake import SCREEN, Awake
 
-bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-bus.call_sync("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "Inhibit",
-              GLib.Variant("(ss)", ("Steam", "A game is running")), None, Gio.DBusCallFlags.NONE, -1)
+Awake("Steam", SCREEN).hold("A game is running")
 try:
-    select.select([os.pidfd_open(int(sys.argv[1]))], [], [])  # KDE takes it back when this program ends
+    select.select([os.pidfd_open(int(sys.argv[1]))], [], [])
 except ProcessLookupError:
     pass  # the game has ended already
