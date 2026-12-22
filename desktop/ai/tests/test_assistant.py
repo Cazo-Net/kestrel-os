@@ -448,6 +448,31 @@ class BoundaryTest(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_a_folder_from_someone_else_cannot_lead_to_other_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            mine = pathlib.Path(d, "mine.txt")
+            mine.write_text("my own words")
+            folder = Engagement.create(pathlib.Path(d, "client"), "X", "P", ["example.com"], []).folder
+            Engagement(folder)
+            for name in ("log.jsonl", ".lock", "findings.json.new", "missing", "runs/001-bash.txt"):
+                link = folder / name
+                link.symlink_to(mine if name != "missing" else mine.with_name("not there"))
+                with self.subTest(name), self.assertRaisesRegex(ScopeError, "is a link"):
+                    Engagement(folder)
+                link.unlink()
+            for name in ("runs", "work"):
+                (folder / name).rmdir()
+                (folder / name).symlink_to(d)
+                with self.subTest(name), self.assertRaisesRegex(ScopeError, "is a link"):
+                    Engagement(folder)
+                (folder / name).unlink()
+            os.mkfifo(folder / "log.jsonl")
+            self.assertRaisesRegex(ScopeError, "special file", Engagement, folder)
+            (folder / "log.jsonl").unlink()
+            (Engagement(folder).runs_dir / "001-bash.json").write_text(json.dumps({"run": 1, "output": "../../mine.txt"}))
+            self.assertRaises(FileNotFoundError, Engagement(folder).output, 1)
+            self.assertEqual(mine.read_text(), "my own words")
+
     def test_a_name_that_points_at_an_excluded_address_is_refused(self):
         s = Scope("X", "P", ["example.com", "203.0.113.0/24"], ["203.0.113.9"])
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("203.0.113.9", 0))]):

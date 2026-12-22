@@ -2,23 +2,23 @@
   "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
-  "firmware": "bios",
-  "seconds": 1304,
+  "firmware": "uefi",
+  "seconds": 1517,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "130 s after power on"
+      "detail": "138 s after power on"
     },
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 374 MiB used of 3921 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 374 MiB used of 3915 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "189 s after power on"
+      "detail": "198 s after power on"
     },
     {
       "check": "Session is Wayland, user valcon",
@@ -48,7 +48,7 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1177 MiB used of 3921 MiB"
+      "detail": "1189 MiB used of 3915 MiB"
     },
     {
       "check": "Terminal opens",
@@ -56,14 +56,29 @@
       "detail": ""
     },
     {
+      "check": "Launcher finds and starts an application",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Windows use the Valcon decoration",
+      "passed": true,
+      "detail": "Plugin: com.cazonet.valcon; Compositing Type: OpenGL"
+    },
+    {
+      "check": "No errors from the Valcon launcher",
+      "passed": true,
+      "detail": ""
+    },
+    {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 10:30:24] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [22/Dec/2026 12:31:00] \"GET / HTTP/1.1\" 200 -"
     },
     {
       "check": "Meta+T turns tiling on",
       "passed": true,
-      "detail": "true"
+      "detail": ""
     },
     {
       "check": "Meta+Return opens a terminal",
@@ -72,13 +87,13 @@
     },
     {
       "check": "Windows tile side by side",
-      "passed": false,
-      "detail": "js: GEOM 10,42,1809,977"
+      "passed": true,
+      "detail": "js: GEOM 10,42,899,977 919,42,900,977"
     },
     {
       "check": "Meta+2 goes to workspace 2",
       "passed": true,
-      "detail": "2"
+      "detail": ""
     },
     {
       "check": "Meta+C opens Valcon Customize",
@@ -112,8 +127,8 @@
     },
     {
       "check": "Meta+Shift+T switches to the next theme",
-      "passed": false,
-      "detail": "* crimson    Red dusk, high contrast"
+      "passed": true,
+      "detail": "* forest     Green valleys before rain"
     },
     {
       "check": "Reset returns to the defaults",
@@ -128,7 +143,7 @@
     {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "75 s"
+      "detail": "85 s"
     }
   ]
 }

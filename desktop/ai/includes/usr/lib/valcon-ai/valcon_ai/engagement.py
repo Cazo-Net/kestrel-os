@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from . import sandbox
-from .scope import Scope
+from .scope import Scope, ScopeError
 from .text import clean, line
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
@@ -32,8 +32,17 @@ class Workspace:
     def __init__(self, folder):
         self.folder = Path(folder).resolve()
         self.runs_dir, self.work = self.folder / "runs", self.folder / "work"
+        self.refuse_links()
         for d in (self.folder, self.runs_dir, self.work):
             d.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def refuse_links(self):
+        """Valcon writes to files with known names here. In a folder from someone else, a link with such a name leads to another file."""
+        for d in (self.folder, self.runs_dir):
+            for path in d.iterdir() if d.is_dir() else ():
+                if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                    raise ScopeError(f"{path} is a link or a special file, so this folder was not opened. "
+                                     "Valcon could change a file somewhere else through it.")
 
     def log(self, event, **details):
         """Append to the record of what was suggested, refused, approved and run."""
@@ -49,7 +58,7 @@ class Workspace:
     def output(self, number):
         for run in self.runs():
             if run["run"] == number:
-                return (self.runs_dir / run["output"]).read_text(errors="replace")
+                return (self.runs_dir / Path(run["output"]).name).read_text(errors="replace")
         raise KeyError(number)
 
     def next_run(self):

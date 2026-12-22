@@ -10,6 +10,7 @@ Rectangle {
     color: config.panel
 
     property int session: sessionModel.lastIndex
+    property string sessionName
     property string message
     property bool busy
 
@@ -164,7 +165,7 @@ Rectangle {
         Picker {
             model: sessionModel
             currentIndex: root.session
-            currentText: strings.session.replace(/:?\s*$/, "") + ": " + (sessionNames.objectAt(root.session)?.name ?? "")
+            currentText: strings.session.replace(/:?\s*$/, "") + ": " + root.sessionName
             onPicked: index => root.session = index
         }
         Picker {
@@ -189,10 +190,15 @@ Rectangle {
         }
     }
     Instantiator {
-        id: sessionNames
         model: sessionModel
-        QtObject {
+        Binding {
+            required property int index
             required property string name
+            target: root
+            property: "sessionName"
+            value: name
+            when: index === root.session
+            restoreMode: Binding.RestoreNone
         }
     }
 
