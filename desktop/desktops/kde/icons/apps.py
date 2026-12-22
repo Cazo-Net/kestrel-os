@@ -79,6 +79,8 @@ def apps(falcon):
                              + line("M29.5 31 V27 a4.5 4.5 0 0 1 9 0 V31", "#C96F08", 2.8) + bar(26, 30, 16, 12, AMBER, 2.5) + dot(34, 35.2, 1.8, "#14100A") + bar(33.1, 35.4, 1.8, 3.6, "#14100A", .9)),
         "valcon-monitor": tile(line("M18.5 43 A17 17 0 1 1 45.5 43", WHITE, 3.5) + line("M32 33 L41 23.5", AMBER, 3.5) + dot(32, 33, 4, AMBER)
                                + line("M26 45 H38", WHITE, 2.5)),
+        "valcon-storage": tile(line("M25.5 25 V14.5 H38.5 V25") + '<path d="M19.5 25 H44.5 V46 a4 4 0 0 1 -4 4 H23.5 a4 4 0 0 1 -4 -4 Z" fill="#F2F4F7"/>'
+                               + line("M28 36 V33.5 a4 4 0 0 1 8 0 V36", "#C96F08", 2.6) + bar(25, 35.5, 14, 10, AMBER, 2)),
         "valcon-settings": tile(GEAR + dot(32, 32, 5.5, AMBER)),
         "valcon-welcome": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0")
                                + f'<path d="M41 23 L35.4 35.4 L28.6 28.6 Z" fill="{AMBER}" stroke="{AMBER}" stroke-width="1.5" stroke-linejoin="round"/>'
