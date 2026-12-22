@@ -1,0 +1,157 @@
+{
+  "iso": "b13.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "secureboot",
+  "encrypted": false,
+  "beside_windows": true,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 3300,
+  "checks": [
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer finishes",
+      "passed": true,
+      "detail": "1847 s"
+    },
+    {
+      "check": "The start menu offers Valcon and Windows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Choosing Windows starts Microsoft's boot file (a stand-in)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It runs from the disk",
+      "passed": true,
+      "detail": "/dev/vda6 ext4"
+    },
+    {
+      "check": "Valcon's partitions start at full MiB, and the installer's sfdisk is gone",
+      "passed": true,
+      "detail": "62912512\n65009664"
+    },
+    {
+      "check": "The locked Windows partition and the one beside it are unchanged",
+      "passed": true,
+      "detail": "b6cec9ad5a1c0ed665ad979f5ee4e1427df365427dbae9a25e5df802c3f0f97d  -\n977fde224daa64428c9de823effc4d1f1d6106539cefee9a5615c6f08c1ebb1a  -\n977fde224daa64428c9de823effc4d1f1d6106539cefee9a5615c6f08c1ebb1a  -"
+    },
+    {
+      "check": "The clock works for both, and Microsoft's boot files are there",
+      "passed": true,
+      "detail": "LOCAL /boot/efi/EFI: BOOT debian Microsoft valcon  /boot/efi/EFI/Microsoft/Boot: BCD bootmgfw.efi"
+    },
+    {
+      "check": "Secure Boot is on",
+      "passed": true,
+      "detail": "SecureBoot enabled"
+    },
+    {
+      "check": "The firmware has a Valcon entry",
+      "passed": true,
+      "detail": "BootCurrent: 0003; Timeout: 0 seconds; BootOrder: 0003,0002,0000; Boot0000* UiApp\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device\tPciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* valcon\tHD(1,GPT,2695e183-27f4-4e1c-852c-76c46843bb52,0x800,0x32000)/File(\\EFI\\valcon\\shimx64.efi)"
+    },
+    {
+      "check": "Only the owner can log in",
+      "passed": true,
+      "detail": "accounts with a password: ['robin']"
+    },
+    {
+      "check": "sudo takes the owner's password and not the old one",
+      "passed": true,
+      "detail": "0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt"
+    },
+    {
+      "check": "The installer and live packages are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services in the session",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Valcon theme and the chosen keyboard layout",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; us"
+    },
+    {
+      "check": "Identity and network",
+      "passed": true,
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; d4d59b0ca55b4e059f1f526f2f3aeee9; enp0s1:connected; lo:connected (externally)"
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": "Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security; enabled; APT::Periodic::Unattended-Upgrade \"1\";"
+    },
+    {
+      "check": "Package lists update from Debian",
+      "passed": true,
+      "detail": "Get:2 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]; Get:3 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]; Fetched 231 kB in 2s (105 kB/s); Reading package lists..."
+    },
+    {
+      "check": "Packages install and update, with GRUB and the kernel",
+      "passed": true,
+      "detail": "Processing triggers for shim-signed:amd64 (1.51~1+deb13u1+16.1-2~deb13u1) ..."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files and updates are still there after a restart",
+      "passed": true,
+      "detail": "kept; Status: install ok installed"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}
