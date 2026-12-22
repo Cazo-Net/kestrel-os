@@ -30,6 +30,8 @@ def evidence_text(e):
     """(where, what) for one piece of evidence."""
     if e["kind"] == "name":
         return "Name or type", e["text"]
+    if e["kind"] == "signature":
+        return "ClamAV signature", e["text"]
     if e["kind"] == "decoded":
         return f"Unpacked from {e['where']}", e["text"]
     where = f"Byte {e['offset']:,}" + (f", {e['note']}" if e["note"] else "")
