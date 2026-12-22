@@ -1,12 +1,12 @@
 {
   "version": "0.1.0-alpha",
   "passed": true,
-  "finished": "2026-12-22T08:37:02Z",
+  "finished": "2026-12-22T09:59:55Z",
   "checks": [
     {
       "check": "kernel boot",
       "passed": true,
-      "detail": "Linux version 6.12.119-kestrel, login after 6 s"
+      "detail": "Linux version 6.12.119-valcon, login after 10 s"
     },
     {
       "check": "no kernel panic or oops",
@@ -16,22 +16,22 @@
     {
       "check": "identity shown at boot",
       "passed": true,
-      "detail": "Kestrel OS 0.1.0-alpha / Developed by CAZO NET / Architecture: x86_64"
+      "detail": "Valcon OS 0.1.0-alpha / Developed by CAZO NET / Architecture: x86_64"
     },
     {
       "check": "non-root login",
       "passed": true,
-      "detail": "uid=1000(kestrel) gid=1000(kestrel) groups=10(wheel),1000(kestrel)"
+      "detail": "uid=1000(valcon) gid=1000(valcon) groups=10(wheel),1000(valcon)"
     },
     {
       "check": "hostname",
       "passed": true,
-      "detail": "kestrel"
+      "detail": "valcon"
     },
     {
       "check": "/etc/os-release",
       "passed": true,
-      "detail": "NAME=\"Kestrel OS\"; ID=kestrel; ID_LIKE=buildroot; VERSION=\"0.1.0-alpha\"; VERSION_ID=0.1.0-alpha; PRETTY_NAME=\"Kestrel OS 0.1.0-alpha\"; VENDOR_NAME=\"CAZO NET\"; HOME_URL=\"https://github.com/Cazo-Net/Kestrel-OS\""
+      "detail": "NAME=\"Valcon OS\"; ID=valcon; ID_LIKE=buildroot; VERSION=\"0.1.0-alpha\"; VERSION_ID=0.1.0-alpha; PRETTY_NAME=\"Valcon OS 0.1.0-alpha\"; VENDOR_NAME=\"CAZO NET\"; HOME_URL=\"https://github.com/Cazo-Net/valcon-os\""
     },
     {
       "check": "root filesystem",
@@ -61,7 +61,7 @@
     {
       "check": "memory use under 128 MiB",
       "passed": true,
-      "detail": "29 MiB used of 486 MiB"
+      "detail": "33 MiB used of 486 MiB"
     },
     {
       "check": "clean reboot",

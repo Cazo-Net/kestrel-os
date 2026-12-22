@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "",
+        "Description": "Valcon OS desktop, light version",
+        "Id": "com.cazonet.valcon.light",
+        "Name": "Valcon Light",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-APIVersion": "2"
+}

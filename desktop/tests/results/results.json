@@ -1,0 +1,74 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "accelerator": "tcg (no KVM)",
+  "firmware": "bios",
+  "seconds": 654,
+  "checks": [
+    {
+      "check": "Boots to a login prompt",
+      "passed": true,
+      "detail": "145 s after power on"
+    },
+    {
+      "check": "Identifies as Valcon OS",
+      "passed": true,
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 363 MiB used of 3921 MiB"
+    },
+    {
+      "check": "Plasma session starts",
+      "passed": true,
+      "detail": "203 s after power on"
+    },
+    {
+      "check": "Session is Wayland, user valcon",
+      "passed": true,
+      "detail": "Name=valcon; Type=wayland; State=active"
+    },
+    {
+      "check": "Valcon theme is active",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; ValconDark"
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": "except plasma-ksplash, which timed out under software emulation"
+    },
+    {
+      "check": "Network is up",
+      "passed": true,
+      "detail": "ens2:connected lo:connected (externally) ens2             UP             10.0.2.15/24 "
+    },
+    {
+      "check": "sudo and Python work",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Memory in use on the idle desktop",
+      "passed": true,
+      "detail": "1179 MiB used of 3921 MiB"
+    },
+    {
+      "check": "Terminal opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Browser opens and loads a page",
+      "passed": true,
+      "detail": "127.0.0.1 - - [22/Dec/2026 09:42:09] \"GET / HTTP/1.1\" 200 -"
+    },
+    {
+      "check": "Password login at the login screen",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Shuts down cleanly",
+      "passed": true,
+      "detail": "72 s"
+    }
+  ]
+}

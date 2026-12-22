@@ -1,4 +1,4 @@
-# Kestrel OS top-level build. Run `make help` for the targets.
+# Valcon OS top-level build. Run `make help` for the targets.
 BR := $(MAKE) -C $(CURDIR)/upstream/buildroot O=$(CURDIR)/output \
 	BR2_EXTERNAL=$(CURDIR)/external BR2_DL_DIR=$(CURDIR)/dl
 
@@ -20,7 +20,7 @@ upstream: deps
 	@scripts/fetch-buildroot.sh
 
 config: upstream
-	$(BR) kestrel_x86_64_defconfig
+	$(BR) valcon_x86_64_defconfig
 
 build: config
 	$(BR)

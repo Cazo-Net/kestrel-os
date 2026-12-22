@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot the Kestrel OS desktop ISO in QEMU and check that it works.
+"""Boot the Valcon OS desktop ISO in QEMU and check that it works.
 
 Boots through the ISO's own GRUB menu, picks the serial console entry, waits for the
 Plasma session, checks it over the serial console, takes screenshots of the real virtual
@@ -98,7 +98,7 @@ class VM:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path,
-                   default=TOP / f"output-desktop/kestrel-desktop-{VERSION}-amd64.iso")
+                   default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results")
     p.add_argument("--uefi", help="path to an OVMF firmware image, to test UEFI boot")
     a = p.parse_args()
@@ -119,17 +119,17 @@ def main():
         for k in ("home", "down", "down", "ret"):
             vm.key(k)
             time.sleep(0.5)
-        vm.expect(r"kestrel login:", 200 * slow)
+        vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
-        vm.serial.sendall(b"kestrel\n")
+        vm.serial.sendall(b"valcon\n")
         vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"live\n")
+        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
 
-        rc, out = vm.run("kestrel-info")
-        check("Identifies as Kestrel OS", f"Kestrel OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
+        rc, out = vm.run("valcon-info")
+        check("Identifies as Valcon OS", f"Valcon OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
 
         # Wait for the desktop: shell and compositor running, splash gone.
         end = time.time() + 300 * slow
@@ -143,9 +143,9 @@ def main():
         vm.screenshot("2-desktop")
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
-        check("Session is Wayland, user kestrel", "Type=wayland" in out and "Name=kestrel" in out, out.replace("\n", "; "))
+        check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
         rc, out = vm.run("kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage; kreadconfig6 --file kdeglobals --group General --key ColorScheme")
-        check("Kestrel theme is active", "com.cazonet.kestrel" in out and "Kestrel" in out.split("\n")[-1], out.replace("\n", "; "))
+        check("Valcon theme is active", "com.cazonet.valcon" in out and "Valcon" in out.split("\n")[-1], out.replace("\n", "; "))
         rc, out = vm.run("systemctl --failed --no-legend --plain; systemctl --user --failed --no-legend --plain")
         failed = [l for l in out.splitlines() if l]
         note = ""
@@ -162,7 +162,7 @@ def main():
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
         # Applications: start each in the session, then look at it.
-        vm.run("(kstart -- konsole --hold -e kestrel-info >/dev/null 2>&1 &)")
+        vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
         time.sleep(5 * slow)
         rc, _ = vm.run("pgrep -x konsole")
         check("Terminal opens", rc == 0)
@@ -172,7 +172,7 @@ def main():
         vm.screenshot("4-menu")
         vm.key("esc")
         # Serve a page over HTTP, so the browser check covers its network path too.
-        vm.run("pkill konsole; mkdir -p /tmp/www; echo '<h1>Kestrel OS browser test</h1>' > /tmp/www/index.html; "
+        vm.run("pkill konsole; mkdir -p /tmp/www; echo '<h1>Valcon OS browser test</h1>' > /tmp/www/index.html; "
                "(python3 -m http.server -d /tmp/www 8000 >/tmp/http.log 2>&1 &)")
         vm.run("(kstart -- firefox-esr http://localhost:8000/ >/dev/null 2>&1 &)")
         time.sleep(15 * slow)
@@ -182,10 +182,11 @@ def main():
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill firefox; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
-        time.sleep(8 * slow)
+        vm.run("for i in $(seq 100); do pgrep sddm-greeter && break; sleep 2; done")
+        time.sleep(5 * slow)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("6-login")
-        for k in ("l", "i", "v", "e", "ret"):
+        for k in (*"valcon", "ret"):
             vm.key(k)
             time.sleep(0.3)
         time.sleep(15 * slow)
@@ -193,12 +194,14 @@ def main():
         check("Password login at the login screen", rc != 0 and rc2 == 0)
         vm.screenshot("7-after-login")
 
+        asked = time.time()
         vm.serial.sendall(b"sudo systemctl poweroff\n")
         try:
             vm.proc.wait(90 * slow)
-            check("Shuts down cleanly", vm.proc.returncode == 0)
+            check("Shuts down cleanly", vm.proc.returncode == 0, f"{time.time() - asked:.0f} s")
         except subprocess.TimeoutExpired:
             check("Shuts down cleanly", False, "still running")
+            vm.screenshot("failure")
     except (TimeoutError, RuntimeError) as e:
         check("Test run completed", False, str(e))
         try:

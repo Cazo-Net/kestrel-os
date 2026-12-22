@@ -5,7 +5,7 @@ terminal-font: "Unifont Regular 16"
 + label {
 	left = 8%
 	top = 26%
-	text = "Kestrel OS"
+	text = "Valcon OS"
 	color = "#F09E48"
 	font = "Unifont Regular 16"
 }
