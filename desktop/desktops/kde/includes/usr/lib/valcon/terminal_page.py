@@ -209,7 +209,7 @@ class TerminalPage(QWidget):
         row = QHBoxLayout()
         reset = QPushButton("Reset the terminal")
         reset.clicked.connect(self.reset)
-        try_it = QPushButton(QIcon.fromTheme("utilities-terminal"), "Open a terminal")
+        try_it = QPushButton(QIcon.fromTheme("utilities-terminal-symbolic"), "Open a terminal")
         try_it.clicked.connect(lambda: subprocess.Popen(["konsole"], stderr=subprocess.DEVNULL, start_new_session=True))
         row.addWidget(reset)
         row.addStretch()
