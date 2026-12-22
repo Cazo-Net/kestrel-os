@@ -184,7 +184,8 @@ class Window(QWidget):
         self.themes.mark(desktop.current_theme())
         color = desktop.accent()
         self.accent_reset.setVisible(color != "theme")
-        self.accent.set_color(self.palette().color(QPalette.ColorRole.Highlight).name().upper() if color == "theme" else color)
+        own = self.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight).name().upper()
+        self.accent.set_color(own if color == "theme" else color)
 
     def windows_page(self):
         widget, box = self.page("Windows and workspaces", "Snapped windows share the screen: each new one takes a part of the free space.")
