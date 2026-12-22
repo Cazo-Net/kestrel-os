@@ -1,14 +1,14 @@
 {
-  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "iso": "iso23.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "firmware": "bios",
-  "seconds": 1348,
+  "seconds": 1404,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "129 s after power on"
+      "detail": "116 s after power on"
     },
     {
       "check": "The live user needs no password",
@@ -18,12 +18,12 @@
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 428 MiB used of 3921 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 435 MiB used of 3921 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "194 s after power on"
+      "detail": "211 s after power on"
     },
     {
       "check": "The desktop shows",
@@ -43,7 +43,7 @@
     {
       "check": "No failed services",
       "passed": true,
-      "detail": "except plasma-ksplash, which timed out under software emulation"
+      "detail": ""
     },
     {
       "check": "Startup repeats no setup work",
@@ -98,7 +98,7 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1066 MiB used of 3921 MiB"
+      "detail": "1080 MiB used of 3921 MiB"
     },
     {
       "check": "Terminal opens",
@@ -128,7 +128,7 @@
     {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 20:05:41] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [22/Dec/2026 20:52:52] \"GET / HTTP/1.1\" 200 -"
     },
     {
       "check": "Meta+T turns tiling on",
@@ -199,7 +199,7 @@
     {
       "check": "Reset returns to the defaults",
       "passed": true,
-      "detail": "Performance mode is off; Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
+      "detail": "Performance mode is off; Startup sound on; Splash on; Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
     },
     {
       "check": "Performance mode turns effects and indexing off",
@@ -239,7 +239,7 @@
     {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "73 s"
+      "detail": "72 s"
     }
   ]
 }
