@@ -55,12 +55,7 @@ def main():
         time.sleep(wait * SLOW)
 
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")  # any key stops the countdown, once the menu is there
-        for k in ("end", "ret"):  # the serial console entry is the last one
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         if b"assword" in vm.expect(r"[Pp]assword:|\$ ", 60 * SLOW)[0]:

@@ -31,10 +31,7 @@ def main():
 
     vm = VM(a.iso, a.results, None, memory=a.memory)
     try:
-        time.sleep(5 if KVM else 12)
-        for k in ("home", "down", "down", "ret"):   # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"[Pp]assword:", 60 * slow)

@@ -123,6 +123,17 @@ class VM:
         self.buf = self.buf[m.end():]
         return m
 
+    def serial_console(self):
+        """Choose "Start messages" in the start menu, which also opens a serial console. Its key
+        works before the menu shows, and this presses it until the kernel answers."""
+        for _ in range(240):
+            self.key("m")
+            try:
+                return self.expect("Linux version", 0.3)
+            except TimeoutError:
+                pass
+        raise TimeoutError("the start menu did not take the key")
+
     def run(self, command, timeout=300):
         """Run a shell command (echo is off) and return (exit status, output)."""
         self.buf = b""
@@ -168,9 +179,7 @@ def main():
             vm.key("esc")
         time.sleep(1)
         vm.screenshot("1-boot-menu")
-        for k in ("home", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
         vm.serial.sendall(b"valcon\n")

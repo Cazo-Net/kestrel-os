@@ -1,0 +1,18 @@
+#!/bin/sh
+# When the start menu shows itself. This comes behind all entries, so it knows about them.
+set -e
+# Another system on this computer: offer the choice at every start. This script writes to the file
+# that already holds the other entries.
+if [ -f /proc/self/fd/1 ] && grep -q osprober- /proc/self/fd/1; then
+	cat <<-END
+		set timeout_style=menu
+		set timeout=10
+	END
+fi
+# Esc opens the menu without help, Shift doesn't.
+cat <<END
+if keystatus --shift ; then
+	set timeout_style=menu
+	set timeout=-1
+fi
+END

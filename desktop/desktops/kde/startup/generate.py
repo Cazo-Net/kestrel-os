@@ -55,7 +55,7 @@ def boot_picture(job):
 
 
 def field(accent):
-    """The frame for a disk's password. One corner is cut like Valcon's windows."""
+    """The frame for a disk's passphrase. One corner is cut like Valcon's windows."""
     w, h, corner = 380, 46, 14
     big = Image.new("RGBA", (4 * w, 4 * h))
     outline = [(2, 2), (4 * w - 3, 2), (4 * w - 3, 4 * (h - corner)), (4 * (w - corner), 4 * h - 3), (2, 4 * h - 3)]
@@ -91,8 +91,8 @@ def boot_screen(themes):
         picture.save(theme / f"{c}.png")
     text(*MAKER).save(theme / "maker.png")
     name().save(pieces / "name.png")
-    text("Enter the password for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
-    text("That password didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
+    text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
     field(LINE).save(theme / "entry.png")
     dot = Image.new("L", (40, 40))

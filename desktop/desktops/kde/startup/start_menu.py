@@ -172,6 +172,17 @@ terminal-border: "0"
 	top = 50%+{ROWS * (ROW + GAP) // 2 + 26}
 	file = "keys.png"
 }}
+# Only when the menu waits: on a computer with a second system.
++ label {{
+	id = "__timeout__"
+	left = 53%+{WIDTH - 160}
+	top = 50%+{ROWS * (ROW + GAP) // 2 + 27}
+	width = 160
+	align = "right"
+	font = "Saira Medium 20"
+	color = "{QUIET}"
+	text = "Starts in %d s"
+}}
 """
 
 
