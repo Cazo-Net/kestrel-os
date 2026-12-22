@@ -4,6 +4,7 @@ Borg writes into a new private folder first. Only when that worked are the files
 place. A file that exists and differs is kept beside the restored one, under another name.
 """
 import datetime
+import errno
 import filecmp
 import os
 import shutil
@@ -28,7 +29,7 @@ def same(a, b):
     if stat.S_ISDIR(x.st_mode):
         names = {p.name for p in a.iterdir()} - {".lock"}
         return names == {p.name for p in b.iterdir()} - {".lock"} and all(same(a / n, b / n) for n in names)
-    return stat.S_ISREG(x.st_mode) and filecmp.cmp(a, b, shallow=False)
+    return not stat.S_ISREG(x.st_mode) or filecmp.cmp(a, b, shallow=False)   # a pipe has no content
 
 
 def beside(path, why):
@@ -42,39 +43,67 @@ def beside(path, why):
     raise FileExistsError(path)
 
 
+def move(source, target):
+    """Move a file or folder to a name that is free, also to another disk, and also if it is read-only."""
+    mode = source.lstat().st_mode
+    folder = stat.S_ISDIR(mode)
+    if folder:
+        source.chmod(0o700)   # moving a folder writes to it
+    try:
+        os.rename(source, target)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        if folder:
+            shutil.copytree(source, target, symlinks=True)
+        else:
+            shutil.copy2(source, target, follow_symlinks=False)
+    if folder:
+        target.chmod(stat.S_IMODE(mode))
+
+
 def put(source, target, result):
-    if not os.path.lexists(target):
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(source, target)
-        result["restored"] += 1
-    elif source.is_dir() and not source.is_symlink() and target.is_dir():
-        if is_vault(source) or is_vault(target):
-            # Files of two states of a vault must never be mixed, so it stays whole
-            if not same(source, target):
-                new = beside(target, "restored")
-                shutil.move(source, new)
-                result["restored"] += 1
-                result["beside"].append(str(new))
-            return
-        source.chmod(0o700)
-        for child in sorted(source.iterdir()):
-            put(child, target / child.name, result)
-    elif not same(source, target):
-        old = beside(target, "before restore")
-        target.rename(old)
-        shutil.move(source, target)
-        result["restored"] += 1
-        result["beside"].append(str(old))
+    """Bring source to its place at target. What cannot be brought is noted, and the rest goes on."""
+    try:
+        if not os.path.lexists(target):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            move(source, target)
+            result["restored"] += 1
+        elif source.is_dir() and not source.is_symlink() and target.is_dir():
+            if is_vault(source) or is_vault(target):
+                # Files of two states of a vault must never be mixed, so it stays whole
+                if not same(source, target):
+                    new = beside(target, "restored")
+                    move(source, new)
+                    result["restored"] += 1
+                    result["beside"].append(str(new))
+                return
+            source.chmod(0o700)
+            for child in sorted(source.iterdir()):
+                put(child, target / child.name, result)
+        elif not same(source, target):
+            old = beside(target, "before restore")
+            target.rename(old)
+            try:
+                move(source, target)
+            except OSError:
+                old.rename(target)
+                raise
+            result["restored"] += 1
+            result["beside"].append(str(old))
+    except OSError as e:
+        result["failed"].append(f"{target}: {e.strerror or e}")
 
 
 def restore(repo, archive, paths, new_folder, note=None):
     """Restore paths, or everything without any, from an archive of repo.archives().
 
-    Returns the folder, how many items came back, what was kept beside them, and Borg's warnings.
+    Returns the folder, how many items came back, what was kept beside them, what failed, and Borg's warnings.
     """
     staging = Path(tempfile.mkdtemp(prefix=".valcon-restore-", dir=HOME))
     try:
-        result = {"restored": 0, "beside": [], "warnings": repo.extract(archive["name"], paths, staging, note)}
+        warnings = [text for _, text in repo.extract(archive["name"], paths, staging, note)]
+        result = {"restored": 0, "beside": [], "failed": [], "warnings": warnings}
         top = HOME
         if new_folder:
             top = beside(HOME / "Restored files", "from a backup,")
@@ -105,6 +134,8 @@ def put_outside(source, home, top, result):
 
 def remove(folder):
     """Delete the private folder, also the parts that were read-only in the backup."""
-    for path, _folders, _files in os.walk(folder):
-        os.chmod(path, 0o700)
+    for path, folders, _files in os.walk(folder):
+        for f in folders:
+            if not os.path.islink(os.path.join(path, f)):   # never change what a link points to
+                os.chmod(os.path.join(path, f), 0o700)
     shutil.rmtree(folder, ignore_errors=True)

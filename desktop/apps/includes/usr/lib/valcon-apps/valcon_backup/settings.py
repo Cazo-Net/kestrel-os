@@ -20,8 +20,8 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "valco
 RUN = Path(os.environ.get("XDG_RUNTIME_DIR") or STATE) / "valcon-backup"
 UNITS = CONFIG.parent / "systemd/user"
 HOUR = 3600
-# A little less than a day and a week, so that a backup does not slip to a later hour each time
-EVERY = {"day": 20 * HOUR, "week": 156 * HOUR}
+# Less than a day and a week, so that a backup does not slip to a later hour each time, or past the timer's last look of the day
+EVERY = {"day": 16 * HOUR, "week": 156 * HOUR}
 
 
 def write(path, text):
@@ -111,7 +111,12 @@ def running():
 
 def ask(what, secret):
     """Leave a request for the worker. The passphrase stays in memory: this folder is a tmpfs."""
-    write(RUN / "ask", json.dumps({"do": what, "passphrase": secret}))
+    write(RUN / "ask", json.dumps({"do": what, "passphrase": secret, "time": time.time()}))
+
+
+def asked():
+    """Whether a request waits for the worker."""
+    return (RUN / "ask").exists()
 
 
 def take_request():

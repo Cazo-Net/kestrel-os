@@ -4,12 +4,14 @@ import datetime
 import os
 import secrets
 import subprocess
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QLocale, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit, QListWidgetItem, QMainWindow,
-                               QMenu, QProgressBar, QScrollArea, QSpinBox, QSplitter, QStackedWidget, QTreeWidget, QTreeWidgetItem)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit,
+                               QListWidgetItem, QMainWindow, QMenu, QProgressBar, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
+                               QTreeWidget, QTreeWidgetItem)
 
 from valcon_apps import ui
 from valcon_apps.ui import box, button, label
@@ -20,6 +22,7 @@ from .settings import HOME
 BY_UUID = "/dev/disk/by-uuid"
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"   # without those that look alike
 FOUND = 500        # results that a search shows
+TEST = 90 * 24 * settings.HOUR   # after this time without a test, the window suggests one
 WHEN = (("day", "Every day"), ("week", "Every week"), ("hand", "Only when I start it"))
 DATA = Qt.ItemDataRole.UserRole
 
@@ -53,12 +56,15 @@ def size(n):
     return QLocale().formattedDataSize(int(n), 1, QLocale.DataSizeFormat.DataSizeTraditionalFormat)
 
 
-def date(when):
-    """today at 14:30, yesterday at 9:05, or a date."""
+def date(when, start=False):
+    """today at 14:30, yesterday at 9:05, or on a date. With start it begins a line."""
     d = datetime.datetime.fromtimestamp(when) if isinstance(when, (int, float)) else datetime.datetime.fromisoformat(when)
-    days = (datetime.date.today() - d.date()).days
-    clock = QLocale().toString(d.time(), QLocale.FormatType.ShortFormat)
-    return {0: "today", 1: "yesterday"}.get(days, QLocale().toString(d.date(), QLocale.FormatType.LongFormat)) + f" at {clock}"
+    day = {0: "today", 1: "yesterday"}.get((datetime.date.today() - d.date()).days)
+    if start and day:
+        day = day.capitalize()
+    if not day:
+        day = ("" if start else "on ") + QLocale().toString(d.date(), "d MMMM yyyy")
+    return f"{day} at {QLocale().toString(d.time(), QLocale.FormatType.ShortFormat)}"
 
 
 def short(path):
@@ -105,7 +111,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.watch = QFileSystemWatcher([p for p in (str(settings.RUN), str(settings.STATE), BY_UUID, "/dev/disk") if os.path.isdir(p)], self)
         self.watch.directoryChanged.connect(self.on_change)
         self.disk_timer = QTimer(self, singleShot=True, interval=700)
-        self.disk_timer.timeout.connect(self.list_disks)
+        self.disk_timer.timeout.connect(self.on_disks)
+        self.start_timer = QTimer(self, singleShot=True, interval=5000)
+        self.start_timer.timeout.connect(self.check_start)
         self.show_overview() if self.config else self.show_place()
 
     # Work in the background
@@ -147,6 +155,13 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.disk_timer.start()
         elif self.pages.currentIndex() == 2:
             self.refresh()
+
+    def on_disks(self):
+        """A disk came or went."""
+        if self.pages.currentIndex() == 0:
+            self.list_disks()
+        elif self.pages.currentIndex() == 3 and not self.archives.count() and not self.job:
+            self.show_restore()
 
     # Step 1: where
 
@@ -192,8 +207,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         found = places.disks()
         for v in found:
             t = places.disk_target(v)
+            kind = ui.plain(v["model"]) if v["model"] and v["model"] != t["name"] else "USB disk" if v["tran"] == "usb" else "Disk"
             free = f"  ·  {size(v['fsavail'])} free" if v.get("fsavail") else ""
-            self.add_place("drive-removable-media", t["name"], f"USB disk, {size(v['size'])}{free}", t)
+            self.add_place("drive-removable-media", t["name"], f"{kind}, {size(v['size'])}{free}", t)
         self.add_place("network-server", "My own server", "Over SSH, with BorgBackup on it", "server")
         for i in range(self.places.count()):
             if self.places.item(i).data(DATA) == chosen:
@@ -260,8 +276,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.second_label = form.labelForField(self.second)
         self.suggest_button = button("Suggest one", self.suggest, "view-refresh")
         self.warning = ui.Card(label("Nobody can recover a lost passphrase", "heading"),
-                               label("Without it, every backup is lost. Neither Valcon nor CAZO can open it. If this computer breaks, you need the passphrase "
-                                     "to get your files back, so write it down or keep it in a password manager on another device."))
+                               label("Without it, every backup is lost. Neither Valcon nor CAZO can open it. If this computer breaks, you need the "
+                                     "passphrase to get your files back, so write it down or keep it in a password manager on another device."))
         self.kept = QCheckBox("I keep the passphrase somewhere other than on this computer")
         self.warning.layout().addWidget(self.kept)
         self.automatic = QCheckBox("Back up by itself every day")
@@ -270,16 +286,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.secret_button = button("", self.set_up, main=True)
         for f in (self.first, self.second):
             f.returnPressed.connect(self.set_up)
-        return in_middle(self.secret_title, self.secret_text, ui.Card(form, box(1, self.suggest_button, across=True)), self.warning, self.automatic,
+        page = in_middle(self.secret_title, self.secret_text, ui.Card(form, box(1, self.suggest_button, across=True)), self.warning, self.automatic,
                          label("For this, the passphrase is kept in your home folder, where only your account can read it.", "note"),
                          self.secret_note, box(button("Back", self.show_place), 1, self.secret_button, across=True))
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), page, lambda: self.job or self.show_place(), context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        return page
 
     def show_secret(self, exists):
         self.exists = exists
-        where = places.name(self.target)
+        where = ui.plain(places.name(self.target))
         self.secret_title.setText("Open your backup" if exists else "Choose a passphrase")
-        self.secret_text.setText(f"There is already a backup on {ui.plain(where)}. Enter its passphrase to restore files from it and to go on using it." if exists
-                                 else f"It encrypts everything that goes to {ui.plain(where)}. Use at least 12 characters. Four or more unrelated words work well.")
+        self.secret_text.setText(
+            f"There is already a backup on {where}. Enter its passphrase to restore files from it and to go on using it." if exists else
+            f"It encrypts everything that goes to {where}. Use at least 12 characters. Four or more unrelated words work well.")
         self.secret_button.setText("Open backup" if exists else "Start first backup")
         for w in (self.second, self.second_label, self.suggest_button, self.warning):
             w.setVisible(not exists)
@@ -322,8 +341,9 @@ class Window(ui.ThemeWatch, QMainWindow):
                 if not exists:
                     repo.create_repository()
                 repo.check_access()
+                return repo.archives() if exists else []
 
-        def ended(_result, error):
+        def ended(found, error):
             self.secret_button.setEnabled(True)
             if error:
                 self.secret_note.setText(say(error))
@@ -336,6 +356,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             settings.save_config(self.config)
             settings.keep_passphrase(secret if when != "hand" else None)
             (settings.STATE / "state.json").unlink(missing_ok=True)
+            if found:
+                settings.update_state(found=len(found), newest=found[0]["time"])
             self.schedule()
             self.show_overview()
             if not exists:
@@ -375,10 +397,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.when_note = label("", "note")
         self.when.setAccessibleName("When")
         return in_middle(
-            self.status, self.detail, self.progress, box(self.backup_button, self.stop_button, self.restore_button, self.more, 1, across=True), self.problem_card,
-            ui.Card(label("What is copied", "heading"), self.folders, box(button("Add folder", lambda: self.add_folder("folders"), "list-add"), 1, across=True),
+            self.status, self.detail, self.progress,
+            box(self.backup_button, self.stop_button, self.restore_button, self.more, 1, across=True), self.problem_card,
+            ui.Card(label("What is copied", "heading"), self.folders,
+                    box(button("Add folder", lambda: self.add_folder("folders"), "list-add"), 1, across=True),
                     label("Left out", "strong"), self.leave_out,
-                    label("Caches and the trash are always left out.", "note"),
+                    label("Caches, the trash and apps from the store are always left out.", "note"),
                     box(button("Leave out a folder", lambda: self.add_folder("leave_out"), "list-remove"), 1, across=True)),
             ui.Card(box(label("When", "heading"), 1, self.when, across=True), self.when_note))
 
@@ -390,39 +414,51 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.backup_button.setFocus()
 
     def refresh(self):
-        s, now = settings.state(), settings.read(settings.RUN / "progress")
-        self.busy = bool(now) and settings.running()
+        s, now, asked = settings.state(), settings.read(settings.RUN / "progress"), settings.asked()
+        self.busy = asked or bool(now) and settings.running()
         where = ui.plain(places.name(self.config["target"]))
-        for w, there in ((self.progress, self.busy), (self.stop_button, self.busy), (self.backup_button, not self.busy), (self.restore_button, not self.busy)):
-            w.setVisible(there)
+        for w in (self.progress, self.stop_button):
+            w.setVisible(self.busy)
+        for w in (self.backup_button, self.restore_button):
+            w.setVisible(not self.busy)
         for a in (self.test_action, self.key_action, self.other_action):
             a.setEnabled(not self.busy)
         if self.busy:
             doing, done, total = now.get("doing"), now.get("bytes", 0), now.get("of", 0)
-            self.status.setText({"backup": "Backing up", "test": "Testing the newest backup"}.get(doing, "Removing old backups"))
-            self.detail.setText((f"{size(done)} read" + (f", {now['files']:n} files" if now.get("files") else "") if done else "Starting…" if doing != "tidy" else "Almost done.")
-                                + f" You can close this window, it goes on. Keep {where} connected.")
+            self.status.setText({"backup": "Backing up", "test": "Testing the newest backup", "tidy": "Removing old backups"}.get(doing, "Starting"))
+            read = f"{size(done)} read" + (f", {now['files']:n} files" if now.get("files") else "") + ". " if done else ""
+            self.detail.setText(f"{read}You can close this window, it goes on. Keep {where} connected.")
             self.progress.setRange(0, 1000 if total and done else 0)
             self.progress.setValue(min(1000, int(1000 * done / total)) if total else 0)
         else:
-            last = s.get("last")
-            self.status.setText(f"Backed up {date(last)}" if last else "No backup yet")
-            text = f"{size(s['bytes'])} in {s['files']:n} files, encrypted on {where}." if last else f"It goes to {where}, encrypted."
+            last, changed, found = s.get("last"), s.get("changed", 0), s.get("found", 0)
+            self.status.setText(f"Backed up {date(last)}" if last else "No backup from this computer yet" if found else "No backup yet")
+            text = [f"{size(s['bytes'])} in {s['files']:n} files, encrypted on {where}." if last else f"It goes to {where}, encrypted."]
+            if changed:
+                text.append(f"{changed:n} files changed meanwhile. The next backup copies them again." if changed > 1 else
+                            "One file changed meanwhile. The next backup copies it again.")
+            if found and not last:
+                text = [f"There {f'are {found:n} backups' if found > 1 else 'is one backup'} on {where}. The newest was made {date(s['newest'])}."]
             if s.get("tested") and not s.get("test_error"):
-                text += f" Tested {date(s['tested'])}."
+                text.append(f"Tested {date(s['tested'])}.")
+            if last and time.time() - s.get("tested", 0) > TEST:
+                text.append("Test it now and then: More, Test the newest backup.")
             if s.get("waiting"):
-                text += f" A new one is due. Connect {where}."
-            self.detail.setText(text)
+                disk = self.config["target"]["kind"] == "disk"
+                text.append(f"A new one is due. Connect {where}." if disk else "A new one is due, but the server did not answer.")
+            self.detail.setText(" ".join(text))
         n = s.get("warned", 0)
-        problem = s.get("error") or (f"The test found a problem: {s['test_error']}" if s.get("test_error") else "")
-        self.problem.setText(ui.plain(problem, 600) or f"{n:n} notice{'s' if n > 1 else ''} about files that could not be copied or changed meanwhile.")
+        problem = s.get("error", "")
+        if s.get("test_error"):
+            problem = f"The test found a problem. {s['test_error']} {borg.ADVICE}"
+        self.problem.setText(ui.plain(problem, 600) or f"{n:n} file{'s' if n > 1 else ''} or folder{'s' if n > 1 else ''} could not be copied.")
         self.problem_card.setVisible(not self.busy and bool(problem or n))
         self.problem_button.setVisible(not problem and bool(n))
 
     def show_warnings(self):
         s = settings.state()
         d = QDialog(self)
-        d.setWindowTitle("Notices of the last backup")
+        d.setWindowTitle("Not copied by the last backup")
         d.resize(720, 420)
         found = ui.rows()
         for text in s.get("warnings", []):
@@ -439,7 +475,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         for key, layout, empty in (("folders", self.folders, ""), ("leave_out", self.leave_out, "Nothing else")):
             ui.clear(layout)
             for path in self.config[key]:
-                b = button("", lambda key=key, path=path: self.drop_folder(key, path), "edit-delete-remove", tip=f"Remove {short(path)} from this list")
+                b = button("", lambda key=key, path=path: self.drop_folder(key, path), "edit-delete-remove",
+                           tip=f"Remove {ui.plain(short(path))} from this list")
                 b.setVisible(key != "folders" or len(self.config[key]) > 1)
                 layout.addLayout(box(label(ui.plain(short(path)), wrap=False), 1, b, across=True))
             if not self.config[key] and empty:
@@ -516,11 +553,24 @@ class Window(ui.ThemeWatch, QMainWindow):
     def ask_worker(self, what):
         def go():
             settings.ask(what, self.secret)
-            done = settings.systemctl("start", "--no-block", "valcon-backup.service")
-            if done.returncode:
-                settings.take_request()
-                ui.tell(self, "The backup could not start", done.stderr.strip())
+            settings.systemctl("start", "--no-block", "valcon-backup.service")
+            self.tries = 2
+            self.start_timer.start()
+            self.refresh()
         self.with_secret(go)
+
+    def check_start(self):
+        """The request is gone once the worker took it. It can miss one that comes while it ends, so this asks again."""
+        if not settings.asked() or settings.running():
+            return
+        self.tries -= 1
+        if self.tries:
+            settings.systemctl("start", "--no-block", "valcon-backup.service")
+            self.start_timer.start()
+        else:
+            settings.take_request()
+            self.refresh()
+            ui.tell(self, "The backup could not start", settings.systemctl("status", "--no-pager", "valcon-backup.service").stdout.strip()[-600:])
 
     def stop_worker(self):
         settings.systemctl("stop", "--no-block", "valcon-backup.service")
@@ -537,9 +587,9 @@ class Window(ui.ThemeWatch, QMainWindow):
                     job.open(address, secret).export_key(path)
 
             def ended(_result, error):
-                ui.tell(self, "The key could not be saved" if error else "The key is saved",
-                        say(error) if error else "It helps if the start of the backup is damaged. It does not replace the passphrase, which you still need. "
-                        "Keep it on another disk.")
+                ui.tell(self, "The key could not be saved" if error else "The key is saved", say(error) if error else
+                        "It helps if the start of the backup is damaged. It does not replace the passphrase, which you still need. Keep it on "
+                        "another disk.")
             self.start(work, ended)
         self.with_secret(go)
 
@@ -621,7 +671,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.restore_note.setText("" if found else say(error) if error else "There is no backup yet.")
                 self.archives.blockSignals(True)
                 for a in found or []:
-                    item = QListWidgetItem(QIcon.fromTheme("view-history"), date(a["time"]).capitalize())
+                    item = QListWidgetItem(QIcon.fromTheme("view-history"), date(a["time"], True))
                     item.setData(ui.Rows.NOTE, ui.plain(f"From {a['user']} on {a['host']}"))
                     item.setData(DATA, a)
                     self.archives.addItem(item)
@@ -662,7 +712,8 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def add_file(self, parent, path, name, folder, bytes_, changed):
         vault = folder and any(f[0] == "vault.json" for f in self.children.get(path, ()))
-        item = QTreeWidgetItem(parent, [ui.plain(name), "" if folder else size(bytes_), QLocale().toString(datetime.datetime.fromisoformat(changed), QLocale.FormatType.ShortFormat) if changed else ""])
+        when = QLocale().toString(datetime.datetime.fromisoformat(changed), QLocale.FormatType.ShortFormat) if changed else ""
+        item = QTreeWidgetItem(parent, [ui.plain(name), "" if folder else size(bytes_), when])
         item.setIcon(0, QIcon.fromTheme("object-locked" if vault else "folder" if folder else "text-x-generic"))
         item.setData(0, DATA, path)
         if vault:
@@ -754,13 +805,14 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.working("Restoring…")
 
     def restored(self, result, new_folder):
-        beside, warnings = len(result["beside"]), len(result["warnings"])
+        beside, failed = len(result["beside"]), result["failed"] + result["warnings"]
         text = [f"Restored to {short(result['folder'])}." if new_folder else
-                "Restored." if result["restored"] else "Nothing had to be restored: the files are the same as in the backup."]
+                "Restored." if result["restored"] else "" if failed else "Nothing had to be restored: the files are the same as in the backup."]
         if beside:
-            text.append(f"{beside:n} item{'s' if beside > 1 else ''} had changed since. Both versions are there now, for example {short(result['beside'][0])}.")
-        if warnings:
-            text.append(f"{warnings:n} notice{'s' if warnings > 1 else ''}, the first: {result['warnings'][0]}")
+            text.append(f"{beside:n} item{'s' if beside > 1 else ''} had changed since. Both versions are there now, for example "
+                        f"{short(result['beside'][0])}.")
+        if failed:
+            text.append(f"{len(failed):n} could not be restored completely, for example {failed[0]}")
         self.restore_note.setText(ui.plain(" ".join(text), 900))
         if new_folder:
             QDesktopServices.openUrl(QUrl.fromLocalFile(result["folder"]))

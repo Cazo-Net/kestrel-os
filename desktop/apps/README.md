@@ -64,21 +64,32 @@ when you choose **Show**.
 Connect a USB disk, open **Valcon Backup**, choose the disk and a passphrase, and the first
 backup starts. After that it backs up every day by itself. If the disk is not connected, the
 backup starts when you connect it. Existing files on the disk stay as they are: everything goes
-into one folder, `Valcon Backup`.
+into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not offered.
 
 - **If you lose the passphrase, every backup is lost.** Nobody can recover it. Keep it
-  somewhere other than on this computer.
-- It copies your home folder, without caches and the trash. You can add folders and leave some out.
+  somewhere other than on this computer. Choose a long one: whoever has the disk can try as many
+  as they like.
+- It copies your home folder. You can add folders and leave some out. Caches, the trash and apps
+  from the store are never copied, but the settings and files of those apps are.
 - It keeps every backup of the last 2 days, then one for each of 14 days, 8 weeks and 24 months.
-- A new backup stores only what changed.
+- A new backup stores only what changed. Files that are written to while they are copied are
+  counted, and the next backup copies them again.
 - **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
   back in place. Back in place, a file that changed since is kept next to the restored one.
-- **More > Test the newest backup** reads all of it and checks every piece.
+- **More > Test the newest backup** reads all of it and checks every piece. If it finds damage, keep
+  that disk for what can still be restored, and start a new backup on another one. New backups on
+  the same disk would use the damaged pieces again.
+
+If the disk has a Linux file system and belongs to someone else, you may not write to it. Make the
+folder for the backup once:
+
+    sudo install -d -o "$USER" "/media/$USER/DISK/Valcon Backup"
 
 ### On a new computer
 
 Connect the disk and choose it. Valcon Backup finds the backup and asks for its passphrase. Then
-restore the home folder in place, and log out and in. Another user name is no problem.
+restore the home folder in place, log out and in, and install your apps from the store again.
+Another user name is no problem.
 
 ### Your own server
 
@@ -92,13 +103,14 @@ let this key do nothing but backups, put this in front of its line in the server
 ### How it works
 
 [BorgBackup](https://www.borgbackup.org/) does the encryption (AES-256 with BLAKE2b, mode
-`repokey-blake2`), the storage and the checks. Valcon Backup adds the window, the disks and the
-schedule, and refuses backups that are not encrypted. Any computer with Borg can open the backups
-with the passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
+`repokey-blake2`), the storage and the checks. The key is stored with the backup, locked with your
+passphrase by PBKDF2 (100,000 rounds). Valcon Backup adds the window, the disks and the schedule,
+and refuses backups that are not encrypted. Any computer with Borg can open the backups with the
+passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
 
-Between backups nothing of it is in memory. A systemd timer looks 10 minutes after login and at
-12:30 whether one is due, and systemd starts it when the backup disk is connected. The backup runs
-with the lowest priority. A disk that it mounted itself is unmounted at the end.
+Between backups nothing of it is in memory. A systemd timer looks whether one is due 10 minutes
+after login, at 12:30 and at 17:30, and systemd starts it when the backup disk is connected. The
+backup runs with the lowest priority. A disk that it mounted itself is unmounted at the end.
 
 A vault that changes while it is copied is copied again, so its parts always fit together. This
 covers the vaults in `~/Vaults`. A restored vault never overwrites or mixes with a newer one.

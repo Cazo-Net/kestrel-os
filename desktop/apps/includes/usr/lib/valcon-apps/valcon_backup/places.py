@@ -1,6 +1,7 @@
 """Where a backup can be: a disk, found by its UUID and mounted only while it is needed, or an SSH server."""
 import contextlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -10,6 +11,7 @@ from .settings import HOME, RUN
 FOLDER = "Valcon Backup"
 WRITABLE = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "exfat", "vfat", "ntfs", "ntfs3"}
 SMALLEST = 500_000_000
+ELSEWHERE = ("/media/", "/run/media/", "/mnt")   # where disks are mounted that do not belong to the system
 KEY = HOME / ".ssh/valcon_backup"
 
 
@@ -26,7 +28,10 @@ def run(*argv):
 
 
 def volumes():
-    """Every file system that lsblk knows, with what its parents say about it."""
+    """Every file system that lsblk knows, with what the disk around it says about it.
+
+    outside: the disk can be taken away. system: the running system uses another part of the same disk.
+    """
     found = run("lsblk", "--json", "--bytes", "-o", "PATH,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,MOUNTPOINTS,HOTPLUG,TRAN,MODEL,RO,PARTTYPENAME")
     try:
         tree = json.loads(found.stdout)["blockdevices"]
@@ -36,18 +41,22 @@ def volumes():
     def walk(nodes, above):
         for n in nodes:
             n["mounts"] = [m for m in n.get("mountpoints") or [] if m]
-            n["outside"] = bool(n.get("hotplug") or n.get("tran") == "usb" or above.get("outside"))
+            n["tran"] = n.get("tran") or above.get("tran")
+            n["outside"] = bool(n.get("hotplug") or n["tran"] == "usb" or above.get("outside"))
             n["model"] = (n.get("model") or above.get("model") or "").strip()
-            if n.get("uuid") and n.get("fstype"):
-                yield n
+            yield n
             yield from walk(n.get("children") or [], n)
-    return list(walk(tree, {}))
+    known = []
+    for disk in tree:
+        parts = list(walk([disk], {}))
+        system = any(not m.startswith(ELSEWHERE) for n in parts for m in n["mounts"])
+        known += [n | {"system": system} for n in parts if n.get("uuid") and n.get("fstype")]
+    return known
 
 
 def usable(v):
-    """Whether to offer this one. Disks of the system itself are never offered."""
-    ours = all(m.startswith(("/media/", "/run/media/", "/mnt/")) or m == "/mnt" for m in v["mounts"])
-    return (v["fstype"] in WRITABLE and not v.get("ro") and int(v.get("size") or 0) >= SMALLEST and ours
+    """Whether to offer this one. A disk that the system itself runs from is never offered."""
+    return (v["fstype"] in WRITABLE and not v.get("ro") and int(v.get("size") or 0) >= SMALLEST and not v["system"]
             and (v["outside"] or bool(v["mounts"])) and v.get("parttypename") != "EFI System")
 
 
@@ -88,7 +97,7 @@ def address(target):
 
 def ssh(target):
     """The ssh command for Borg. It asks nothing, and refuses a server whose key is unknown or changed."""
-    key = f"-i '{KEY}' " if KEY.exists() and "'" not in str(KEY) else ""
+    key = f"-i '{KEY}' -o IdentitiesOnly=yes " if KEY.exists() and "'" not in str(KEY) else ""
     return f"ssh {key}-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=6"
 
 
@@ -132,9 +141,11 @@ def ready(target):
             raise PlaceError(f"The disk “{target['name']}” could not be opened: {done.stderr.strip() or 'no reason given'}")
         ours = done.returncode == 0   # otherwise the desktop mounted it at the same moment
     value = Address(link(v["uuid"], v["mounts"][0]) / FOLDER)
+    held = os.open(v["mounts"][0], os.O_RDONLY | os.O_DIRECTORY)   # so that nobody unmounts it between two steps
     try:
         yield value
     finally:
+        os.close(held)
         if ours:
             value.unplug = run("udisksctl", "unmount", "--no-user-interaction", "-b", v["path"]).returncode == 0
 

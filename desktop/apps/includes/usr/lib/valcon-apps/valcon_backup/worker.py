@@ -1,9 +1,9 @@
 """Makes the backup, away from the window: systemd starts it, it does what is due or asked for, and it ends."""
 import datetime
 import json
+import os
 import signal
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -11,21 +11,21 @@ from . import borg, places, settings
 from .settings import HOME
 
 REMIND = 3 * 24 * settings.HOUR
-CALM = 300         # seconds after start-up in which no backup starts by itself
+CALM = 300         # seconds after login in which no backup starts by itself
 MOST = 200         # warnings that are kept
 
 
 def tell(title, text, urgent=False):
     """Show a notification. The desktop reads its text as markup."""
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    subprocess.run(["busctl", "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-                    "Notify", "susssasa{sv}i", "Valcon Backup", "0", "valcon-backup", title, text, "0",
+    subprocess.run(["busctl", "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                    "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Valcon Backup", "0", "valcon-backup", title, text, "0",
                     "2", "desktop-entry", "s", "valcon-backup", "urgency", "y", "2" if urgent else "1", "-1"], capture_output=True)
 
 
 def left_out(c):
-    """Borg patterns for what is never copied: caches, the trash, and what belongs to this computer's backups."""
-    never = [HOME / ".cache", HOME / ".local/share/Trash", settings.CONFIG, settings.STATE, HOME / ".config/borg"]
+    """Borg patterns for what is never copied: caches, the trash, apps from the store, and what belongs to this computer's backups."""
+    never = [HOME / ".cache", HOME / ".local/share/Trash", HOME / ".local/share/flatpak", settings.CONFIG, settings.STATE, HOME / ".config/borg"]
     return [f"pp:{p}" for p in (*never, *c.get("leave_out", []))] + [f"sh:{HOME}/.var/app/*/cache", f"sh:{HOME}/.valcon-restore-*"]
 
 
@@ -79,24 +79,33 @@ def back_up(repo, c):
         if vaults() == before:
             break
     else:
-        warnings.append("A vault was being changed all the time. Lock your vaults and back up again.")
-    warnings += [f"{f}: this folder does not exist" for f in c["folders"] if not Path(f).is_dir()]
-    settings.update_state(last=time.time(), error="", waiting=False, warned=len(warnings), warnings=warnings[:MOST],
+        warnings.append(("", "A vault was being changed all the time. Lock your vaults and back up again."))
+    # A desktop always writes to some of its files. The next backup copies those again, so they are only counted.
+    changed = sum(kind in borg.CHANGED for kind, _ in warnings)
+    missed = [text for kind, text in warnings if kind not in (*borg.CHANGED, borg.GONE)]
+    missed += [f"{f}: this folder does not exist" for f in c["folders"] if not Path(f).is_dir()]
+    settings.update_state(last=time.time(), error="", waiting=False, warned=len(missed), warnings=missed[:MOST], changed=changed,
                           bytes=stats["original_size"], files=stats["nfiles"])
     Progress("tidy")
-    repo.thin_out(prefix)
+    try:
+        repo.thin_out(prefix)
+    except borg.BorgError as e:
+        settings.update_state(error=f"The backup is complete, but old ones could not be removed. {e}")
 
 
 def test(repo, c):
-    ours = [a for a in repo.archives() if a["name"].startswith(f"valcon-{c['id']}-")] or repo.archives()
-    if not ours:
-        raise borg.BorgError("There is no backup to test yet.")
+    progress = Progress("test")
     try:
-        warnings = repo.test(ours[0]["name"], Progress("test"))
+        found = repo.archives()
+        if not found:
+            raise borg.BorgError("There is no backup to test yet.")
+        ours = [a for a in found if a["name"].startswith(f"valcon-{c['id']}-")]
+        warnings = repo.test((ours or found)[0]["name"], progress)
         if warnings:
-            raise borg.BorgError(warnings[0])
+            raise borg.BorgError(warnings[0][1], borg.DAMAGED)
     except borg.BorgError as e:
-        settings.update_state(tested=time.time(), test_error=str(e))
+        if e.kind in (borg.DAMAGED, "Disk"):
+            settings.update_state(tested=time.time(), test_error=str(e))
         raise
     settings.update_state(tested=time.time(), test_error="")
 
@@ -120,6 +129,7 @@ def do(c, what, secret, asked):
             raise borg.Stopped
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    failed = "The backup failed" if what == "backup" else "The backup test failed"
     try:
         with places.ready(c["target"]) as address:
             repo = borg.Repo(address, secret)
@@ -134,42 +144,51 @@ def do(c, what, secret, asked):
         if asked:
             settings.update_state(error=str(e))
         else:
-            remind("A backup is due", str(e) + " The backup then starts by itself.")
+            remind("A backup is due", f"{e} The backup then starts by itself.")
         return 0
     except (borg.BorgError, places.PlaceError, OSError) as e:
         if not asked and getattr(e, "kind", "").startswith("ConnectionClosed"):
-            remind("A backup is due", f"{places.name(c['target']).capitalize()} cannot be reached. It is tried again later.")
+            remind("A backup is due", f"The server {c['target']['host']} cannot be reached. It is tried again later.")
             return 0
-        settings.update_state(**({"error": str(e)} if what == "backup" else {"tested": time.time(), "test_error": str(e)}))
-        tell("The backup failed" if what == "backup" else "The backup test failed", str(e), urgent=True)
+        advice = f" {borg.ADVICE}" if what == "backup" and getattr(e, "kind", "") == borg.DAMAGED else ""
+        settings.update_state(error=f"{e}{advice}")
+        tell(failed, f"{e}{advice}", urgent=True)
         return 1
+    except Exception as e:   # a mistake in this program must never end the backups in silence
+        settings.update_state(error=f"Valcon Backup made a mistake: {e!r}")
+        tell(failed, f"Valcon Backup made a mistake: {e!r}", urgent=True)
+        raise
+
+
+def may_start(c):
+    """Whether a backup is due that can start by itself. Not right after login, when everything else loads."""
+    # The parent is the user's systemd, which starts with the login. Field 22 of its stat is when, in ticks since the computer started.
+    with open("/proc/uptime") as now, open(f"/proc/{os.getppid()}/stat") as parent:
+        since = float(now.read().split()[0]) - int(parent.read().rpartition(")")[2].split()[19]) / os.sysconf("SC_CLK_TCK")
+    return since >= CALM and settings.due(c, settings.state()) and settings.passphrase() is not None
 
 
 def main():
-    lock = settings.take_lock()
-    if not lock:
+    for _ in range(10):   # the window holds the lock for a moment when it looks whether a backup runs
+        if lock := settings.take_lock():
+            break
+        time.sleep(.2)
+    else:
         return 0
     result = 0
     with lock:
         try:
-            c, request = settings.config(), settings.take_request()
+            request, c = settings.take_request(), settings.config()
             if not c:
                 return 0
-            if not request:
-                with open("/proc/uptime") as f:
-                    calm = float(f.read().split()[0]) < CALM
-                secret = settings.passphrase()
-                if calm or secret is None or not settings.due(c, settings.state()):
-                    return 0
-                result = do(c, "backup", secret, False)
+            if not request and may_start(c):
+                result = do(c, "backup", settings.passphrase(), False)
+                request = settings.take_request()
             while request:
-                if request.get("do") in ("backup", "test") and isinstance(request.get("passphrase"), str):
+                done = request.get("do") == "backup" and settings.state().get("last", 0) > request.get("time", 0)
+                if not done and request.get("do") in ("backup", "test") and isinstance(request.get("passphrase"), str):
                     result = do(c, request["do"], request["passphrase"], True)
                 request = settings.take_request()
         finally:
             (settings.RUN / "progress").unlink(missing_ok=True)
     return result
-
-
-if __name__ == "__main__":
-    sys.exit(main())

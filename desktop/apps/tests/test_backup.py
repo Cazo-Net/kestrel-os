@@ -5,12 +5,14 @@ Needs a display, BorgBackup and the packages of the apps. It uses a home folder 
 a folder stands in for the USB disk. With an SSH server installed it also backs up over SSH.
 tests/apps_test.py mounts a real USB disk, in a virtual machine.
 """
+import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -18,6 +20,8 @@ from unittest import mock
 WORK = sys.argv[1:] == ["--work"]          # the worker, started by the window's test
 if not WORK:
     base = tempfile.TemporaryDirectory()
+    if os.environ.get("WAYLAND_DISPLAY"):   # the desktop's socket is in the real runtime folder
+        os.environ["WAYLAND_DISPLAY"] = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
     os.environ |= {"HOME": f"{base.name}/home/anna", "XDG_RUNTIME_DIR": f"{base.name}/run"}
     for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
         os.environ.pop(name, None)
@@ -30,20 +34,14 @@ SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].s
 from valcon_backup import borg, places, restore, settings, worker
 
 HOME = settings.HOME
-DISK = HOME.parents[1] / "disk"
+DISK = HOME.parents[1] / "disk {now}::1"   # Borg gives a meaning to both of these
 GOOD = "correct horse battery staple"
 VOLUME = {"path": "/dev/none", "uuid": "1234-ABCD", "label": "Backup {now}::1", "fstype": "exfat", "size": 64 << 30, "fsavail": 60 << 30, "ro": False,
-          "model": "", "parttypename": "", "outside": True, "mounts": ["/media/anna/Backup"]}
+          "model": "", "parttypename": "", "tran": "usb", "outside": True, "system": False, "mounts": [str(DISK)]}
 TARGET = places.disk_target(VOLUME)
 
-
-def fake_disk():
-    """Let the folder DISK be the one USB disk while it exists."""
-    places.volumes = lambda: [VOLUME] if DISK.is_dir() else []
-    places.link = lambda uuid, mount: DISK
-
-
-fake_disk()
+real_volumes = places.volumes
+places.volumes = lambda: [VOLUME] if DISK.is_dir() else []   # the folder is the one USB disk, while it exists
 if WORK:
     worker.CALM = 0
     sys.exit(worker.main())
@@ -79,7 +77,7 @@ class Case(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def repo(self, secret=GOOD, address=None):
-        return borg.Repo(address or places.Address(DISK / places.FOLDER), secret)
+        return borg.Repo(address or places.Address(places.link(VOLUME["uuid"], DISK) / places.FOLDER), secret)
 
     def backed_up(self):
         """A repository with one backup of the home folder."""
@@ -110,7 +108,7 @@ class TestBackup(Case):
         with self.assertRaisesRegex(borg.BorgError, "does not open"):
             self.repo("wrong").check_access()
         for mode in ("none", "authenticated"):
-            other = places.Address(DISK / mode)
+            other = places.Address(places.link(VOLUME["uuid"], DISK) / mode)
             subprocess.run(["borg", "init", "-e", mode, str(other)], env=os.environ | {"BORG_PASSPHRASE": GOOD}, check=True, capture_output=True)
             shutil.rmtree(HOME / ".config/borg")   # as on another computer
             with self.assertRaises(borg.BorgError):
@@ -123,28 +121,95 @@ class TestBackup(Case):
         os.utime(script, (1e9, 1e9))
         (HOME / "link").symlink_to("Documents/report.txt")
         write("same.txt", "same")
-        locked = write("read only/a.txt", "a").parent
-        locked.chmod(0o500)
+        locked, gone = write("read only/a.txt", "a").parent, write("read only, deleted/b.txt", "b").parent
+        for folder in (locked, gone):
+            folder.chmod(0o500)
         write(".cache/x", "cache")
         write(".local/share/Trash/files/y", "trash")
+        write(".local/share/flatpak/app/z", "app")
         repo, _ = self.backed_up()
         text.write_text("second version")
         script.unlink()
         (HOME / "link").unlink()
         locked.chmod(0o700)
         (locked / "a.txt").unlink()
+        gone.chmod(0o700)
+        shutil.rmtree(gone)
         done = self.restored(repo)
         self.assertEqual(text.read_text(), "first version")
         self.assertEqual([pathlib.Path(p).read_text() for p in done["beside"]], ["second version"])
         self.assertEqual((script.stat().st_mode & 0o777, script.stat().st_mtime), (0o750, 1e9))
         self.assertEqual(os.readlink(HOME / "link"), "Documents/report.txt")
         self.assertEqual((locked / "a.txt").read_text(), "a")
-        self.assertEqual(done["restored"], 4)
+        self.assertEqual(((gone / "b.txt").read_text(), gone.stat().st_mode & 0o777), ("b", 0o500))
+        self.assertEqual((done["restored"], done["failed"], done["warnings"]), (5, [], []))
         self.assertEqual(self.restored(repo)["restored"], 0)
         paths = []
         repo.files(repo.archives()[0]["name"], lambda f: paths.append(f["path"]))
-        self.assertFalse([p for p in paths if "/.cache" in p or "Trash" in p or "valcon-backup" in p])
+        self.assertFalse([p for p in paths if "/.cache" in p or "Trash" in p or "flatpak" in p or "valcon-backup" in p])
         self.assertFalse(list(HOME.glob(".valcon-restore-*")))
+
+    def test_every_kind_of_name_can_be_chosen(self):
+        names = [os.fsdecode(b"caf\xe9.txt"), "caf?.txt", "two\nlines", "-dash", "[x]*.txt", "{now}", "re:x", "ü"]
+        for name in names:
+            write(f"Odd/{name}", "x")
+        repo, _ = self.backed_up()
+        paths = []
+        repo.files(repo.archives()[0]["name"], lambda f: f["type"] == "-" and paths.append(f["path"]))
+        self.assertEqual(len(paths), len(names))
+        for path in paths:
+            shutil.rmtree(HOME / "Odd")
+            done = self.restored(repo, [path])
+            self.assertEqual((done["warnings"], done["failed"]), ([], []))
+            both = path.endswith("caf?.txt")   # Borg's list shows the first two names in the same way
+            self.assertEqual(sorted(os.listdir(HOME / "Odd")), sorted(names[:2]) if both else [path.rpartition("/")[2]])
+
+    def test_one_failure_does_not_stop_the_rest(self):
+        if os.geteuid() == 0:
+            self.skipTest("root writes everywhere")
+        a, b = write("closed/a.txt", "a"), write("open/b.txt", "b")
+        repo, _ = self.backed_up()
+        a.unlink()
+        b.unlink()
+        a.parent.chmod(0o500)
+        done = self.restored(repo)
+        self.assertEqual((done["restored"], done["failed"]), (1, [f"{a}: Permission denied"]))
+        self.assertEqual(b.read_text(), "b")
+
+    def test_files_that_change_or_vanish_meanwhile(self):
+        big = HOME / "big.bin"
+        big.write_bytes(os.urandom(40 << 20))
+        small = [write(f"{n}.txt", "x") for n in range(5)]
+        repo, c = self.repo(), settings.new_config(TARGET, "day")
+        repo.create_repository()
+        real, seen = repo.create, []
+
+        def create(*a):
+            done = real(*a)
+            seen.extend(kind for kind, _ in done[0])
+            return done
+        repo.create = create
+
+        def meddle():
+            """As soon as Borg reads the big file, write to it and delete the others."""
+            end = time.time() + 60
+            while time.time() < end:
+                for f in pathlib.Path(f"/proc/{repo.process.pid}/fd").glob("*"):
+                    if os.path.realpath(f) == str(big):
+                        for s in small:
+                            s.unlink()
+                        for _ in range(20):
+                            os.utime(big)
+                            time.sleep(.005)
+                        return
+        t = threading.Thread(target=meddle)
+        t.start()
+        worker.back_up(repo, c)
+        t.join()
+        self.assertIn("FileChangedWarning", seen)
+        self.assertIn(borg.GONE, seen)
+        s = settings.state()
+        self.assertEqual((s["changed"], s["warned"]), (1, 0), s)
 
     def test_a_new_folder_and_a_new_user_name(self):
         write("Documents/a.txt", "a")
@@ -200,7 +265,12 @@ class TestBackup(Case):
             f.write(b"damage")
         with self.assertRaises(borg.BorgError):
             worker.test(repo, c)
-        self.assertTrue(settings.state()["test_error"])
+        self.assertIn("damaged", settings.state()["test_error"])
+        settings.update_state(test_error="")
+        segment.unlink()
+        with self.assertRaises(borg.BorgError):
+            worker.test(repo, c)
+        self.assertIn("damaged", settings.state()["test_error"])
 
     def test_old_backups_of_other_computers_stay(self):
         write("a.txt", "a")
@@ -287,7 +357,7 @@ class TestVaults(Case):
 class TestSchedule(Case):
     def test_when_a_backup_is_due(self):
         now, hour = 2_000_000_000, 3600
-        for when, last, due in (("day", now - 21 * hour, True), ("day", now - 12 * hour, False), ("week", now - 100 * hour, False),
+        for when, last, due in (("day", now - 17 * hour, True), ("day", now - 12 * hour, False), ("week", now - 100 * hour, False),
                                 ("week", now - 160 * hour, True), ("hand", 0, False), ("day", now + 50 * hour, True), ("day", 0, True)):
             self.assertEqual(settings.due({"when": when}, {"last": last}, now), due, (when, last))
 
@@ -307,10 +377,26 @@ class TestSchedule(Case):
             self.assertEqual(self.told, ["A backup is due"])   # said once, not each time
             self.assertTrue(settings.state()["waiting"])
             away.rename(DISK)
+            with mock.patch.object(worker, "CALM", 1e9):   # right after login
+                self.assertEqual(worker.main(), 0)
+            self.assertEqual(len(repo.archives()), 1)
             self.assertEqual(worker.main(), 0, settings.state())
-        self.assertGreater(settings.state()["last"], 0)
-        self.assertFalse(settings.state()["waiting"])
-        self.assertEqual(len(repo.archives()), 2)
+            self.assertGreater(settings.state()["last"], 0)
+            self.assertFalse(settings.state()["waiting"])
+            self.assertEqual(len(repo.archives()), 2)
+            # The user asks for something just when a backup that was due is running
+            real = worker.back_up
+            for what, tested in (("backup", False), ("test", True)):
+                settings.update_state(last=0)
+
+                def meanwhile(*a, what=what):
+                    settings.ask(what, GOOD)
+                    real(*a)
+                with mock.patch.object(worker, "back_up", meanwhile):
+                    self.assertEqual(worker.main(), 0, settings.state())
+                self.assertFalse(settings.asked())
+                self.assertEqual("tested" in settings.state(), tested)
+        self.assertEqual(len(repo.archives()), 4)
 
     def test_systemd_waits_for_the_disk(self):
         calls = []
@@ -337,9 +423,26 @@ class TestPlaces(Case):
 
     def test_disks_of_the_system_are_not_offered(self):
         self.assertTrue(places.usable(VOLUME))
-        for change in ({"mounts": ["/"]}, {"mounts": ["/home"]}, {"fstype": "iso9660"}, {"fstype": "crypto_LUKS"}, {"ro": True},
-                       {"outside": False, "mounts": []}, {"parttypename": "EFI System"}, {"mounts": ["/run/live/persistence/sda3"]}):
+        for change in ({"system": True}, {"fstype": "iso9660"}, {"fstype": "crypto_LUKS"}, {"ro": True}, {"outside": False, "mounts": []},
+                       {"parttypename": "EFI System"}, {"size": 1 << 20}):
             self.assertFalse(places.usable(VOLUME | change), change)
+
+        def disk(name, uuid=None, fstype=None, mount=None, *children, **more):
+            return {"path": f"/dev/{name}", "uuid": uuid, "label": uuid and f"label {uuid}", "fstype": fstype, "size": 64 << 30, "fsavail": None,
+                    "mountpoints": [mount], "hotplug": False, "tran": None, "model": None, "ro": False, "parttypename": None,
+                    "children": list(children)} | more
+        tree = [disk("sda", None, None, None, disk("sda1", "1", "vfat", "/boot/efi"), disk("sda2", "2", "ext4"),
+                     disk("sda3", "3", "crypto_LUKS", None, disk("mapper/root", "4", "btrfs", "/")), tran="sata"),
+                disk("sdb", None, None, None, disk("sdb1", "5", "iso9660", "/run/live/medium"), disk("sdb3", "6", "exfat"), tran="usb", hotplug=True),
+                disk("sdc", None, None, None, disk("sdc1", "7", "ntfs"), disk("sdc2", "8", "ext4", "/media/anna/x"), tran="usb", hotplug=True, model="Elements "),
+                disk("nvme1n1", None, None, None, disk("nvme1n1p1", "9", "ext4", "/mnt/data"), disk("nvme1n1p2", "10", "btrfs"), tran="nvme"),
+                disk("sdd", "11", "exfat", tran="usb")]
+        with mock.patch.object(places, "run", return_value=mock.Mock(stdout=json.dumps({"blockdevices": tree}))):
+            found = [v for v in real_volumes() if places.usable(v)]
+        self.assertEqual([v["uuid"] for v in found], ["7", "8", "9", "11"])
+        self.assertEqual((found[0]["tran"], found[0]["model"], found[0]["mounts"], found[1]["mounts"]), ("usb", "Elements", [], ["/media/anna/x"]))
+        with mock.patch.object(places, "run", return_value=mock.Mock(stdout="")):
+            self.assertEqual(real_volumes(), [])
 
     @unittest.skipUnless(os.path.exists("/usr/sbin/sshd"), "no SSH server here")
     def test_over_ssh(self):
@@ -356,7 +459,8 @@ class TestPlaces(Case):
         time.sleep(1)
         target = places.server_target(f"{user}@127.0.0.1", port, str(etc / "backup"))
         self.assertEqual(places.connect_command(target)[-1], f"{user}@127.0.0.1")
-        shutil.copy(f"{places.KEY}.pub", etc / "allowed")
+        # This key may use the one folder and nothing else on the server
+        (etc / "allowed").write_text(f'command="borg serve --restrict-to-path {etc}/backup",restrict ' + pathlib.Path(f"{places.KEY}.pub").read_text())
         known = etc / "known"
         real = places.ssh(target)
         self.assertIn("StrictHostKeyChecking=yes", real)
@@ -365,6 +469,8 @@ class TestPlaces(Case):
                 self.repo("", address).exists()   # the server's key is unknown, so nothing is sent
             known.write_text(f"[127.0.0.1]:{port} " + (etc / "host.pub").read_text())
             write("a.txt", "over ssh")
+            with places.ready(target | {"folder": str(etc / "other")}) as address, self.assertRaisesRegex(borg.BorgError, "does not allow"):
+                self.repo("", address).exists()
             with places.ready(target) as address:
                 repo = self.repo(address=address)
                 self.assertFalse(repo.exists())
