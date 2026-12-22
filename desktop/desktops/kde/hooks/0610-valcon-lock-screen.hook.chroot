@@ -1,0 +1,7 @@
+#!/bin/sh
+# The lock screen passes its wallpaper through a blur, which draws nothing without 3D
+# acceleration and leaves the background black. Show the wallpaper itself in that case.
+set -e
+f=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+sed -i 's/^\( *\)source: wallpaper$/\1source: softwareRendering ? null : wallpaper/' $f
+grep -q 'source: softwareRendering ? null : wallpaper' $f

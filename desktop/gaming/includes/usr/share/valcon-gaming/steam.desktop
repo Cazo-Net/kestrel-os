@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Steam
+Comment=Play games in the separate gaming account
+Exec=valcon-gaming play %U
+Icon=steam
+Categories=Game;
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;

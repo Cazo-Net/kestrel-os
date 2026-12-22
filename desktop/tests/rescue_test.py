@@ -164,16 +164,17 @@ def main():
         vm.screenshot("4-crash-message")
         check("A crash is explained in one sentence", rc == 0, out)
 
-        # An app that fills the memory, without swap and then with compressed swap.
+        # An app that fills the memory, with Valcon's compressed memory and then without.
         write("/tmp/hog.py", HOG)
         write("/tmp/probe.py", PROBE)
         write("/tmp/hog.desktop", "[Desktop Entry]\nType=Application\nName=Memory Hog\nExec=python3 /tmp/hog.py\n")
         vm.run("mkdir -p ~/.local/share/applications; cp /tmp/hog.desktop ~/.local/share/applications/; kbuildsycoca6 2>/dev/null")
-        for swap in (False, True):
+        for swap in (True, False):
             if swap:
-                rc, out = vm.run("sudo modprobe zram && echo zstd | sudo tee /sys/block/zram0/comp_algorithm && grep MemTotal /proc/meminfo | awk '{print $2\"K\"}' | "
-                                 "sudo tee /sys/block/zram0/disksize && sudo mkswap /dev/zram0 && sudo swapon -p 100 /dev/zram0 && echo 180 | sudo tee /proc/sys/vm/swappiness")
-                check("Compressed swap is on for the second round", rc == 0, out.split("\n")[-1])
+                rc, out = vm.run("swapon --show=NAME --noheadings")
+            else:
+                rc, out = vm.run("sudo swapoff -a; swapon --show=NAME --noheadings")
+            check("Compressed memory is " + ("on" if swap else "off for the second round"), bool(out) == swap, out)
             vm.run("rm -f /tmp/probe-done /run/user/1000/valcon-rescue/*.told; pkill notify-send")
             kwin, bar = pid("kwin_wayland"), pid("plasmashell")
             vm.run(f"systemd-run --user -q --slice=session.slice python3 /tmp/probe.py {40 * SLOW}")
@@ -184,7 +185,7 @@ def main():
             took = time.time() - began
             vm.wait("[ -e /tmp/probe-done ]", 60 * SLOW)
             worst = vm.run("cat /tmp/worst")[1]
-            how = "with compressed swap" if swap else "without swap"
+            how = "with compressed memory" if swap else "without it"
             check(f"An app that fills the memory is ended, {how}", rc == 0 and pid("kwin_wayland") == kwin and pid("plasmashell") == bar,
                   f"after {took:.0f} s, the desktop's longest pause was {worst} s")
             rc, out = told("Memory Hog was closed")
