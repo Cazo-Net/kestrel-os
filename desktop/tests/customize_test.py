@@ -138,7 +138,8 @@ def main():
         top = comes(960, 0, left=0, right=1270, top=0, bottom=30)
         check("With another size of the screen the dock and the bar come up at its edges", bottom and top,
               f"{out}: bottom {bottom}, top {top}")
-        vm.run("pkill -x konsole; kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
+        vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
+               " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
         pointer(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
@@ -259,6 +260,12 @@ def main():
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
+        vm.run("valcon-desktop bar-hiding none")
+        lower = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[0][1] == w[1][1] > 60)
+        vm.run("valcon-desktop bar-hiding autohide")
+        again = windows(lambda w: w == found)
+        check("Tiled windows make room for a bar that stays, and take it back", lower[0] and again[0],
+              f"{lower[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without tiling the windows get their own places and sizes back", ok, f"{free}, then {found}")

@@ -271,16 +271,23 @@ def set_dock(side):
     dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
 
 
+def set_hiding(panel, mode):
+    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
+    # A change of its size makes it do that.
+    panel(f'p.hiding = "{mode}"; p.height += 1;')
+    panel("p.height -= 1;")
+
+
 def set_dock_hiding(mode):
     if mode not in ("none", "autohide", "dodgewindows"):
         sys.exit("Choose none, autohide or dodgewindows")
-    dock(f'p.hiding = "{mode}";')
+    set_hiding(dock, mode)
 
 
 def set_bar_hiding(mode):
     if mode not in ("none", "autohide"):
         sys.exit("Choose none or autohide")
-    bar(f'p.hiding = "{mode}";')
+    set_hiding(bar, mode)
 
 
 def home(variable, default):
