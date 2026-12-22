@@ -2,3 +2,26 @@
 # The bloodhound command starts its database when it is needed, not at every boot.
 set -e
 systemctl disable postgresql.service
+
+# The database brought Debian's default certificate. Its private key was made during this
+# build, so every copy of the image would share it. Each copy makes its own when it starts.
+rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem
+find /etc/ssl/certs -lname ssl-cert-snakeoil.pem -delete
+cat > /etc/systemd/system/valcon-own-certificate.service <<-'END'
+	[Unit]
+	Description=Make this computer's own default certificate
+	ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key
+	Before=postgresql.service
+
+	[Service]
+	Type=oneshot
+	Environment=DEBIAN_FRONTEND=noninteractive
+	ExecStart=/usr/sbin/make-ssl-cert generate-default-snakeoil
+	# It fails while a package installation is running, so try again.
+	Restart=on-failure
+	RestartSec=20
+
+	[Install]
+	WantedBy=multi-user.target
+END
+systemctl enable valcon-own-certificate.service

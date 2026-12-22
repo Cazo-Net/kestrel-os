@@ -14,6 +14,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - Text from files, logs and scanners is marked as untrusted before the model sees it.
 - A finding is saved only if its evidence is in the saved output of a run, and the user confirms it.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
+- A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
 - CVE descriptions come from the nuclei templates on the computer, which the scanning tools bring (`TOOLS=1`).
   Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE

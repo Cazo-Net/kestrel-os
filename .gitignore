@@ -3,3 +3,5 @@
 /output/
 /output-*/
 __pycache__/
+/desktop/recon/tests/results/
+/desktop/tests/results-recon/

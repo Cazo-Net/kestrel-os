@@ -15,6 +15,8 @@ FocusScope {
     // -1 is the pinned applications; other values are rows of the application model.
     property int section: -1
     readonly property var results: launcher.runnerModel.count > 0 ? launcher.runnerModel.modelForRow(0) : null
+    property bool searched // all results for the current text are there
+    property bool pointing // the pointer moved since the last key: only then it selects what is under it
 
     Layout.minimumWidth: Kirigami.Units.gridUnit * 38
     Layout.minimumHeight: Kirigami.Units.gridUnit * 28
@@ -25,6 +27,7 @@ FocusScope {
         launcher.query = "";
         section = -1;
         grid.currentIndex = 0;
+        pointer.known = pointing = false;
         search.forceActiveFocus();
     }
 
@@ -32,6 +35,51 @@ FocusScope {
         if (view.model && view.count > 0) {
             view.model.trigger(Math.max(view.currentIndex, 0), "", null);
             launcher.expanded = false;
+        }
+    }
+
+    // Enter can come before the search is done. The best result then starts once it is known.
+    function accept(view) {
+        if (view === list && !searched && !list.chosen) {
+            early.restart();
+        } else {
+            start(view);
+        }
+    }
+
+    Timer {
+        id: early
+        interval: 500
+        onTriggered: menu.start(list)
+    }
+
+    Connections {
+        target: launcher.runnerModel
+        function onQueryChanged() {
+            early.stop();
+            menu.searched = menu.pointing = list.chosen = false;
+            list.selectBest();
+        }
+        function onQueryFinished() {
+            menu.searched = true;
+            if (early.running) {
+                early.stop();
+                menu.start(list);
+            }
+        }
+    }
+
+    HoverHandler {
+        id: pointer
+        property bool known
+        property point last
+        onPointChanged: {
+            const at = point.scenePosition;
+            if (known && (at.x !== last.x || at.y !== last.y)) {
+                menu.pointing = true;
+            }
+            known = true;
+            last = at;
         }
     }
 
@@ -80,22 +128,24 @@ FocusScope {
             font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.15
             placeholderText: i18n("Search apps, files and settings")
             text: launcher.query
-            onTextEdited: {
-                launcher.query = text;
-                list.currentIndex = 0;
-            }
+            onTextEdited: launcher.query = text
             Accessible.name: placeholderText
 
-            readonly property Item view: menu.searching ? list : grid
-            Keys.onDownPressed: view.moveCurrentIndexDown ? view.moveCurrentIndexDown() : view.incrementCurrentIndex()
-            Keys.onUpPressed: view.moveCurrentIndexUp ? view.moveCurrentIndexUp() : view.decrementCurrentIndex()
+            Keys.onDownPressed: {
+                menu.pointing = false;
+                if (menu.searching) list.choose(list.currentIndex + 1); else grid.moveCurrentIndexDown();
+            }
+            Keys.onUpPressed: {
+                menu.pointing = false;
+                if (menu.searching) list.choose(list.currentIndex - 1); else grid.moveCurrentIndexUp();
+            }
             Keys.onLeftPressed: event => {
                 if (menu.searching) event.accepted = false; else grid.moveCurrentIndexLeft();
             }
             Keys.onRightPressed: event => {
                 if (menu.searching) event.accepted = false; else grid.moveCurrentIndexRight();
             }
-            onAccepted: menu.start(view)
+            onAccepted: menu.accept(menu.searching ? list : grid)
 
             background: Rectangle {
                 radius: Kirigami.Units.largeSpacing * 1.25
@@ -195,11 +245,26 @@ FocusScope {
                     boundsBehavior: Flickable.StopAtBounds
                     delegate: ResultRow {
                         width: list.width
+                        onPointedChanged: if (pointed) list.choose(index)
                     }
+
+                    // Results arrive in several steps, and a better one can come later. The best one
+                    // stays selected until the user chooses another.
+                    property bool chosen
+                    function choose(index) {
+                        chosen = true;
+                        currentIndex = Math.max(0, Math.min(index, count - 1));
+                    }
+                    function selectBest() {
+                        if (!chosen) {
+                            currentIndex = 0;
+                        }
+                    }
+                    onCurrentIndexChanged: Qt.callLater(selectBest)
                     PlasmaExtras.PlaceholderMessage {
                         anchors.centerIn: parent
                         width: parent.width - Kirigami.Units.gridUnit * 4
-                        visible: menu.searching && list.count === 0 && !launcher.runnerModel.querying
+                        visible: menu.searching && menu.searched && list.count === 0
                         iconName: "search-symbolic"
                         text: i18n("Nothing found")
                     }
