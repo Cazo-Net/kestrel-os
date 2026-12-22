@@ -6,8 +6,9 @@ Before=plasma-plasmashell.service
 
 [Service]
 Type=oneshot
-# The whole login waits here. KWin has already saved its choice, so skip whole scales at once.
-ExecCondition=/bin/grep -qE '"scale": [0-9]+[.][0-9]' %E/kwinoutputconfig.json
+# The whole login waits here, so skip this when the saved scales are whole. At the first login
+# KWin has not saved any yet.
+ExecCondition=/bin/sh -c "[ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json"
 ExecStart=/usr/libexec/valcon-screen-scale
 TimeoutStartSec=20
 Slice=background.slice
