@@ -1,0 +1,15 @@
+# Free drivers for games, 3D and video on AMD and Intel graphics. NVIDIA's own driver is not
+# here: valcon-graphics gets it when asked.
+mesa-vulkan-drivers
+mesa-va-drivers
+intel-media-va-driver
+# Starting a program on the faster of two graphics cards
+switcheroo-control
+# What valcon-graphics needs
+mokutil
+pkexec
+power-profiles-daemon
+python3
+python3-pyside6.qtdbus
+python3-pyside6.qtwidgets
+udev

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot the desktop ISO in QEMU and check the welcome tour in it.
 
-The serial console entry of the boot menu keeps the tour closed. So after that is checked,
+The entry "Start messages" of the start menu keeps the tour closed. So after that is checked,
 the test hides the option and logs in again, which is a normal first login. It goes through
 the tour with the keyboard. Results go to tests/results/welcome/.
 """

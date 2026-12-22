@@ -6,7 +6,7 @@
   <action id="com.cazonet.valcon.gaming">
     <description>Add or remove the Gaming add-on</description>
     <message>Adding or removing the Gaming add-on changes the software on this computer.</message>
-    <icon_name>applications-games</icon_name>
+    <icon_name>valcon-gaming</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
