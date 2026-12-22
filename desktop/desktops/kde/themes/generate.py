@@ -3,7 +3,7 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a colour scheme, a Konsole profile, a wallpaper (SVG) and
+For every NAME.toml this writes a color scheme, a Konsole profile, a wallpaper (SVG) and
 a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
@@ -28,7 +28,7 @@ def kde(color):
 
 
 def mix(a, b, amount):
-    """Colour a with the given share of colour b."""
+    """Color a with the given share of color b."""
     return "#" + "".join(f"{round(x + (y - x) * amount):02X}" for x, y in zip(rgb(a), rgb(b)))
 
 
@@ -160,13 +160,14 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        bright = c if name == "Background" else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
+        # Yellow stays the same because the prompt uses it in bold.
+        bright = c if name in ("Background", "Color3") else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
     write(f"konsole/{scheme}.profile",
           f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=24\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 

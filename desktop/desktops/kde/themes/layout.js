@@ -6,7 +6,7 @@ top.floating = false;
 
 top.addWidget("com.cazonet.valcon.launcher");
 top.addWidget("org.kde.plasma.panelspacer");
-const clock = top.addWidget("org.kde.plasma.digitalclock");
+const clock = top.addWidget("com.cazonet.valcon.clock");
 clock.currentConfigGroup = ["Appearance"];
 clock.writeConfig("dateDisplayFormat", "BesideTime");
 clock.writeConfig("dateFormat", "custom");
@@ -29,7 +29,7 @@ if (trayItems) {
 const power = top.addWidget("org.kde.plasma.lock_logout");
 power.currentConfigGroup = ["General"];
 power.writeConfig("show_lockScreen", false);
-power.writeConfig("show_requestLogout", false);
+power.writeConfig("show_requestLogoutScreen", false);
 power.writeConfig("show_requestShutDown", true);
 
 // Floating dock at the bottom.

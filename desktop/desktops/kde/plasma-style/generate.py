@@ -121,6 +121,7 @@ def background(radius, opacity, margins, thick=None):
     d = Drawing()
     d.frame("", radius, "Background", opacity, "Text", .16)
     d.margins("", *margins)
+    d.frame("mask-", radius, "Background", 1)  # where the blur behind the panel goes
     if thick:
         d.hint("thick-center", 8, 8)
         d.margins("thick-", *thick)

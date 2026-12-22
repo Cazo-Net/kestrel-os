@@ -53,7 +53,7 @@ fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
 # What the build itself needs. A desktop can add its own, such as a compiler.
-tools="live-build librsvg2-bin libsixel-bin python3 fonts-inter grub-common"
+tools="live-build librsvg2-bin python3 fonts-inter grub-common"
 if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
 	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
 fi
@@ -112,9 +112,11 @@ i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
-# A tight crop of the logo for the terminal greeting.
+# A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
+cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
-	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && img2sixel -p 16 art/logo.png > config/includes.chroot/usr/share/valcon/logo.six"
+	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
+	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
 
 # Let the desktop generate its own files, such as themes. It must also draw
 # config/wallpaper.png, which the boot menu uses.

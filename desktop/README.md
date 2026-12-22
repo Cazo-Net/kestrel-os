@@ -22,7 +22,7 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop tiling off        # stop arranging windows automatically
+    valcon-desktop tiling on         # arrange windows side by side (Meta+T)
     valcon-desktop shortcuts         # list the shortcuts
 
 A theme changes the wallpaper, colors and terminal together. Any shortcut can be
@@ -55,6 +55,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 ## Known gaps
 
+- Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.

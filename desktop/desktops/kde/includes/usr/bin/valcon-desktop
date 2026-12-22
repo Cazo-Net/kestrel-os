@@ -79,7 +79,7 @@ def set_theme(name):
         "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{wallpaper}/")
     run("kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry",
         "--key", "DefaultProfile", f"{theme['scheme']}.profile")
-    # Recolour the terminals that are already open.
+    # Recolor the terminals that are already open.
     for service in run("qdbus6", check=False).split():
         if service.startswith("org.kde.konsole"):
             for path in run("qdbus6", service, check=False).split():
@@ -148,8 +148,7 @@ def set_dock_hiding(mode):
 
 
 def reset():
-    for key in ("krohnkiteEnabled",):
-        run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", key, "--delete")
+    run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "--delete")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
     reload_kwin()
@@ -162,17 +161,15 @@ def reset():
 def shortcuts():
     """The current keys for the actions Valcon sets, as [(description, keys)]."""
     rows = []
-    config = {}
-    for path in ("/etc/xdg/kglobalshortcutsrc", pathlib.Path.home() / ".config/kglobalshortcutsrc"):
-        parser = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
-        parser.optionxform = str
-        parser.read(path)
-        for section in parser.sections():
-            config.setdefault(section, {}).update(parser[section])
+    config = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
+    config.optionxform = str
+    # Plasma leaves out of the user's file what equals an application's own default.
+    saved = ".config/kglobalshortcutsrc"
+    config.read([pathlib.Path("/etc/skel") / saved, pathlib.Path.home() / saved])
     for line in pathlib.Path("/usr/share/valcon/shortcuts.tsv").read_text().splitlines():
         if line and not line.startswith("#"):
             section, action, text = line.split("\t")
-            keys = config.get(section, {}).get(action, "").split(",")[0]
+            keys = config.get(section, action, fallback="").split(",")[0].replace("\\\\\\\\", "\\")
             rows.append((text, " or ".join(k for k in keys.split("\\t") if k not in ("", "none")) or "Not set"))
     return rows
 
