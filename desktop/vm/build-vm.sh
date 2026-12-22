@@ -5,6 +5,9 @@
 #
 # Both machines get the same disk: the system of the image, installed, without a password.
 # Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.ova to output-desktop/.
+#
+# For a quick test, ISO may be the folder that the image was packed from
+# (output-desktop/builder/work/chroot), and MACHINES=vmware makes only that machine.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,6 +18,7 @@ iso=$(realpath "${1:-$out/valcon-desktop-$version-amd64.iso}")
 work=$out/vm
 root=$work/root
 size=64G
+machines=${MACHINES:-vmware virtualbox}
 
 [ "$(id -u)" = 0 ] || { echo "build-vm.sh needs root, to mount the new disk" >&2; exit 1; }
 for t in xorriso unsquashfs sfdisk mkfs.ext4 qemu-img zip; do
@@ -37,7 +41,6 @@ trap 'exit 1' INT TERM
 cleanup
 rm -rf --one-file-system "$work"
 mkdir -p "$root" "$work/Valcon"
-xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
 
 # One partition, starting at 1 MiB. It gets a loop device of its own, because loop devices
 # don't show partitions everywhere.
@@ -50,8 +53,13 @@ mkfs.ext4 -q -L valcon -E lazy_itable_init=0,lazy_journal_init=0 "$part"
 # GRUB leaves Linux out of its menu when the system is on something named /dev/loop*.
 mknod /dev/valcon-root b $(stat -c '0x%t 0x%T' "$part")
 mount /dev/valcon-root "$root"
-unsquashfs -quiet -no-progress -force -dest "$root" "$work/filesystem.squashfs"
-rm "$work/filesystem.squashfs"
+if [ -d "$iso" ]; then
+	cp -a "$iso/." "$root/"
+else
+	xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
+	unsquashfs -quiet -no-progress -force -dest "$root" "$work/filesystem.squashfs"
+	rm "$work/filesystem.squashfs"
+fi
 [ -x "$root/usr/share/valcon/finish-install" ] || { echo "This image has no installer: $iso" >&2; exit 1; }
 cp -r "$here/includes/." "$root/"
 cp "$here/setup-disk.sh" "$root/tmp/"
@@ -72,32 +80,44 @@ fstrim "$root"
 cleanup
 
 # VMware opens a folder with a settings file and a disk.
-vmware() {
+disk_vmware() {
 	qemu-img convert -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$work/disk.raw" "$work/Valcon/Valcon.vmdk"
+}
+pack_vmware() {
 	sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/Valcon/Valcon.vmx"
 	cd "$work"
 	rm -f "$out/valcon-$version-vmware.zip"
 	zip -qr "$out/valcon-$version-vmware.zip" Valcon
+	finished "valcon-$version-vmware.zip"
 }
 
 # VirtualBox imports one file: a tar archive with the settings first, then the packed disk.
-virtualbox() {
+disk_virtualbox() {
 	qemu-img convert -O vmdk -o subformat=streamOptimized "$work/disk.raw" "$work/valcon-disk.vmdk"
+}
+pack_virtualbox() {
 	sed -e "s/@VERSION@/$version/g" -e "s/@DISK_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" \
 		-e "s/@MACHINE_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" "$here/Valcon.ovf" > "$work/valcon.ovf"
 	cd "$work"
 	sha256sum --tag valcon.ovf valcon-disk.vmdk > valcon.mf
 	tar --format=ustar --owner=0 --group=0 -cf "$out/valcon-$version-virtualbox.ova" valcon.ovf valcon-disk.vmdk valcon.mf
+	finished "valcon-$version-virtualbox.ova"
 }
 
-vmware & first=$!
-virtualbox & second=$!
-wait $first
-wait $second
+finished() {
+	cd "$out"
+	sha256sum "$1" > "$1.sha256"
+	ls -lh "$1"
+}
 
+# Do one step for all machines at the same time.
+each() {
+	pids=''
+	for m in $machines; do "$1_$m" & pids="$pids $!"; done
+	for p in $pids; do wait "$p"; done
+}
+
+each disk
+rm "$work/disk.raw"   # it takes as much space as the finished files together
+each pack
 rm -rf "$work"
-cd "$out"
-for f in "valcon-$version-vmware.zip" "valcon-$version-virtualbox.ova"; do
-	sha256sum "$f" > "$f.sha256"
-	ls -lh "$f"
-done
