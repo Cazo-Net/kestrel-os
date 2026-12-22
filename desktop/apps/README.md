@@ -189,6 +189,9 @@ about 5,000 together.
 - Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
 - **Search every Debian package** also finds tools for the terminal.
+- Double-click an installer for Windows (`.exe` or `.msi`), and the store shows the app for Valcon, or
+  the closest one. It never runs the file. It takes the name from the file's name and from the product
+  name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
