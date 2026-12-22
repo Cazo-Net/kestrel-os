@@ -1,0 +1,166 @@
+{
+  "iso": "b9.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "secureboot",
+  "encrypted": true,
+  "beside_windows": false,
+  "keyboard": "de",
+  "accelerator": "tcg (no KVM)",
+  "checks": [
+    {
+      "check": "The live desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "The hardware check comes first and finds this computer ready",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The chosen keyboard layout applies to the live desktop",
+      "passed": true,
+      "detail": "[Layout] LayoutList=de Model=pc105 Options= Use=true VariantList="
+    },
+    {
+      "check": "The installer takes a disk passphrase",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer finishes",
+      "passed": true,
+      "detail": "2392 s"
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It runs from the disk",
+      "passed": true,
+      "detail": "/dev/mapper/luks-ec50b090-268c-4fcf-a419-488bd9bd908c ext4"
+    },
+    {
+      "check": "The disk is encrypted with LUKS2, AES-XTS and a 512-bit key",
+      "passed": true,
+      "detail": "Version: 2 cipher: aes-xts-plain64 Cipher key: 512 bits PBKDF: argon2id"
+    },
+    {
+      "check": "Secure Boot is on",
+      "passed": true,
+      "detail": "SecureBoot enabled"
+    },
+    {
+      "check": "The firmware has a Valcon entry",
+      "passed": true,
+      "detail": "BootCurrent: 0003; Timeout: 0 seconds; BootOrder: 0003,0002,0000; Boot0000* UiApp\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device\tPciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* valcon\tHD(1,GPT,4c2b9cbf-b371-4ab8-a777-4c29af173b59,0x1000,0x96000)/File(\\EFI\\valcon\\shimx64.efi)"
+    },
+    {
+      "check": "Only the owner can log in",
+      "passed": true,
+      "detail": "accounts with a password: ['robin']"
+    },
+    {
+      "check": "sudo takes the owner's password and not the old one",
+      "passed": true,
+      "detail": "0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt"
+    },
+    {
+      "check": "The installer and live packages are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services in the session",
+      "passed": true,
+      "detail": "plasma-ksplash.service loaded failed failed Splash screen shown during boot"
+    },
+    {
+      "check": "Valcon theme and the chosen keyboard layout",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; de"
+    },
+    {
+      "check": "Identity and network",
+      "passed": true,
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; eecbbe2bea04464aa5dff7898d6dbaad; enp0s1:connected; lo:connected (externally)"
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": "Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security; enabled; APT::Periodic::Unattended-Upgrade \"1\";"
+    },
+    {
+      "check": "Package lists update from Debian",
+      "passed": true,
+      "detail": "Get:4 http://deb.debian.org/debian-security trixie-security/main Sources [280 kB]; Get:5 http://deb.debian.org/debian-security trixie-security/main amd64 Packages [323 kB]; Fetched 834 kB in 3s (264 kB/s); Reading package lists..."
+    },
+    {
+      "check": "Packages install and update, with GRUB and the kernel",
+      "passed": true,
+      "detail": "Processing triggers for shim-signed:amd64 (1.51~1+deb13u1+16.1-2~deb13u1) ..."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its top bar",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files and updates are still there after a restart",
+      "passed": true,
+      "detail": "kept; Status: install ok installed"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

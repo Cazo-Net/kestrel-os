@@ -8,3 +8,4 @@ Icon=valcon
 Categories=System;Security;
 Keywords=malware;virus;suspicious;analyze;file;
 StartupWMClass=valcon-inspector
+X-KDE-Shortcuts=Meta+I

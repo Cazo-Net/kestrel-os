@@ -33,7 +33,7 @@ PASS = re.compile(r"LANG|LANGUAGE|LC_[A-Z]+|TZ|XCURSOR_[A-Z]+|QT_SCALE_FACTOR|PL
 # The user's look goes along. The same files also hold lists of recent files, which must not.
 LOOK = {"kdeglobals": r"General|KDE|Icons|WM|Colors:\w+|ColorEffects:\w+", "konsolerc": r"Desktop Entry|KonsoleWindow|TabBar|SplitView"}
 LOOK_FILES = (".config/kdedefaults", ".config/valcon/terminal.conf", ".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini",
-              ".local/share/konsole", ".local/share/color-schemes")
+              ".local/share/konsole", ".local/share/kxmlgui5/konsole", ".local/share/color-schemes")
 LOOK_NOT = re.compile(r"Recent|History|LastUsed|Url|Path|(?<!Pro)File", re.I)
 
 

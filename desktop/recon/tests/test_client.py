@@ -304,10 +304,14 @@ class Look(Base):
             "[General]\nColorScheme=ValconDark\nLastUsedFile=/home/me/birch.txt\n[KFileDialog Settings]\nRecent Files[$e]=birch.txt\n[Colors:Window]\nBackgroundNormal=1,2,3\n")
         (user / ".config/konsolerc").write_text("[Desktop Entry]\nDefaultProfile=A.profile\n[Recent Files]\nFile1=birch\n")
         (user / ".bash_history").write_text("birch")
+        keys = user / ".local/share/kxmlgui5/konsole/konsoleui.rc"   # the terminal's shortcuts
+        keys.parent.mkdir(parents=True)
+        keys.write_text('<Action name="new-tab" shortcut="Ctrl+T"/>')
         sealed.copy_look(target, user)
         text = "".join(p.read_text() for p in target.rglob("*") if p.is_file())
         self.assertIn("ColorScheme=ValconDark", text)
         self.assertIn("DefaultProfile=A.profile", text)
+        self.assertIn('shortcut="Ctrl+T"', text)
         self.assertNotIn("birch", text)
 
 
