@@ -7,8 +7,8 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QScrollArea, QStyle,
+                               QStyledItemDelegate, QVBoxLayout, QWidget)
 
 SEVERITY = {"critical": ("#DC3C3D", "#FFFFFF"), "high": ("#F18A59", "#14100A"), "medium": ("#FBB315", "#14100A"),
             "low": ("#4C8FD6", "#FFFFFF"), "info": ("#8E9BAD", "#14100A")}
@@ -148,6 +148,32 @@ def page(*parts, **how):
     w = QWidget()
     w.setLayout(box(*parts, **how))
     return w
+
+
+class Scroll(QScrollArea):
+    """A page that scrolls when its window is too low for it, instead of pressing its fields and text together.
+
+    A layout asks for less height than wrapped text needs, and snapped windows can get very low.
+    """
+
+    def __init__(self, inside):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # Tab goes to the controls, and the page follows
+        # Qt gives the page the height that it would like to have, so a list on it would never get lower
+        inside.heightForWidth = inside.layout().totalMinimumHeightForWidth
+        self.setWidget(inside)
+        for w in (self.viewport(), inside):
+            w.setAutoFillBackground(False)
+
+    def minimumSizeHint(self):
+        return QSize(self.widget().minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width(), 120)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if field := self.focusWidget():
+            self.ensureWidgetVisible(field)   # nobody should type into a field that is out of sight
 
 
 class Card(QFrame):

@@ -66,9 +66,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                                   "Valcon contacts only the addresses that you approve here.", muted=True),
                             form, self.found, self.sure, self.problem, box(1, self.approve_button, across=True))
         self.new_button = button("Approve another network", self.show_form, "list-add")
-        return ui.page(1, box(1, ui.page(label("Valcon Network Scanner", "title"),
-                                         label("See the devices on your network, what they offer, and what is new since last time.", muted=True),
-                                         self.nets, box(self.new_button, 1, across=True), self.form, gap=12), 1, across=True), 2, margins=24)
+        inside = ui.page(label("Valcon Network Scanner", "title"),
+                         label("See the devices on your network, what they offer, and what is new since last time.", muted=True),
+                         self.nets, box(self.new_button, 1, across=True), self.form, gap=12)
+        return ui.Scroll(ui.page(1, box(1, inside, 1, across=True), 2, margins=24))
 
     def show_form(self):
         self.place = space.here()

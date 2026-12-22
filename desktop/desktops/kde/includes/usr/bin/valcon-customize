@@ -21,9 +21,10 @@ sys.dont_write_bytecode = True
 _loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
 desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
 _loader.exec_module(desktop)
-sys.path.insert(0, "/usr/lib/valcon")
+sys.path[:0] = ["/usr/lib/valcon", "/usr/lib/valcon-apps"]
 import terminal_page  # noqa: E402
 import wallpaper_page  # noqa: E402
+from valcon_apps.ui import Scroll  # noqa: E402
 
 
 MENU = {False: 200, True: 44}   # width of the page list: with names, and with icons only
@@ -56,6 +57,7 @@ class Window(QWidget):
         self.later.timeout.connect(self.refresh)
         self.menu = QListWidget()
         self.menu.setIconSize(QSize(22, 22))
+        self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.pages = QStackedWidget()
         self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
         row = QHBoxLayout(self)
@@ -82,7 +84,7 @@ class Window(QWidget):
             item.setToolTip(title)
             item.setData(Qt.ItemDataRole.AccessibleTextRole, title)
             self.menu.addItem(item)
-            self.pages.addWidget(page)
+            self.pages.addWidget(Scroll(page))
         self.menu.setFixedWidth(MENU[False])
         self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
