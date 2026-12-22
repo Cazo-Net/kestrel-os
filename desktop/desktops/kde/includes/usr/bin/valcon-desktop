@@ -95,7 +95,8 @@ def set_theme(name):
                     dbus(service, path, "org.kde.konsole.Session.setProfile", theme["scheme"], check=False)
     # The boot and login screens belong to the whole computer, so a small helper changes them.
     # That can fail, for example over a remote connection, and does not matter for the desktop.
-    run("pkexec", "/usr/libexec/valcon-startup-theme", name, check=False)
+    # Without the option pkexec would ask for a password there.
+    run("pkexec", "--disable-internal-agent", "/usr/libexec/valcon-startup-theme", name, check=False)
     print(theme["title"])
 
 
