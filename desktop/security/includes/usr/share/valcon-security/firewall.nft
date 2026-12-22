@@ -1,0 +1,18 @@
+# The strict firewall of security mode. It comes on top of the everyday firewall: a packet
+# has to pass both. Outgoing connections are not limited.
+table inet valcon_security
+delete table inet valcon_security
+table inet valcon_security {
+	chain input {
+		type filter hook input priority filter - 5; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		# Without these the computer could not get or keep a network address.
+		udp sport 67 udp dport 68 accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+		icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+	}
+	chain forward {
+		type filter hook forward priority filter - 5; policy drop;
+	}
+}
