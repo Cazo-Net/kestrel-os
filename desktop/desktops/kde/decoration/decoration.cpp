@@ -45,6 +45,12 @@ public:
     bool init() override;
     void paint(QPainter *painter, const QRectF &repaintRegion) override;
 
+    // The title bar and its buttons grow with the title font.
+    static qreal buttonSize(const DecorationSettings *settings)
+    {
+        return qRound(settings->fontMetrics().height() * 1.75);
+    }
+
     QColor titleColor() const
     {
         return window()->color(window()->isActive() ? ColorGroup::Active : ColorGroup::Inactive, ColorRole::TitleBar);
@@ -74,8 +80,8 @@ public:
     ValconButton(DecorationButtonType type, Decoration *decoration, QObject *parent)
         : DecorationButton(type, decoration, parent)
     {
-        const qreal unit = decoration->settings()->gridUnit();
-        setGeometry(QRectF(0, 0, unit * 3, unit * 3));
+        const qreal side = ValconDecoration::buttonSize(decoration->settings().get());
+        setGeometry(QRectF(0, 0, side, side));
 
         m_hover.setDuration(120);
         m_hover.setStartValue(0.0);
@@ -268,7 +274,7 @@ void ValconDecoration::updateGeometry()
     const auto w = window();
     const auto s = settings();
     const qreal unit = s->gridUnit();
-    const qreal height = qRound(qMax(s->fontMetrics().height() + unit * 2, unit * 4));
+    const qreal height = qRound(s->fontMetrics().height() * 2.15);
 
     const bool max = square();
     const bool plain = s->borderSize() == BorderSize::None;
@@ -286,7 +292,7 @@ void ValconDecoration::updateButtons()
     const qreal unit = settings()->gridUnit();
     const qreal width = size().width();
     const qreal bar = borderTop();
-    const qreal side = unit * 3;
+    const qreal side = buttonSize(settings().get());
     for (auto group : {m_left, m_right}) {
         const auto buttons = group->buttons();
         for (auto button : buttons) {

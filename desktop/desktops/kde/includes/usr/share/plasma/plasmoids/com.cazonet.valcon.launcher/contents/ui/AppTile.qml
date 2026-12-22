@@ -9,6 +9,8 @@ Item {
     required property int index
     required property var model
     readonly property bool current: GridView.isCurrentItem
+    readonly property bool pointed: area.containsMouse && menu.pointing
+    onPointedChanged: if (pointed) GridView.view.currentIndex = index
     readonly property var favorites: launcher.rootModel.favoritesModel
     readonly property string favoriteId: model.favoriteId ?? ""
 
@@ -48,17 +50,16 @@ Item {
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
                 if (tile.favoriteId) {
-                    menu.open(mouse.x, mouse.y);
+                    actions.open(mouse.x, mouse.y);
                 }
             } else {
                 tile.GridView.view.model.trigger(tile.index, "", null);
                 launcher.expanded = false;
             }
         }
-        onEntered: tile.GridView.view.currentIndex = tile.index
     }
     PlasmaExtras.Menu {
-        id: menu
+        id: actions
         visualParent: tile
         PlasmaExtras.MenuItem {
             readonly property bool pinned: tile.favoriteId && tile.favorites.isFavorite(tile.favoriteId)

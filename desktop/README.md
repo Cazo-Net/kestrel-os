@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop. It is a preview: it
-has no scanning tools, no CAZO engines and no installer, and it is tested only in QEMU.
+has no CAZO engines and no installer, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -14,6 +14,12 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
 
 The live session logs in as `valcon` by itself. The password is `valcon`, which you need
 at the lock screen. It is public, so do not expose the preview to a network you don't trust.
+
+## Attack surface tools
+
+With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
+Katana, Nuclei and Metasploit. Build their packages first; that page explains how. The ISO
+grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in total.
 
 ## Customize it
 
@@ -72,7 +78,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- The lock screen is Plasma's own, with Valcon's wallpaper and colors.
+- The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.
