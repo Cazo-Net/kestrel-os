@@ -14,6 +14,7 @@ Rectangle {
     property real began: Date.now()
     property real drawing: 0        // when the last picture was begun
     property real rest: 0           // no picture before this moment
+    property real seen: Date.now()  // when the timer below last ran
     color: "black"
 
     Connections {
@@ -38,7 +39,14 @@ Rectangle {
         repeat: true
         running: true
         onTriggered: {
-            const now = Date.now();
+            const now = Date.now(), passed = now - splash.seen;
+            splash.seen = now;
+            if (passed < 0 || passed > 5000) {
+                // The system has just set its clock. The falcon flies on from where it is.
+                splash.began += passed;
+                splash.rest = now;
+                splash.drawing = 0;
+            }
             if (now < splash.rest) return;
             const n = Math.floor((now - splash.began) * @PER_SECOND@ / 1000);
             splash.drawing = now;

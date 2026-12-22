@@ -333,6 +333,9 @@ int main(int arguments, char **argument)
 			wait = start + (int)((now() - start) * PER_SECOND + 1) / (double)PER_SECOND - now();
 			if (wait < 3 * (now() - begin))
 				wait = 3 * (now() - begin);
+			/* A virtual machine may have been paused just now, and its clock then jumps. */
+			if (wait > 1)
+				wait = 1;
 		}
 		usleep(wait * 1e6);
 	}
