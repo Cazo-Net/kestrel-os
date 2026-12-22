@@ -28,7 +28,7 @@ SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].s
 from PySide6.QtWidgets import QApplication, QLabel
 
 from valcon_ai.scope import Scope, ScopeError
-from valcon_apps import ui
+from valcon_apps import tables, ui
 from valcon_netscan import engine, ports, space, window
 
 app = QApplication([])
@@ -91,7 +91,10 @@ class TestAnswers(unittest.TestCase):
 
     def test_table_has_no_formulas(self):
         self.feed(kind="device", address="10.0.0.5", mac="", maker="=cmd|' /C calc'!A0")
-        self.assertEqual(self.net.table()[1][4][:2], "'=")
+        file = pathlib.Path(home.name, "table.csv")
+        with open(file, "w", newline="") as f:
+            tables.write(f, self.net.table())
+        self.assertIn(",'=cmd|", file.read_text())
 
     def test_same_card_at_two_addresses(self):
         for a in ("10.0.0.5", "10.0.0.6"):
