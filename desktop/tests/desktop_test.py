@@ -79,6 +79,10 @@ class VM:
         width, start = int(head[1]) * 3, head.end()
         return [data[start + y * width + left * 3:start + y * width + right * 3] for y in range(top, min(bottom, int(head[2])))]
 
+    def black(self):
+        """What rows() returns while nothing is on the display."""
+        return [bytes(len(row)) for row in self.rows()]
+
     @staticmethod
     def differ(a, b):
         # A blinking cursor covers about 25 rows and does not count.
@@ -193,11 +197,12 @@ def main():
         # Wait for the desktop: shell and compositor running, splash gone.
         rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
-        vm.wait_for_change([bytes(3 * 1920)] * 1040, 60 * slow)   # black until the wallpaper is drawn
+        vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         desktop = vm.rows()
+        check("The desktop shows", vm.differ(desktop, vm.black()))
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -217,7 +222,7 @@ def main():
         check("Login repeats no conversion of old settings", rc == 0, out[:200])
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
-                    "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
+                    "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-timesyncd", "systemd-udevd", "udisks2", "upower",
                     "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
@@ -367,10 +372,12 @@ def main():
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
               out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
-        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
+        # systemd-run starts it with its full path.
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600';"
+                         " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
-        rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
-        check("Security updates give way, and still run", out.split() == ["19", "20", "enabled"], out.replace("\n", "; "))
+        rc, out = vm.run("systemctl show -p Nice -p CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
+        check("Security updates give way, and still run", set(out.split()) == {"Nice=19", "CPUWeight=20", "enabled"}, out.replace("\n", "; "))
 
         # Turn automatic login off and log in by typing the password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")

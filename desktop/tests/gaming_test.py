@@ -66,7 +66,6 @@ SCREEN = "cat /sys/class/tty/tty0/active"
 LOGIN = "pgrep sddm-greeter"
 # Succeeds while the work desktop has a window with this title.
 WINDOW = "busctl --user call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s {0} | grep -qF {0}"
-BLACK = [bytes(3 * 1920)] * 1040
 PACKAGES = "dpkg-query -W -f '${binary:Package} ${Version} ${db:Status-Abbrev}\\n' | sha256sum"
 SIZE = r"""P=$(python3 -c "import json; print(*json.load(open('/var/lib/valcon-gaming/state.json'))['packages'])")
 MB='{s += $NF} END {printf "%.0f MB", s * unit / 1000000}'
@@ -110,9 +109,9 @@ class Person:
     def write(self, text):
         self.press(*("spc" if character == " " else character for character in text))
 
-    def look(self, since=BLACK):
-        """Wait until the display differs from an earlier picture and then stands still."""
-        self.vm.wait_for_change(since, 10 * SLOW)
+    def look(self, since=None):
+        """Wait until the display differs from an earlier picture, or from black, and then stands still."""
+        self.vm.wait_for_change(since or self.vm.black(), 10 * SLOW)
         self.vm.settle(10 * SLOW)
 
     def window(self, title):

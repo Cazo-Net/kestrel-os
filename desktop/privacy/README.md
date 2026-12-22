@@ -1,0 +1,101 @@
+# Valcon Privacy
+
+A switch for your own VPN, a block for everything outside it, and a separate browser that
+uses Tor. All of it is off until you turn it on.
+
+    valcon-privacy import FILE      # a WireGuard .conf or OpenVPN .ovpn file; does not connect
+    valcon-privacy on [NAME]
+    valcon-privacy block on         # nothing leaves outside the VPN
+    valcon-privacy status           # what is true right now (--json for programs)
+    valcon-privacy off              # disconnect and remove the block
+    valcon-privacy browse           # private browser over Tor
+
+The shield in the bar opens a small panel with the same switches (`com.cazonet.valcon.privacy`,
+a Plasma widget for horizontal and vertical bars). It shows what `status` finds, not what was
+clicked last: a check mark when all traffic goes through the VPN, an empty shield when it is off,
+and a filled shield with an exclamation mark for everything else. While nothing is on, it asks
+again only when a connection or the watching service changes.
+
+A hidden bar comes out for a moment whenever the shield changes, for example when the VPN drops,
+and stays as long as the block has failed.
+
+**Valcon Privacy** in the launcher does the same in a window, and **Private Browser** opens
+the browser. Run the command as yourself, not as root.
+
+## What it does not do
+
+It does not make anyone anonymous. The VPN's owner sees where the traffic goes, and web
+sites can still recognize a person or a browser. The window says so.
+
+It does not hide who ran a test. Scans go through the VPN like everything else, so tell the
+client the VPN's address first. Valcon's record of a test stays as it is. Scans never use Tor:
+results become unreliable, and strangers' computers would carry the client's data.
+
+## The VPN switch
+
+VPNs are ordinary NetworkManager connections with four settings of our own:
+
+- They connect only when asked. `nmcli connection import` connects at once.
+- Only the account that added them can see or use them.
+- Only the VPN's DNS server is asked. By default the network's own server stays as a second
+  choice, and lookups go there when the VPN's is slow.
+- They all use the network device `valcon-vpn`, so only one can be on, and the block can name it.
+
+Commands inside a VPN file (`PostUp`, `up`) are never run.
+
+The state comes from the routing table, the DNS servers in use, the kernel's firewall and the
+traffic that comes back, not from what was asked for. "On" means that IPv4, IPv6 and DNS go
+through the VPN or nowhere. A VPN for one network only, or one that leaves IPv6 outside, is
+shown as such. A server that stops answering shows after 10 seconds of unanswered traffic.
+
+## The block
+
+`valcon-privacy-block` is the only part that runs as root. It loads two firewall tables of its
+own and touches no others:
+
+- `inet valcon_privacy` lets out only the tunnel, the VPN's encrypted packets, DHCP and IPv6
+  neighbour discovery. It covers containers too.
+- `netdev valcon_privacy` does the same on the network card, for scanners and other programs
+  that write packets themselves and so pass by the first table.
+
+It stays until it is turned off: when the VPN drops, after a restart, and for every account.
+If it can't be loaded at startup, the network does not start; `valcon-privacy off` repairs that.
+Printers and other devices on the local network are blocked too.
+
+Members of the `sudo` group at the computer need no password for it. Others need an
+administrator's.
+
+The server's name is looked up before connecting, and its address is saved, because behind
+the block nothing can be looked up. If the server moved, turn the switch off and on again.
+
+## The private browser
+
+Debian's Firefox with a throwaway profile, in a sandbox without a network. Its only way out is
+one socket that leads to Tor, so a page or a wrong setting can't go around it. Tor runs as the
+user, only while the browser is open. Nothing else uses it. Downloads are kept in
+`Downloads/Private browsing`.
+
+Tor Browser hides more: all its users look alike to a web site, and Firefox's don't. The start
+page says so and links to it. It is not in the image because Debian does not package it, and its
+updates have to come from the Tor Project.
+
+Where a network blocks Tor, put `UseBridges 1` and `Bridge` lines in `/etc/valcon-privacy/torrc`.
+
+## Known limits
+
+- The VPN ends when its user signs out. The block stays.
+- A program that runs as root can remove the block.
+- A VPN that needs a proxy or a `tap` device is not supported.
+- Behind a sign-in page, such as a hotel's, turn the switch off to sign in.
+
+## Test
+
+    sudo tests/run.sh                    # leaks, Tor and a restart, in small virtual machines
+    python3 ../tests/privacy_test.py     # the windows, on the desktop image
+
+The first makes its own small internet with a router, DNS, a web site, VPN servers and a Tor
+network, and records what crosses the cable. It first checks that each way to leak is seen with
+the VPN off.
+
+Not tested: a commercial VPN, a VPN that asks for a password, the real Tor network, Wi-Fi,
+mobile modems and other physical hardware, and waking from sleep.

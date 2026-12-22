@@ -4,6 +4,7 @@
 
 needs its own user and network namespace; enter() starts the program again inside one.
 """
+import json
 import os
 import signal
 import subprocess
@@ -58,7 +59,8 @@ class Lab:
     def __enter__(self):
         self.running = {}
         ip("link", "set", "lo", "up")
-        ip("link", "add", "br0", "type", "bridge")
+        # With an address of its own. Otherwise it takes that of a device, and forgets all devices when that one leaves.
+        ip("link", "add", "br0", "address", "02:00:00:00:00:01", "type", "bridge")
         ip("addr", "add", f"{self.own}/24", "dev", "br0")
         ip("link", "set", "br0", "up")
         return self
@@ -83,12 +85,20 @@ class Lab:
         p.stdout.readline()
         self.running[last] = p
 
-    def remove(self, last):
+    def remove(self, last, forget=False):
+        """Unplug a device. The kernel goes on knowing it, unless it has to forget it, for another one at this address."""
         p = self.running.pop(last)
         p.send_signal(signal.SIGKILL)
         p.communicate()
         subprocess.run(["ip", "link", "del", f"v{last}"], stderr=subprocess.DEVNULL)
-        subprocess.run(["ip", "neigh", "flush", "all"])
+        if forget:
+            subprocess.run(["ip", "neigh", "flush", "to", f"10.9.0.{last}"])
+
+    def pause(self):
+        """What the kernel knows of the devices is old now, as it is after a minute."""
+        for n in json.loads(subprocess.run(["ip", "-j", "neigh"], capture_output=True, check=True).stdout):
+            if "lladdr" in n:
+                ip("neigh", "change", n["dst"], "lladdr", n["lladdr"], "dev", n["dev"], "nud", "stale")
 
     def __exit__(self, *_):
         for last in list(self.running):
