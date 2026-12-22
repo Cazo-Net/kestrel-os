@@ -32,6 +32,17 @@ The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: ty
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+## Welcome tour
+
+At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
+Valcon's apps. It lists only apps and tools that are in the image it runs on. **Skip the
+tour** or Escape closes it for good. To open it again, type `tour` in the launcher or run
+`valcon-welcome`.
+
+A live system forgets that you have seen it, so there it opens at every start. It stays
+closed when you choose the installer in the boot menu. To turn it off, add
+`valcon.nowelcome` to the kernel command line, as the serial console entry does.
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -39,7 +50,9 @@ hides when a window needs the space.
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector.
+`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
+for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
+needs only PySide6.
 
 ## Change it
 
