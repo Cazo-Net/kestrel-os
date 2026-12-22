@@ -8,8 +8,8 @@
 # Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.ova to output-desktop/.
 #
 # For a quick test, ISO may be the folder that the image was packed from
-# (output-desktop/builder/work/chroot), and MACHINES=vmware makes only that machine.
-set -eu
+# For a quick test, ISO may be a folder: the unpacked filesystem.squashfs of an image, with
+# changes in it. MACHINES=vmware makes only that machine.
 
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(dirname "$(dirname "$here")")
@@ -45,6 +45,9 @@ rm -rf --one-file-system "$work"
 mkdir -p "$root" "$work/Valcon"
 
 if [ -d "$iso" ]; then
+	# A finished image build leaves its own package source in the folder it worked in.
+	[ ! -e "$iso/packages" ] && [ ! -e "$iso/etc/debian_chroot" ] || {
+		echo "$iso is left over from an image build. Use the image itself." >&2; exit 1; }
 	files=$(du -sm --apparent-size "$iso" | cut -f1)
 else
 	xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$work/filesystem.squashfs" 2>/dev/null
@@ -113,6 +116,7 @@ pack_vmware() {
 	sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/Valcon/Valcon.vmx"
 	cd "$work"
 	rm -f "$out/valcon-$version-vmware.zip"
+	chmod 644 Valcon/*  # Windows would keep them read-only
 	zip -qr "$out/valcon-$version-vmware.zip" Valcon
 	finished "valcon-$version-vmware.zip"
 }

@@ -228,12 +228,13 @@ def main():
         (results / "system.txt").write_text(first + "\n")
 
         vm.sh("echo kept > ~/kept.txt; sync", user=USER)
-        vm.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
-        time.sleep(10 * SLOW)
-        if a.encrypt:
-            open_disk(2)
-        vm.wait_agent()
-        check("It starts again and asks for the password", log_in(10))
+        for start in (2, 3):  # what is wrong at the second start may not show at the first
+            vm.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
+            time.sleep(10 * SLOW)
+            if a.encrypt:
+                open_disk(start)
+            vm.wait_agent()
+            check(f"Start {start} asks for the password and opens the desktop", log_in(6 + 2 * start))
         check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")
         vm.sh("systemctl poweroff")
         vm.proc.wait(timeout=90 * SLOW)
