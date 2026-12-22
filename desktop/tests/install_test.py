@@ -78,6 +78,8 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
+    button_area = .8, 1, .9  # top, right and bottom end of where the button can be
+
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
         shot = self.sock / "eyes.png"
@@ -85,10 +87,11 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        red, green, blue = (c.crop((0, 0, im.width, im.height * 9 // 10)) for c in im.split())
+        top, right, bottom = self.button_area
+        red, green, blue = (c.crop((0, 0, int(im.width * right), int(im.height * bottom))) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
-        orange.paste(0, (0, 0, im.width, im.height * 4 // 5))
+        orange.paste(0, (0, 0, im.width, int(im.height * top)))
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():

@@ -13,6 +13,15 @@ from install_test import SLOW, VM, wait_desktop
 PASSWORD = "Kestrel-flies-42"
 
 
+class SetupVM(VM):
+    button_area = .7, .5, .9  # left of the falcon
+
+    def click(self, x, y):
+        super().click(x, y)
+        # A button under the pointer has a colour that OCR can't read.
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": 32767}} for n in "xy"])
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
@@ -56,7 +65,7 @@ def main():
     vm = None
     try:
         if a.only != "install":
-            vm = VM(a, results, a.iso)
+            vm = SetupVM(a, results, a.iso)
             region(vm, "try")
             vm.press("Try Valcon without installing")
             vm.press("Lock this session with a password")
@@ -84,9 +93,10 @@ def main():
             vm.proc.wait(120 * SLOW)
 
         if a.only != "try":
-            vm = VM(a, results, a.iso)
+            vm = SetupVM(a, results, a.iso)
             region(vm, "install")
             vm.press("Go on")
+            vm.button_area = VM.button_area
             check("install: the desktop opens", wait_desktop(vm, "valcon"))
             vm.wait_text("Weiter", "Next", timeout=200)
             check("install: the installer opens by itself", True)
