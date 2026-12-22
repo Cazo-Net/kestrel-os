@@ -49,7 +49,7 @@ class Tool:
             elif o.value:
                 name += "=..."
             parts.append(f"{name} ({o.help})")
-        return "; ".join(parts) or "none"
+        return "; ".join(parts) or "none, so leave the list empty"
 
 
 PD = ["-silent", "-nc", "-duc"]
@@ -161,6 +161,8 @@ def build(name, targets, options, scope, list_file, rate):
     chosen = {}
     for text in options:
         key, _, value = str(text).strip().lstrip("-").partition("=")
+        if key.lower() in ("", "none") and not value:  # the model's way of saying that it wants no option
+            continue
         if key not in tool.options:
             raise ToolError(f"{name} has no option {key!r} here. It has: {tool.usage()}")
         chosen[key] = value.strip()
