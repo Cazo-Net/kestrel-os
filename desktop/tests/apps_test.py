@@ -156,7 +156,7 @@ def traffic(vm, check):
 
 
 def files(vm, check):
-    rc, out = vm.run("apps/files-test > files.log 2>&1; grep -E '^(Totals|FAIL|QINFO)' files.log", 200 * SLOW)
+    rc, out = vm.run("LD_LIBRARY_PATH=apps apps/files-test > files.log 2>&1; grep -E '^(Totals|FAIL|QINFO)' files.log", 200 * SLOW)
     check("Files: the tests pass on the desktop", "Totals" in out and " 0 failed" in out, out.replace("\n", " "))
     vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; cp /usr/share/wallpapers/Valcon*/contents/images/*.png ~/Pictures/Site; "
            "cp /bin/true ~/Documents/invoice.pdf")
@@ -200,7 +200,8 @@ def main():
         for f in sorted((TOP / "desktop/apps/tests").glob("*.py")):
             t.add(f, f"apps/tests/{f.name}")
         if "files" in a.apps:
-            t.add(TOP / "output-desktop/files-test", "apps/files-test")   # build.sh compiled it
+            for f in ("files-test", "libQt6Test.so.6"):   # from build.sh
+                t.add(TOP / "output-desktop" / f, f"apps/{f}")
     port = serve(packed.getvalue())
 
     vm = VM(a.iso, a.results, None)

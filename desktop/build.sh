@@ -117,7 +117,7 @@ cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
-cp "$work/native/build/tests/files-test" "$out/"
+cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
