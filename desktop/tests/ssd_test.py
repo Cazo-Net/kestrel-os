@@ -91,7 +91,7 @@ def main():
             if pc.sh("pgrep -f sddm-greeter")[0] == 0:
                 break
             time.sleep(2)
-        pc.wait_text("Valcon OS", timeout=60)
+        pc.wait_text("Password", timeout=60)  # until then the animation of the startup plays
         time.sleep(3 * SLOW)
         pc.type(PASSWORD)
         pc.key("ret")
