@@ -209,6 +209,9 @@ about 5,000 together.
   owners and stand only for the apps themselves.
 - Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
   opens without a network, and `apt update` does not get bigger. New ones come with a new image.
+- The stars are the mean of what people gave in [ODRS](https://odrs.gnome.org), the service of GNOME
+  Software and KDE Discover, once at least 10 have. The list of all apps is fetched once a day,
+  so the service does not see which app you look at.
 - Flathub's list is fetched when you open the store and the last one is older than a day. The
   first time it takes about 115 MB of disk space. It also looks for updates of
   installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
@@ -225,7 +228,7 @@ about 5,000 together.
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
   an app that can reach all your files protects little.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
-- About a third of the apps have no pictures, and reviews are not shown.
+- About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 
 ## Valcon Network Scanner
 

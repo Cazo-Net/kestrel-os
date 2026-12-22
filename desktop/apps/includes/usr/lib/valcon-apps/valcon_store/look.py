@@ -486,7 +486,15 @@ def draw_stars(p, x, middle, rating, size, many=False):
     return x
 
 
-class Card(Pressed):
+class Rated:
+    def rate(self, rating):
+        """Take on an app's rating that has come later."""
+        if rating != self.item.rating:
+            self.item.rating, self.now = rating, None
+            self.update()
+
+
+class Card(Rated, Pressed):
     """One app: its icon, what it is, and a button that installs or opens it."""
 
     def __init__(self, item, open_, act):
@@ -594,7 +602,7 @@ def grain():
     return _grain
 
 
-class Hero(QWidget):
+class Hero(Rated, QWidget):
     """The featured app, with its logo in glass. The dots lead to the others."""
     turned = Signal(int)
 
@@ -745,7 +753,7 @@ class Hero(QWidget):
             draw_stars(p, x, middle, self.item.rating, 13.5, many=True)
 
 
-class Head(QWidget):
+class Head(Rated, QWidget):
     """An app's page begins with this: a large icon, the name, and what it is."""
 
     def __init__(self, item):

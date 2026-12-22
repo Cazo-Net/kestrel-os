@@ -191,6 +191,17 @@ class TestWindow(unittest.TestCase):
         for f in catalog.picks()["featured"]:
             self.assertTrue((look.ART / f"{f['art']}.webp").exists(), f["art"])
 
+    def test_ratings(self):
+        self.w.show_tab("Create")
+        self.assertIsNone(self.cards()["GIMP"].item.rating)
+        job = window.Job([])
+        job.answer = {"done": True}
+        with mock.patch.object(window.ratings, "read", lambda: {"org.gimp.gimp": [3.86, 728]}):
+            self.w.freshened(job)  # they come while the page is open
+        self.assertEqual({n: c.item.rating for n, c in self.cards().items()}, {"GIMP": [3.86, 728], "Music": None})
+        self.w.open_app(self.cards()["GIMP"].item)
+        self.shot("rated")
+
     def test_search(self):
         self.type("mus")
         self.assertEqual((self.page.tab, list(self.cards())), ("search", ["Music"]))

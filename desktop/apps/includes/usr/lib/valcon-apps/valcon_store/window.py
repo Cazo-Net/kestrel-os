@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWi
 
 from valcon_apps import ui
 
-from . import catalog, look, pictures
+from . import catalog, look, pictures, ratings
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
@@ -78,7 +78,7 @@ class Window(QMainWindow):
         self.setMinimumSize(look.px(620), look.px(480))
         self.path = path
         self.catalog = catalog.Catalog(path)
-        self.picks = catalog.picks()
+        self.picks, self.ratings = catalog.picks(), ratings.read()
         self.queue, self.job, self.source, self.facts, self.icons = [], None, {}, {}, {}
         self.updates, self.looked, self.leaving, self.sure, self.behind = None, False, False, False, []
         self.hero, self.head, self.shots, self.details, self.item = None, None, None, None, None
@@ -175,7 +175,11 @@ class Window(QMainWindow):
         if not job.answer.get("done"):
             return
         before = self.discover_keys()
-        self.catalog = catalog.Catalog(self.path)
+        self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
+        for page in (self.stack.currentWidget(), *self.behind):
+            for shown in (*page.findChildren(look.Card), getattr(page, "head", None), getattr(page, "hero", None)):
+                if shown and shown.item:
+                    shown.rate(self.ratings.get(shown.item.key))
         self.featured = [f for f in self.picks["featured"] if self.catalog.by_keys([f["key"]])]
         self.turn %= max(1, len(self.featured))
         if self.place() == "Discover" and not self.behind and before != self.discover_keys():
@@ -236,6 +240,7 @@ class Window(QMainWindow):
                            "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
             item = Item(a, offers, self.icon(a), self.picks["names"].get(a["key"], ""), self.picks["words"].get(a["key"], ""))
             item.tag = self.picks["tags"].get(a["key"], item.tag)
+            item.rating = self.ratings.get(a["key"])
             item.verified = bool(self.chosen(item)["verified"])
             found.append(item)
         return found
@@ -388,7 +393,6 @@ class Window(QMainWindow):
         """Show one of the featured apps in the large card."""
         self.turn, f = number, self.featured[number]
         item = self.items(self.catalog.by_keys([f["key"]]))[0]
-        item.rating = self.rating(item)
         self.hero.show_(number, f, item)
         self.learn(item)
         self.show_states()
@@ -629,9 +633,6 @@ class Window(QMainWindow):
         self.notice.say(f"Opening {ui.plain(item.name, 40)}")
 
     # What is known about an app.
-
-    def rating(self, _item):
-        return None
 
     def learn(self, item):
         """Find an app's version and size, and show them once they are known."""
