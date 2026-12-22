@@ -1,0 +1,2 @@
+# Installs every tool in tools.list. build.sh adds this when TOOLS=1.
+valcon-tools

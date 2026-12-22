@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Tests of the vault's window: python3 test_vault_window.py [folder for screenshots].
+
+Needs a display, bubblewrap and python3-pyside6. It uses a home folder of its own.
+"""
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+home = tempfile.TemporaryDirectory()
+os.environ["HOME"] = home.name
+LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
+sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
+SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
+
+from PySide6.QtCore import QBuffer, QMimeData, QTimer
+from PySide6.QtGui import QColor, QImage, QPalette
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit
+
+from valcon_apps import ui
+from valcon_vault import picture, store, window
+
+store.OPS, store.MEMORY = 1, 8 << 20
+app = QApplication([])
+GOOD, OTHER = "correct horse battery staple", "kopi susu panas pagi"
+
+
+def png(w, h, color="#102030", kind="PNG"):
+    image, b = QImage(w, h, QImage.Format.Format_RGB32), QBuffer()
+    image.fill(QColor(color))
+    b.open(QBuffer.OpenModeFlag.WriteOnly)
+    image.save(b, kind)
+    return b.data().data()
+
+
+class TestWindow(unittest.TestCase):
+    count = 0
+
+    def setUp(self):
+        TestWindow.count += 1
+        self.said = []
+        for name, answer in (("tell", None), ("ask", True)):
+            p = mock.patch.object(ui, name, lambda *a, answer=answer, **k: self.said.append(a[1]) or answer)
+            p.start()
+            self.addCleanup(p.stop)
+        self.w = w = window.Window()
+        self.addCleanup(self.close)
+        w.show()
+        w.show_form()
+        w.name.setText(f"Northwind {self.count}")
+        w.first.setText(GOOD)
+        w.second.setText(GOOD)
+        w.create()
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 2)
+
+    def close(self):
+        self.wait()
+        self.w.dirty = False
+        self.w.close()
+
+    def wait(self, seconds=.05):
+        end = time.time() + seconds
+        while time.time() < end or self.w.job:
+            app.processEvents()
+            time.sleep(.005)
+
+    def shot(self, name):
+        self.wait(.3)
+        if SHOTS:
+            SHOTS.mkdir(exist_ok=True)
+            self.w.grab().save(str(SHOTS / f"{name}.png"))
+
+    def entry(self, title, text=""):
+        self.w.add()
+        self.w.title.setText(title)
+        self.w.editor.setPlainText(text)
+        self.w.changed()
+        self.assertTrue(self.w.save())
+
+    def paste(self, kind, content):
+        data = QMimeData()
+        data.setData(kind, content)
+        if self.w.editor.canInsertFromMimeData(data):
+            self.w.editor.insertFromMimeData(data)
+        self.wait()
+
+    def unlock(self, password=GOOD):
+        self.w.password.setText(password)
+        self.w.unlock()
+        self.wait()
+
+    def test_write_attach_lock_and_unlock(self):
+        w = self.w
+        self.entry("Kick-off call", "Testing window: 4 to 15 January.")
+        self.entry("Exposed backup on files.northwind.test")
+        self.entry("Admin login without rate limit",
+                   "Found while checking the approved hosts.\n\nSteps\n1. Open the login page of the staging site.\n"
+                   "2. Send 200 wrong passwords in a minute. None is refused.\n\nThe client confirmed the test account on the phone.")
+        self.paste("image/png", png(900, 500, "#224466"))
+        path = pathlib.Path(home.name) / "requests.pcap"
+        path.write_bytes(os.urandom(3_456_789))
+        w.attach([str(path)])
+        self.wait()
+        self.assertEqual([f["name"][:10] for f in w.entries[w.entry]["files"]], ["Screenshot", "requests.p"])
+        self.shot("vault-entry")
+        w.search.setText("PASSWORDS login")
+        self.assertEqual(w.list.count(), 1)
+        w.search.clear()
+        shown = w.entry
+        w.on_signal(True)
+        self.assertIsNone(w.vault)
+        self.assertEqual((w.editor.toPlainText(), w.title.text(), w.list.count(), w.texts, w.entries), ("", "", 0, {}, {}))
+        self.assertFalse(w.editor.document().isUndoAvailable())
+        self.shot("vault-locked")
+        self.unlock("wrong")
+        self.assertEqual(w.pages.currentIndex(), 1)
+        self.unlock()
+        self.assertEqual(w.list.count(), 3)
+        w.list.setCurrentRow(0)
+        self.assertEqual(w.entry, shown)
+        self.assertIn("200 wrong", w.editor.toPlainText())
+        w.list.setCurrentRow(2)
+        self.assertIn("Testing window", w.editor.toPlainText())
+        w.show_start()
+        self.shot("vault-start")
+        self.assertEqual(self.said, [])
+
+    def test_pasted_pictures_are_kept_as_they_came(self):
+        """This app holds the key, so it must not decode them."""
+        self.entry("One", "1")
+        jpeg = png(50, 50, kind="JPG") + b"extra"
+        with mock.patch.object(QMimeData, "imageData", side_effect=AssertionError), mock.patch.object(window, "QImage", side_effect=AssertionError):
+            self.paste("image/jpeg", jpeg)
+            self.assertEqual(self.said, [])
+            for kind, content in (("image/png", b"\0\0\1\0 not a PNG"), ("image/png", b""), ("image/bmp", b"BM")):
+                self.paste(kind, content)
+        self.assertEqual(self.said, ["The picture could not be added"] * 2)
+        f, = self.w.entries[self.w.entry]["files"]
+        self.assertTrue(f["name"].endswith(".jpg"))
+        self.assertEqual(self.w.vault.read(self.w.entry, f["id"], picture.LARGEST), jpeg)
+
+    def change_password(self, old, new):
+        def fill():
+            d = next(d for d in self.w.findChildren(QDialog) if d.isVisible())
+            for field, text in zip(d.findChildren(QLineEdit), (old, new, new)):
+                field.setText(text)
+            d.accept()
+        QTimer.singleShot(200, fill)
+        self.w.change_password()
+        self.wait(.2)
+
+    def test_change_password(self):
+        w = self.w
+        self.entry("One", "1")
+        w.attach([__file__])
+        self.wait()
+        self.change_password(GOOD, "password1234")
+        self.change_password("wrong", OTHER)
+        self.assertEqual(self.said, ["The password was not changed"] * 2)
+        self.change_password(GOOD, OTHER)
+        self.assertEqual((w.state.text(), w.vault.unfinished), ("Password changed", False))
+        self.assertEqual(w.vault.check(), [])
+
+        # Stopped by the screen lock, and finished at the next start
+        with mock.patch.object(store.Vault, "renew", side_effect=store.Stopped):
+            self.change_password(OTHER, GOOD)
+        self.assertTrue(w.vault.unfinished)
+        w.on_signal(True)
+        self.unlock()
+        self.wait(.2)
+        self.assertFalse(w.vault.unfinished)
+        self.assertEqual(self.said, ["The password was not changed"] * 2)
+
+    def test_a_damaged_vault_says_so(self):
+        self.entry("One", "1")
+        self.w.lock()
+        (self.w.folder / "index").write_bytes(b"junk")
+        self.unlock()
+        self.assertEqual(self.said, ["This vault's files are not as they were left"])
+        self.w.lock()
+        (self.w.folder / "index.old").write_bytes(b"junk")
+        (self.w.folder / "index").write_bytes(b"junk")
+        self.unlock()
+        self.assertIn("damaged", self.w.unlock_note.text())
+
+    def test_changes_are_saved_when_leaving(self):
+        w = self.w
+        self.entry("One", "1")
+        self.entry("Two", "2")
+        two = w.entry
+        w.editor.setPlainText("2 changed")
+        w.list.setCurrentRow(1)
+        self.assertEqual(w.vault.text(two), "2 changed")
+        w.editor.setPlainText("1 changed")
+        w.lock()
+        self.unlock()
+        self.assertEqual(sorted(w.texts.values()), ["1 changed", "2 changed"])
+
+    def test_a_full_disk_keeps_the_text_on_screen(self):
+        w = self.w
+        self.entry("One", "1")
+        self.entry("Two", "2")
+        w.editor.setPlainText("precious")
+        with mock.patch.object(store, "write_whole", side_effect=OSError(28, "No space left on device")):
+            w.lock()
+            w.list.setCurrentRow(1)
+            self.assertEqual(w.editor.toPlainText(), "precious")
+            self.assertIsNotNone(w.vault)
+        self.assertTrue(self.said)
+        self.assertTrue(w.save())
+        self.assertIn("precious", w.texts.values())
+
+    def test_locking_during_a_copy(self):
+        w = self.w
+        self.entry("One", "1")
+        path = pathlib.Path(home.name) / "big"
+        with open(path, "wb") as f:
+            f.truncate(300 << 20)
+        w.attach([str(path)])
+        self.assertIsNotNone(w.job)
+        w.on_signal(True)
+        self.wait()
+        self.assertIsNone(w.vault)
+        self.unlock()
+        self.assertEqual(w.vault.entries()[0]["files"], [])
+        self.assertEqual(w.vault.check(), [])
+
+    def test_idle(self):
+        self.w.check_idle()
+        self.assertIsNotNone(self.w.vault)
+        self.w.seen -= window.IDLE + 1
+        self.w.check_idle()
+        self.assertIsNone(self.w.vault)
+
+    def test_locking_closes_open_windows(self):
+        self.entry("One", "1")
+        QTimer.singleShot(200, lambda: self.w.on_signal(True))
+        self.w.show_log()
+        self.assertIsNone(self.w.vault)
+
+    def test_delete(self):
+        self.entry("One", "1")
+        self.w.attach([__file__])
+        self.wait()
+        self.w.detach(self.w.entries[self.w.entry]["files"][0])
+        self.w.remove()
+        self.assertEqual((self.w.list.count(), self.w.right.currentIndex()), (0, 0))
+
+    def test_copied_text_stays_out_of_the_clipboard_history(self):
+        self.entry("One", "secret text")
+        self.w.editor.selectAll()
+        data = self.w.editor.createMimeDataFromSelection()
+        self.assertEqual((data.text(), bytes(data.data("x-kde-passwordManagerHint"))), ("secret text", b"secret"))
+        self.assertFalse(data.hasHtml())
+
+    def test_names_are_never_html(self):
+        self.entry("<b>x</b>", "<img src=file:///etc/passwd>")
+        self.w.vault.attach_bytes(self.w.entry, "<h1>\u202egnp.exe", b"")
+        self.w.fill()
+        self.w.show_files()
+        texts = [x.text() for x in self.w.files_area.findChildren(QLabel)]
+        self.assertIn("<h1> gnp.exe", texts)
+        for x in (*self.w.files_area.findChildren(QLabel), self.w.unlock_name, self.w.unlock_note):
+            self.assertEqual(x.textFormat(), x.textFormat().PlainText)
+
+    def test_theme_change(self):
+        self.entry("One", "1")
+        self.w.vault.attach_bytes(self.w.entry, "a.txt", b"")
+        self.w.fill()
+        p = QPalette(app.palette())
+        p.setColor(QPalette.ColorRole.Window, QColor("#ffffff"))
+        with mock.patch.object(self.w, "show_files") as again:
+            self.addCleanup(app.setPalette, app.palette())
+            app.setPalette(p)
+            self.wait()
+            again.assert_called()
+
+
+class TestPictures(unittest.TestCase):
+    def test_good(self):
+        for size in ((3, 5), (900, 500)):
+            w, h, pixels = picture.decode(png(*size))
+            self.assertEqual(((w, h), pixels[:3]), (size, b"\x10\x20\x30"))
+        self.assertEqual(picture.decode(png(6000, 300))[0], picture.SIDE)
+
+    def test_bad(self):
+        good = png(50, 50)
+        huge = good[:16] + (60000).to_bytes(4, "big") * 2 + good[24:]
+        for data in (b"", b"GIF89a", b"<svg xmlns='http://www.w3.org/2000/svg'/>", good[:40], huge, b"\xff\xd8\xff" + b"x" * 99):
+            with self.assertRaises(ValueError):
+                picture.decode(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,32 @@
+[
+  {
+    "check": "Test files reach the system",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Vault: the storage and encryption tests pass",
+    "passed": true,
+    "detail": "Ran 22 tests in 41.490s OK"
+  },
+  {
+    "check": "Vault: the window tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 12 tests in 44.667s OK"
+  },
+  {
+    "check": "Vault: a vault made with the keyboard is private",
+    "passed": true,
+    "detail": "700 /home/valcon/Vaults\n700 /home/valcon/Vaults/Northwind\n600 /home/valcon/Vaults/Northwind/vault.json\n600 /home/valcon/Vaults/Northwind/index"
+  },
+  {
+    "check": "Vault: other programs of the user cannot look into it",
+    "passed": true,
+    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/1902/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/1902/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 14:00 /proc/1902/exe"
+  },
+  {
+    "check": "Vault: the text is nowhere on the disk in the clear",
+    "passed": true,
+    "detail": ""
+  }
+]

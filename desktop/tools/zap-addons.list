@@ -1,0 +1,19 @@
+# Newer versions of the add-ons that ZAP's own release contains, mostly for security fixes in
+# their libraries.
+#
+#   sha256 address
+#
+# From ZAP's list of updates, https://github.com/zaproxy/zap-admin/blob/master/ZapVersions-2.17.xml
+# on 2026-12-22. Empty this list when ZAP itself gets a new version.
+
+9102c92f145db96c5c57cfbedac1d150998c880eaf2c83cfcd1a744f13ec60fc https://github.com/zaproxy/zap-extensions/releases/download/ascanrules-v85/ascanrules-release-85.zap
+ac6b56f5eb53fee44711cd79c7683044974e1187730304ee16f94763badf5bb5 https://github.com/zaproxy/zap-extensions/releases/download/authhelper-v0.45.0/authhelper-beta-0.45.0.zap
+bf2a552d3a242731bdd116561bc6f4e2fa0041303b1e05061fff5c15b1891d26 https://github.com/zaproxy/zap-extensions/releases/download/client-v0.36.0/client-alpha-0.36.0.zap
+f09eb7f64708be0781f7b443462d0fad33c272ccb115f0760522e00472750dfc https://github.com/zaproxy/zap-extensions/releases/download/commonlib-v1.45.0/commonlib-release-1.45.0.zap
+8eab7ea81b630abca1ece0fef2b134c5f43fbf54624a8ff0f9891b539e50b3df https://github.com/zaproxy/zap-extensions/releases/download/formhandler-v6.9.0/formhandler-beta-6.9.0.zap
+fdf87e204c534f0133a75396e3430796c258a40686bcbcfd5a2fa89af6403c54 https://github.com/zaproxy/zap-extensions/releases/download/network-v0.34.0/network-beta-0.34.0.zap
+5033d891da8f36142ed97e3a90e7e6cc20dac327b8b75ccf4f8720596ff640d5 https://github.com/zaproxy/zap-extensions/releases/download/oast-v0.27.0/oast-beta-0.27.0.zap
+2a5834dad8a0ff63e2509f2da407093e2e45346aa7f8ad0f6a0924b98788eda3 https://github.com/zaproxy/zap-extensions/releases/download/pscanrules-v80/pscanrules-release-80.zap
+a1a5877f2f8de02e70d53cf6724ff127396eb9ec6a9320b06ba30b4d8b49897b https://github.com/zaproxy/zap-extensions/releases/download/retire-v0.71.0/retire-release-0.71.0.zap
+528de31ea40eac5654ab083cb6e22ac20d7cce34f15d27024e16a5cc11a8fa15 https://github.com/zaproxy/zap-extensions/releases/download/selenium-v15.63.0/selenium-release-15.63.0.zap
+8ad0f51d85fc036e704659bf57a55b476b5954a1809f1c1f952ba4bc3a24848c https://github.com/zaproxy/zap-extensions/releases/download/webdriverlinux-v239/webdriverlinux-release-239.zap
