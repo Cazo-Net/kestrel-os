@@ -29,6 +29,7 @@ class Search : public QWidget
 	Q_OBJECT
 public:
 	explicit Search(QWidget *parent = nullptr);
+	~Search() override;
 	void setFolder(const QString &folder);
 	/** Go to the field, and search for this text if there is one. */
 	void start(const QString &text = {});

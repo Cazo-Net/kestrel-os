@@ -75,6 +75,11 @@ Finder::Finder(QWidget *parent)
 	hide();
 }
 
+Finder::~Finder()
+{
+	m_walk.cancel();
+}
+
 QLineEdit *Finder::field() const
 {
 	return m_field;

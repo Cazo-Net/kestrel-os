@@ -13,6 +13,7 @@ class Finder : public QFrame
 	Q_OBJECT
 public:
 	explicit Finder(QWidget *parent);
+	~Finder() override;
 	/** Open with the files below this folder. Without a text, it offers the recent ones. */
 	void start(const QString &folder, const QStringList &recent);
 	QLineEdit *field() const;

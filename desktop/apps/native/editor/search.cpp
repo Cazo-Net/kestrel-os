@@ -131,6 +131,13 @@ Search::Search(QWidget *parent)
 	say();
 }
 
+/** The program would not end before the last file is read. */
+Search::~Search()
+{
+	m_walk.cancel();
+	m_look.cancel();
+}
+
 void Search::setFolder(const QString &folder)
 {
 	if (folder == m_folder)
