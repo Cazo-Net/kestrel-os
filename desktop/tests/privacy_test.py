@@ -160,7 +160,7 @@ def main():
         check("The browser opens in its sandbox", ok and vm.run("pgrep -f 'firefox-esr.*valcon-private-browser'")[0] == 0, vm.run("tail -3 /tmp/browser.log")[1])
 
         # An installed system logs in with a password, which also opens the wallet for VPN passwords.
-        vm.run("pkill firefox; rm ~/.config/kwalletrc; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
+        vm.run("echo valcon:valcon | sudo chpasswd; pkill firefox; rm ~/.config/kwalletrc; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         wait_for("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
         for k in (*"valcon", "ret"):
