@@ -1,45 +1,74 @@
 desktop-image: "../splash.png"
 title-text: ""
 terminal-font: "Unifont Regular 16"
+terminal-left: "15%"
+terminal-top: "46%"
+terminal-width: "70%"
+terminal-height: "46%"
+terminal-border: "0"
+terminal-box: "menu_*.png"
 
-+ label {
-	left = 8%
-	top = 26%
-	text = "Valcon OS"
-	color = "#F09E48"
-	font = "Unifont Regular 16"
++ image {
+	left = 50%-66
+	top = 15%
+	width = 132
+	height = 132
+	file = "logo.png"
 }
 + label {
-	left = 8%
-	top = 26%+24
+	left = 0
+	top = 15%+140
+	width = 100%
+	align = "center"
+	text = "Valcon OS"
+	color = "#E6EAF0"
+	font = "Inter SemiBold Regular 36"
+}
++ label {
+	left = 0
+	top = 15%+190
+	width = 100%
+	align = "center"
 	text = "by CAZO NET"
-	color = "#8E9BAD"
-	font = "Unifont Regular 16"
+	color = "#9AA6B8"
+	font = "Inter Regular Regular 18"
 }
 + boot_menu {
-	left = 8%
-	top = 36%
-	width = 84%
-	height = 200
-	item_color = "#8E9BAD"
-	item_font = "Unifont Regular 16"
+	left = 50%-360
+	top = 46%
+	width = 720
+	height = 236
+	menu_pixmap_style = "menu_*.png"
+	selected_item_pixmap_style = "select_*.png"
+	item_color = "#C3CBD7"
+	item_font = "Inter Regular Regular 22"
 	selected_item_color = "#FFFFFF"
-	selected_item_font = "Unifont Regular 16"
-	item_height = 28
-	item_padding = 0
-	item_spacing = 4
+	selected_item_font = "Inter Regular Regular 22"
+	item_height = 44
+	item_padding = 14
+	item_spacing = 16
 	icon_width = 0
 	icon_height = 0
 	item_icon_space = 0
+	scrollbar = false
 }
 + progress_bar {
 	id = "__timeout__"
-	left = 8%
-	top = 36%+210
-	width = 30%
+	left = 50%-120
+	top = 46%+280
+	width = 240
 	height = 4
 	text = ""
-	fg_color = "#F09E48"
-	bg_color = "#1E2837"
-	border_color = "#1E2837"
+	fg_color = "#F7931E"
+	bg_color = "#2A313D"
+	border_color = "#2A313D"
+}
++ label {
+	left = 0
+	top = 46%+306
+	width = 100%
+	align = "center"
+	text = "Arrow keys choose, Enter starts, E edits"
+	color = "#9AA6B8"
+	font = "Inter Regular Regular 18"
 }

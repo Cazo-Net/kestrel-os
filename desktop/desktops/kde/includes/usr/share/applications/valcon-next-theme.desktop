@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Next Valcon theme
+Comment=Switch to the next theme
+Exec=valcon-desktop theme next
+Icon=valcon-customize
+Categories=Settings;
+NoDisplay=true

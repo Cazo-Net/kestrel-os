@@ -26,3 +26,4 @@ plymouth-set-default-theme valcon
 for s in poweroff reboot halt kexec; do
 	ln -sf /dev/null /etc/systemd/system/plymouth-$s.service
 done
+printf '\n# Valcon prompt and greeting\n[ ! -f /usr/share/valcon/bashrc ] || . /usr/share/valcon/bashrc\n' >> /etc/skel/.bashrc

@@ -15,6 +15,23 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
 The live session logs in as `valcon` by itself. The password is `valcon`, which you need
 at the lock screen. It is public, so do not expose the preview to a network you don't trust.
 
+## Customize it
+
+Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
+a terminal. Both change only your own settings, need no administrator rights, and can be
+undone with `valcon-desktop reset`.
+
+    valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
+    valcon-desktop tiling on         # arrange windows side by side (Meta+T)
+    valcon-desktop shortcuts         # list the shortcuts
+
+A theme changes the wallpaper, colors and terminal together. Any shortcut can be
+changed in System Settings, which Valcon Customize opens for you.
+
+The **Valcon OS** button in the top bar, or the Meta key, opens the launcher: type to search
+applications, files and settings, or right-click an application to pin it. The dock below
+hides when a window needs the space.
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -28,18 +45,32 @@ serial log and screenshots of the virtual display in `tests/results/`.
 | Path | Contents |
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
-| `desktops/kde/` | Everything specific to KDE Plasma, including the Valcon theme |
+| `desktops/kde/` | Everything specific to KDE Plasma |
+| `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
+| `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
+| `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
+| `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
+| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
+| `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
+| `desktops/kde/build-packages.list` | Packages needed only while building |
+| `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
-| `art/` | Logo and wallpapers, as SVG |
+| `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
+
+To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
+build again. Window frames, icons and panels take their colors from the theme, so they
+need no change.
 
 To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 `sudo DESKTOP=<name> ./build.sh`.
 
 ## Known gaps
 
+- Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- Switching to the Valcon Light theme does not change the wallpaper; choose it separately.
+- The lock screen is Plasma's own, with Valcon's wallpaper and colors.
+- Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

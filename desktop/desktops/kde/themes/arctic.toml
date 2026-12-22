@@ -1,0 +1,27 @@
+name = "Arctic"
+description = "Cold moonlight on ice"
+dark = true
+
+[ui]
+window = "#13202B"
+view = "#0C161F"
+button = "#1D303F"
+text = "#E2F0F6"
+muted = "#87A2B2"
+accent = "#5CC8E6"
+on_accent = "#06161D"
+
+[ansi]
+red = "#F07A7A"
+green = "#7AD6A4"
+yellow = "#E8D07A"
+blue = "#74B8F4"
+magenta = "#B4A4F0"
+cyan = "#5CC8E6"
+
+[wallpaper]
+sky = ["#0B2233", "#1F5870", "#86C9DC"]   # top, middle, horizon
+sun = ["#F4FDFF", "#A9E4F4"]   # top, bottom
+hills = ["#3E7F96", "#1C4A5E", "#11313F", "#0A1F2B"]   # far to near
+lines = "#7FD6EC"
+falcon = "#08202C"

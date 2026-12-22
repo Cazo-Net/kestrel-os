@@ -1,5 +1,6 @@
 [KDE]
 LookAndFeelPackage=com.cazonet.valcon.dark
+AnimationDurationFactor=0.75
 
 [General]
 ColorScheme=ValconDark
@@ -9,5 +10,8 @@ toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
+[WM]
+activeFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
+
 [Icons]
-Theme=breeze-dark
+Theme=ValconDark
