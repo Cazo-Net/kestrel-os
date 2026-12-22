@@ -125,6 +125,11 @@ def unlocks(vm, password):
 
 # The stages. Each is one start of the computer and leaves the stick for the next.
 
+def no_tour(vm):
+    """Close the welcome tour, which opens over other windows in a new home folder."""
+    vm.sh("mkdir -p ~/.local/state/valcon; touch ~/.local/state/valcon/welcome-seen; pkill -f [/]usr/bin/valcon-welcome", user="valcon")
+
+
 def first(vm, a, check):
     """A new stick: nothing is asked, nothing is kept. Set the storage up in the window."""
     vm.menu()
@@ -144,6 +149,7 @@ def first(vm, a, check):
     check("A short passphrase is refused", rc != 0 and "at least 12" in out, out)
     rc, out = vm.valcon("create", "--stdin", lines=["P@ssw0rd2026"])
     check("A long passphrase that is easy to guess is refused", rc != 0 and "easy to guess" in out, out)
+    no_tour(vm)
     vm.sh("WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE setsid -f valcon-storage-window >/tmp/window.log 2>&1", user="valcon")
     vm.wait_text("Keep your files on this USB stick", timeout=60)
     time.sleep(3 * SLOW)
@@ -270,6 +276,7 @@ def damaged(vm, a, check):
     vm.type(SECOND + "\n")
     vm.wait_agent()
     check("Starts with a damaged storage", wait_desktop(vm, "valcon", 400))
+    no_tour(vm)
     vm.wait_text("Your storage is closed", timeout=60)
     vm.screenshot("7-damaged")
     check("The window opens by itself and explains it", True)
