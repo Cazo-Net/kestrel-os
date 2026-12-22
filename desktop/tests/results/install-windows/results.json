@@ -1,13 +1,53 @@
 {
-  "iso": "b11.iso",
+  "iso": "b13.iso",
   "version": "0.1.0-alpha",
   "firmware": "secureboot",
   "encrypted": false,
   "beside_windows": true,
   "keyboard": "us",
   "accelerator": "tcg (no KVM)",
-  "seconds": 1352,
+  "seconds": 4082,
   "checks": [
+    {
+      "check": "The live desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "The hardware check comes first and finds this computer ready",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer notices Windows and asks for a backup first",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer finishes",
+      "passed": true,
+      "detail": "2036 s"
+    },
     {
       "check": "The start menu offers Valcon and Windows",
       "passed": true,
@@ -29,7 +69,7 @@
       "detail": ""
     },
     {
-      "check": "The top bar comes out when the pointer touches its edge",
+      "check": "The desktop shows its top bar",
       "passed": true,
       "detail": ""
     },
@@ -39,9 +79,14 @@
       "detail": "/dev/vda6 ext4"
     },
     {
+      "check": "Valcon's partitions start at full MiB, and the installer's sfdisk is gone",
+      "passed": true,
+      "detail": "62420992\n64518144"
+    },
+    {
       "check": "The Windows files are unchanged and its partition is healthy",
       "passed": true,
-      "detail": "b122aacbc2d1ced4d6648b789cebde16acfa12e439eb105deca25d51beddf484  -\nb122aacbc2d1ced4d6648b789cebde16acfa12e439eb105deca25d51beddf484  -\n31835816448"
+      "detail": "d9eb23b4f9b601a894d5d3f1bc1a6141f12e61411780e5591de6b2cdd6da27ba  -\nd9eb23b4f9b601a894d5d3f1bc1a6141f12e61411780e5591de6b2cdd6da27ba  -\n31835816448"
     },
     {
       "check": "The Windows partition gave space to Valcon",
@@ -61,7 +106,7 @@
     {
       "check": "The firmware has a Valcon entry",
       "passed": true,
-      "detail": "BootCurrent: 0003; Timeout: 0 seconds; BootOrder: 0003,0002,0000; Boot0000* UiApp\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device\tPciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* valcon\tHD(1,GPT,7ae25aaf-806a-4bf9-b52c-b33b7652320c,0x800,0x32000)/File(\\EFI\\valcon\\shimx64.efi)"
+      "detail": "BootCurrent: 0003; Timeout: 0 seconds; BootOrder: 0003,0002,0000; Boot0000* UiApp\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device\tPciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* valcon\tHD(1,GPT,5a598d39-e7ce-42a6-b96b-367ce7afb68c,0x800,0x32000)/File(\\EFI\\valcon\\shimx64.efi)"
     },
     {
       "check": "Only the owner can log in",
@@ -86,7 +131,7 @@
     {
       "check": "No failed services in the session",
       "passed": true,
-      "detail": "plasma-ksplash.service loaded failed failed Splash screen shown during boot"
+      "detail": ""
     },
     {
       "check": "Valcon theme and the chosen keyboard layout",
@@ -96,7 +141,7 @@
     {
       "check": "Identity and network",
       "passed": true,
-      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; 3705d86f562c41f38f9696e1dcd8b685; enp0s1:connected; lo:connected (externally)"
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; 0dc0259719764d348049e2147697b653; enp0s1:connected; lo:connected (externally)"
     },
     {
       "check": "Security updates install by themselves",
@@ -106,7 +151,7 @@
     {
       "check": "Package lists update from Debian",
       "passed": true,
-      "detail": "Get:2 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]; Get:3 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]; Fetched 231 kB in 3s (72.4 kB/s); Reading package lists..."
+      "detail": "Get:2 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]; Get:3 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]; Fetched 231 kB in 2s (98.6 kB/s); Reading package lists..."
     },
     {
       "check": "Packages install and update, with GRUB and the kernel",
@@ -124,7 +169,7 @@
       "detail": ""
     },
     {
-      "check": "The top bar comes out when the pointer touches its edge",
+      "check": "The desktop shows its top bar",
       "passed": true,
       "detail": ""
     },
