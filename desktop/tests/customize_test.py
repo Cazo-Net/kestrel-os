@@ -3,7 +3,8 @@
 
 Changes the terminal, the wallpaper and the accent color with their commands, looks at the real
 display, presses the shortcuts and moves the pointer to the bar. Results go to
-tests/results/customize/.
+tests/results/customize/. It takes about 40 minutes without KVM; --only repeats single parts,
+without writing results.json.
 """
 import argparse, json, pathlib, re, time
 
@@ -15,6 +16,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/customize")
+    p.add_argument("--only", nargs="+", choices=("bar", "terminal", "tiling", "pictures", "shortcuts"))
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -55,34 +57,15 @@ def main():
     def konsole(what):
         return vm.run(f"s=$(qdbus6 | grep -o 'org.kde.konsole-[0-9]*' | tail -1); qdbus6 $s {what}")[1]
 
-    try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        for k in ("home", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
-        vm.expect(r"valcon login:", 200 * SLOW)
-        vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * SLOW)
-        vm.serial.sendall(b"valcon\n")
-        vm.expect(r"\$ ", 60 * SLOW)
-        vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
-        time.sleep(2)
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
-        time.sleep(10 * SLOW)
-        vm.run(SESSION)
-        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
-               " qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure")   # the test takes long
-
-        # The bar. All of its height is compared, so that a notification does not count.
+    def bar():
+        """All of its height is compared, so that a notification does not count."""
         pointer(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("1-desktop")
         rest = vm.rows(top=0, bottom=30)
 
-        def bar(shown, seconds):
+        def becomes(shown, seconds):
             """Wait until the bar is there, or gone."""
             end = time.time() + seconds
             while (sum(x != y for x, y in zip(rest, vm.rows(top=0, bottom=30))) > 25) != shown:
@@ -93,20 +76,21 @@ def main():
 
         hiding = vm.run("valcon-desktop bar-hiding")[1]
         pointer(960, 0)
-        shown = bar(True, 5 * SLOW)
+        shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
         pointer(960, 500)
         check("The bar shows when the pointer touches the edge, and hides again",
-              hiding == "autohide" and shown and bar(False, 5 * SLOW), hiding)
+              hiding == "autohide" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
-        for _ in range(3):
+        for _ in range(5):
             pointer(960, 0)
             pointer(960, 500)
             time.sleep(2 * SLOW)
-            quick.append(bar(False, 5 * SLOW))
+            quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
 
-        # The terminal.
+    def terminal():
+        """Its settings, its keys and its prompt."""
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         open_terminal("3-terminal")
@@ -126,11 +110,18 @@ def main():
               konsole("/Windows/1 sessionCount") == "4" and len(views.splitlines()) == 2, views.replace("\n", " "))
 
         # A change must reach the terminal that is already open.
+        def orange():
+            """Pixels in the color of the falcon."""
+            return sum(row.count(bytes.fromhex("F7931E")) for row in vm.rows(left=370, right=520, top=300, bottom=470))
+
         open_terminal("5-terminal-again")
+        before = orange()
         rc, out = vm.run("valcon-terminal background '#123456' && valcon-terminal opacity 100 && valcon-terminal cursor bar")
         vm.settle(10 * SLOW)
         seen = color(960, 640)
         check("An open terminal changes color right away", rc == 0 and seen == "#123456", f"{out} {seen}")
+        after = orange()
+        check("The falcon stays in it", before > 500 and after > .9 * before, f"{before} orange pixels, then {after}")
         vm.screenshot("6-changed-while-open")
 
         rc, out = vm.run("for s in 'colors ValconForest' 'font Hack' 'font-size 16' 'prompt two-line' 'greeting off'"
@@ -176,7 +167,8 @@ def main():
         check("A client's folder can neither send codes through the prompt nor block it",
               "(a??0?pwned?b)" in out and out.endswith("not blocked"), out.replace("\n", " "))
 
-        # Tiling: on, other gaps while it runs, and off again.
+    def tiling():
+        """On, other gaps while it runs, and off again."""
         vm.run("cat > /tmp/w.js <<< 'print(\"GEOM \" + workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\")"
                ".map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(\",\")).join(\" \"));'")
 
@@ -210,7 +202,8 @@ def main():
         check("A new window is no longer tiled", ok and found[:2] == free and not found[2][4], str(found))
         vm.run("pkill -x konsole")
 
-        # Wallpapers and the accent color.
+    def pictures():
+        """Wallpapers and the accent color."""
         vm.run("pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
         check("Lists 15 wallpapers beside the theme's", out.split() == ["16", "theme"], out.replace("\n", " "))
@@ -256,14 +249,17 @@ def main():
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop bar-hiding; ls ~/.local/share/wallpapers | wc -l")
         check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "autohide", "1"], out.replace("\n", " "))
 
-        # The desktop shortcuts that desktop_test.py does not press.
-        def press(name, keys, command, screenshot=None):
+    def shortcuts():
+        """The keys that desktop_test.py does not press."""
+        def press(name, keys, command, screenshot):
+            """Press a shortcut: its program must run, and something must show."""
+            before = vm.rows()
             vm.key(*keys)
             rc, out = vm.wait(command, 20 * SLOW)
-            if screenshot:
-                vm.settle(20 * SLOW)
-                vm.screenshot(screenshot)
-            check(name, rc == 0, out[:200])
+            shown = vm.wait_for_change(before, 20 * SLOW)
+            vm.settle(20 * SLOW)
+            vm.screenshot(screenshot)
+            check(name, rc == 0 and shown, out[:200])
 
         rc, out = vm.run("valcon-desktop shortcuts | grep -c Meta; valcon-desktop shortcuts | grep 'Not set'")
         check("Every shortcut in the list has a key", rc == 1 and int(out) > 35, out)
@@ -271,11 +267,11 @@ def main():
         press("Meta+W shows all windows", ("meta_l", "w"), "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep overview", "15-overview")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        press("Meta+Esc opens the system monitor", ("meta_l", "esc"), "pgrep -f plasma-systemmonitor")
-        press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin")
-        press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector")
-        press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault")
-        press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "16-area")
+        press("Meta+Esc opens the system monitor", ("meta_l", "esc"), "pgrep -f plasma-systemmonitor", "16-monitor")
+        press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x dolphin", "17-files")
+        press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector", "18-inspector")
+        press("Meta+N opens the Vault", ("meta_l", "n"), "pgrep -f valcon-vault", "19-vault")
+        press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "20-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
         vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f plasma-systemmonitor; pkill -f valcon-customize")
@@ -283,13 +279,40 @@ def main():
         before = vm.rows()
         vm.key("meta_l", "v")
         check("Meta+V shows what was copied", vm.wait_for_change(before, 20 * SLOW))
+        vm.settle(20 * SLOW)
+        vm.screenshot("21-copied")
         vm.key("esc")
+
+    try:
+        for _ in range(5 if KVM else 16):
+            time.sleep(1)
+            vm.key("up")   # any key stops the countdown, once the menu is there
+        for k in ("home", "down", "down", "ret"):
+            vm.key(k)
+            time.sleep(0.5)
+        vm.expect(r"valcon login:", 200 * SLOW)
+        vm.serial.sendall(b"valcon\n")
+        vm.expect(r"[Pp]assword:", 60 * SLOW)
+        vm.serial.sendall(b"valcon\n")
+        vm.expect(r"\$ ", 60 * SLOW)
+        vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
+        time.sleep(2)
+        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        time.sleep(10 * SLOW)
+        vm.run(SESSION)
+        vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
+               " qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure")   # the test takes long
+
+        for run_part in (bar, terminal, tiling, pictures, shortcuts):
+            if not a.only or run_part.__name__ in a.only:
+                run_part()
         vm.serial.sendall(b"sudo systemctl poweroff\n")
         vm.proc.wait(90 * SLOW)
     finally:
         vm.proc.kill()
         good = sum(c["passed"] for c in checks)
-        (a.results / "results.json").write_text(json.dumps({"image": a.iso.name, "checks": checks}, indent=2) + "\n")
+        if not a.only:
+            (a.results / "results.json").write_text(json.dumps({"image": a.iso.name, "checks": checks}, indent=2) + "\n")
         print(f"{good} of {len(checks)} checks passed")
     raise SystemExit(good != len(checks))
 
