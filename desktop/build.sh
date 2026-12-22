@@ -56,7 +56,7 @@ fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
 # What the build itself needs. A desktop and our own apps can add more, such as a compiler.
-tools="live-build librsvg2-bin python3 fonts-inter grub-common"
+tools="live-build librsvg2-bin python3 fonts-inter grub-common qt6-l10n-tools"
 for list in "$here/desktops/$desktop/build-packages.list" "$here/apps/build-packages.list"; do
 	[ ! -f "$list" ] || tools="$tools $(grep -v '^#' "$list" | tr '\n' ' ')"
 done
@@ -98,9 +98,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -118,6 +118,13 @@ in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroo
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
+
+# Where Debian's pictures of apps are today, for Valcon Store. The signed list in the release still
+# has their old addresses. Only addresses are taken from this one, and without it those pictures are missing.
+mkdir -p "$c/includes.chroot/usr/share/valcon-store"
+curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
+	"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
+	{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
 
 # ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
 # packages are kept in output-desktop/clamav/ for the next build.
@@ -189,6 +196,14 @@ mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
 cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
+cp "$here/art/install.svg" "$i/icons/hicolor/scalable/apps/valcon-install.svg"
+branding=$c/includes.chroot/etc/calamares/branding/valcon
+sed -i "s/@VERSION@/$version/g" "$branding/branding.desc"
+in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png && \
+	rsvg-convert -w 200 art/logo.svg -o ${branding#"$work/"}/welcome.png"
+mkdir -p "$branding/lang"
+cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
+in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 # A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
 cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
@@ -216,6 +231,11 @@ cp -r "$builder/usr/share/live/build/bootloaders/grub-pc" "$c/bootloaders/"
 cp -r "$here/bootloader/." "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
 in_builder "art/render-boot.sh config/wallpaper.png config/bootloaders/grub-pc config/includes.chroot/usr/share/plymouth/themes/valcon"
+# The same menu for installed systems, where GRUB reads the theme from one folder.
+mkdir -p "$i/grub/themes"
+cp -r "$c/bootloaders/grub-pc/live-theme" "$i/grub/themes/valcon"
+cp "$c/bootloaders/grub-pc/splash.png" "$i/grub/themes/valcon/"
+sed -i 's|"../splash.png"|"splash.png"|' "$i/grub/themes/valcon/theme.txt"
 rm -f "$c/wallpaper.png"
 rm -f "$c/bootloaders/grub-pc/splash.svg"
 

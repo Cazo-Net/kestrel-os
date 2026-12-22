@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
-A Debian 13 live image with a Valcon-themed KDE Plasma desktop. It is a preview: it
-has no CAZO engines and no installer, and it is tested only in QEMU.
+A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
+it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -12,8 +12,31 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
-The live session logs in as `valcon` by itself. The password is `valcon`, which you need
-at the lock screen. It is public, so do not expose the preview to a network you don't trust.
+The live session logs in as `valcon` by itself. That user has no password: press Enter if
+the login screen asks for one, and `sudo` does not ask. An empty password works only at the
+computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
+
+## Install it
+
+Choose **Install Valcon OS** in the boot menu, or click it in the dock of the live desktop.
+You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
+location, a keyboard layout, a disk, and your name and password.
+
+- **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
+  when there is room, installing beside another system are the alternatives.
+- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
+  characters and must be hard to guess: four unrelated words work well. With manual
+  partitioning, add an unencrypted `/boot` of 1 GiB, or the installer stops.
+- The password you choose is the only one on the system. It needs at least 8 characters and
+  can't be a common word. The root account has none; use `sudo`.
+
+The installed system gets Debian's security updates every day by itself. Run
+`sudo apt update && sudo apt upgrade` for the rest.
+
+The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
+`installer/`. Its last step, `finish-install`, installs GRUB for BIOS or UEFI and removes the
+installer and the live system's packages.
 
 ## Attack surface tools
 
@@ -139,6 +162,15 @@ the tour without a virtual machine and needs only PySide6. `tests/rescue_test.py
 freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
 
+    python3 tests/install_test.py bios --work /tmp/vm
+    python3 tests/install_test.py secureboot --work /tmp/vm --firmware secureboot --encrypt --layout de
+
+This one installs Valcon on a new virtual disk by reading the screen and clicking, restarts
+from that disk, logs in, checks the system, updates it and restarts again. It needs
+`tesseract-ocr`, `python3-pil`, `ovmf` and a network. Results go to
+`tests/results/install-<name>/`. With `--encrypt --weak` it only checks that the installer
+refuses a weak passphrase. `installer/tests/` checks the same without a virtual machine.
+
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
 
     python3 tests/boot_time.py --iso NEW.iso --compare OLD.iso
@@ -163,6 +195,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | Path | Contents |
 | --- | --- |
 | `common/` | Packages, files and hooks that any desktop needs |
+| `installer/` | The installer: its packages, settings, look and last step |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, the panel layout and the splash screen |
 | `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
@@ -179,7 +212,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
@@ -202,7 +235,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - Versions are not pinned: each build takes the current Debian 13 packages.
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
-- Firmware for physical hardware is not included.
+- Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- The installer has been tested with "Erase disk" only, not beside another system.
+- On a UEFI computer that already has Debian, the "valcon" start entry opens Debian's boot menu:
+  Debian's signed GRUB has one fixed place for its settings. Valcon leaves that file alone.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
