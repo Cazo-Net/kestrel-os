@@ -17,6 +17,11 @@ def now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def client_folders():
+    """Where clients' files are kept. A chat for one client sees nothing else in them."""
+    return [p.resolve() for p in (Path.home() / "engagements", Path.home() / "Vaults") if p.is_dir()]
+
+
 class Workspace:
     """A folder with an action log and the output of every run. work/ is where commands may write."""
 
@@ -70,9 +75,14 @@ class Workspace:
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
         return self._run(number, argv, argv, targets, timeout, cwd=self.runs_dir, env=env)
 
+    def closed(self, path):
+        """Whether a file belongs to another client than the one that is open."""
+        return self.scope is not None and sandbox.closed(path, client_folders(), self.folder)
+
     def run_local(self, number, command, timeout):
         """Run an approved shell command in the sandbox, and keep its output."""
-        argv = sandbox.wrap(["bash", "-c", command], self.work, Path.cwd())
+        others = {"hide": client_folders(), "keep": self.folder} if self.scope is not None else {}
+        argv = sandbox.wrap(["bash", "-c", command], self.work, Path.cwd(), **others)
         return self._run(number, argv, ["bash", "-c", command], [], timeout)
 
     def stop(self):
