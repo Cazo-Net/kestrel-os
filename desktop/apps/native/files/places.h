@@ -15,5 +15,8 @@ Q_SIGNALS:
 	void leaving(const QUrl &url);
 
 protected:
-	void paintEvent(QPaintEvent *event) override;
+	void changeEvent(QEvent *event) override;
+
+private:
+	void color();
 };

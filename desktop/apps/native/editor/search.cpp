@@ -46,9 +46,8 @@ public:
 		const QFontMetricsF size(o.font);
 		const int from = index.data(FromRole).toInt(), length = index.data(LengthRole).toInt();
 		const qreal before = size.horizontalAdvance(text.left(from)), hit = size.horizontalAdvance(text.mid(from, length));
-		if (!chosen)
-			painter->fillRect(QRectF(area.x() + before - 1, area.y() + 2, hit + 2, area.height() - 4), Look::tint(.35, QPalette::Highlight));
-		painter->setPen(o.palette.color(chosen ? QPalette::HighlightedText : QPalette::Text));
+		painter->fillRect(QRectF(area.x() + before - 1, area.y() + 2, hit + 2, area.height() - 4), Look::tint(chosen ? .5 : .35, QPalette::Highlight));
+		painter->setPen(o.palette.color(QPalette::Text));
 		painter->drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, text);
 		painter->restore();
 	}
