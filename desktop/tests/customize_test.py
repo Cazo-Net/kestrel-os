@@ -348,10 +348,14 @@ def main():
         time.sleep(2 * SLOW)
         now = kwin("workspace.activeWindow.resourceClass")
         check("Meta+Tab goes on to the third window", first.endswith("vault") and now.endswith("dolphin"), f"{first}, then {now}")
+        for key, name in (("r", "valcon-recon"), ("a", "valcon-ai")):
+            if vm.run(f"command -v {name}")[0] == 0:   # not every image has them
+                press(f"Meta+{key.upper()} opens {name}", ("meta_l", key), f"pgrep -f {name}", f"20-{name}")
         press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "21-area")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor; pkill -f valcon-customize")
+        vm.run("pkill spectacle; pkill dolphin; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor;"
+               " pkill -f valcon-recon; pkill -f valcon-ai; pkill -f valcon-customize")
         vm.settle(20 * SLOW)
         before = vm.rows()
         vm.key("meta_l", "v")
