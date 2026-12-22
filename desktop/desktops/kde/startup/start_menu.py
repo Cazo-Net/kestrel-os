@@ -38,6 +38,7 @@ ICONS = {
     "install": "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4",
     "login": "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1",
     "console": "M4 6l6 6-6 6M12 18h8",
+    "nothing": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
     "firmware": "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
     "off": "M12 3v9M7 6.2a8 8 0 1 0 10 0",
     "undo": "M4 10h11a5 5 0 0 1 0 10H9M8 5.5L3.5 10 8 14.5",
@@ -49,6 +50,7 @@ LIVE = {
     "install": ("Install Valcon OS", "On a disk of this computer"),
     "login": ("Login screen", "Start with a login instead of the desktop"),
     "console": ("Start messages", "Everything as text, also on a serial port"),
+    "nothing": ("Keep nothing", "Start without the storage of this USB stick"),
     "firmware": ("Firmware settings", "Start order, Secure Boot and more"),
     "off": ("Power off", "Turn this computer off"),
 }
