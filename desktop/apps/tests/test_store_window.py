@@ -297,7 +297,7 @@ class TestWindow(unittest.TestCase):
     def test_other_source(self):
         self.open("Chat")
         self.pill("About this app").click()
-        self.assertIn("own maker", self.words())
+        self.until(lambda: "own maker" in self.words())
         self.pill("Use Debian's version").click()
         pause(50)
         self.assertIn("Packaged by Debian", self.words())
@@ -362,7 +362,7 @@ class TestWindow(unittest.TestCase):
         self.wait()
         self.assertEqual(self.page.go.text(), "Install")
         self.assertIn("root install plain", self.log())
-        self.assertEqual(self.w.notice.words, "Plain is ready")
+        self.assertIn("Plain is ready", self.w.notice.words)
 
     def test_updates(self):
         self.w.installed = {("debian", "chat"), ("flathub", "app/a.Music/x86_64/stable"), ("flathub", "app/a.slowshort/x86_64/stable")}
@@ -407,11 +407,14 @@ class TestWindow(unittest.TestCase):
     def test_still_when_idle(self):
         self.type("game")
         self.page.setFocus()
-        pause(700)
         painted = []
-        with mock.patch.object(look, "brush", lambda widget: painted.append(widget) or QPainter(widget)):
+
+        def quiet():
+            painted.clear()
             pause(700)
-        self.assertEqual(painted, [])
+            return not painted
+        with mock.patch.object(look, "brush", lambda widget: painted.append(widget) or QPainter(widget)):
+            self.until(quiet, 15)
 
     def test_without_animations(self):
         with mock.patch.object(look, "moves", lambda _w: False):

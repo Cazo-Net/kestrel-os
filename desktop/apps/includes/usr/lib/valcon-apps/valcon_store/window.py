@@ -459,19 +459,16 @@ class Window(QMainWindow):
     def search_debian(self):
         """Look through all of Debian's packages, which also has tools for the terminal."""
         text = self.find.text().strip()
-        p = QProcess(self)
 
-        def done(*_):
+        def done(rows):
             if self.find.text().strip() == text and self.place() == "search":
-                found = [l.split(" - ", 1) for l in bytes(p.readAllStandardOutput()).decode(errors="replace").splitlines() if " - " in l]
+                found = [l.split(" - ", 1) for l in rows if " - " in l]
                 word = text.lower()
                 found.sort(key=lambda l: (l[0] != word, not l[0].startswith(word), word not in l[0], l[0]))
                 apps = [{"key": f"package:{name}", "name": name, "summary": summary, "about": "", "icon": "", "launch": "", "kind": "package",
                          "categories": "", "shots": ""} for name, summary in found[:300]]
                 self.show_found(apps, "Many of these are tools for the terminal." if apps else "Debian has nothing about this.")
-            p.deleteLater()
-        p.finished.connect(done)
-        p.start("/usr/bin/apt-cache", ["search", "--", *(re.escape(w) for w in text.split())])
+        self.ask(["/usr/bin/apt-cache", "search", "--", *(re.escape(w) for w in text.split())], done)
 
     def first_result(self):
         self.search()
@@ -645,18 +642,34 @@ class Window(QMainWindow):
                 self.ask_apt(o["ref"])
         self.show_facts()
 
-    def ask_apt(self, package):
+    def ask(self, argv, answer):
+        """Run a short command that changes nothing, and hand its lines over."""
         p = QProcess(self)
 
         def done(*_):
-            said = dict(l.split(": ", 1) for l in bytes(p.readAllStandardOutput()).decode(errors="replace").splitlines() if re.match(r"[A-Z][\w-]*: ", l))
-            version = re.sub(r"^\d+:|[+~](dfsg|ds|git|really|repack).*|-[^-]*$", "", said.get("Version", ""))
-            number = lambda key, unit: int(said[key]) * unit if said.get(key, "").isdigit() else 0
-            self.got_facts(package, {"version": version, "download": number("Size", 1), "installed": number("Installed-Size", 1024)} if said else {"error": True})
+            said = bytes(p.readAllStandardOutput()).decode(errors="replace").splitlines()
             p.deleteLater()
+            answer(said)
         p.finished.connect(done)
-        p.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and self.got_facts(package, {"error": True}))
-        p.start("/usr/bin/apt-cache", ["show", "--no-all-versions", "--", package])
+        p.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and answer([]))
+        p.start(argv[0], argv[1:])
+
+    def ask_apt(self, package):
+        """A Debian package's version, and the size of everything that would be downloaded for it."""
+        facts = {}
+
+        def shown(rows):
+            said = dict(l.split(": ", 1) for l in rows if re.match(r"[A-Z][\w-]*: ", l))
+            if not said:
+                self.got_facts(package, {"error": True})
+                return
+            facts["version"] = re.sub(r"^\d+:|[+~](dfsg|ds|git|really|repack).*|-[^-]*$", "", said.get("Version", ""))
+            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package], listed)
+
+        def listed(rows):
+            sizes = [l.split()[2] for l in rows if l.startswith("'") and len(l.split()) > 2]
+            self.got_facts(package, {**facts, "download": sum(int(n) for n in sizes if n.isdigit())})
+        self.ask(["/usr/bin/apt-cache", "show", "--no-all-versions", "--", package], shown)
 
     def got_facts(self, ref, facts):
         self.facts[ref] = facts
@@ -709,8 +722,8 @@ class Window(QMainWindow):
                 "\n".join(words for _, words in facts["permissions"])
         facts = facts or {}
         if facts.get("download"):
-            shared = "plus shared parts the first time" if o["source"] == "flathub" else "plus parts that it needs and you don't have yet"
-            sizes = f"{size(facts['download'])} to download, {shared}. {size(facts['installed'])} on disk."
+            sizes = f"{size(facts['download'])} to download, plus shared parts the first time. {size(facts['installed'])} on disk." if o["source"] == "flathub" else \
+                f"{size(facts['download'])} to download, with everything that it needs."
         rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
