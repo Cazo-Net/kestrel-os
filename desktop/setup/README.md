@@ -48,6 +48,8 @@ it stopped. `/boot` stays readable, as on an installed system.
 
 An owner who turns encryption off gets a disk that opens by itself. Encrypting it later is not
 offered: it would write the whole disk, and the virtual disk's file would grow to its full 64 GB.
+Whoever adds it must also delete the saved systems of `valcon-undo`, because their start files
+still expect the old key.
 
 Whoever has a copy of the disk can guess its password without end. So that password needs 12
 characters and about 40 bits by zxcvbn's estimate, also when it is the login password too. A
