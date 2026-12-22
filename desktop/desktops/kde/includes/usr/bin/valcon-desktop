@@ -10,8 +10,7 @@
   valcon-desktop tiling on|off|toggle
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
-  valcon-desktop dock bottom|left|right
-  valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop bar left|right|bottom   the edge that has the side bar
   valcon-desktop bar-hiding none|autohide
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
@@ -247,30 +246,18 @@ def set_workspaces(count):
             dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.removeDesktop", desktop)
 
 
-PANELS = """for (const p of panels()) {
-    if (p.widgets("%s").length) { %s }
-}"""
-
-
-def dock(script):
-    return plasma(PANELS % ("org.kde.plasma.icontasks", script))
-
-
 def bar(script):
-    """The bar with the Valcon OS button."""
-    return plasma(PANELS % ("com.cazonet.valcon.launcher", script))
+    """Run a line of Plasma's language for the side bar, the panel with the Valcon button."""
+    return plasma("""for (const p of panels()) {
+        if (p.widgets("com.cazonet.valcon.launcher").length) { %s }
+    }""" % script)
 
 
-def set_dock(side):
-    if side not in ("bottom", "left", "right"):
-        sys.exit("Choose bottom, left or right")
-    dock(f'p.location = "{side}";')
-
-
-def set_dock_hiding(mode):
-    if mode not in ("none", "autohide", "dodgewindows"):
-        sys.exit("Choose none, autohide or dodgewindows")
-    dock(f'p.hiding = "{mode}";')
+def set_bar(side):
+    if side not in ("left", "right", "bottom"):
+        sys.exit("Choose left, right or bottom")
+    # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
+    bar(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
 
 
 def set_bar_hiding(mode):
@@ -288,8 +275,7 @@ def reset():
     config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
     reload_kwin()
     set_workspaces(4)
-    set_dock("bottom")
-    set_dock_hiding("dodgewindows")
+    set_bar("left")
     set_bar_hiding("autohide")
     run("valcon-terminal", "reset")
     set_accent("theme")
@@ -328,12 +314,11 @@ def grouped_shortcuts():
     return rows
 
 
-COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding, "theme": set_theme,
+COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "bar": set_bar,
+            "bar-hiding": set_bar_hiding, "theme": set_theme,
             "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
-           "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
-           "bar-hiding": lambda: bar("print(p.hiding);")}
+           "bar": lambda: bar("print(p.location);"), "bar-hiding": lambda: bar("print(p.hiding);")}
 
 
 def main(args):

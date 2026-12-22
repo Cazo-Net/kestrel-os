@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Valcon Customize: one window for the look and behaviour of the desktop.
 
-usage: valcon-customize [themes|wallpapers|windows|dock|terminal|shortcuts|more]
+usage: valcon-customize [themes|wallpapers|windows|bar|terminal|shortcuts|more]
 """
 import importlib.machinery
 import importlib.util
@@ -71,7 +71,7 @@ class Window(QWidget):
                 ("themes", "Themes", "preferences-desktop-theme-global", self.themes_page()),
                 ("wallpapers", "Wallpapers", "preferences-desktop-wallpaper", self.wallpapers),
                 ("windows", "Windows", "preferences-system-windows", self.windows_page()),
-                ("dock", "Dock and top bar", "preferences-desktop-taskbar", self.dock_page()),
+                ("bar", "Side bar", "preferences-desktop-taskbar", self.bar_page()),
                 ("terminal", "Terminal", "utilities-terminal", self.terminal),
                 ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
                 ("more", "More", "configure", self.more_page())):
@@ -84,7 +84,7 @@ class Window(QWidget):
         self.menu.setFixedWidth(MENU[False])
         self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
-        self.loaders = {names.index("windows"): self.load_windows, names.index("dock"): self.load_dock}
+        self.loaders = {names.index("windows"): self.load_windows, names.index("bar"): self.load_bar}
         self.pages.currentChanged.connect(self.load_page)
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
         if sys.argv[1:] == ["shortcuts"]:
@@ -210,18 +210,14 @@ class Window(QWidget):
             field.setValue(value)
             field.blockSignals(False)
 
-    def dock_page(self):
-        widget, box = self.page("Dock and top bar", "To add, remove or reorder what is on them, right-click one and choose "
-                                "Enter Edit Mode.")
+    def bar_page(self):
+        widget, box = self.page("Side bar", "It has your apps, the clock and the status icons. To add, remove or reorder them, right-click "
+                                "the bar and choose Enter Edit Mode.")
         form = QFormLayout()
-        self.dock_choices = {}
+        self.bar_choices = {}
         for label, command, choices in (
-                ("Dock position:", "dock", (("Bottom", "bottom"), ("Left", "left"), ("Right", "right"))),
-                ("Hide the dock:", "dock-hiding", (("When a window covers it", "dodgewindows"),
-                                                   ("Always, until the pointer reaches the edge", "autohide"),
-                                                   ("Never", "none"))),
-                ("Hide the top bar:", "bar-hiding", (("Always, until the pointer reaches the edge", "autohide"),
-                                                        ("Never", "none")))):
+                ("Edge of the screen:", "bar", (("Left", "left"), ("Right", "right"), ("Bottom", "bottom"))),
+                ("Hide it:", "bar-hiding", (("Until the pointer touches the edge", "autohide"), ("Never", "none")))):
             combo = QComboBox()
             combo.setPlaceholderText("Choose")
             for text, value in choices:
@@ -229,13 +225,13 @@ class Window(QWidget):
             combo.setCurrentIndex(-1)
             combo.activated.connect(lambda i, c=combo, k=command: self.apply(k, c.itemData(i)))
             form.addRow(label, combo)
-            self.dock_choices[command] = combo
+            self.bar_choices[command] = combo
         box.addLayout(form)
         box.addStretch()
         return widget
 
-    def load_dock(self):
-        for command, combo in self.dock_choices.items():
+    def load_bar(self):
+        for command, combo in self.bar_choices.items():
             combo.setCurrentIndex(combo.findData(desktop.CURRENT[command]()))
 
     def shortcuts_page(self):
@@ -327,8 +323,8 @@ class Window(QWidget):
 
     def reset(self):
         answer = QMessageBox.question(self, "Reset the desktop?",
-                                      "This restores the default theme, wallpaper, colors, terminal, windows, workspaces, dock and "
-                                      "top bar. Your files, pictures and desktop shortcuts are not changed.")
+                                      "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and "
+                                      "side bar. Your files, pictures and desktop shortcuts are not changed.")
         if answer == QMessageBox.StandardButton.Yes:
             self.apply("reset")
 
