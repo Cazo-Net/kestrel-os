@@ -16,6 +16,8 @@ MouseArea {
     readonly property bool twelve: Plasmoid.configuration.use24hFormat === Qt.Unchecked
         || (Plasmoid.configuration.use24hFormat === Qt.PartiallyChecked && /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)))
 
+    readonly property bool seconds: Plasmoid.configuration.showSeconds === 2
+
     // Plasma's calendar and tooltip ask the clock for these.
     readonly property string timeFormat: twelve ? "h:mm ap" : "HH:mm"
     readonly property string timeFormatWithSeconds: twelve ? "h:mm:ss ap" : "HH:mm:ss"
@@ -63,7 +65,7 @@ MouseArea {
             rowSpacing: 0
             columnSpacing: 0
             Repeater {
-                model: main.vertical ? [main.twelve ? "h ap" : "HH", "mm"] : [main.timeFormat]
+                model: main.vertical ? [main.twelve ? "h ap" : "HH", "mm"].concat(main.seconds ? ["ss"] : []) : [main.seconds ? main.timeFormatWithSeconds : main.timeFormat]
                 // As high as the digits and a small gap, without the font's own space around them
                 Item {
                     id: part
