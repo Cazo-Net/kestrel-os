@@ -25,15 +25,20 @@ its own machine ID and random seed.
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Memory, processors | 4 GB, 4 | The desktop is drawn by the processor |
-| 3D graphics | Off | What the tests use. The desktop has not been tried with it on |
-| Disk | Up to 64 GB, starts at about 5 GB | It grows with use |
+| Memory, processors | 4 GB, 4 | Fits a computer with 8 GB. The assistant's larger model needs 8 GB in the machine |
+| 3D graphics | On in VMware, off in VirtualBox | Without it, the processor draws the whole screen |
+| Disk | Up to 64 GB | It grows with use |
 | Start | BIOS, one ext4 partition | Works in every version of both programs |
 | Network | NAT | The machine is not reachable from the network |
 
 `Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
 package for VirtualBox, so there the screen size is set in System Settings.
+
+The VMware machine uses hardware version 18, so it opens in
+[Workstation 16 or newer](https://knowledge.broadcom.com/external/article/315655/virtual-machine-hardware-versions.html).
+If its screen stays black or the mouse lags with 3D graphics on, switch it off under
+**Display** in the machine's settings.
 
 In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then stays black
 ([KDE bug 481937](https://bugs.kde.org/show_bug.cgi?id=481937));
