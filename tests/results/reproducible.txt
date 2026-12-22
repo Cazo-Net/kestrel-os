@@ -1,0 +1,7 @@
+First build:
+d8a9ea9099d4f26fabf14c8fda101598884fb61284afa12d9c13dc7df159739f  bzImage
+bc0dbb292bf6e62581b51745946f37cd53def6a058df78c041ee52248fefbace  rootfs.ext2
+Second build:
+d8a9ea9099d4f26fabf14c8fda101598884fb61284afa12d9c13dc7df159739f  bzImage
+bc0dbb292bf6e62581b51745946f37cd53def6a058df78c041ee52248fefbace  rootfs.ext2
+Result: IDENTICAL

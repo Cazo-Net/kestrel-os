@@ -1,0 +1,77 @@
+{
+  "version": "0.1.0-alpha",
+  "passed": true,
+  "finished": "2026-12-22T08:37:02Z",
+  "checks": [
+    {
+      "check": "kernel boot",
+      "passed": true,
+      "detail": "Linux version 6.12.119-kestrel, login after 6 s"
+    },
+    {
+      "check": "no kernel panic or oops",
+      "passed": true,
+      "detail": "boot log scanned"
+    },
+    {
+      "check": "identity shown at boot",
+      "passed": true,
+      "detail": "Kestrel OS 0.1.0-alpha / Developed by CAZO NET / Architecture: x86_64"
+    },
+    {
+      "check": "non-root login",
+      "passed": true,
+      "detail": "uid=1000(kestrel) gid=1000(kestrel) groups=10(wheel),1000(kestrel)"
+    },
+    {
+      "check": "hostname",
+      "passed": true,
+      "detail": "kestrel"
+    },
+    {
+      "check": "/etc/os-release",
+      "passed": true,
+      "detail": "NAME=\"Kestrel OS\"; ID=kestrel; ID_LIKE=buildroot; VERSION=\"0.1.0-alpha\"; VERSION_ID=0.1.0-alpha; PRETTY_NAME=\"Kestrel OS 0.1.0-alpha\"; VENDOR_NAME=\"CAZO NET\"; HOME_URL=\"https://github.com/Cazo-Net/Kestrel-OS\""
+    },
+    {
+      "check": "root filesystem",
+      "passed": true,
+      "detail": "/dev/root / ext4 rw,relatime 0 0"
+    },
+    {
+      "check": "BusyBox",
+      "passed": true,
+      "detail": "BusyBox v1.37.0 () multi-call binary."
+    },
+    {
+      "check": "Python 3",
+      "passed": true,
+      "detail": "3.12.16 5050"
+    },
+    {
+      "check": "network address by DHCP",
+      "passed": true,
+      "detail": "2: eth0    inet 10.0.2.15/24 brd 10.0.2.255 scope global eth0\\       valid_lft forever preferred_lft forever"
+    },
+    {
+      "check": "gateway answers on the network",
+      "passed": true,
+      "detail": "10.0.2.2 dev eth0 lladdr 52:55:0a:00:02:02 ref 1 used 0/0/0 probes 4 REACHABLE"
+    },
+    {
+      "check": "memory use under 128 MiB",
+      "passed": true,
+      "detail": "29 MiB used of 486 MiB"
+    },
+    {
+      "check": "clean reboot",
+      "passed": true,
+      "detail": "restarted and logged in again"
+    },
+    {
+      "check": "clean shutdown",
+      "passed": true,
+      "detail": "powered down, QEMU exit code 0"
+    }
+  ]
+}

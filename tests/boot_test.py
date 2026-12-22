@@ -59,6 +59,9 @@ class Console:
         self.expect(r"Password: ", CMD_TIMEOUT)
         self.send(PASSWORD)
         self.expect(r"\$ ", CMD_TIMEOUT)
+        # A wide terminal stops the shell from wrapping the commands it echoes.
+        self.send("stty cols 1000")
+        self.expect(r"\$ ", CMD_TIMEOUT)
         return boot
 
     def run(self, command):
