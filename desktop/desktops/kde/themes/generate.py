@@ -103,8 +103,8 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        # Yellow stays the same because the prompt uses it in bold.
-        bright = c if name in ("Background", "Color3") else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
+        # The prompt and the falcon are bright yellow, so that has the theme's accent color.
+        bright = {"Background": c, "Color0": mix(c, u["muted"], .6), "Color3": u["accent"]}.get(name) or mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=1\nBlur=false\n")

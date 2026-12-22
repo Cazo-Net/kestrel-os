@@ -219,7 +219,9 @@ FocusScope {
 
         Row {
             id: power
-            anchors { left: parent.left; leftMargin: sheet.margin - 14; bottom: parent.bottom; bottomMargin: sheet.height > 900 ? 34 : 14 }
+            // On the side of the bar, away from the cut corner
+            x: sheet.mirrored ? parent.width - width - sheet.margin + 14 : sheet.margin - 14
+            anchors { bottom: parent.bottom; bottomMargin: sheet.height > 900 ? 34 : 14 }
             layoutDirection: Qt.LeftToRight
             PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
             PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }

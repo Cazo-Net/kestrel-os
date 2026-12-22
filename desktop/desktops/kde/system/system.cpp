@@ -150,9 +150,13 @@ private:
     int m_progress = -1;
 };
 
+// One object for all widgets: the bar tells the home screen here where it hides.
 class Shell : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(int hiddenBar MEMBER m_hiddenBar NOTIFY changed)   // Plasma's number for the edge, 0 while the bar shows all the time
+    Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
+
 public:
     using QObject::QObject;
 
@@ -161,6 +165,12 @@ public:
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
                                                                                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("activateLauncherMenu")));
     }
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    int m_hiddenBar = 0, m_barScreen = -1;
 };
 
 class ValconSystemPlugin : public QQmlExtensionPlugin

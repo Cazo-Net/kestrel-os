@@ -11,6 +11,8 @@ MouseArea {
     property bool active
     property bool open       // has a window
     property bool calling    // a window wants attention
+    property int edge: Qt.LeftEdge     // the edge of the screen where the bar is
+    readonly property bool upright: edge === Qt.LeftEdge || edge === Qt.RightEdge
     readonly property bool named: height > 56
     readonly property color ink: active ? Kirigami.Theme.highlightedTextColor
                                : calling ? Kirigami.Theme.highlightColor
@@ -50,6 +52,7 @@ MouseArea {
         active: entry.active
         sourceComponent: Cut {
             color: Kirigami.Theme.highlightColor
+            mirrored: entry.edge === Qt.RightEdge
         }
     }
     Rectangle {
@@ -58,10 +61,11 @@ MouseArea {
         color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
     }
     Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
         visible: entry.open && !entry.active
-        width: 3
-        height: 20
+        x: entry.edge === Qt.RightEdge ? parent.width - width : entry.upright ? 0 : Math.round((parent.width - width) / 2)
+        y: entry.edge === Qt.BottomEdge ? parent.height - height : entry.upright ? Math.round((parent.height - height) / 2) : 0
+        width: entry.upright ? 3 : 20
+        height: entry.upright ? 20 : 3
         color: entry.calling ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.35)
     }
     LineIcon {

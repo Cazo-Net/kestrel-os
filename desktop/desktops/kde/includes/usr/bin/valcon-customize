@@ -87,6 +87,7 @@ class Window(QWidget):
         self.setMinimumWidth(self.minimumSizeHint().width() - MENU[False] + MENU[True])
         self.open = lambda name: self.menu.setCurrentRow(names.index(name) if name in names else 0)
         self.loaders = {names.index("windows"): self.load_windows, names.index("bar"): self.load_bar,
+                        names.index("startup"): self.load_startup,
                         names.index("performance"): lambda: self.performance.setChecked(desktop.performance())}
         self.pages.currentChanged.connect(self.load_page)
         self.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
@@ -267,11 +268,10 @@ class Window(QWidget):
     def startup_page(self):
         widget, box = self.page("Startup", "The boot screen, the login screen and the picture while the desktop "
                                            "opens all follow the theme you choose.")
-        for text, command, now in (("Play a sound when the desktop opens", "sound", desktop.sound()),
-                                   ("Show the falcon while the desktop opens", "splash", desktop.splash())):
-            option = QCheckBox(text)
-            option.setChecked(now)
-            option.toggled.connect(lambda on, c=command: self.apply(c, "on" if on else "off"))
+        self.startup = {"sound": QCheckBox("Play a sound when the desktop opens"),
+                        "splash": QCheckBox("Show the falcon while the desktop opens")}
+        for command, option in self.startup.items():
+            option.clicked.connect(lambda on, c=command: self.apply(c, "on" if on else "off"))
             box.addWidget(option)
         listen = QPushButton(QIcon.fromTheme("media-playback-start"), "Hear the sound")
         listen.clicked.connect(lambda: subprocess.Popen(
@@ -280,6 +280,10 @@ class Window(QWidget):
         box.addWidget(listen, alignment=Qt.AlignmentFlag.AlignLeft)
         box.addStretch()
         return widget
+
+    def load_startup(self):
+        for command, option in self.startup.items():
+            option.setChecked(desktop.CURRENT[command]() == "on")
 
     def load_shortcuts(self):
         """List the desktop's and the terminal's keys, with a heading above each group."""

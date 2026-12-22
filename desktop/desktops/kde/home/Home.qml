@@ -1,9 +1,13 @@
+import QtQml.Models
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
+import org.kde.plasma.private.showdesktop
+import org.kde.taskmanager as TaskManager
 import com.cazonet.valcon as Valcon
 import com.cazonet.valcon.system as System
 
@@ -17,6 +21,7 @@ Item {
     readonly property real size: Kirigami.Theme.defaultFont.pointSize * (small ? 0.92 : 1)
     readonly property color back: Kirigami.Theme.backgroundColor
     readonly property color ink: Kirigami.Theme.textColor
+    readonly property bool light: back.hslLightness > 0.5
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(back, ink, 0.14)
 
     Kirigami.Theme.inherit: false
@@ -35,11 +40,68 @@ Item {
         font.pointSize: home.size * 1.02
     }
 
-    // Where the hidden bar is.
+    // Windows that fill the screen leave narrow gaps. Pieces of the falcon and of the strip in them
+    // look like a fault, so only the dark ground stays, and nothing has to be kept up to date.
+    property bool covered
+    ShowDesktop {
+        id: desktop
+        onShowingDesktopChanged: Qt.callLater(home.look)
+    }
+    TaskManager.VirtualDesktopInfo { id: desks }
+    TaskManager.ActivityInfo { id: activities }
+    Instantiator {
+        id: windows
+        model: TaskManager.TasksModel {
+            groupMode: TaskManager.TasksModel.GroupDisabled
+            activity: activities.currentActivity
+            filterByActivity: true
+            virtualDesktop: desks.currentDesktop
+            filterByVirtualDesktop: true
+            screenGeometry: Plasmoid.containment.screenGeometry
+            filterByScreen: true
+            filterMinimized: true
+        }
+        delegate: QtObject {
+            required property var model
+            readonly property rect place: model.IsWindow ? model.Geometry : Qt.rect(0, 0, 0, 0)
+            onPlaceChanged: Qt.callLater(home.look)
+        }
+        onObjectAdded: Qt.callLater(home.look)
+        onObjectRemoved: Qt.callLater(home.look)
+    }
+    // Do windows cover nearly all of 160 points spread over the screen?
+    function look() {
+        const screen = Plasmoid.containment.screenGeometry;
+        const places = [];
+        for (let i = 0; i < windows.count && !desktop.showingDesktop; ++i) {
+            places.push(windows.objectAt(i).place);
+        }
+        let free = 0;
+        for (let i = 0; i < 160 && free < 16; ++i) {
+            const x = screen.x + (i % 16 + 0.5) * screen.width / 16;
+            const y = screen.y + (Math.floor(i / 16) + 0.5) * screen.height / 10;
+            free += places.some(at => x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height) ? 0 : 1;
+        }
+        covered = free < 16;
+    }
     Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: 5
-        height: 200
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.View
+        anchors.fill: parent
+        visible: home.covered
+        color: home.light ? Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.04)
+                          : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, "black", 0.4)
+    }
+
+    // Where the hidden bar waits.
+    Rectangle {
+        readonly property int edge: System.Shell.barScreen === Plasmoid.containment.screen ? System.Shell.hiddenBar : 0
+        readonly property bool upright: edge === PlasmaCore.Types.LeftEdge || edge === PlasmaCore.Types.RightEdge
+        visible: edge !== 0
+        x: edge === PlasmaCore.Types.RightEdge ? parent.width - width : upright ? 0 : (parent.width - width) / 2
+        y: edge === PlasmaCore.Types.BottomEdge ? parent.height - height : upright ? (parent.height - height) / 2 : 0
+        width: upright ? 5 : 200
+        height: upright ? 200 : 5
         color: Kirigami.Theme.highlightColor
     }
 
@@ -55,7 +117,7 @@ Item {
         x: home.margin
         y: home.small ? 54 : 88
         spacing: home.small ? 18 : 28
-        visible: Plasmoid.configuration.homeClock
+        visible: Plasmoid.configuration.homeClock && !home.covered
         // As high as the digits, without the font's space above and below them
         Item {
             width: digits.width
@@ -64,7 +126,7 @@ Item {
                 id: digits
                 y: -font.pixelSize * 0.442
                 text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
-                color: Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
+                color: home.light ? home.ink : Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
                 renderType: Text.NativeRendering
                 font { family: "Saira Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }
             }
@@ -81,7 +143,7 @@ Item {
         id: strip
         anchors { left: parent.left; right: parent.right; bottom: search.top; margins: home.margin; bottomMargin: home.small ? 14 : 24 }
         height: home.small ? 164 : 196
-        visible: Plasmoid.configuration.homeStrip
+        visible: Plasmoid.configuration.homeStrip && !home.covered
 
         Canvas {
             anchors.fill: parent
@@ -216,8 +278,8 @@ Item {
     MouseArea {
         id: search
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: home.margin; rightMargin: home.margin; bottomMargin: home.small ? 24 : 40 }
-        height: visible ? (home.small ? 54 : 64) : 0
-        visible: Plasmoid.configuration.homeSearch
+        height: Plasmoid.configuration.homeSearch ? (home.small ? 54 : 64) : 0
+        visible: Plasmoid.configuration.homeSearch && !home.covered
         hoverEnabled: true
         cursorShape: Qt.IBeamCursor
         onClicked: System.Shell.openLauncher()

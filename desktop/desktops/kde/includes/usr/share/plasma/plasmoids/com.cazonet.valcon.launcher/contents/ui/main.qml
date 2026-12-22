@@ -8,6 +8,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 PlasmoidItem {
     id: launcher
@@ -82,6 +83,18 @@ PlasmoidItem {
     fullRepresentation: MouseArea {
         id: compact
         property bool wasOpen
+
+        // The home screen marks the place where the bar hides.
+        Binding {
+            target: System.Shell
+            property: "hiddenBar"
+            value: compact.Window.window?.visibilityMode ? Plasmoid.location : 0     // 0: always visible
+        }
+        Binding {
+            target: System.Shell
+            property: "barScreen"
+            value: Plasmoid.containment.screen
+        }
 
         Layout.minimumHeight: launcher.vertical ? 76 : -1
         Layout.maximumHeight: launcher.vertical ? 76 : Infinity

@@ -5,6 +5,7 @@ Item {
     id: cut
     property color color
     property int corner: 16
+    property bool mirrored     // the lower left corner instead
 
     Rectangle {
         color: cut.color
@@ -13,6 +14,7 @@ Item {
     }
     Rectangle {
         color: cut.color
+        x: cut.mirrored ? cut.corner : 0
         y: parent.height - cut.corner
         width: parent.width - cut.corner
         height: cut.corner
@@ -23,7 +25,7 @@ Item {
         color: cut.color
         width: Math.floor(cut.corner * Math.SQRT2)
         height: width
-        x: parent.width - cut.corner - width / 2
+        x: (cut.mirrored ? cut.corner : parent.width - cut.corner) - width / 2
         y: parent.height - cut.corner - width / 2
         rotation: 45
         antialiasing: true

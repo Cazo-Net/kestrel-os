@@ -10,6 +10,9 @@ ListView {
     id: entries
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property int edge: Plasmoid.location === PlasmaCore.Types.RightEdge ? Qt.RightEdge
+                              : Plasmoid.location === PlasmaCore.Types.BottomEdge ? Qt.BottomEdge
+                              : Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.TopEdge : Qt.LeftEdge
     readonly property int extent: vertical ? height : width
     readonly property int full: vertical ? 64 : 84
     readonly property int least: 40
@@ -77,6 +80,7 @@ ListView {
         Valcon.BarEntry {
             width: entries.vertical ? parent.width : entries.step
             height: entries.vertical ? entries.step : parent.height
+            edge: entries.edge
             name: i18n("Home")
             line: "home"
             active: !tasks.activeTask.valid || desktop.showingDesktop
@@ -94,6 +98,7 @@ ListView {
 
         width: entries.vertical ? entries.width : entries.step
         height: entries.vertical ? entries.step : entries.height
+        edge: entries.edge
         name: Valcon.Apps.name(app, model.AppName || model.display)
         line: Valcon.Apps.line(app)
         picture: model.decoration
