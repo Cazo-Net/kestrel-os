@@ -109,13 +109,14 @@ void Hidden::warn(int line, int column)
 	m_note->setWordWrap(true);
 	auto *go = new QAction(QStringLiteral("Go there"));
 	connect(go, &QAction::triggered, this, [this, line, column] {
-		const QList<KTextEditor::View *> views = m_document->views();
-		for (KTextEditor::View *v : views) {
-			if (v->isVisible() && (v->hasFocus() || v == views.last())) {
-				v->setCursorPosition({line, column});
-				v->setFocus();
-				return;
-			}
+		KTextEditor::View *there = nullptr;
+		for (KTextEditor::View *v : m_document->views()) {
+			if (v->isVisible() && (!there || v->hasFocus()))
+				there = v;
+		}
+		if (there) {
+			there->setCursorPosition({line, column});
+			there->setFocus();
 		}
 	});
 	m_note->addAction(go, false);

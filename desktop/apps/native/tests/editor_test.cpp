@@ -608,6 +608,24 @@ private Q_SLOTS:
 		QVERIFY(messages(w->view()).first().contains("line 2"));
 	}
 
+	void hiddenCharactersOnOneOfTwoSides()
+	{
+		Folder f;
+		write(f("a.py"), u"first\npass\u200Bword\n"_s.toUtf8());
+		Shown w({{url(f("a.py"))}});
+		QTRY_COMPARE(messages(w->view()).size(), 1);
+		KTextEditor::View *left = w->view();
+		w.run("split");
+		w.run("new");	// the text is still open there, behind this one
+		QVERIFY(!left->hasFocus());
+		for (auto *b : left->findChildren<QAbstractButton *>()) {
+			if (b->text().remove('&') == "Go there")
+				b->click();
+		}
+		QCOMPARE(left->cursorPosition(), Cursor(1, 4));
+		QVERIFY(left->hasFocus());
+	}
+
 	void twoSides()
 	{
 		Folder f;
