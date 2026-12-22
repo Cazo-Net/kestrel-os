@@ -75,7 +75,7 @@ def main():
         check("A workspace opens", status == 0, out + vm.run("cat /tmp/client.log")[1])
         check("It has a desktop with the client's name", "Northwind Ltd" in desks() and "Northwind Ltd" not in before, desks())
         vm.screenshot("2-workspace")
-        _, out = vm.run("pgrep -a 'konsole|firefox-esr|dolphin'")
+        _, out = vm.run("pgrep -a 'konsole|firefox-esr|valcon-files'")
         check("No program runs that nobody asked for", not out.strip(), out)
 
         vm.key("spc")   # the Terminal button has the focus

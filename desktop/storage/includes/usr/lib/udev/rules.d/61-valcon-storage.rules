@@ -1,0 +1,2 @@
+# Keep the open storage out of the file manager's list of drives. It is the home folder.
+ENV{ID_FS_LABEL}=="valcon-storage", ENV{UDISKS_IGNORE}="1"

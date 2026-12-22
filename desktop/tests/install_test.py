@@ -4,9 +4,9 @@
 Uses the installer the way a person does: it reads the screen with OCR, clicks and types.
 The target is a new virtual disk, a file in --work; no real disk is attached. Checks run
 through the QEMU guest agent, so nothing on the installed system is changed for them.
-Needs tesseract and Pillow. Results go to tests/results/install-<name>/.
+Needs tesseract and Pillow, and gdisk, mtools, ntfs-3g and xorriso for --windows. Results go to tests/results/install-<name>/.
 """
-import argparse, base64, io, json, os, pathlib, shutil, subprocess, sys, time
+import argparse, base64, hashlib, io, json, os, pathlib, shutil, subprocess, sys, time
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
@@ -70,9 +70,7 @@ class VM(LiveVM):
             time.sleep(0.15 if KVM else 0.3)
 
     def click(self, x, y):
-        move = [{"type": "abs", "data": {"axis": n, "value": int(v * 32767 / size)}}
-                for n, v, size in (("x", x, WIDTH), ("y", y, HEIGHT))]
-        self.qmp("input-send-event", events=move)
+        self.point(x, y)
         time.sleep(0.3)
         for down in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
@@ -86,15 +84,15 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always just above the dock.
-        above = im.height * 4 // 5
-        red, green, blue = (c.crop((0, above, im.width, im.height * 9 // 10)) for c in im.split())
+        # It is always at the bottom right, beside the dock's orange icons.
+        across, above = im.width * 3 // 5, im.height * 4 // 5
+        red, green, blue = (c.crop((across, above, im.width, im.height)) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
         orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
-            box = (box[0] - 8, above + box[1] - 8, box[2] + 8, above + box[3] + 8)
+            box = (across + box[0] - 8, above + box[1] - 8, across + box[2] + 8, above + box[3] + 8)
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
@@ -216,6 +214,75 @@ def wait_desktop(vm, user, timeout=300):
     return False
 
 
+def windows_disk(a):
+    """Make a disk laid out as Windows does it, with a file whose checksum is known.
+
+    No Windows is involved. In its place, Microsoft's boot file is Debian's signed MokManager,
+    which Secure Boot accepts and which shows a screen of its own.
+    """
+    mib, sector = 2**20, 512
+    raw, part = a.work / "windows.raw", a.work / "part.raw"
+    raw.unlink(missing_ok=True)
+    with open(raw, "wb") as f:
+        f.truncate(60 * 1024 * mib)
+    layout = (("EF00", 100, "EFI system partition"), ("0C01", 16, "Microsoft reserved partition"),
+              ("0700", 60 * 1024 - 718, "Basic data partition"), ("2700", 600, "Recovery"))
+    start, places, command = 1, {}, ["sgdisk", str(raw)]
+    for n, (kind, size, name) in enumerate(layout, 1):
+        command += [f"--new={n}:{start}M:+{size}M", f"--typecode={n}:{kind}", f"--change-name={n}:{name}"]
+        places[n], start = (start, size), start + size
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+    lba = subprocess.run(["xorriso", "-indev", str(a.iso), "-find", "/live/filesystem.squashfs", "-exec", "report_lba"],
+                         capture_output=True, text=True, check=True).stdout
+    offset = int(next(l for l in lba.splitlines() if "File data" in l).split(":")[1].split(",")[1]) * 2048
+    files = a.work / "files"
+    shutil.rmtree(files, ignore_errors=True)
+    subprocess.run(["unsquashfs", "-q", "-n", "-o", str(offset), "-d", str(files), str(a.iso), "usr/lib/shim"],
+                   check=True, stdout=subprocess.DEVNULL)
+    boot = files / "usr/lib/shim/mmx64.efi.signed"
+    report = files / "report.bin"
+    report.write_bytes(os.urandom(64 * mib))
+
+    for n in (1, 3, 4):
+        first, size = places[n]
+        part.unlink(missing_ok=True)
+        with open(part, "wb") as f:
+            f.truncate(size * mib)
+        if n == 1:
+            subprocess.run(["mkfs.vfat", "-F", "32", str(part)], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["mmd", "-i", str(part), "::/EFI", "::/EFI/Microsoft", "::/EFI/Microsoft/Boot", "::/EFI/BOOT"], check=True)
+            for place in ("Microsoft/Boot/bootmgfw.efi", "BOOT/BOOTX64.EFI"):
+                subprocess.run(["mcopy", "-i", str(part), str(boot), f"::/EFI/{place}"], check=True)
+            # os-prober takes this for Windows only with its boot settings beside the boot file.
+            subprocess.run(["mcopy", "-i", str(part), "-", "::/EFI/Microsoft/Boot/BCD"], input=b"regf", check=True)
+        else:
+            subprocess.run(["mkntfs", "-Q", "-F", "-q", "-s", str(sector), "-S", "63", "-H", "255", "-p", str(first * mib // sector),
+                            "-L", "Windows" if n == 3 else "Recovery", str(part)], check=True, capture_output=True)
+            subprocess.run(["ntfscp", "-q", "-f", str(part), str(report), "report.bin"], check=True)
+            if a.hibernated and n == 3:  # what Fast Startup leaves behind
+                (files / "hiberfil.sys").write_bytes(b"HIBR" + bytes(8188))
+                subprocess.run(["ntfscp", "-q", "-f", str(part), str(files / "hiberfil.sys"), "hiberfil.sys"], check=True)
+        subprocess.run(["dd", f"if={part}", f"of={raw}", "bs=1M", f"seek={first}", "conv=sparse,notrunc", "status=none"], check=True)
+    part.unlink()
+    subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(a.disk)], check=True)
+    raw.unlink()
+    a.checksum = hashlib.sha256(report.read_bytes()).hexdigest()
+    (a.work / "checksum").write_text(a.checksum)
+
+
+def bar_comes(vm):
+    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
+    while time.time() < end:
+        vm.point(WIDTH // 2, HEIGHT // 2)
+        time.sleep(SLOW)
+        vm.point(WIDTH // 2, 0)
+        time.sleep(2 * SLOW)
+        if any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words()):
+            return True
+    return False
+
+
 def install(vm, a, check):
     """From the boot menu to the end of the installer."""
     vm.wait_text("Install Valcon OS", timeout=60)
@@ -230,6 +297,18 @@ def install(vm, a, check):
     rc, out = vm.sh("passwd -S valcon; grep -c . /etc/shadow; getent shadow valcon root")
     fields = {l.split(":")[0]: l.split(":")[1] for l in out.splitlines() if ":" in l}
     check("The live user has no shared password", fields["valcon"] == "" and fields["root"][0] in "*!", out.splitlines()[0])
+    # The window says "Checking" first, then the result.
+    text, _ = vm.wait_text("ready for Valcon", "won't work", "can't be installed", timeout=180)
+    time.sleep(1 * SLOW)
+    vm.screenshot("02-hardware-check")
+    check("The hardware check comes first and finds this computer ready", text == "ready for Valcon")
+    vm.key("ret")  # Continue
+    if a.windows:
+        vm.wait_text("Windows is on this computer", timeout=120)
+        time.sleep(1 * SLOW)
+        vm.screenshot("02-windows-note")
+        check("The installer notices Windows and asks for a backup first", vm.find("Back up your files first") is not None)
+        vm.key("ret")  # Continue
     vm.wait_text("Next", timeout=120)
     check("'Install Valcon OS' in the boot menu opens the installer", True)
     vm.screenshot("02-welcome")
@@ -257,7 +336,13 @@ def install(vm, a, check):
         vm.layout = "de"
     vm.screenshot("04-keyboard")
     vm.forward("Erase disk")
-    vm.press("Erase disk")
+    if a.windows:
+        vm.screenshot("05-choices")
+        vm.press("Install beside Windows")
+        time.sleep(3 * SLOW)
+        vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
+    else:
+        vm.press("Erase disk")
     time.sleep(2 * SLOW)
     if not a.encrypt:
         vm.press("Encrypt system")  # it is on unless turned off
@@ -310,6 +395,12 @@ def install(vm, a, check):
         rc, out = vm.sh("lsblk -no NAME /dev/vda; blkid /dev/vda")
         check("A weak disk passphrase stops the installer before it changes the disk", out == "vda", out)
         return
+    if a.hibernated:
+        vm.wait_text("Windows was not shut down completely", timeout=300)
+        vm.screenshot("10-hibernated")
+        written = next(d["stats"]["wr_bytes"] for d in vm.qmp("query-blockstats") if d["device"] == "d")
+        check("A hibernated Windows stops the installer before it changes the disk", written == 0, f"{written} bytes written")
+        return
     started = time.time()
     time.sleep(20 * SLOW)
     vm.screenshot("10-installing")
@@ -328,6 +419,22 @@ def boot_menu(vm):
         time.sleep(1)
         vm.key("up")
     vm.wait_text("Advanced options for", timeout=60)
+
+
+def start_windows(vm, check):
+    """Choose Windows in the boot menu, then restart the machine."""
+    boot_menu(vm)
+    vm.screenshot("20-choose-system")
+    # The menu's thin font can read as "Hindows".
+    check("The start menu offers Valcon and Windows", vm.find("Boot Manager (on") is not None and vm.find("Advanced options for Valcon") is not None)
+    for k in ("down", "down", "ret"):
+        vm.key(k)
+        time.sleep(0.5)
+    text, _ = vm.wait_text("MOK management", timeout=30)
+    vm.screenshot("20-windows-stand-in")
+    check("Choosing Windows starts Microsoft's boot file (a stand-in)", True)
+    vm.qmp("system_reset")
+    time.sleep(3)
 
 
 def log_in(vm, a, number, check):
@@ -362,10 +469,7 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while not (panel := any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words())) and time.time() < end:
-        time.sleep(3)
-    check("The desktop shows its top bar", panel)
+    check("The top bar comes out when the pointer touches its edge", bar_comes(vm))
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
@@ -377,6 +481,8 @@ def main():
     p.add_argument("--work", type=pathlib.Path, required=True, help="folder for the virtual disk")
     p.add_argument("--firmware", choices=("bios", "uefi", "secureboot"), default="bios")
     p.add_argument("--encrypt", action="store_true")
+    p.add_argument("--windows", action="store_true", help="install beside a disk laid out like Windows; needs UEFI firmware")
+    p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
     p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
@@ -400,22 +506,37 @@ def main():
     try:
         if not a.skip_install:
             a.disk.unlink(missing_ok=True)
-            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(a.disk), "30G"], check=True)
+            if a.windows:
+                windows_disk(a)
+            else:
+                subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(a.disk), "30G"], check=True)
             shutil.copy("/usr/share/OVMF/" + ("OVMF_VARS_4M.ms.fd" if a.firmware == "secureboot" else "OVMF_VARS_4M.fd"), a.vars)
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
-        if a.weak:
+        if a.weak or a.hibernated:
             raise Finished
 
         # First start from the disk, without the ISO.
         vm = VM(a, results, None)
         vm.layout = a.layout
+        if a.windows:
+            start_windows(vm, check)
         log_in(vm, a, 1, check)
         rc, out = vm.sh("cat /etc/fstab /etc/crypttab; lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS; findmnt -no SOURCE,FSTYPE /")
         root = out.splitlines()[-1]
         check("It runs from the disk", "ext4" in root and "overlay" not in root, root)
         (results / "disks.txt").write_text(out + "\n")
+        if a.windows:
+            a.checksum = (a.work / "checksum").read_text()
+            # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
+            rc, out = vm.sh("set -e; for n in 3 4; do ntfs-3g.probe --readwrite /dev/vda$n; ntfsresize --info --force --no-progress-bar /dev/vda$n >/dev/null; "
+                            "mount -o ro -t ntfs-3g /dev/vda$n /mnt; sha256sum < /mnt/report.bin; umount /mnt; done; blockdev --getsize64 /dev/vda3")
+            sums = out.splitlines()
+            check("The Windows files are unchanged and its partition is healthy", rc == 0 and [s.split()[0] for s in sums[:2]] == [a.checksum] * 2, out[-300:])
+            check("The Windows partition gave space to Valcon", rc == 0 and 10 * 2**30 < int(sums[-1]) < 50 * 2**30, f"{int(sums[-1]) / 2**30:.1f} GiB of 59.3 left" if rc == 0 else "")
+            rc, out = vm.sh("tail -1 /etc/adjtime; ls /boot/efi/EFI /boot/efi/EFI/Microsoft/Boot")
+            check("The clock works for both, and Microsoft's boot files are there", out.startswith("LOCAL") and "bootmgfw.efi" in out, out.replace("\n", " "))
         if a.encrypt:
             rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:|cipher: |Cipher key:'")
             check("The disk is encrypted with LUKS2, AES-XTS and a 512-bit key", rc == 0 and root.startswith("/dev/mapper/luks") and all(
@@ -476,7 +597,7 @@ def main():
         if vm and vm.proc.poll() is None:
             vm.proc.kill()
     (results / "results.json").write_text(json.dumps({
-        "iso": a.iso.name, "version": VERSION, "firmware": a.firmware, "encrypted": a.encrypt, "keyboard": a.layout,
+        "iso": a.iso.name, "version": VERSION, "firmware": a.firmware, "encrypted": a.encrypt, "beside_windows": a.windows, "keyboard": a.layout,
         "accelerator": "kvm" if KVM else "tcg (no KVM)", "seconds": round(time.time() - started), "checks": checks}, indent=2) + "\n")
     failed = [c for c in checks if not c["passed"]]
     print(f"{len(checks) - len(failed)} of {len(checks)} checks passed")

@@ -1,0 +1,83 @@
+#!/usr/bin/python3 -I
+"""The few changes of Valcon Settings that need root. Started by pkexec, which asks for the password.
+
+  firewall on|off
+  port allow|remove NUMBER[-NUMBER]/tcp|udp
+  discovery on|off           find printers and scanners on the network
+  updates check|install|clean
+  auto-updates on|off        install Debian's security updates by themselves
+"""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+os.environ.clear()
+os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
+AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
+
+
+def run(*command, check=True):
+    done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if check and done.returncode:
+        sys.exit((done.stderr.strip() or done.stdout.strip() or f"{command[0]} failed").splitlines()[-1])
+    return done
+
+
+def both(*change):
+    """Change the firewall now and for the next start."""
+    if run("firewall-cmd", "--state", check=False).returncode:
+        run("firewall-offline-cmd", *change)
+        return
+    run("firewall-cmd", "--permanent", *change)
+    run("firewall-cmd", *change)
+
+
+def firewall(state):
+    run("systemctl", *{"on": ("enable", "--now"), "off": ("disable", "--now")}[state], "firewalld.service")
+
+
+def port(change, number):
+    found = re.fullmatch(r"(\d{1,5})(?:-(\d{1,5}))?/(tcp|udp)", number, re.ASCII)
+    if not found or not 1 <= int(found[1]) <= int(found[2] or found[1]) <= 65535:
+        sys.exit("A port is a number from 1 to 65535.")
+    both({"allow": "--add-port=", "remove": "--remove-port="}[change] + number)
+
+
+def discovery(state):
+    on = state == "on"
+    run("systemctl", "enable" if on else "disable", "--now", "avahi-daemon.socket", "avahi-daemon.service")
+    both(("--add-service=" if on else "--remove-service=") + "mdns")
+
+
+def updates(what):
+    if what == "check":
+        run("apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any")
+        return
+    if what == "clean":
+        run("apt-get", "clean")
+        return
+    # Keep the owner's own changes to configuration files.
+    run("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+        "--with-new-pkgs", "upgrade")
+
+
+def auto_updates(state):
+    value = {"on": "1", "off": "0"}[state]
+    AUTO.write_text("// Written by Valcon Settings\n"
+                    f'APT::Periodic::Update-Package-Lists "{value}";\nAPT::Periodic::Unattended-Upgrade "{value}";\n')
+
+
+COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
+            ("updates", 1): updates, ("auto-updates", 1): auto_updates}
+VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off")}
+
+if __name__ == "__main__":
+    name, args = (sys.argv + [""])[1], sys.argv[2:]
+    if (name, len(args)) not in COMMANDS or args[0] not in VALUES[name]:
+        sys.exit(__doc__)
+    if os.geteuid():
+        sys.exit("This needs administrator rights.")
+    COMMANDS[name, len(args)](*args)
