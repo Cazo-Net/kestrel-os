@@ -64,8 +64,8 @@ CORNER, SMALL_CORNER = 10, 6
 Role = QPalette.ColorRole
 
 # The shortcuts worth learning first, by their description in shortcuts.tsv.
-SHORTCUTS = ("Open a terminal", "Open the browser", "Open files", "Search and run", "Close the window",
-             "See all windows", "Go to workspace 2", "Turn tiling on or off", "Lock the screen")
+SHORTCUTS = ("Terminal", "Browser", "Files", "Search for anything", "Show all shortcuts", "See all windows",
+             "Close the window", "Turn tiling on or off", "Lock the screen")
 
 # Valcon's own apps, by desktop file. Only those in this system are shown.
 APPS = (
