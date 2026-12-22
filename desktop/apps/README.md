@@ -90,6 +90,7 @@ scan marks what is new, so that you notice a device you don't know.
 - It opens ordinary connections, reads what services say about themselves and logs in nowhere.
   It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
 - A phone or computer that is asleep can be missing. Scan again later.
+- A device that left less than a minute ago can still be in the list.
 - The kind of device is a guess from its open ports.
 
 | Depth | Ports on each device | Extra time for each device that ignores the scan |
