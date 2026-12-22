@@ -1,0 +1,97 @@
+#!/usr/bin/python3 -I
+"""Start Firefox where it sees only its own settings and the download folder.
+
+Used while security mode is on. An empty home folder with those two in it takes the place
+of the real one, and Firefox reaches other programs only through a filter for the message
+bus. Programs that Firefox opens stay inside too.
+"""
+import glob
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+
+FIREFOX = "/usr/lib/firefox-esr/firefox-esr"
+HOME = pathlib.Path(os.path.expanduser("~"))
+RUN = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+# Firefox can write to these.
+OWN = [".mozilla", ".config/mozilla", ".cache/mozilla"]
+# How the desktop looks: read only.
+LOOKS = [".config/gtk-3.0", ".config/gtk-4.0", ".config/fontconfig", ".config/kdeglobals", ".config/kdedefaults",
+         ".config/mimeapps.list", ".config/user-dirs.dirs", ".local/share/fonts", ".local/share/icons",
+         ".local/share/themes", ".icons", ".themes", ".fonts", ".gtkrc-2.0", ".XCompose"]
+# Opening a link in the running Firefox, media keys, notifications, the desktop's light or
+# dark setting and screen readers. Anything else, such as asking systemd to start a
+# program, is refused.
+PORTAL = "org.freedesktop.portal.Desktop"
+BUS = ["--own=org.mozilla.*", "--talk=org.mozilla.*", "--own=org.mpris.MediaPlayer2.firefox.*",
+       "--talk=org.freedesktop.Notifications", "--talk=org.a11y.Bus",
+       "--call=org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.Inhibit@/*",
+       "--call=org.freedesktop.ScreenSaver=org.freedesktop.ScreenSaver.UnInhibit@/*",
+       *(f"--call={PORTAL}={name}@/org/freedesktop/portal/*" for name in (
+           "org.freedesktop.portal.Settings.*", "org.freedesktop.portal.Inhibit.*", "org.freedesktop.portal.Request.*",
+           "org.freedesktop.DBus.Properties.*")),
+       f"--broadcast={PORTAL}=org.freedesktop.portal.*@/org/freedesktop/portal/*"]
+
+
+def downloads():
+    """The person's download folder, which has another name in other languages."""
+    folder = HOME / "Downloads"
+    try:
+        text = (HOME / ".config/user-dirs.dirs").read_text()
+    except OSError:
+        return folder
+    if m := re.search(r'^XDG_DOWNLOAD_DIR="\$HOME/([^"\n]+)"$', text, re.M):
+        chosen = HOME / m[1].strip("/")
+        if ".." not in chosen.parts and chosen.resolve() != HOME.resolve():
+            folder = chosen
+    return folder
+
+
+def main():
+    args = ["bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--new-session",
+            "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/sys", "/sys"]
+    for link in ("bin", "sbin", "lib", "lib64"):
+        args += ["--symlink", f"usr/{link}", f"/{link}"]
+    args += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run", "--perms", "0700", "--dir", str(RUN),
+             "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig",
+             "--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve",
+             "--ro-bind-try", "/run/NetworkManager/resolv.conf", "/run/NetworkManager/resolv.conf"]
+    # Graphics, cameras and security keys. The system decides which of these the person may use.
+    for device in ("/dev/dri", *glob.glob("/dev/video*"), *glob.glob("/dev/hidraw*")):
+        args += ["--dev-bind-try", device, device]
+    display = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
+    for name in (display, "pipewire-0", "pulse/native"):
+        if "/" not in name.replace("pulse/native", ""):
+            args += ["--ro-bind-try", str(RUN / name), str(RUN / name)]
+
+    args += ["--perms", "0700", "--tmpfs", str(HOME)]
+    for name in OWN:
+        (HOME / name).mkdir(mode=0o700, parents=True, exist_ok=True)
+        args += ["--bind", str(HOME / name), str(HOME / name)]
+    for name in LOOKS:
+        args += ["--ro-bind-try", str(HOME / name), str(HOME / name)]
+    folder = downloads()
+    folder.mkdir(parents=True, exist_ok=True)
+    args += ["--bind", str(folder), str(folder), "--chdir", str(folder)]
+
+    # The filter tells us through the pipe that it is ready, and ends when bwrap closes it.
+    address = os.environ.get("DBUS_SESSION_BUS_ADDRESS", f"unix:path={RUN}/bus")
+    socket = RUN / f"valcon-firefox-bus-{os.getpid()}"
+    ready, theirs = os.pipe()
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    subprocess.Popen(["xdg-dbus-proxy", f"--fd={theirs}", address, str(socket), "--filter", *BUS],
+                     pass_fds=[theirs], start_new_session=True)
+    os.close(theirs)
+    if os.read(ready, 1) != b"x":
+        sys.exit("Firefox was not started: the message bus filter failed.")
+    os.set_inheritable(ready, True)
+    args += ["--sync-fd", str(ready), "--bind", str(socket), str(RUN / "bus"),
+             "--setenv", "DBUS_SESSION_BUS_ADDRESS", f"unix:path={RUN}/bus", "--unsetenv", "DBUS_SYSTEM_BUS_ADDRESS",
+             "--unsetenv", "DISPLAY", "--unsetenv", "SSH_AUTH_SOCK", "--unsetenv", "XAUTHORITY"]
+    os.execvp("bwrap", [*args, "--", FIREFOX, *sys.argv[1:]])
+
+
+main()

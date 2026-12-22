@@ -1,0 +1,168 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 1160,
+  "checks": [
+    {
+      "check": "Everyone has basic kernel protection",
+      "passed": true,
+      "detail": "1 1"
+    },
+    {
+      "check": "A listener can be reached while the mode is off",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "One click turns it on, without a password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Every part is really on",
+      "passed": true,
+      "detail": "firewall on, usb on, lock on, services on, kernel on, browser on"
+    },
+    {
+      "check": "The listener can't be reached",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Outgoing connections work",
+      "passed": true,
+      "detail": "PING 10.0.2.2 (10.0.2.2) 56(84) bytes of data.\n64 bytes from 10.0.2.2: icmp_seq=1 ttl=255 time=7.46 ms\n\n--- 10.0.2.2 pin"
+    },
+    {
+      "check": "A new USB stick stays off",
+      "passed": true,
+      "detail": "QEMU QEMU USB HARDDRIVE"
+    },
+    {
+      "check": "It works once it is allowed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A second keyboard stays off",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The last keyboard can be replaced",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Sharing and Bluetooth are off and can't start",
+      "passed": true,
+      "detail": "inactive\nFailed to start avahi-daemon.service: Unit avahi-daemon.service is masked.\nFailed to start bluetooth.service: Unit bluetooth.service is masked."
+    },
+    {
+      "check": "Only an administrator can debug programs",
+      "passed": true,
+      "detail": "refused allowed"
+    },
+    {
+      "check": "Valcon's own sandboxes still work",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Firefox starts locked in",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It can't see client files, only downloads",
+      "passed": true,
+      "detail": "cat: /home/valcon/clients/report.txt: No such file or directory; Downloads; <h1>Downloaded page</h1>"
+    },
+    {
+      "check": "It can't ask systemd to start programs",
+      "passed": true,
+      "detail": "Call failed: org.freedesktop.DBus.Error.ServiceUnknown; s \"default.target\""
+    },
+    {
+      "check": "A link opens in the same Firefox",
+      "passed": true,
+      "detail": "1 running"
+    },
+    {
+      "check": "The check notices a Firefox that is not locked in",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The screen locks after two idle minutes",
+      "passed": true,
+      "detail": "123 s"
+    },
+    {
+      "check": "The owner's password opens it",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The check notices a missing firewall",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "One part can be repaired and another left out",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It refuses to shut out someone who is logged in remotely",
+      "passed": true,
+      "detail": "ity mode is off, and everything is as it was.\nYou are connected from another computer, and security mode would shut you out. Turn it on at this computer itself."
+    },
+    {
+      "check": "Turning it off puts everything back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The listener can be reached again",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "It is on again after a restart",
+      "passed": true,
+      "detail": "firewall on, usb on, lock on, services on, kernel on, browser on"
+    },
+    {
+      "check": "New USB devices are refused after startup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Sharing stayed off, and nothing failed",
+      "passed": true,
+      "detail": "inactive"
+    },
+    {
+      "check": "The listener can't be reached after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "valcon.security=off pauses everything",
+      "passed": true,
+      "detail": "firewall off, usb off, lock off, services off, kernel off, browser off"
+    },
+    {
+      "check": "Turning it off needs the password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "What was stopped runs again",
+      "passed": true,
+      "detail": "active"
+    }
+  ]
+}
