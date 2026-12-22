@@ -31,6 +31,9 @@ follow Debian's updates, and `tools.list` records the ones last tested.
 It runs each tool against a small weak web site on the same machine, so it needs no network.
 Amass and Subfinder only query public sources, so the test only shows that they start.
 
+Without KVM, the QEMU test takes about 45 minutes. In that slow, emulated machine Java has
+crashed in some runs, so ZAP can fail there and then pass when you run the test again.
+
 ## Good to know
 
 - **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. By
@@ -51,6 +54,9 @@ Each package puts the licences of its program and libraries in `/usr/share/doc/v
   `build-packages.sh` saves it in `sources/` for the GPL programs it compiles. For Debian's
   packages, use Debian's source packages of the same versions. SharpHound is GPL and is
   included as its maker's binary, so its source has to be offered too.
+- **Not ready for a public release.** Other parts also need their source offered, and it is not
+  collected yet: a GPL library in Nuclei and one in BloodHound, MPL libraries in several Go
+  tools, and the LGPL, MPL and GPL parts of ZAP and Metasploit.
 - **sqlmap.** Its authors count a program that runs sqlmap and reads its results as a derived
   work, and a proprietary installer that contains it. A closed-source program must not
   drive it without a commercial licence.

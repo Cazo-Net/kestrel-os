@@ -26,7 +26,9 @@ def main():
 
     vm = VM(a.iso, a.results, None)
     try:
-        time.sleep(5 if KVM else 12)
+        for _ in range(5 if KVM else 16):
+            time.sleep(1)
+            vm.key("up")   # any key stops the countdown, once the menu is there
         for k in ("home", "down", "down", "ret"):   # the serial console entry
             vm.key(k)
             time.sleep(0.5)
@@ -55,10 +57,10 @@ def main():
         login = ("P=$(sudo sed -n 's/^bhe_default_admin_password=//p' /var/lib/bloodhound/first-login); "
                  "curl -s -H 'Content-Type: application/json' http://127.0.0.1:8080/api/v2/login "
                  "-d \"{\\\"login_method\\\":\\\"secret\\\",\\\"username\\\":\\\"admin\\\",\\\"secret\\\":\\\"$P\\\"}\" | cut -c1-60")
-        _, out = vm.run(login, 1200)  # hashing the password takes minutes under emulation
+        _, out = vm.run(login, 1200)
         check("The first BloodHound login works", "user_id" in out)
         _, out = vm.run("ss -Hltn | grep -E ':(8080|5432|2112) '")
-        check("BloodHound listens on this machine only", out and all("127.0.0.1:" in l or "[::1]:" in l for l in out.splitlines()), out.replace("\n", "; "))
+        check("BloodHound listens on this machine only", ":8080 " in out and all("127.0.0.1:" in l or "[::1]:" in l for l in out.splitlines()), out.replace("\n", "; "))
         rc, _ = vm.run("bloodhound stop && ! systemctl is-active postgresql", 300)
         check("BloodHound stops", rc == 0)
         vm.serial.sendall(b"sudo poweroff\n")

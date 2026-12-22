@@ -7,5 +7,6 @@
   "collectors_base_path": "/usr/lib/bloodhound/collectors",
   "log_level": "INFO",
   "graph_driver": "pg",
+  "crypto": { "argon2": { "memory_kibibytes": 65536, "num_iterations": 3, "num_threads": 4 } },
   "database": { "connection": "user=bloodhound dbname=bloodhound host=/run/postgresql" }
 }
