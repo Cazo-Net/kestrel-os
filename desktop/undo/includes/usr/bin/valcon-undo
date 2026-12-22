@@ -40,6 +40,9 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cup
                "etc/cron.deny", "var/lib/valcon-gaming/account-made",
                # The login screen has the colors of the desktop's theme.
                "usr/share/sddm/themes/valcon/theme.conf.user")
+# A firewall that is on now stays on, and what doesn't listen on the network now stays quiet.
+FIREWALLS = ("firewalld", "netfilter-persistent", "nftables", "ufw")
+LISTENERS = ("avahi-daemon", "nmbd", "smbd", "ssh")
 # The gaming add-on's menu entry goes back with the add-on: without Steam it would open nothing.
 STEAM = "usr/local/share/applications/steam.desktop"
 
@@ -548,6 +551,33 @@ def keep_data(old, new):
         raise OSError("; ".join(failed))
 
 
+def keep_closed(old, new):
+    """Nothing that was closed since then opens again."""
+    folder = "etc/systemd/system"
+
+    def links(root, units):
+        """What turns units on or off: links to them, or from their names to /dev/null."""
+        found = {l: os.readlink(l) for l in (root / folder).rglob("*") if l.is_symlink()}
+        return {str(l.relative_to(root / folder)): to for l, to in found.items() if l.name in units or os.path.basename(to) in units}
+
+    def on(found):
+        return any("/" in l and found.get(os.path.basename(l)) != "/dev/null" for l in found)
+
+    for name in (*FIREWALLS, *LISTENERS):
+        units = [u for u in (f"{name}.service", f"{name}.socket")
+                 if all((root / "usr/lib/systemd/system" / u).exists() for root in (old, new))]
+        now, then, closed = links(old, units), links(new, units), name in FIREWALLS
+        if not units or on(now) != closed or on(then) == closed:
+            continue
+        for link in then:
+            (new / folder / link).unlink()
+        for link, to in now.items():
+            (new / folder / link).parent.mkdir(exist_ok=True)
+            (new / folder / link).symlink_to(to)
+        # systemd has already planned this start, from the links of then.
+        subprocess.run(["systemctl", "--no-block", "start" if closed else "stop", *units])
+
+
 def renew_caches(new):
     """Caches that don't notice by themselves that the system is an earlier one."""
     # AppArmor's rules and KDE's start menu are renewed only for files that are newer.
@@ -571,7 +601,7 @@ def after_undo():
         with disk() as top:
             old, new = top / "@undo" / str(int(result["old"])) / "root", top / "@"
             # An update that was only cut off is welcome to return.
-            for step in (keep_accounts, keep_data, *([] if report["interrupted"] else [block_updates])):
+            for step in (keep_accounts, keep_data, keep_closed, *([] if report["interrupted"] else [block_updates])):
                 try:
                     step(old, new)
                 except Exception as error:  # the other steps matter all the more then
@@ -617,7 +647,7 @@ def tell():
     report = json.loads((STATE / "last.json").read_text())
     notify = ("notify-send", "-a", "Valcon", "-t", "0")  # it stays until it is closed
     parts = {"keep_accounts": "accounts and passwords", "keep_data": "connections and other data of yours",
-             "block_updates": "the block on the undone updates"}
+             "keep_closed": "whether the firewall and SSH are on", "block_updates": "the block on the undone updates"}
     if report["problems"]:
         run(*notify, "-i", "dialog-warning", "Valcon went back, but not everything was kept",
             f"{report['title']}. Your files are as you left them. This could not be brought over: "

@@ -82,6 +82,10 @@ def make_disk(a):
     block.parent.mkdir(parents=True)
     block.write_text("[Unit]\nDefaultDependencies=no\nAfter=local-fs.target\nConditionPathExists=/etc/valcon-privacy/block.json\n"
                      "[Service]\nType=oneshot\nExecStart=/usr/bin/touch /run/blocked\n[Install]\nWantedBy=multi-user.target\n")
+    # And these for a firewall, SSH and Samba. Each leaves a mark when it starts.
+    for name in ("firewalld", "smbd", "ssh"):
+        block.with_name(f"{name}.service").write_text(f"[Service]\nType=oneshot\nExecStart=/usr/bin/touch /run/started-{name}\n"
+                                                      "RemainAfterExit=yes\n[Install]\nWantedBy=multi-user.target\n")
     first = "size=300M,type=uefi" if a.firmware == "uefi" else "size=2M,type=21686148-6449-6E6F-744E-656564454649"
     grub = "grub-install --target=i386-pc /dev/vdb" if a.firmware == "bios" else \
         "grub-install --target=x86_64-efi --no-nvram --force-extra-removable; mkdir -p /boot/efi/EFI/debian; cp -n /boot/efi/EFI/*/grub.cfg /boot/efi/EFI/debian/ || true"
@@ -133,7 +137,7 @@ cp /src/undo/hooks/*.chroot $t/tmp/hook
 cat > $t/tmp/setup <<-'EOF'
 	set -ex
 	sh /tmp/hook
-	systemctl enable valcon-privacy-block
+	systemctl enable valcon-privacy-block ssh
 	useradd -m -s /bin/bash -G audio robin
 	echo robin:first-password | chpasswd
 	ln -s 1 /opt/repo/now
@@ -314,7 +318,8 @@ def main():
 useradd -m newcomer; echo newcomer:third-password | chpasswd; usermod -aG video robin
 mkdir -p /etc/NetworkManager/system-connections; echo psk > /etc/NetworkManager/system-connections/cafe
 mkdir /opt/mine /data /usr/share/words /etc/valcon-privacy; echo tool | tee /opt/mine/x /data/x /usr/share/words/x > /usr/local/bin/x
-echo on > /etc/valcon-privacy/block.json; echo after > /var/lib/machines/box/x; mkdir -p /var/cache/apparmor/compiled
+echo on > /etc/valcon-privacy/block.json; systemctl enable firewalld smbd; systemctl disable ssh
+echo after > /var/lib/machines/box/x; mkdir -p /var/cache/apparmor/compiled
 useradd -r database; install -d -o database -g database -m 700 /var/lib/database; echo rows > /var/lib/database/t
 chown database: /var/lib/database/t; echo 10.0.0.5 target >> /etc/hosts
 echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; echo goes > /etc/later; valcon-undo back""")
@@ -333,8 +338,9 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         rc, out = vm.sh("cat /var/lib/database/t; stat -c %U:%G:%a /var/lib/database /var/lib/database/t; tail -1 /etc/hosts; pwck -r -q; grpck -r")
         check("So do the data and the account of a service that was added later",
               rc == 0 and out == "rows\ndatabase:database:700\ndatabase:database:644\n10.0.0.5 target", out)
-        rc, out = vm.sh("ls /run/blocked")
-        check("The VPN block works from that start on", rc == 0, out)
+        rc, out = vm.sh("ls /run/blocked; until systemctl -q is-active multi-user.target; do sleep 1; done; ls /run/started-*")
+        check("The VPN block and the firewall work from that start on, and SSH stays off",
+              out.split() == ["/run/blocked", "/run/started-firewalld"], out)
         before = len(vm.undo_list()["points"])
         rc, out = vm.sh("apt-get update -qq; apt-get -s upgrade | grep ^Inst; unattended-upgrade -v 2>&1 | tail -5; dpkg-query -W 'demo-*'")
         check("The undone version does not come back by itself", "demo-app\t1.0" in out and "Inst demo-app" not in out, out[-300:])
