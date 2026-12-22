@@ -1,0 +1,206 @@
+#!/usr/bin/python3
+"""Valcon Customize: one window for the look and behaviour of the desktop."""
+import importlib.machinery
+import importlib.util
+import subprocess
+import sys
+
+from PyQt6.QtCore import QProcess, QSize, Qt
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtWidgets import (
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+    QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QTableWidget,
+    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
+
+# valcon-desktop does the work; this window only calls it.
+TOOL = "/usr/bin/valcon-desktop"
+sys.dont_write_bytecode = True
+_loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
+desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
+_loader.exec_module(desktop)
+
+
+def heading(title, text):
+    box = QVBoxLayout()
+    label = QLabel(title)
+    font = label.font()
+    font.setPointSizeF(font.pointSizeF() * 1.6)
+    font.setBold(True)
+    label.setFont(font)
+    detail = QLabel(text)
+    detail.setWordWrap(True)
+    box.addWidget(label)
+    box.addWidget(detail)
+    box.addSpacing(12)
+    return box
+
+
+class Window(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Valcon Customize")
+        self.resize(980, 680)
+        self.jobs = []
+        self.running = None
+        self.menu = QListWidget()
+        self.menu.setFixedWidth(200)
+        self.menu.setIconSize(QSize(22, 22))
+        self.pages = QStackedWidget()
+        self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
+        row = QHBoxLayout(self)
+        row.addWidget(self.menu)
+        row.addWidget(self.pages, 1)
+        for title, icon, page in (("Themes", "preferences-desktop-theme-global", self.themes_page()),
+                                  ("Windows", "preferences-system-windows", self.windows_page()),
+                                  ("Dock", "preferences-desktop-taskbar", self.dock_page()),
+                                  ("Shortcuts", "preferences-desktop-keyboard-shortcut", self.shortcuts_page()),
+                                  ("More", "configure", self.more_page())):
+            self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
+            self.pages.addWidget(page)
+        pages = {"themes": 0, "windows": 1, "dock": 2, "shortcuts": 3, "more": 4}
+        self.menu.setCurrentRow(pages.get(sys.argv[1] if len(sys.argv) > 1 else "themes", 0))
+
+    def apply(self, *args):
+        """Queue one valcon-desktop command, so that quick changes run in order."""
+        self.jobs.append([str(a) for a in args])
+        self.start_next()
+
+    def start_next(self):
+        if self.running or not self.jobs:
+            return
+        self.running = QProcess(self)
+        self.running.finished.connect(self.finished)
+        self.running.start(TOOL, self.jobs.pop(0))
+
+    def finished(self, code, _status):
+        error = bytes(self.running.readAllStandardError()).decode(errors="replace").strip()
+        self.running = None
+        if code:
+            QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{error}")
+        self.start_next()
+
+    def page(self, title, text):
+        widget = QWidget()
+        box = QVBoxLayout(widget)
+        box.setContentsMargins(24, 16, 24, 16)
+        box.addLayout(heading(title, text))
+        return widget, box
+
+    def themes_page(self):
+        widget, box = self.page("Themes", "Choose one to change the colours, wallpaper, terminal and lock screen together.")
+        grid = QGridLayout()
+        grid.setSpacing(14)
+        group = QButtonGroup(widget)
+        now = desktop.current_theme()
+        for i, (name, theme) in enumerate(desktop.themes().items()):
+            card = QToolButton()
+            card.setCheckable(True)
+            card.setChecked(name == now)
+            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            card.setIcon(QIcon(QPixmap(theme["preview"])))
+            card.setIconSize(QSize(216, 122))
+            card.setText(theme["title"].removeprefix("Valcon "))
+            card.setToolTip(theme["description"])
+            card.clicked.connect(lambda _checked, n=name: self.apply("theme", n))
+            group.addButton(card)
+            grid.addWidget(card, i // 3, i % 3)
+        box.addLayout(grid)
+        box.addStretch()
+        return widget
+
+    def windows_page(self):
+        widget, box = self.page("Windows and workspaces", "Tiling arranges your windows side by side for you.")
+        form = QFormLayout()
+        tiling = QCheckBox("Arrange windows automatically")
+        tiling.setChecked(desktop.tiling())
+        tiling.toggled.connect(lambda on: self.apply("tiling", "on" if on else "off"))
+        gaps = QSpinBox()
+        gaps.setRange(0, 48)
+        gaps.setSuffix(" px")
+        gaps.setValue(desktop.gaps())
+        gaps.setKeyboardTracking(False)
+        gaps.valueChanged.connect(lambda n: self.apply("gaps", n))
+        count = QSpinBox()
+        count.setRange(1, 10)
+        count.setValue(desktop.workspaces())
+        count.setKeyboardTracking(False)
+        count.valueChanged.connect(lambda n: self.apply("workspaces", n))
+        form.addRow("Tiling:", tiling)
+        form.addRow("Space between windows:", gaps)
+        form.addRow("Workspaces:", count)
+        box.addLayout(form)
+        box.addStretch()
+        return widget
+
+    def dock_page(self):
+        widget, box = self.page("Dock", "To add, remove or reorder what is on the dock or top bar, right-click it and choose Enter Edit Mode.")
+        form = QFormLayout()
+        for label, command, choices in (
+                ("Position:", "dock", (("Bottom", "bottom"), ("Left", "left"), ("Right", "right"))),
+                ("Hide the dock:", "dock-hiding", (("When a window covers it", "dodgewindows"),
+                                                   ("Always, until the pointer reaches the edge", "autohide"),
+                                                   ("Never", "none")))):
+            combo = QComboBox()
+            combo.setPlaceholderText("Choose")
+            for text, value in choices:
+                combo.addItem(text, value)
+            combo.setCurrentIndex(-1)
+            combo.activated.connect(lambda i, c=combo, k=command: self.apply(k, c.itemData(i)))
+            form.addRow(label, combo)
+        box.addLayout(form)
+        box.addStretch()
+        return widget
+
+    def shortcuts_page(self):
+        widget, box = self.page("Keyboard shortcuts", "Meta is the Windows or Command key. You can change every shortcut.")
+        rows = desktop.shortcuts()
+        table = QTableWidget(len(rows), 2)
+        table.setHorizontalHeaderLabels(["Action", "Keys"])
+        table.verticalHeader().hide()
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        table.setAlternatingRowColors(True)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for i, row in enumerate(rows):
+            for j, text in enumerate(row):
+                table.setItem(i, j, QTableWidgetItem(text))
+        box.addWidget(table)
+        box.addWidget(self.settings_button("Change shortcuts", "kcm_keys"), alignment=Qt.AlignmentFlag.AlignLeft)
+        return widget
+
+    def settings_button(self, text, module):
+        button = QPushButton(text)
+        button.clicked.connect(lambda: subprocess.Popen(["systemsettings", module], stderr=subprocess.DEVNULL))
+        return button
+
+    def more_page(self):
+        widget, box = self.page("More", "Open a settings page for finer control.")
+        grid = QGridLayout()
+        for i, (text, module) in enumerate((
+                ("Colours", "kcm_colors"), ("Wallpaper", "kcm_wallpaper"), ("Fonts", "kcm_fonts"),
+                ("Icons", "kcm_icons"), ("Pointer", "kcm_cursortheme"), ("Window borders", "kcm_kwindecoration"),
+                ("Animations and effects", "kcm_kwin_effects"), ("Screen locking", "kcm_screenlocker"),
+                ("Display and scaling", "kcm_kscreen"))):
+            grid.addWidget(self.settings_button(text, module), i // 3, i % 3)
+        box.addLayout(grid)
+        box.addStretch()
+        reset = QPushButton("Reset to the Valcon defaults")
+        reset.clicked.connect(self.reset)
+        box.addWidget(reset, alignment=Qt.AlignmentFlag.AlignLeft)
+        return widget
+
+    def reset(self):
+        answer = QMessageBox.question(self, "Reset the desktop?",
+                                      "This restores the default theme, tiling, workspaces and dock. "
+                                      "Your files and shortcuts are not changed.")
+        if answer == QMessageBox.StandardButton.Yes:
+            self.apply("reset")
+
+
+app = QApplication(sys.argv)
+app.setApplicationName("valcon-customize")
+app.setDesktopFileName("valcon-customize")
+app.setWindowIcon(QIcon.fromTheme("valcon"))
+window = Window()
+window.show()
+sys.exit(app.exec())

@@ -26,7 +26,9 @@ suite=trixie
 
 [ "$(id -u)" = 0 ] || { echo "build.sh needs root, to create the build chroot" >&2; exit 1; }
 [ -d "$here/desktops/$desktop" ] || { echo "No such desktop: $desktop" >&2; exit 1; }
-command -v debootstrap >/dev/null || { echo "Install debootstrap first" >&2; exit 1; }
+for t in debootstrap curl; do
+	command -v $t >/dev/null || { echo "Install $t first" >&2; exit 1; }
+done
 keyring=/usr/share/keyrings/debian-archive-keyring.gpg
 [ -f "$keyring" ] || { echo "Install debian-archive-keyring first" >&2; exit 1; }
 
@@ -46,11 +48,14 @@ if [ ! -f "$builder/.ready" ]; then
 	rm -rf --one-file-system "$builder"
 	http_proxy=$proxy debootstrap --variant=minbase --keyring="$keyring" \
 		"$suite" "$builder" "$mirror" "$(ls /usr/share/debootstrap/scripts/$suite 2>/dev/null || echo /usr/share/debootstrap/scripts/sid)"
-	[ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
+	touch "$builder/.ready"
+fi
+rm -f "$builder/etc/apt/apt.conf.d/99proxy"
+[ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
+if ! chroot "$builder" dpkg -s live-build librsvg2-bin libsixel-bin python3 >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
-		live-build librsvg2-bin
-	touch "$builder/.ready"
+		live-build librsvg2-bin libsixel-bin python3
 fi
 
 mount -t proc proc "$builder/proc"
@@ -62,7 +67,7 @@ in_builder() { chroot "$builder" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=
 
 mkdir -p "$work"
 [ ! -f "$work/config/common" ] || in_builder "lb clean"
-rm -rf "$work/config" "$work/art"
+rm -rf "$work/config" "$work/art" "$work/part"
 cp -r "$here/art" "$work/art"
 
 in_builder "lb config \
@@ -101,22 +106,33 @@ done
 i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
+cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
+# A tight crop of the logo for the terminal greeting.
+in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
+	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && img2sixel -p 16 art/logo.png > config/includes.chroot/usr/share/valcon/logo.six"
 in_builder "rsvg-convert -w 256 art/logo.svg -o config/includes.chroot/usr/share/plymouth/themes/valcon/logo.png"
-for v in dark:Dark light:Light; do
-	d=wallpapers/Valcon${v#*:}
-	mkdir -p "$i/$d/contents/images"
-	in_builder "rsvg-convert art/wallpaper-${v%:*}.svg -o config/includes.chroot/usr/share/$d/contents/images/3840x2160.png"
-	cat > "$i/$d/metadata.json" <<EOF
-{ "KPlugin": { "Authors": [{ "Name": "CAZO NET" }], "Id": "Valcon${v#*:}", "Name": "Valcon ${v#*:}" } }
-EOF
-done
+
+# Let the desktop generate its own files, such as themes. It must also draw
+# config/wallpaper.png, which the boot menu uses.
+cp -r "$here/desktops/$desktop" "$work/part"
+mkdir -p "$work/part/downloads" "$out/downloads"
+if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
+	while read -r sum name url; do
+		case $sum in ''|\#*) continue ;; esac
+		f=$out/downloads/$name
+		echo "$sum  $f" | sha256sum -c --status 2>/dev/null || curl -fsSL --retry 3 -o "$f" "$url"
+		echo "$sum  $f" | sha256sum -c --quiet
+		cp "$f" "$work/part/downloads/"
+	done < "$here/desktops/$desktop/downloads.txt"
+fi
+in_builder "part/prepare.sh config/includes.chroot"
 
 # Boot menu: live-build's own GRUB files with our theme and menu on top.
 mkdir -p "$c/bootloaders"
 cp -r "$builder/usr/share/live/build/bootloaders/grub-pc" "$c/bootloaders/"
 cp -r "$here/bootloader/." "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
-in_builder "rsvg-convert -w 1920 art/wallpaper-dark.svg -o config/bootloaders/grub-pc/splash.png"
+mv "$c/wallpaper.png" "$c/bootloaders/grub-pc/splash.png"
 rm -f "$c/bootloaders/grub-pc/splash.svg"
 
 in_builder "lb build" 2>&1 | tee "$out/build.log"

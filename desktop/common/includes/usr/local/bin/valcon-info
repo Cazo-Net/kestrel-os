@@ -1,6 +1,18 @@
 #!/bin/sh
 # Print the identity and state of the running system.
+# --greeting prints a short version beside the logo, for terminals that can show images.
 . /etc/os-release
+if [ "${1:-}" = --greeting ]; then
+	# Make room first, so that drawing the image does not scroll the text away.
+	printf '\n\n\n\n\n\n\033[6A\0337  '
+	cat /usr/share/valcon/logo.six
+	printf '\0338'
+	bar='\033[14C\033[33m│\033[0m  '
+	printf "$bar"'\033[1m%s\033[0m %s\n' "${NAME%% *}" "${PRETTY_NAME#* }"
+	printf "$bar"'%s\n' "Developed by CAZO NET" "Debian $(cat /etc/debian_version)   $(uname -m)" "Kernel $(uname -r)"
+	printf '\n'
+	exit
+fi
 echo "$PRETTY_NAME"
 echo "Developed by CAZO NET"
 echo "Architecture: $(uname -m)"

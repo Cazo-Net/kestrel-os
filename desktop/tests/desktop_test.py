@@ -180,19 +180,59 @@ def main():
         check("Browser opens and loads a page", rc == 0, out)
         vm.screenshot("5-browser")
 
+        # Customization: themes, tiling, workspaces and the shortcuts for them.
+        def keys(*names, wait=4):
+            vm.key(*names)
+            time.sleep(wait * slow)
+
+        vm.run("pkill firefox; sleep 2")
+        keys("meta_l", "ret")
+        keys("meta_l", "ret")
+        rc, out = vm.run("pgrep -xc konsole")
+        check("Meta+Return opens a terminal", out == "2", f"{out} open")
+        vm.screenshot("6-tiling")
+        rc, out = vm.run("cat > /tmp/w.js <<< 'const w = workspace.windowList().filter(w => w.resourceClass == \"org.kde.konsole\");"
+                         " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));';"
+                         " id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript /tmp/w.js);"
+                         " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                         " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
+        boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
+        tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
+        check("Windows tile side by side", tiled, out)
+        keys("meta_l", "2")
+        rc, out = vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop")
+        check("Meta+2 goes to workspace 2", out == "2", out)
+        keys("meta_l", "c", wait=8)
+        rc, _ = vm.run("pgrep -f valcon-customize")
+        check("Meta+C opens Valcon Customize", rc == 0)
+        vm.screenshot("7-customize")
+        vm.run("pkill -f valcon-customize")
+        keys("meta_l", "1")
+        for name in ("light", "arctic", "forest", "violet", "crimson"):
+            rc, out = vm.run(f"valcon-desktop theme {name}")
+            time.sleep(5 * slow)
+            rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
+            check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
+            vm.screenshot(f"theme-{name}")
+        keys("meta_l", "shift", "t", wait=8)
+        rc, out = vm.run("valcon-desktop theme | grep '^\\*'")
+        check("Meta+Shift+T switches to the next theme", "crimson" not in out and rc == 0, out)
+        rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
+        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
+
         # Turn automatic login off and log in by typing the password.
-        vm.run("pkill firefox; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
+        vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         vm.run("for i in $(seq 100); do pgrep sddm-greeter && break; sleep 2; done")
         time.sleep(5 * slow)
         rc, _ = vm.run("pgrep plasmashell")
-        vm.screenshot("6-login")
+        vm.screenshot("8-login")
         for k in (*"valcon", "ret"):
             vm.key(k)
             time.sleep(0.3)
         time.sleep(15 * slow)
         rc2, _ = vm.run("pgrep plasmashell")
         check("Password login at the login screen", rc != 0 and rc2 == 0)
-        vm.screenshot("7-after-login")
+        vm.screenshot("9-after-login")
 
         asked = time.time()
         vm.serial.sendall(b"sudo systemctl poweroff\n")

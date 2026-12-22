@@ -24,6 +24,8 @@ gwenview
 kde-spectacle
 kinfocenter
 kmenuedit
+python3-pyqt6
+qdbus-qt6
 # live-build runs with recommended packages off, so these are named here
 kde-cli-tools
 kde-config-screenlocker

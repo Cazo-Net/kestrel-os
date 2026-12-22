@@ -1,0 +1,204 @@
+#!/usr/bin/python3
+"""Change the look and behaviour of the Valcon desktop, for the current user only.
+
+  valcon-desktop theme               show the current theme and the available ones
+  valcon-desktop theme NAME|next     switch the whole desktop to a theme
+  valcon-desktop tiling on|off|toggle
+  valcon-desktop gaps PIXELS         space between tiled windows
+  valcon-desktop workspaces COUNT
+  valcon-desktop dock bottom|left|right
+  valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop shortcuts           list the main keyboard shortcuts
+  valcon-desktop reset               go back to the Valcon defaults
+"""
+import configparser
+import json
+import pathlib
+import subprocess
+import sys
+
+PACKAGES = pathlib.Path("/usr/share/plasma/look-and-feel")
+PREFIX = "com.cazonet.valcon."
+TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
+GAPS = ("screenGapLeft", "screenGapRight", "screenGapTop", "screenGapBottom", "screenGapBetween")
+
+
+def run(*command, check=True):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if check and result.returncode:
+        sys.exit(f"{command[0]} failed: {result.stderr.strip() or result.stdout.strip()}")
+    return result.stdout.strip()
+
+
+def read(*where, default=""):
+    return run("kreadconfig6", *where, "--default", default)
+
+
+def dbus(service, path, method, *args, check=True):
+    return run("qdbus6", service, path, method, *args, check=check)
+
+
+def reload_kwin():
+    dbus("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+
+
+def plasma(script):
+    dbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script)
+
+
+def themes():
+    """All Valcon themes as {short name: details}, default first."""
+    found = {}
+    for path in sorted(PACKAGES.glob(PREFIX + "*")):
+        plugin = json.loads((path / "metadata.json").read_text())["KPlugin"]
+        name = path.name.removeprefix(PREFIX)
+        found[name] = {"id": path.name, "title": plugin["Name"], "description": plugin["Description"],
+                       "scheme": plugin["Name"].replace(" ", ""),
+                       "preview": str(path / "contents/previews/preview.png")}
+    return dict(sorted(found.items(), key=lambda item: item[0] != "dark"))
+
+
+def current_theme():
+    package = read("--file", "kdeglobals", "--group", "KDE", "--key", "LookAndFeelPackage")
+    return package.removeprefix(PREFIX)
+
+
+def set_theme(name):
+    available = themes()
+    if name == "next":
+        names = list(available)
+        now = current_theme()
+        name = names[(names.index(now) + 1) % len(names)] if now in names else names[0]
+    if name not in available:
+        sys.exit(f"No theme called {name}. Available: {', '.join(available)}")
+    theme = available[name]
+    wallpaper = f"/usr/share/wallpapers/{theme['scheme']}"
+    run("plasma-apply-lookandfeel", "--apply", theme["id"])
+    run("plasma-apply-wallpaperimage", wallpaper)
+    run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
+        "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{wallpaper}/")
+    run("kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry",
+        "--key", "DefaultProfile", f"{theme['scheme']}.profile")
+    # Recolour the terminals that are already open.
+    for service in run("qdbus6", check=False).split():
+        if service.startswith("org.kde.konsole"):
+            for path in run("qdbus6", service, check=False).split():
+                if path.startswith("/Sessions/"):
+                    dbus(service, path, "org.kde.konsole.Session.setProfile", theme["scheme"], check=False)
+    print(theme["title"])
+
+
+def tiling():
+    return read("--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", default="false") == "true"
+
+
+def set_tiling(state):
+    on = not tiling() if state == "toggle" else {"on": True, "off": False}[state]
+    run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled",
+        "--type", "bool", str(on).lower())
+    reload_kwin()
+    print("Tiling on" if on else "Tiling off")
+
+
+def gaps():
+    return int(read(*TILING, "--key", GAPS[0], default="0"))
+
+
+def set_gaps(pixels):
+    for key in GAPS:
+        run("kwriteconfig6", *TILING, "--key", key, str(int(pixels)))
+    if tiling():  # the script reads its settings when it starts
+        set_tiling("off")
+        set_tiling("on")
+
+
+def workspaces():
+    return int(dbus("org.kde.KWin", "/VirtualDesktopManager", "org.kde.KWin.VirtualDesktopManager.count"))
+
+
+def set_workspaces(count):
+    count, manager = int(count), "org.kde.KWin.VirtualDesktopManager"
+    if not 1 <= count <= 10:
+        sys.exit("Choose between 1 and 10 workspaces")
+    for n in range(workspaces(), count):
+        dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.createDesktop", str(n), f"Workspace {n + 1}")
+    if count < workspaces():
+        # Fewer: the ids are only in KWin's saved settings.
+        ids = [read("--file", "kwinrc", "--group", "Desktops", "--key", f"Id_{n}")
+               for n in range(count + 1, workspaces() + 1)]
+        for desktop in ids:
+            dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.removeDesktop", desktop)
+
+
+DOCK = """for (const p of panels()) {
+    if (p.widgets("org.kde.plasma.icontasks").length) { %s }
+}"""
+
+
+def set_dock(side):
+    if side not in ("bottom", "left", "right"):
+        sys.exit("Choose bottom, left or right")
+    plasma(DOCK % f'p.location = "{side}";')
+
+
+def set_dock_hiding(mode):
+    if mode not in ("none", "autohide", "dodgewindows"):
+        sys.exit("Choose none, autohide or dodgewindows")
+    plasma(DOCK % f'p.hiding = "{mode}";')
+
+
+def reset():
+    for key in ("krohnkiteEnabled",):
+        run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", key, "--delete")
+    for key in GAPS:
+        run("kwriteconfig6", *TILING, "--key", key, "--delete")
+    reload_kwin()
+    set_workspaces(4)
+    set_dock("bottom")
+    set_dock_hiding("dodgewindows")
+    set_theme("dark")
+
+
+def shortcuts():
+    """The current keys for the actions Valcon sets, as [(description, keys)]."""
+    rows = []
+    config = {}
+    for path in ("/etc/xdg/kglobalshortcutsrc", pathlib.Path.home() / ".config/kglobalshortcutsrc"):
+        parser = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
+        parser.optionxform = str
+        parser.read(path)
+        for section in parser.sections():
+            config.setdefault(section, {}).update(parser[section])
+    for line in pathlib.Path("/usr/share/valcon/shortcuts.tsv").read_text().splitlines():
+        if line and not line.startswith("#"):
+            section, action, text = line.split("\t")
+            keys = config.get(section, {}).get(action, "").split(",")[0]
+            rows.append((text, " or ".join(k for k in keys.split("\\t") if k not in ("", "none")) or "Not set"))
+    return rows
+
+
+COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
+            "dock-hiding": set_dock_hiding, "theme": set_theme}
+
+
+def main(args):
+    if args == ["theme"]:
+        now = current_theme()
+        for name, theme in themes().items():
+            print(f"{'*' if name == now else ' '} {name:10} {theme['description']}")
+    elif args == ["reset"]:
+        reset()
+    elif args == ["shortcuts"]:
+        for text, keys in shortcuts():
+            print(f"{keys:28} {text}")
+    elif len(args) == 2 and args[0] in COMMANDS:
+        try:
+            COMMANDS[args[0]](args[1])
+        except (KeyError, ValueError):
+            sys.exit(__doc__)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
