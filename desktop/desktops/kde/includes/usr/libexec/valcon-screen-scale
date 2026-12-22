@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 """Give each screen a scale that KWin can draw cleanly without 3D acceleration.
 
-KWin's lighter drawing (see valcon-graphics.sh) misses the last row and column of
-pixels when the screen divided by its scale is not a whole number of pixels: at 105 % on
-1920x1080, old pictures stay visible there. KWin picks such scales by itself.
+KWin's lighter drawing (see valcon-graphics.sh) misses the last row and column of pixels
+when the screen divided by its scale is not a whole number of pixels, as at 105 % on
+1920x1080: old pictures stay visible there. KWin picks such scales by itself.
 """
 import json
 import os
@@ -24,9 +24,8 @@ def best(size, percent):
 def main():
     if os.environ.get("VALCON_GRAPHICS") != "software":
         return
-    state = json.loads(subprocess.check_output(["kscreen-doctor", "-j"], text=True))
     changes = []
-    for output in state["outputs"]:
+    for output in json.loads(subprocess.check_output(["kscreen-doctor", "-j"], text=True))["outputs"]:
         if not (output["connected"] and output["enabled"]):
             continue
         mode = next(m for m in output["modes"] if m["id"] == output["currentModeId"])

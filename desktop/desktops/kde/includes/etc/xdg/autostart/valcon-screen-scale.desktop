@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Valcon Screen Scale
-Exec=/usr/libexec/valcon-screen-scale
-OnlyShowIn=KDE;
-NoDisplay=true
-X-KDE-autostart-phase=1

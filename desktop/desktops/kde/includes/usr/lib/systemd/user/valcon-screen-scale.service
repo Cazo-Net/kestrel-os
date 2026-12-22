@@ -1,0 +1,11 @@
+[Unit]
+Description=Pick a screen scale that draws correctly without 3D acceleration
+# The background only takes on a new scale when plasmashell starts.
+After=plasma-kwin_wayland.service
+Before=plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/valcon-screen-scale
+TimeoutStartSec=20
+Slice=background.slice
