@@ -162,7 +162,7 @@ PlasmoidItem {
         Accessible.name: "Quick panel"
         Accessible.role: Accessible.Button
         hoverEnabled: true
-        implicitWidth: row.implicitWidth + Kirigami.Units.smallSpacing * 2
+        implicitWidth: root.upright ? Kirigami.Units.iconSizes.smallMedium : row.implicitWidth + Kirigami.Units.smallSpacing * 2
         implicitHeight: row.implicitHeight + Kirigami.Units.smallSpacing * 2
         Layout.minimumWidth: root.upright ? -1 : implicitWidth
         Layout.minimumHeight: root.upright ? implicitHeight : -1
@@ -183,19 +183,27 @@ PlasmoidItem {
         GridLayout {
             id: row
             anchors.centerIn: parent
-            flow: root.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
-            rows: root.upright ? -1 : 1
-            columns: root.upright ? 1 : -1
+            // An upright bar has room for two side by side, in line with those of the system tray.
+            columns: !root.upright ? icons.shown.length : icons.width < 3 * icons.size ? 1 : 2
             rowSpacing: Kirigami.Units.largeSpacing
-            columnSpacing: Kirigami.Units.largeSpacing
+            columnSpacing: root.upright ? 0 : Kirigami.Units.largeSpacing
             Repeater {
                 model: icons.shown
-                Kirigami.Icon {
+                Item {
+                    id: place
                     required property var modelData
-                    source: modelData.name
-                    Layout.preferredWidth: icons.size
+                    required property int index
+                    readonly property bool alone: index % row.columns === 0 && index === icons.shown.length - 1
+                    Layout.columnSpan: alone ? row.columns : 1
+                    Layout.preferredWidth: root.upright ? icons.width / row.columns * Layout.columnSpan : icons.size
                     Layout.preferredHeight: icons.size
                     Accessible.name: modelData.words
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: icons.size
+                        height: icons.size
+                        source: place.modelData.name
+                    }
                 }
             }
         }
