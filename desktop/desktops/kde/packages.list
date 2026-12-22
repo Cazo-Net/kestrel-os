@@ -39,3 +39,4 @@ qt6-virtualkeyboard-plugin
 qt6-wayland
 sound-theme-freedesktop
 xdg-desktop-portal-gtk
+mesa-utils
