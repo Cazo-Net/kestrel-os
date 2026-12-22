@@ -236,7 +236,7 @@ def main():
             vm.wait_agent()
             check(f"Start {start} asks for the password and opens the desktop", log_in(6 + 2 * start))
         check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")
-        vm.sh("systemctl poweroff")
+        vm.sh("(sleep 1; systemctl poweroff) >/dev/null 2>&1 &")
         vm.proc.wait(timeout=90 * SLOW)
         check("It shuts down", True)
     except Exception as error:
