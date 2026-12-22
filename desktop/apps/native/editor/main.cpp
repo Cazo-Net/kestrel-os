@@ -1,4 +1,5 @@
 /* Valcon Editor: one process for all its windows, so that the second one opens at once. */
+#include "quiet.h"
 #include "shelf.h"
 #include "window.h"
 
@@ -50,6 +51,7 @@ public:
 
 int main(int argc, char **argv)
 {
+	leaveQuietly();
 	QApplication app(argc, argv);
 	app.setOrganizationDomain(QStringLiteral("cazonet.com"));
 	app.setApplicationName(QStringLiteral("valcon-editor"));
