@@ -127,9 +127,10 @@ def main():
                         blocked = where == "outside" and now["block"] == "on"
                         print(f"  {kind}: {'blocked' if blocked else {'vpn': 'through the VPN', 'none': 'not available'}.get(where, 'outside the VPN')}")
             case ["list", *rest] if rest in ([], ["--json"]):
-                active = switch.active()
-                found = [{"name": c.get_id(), "uuid": c.get_uuid(), "active": bool(active) and active.get_uuid() == c.get_uuid()}
-                         for c in switch.all()]
+                active, known = switch.active(), switch.all()
+                used = known and last(switch).get_uuid()
+                found = [{"name": c.get_id(), "uuid": c.get_uuid(), "active": bool(active) and active.get_uuid() == c.get_uuid(),
+                          "last": c.get_uuid() == used} for c in known]
                 print(json.dumps(found) if rest else "\n".join(("* " if f["active"] else "  ") + f["name"] for f in found) or "No VPN added yet.")
             case ["import", path, *name] if len(name) < 2:
                 print(f"Added {switch.add(path, *name)}. It is off.")

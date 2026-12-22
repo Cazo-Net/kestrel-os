@@ -40,8 +40,9 @@ hides when a window needs the space.
 
 ## Use a VPN
 
-**Valcon Privacy** turns your own WireGuard or OpenVPN connection on and off, can block
-everything outside it, and opens a separate browser over Tor. See
+The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
 [privacy/README.md](privacy/README.md).
 
 ## Welcome tour

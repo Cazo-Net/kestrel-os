@@ -10,6 +10,12 @@ uses Tor. All of it is off until you turn it on.
     valcon-privacy off              # disconnect and remove the block
     valcon-privacy browse           # private browser over Tor
 
+The shield in the bar opens a small panel with the same switches (`com.cazonet.valcon.privacy`,
+a Plasma widget for horizontal and vertical bars). It shows what `status` finds, not what was
+clicked last: a check mark when all traffic goes through the VPN, an empty shield when it is off,
+and a filled shield with an exclamation mark for everything else. While nothing is on, it asks
+again only when a connection or the watching service changes.
+
 **Valcon Privacy** in the launcher does the same in a window, and **Private Browser** opens
 the browser. Run the command as yourself, not as root.
 

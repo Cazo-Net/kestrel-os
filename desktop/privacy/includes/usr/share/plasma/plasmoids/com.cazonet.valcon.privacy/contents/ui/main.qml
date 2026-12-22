@@ -1,0 +1,141 @@
+// The privacy switch in the bar: an icon that shows what is true right now, and a small panel to change it.
+// The state comes from "valcon-privacy status", which asks the system. It is never what was clicked last.
+import Qt.labs.folderlistmodel
+import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.networkmanagement as PlasmaNM
+import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.plasmoid
+
+PlasmoidItem {
+    id: root
+
+    readonly property string tool: "/usr/bin/valcon-privacy"
+    readonly property bool upright: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    property var now: ({ state: "unknown", title: "Checking", detail: "", vpn: null, block: "off" })
+    property var known: []
+    property string running: ""
+    property string problem: ""
+    readonly property bool warns: !["on", "off"].includes(now.state) && now.title !== "Checking"
+    readonly property string symbol: `valcon-privacy-${now.state === "on" ? "on" : warns ? "warning" : "off"}-symbolic`
+    readonly property color ink: now.state === "on" ? Kirigami.Theme.highlightColor : warns ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
+
+    toolTipMainText: `Privacy: ${now.title}`
+    toolTipSubText: now.detail
+    toolTipTextFormat: Text.PlainText
+    switchWidth: Kirigami.Units.gridUnit * 14
+    switchHeight: Kirigami.Units.gridUnit * 14
+    hideOnWindowDeactivate: true
+
+    function refresh() {
+        shell.connectSource(`${tool} status --json`);
+        if (expanded && !running) {
+            shell.connectSource(`${tool} list --json`);
+        }
+    }
+    function change(words) {
+        problem = "";
+        running = `${tool} ${words}`;
+        shell.connectSource(running);
+    }
+    function open(words) {
+        shell.connectSource(`${tool} ${words}`);
+        expanded = false;
+    }
+
+    onExpandedChanged: () => {
+        if (expanded) {
+            problem = "";
+            refresh();
+        }
+    }
+    Component.onCompleted: refresh()
+
+    P5Support.DataSource {
+        id: shell
+        engine: "executable"
+        onNewData: (command, data) => {
+            disconnectSource(command);
+            const failed = data["exit code"] !== 0;
+            if (command === root.running) {
+                root.running = "";
+                root.problem = failed ? data.stderr.trim().split("\n").pop() || "That did not work." : "";
+                root.refresh();
+            } else if (command.endsWith(" status --json")) {
+                try {
+                    root.now = JSON.parse(data.stdout);
+                } catch (error) {
+                    root.now = { state: "unknown", title: "The state can't be read", detail: "Treat this connection as not private.", vpn: null, block: "off" };
+                }
+            } else if (command.endsWith(" list --json") && !failed) {
+                const found = JSON.parse(data.stdout);
+                if (JSON.stringify(found) !== JSON.stringify(root.known)) {   // or the choice would jump back
+                    root.known = found;
+                }
+            }
+        }
+    }
+
+    // With no VPN and no block nothing is asked again until something changes: a connection, or the
+    // service that watches the VPN and the block, which has a folder in /run while it is needed.
+    PlasmaNM.NetworkStatus {
+        id: network
+        onActiveConnectionsChanged: soon.restart()
+    }
+    FolderListModel {
+        id: services
+        readonly property bool watched: count > 0 && indexOf("file:///run/valcon-privacy") >= 0
+        folder: "file:///run"
+        showFiles: false
+        onWatchedChanged: soon.restart()
+    }
+    Timer {
+        id: soon
+        interval: 700
+        onTriggered: root.refresh()
+    }
+    Timer {
+        interval: root.expanded ? 3000 : 10000
+        repeat: true
+        running: root.expanded || services.watched || root.now.state !== "off"
+        onTriggered: root.refresh()
+    }
+
+    compactRepresentation: MouseArea {
+        id: button
+
+        readonly property int size: Math.min(Kirigami.Units.iconSizes.smallMedium, root.upright ? width : height)
+        property bool wasOpen: false
+
+        Accessible.name: root.toolTipMainText
+        Accessible.role: Accessible.Button
+        Accessible.onPressAction: root.expanded = !root.expanded
+        activeFocusOnTab: true
+        Keys.onReturnPressed: root.expanded = !root.expanded
+        Keys.onSpacePressed: root.expanded = !root.expanded
+        hoverEnabled: true
+        Layout.minimumWidth: root.upright ? -1 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2
+        Layout.minimumHeight: root.upright ? Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2 : -1
+        onPressed: wasOpen = root.expanded
+        onClicked: root.expanded = !wasOpen
+
+        Rectangle {
+            anchors.fill: parent
+            color: Kirigami.Theme.textColor
+            opacity: root.expanded ? 0.14 : button.containsMouse || button.activeFocus ? 0.08 : 0
+        }
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            width: button.size
+            height: width
+            source: root.symbol
+            isMask: true
+            color: root.ink
+            opacity: root.now.state === "off" ? 0.7 : 1
+        }
+    }
+
+    fullRepresentation: Panel { hub: root }
+}
