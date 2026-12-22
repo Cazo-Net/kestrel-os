@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Names this build of the image, so that a stick notices when it holds a newer one.
+cat /proc/sys/kernel/random/uuid > /usr/share/valcon/image-id
+# The start of the live system asks for the passphrase, so it needs cryptsetup.
+echo 'CRYPTSETUP=y' >> /etc/cryptsetup-initramfs/conf-hook
+chmod +x /usr/bin/valcon-storage /usr/bin/valcon-storage-window /etc/initramfs-tools/hooks/valcon-storage \
+	/usr/lib/live/config/0032-valcon-storage

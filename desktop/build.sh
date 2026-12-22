@@ -98,9 +98,9 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -201,6 +201,7 @@ cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
 cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
 cp "$here/art/install.svg" "$i/icons/hicolor/scalable/apps/valcon-install.svg"
+cp "$here/art/storage.svg" "$i/icons/hicolor/scalable/apps/valcon-storage.svg"
 branding=$c/includes.chroot/etc/calamares/branding/valcon
 sed -i "s/@VERSION@/$version/g" "$branding/branding.desc"
 in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png && \
@@ -249,6 +250,8 @@ in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
+# The storage of a USB stick starts at 8 GiB. A larger image would overwrite it.
+[ "$(stat -c %s "$work/valcon-desktop-amd64.hybrid.iso")" -lt 8589934592 ] || { echo "The image is larger than 8 GiB, see storage/README.md" >&2; exit 1; }
 mv "$work/valcon-desktop-amd64.hybrid.iso" "$iso"
 cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 (cd "$out" && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256")

@@ -1,0 +1,9 @@
+# The encrypted storage on a Valcon USB stick.
+console-setup
+cryptsetup
+cryptsetup-initramfs
+e2fsprogs
+kdialog
+openssl
+rsync
+unattended-upgrades
