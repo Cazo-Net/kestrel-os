@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Make Valcon's home screen: a copy of Plasma's desktop with our own layer under the widgets.
+
+The copy keeps what a desktop has to do, such as holding widgets, the right-click menu and
+dropped files. New users get it because Plasma's shell names it as the desktop to start with.
+"""
+import pathlib
+import re
+import shutil
+
+plasmoids = pathlib.Path("/usr/share/plasma/plasmoids")
+name = "com.cazonet.valcon.home"
+home = plasmoids / name
+ours = pathlib.Path("/usr/share/valcon/home")
+
+shutil.rmtree(home, ignore_errors=True)
+shutil.copytree(plasmoids / "org.kde.desktopcontainment", home)
+
+
+def change(path, *pairs):
+    text = path.read_text()
+    for old, new in pairs:
+        text, found = re.subn(old, lambda match: new, text, count=1, flags=re.S)
+        assert found, f"{path} has no {old}"
+    path.write_text(text)
+
+
+change(home / "metadata.json", (r'"Id": "org.kde.desktopcontainment"', f'"Id": "{name}"'), (r'"Name": "Desktop"', '"Name": "Valcon Home"'))
+# Below the first child, the layer for folders, and so also below every widget
+change(home / "contents/ui/main.qml", (r"            Loader \{\n                id: folderViewLayer\n", "            Home {}\n            Loader {\n                id: folderViewLayer\n"))
+shutil.move(ours / "Home.qml", home / "contents/ui/Home.qml")
+shutil.move(ours / "ConfigHome.qml", home / "contents/ui/ConfigHome.qml")
+ours.rmdir()
+
+entries = "".join(f'    <entry name="{entry}" type="Bool"><default>true</default></entry>\n'
+                  for entry in ("homeClock", "homeStrip", "homeContinue", "homeFiles", "homeToday", "homeComputer", "homeSearch"))
+change(home / "contents/config/main.xml", (r"  </group>", entries + '    <entry name="homeList" type="StringList"/>\n  </group>'))
+(home / "contents/config/config.qml").write_text('''import org.kde.plasma.configuration
+
+ConfigModel {
+    ConfigCategory {
+        name: i18n("Home screen")
+        icon: "user-home"
+        source: "ConfigHome.qml"
+    }
+}
+''')
+change(pathlib.Path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents/defaults"), (r"Containment=org.kde.plasma.folder", f"Containment={name}"))

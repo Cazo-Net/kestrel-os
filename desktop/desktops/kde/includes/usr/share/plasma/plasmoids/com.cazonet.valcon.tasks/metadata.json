@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows and Tasks",
+        "Description": "Home, pinned applications and open windows, each with its name",
+        "Icon": "valcon",
+        "Id": "com.cazonet.valcon.tasks",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Apps",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.multitasking"]
+}

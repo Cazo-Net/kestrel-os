@@ -1,0 +1,142 @@
+import QtQuick
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.components as PC3
+import com.cazonet.valcon as Valcon
+
+// What the search found, the best result first.
+ListView {
+    id: list
+
+    readonly property var found: launcher.runnerModel.count > 0 ? launcher.runnerModel.modelForRow(0) : null
+    property bool complete     // the search for the current text is done
+    property bool chosen       // the user picked a result, so a later one does not take its place
+
+    function move(step) {
+        sheet.pointing = false;
+        choose(currentIndex + step);
+    }
+    function choose(index) {
+        chosen = true;
+        currentIndex = Math.max(0, Math.min(index, count - 1));
+    }
+    function start() {
+        if (count > 0) {
+            launcher.close();
+            model.trigger(Math.max(currentIndex, 0), "", null);
+        }
+    }
+    // Enter can come before the search is done. The best result then starts once it is known.
+    function accept() {
+        complete || chosen ? start() : early.restart();
+    }
+    function selectBest() {
+        if (!chosen) {
+            currentIndex = 0;
+        }
+    }
+
+    Timer {
+        id: early
+        interval: 500
+        onTriggered: list.start()
+    }
+    Connections {
+        target: launcher.runnerModel
+        function onQueryChanged() {
+            early.stop();
+            list.complete = list.chosen = sheet.pointing = false;
+            list.selectBest();
+        }
+        function onQueryFinished() {
+            list.complete = true;
+            if (early.running) {
+                early.stop();
+                list.start();
+            }
+        }
+    }
+
+    clip: true
+    model: visible ? found : null
+    boundsBehavior: Flickable.StopAtBounds
+    highlightMoveDuration: 0
+    onCurrentIndexChanged: Qt.callLater(selectBest)
+    PC3.ScrollBar.vertical: PC3.ScrollBar {}
+
+    delegate: MouseArea {
+        id: result
+        required property int index
+        required property var model
+        readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
+        readonly property bool current: ListView.isCurrentItem
+        readonly property color ink: current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+
+        width: list.width
+        height: 58
+        hoverEnabled: true
+        onContainsMouseChanged: if (containsMouse && sheet.pointing) list.choose(index)
+        onPositionChanged: if (sheet.pointing) list.choose(index)
+        onClicked: {
+            list.choose(index);
+            list.start();
+        }
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: model.display ?? ""
+
+        Rectangle {
+            anchors.fill: parent
+            visible: result.current
+            color: Kirigami.Theme.highlightColor
+        }
+        Valcon.LineIcon {
+            id: icon
+            x: 14
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28
+            height: 28
+            line: Valcon.Apps.line(result.app)
+            picture: result.model.decoration
+            color: result.ink
+        }
+        Column {
+            anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            Text {
+                width: parent.width
+                text: result.model.display ?? ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: result.ink
+                renderType: Text.NativeRendering
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.23; weight: result.current ? Font.DemiBold : Font.Normal }
+            }
+            Text {
+                width: parent.width
+                visible: text.length > 0
+                text: result.model.description ?? ""
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: Qt.alpha(result.ink, 0.7)
+                renderType: Text.NativeRendering
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size }
+            }
+        }
+        Text {
+            id: kind
+            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+            text: result.model.group ?? ""
+            textFormat: Text.PlainText
+            color: Qt.alpha(result.ink, 0.65)
+            renderType: Text.NativeRendering
+            font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size }
+        }
+    }
+
+    Text {
+        anchors.centerIn: parent
+        visible: list.visible && list.complete && list.count === 0
+        text: i18n("Nothing found")
+        color: Kirigami.Theme.disabledTextColor
+        renderType: Text.NativeRendering
+        font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.23 }
+    }
+}

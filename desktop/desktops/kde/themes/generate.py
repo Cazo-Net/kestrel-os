@@ -27,24 +27,32 @@ def write(path, text):
     path.write_text(text)
 
 
+def toward_text(t, share):
+    """The window color with a share of the text color: lines, headers and other quiet parts."""
+    return mix(t["ui"]["window"], t["ui"]["text"], share)
+
+
 def preview(t):
-    """The wallpaper with a simple drawing of the bar, dock and a window."""
+    """The wallpaper with a simple drawing of the bar and a window."""
     u = t["ui"]
-    lines = "".join(f'<rect x="820" y="{800 + i * 110}" width="{w}" height="44" rx="22" fill="{c}"/>'
-                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    icons = "".join(f'<rect x="{1500 + i * 180}" y="1900" width="120" height="120" rx="28" fill="{c}"/>'
-                    for i, c in enumerate((u["accent"], *list(t["ansi"].values())[1:5])))
-    return svg(scene(t["wallpaper"]) + f'''<rect width="{WIDTH}" height="110" fill="{u["window"]}"/>
-<rect x="720" y="520" width="1700" height="900" rx="36" fill="{u["view"]}" stroke="{u["button"]}" stroke-width="8"/>
-<path d="M720 660 V556 a36 36 0 0 1 36 -36 H2384 a36 36 0 0 1 36 36 V660 Z" fill="{u["window"]}"/>
-{lines}<rect x="1440" y="1850" width="960" height="220" rx="48" fill="{u["window"]}"/>{icons}
+    lines = "".join(f'<rect x="960" y="{860 + i * 130}" width="{w}" height="40" fill="{c}"/>'
+                    for i, (w, c) in enumerate(((760, u["accent"]), (1500, u["muted"]), (1160, u["muted"]))))
+    entries = "".join(f'<rect x="110" y="{460 + i * 230}" width="80" height="80" fill="{c}"/>'
+                      for i, c in enumerate((u["on_accent"], *[u["muted"]] * 5)))
+    return svg(scene(t["wallpaper"]) + f'''<rect width="300" height="{HEIGHT}" fill="{u["window"]}"/>
+<path d="M0 385 H300 V560 L245 615 H0 Z" fill="{u["accent"]}"/>{entries}
+<rect x="780" y="440" width="2200" height="1240" fill="{u["window"]}" stroke="{u["accent"]}" stroke-width="10"/>
+<rect x="785" y="445" width="2190" height="190" fill="{toward_text(t, .04)}"/>
+<path d="M785 445 H1480 L1580 635 H785 Z" fill="{u["accent"]}"/>
+{lines}
 ''', 960, 540)
 
 
 def color_scheme(t, scheme):
     u, ansi = t["ui"], t["ansi"]
-    alternate = mix(u["window"], u["text"], .06)
-    header = mix(u["window"], "#FFFFFF", .025) if t["dark"] else mix(u["window"], "#000000", .05)
+    alternate = toward_text(t, .035)
+    header = toward_text(t, .016 if t["dark"] else .05)
+    quiet = mix(u["muted"], u["text"], .55)
 
     def group(name, background, alt, text=u["text"], muted=u["muted"], accent=u["accent"], link=ansi["blue"]):
         values = {"BackgroundNormal": background, "BackgroundAlternate": alt,
@@ -66,7 +74,7 @@ def color_scheme(t, scheme):
         + group("Window", u["window"], alternate)
         + f"[General]\nColorScheme={scheme}\nName=Valcon {t['name']}\n\n[KDE]\ncontrast=4\n\n"
         f"[WM]\nactiveBackground={kde(header)}\nactiveBlend={kde(u['text'])}\nactiveForeground={kde(u['text'])}\n"
-        f"inactiveBackground={kde(u['window'])}\ninactiveBlend={kde(u['muted'])}\ninactiveForeground={kde(u['muted'])}\n")
+        f"inactiveBackground={kde(header)}\ninactiveBlend={kde(quiet)}\ninactiveForeground={kde(quiet)}\n")
 
 
 def konsole(t, scheme):
@@ -81,10 +89,10 @@ def konsole(t, scheme):
         bright = c if name in ("Background", "Color3") else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
-          text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
+          text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=1\nBlur=false\n")
     write(f"konsole/{scheme}.profile",
-          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
+          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11.25,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=5\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=18\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 

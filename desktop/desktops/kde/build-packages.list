@@ -1,5 +1,5 @@
 # Only for the build, not installed in the image.
-# Needed to compile decoration/ and style/.
+# Needed to compile decoration/, style/ and system/.
 cmake
 g++
 make
@@ -7,6 +7,7 @@ extra-cmake-modules
 libkdecorations3-dev
 libkf6coreaddons-dev
 qt6-base-dev
+qt6-declarative-dev
 # Needed to compile startup/boot-end.c.
 libpng-dev
 # Needed to draw the startup and encode its sound.
