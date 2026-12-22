@@ -1,7 +1,7 @@
 # Valcon OS desktop preview
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop. It is a preview: it
-has no scanning tools, no CAZO engines and no installer, and it is tested only in QEMU.
+has no CAZO engines and no installer, and it is tested only in QEMU.
 It is built separately from the Buildroot image in the rest of this repository.
 
 ## Build
@@ -14,6 +14,12 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
 
 The live session logs in as `valcon` by itself. The password is `valcon`, which you need
 at the lock screen. It is public, so do not expose the preview to a network you don't trust.
+
+## Attack surface tools
+
+With `TOOLS=1`, the image also gets the tools in [`tools/`](tools/README.md), such as Amass,
+Katana, Nuclei and Metasploit. Build their packages first; that page explains how. The ISO
+grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in total.
 
 ## Customize it
 
@@ -38,6 +44,17 @@ hides when a window needs the space.
 everything outside it, and opens a separate browser over Tor. See
 [privacy/README.md](privacy/README.md).
 
+## Welcome tour
+
+At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
+Valcon's apps. It lists only apps and tools that are in the image it runs on. **Skip the
+tour** or Escape closes it for good. To open it again, type `tour` in the launcher or run
+`valcon-welcome`.
+
+A live system forgets that you have seen it, so there it opens at every start. It stays
+closed when you choose the installer in the boot menu. To turn it off, add
+`valcon.nowelcome` to the kernel command line, as the serial console entry does.
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -45,8 +62,9 @@ everything outside it, and opens a separate browser over Tor. See
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/privacy_test.py` for
-Valcon Privacy.
+`tests/inspector_test.py` does the same for Valcon Inspector, `tests/privacy_test.py` for
+Valcon Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
+needs only PySide6.
 
 ## Change it
 
@@ -64,8 +82,10 @@ Valcon Privacy.
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
+| `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
@@ -79,7 +99,7 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- The lock screen is Plasma's own, with Valcon's wallpaper and colors.
+- The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
 - The boot screen shows only at startup; there is no shutdown screen.

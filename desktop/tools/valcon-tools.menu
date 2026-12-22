@@ -1,0 +1,10 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <Menu><Name>valcon-Discover</Name><Directory>valcon-Discover.directory</Directory>
+    <Include><Category>X-Valcon-Discover</Category></Include></Menu>
+  <Menu><Name>valcon-Scan</Name><Directory>valcon-Scan.directory</Directory>
+    <Include><Category>X-Valcon-Scan</Category></Include></Menu>
+  <Menu><Name>valcon-Validate</Name><Directory>valcon-Validate.directory</Directory>
+    <Include><Category>X-Valcon-Validate</Category></Include></Menu>
+</Menu>
