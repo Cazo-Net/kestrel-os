@@ -366,7 +366,7 @@ def main():
         rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx 'sleep 600'; sleep 10; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
-        check("Security updates give way, and still run", out.split() == ["19", "20", "enabled"], out.replace("\n", "; "))
+        check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")

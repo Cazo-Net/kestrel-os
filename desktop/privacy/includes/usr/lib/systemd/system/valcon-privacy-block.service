@@ -1,0 +1,13 @@
+[Unit]
+Description=Block traffic outside the VPN, if the user turned that on
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=network-pre.target NetworkManager.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+ConditionPathExists=/etc/valcon-privacy/block.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/valcon-privacy-block apply
+ExecStartPost=-/usr/bin/systemctl --no-block start valcon-privacy-watch.service

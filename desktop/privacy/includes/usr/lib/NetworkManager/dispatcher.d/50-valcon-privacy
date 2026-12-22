@@ -1,0 +1,5 @@
+#!/bin/sh
+# OpenVPN's device gets its events under the name of the device below it.
+case $2 in
+vpn-up) systemctl --no-block start valcon-privacy-watch.service ;;
+esac

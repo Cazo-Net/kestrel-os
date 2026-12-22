@@ -100,7 +100,7 @@ in_builder "lb config \
 
 # Assemble the configuration: shared parts, the installer, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -118,6 +118,13 @@ in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroo
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
+
+# Where Debian's pictures of apps are today, for Valcon Store. The signed list in the release still
+# has their old addresses. Only addresses are taken from this one, and without it those pictures are missing.
+mkdir -p "$c/includes.chroot/usr/share/valcon-store"
+curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
+	"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
+	{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
 
 # ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
 # packages are kept in output-desktop/clamav/ for the next build.
