@@ -374,4 +374,7 @@ class TestPictures(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    passed = unittest.main(exit=False).result.wasSuccessful()
+    home.cleanup()
+    sys.stdout.flush()
+    os._exit(not passed)  # as ui.start() does it: Python and Qt can crash when they take each other apart
