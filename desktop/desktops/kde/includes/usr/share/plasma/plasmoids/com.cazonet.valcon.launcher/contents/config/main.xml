@@ -12,7 +12,7 @@
     </entry>
     <!-- Pinned at first start. After that the user's own choice is kept by Plasma. -->
     <entry name="favorites" type="StringList">
-      <default>firefox-esr.desktop,org.kde.konsole.desktop,valcon-files.desktop,valcon-ai.desktop,valcon-customize.desktop,systemsettings.desktop,valcon-editor.desktop,valcon-monitor.desktop,org.kde.spectacle.desktop</default>
+      <default>firefox-esr.desktop,org.kde.konsole.desktop,valcon-files.desktop,valcon-ai.desktop,valcon-customize.desktop,valcon-settings.desktop,valcon-editor.desktop,valcon-monitor.desktop,org.kde.spectacle.desktop</default>
     </entry>
     <entry name="favoritesSaved" type="Bool">
       <default>false</default>

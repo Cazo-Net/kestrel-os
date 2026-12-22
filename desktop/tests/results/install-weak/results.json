@@ -1,0 +1,52 @@
+{
+  "iso": "b11.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "bios",
+  "encrypted": true,
+  "beside_windows": false,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 657,
+  "checks": [
+    {
+      "check": "The live desktop starts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The live user has no shared password",
+      "passed": true,
+      "detail": "valcon NP 2026-12-22 0 99999 7 -1"
+    },
+    {
+      "check": "The hardware check comes first and finds this computer ready",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "'Install Valcon OS' in the boot menu opens the installer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installer takes a disk passphrase",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A weak disk passphrase stops the installer before it changes the disk",
+      "passed": true,
+      "detail": "vda"
+    }
+  ]
+}

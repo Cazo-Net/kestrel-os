@@ -442,6 +442,21 @@ Don't use style sheets: they switch off the theme's own controls.
 `native/shared/` is the same for C++: colors, labels and notices in `look`, and the terminal,
 which is Konsole's own part, loaded only when someone opens it.
 
+For windows that say one thing at a time, `valcon_apps/scene.py` draws the falcon in lines of
+light, large words and a strip of facts at the bottom. The falcon is also the progress bar.
+Optional parts, such as [gaming](../gaming/README.md) and [graphics](../graphics/README.md),
+share the rest:
+
+| Module | What it does |
+| --- | --- |
+| `addon.py` | Adds packages, writes down each change before it is made, and takes everything away again |
+| `job.py` | Runs a command that takes minutes, and follows how far it is |
+| `launch.py` | Picks the faster graphics card for a game or a 3D program, and starts what lasts as long as that program, such as full power |
+| `single.py` | A second start of an app shows the window that is already open |
+
+A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a step begins, and
+`%% share text` for how far that step is, from 0 to 1.
+
 ## Test
 
     python3 tests/test_vault.py                    # storage and encryption

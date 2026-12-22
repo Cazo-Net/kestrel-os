@@ -1,0 +1,6 @@
+// The Protection page shows the open ports. Reading them changes nothing, so it needs no password
+// from the user at the computer. Every change still does.
+polkit.addRule(function(action, subject) {
+	if (action.id == "org.fedoraproject.FirewallD1.config.info" && subject.local && subject.active)
+		return polkit.Result.YES;
+});

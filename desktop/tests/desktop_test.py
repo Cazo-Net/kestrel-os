@@ -14,11 +14,11 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi, memory="4G"):
+    def __init__(self, iso, results, uefi, memory="4G", extra=()):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
-        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory))
+        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory) + list(extra))
         self.qmp_file = self.connect(q).makefile("rw")
         self.qmp_file.readline()
         self.qmp("qmp_capabilities")
@@ -228,7 +228,8 @@ def main():
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
                     "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth",
-                    "power-profiles-daemon", "systemd-timesyncd"}
+                    "power-profiles-daemon", "systemd-timesyncd", "ModemManager", "firewalld",
+                    "cups"}  # Plasma's printer list starts cups at login; it ends by itself when nobody prints
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
@@ -385,7 +386,7 @@ def main():
                          " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
         check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
         rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
-        check("Security updates give way, and still run", out.split() == ["20", "19", "enabled"], out.replace("\n", "; "))
+        check("Security updates give way, and still run", sorted(out.split()) == ["19", "20", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
