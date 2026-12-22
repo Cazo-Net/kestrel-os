@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Privacy
+Comment=Turn your VPN on or off and see whether it works
+Exec=valcon-privacy window
+Icon=valcon-privacy
+Categories=Qt;KDE;Network;Security;Settings;
+Keywords=vpn;tor;privacy;wireguard;openvpn;kill switch;leak;
