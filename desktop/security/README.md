@@ -35,8 +35,8 @@ addresses, and stops programs from loading modules into the sound server.
 
 ## It can't lock the owner out
 
-- A restart with `valcon.security=off` added to the `linux` line in the boot menu (press
-  `e`) pauses the mode for that start. It can then be turned off normally.
+- A restart with `valcon.security=off` added to the `linux` line in the start menu (tap F4 to
+  open it, then press `e`) pauses the mode for that start. It can then be turned off normally.
 - Devices that are plugged in when the computer starts are trusted. If the last keyboard is
   unplugged, the next one works. Hubs always work, but what is behind them is refused.
 - Bluetooth stays on if a keyboard or mouse uses it when the mode is turned on.

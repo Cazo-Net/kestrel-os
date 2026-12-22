@@ -96,7 +96,7 @@ in_builder "lb config \
 	--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
 	--image-name valcon-desktop \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
-	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
+	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
 # Assemble the configuration: shared parts, the installer, undo for updates, the USB stick's storage, the chosen
 # desktop, then the parts on top of it.
@@ -220,8 +220,8 @@ in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s
 cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
 in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
-# Let the desktop generate its own files, such as themes. It must also draw
-# config/wallpaper.png, which the boot menu uses.
+# Let the desktop generate its own files, such as themes and the boot screen. It must also
+# write config/live-theme/, the pictures of the start menu.
 cp -r "$here/desktops/$desktop" "$work/part"
 mkdir -p "$work/part/downloads" "$out/downloads"
 if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
@@ -235,19 +235,14 @@ if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
 fi
 in_builder "part/prepare.sh config/includes.chroot"
 
-# Boot menu: live-build's own GRUB files with our theme and menu on top.
+# Start menu: live-build's own GRUB files with our theme and menu in place of its own.
 mkdir -p "$c/bootloaders"
 cp -r "$builder/usr/share/live/build/bootloaders/grub-pc" "$c/bootloaders/"
-cp -r "$here/bootloader/." "$c/bootloaders/grub-pc/"
+rm -r "$c/bootloaders/grub-pc/live-theme"
+mv "$c/live-theme" "$c/bootloaders/grub-pc/"
+cp "$c/bootloaders/grub-pc/live-theme/screen.png" "$c/bootloaders/grub-pc/splash.png"  # or live-build adds its own
+cp "$here/bootloader/"*.cfg "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
-in_builder "art/render-boot.sh config/wallpaper.png config/bootloaders/grub-pc config/includes.chroot/usr/share/plymouth/themes/valcon"
-# The same menu for installed systems, where GRUB reads the theme from one folder.
-mkdir -p "$i/grub/themes"
-cp -r "$c/bootloaders/grub-pc/live-theme" "$i/grub/themes/valcon"
-cp "$c/bootloaders/grub-pc/splash.png" "$i/grub/themes/valcon/"
-sed -i 's|"../splash.png"|"splash.png"|' "$i/grub/themes/valcon/theme.txt"
-rm -f "$c/wallpaper.png"
-rm -f "$c/bootloaders/grub-pc/splash.svg"
 
 # zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
 # for the size.

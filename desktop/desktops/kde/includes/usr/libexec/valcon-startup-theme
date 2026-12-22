@@ -1,0 +1,23 @@
+#!/bin/sh
+# Make the boot screen and the login screen match a desktop theme. valcon-desktop calls this
+# through pkexec for whoever sits at the computer, so it takes the name of a theme and nothing else.
+# usage: valcon-startup-theme NAME
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case ${1-} in
+''|*[!a-z]*) echo "usage: valcon-startup-theme NAME" >&2; exit 2 ;;
+esac
+login=/usr/share/sddm/themes/valcon
+if [ ! -f "/usr/share/valcon/startup/$1.palette" ] || [ ! -f "$login/palettes/$1.conf" ]; then
+	echo "No theme called $1" >&2
+	exit 1
+fi
+
+# SDDM reads theme.conf.user on top of theme.conf.
+ln -sfn "palettes/$1.conf" "$login/theme.conf.user"
+
+# GRUB passes this name on to the boot screen (see /etc/default/grub.d/z-valcon-startup.cfg). The
+# live system starts from a disk that can't be written, so there the boot screen keeps the default.
+if [ -f /boot/grub/grub.cfg ] && command -v grub-editenv >/dev/null; then
+	grub-editenv /boot/grub/grubenv set "valcon_theme=$1"
+fi

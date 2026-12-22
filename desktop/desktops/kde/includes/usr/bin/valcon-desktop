@@ -13,6 +13,8 @@
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
   valcon-desktop bar-hiding none|autohide
+  valcon-desktop sound on|off        the sound when the desktop opens
+  valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
@@ -38,6 +40,8 @@ OWN_PICTURES = pathlib.Path.home() / ".local/share/wallpapers"   # Plasma's own 
 PICTURE_TYPES = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "avif": ".avif", "heif": ".heif", "heic": ".heic",
                  "jxl": ".jxl", "tiff": ".tiff", "bmp": ".bmp", "gif": ".gif"}
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
+SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
+SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
 GAPS = ("screenGapLeft", "screenGapRight", "screenGapTop", "screenGapBottom", "screenGapBetween")
 
 
@@ -96,6 +100,10 @@ def set_theme(name):
     run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     if follows:
         show_picture(WALLPAPERS / theme["scheme"])
+    # The boot and login screens belong to the whole computer, so a small helper changes them.
+    # That can fail, for example over a remote connection, and does not matter for the desktop.
+    # Without the option pkexec would ask for a password there.
+    run("pkexec", "--disable-internal-agent", "/usr/libexec/valcon-startup-theme", name, check=False)
     print(theme["title"])
 
 
@@ -290,6 +298,24 @@ def set_bar_hiding(mode):
     set_hiding(bar, mode)
 
 
+def sound():
+    return "Sound" in read(*SOUND)
+
+
+def set_sound(state):
+    run("kwriteconfig6", *SOUND, {"on": "Sound", "off": "None"}[state])
+    print(f"Startup sound {state}")
+
+
+def splash():
+    return read(*SPLASH, default="KSplashQML") != "none"
+
+
+def set_splash(state):
+    run("kwriteconfig6", *SPLASH, {"on": "KSplashQML", "off": "none"}[state])
+    print(f"Splash {state}")
+
+
 def home(variable, default):
     return pathlib.Path(os.environ.get(variable) or pathlib.Path.home() / default)
 
@@ -382,6 +408,8 @@ def reset():
     config = pathlib.Path.home() / ".config/kwinrc"
     config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
     reload_kwin()
+    set_sound("on")
+    set_splash("on")
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
@@ -425,11 +453,12 @@ def grouped_shortcuts():
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
             "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding,
-            "performance": set_performance, "theme": set_theme,
+            "performance": set_performance, "sound": set_sound, "splash": set_splash, "theme": set_theme,
             "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
            "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
-           "bar-hiding": lambda: bar("print(p.hiding);"), "performance": lambda: "on" if performance() else "off"}
+           "bar-hiding": lambda: bar("print(p.hiding);"), "performance": lambda: "on" if performance() else "off",
+           "sound": lambda: "on" if sound() else "off", "splash": lambda: "on" if splash() else "off"}
 
 
 def main(args):
