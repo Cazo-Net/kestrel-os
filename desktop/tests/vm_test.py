@@ -11,6 +11,8 @@ Results go to tests/results/vm-<machine>/.
 """
 import argparse, json, pathlib, shutil, subprocess, sys, time
 
+from PIL import Image, ImageStat
+
 from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, VM as InstallVM, wait_desktop
 
@@ -75,6 +77,16 @@ def main():
         checks.append({"check": name, "passed": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
 
+    def drawn(timeout=120):
+        """Wait for the desktop's wallpaper. The display is black until then."""
+        end, shot = time.time() + timeout * SLOW, str(vm.sock / "eyes.png")
+        while time.time() < end:
+            vm.qmp("screendump", filename=shot, format="png")
+            if ImageStat.Stat(Image.open(shot).convert("L")).mean[0] > 10:
+                return True
+            time.sleep(2)
+        return False
+
     def log_in(number):
         for _ in range(100 * SLOW):
             if vm.sh("pgrep -f sddm-greeter")[0] == 0:
@@ -85,7 +97,7 @@ def main():
         vm.screenshot(f"{number}-login")
         vm.type(PASSWORD)
         vm.key("ret")
-        ok = wait_desktop(vm, "valcon")
+        ok = wait_desktop(vm, "valcon") and drawn()
         time.sleep(10 * SLOW)
         vm.screenshot(f"{number + 1}-desktop")
         return ok
@@ -130,7 +142,7 @@ def main():
                          "/usr/share/wayland-sessions/valcon-* /etc/calamares /usr/lib/live 2>/dev/null")
         check("The first start and the installer are gone", not left, left)
         check("Administration needs the password", vm.sh("sudo -n true", user="valcon")[0] != 0
-              and vm.sh(f"echo {PASSWORD} | sudo -S id -u", user="valcon")[1].endswith("0"))
+              and vm.sh(f"echo {PASSWORD} | sudo -S -p '' id -u", user="valcon")[1].endswith("0"))
         rc, out = vm.sh("nmcli -g STATE general; ping -c1 -W5 10.0.2.2 >/dev/null && echo reachable")
         check("The network works", "connected" in out and "reachable" in out, out.replace("\n", " "))
         check("Updates write the boot menu to this disk",

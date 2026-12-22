@@ -32,6 +32,7 @@ QComboBox::drop-down { width: 34px; border: 0; }
 QComboBox::down-arrow { image: url(/usr/share/icons/breeze-dark/actions/16/arrow-down.svg); width: 16px; }
 QAbstractItemView { background: #161D29; border: 1px solid rgba(230, 234, 240, 46); outline: 0;
     selection-background-color: #F7931E; selection-color: #14100A; }
+QAbstractItemView::item { min-height: 32px; padding: 0 10px; }
 QPushButton { background: #F7931E; color: #14100A; border: 0; border-radius: 10px; min-height: 42px;
     font-weight: 600; }
 QPushButton:hover, QPushButton:focus { background: #FFA63D; }
@@ -77,6 +78,8 @@ class Window(QWidget):
         self.done = QPushButton("Start using Valcon", clicked=self.finish)
         self.password.returnPressed.connect(self.repeat.setFocus)
         self.repeat.returnPressed.connect(self.finish)
+        for changed in (self.password.textEdited, self.repeat.textEdited, self.zone.editTextChanged):
+            changed.connect(self.error.clear)
 
         card = QFrame(objectName="card")
         card.setFixedWidth(440)
