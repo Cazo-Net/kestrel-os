@@ -217,6 +217,84 @@ class Life(Base):
                          "bwrap" in pathlib.Path(f"/proc/{int(out.stdout)}/cmdline").read_text(), out)
 
 
+class Window(Base):
+    """The window without a screen: the workspace is real, only its connection to KWin is left out."""
+
+    def setUp(self):
+        super().setUp()
+        from PySide6.QtWidgets import QApplication
+        from valcon_ai import cli
+        from valcon_recon import client
+        self.client, self.app = client, QApplication.instance() or QApplication([])
+        self.space.close()
+        self.other.close()
+        real = sealed.Sealed.open
+
+        def without_screen(space):
+            real(space, screen=False)
+            space.screen = space.launch(["sh", "-c", "echo ready; exec cat"])
+        self.told = []
+        for where, name, new in ((client, "HOME", self.root), (cli, "HOME", self.root), (sealed.Sealed, "open", without_screen), (client, "Desk", mock.MagicMock()),
+                                 (client, "forget_clipboard", mock.MagicMock()), (client.ui, "tell", lambda *a: self.told.append(a[1])),
+                                 (client.ui, "ask", lambda *a, **k: True)):
+            p = mock.patch.object(where, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        self.window = client.Window()
+        self.window.show()
+
+    def wait(self, what):
+        end = time.monotonic() + 10
+        while not what() and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(.01)
+        self.assertTrue(what())
+
+    def test_choose_open_close(self):
+        w = self.window
+        self.assertEqual({w.clients.item(i).text() for i in range(w.clients.count())}, {"Acme Ltd", "Birch Ltd"})
+        w.open(self.root / "acme")
+        self.assertEqual((w.pages.currentIndex(), w.windowTitle()), (2, "Acme Ltd - Client mode"))
+        process = w.space.process
+        w.close()
+        self.assertIsNotNone(process.poll())
+        self.client.forget_clipboard.assert_called_once()
+        self.assertEqual(self.told, [])
+
+    def test_workspace_or_screen_dies(self):
+        w = self.window
+        for part in ("process", "screen"):
+            w.open(self.root / "acme")
+            getattr(w.space, part).kill()
+            self.wait(lambda: w.space is None)
+            self.assertEqual(w.pages.currentIndex(), 0)
+        self.assertEqual(self.told, ["The workspace has ended"] * 2)
+
+    def test_already_open(self):
+        first = sealed.Sealed(self.root / "acme")
+        self.addCleanup(first.close)
+        self.window.open(self.root / "acme")
+        self.assertEqual(self.told, ["The workspace was not opened"])
+
+    def test_new_client(self):
+        w = self.window
+        w.new()
+        w.create()
+        self.assertTrue(w.wrong.text())
+        for field, text in zip(w.fields, ("cedar", "Cedar Ltd", "Letter", "cedar.example", "", "", "")):
+            field.setText(text)
+        w.create()
+        self.assertEqual(w.space.scope.client, "Cedar Ltd")
+        w.finish()
+
+    def test_vault_only_when_it_can(self):
+        space, desktop = mock.Mock(folder=self.root / "acme", short="Acme"), self.root / "vault.desktop"
+        with mock.patch.object(self.client, "VAULT", desktop):
+            for text, there in (("[Desktop Entry]\n", False), ("[Desktop Entry]\nX-Valcon-Folder=true\n", True)):
+                desktop.write_text(text)
+                self.assertEqual("Vault" in [name for name, *_ in self.client.outside(space)], there)
+
+
 class Look(Base):
     def test_recent_files_stay_behind(self):
         user, target = self.root / "user", self.root / "look"
