@@ -1,7 +1,7 @@
 # Ready-made virtual machines
 
 `build-vm.sh` turns a Valcon image into two downloads: a zip with a machine for VMware
-Workstation, and an `.ova` file for VirtualBox 7. Both hold the same installed system, so
+Workstation, and an `.ova` file for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
 people keep their files and need no installer.
 
     sudo apt install xorriso squashfs-tools qemu-utils zip
@@ -34,6 +34,12 @@ its own machine ID and random seed.
 `Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
 package for VirtualBox, so there the screen size is set in System Settings.
+
+In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then stays black
+([KDE bug 481937](https://bugs.kde.org/show_bug.cgi?id=481937));
+[7.1.4](https://docs.oracle.com/en/virtualization/virtualbox/7.1/relnotes/ChangeLog.html) fixed
+that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
+still draws with the processor.
 
 ## Test
 
