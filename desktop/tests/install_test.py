@@ -86,11 +86,12 @@ class VM(LiveVM):
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
         red, green, blue = (c.crop((0, 0, im.width, im.height * 9 // 10)) for c in im.split())
-        orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 45)))
-        orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 170)))
+        orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
+        orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
         orange.paste(0, (0, 0, im.width, im.height * 4 // 5))
-        # Leave out smaller orange things, such as the squares in the disk legend.
-        if box := orange.filter(ImageFilter.MinFilter(17)).getbbox():
+        # Close the holes that the label makes, then leave out smaller orange things, such as
+        # the squares in the disk legend.
+        if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
             box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
