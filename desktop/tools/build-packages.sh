@@ -285,10 +285,12 @@ build_bloodhound() {
 
 # valcon-tools: depends on everything, and adds the "tools" list and the menu entries.
 build_meta() {
-	local root=$work/root-tools stage name source depends= run
+	local root=$work/root-tools stage name source run
+	# Debian's dirsearch needs the first one but does not say so. The rest are for test.py.
+	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base"
 	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
 		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
-	cp "$here/tools.list" "$root/usr/share/valcon-tools/"
+	cp "$here/tools.list" "$here/test.py" "$root/usr/share/valcon-tools/"
 	install -m 755 "$here/valcon-tools.sh" "$root/usr/bin/valcon-tools"
 	cp "$here/valcon-tools.menu" "$root/etc/xdg/menus/applications-merged/"
 	while IFS='|' read -r stage name source _ _ _ origin purpose; do

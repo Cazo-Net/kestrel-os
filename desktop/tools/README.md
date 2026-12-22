@@ -25,11 +25,11 @@ follow Debian's updates, and `tools.list` records the ones last tested.
 
 ## Test
 
-    docker run --rm --network none ... python3 /src/desktop/tools/test.py
+    valcon-tools test                            # in the running system
+    ../tests/tools_test.py                       # boots the image in QEMU and runs it there
 
-`test.py` runs each tool against a small weak web site on the same machine. It needs the
-packages and `dnsmasq-base` installed, and no network. Amass and Subfinder only query public
-sources, so without a network the test can only show that they start.
+It runs each tool against a small weak web site on the same machine, so it needs no network.
+Amass and Subfinder only query public sources, so the test only shows that they start.
 
 ## Good to know
 

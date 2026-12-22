@@ -2,10 +2,8 @@
 """Check that every tool in tools.list works, against targets on this machine only.
 
 Starts a small web server with known weaknesses, a TLS server and a DNS server on
-127.0.0.1, runs each tool against them and checks what it finds. Run it on a system
-with valcon-tools and dnsmasq-base installed; it needs no network, so give it none:
-
-    docker run --network none ... python3 test.py
+127.0.0.1, runs each tool against them and checks what it finds. In Valcon OS, run it
+with "valcon-tools test". It needs no network.
 
 Exit status is 0 when every tool passes. With --results DIR it saves each tool's output.
 """
@@ -90,7 +88,7 @@ def tests(d):
     msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
     return {
         # These two only query public sources, so without a network they can only be started.
-        "amass": ("amass -version 2>&1; amass enum -h 2>&1", r"(?s)v5\.\d+\.\d+.*-d "),
+        "amass": ("amass -version 2>&1; amass subs -h 2>&1", r"(?s)v5\.\d+\.\d+.*-names"),
         "subfinder": ("subfinder -version -duc 2>&1; subfinder -ls -duc 2>&1", r"(?s)v2\.\d+\.\d+.*crtsh"),
         "dnsx": (f"echo www.valcon.internal | dnsx -duc -silent -a -resp -r 127.0.0.1:{DNS}", r"www\.valcon\.internal.*127\.0\.0\.1"),
         "naabu": (f"naabu -duc -silent -host 127.0.0.1 -p {WEB},{TLS},9999 -s c", rf"127\.0\.0\.1:{WEB}\n(.*\n)*|127\.0\.0\.1:{TLS}"),
@@ -102,7 +100,7 @@ def tests(d):
         "katana": (f"katana -duc -silent -u {URL} -d 3", r"/deep/hidden-by-link"),
         "ffuf": (f"ffuf -s -u {URL}/FUZZ -w {words}", r"(?m)^admin\nlogin$|^login\nadmin$"),
         "gobuster": (f"gobuster dir -q --no-color -u {URL} -w {words} 2>&1; "
-                     f"gobuster dns -q --no-color --domain valcon.internal -r 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
+                     f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
         "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
         "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}", r"\[git-config\].*\.git/config"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
