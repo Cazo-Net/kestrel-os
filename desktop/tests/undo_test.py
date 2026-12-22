@@ -395,6 +395,7 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         found = vm.undo_list()
         check("Updates that install during a restart can be undone too", all(f"{n}\t3.0" in out for n in undone) and not shown
               and "and 1 more" in found["points"][0]["title"], found["points"][0]["title"] + "\n" + out)
+        check("Nothing is blocked once newer versions are in", not found["blocked"], found["blocked"])
 
         # Undo the undo: the system that was put aside first.
         first = [q for q in found["points"] if q["kind"] == "undo"][-1]

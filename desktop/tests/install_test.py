@@ -217,7 +217,7 @@ def wait_desktop(vm, user, timeout=300):
 
 def install(vm, a, check):
     """From the boot menu to the end of the installer."""
-    vm.wait_text("Install Valcon OS", timeout=60)
+    boot_menu(vm, "Install Valcon OS")
     vm.screenshot("01-boot-menu")
     vm.key("down")
     time.sleep(1)
@@ -321,12 +321,12 @@ def install(vm, a, check):
         raise RuntimeError("installation failed, see installer.log")
 
 
-def boot_menu(vm):
-    """Wait for the installed system's boot menu, and keep it from going on by itself."""
-    for _ in range(5 if KVM else 16):
+def boot_menu(vm, entry="Advanced options for"):
+    """Wait for the boot menu. A key keeps it from going on by itself after a few seconds."""
+    for _ in range(5 if KVM else 40):
         time.sleep(1)
         vm.key("up")
-    vm.wait_text("Advanced options for", timeout=60)
+    vm.wait_text(entry, timeout=60)
 
 
 def log_in(vm, a, number, check):

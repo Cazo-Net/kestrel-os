@@ -340,6 +340,9 @@ def after_apt():
         run("sync", "-f", *(p for p in ("/", "/boot", "/boot/efi") if mounted(p)))
         UPDATING.unlink()
         run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+        if undone := blocked():  # a newer version may have replaced some of them
+            with contextlib.suppress(Exception):  # the update itself is safe by now
+                block(pathlib.Path("/"), undone)
 
 
 def stopping():
@@ -357,8 +360,8 @@ def stopping():
 def installed(root):
     """Installed packages below a folder, as {name: version}."""
     found = {}
-    for block in (root / "var/lib/dpkg/status").read_text().split("\n\n"):
-        f = dict(re.findall(r"^(Package|Architecture|Version|Status): (.*)$", block, re.M))
+    for entry in (root / "var/lib/dpkg/status").read_text().split("\n\n"):
+        f = dict(re.findall(r"^(Package|Architecture|Version|Status): (.*)$", entry, re.M))
         if f.get("Status", "").endswith(" installed"):
             # apt's preferences don't know the architecture "all".
             name = f["Package"] if f["Architecture"] == "all" else f"{f['Package']}:{f['Architecture']}"
@@ -370,17 +373,21 @@ def newer(a, b):
     return a != b and subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
 
 
-def block_updates(old, new):
-    """Refuse exactly the versions that were undone, or they would return within a day."""
-    before, now = installed(old), installed(new)
-    undone = blocked(old) | set(before.items())
-    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(undone) if n in now and newer(v, now[n])]
+def block(root, versions):
+    """Refuse these versions, as {(package, version)}, as far as they are newer than what is installed."""
+    now = installed(root)
+    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(versions) if n in now and newer(v, now[n])]
     if lines:
-        (new / PINS).parent.mkdir(exist_ok=True)
-        write(new / PINS, "# Updates that were undone. Newer versions install as usual.\n"
+        (root / PINS).parent.mkdir(exist_ok=True)
+        write(root / PINS, "# Updates that were undone. Newer versions install as usual.\n"
               "# \"valcon-undo allow\" removes this file.\n\n" + "\n".join(lines))
     else:
-        (new / PINS).unlink(missing_ok=True)
+        (root / PINS).unlink(missing_ok=True)
+
+
+def block_updates(old, new):
+    """Refuse exactly the versions that were undone, or they would return within a day."""
+    block(new, blocked(old) | set(installed(old).items()))
 
 
 def is_person(line):
