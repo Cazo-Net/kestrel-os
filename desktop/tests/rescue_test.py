@@ -10,6 +10,7 @@ from desktop_test import KVM, TOP, VERSION, VM, HERE
 SLOW = 1 if KVM else 6
 SESSION = ("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE XDG_MENU_PREFIX=plasma- "
            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus")
+PARTS = ["crash", "memory", "lock"]
 # Takes memory until it is ended, faster than anything can be moved out of the way.
 HOG = """import os
 block = os.urandom(1 << 20)
@@ -34,6 +35,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/rescue")
+    p.add_argument("--only", nargs="+", choices=PARTS, default=PARTS, help="repeat only these parts and keep the other results")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -114,98 +116,105 @@ def main():
         check("The desktop goes after the apps when memory runs out", out.split() == ["100", "100"], " ".join(out.split()))
 
         # Parts of the desktop and the system.
-        check("Network comes back after a crash", *service_returns("NetworkManager", ""))
-        rc, out = vm.wait("ping -c1 -W5 10.0.2.2 | grep ' 0% packet loss'", 30 * SLOW)
-        check("The network works after that", rc == 0)
-        for name in ("pipewire", "wireplumber"):
-            check(f"Sound comes back after a crash of {name}", *service_returns(name, "--user"))
-        before = pid("plasmashell")
-        vm.run(f"kill -SEGV {before}")
-        check("The bar comes back after a crash", comes_back("plasmashell", before))
+        if "crash" in a.only:
+            check("Network comes back after a crash", *service_returns("NetworkManager", ""))
+            rc, out = vm.wait("ping -c1 -W5 10.0.2.2 | grep ' 0% packet loss'", 30 * SLOW)
+            check("The network works after that", rc == 0)
+            for name in ("pipewire", "wireplumber"):
+                check(f"Sound comes back after a crash of {name}", *service_returns(name, "--user"))
+            before = pid("plasmashell")
+            vm.run(f"kill -SEGV {before}")
+            back = comes_back("plasmashell", before)
+            time.sleep(SLOW)   # until the picture of the old one is gone
+            check("The bar comes back after a crash", back and drawn())
 
-        vm.run("kstart --application org.kde.kate")
-        vm.wait("pgrep -x kate", 30 * SLOW)
-        vm.settle(20 * SLOW)
-        vm.screenshot("0-before")
-        kate, before = pid("kate"), pid("kwin_wayland")
-        vm.run(f"kill -SEGV {before}")
-        back = comes_back("kwin_wayland", before)
-        back = back and drawn()
-        vm.settle(30 * SLOW)
-        check("The window manager comes back and the editor stays open", back and pid("kate") == kate, f"editor {kate}")
-        vm.screenshot("1-after-window-manager-crash")
+            vm.run("kstart --application org.kde.kate")
+            vm.wait("pgrep -x kate", 30 * SLOW)
+            vm.settle(20 * SLOW)
+            vm.screenshot("0-before")
+            kate, before = pid("kate"), pid("kwin_wayland")
+            vm.run(f"kill -SEGV {before}")
+            back = comes_back("kwin_wayland", before)
+            back = back and drawn()
+            vm.settle(30 * SLOW)
+            check("The window manager comes back and the editor stays open", back and pid("kate") == kate, f"editor {kate}")
+            vm.screenshot("1-after-window-manager-crash")
 
-        # A frozen app.
-        vm.run(f"kill -STOP {kate}")
-        seen = press_until_seen("meta_l", "shift", "q")
-        vm.screenshot("2-frozen-app")
-        vm.key("ret")   # what a hasty press takes
-        rc2, _ = vm.wait("! pgrep -f 'valcon-rescue close'", 20 * SLOW)
-        check("Meta+Shift+Q asks, and Enter keeps the app open", seen and rc2 == 0 and pid("kate") == kate)
-        press_until_seen("meta_l", "shift", "q")
-        vm.key("tab")
-        time.sleep(1)
-        vm.key("spc")
-        rc, _ = vm.wait("! pgrep -x kate", 20 * SLOW)
-        check("The frozen app is closed", rc == 0)
-        time.sleep(SLOW)
-        vm.settle(20 * SLOW)
-        vm.screenshot("3-closed")
-        vm.key("ret")
-        rc, _ = vm.wait("pgrep -x kate", 60 * SLOW)
-        check("It opens again from the same window", rc == 0 and pid("kate") != kate)
-        rc, out = vm.run("pgrep -af notify-send")
-        check("Closing it on purpose is not called a crash", "Kate" not in out, out)
+            # A frozen app.
+            vm.run(f"kill -STOP {kate}")
+            seen = press_until_seen("meta_l", "shift", "q")
+            vm.screenshot("2-frozen-app")
+            vm.key("ret")   # what a hasty press takes
+            rc2, _ = vm.wait("! pgrep -f 'valcon-rescue close'", 20 * SLOW)
+            check("Meta+Shift+Q asks, and Enter keeps the app open", seen and rc2 == 0 and pid("kate") == kate)
+            press_until_seen("meta_l", "shift", "q")
+            vm.key("tab")
+            time.sleep(1)
+            vm.key("spc")
+            rc, _ = vm.wait("! pgrep -x kate", 20 * SLOW)
+            check("The frozen app is closed", rc == 0)
+            time.sleep(SLOW)
+            vm.settle(20 * SLOW)
+            vm.screenshot("3-closed")
+            vm.key("ret")
+            rc, _ = vm.wait("pgrep -x kate", 60 * SLOW)
+            check("It opens again from the same window", rc == 0 and pid("kate") != kate)
+            rc, out = vm.run("pgrep -af notify-send")
+            check("Closing it on purpose is not called a crash", "Kate" not in out, out)
 
-        # A crashed app.
-        vm.run("sleep 2; pkill -SEGV -x kate")
-        rc, out = told("Kate crashed")
-        vm.settle(20 * SLOW)
-        vm.screenshot("4-crash-message")
-        check("A crash is explained in one sentence", rc == 0, out)
+            # A crashed app.
+            vm.run("sleep 2; pkill -SEGV -x kate")
+            rc, out = told("Kate crashed")
+            vm.settle(20 * SLOW)
+            vm.screenshot("4-crash-message")
+            check("A crash is explained in one sentence", rc == 0, out)
 
         # An app that fills the memory, with Valcon's compressed memory and then without.
-        write("/tmp/hog.py", HOG)
-        write("/tmp/probe.py", PROBE)
-        write("/tmp/hog.desktop", "[Desktop Entry]\nType=Application\nName=Memory Hog\nExec=python3 /tmp/hog.py\n")
-        vm.run("mkdir -p ~/.local/share/applications; cp /tmp/hog.desktop ~/.local/share/applications/; kbuildsycoca6 2>/dev/null")
-        for swap in (True, False):
-            if swap:
-                rc, out = vm.run("tail -n +2 /proc/swaps")
-            else:
-                rc, out = vm.run("sudo swapoff -a; tail -n +2 /proc/swaps")
-            check("Compressed memory is " + ("on" if swap else "off for the second round"), ("zram" in out) if swap else not out, " ".join(out.split()))
-            vm.run("rm -f /tmp/probe-done /run/user/1000/valcon-rescue/*.told; pkill notify-send")
-            kwin, bar = pid("kwin_wayland"), pid("plasmashell")
-            vm.run(f"systemd-run --user -q --slice=session.slice python3 /tmp/probe.py {40 * SLOW}")
-            began = time.time()
-            vm.run("kstart --application hog", 120 * SLOW)
-            vm.wait("pgrep -f /tmp/hog.py", 30 * SLOW)
-            rc, _ = vm.wait("! pgrep -f /tmp/hog.py", 120 * SLOW)
-            took = time.time() - began
-            vm.wait("[ -e /tmp/probe-done ]", 60 * SLOW)
-            worst = vm.run("cat /tmp/worst")[1]
-            how = "with compressed memory" if swap else "without it"
-            check(f"An app that fills the memory is ended, {how}", rc == 0 and pid("kwin_wayland") == kwin and pid("plasmashell") == bar,
-                  f"after {took:.0f} s, the desktop's longest pause was {worst} s")
-            rc, out = told("Memory Hog was closed")
-            check(f"The reason is given, {how}", rc == 0 and "memory" in out, out)
-            vm.settle(20 * SLOW)
-            vm.screenshot(f"5-memory-{'swap' if swap else 'plain'}")
+        if "memory" in a.only:
+            write("/tmp/hog.py", HOG)
+            write("/tmp/probe.py", PROBE)
+            write("/tmp/hog.desktop", "[Desktop Entry]\nType=Application\nName=Memory Hog\nExec=python3 /tmp/hog.py\n")
+            vm.run("mkdir -p ~/.local/share/applications; cp /tmp/hog.desktop ~/.local/share/applications/; kbuildsycoca6 2>/dev/null")
+            for swap in (True, False):
+                if swap:
+                    rc, out = vm.run("tail -n +2 /proc/swaps")
+                else:
+                    rc, out = vm.run("sudo swapoff -a; tail -n +2 /proc/swaps")
+                check("Compressed memory is " + ("on" if swap else "off for the second round"), ("zram" in out) if swap else not out, " ".join(out.split()))
+                vm.run("rm -f /tmp/probe-done /run/user/1000/valcon-rescue/*.told; pkill notify-send")
+                kwin, bar = pid("kwin_wayland"), pid("plasmashell")
+                vm.run(f"systemd-run --user -q --slice=session.slice python3 /tmp/probe.py {40 * SLOW}")
+                began = time.time()
+                vm.run("kstart --application hog", 120 * SLOW)
+                vm.wait("pgrep -f /tmp/hog.py", 30 * SLOW)
+                rc, _ = vm.wait("! pgrep -f /tmp/hog.py", 120 * SLOW)
+                took = time.time() - began
+                vm.wait("[ -e /tmp/probe-done ]", 60 * SLOW)
+                worst = vm.run("cat /tmp/worst")[1]
+                how = "with compressed memory" if swap else "without it"
+                check(f"An app that fills the memory is ended, {how}", rc == 0 and pid("kwin_wayland") == kwin and pid("plasmashell") == bar,
+                      f"after {took:.0f} s, the desktop's longest pause was {worst} s")
+                rc, out = told("Memory Hog was closed")
+                check(f"The reason is given, {how}", rc == 0 and "memory" in out, out)
+                vm.settle(20 * SLOW)
+                vm.screenshot(f"5-memory-{'swap' if swap else 'plain'}")
 
         # A crash behind the lock screen must not open the session.
-        locked = "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive | grep true"
-        vm.run("loginctl lock-sessions")
-        vm.wait(locked, 30 * SLOW)
-        vm.settle(20 * SLOW)
-        before = pid("kwin_wayland")
-        vm.run(f"kill -SEGV {before}")
-        back = comes_back("kwin_wayland", before)
-        rc, _ = vm.wait(locked, 30 * SLOW)
-        time.sleep(3 * SLOW)
-        vm.settle(20 * SLOW)
-        vm.screenshot("6-still-locked")
-        check("The screen stays locked after a crash", back and rc == 0)
+        if "lock" in a.only:
+            locked = "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive | grep true"
+            vm.run("busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver Lock")
+            rc, _ = vm.wait(locked, 30 * SLOW)
+            check("The screen locks", rc == 0)
+            vm.settle(20 * SLOW)
+            before = pid("kwin_wayland")
+            vm.run(f"kill -SEGV {before}")
+            back = comes_back("kwin_wayland", before)
+            rc, _ = vm.wait(locked, 30 * SLOW)
+            time.sleep(3 * SLOW)
+            vm.settle(20 * SLOW)
+            vm.screenshot("6-still-locked")
+            check("The screen stays locked after a crash", back and rc == 0)
+
         rc, out = vm.run("sudo ls -A /var/lib/systemd/coredump; ls -d ~/core* /core* 2>/dev/null")
         check("No copy of a crashed app's memory is kept", not out, out)
     except (TimeoutError, RuntimeError) as e:
@@ -219,8 +228,15 @@ def main():
             vm.proc.kill()
         vm.log.close()
 
-    (a.results / "results.json").write_text(json.dumps({
-        "iso": a.iso.name, "version": VERSION, "accelerator": "kvm" if KVM else "tcg (no KVM)",
+    saved = a.results / "results.json"
+    if a.only != PARTS and saved.exists():
+        new = {c["check"] for c in checks}
+        old = json.loads(saved.read_text())
+        if old["iso_size"] != a.iso.stat().st_size:
+            raise SystemExit("the other results are from another image, so run all parts")
+        checks = [c for c in old["checks"] if c["check"] not in new] + checks
+    saved.write_text(json.dumps({
+        "iso": a.iso.name, "iso_size": a.iso.stat().st_size, "version": VERSION, "accelerator": "kvm" if KVM else "tcg (no KVM)",
         "seconds": round(time.time() - started), "checks": checks}, indent=2) + "\n")
     failed = [c for c in checks if not c["passed"]]
     print(f"{len(checks) - len(failed)} of {len(checks)} checks passed")
