@@ -131,6 +131,10 @@ animation, and `valcon-shutdown-begin` prepares it. The system closes everything
 `valcon-shutdown-end.service` only keeps a fast computer from switching off before the
 falcon has left.
 
+A frozen program can hold up shutdown for 20 seconds, not systemd's usual 90
+(`usr/lib/systemd/user.conf.d/valcon.conf`). A user service that needs longer to stop safely
+sets its own `TimeoutStopSec`.
+
 
 - Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
