@@ -73,6 +73,13 @@ The lighter drawing has two limits with the screen's scale:
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
+## Use a VPN
+
+The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
+all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. See
+[privacy/README.md](privacy/README.md).
+
 ## When something freezes or crashes
 
 `Meta+Shift+Q` closes a frozen app and everything it left behind. Crashed parts of the desktop
@@ -102,9 +109,10 @@ account of its own, and removes it again. See [gaming/README.md](gaming/README.m
 
 It boots the ISO, checks the desktop over a serial console and saves the results, the
 serial log and screenshots of the virtual display in `tests/results/`.
-`tests/inspector_test.py` does the same for Valcon Inspector, and `tests/welcome_test.py`
-for the welcome tour. `tests/test_welcome.py` checks the tour without a virtual machine and
-needs only PySide6. `tests/rescue_test.py` crashes, freezes and overfills the system.
+`tests/inspector_test.py` does the same for Valcon Inspector, `tests/privacy_test.py` for
+Valcon Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/test_welcome.py`
+checks the tour without a virtual machine and needs only PySide6.
+`tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
 
 `boot_time.py` measures how long the desktop takes to start, to compare two images:
@@ -143,7 +151,8 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
+| `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the app store, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |

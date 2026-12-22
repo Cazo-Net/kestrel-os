@@ -8,9 +8,12 @@ from pathlib import Path
 
 from . import sandbox
 from .scope import Scope, ScopeError
-from .text import clean, line
+from .text import clean, defuse, line
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
+# What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
+FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
+                   r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|saved output)\.?")
 
 
 def now():
@@ -153,8 +156,12 @@ class Engagement(Workspace):
             output = self.output(number)
         except (KeyError, TypeError, ValueError):
             raise ValueError("give the number of the run that shows this") from None
-        evidence = line(f.get("evidence", ""), 500)
-        if len(evidence) < 4 or evidence.lower() not in " ".join(clean(output).lower().split()):
+        # The model may copy Valcon's frame along with the output, and lay it out differently. Neither is evidence,
+        # so the frame is dropped and both sides are compared without white space.
+        evidence = line(FRAME.sub(" ", str(f.get("evidence", ""))), 500)
+        squeeze = lambda text: "".join(text.lower().split())
+        found = squeeze(evidence)
+        if len(found) < 4 or not any(found in squeeze(seen) for seen in (clean(output), defuse(output))):
             raise ValueError(f"evidence must be copied exactly from the output of run {number}")
         result = {"title": line(f.get("title", "")), "severity": severity, "target": target.text,
                   "run": number, "evidence": evidence}

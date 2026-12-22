@@ -179,12 +179,12 @@ class Chat:
         content = (f"{question}\n\nNotes from Valcon that may help. They are right for this system, so prefer them to what you "
                    f"remember, and give the exact menu names and commands:\n{known}") if known else question
         self.messages.append({"role": "user", "content": content})
-        reminded = False
+        reminded, refused = False, {}
         for step in range(STEPS + 1):
             self.trim()
-            offer = functions(self.engagement) if step < STEPS else None
             try:
-                text, calls = self.model.chat(self.messages, offer, self.ui.stream)
+                # Offered on the last turn too: a call that the model makes without them arrives as text.
+                text, calls = self.model.chat(self.messages, functions(self.engagement), self.ui.stream)
             except KeyboardInterrupt:
                 self.ui.say("(stopped)")
                 self.messages.append({"role": "assistant", "content": "(stopped by the tester)"})
@@ -193,7 +193,7 @@ class Chat:
             if not calls:
                 self.check(text)
                 self.messages.append(message)
-                if PROMISE.search(text) and not reminded and offer:
+                if PROMISE.search(text) and not reminded and step < STEPS:
                     reminded = True  # a small model sometimes announces a step and then stops
                     self.ui.stream("\n\n")
                     self.messages.append({"role": "user", "content": "(Valcon: you announced or offered a step. Do it now with a "
@@ -201,8 +201,21 @@ class Chat:
                     continue
                 return
             call = calls[0]
+            same = (call["name"], call["arguments"])
+            if step == STEPS or refused.get(same, 0) > 1:
+                why = ("Valcon refused the same step twice, so I stopped." if refused.get(same, 0) > 1 else
+                       f"I stopped after {STEPS} steps. Say \"go on\" if I should continue.")
+                self.ui.say(why)
+                self.messages.append({"role": "assistant", "content": why})
+                return
             message["tool_calls"] = [{"id": f"call{len(self.messages)}", "type": "function", "function": call}]
             result = self.call(call["name"], call["arguments"])
+            if result.startswith("Refused by Valcon"):
+                refused[same] = refused.get(same, 0) + 1
+                if refused[same] > 1:
+                    result += "\nThat is the same call again. Do not send it again: tell the user in words what went wrong."
+            if step == STEPS - 1:
+                result += "\nThat was the last step. Do not call another function: tell the user in words what you found."
             # A small model easily forgets what it was looking something up for.
             result += f"\nThe user's question was: {defuse(excerpt(self.question, 600))}"
             try:  # the chat template needs valid JSON when the call is replayed
