@@ -55,11 +55,11 @@ if [ ! -f "$builder/.ready" ]; then
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
-# What the build itself needs. A desktop can add its own, such as a compiler.
+# What the build itself needs. A desktop and our own apps can add more, such as a compiler.
 tools="live-build librsvg2-bin python3 fonts-inter grub-common"
-if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
-	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
-fi
+for list in "$here/desktops/$desktop/build-packages.list" "$here/apps/build-packages.list"; do
+	[ ! -f "$list" ] || tools="$tools $(grep -v '^#' "$list" | tr '\n' ' ')"
+done
 if ! chroot "$builder" dpkg -s $tools >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
@@ -110,6 +110,10 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/se
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+# The traffic counter of Valcon Monitor is the one part of our apps that has to be compiled.
+rm -rf "$work/traffic"
+cp -r "$here/apps/traffic" "$work/traffic"
+in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
