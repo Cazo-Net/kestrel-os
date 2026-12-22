@@ -4,6 +4,8 @@
 here=/usr/lib/valcon-setup
 done=/run/valcon-setup-done
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+# KWin makes KDE's list of apps, and the desktop uses it later. Without this, no app would be in it.
+export XDG_MENU_PREFIX=plasma-
 # How to draw without 3D graphics, the same as the desktop.
 graphics=/etc/xdg/plasma-workspace/env/valcon-graphics.sh
 [ ! -e "$graphics" ] || . "$graphics"
