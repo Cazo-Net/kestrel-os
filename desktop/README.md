@@ -62,6 +62,11 @@ the desktop in a lighter way: no window shadows, animations or blur, and a fract
 processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
 in `/etc/environment` and log in again.
 
+KWin's lighter drawing leaves old pixels at the right and bottom edges when the screen size
+divided by the scale is not a whole number, such as 105 % on 1920x1080. At each login
+`valcon-screen-scale` moves such a scale to the nearest clean one. A scale chosen later in
+Settings is corrected at the next login.
+
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
