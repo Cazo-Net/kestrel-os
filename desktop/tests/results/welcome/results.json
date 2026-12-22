@@ -1,0 +1,52 @@
+[
+  {
+    "check": "The desktop starts",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The tour stays closed with valcon.nowelcome",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The tour opens by itself at the first login",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Choosing a theme changes the desktop",
+    "passed": true,
+    "detail": "* arctic     Cold moonlight on ice"
+  },
+  {
+    "check": "Open starts Valcon Customize, and the tour stays",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The last button closes the tour",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "The tour does not come back at the next login",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Typing \"tour\" in the launcher opens it again",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Escape closes it",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "No errors from the tour",
+    "passed": true,
+    "detail": ""
+  }
+]

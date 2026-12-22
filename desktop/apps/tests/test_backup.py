@@ -550,7 +550,8 @@ class TestWindow(Case):
         self.wait()
         w.suggest()
         self.shot("2-passphrase")
-        for first, second, kept, part in (("short", "short", True, "at least 12"), (GOOD, GOOD + "x", True, "not the same"), (GOOD, GOOD, False, "Confirm")):
+        for first, second, kept, part in (("short", "short", True, "at least 12"), ("password2026", "password2026", True, "passphrase is too easy"),
+                                          (GOOD, GOOD + "x", True, "not the same"), (GOOD, GOOD, False, "Confirm")):
             w.first.setText(first)
             w.second.setText(second)
             w.kept.setChecked(kept)

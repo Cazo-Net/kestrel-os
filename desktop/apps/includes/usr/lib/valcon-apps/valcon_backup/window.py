@@ -325,7 +325,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 store.check_password(secret)   # the same rule as for vaults
             except store.VaultError as e:
-                problem = str(e)
+                problem = str(e).replace("password", "passphrase")
             if not problem and secret != self.second.text():
                 problem = "The two passphrases are not the same."
             if not problem and not self.kept.isChecked():

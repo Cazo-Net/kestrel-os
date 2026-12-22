@@ -1,0 +1,383 @@
+#!/usr/bin/python3
+"""Valcon's welcome tour: pick a theme, learn the shortcuts, find Valcon's apps.
+
+  valcon-welcome                 open the tour
+  valcon-welcome --first-start   open it only if this user has not seen it yet
+
+The desktop runs the second form at every login. Boot with valcon.nowelcome to keep the
+tour closed.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+SEEN = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state") / "valcon/welcome-seen"
+LIVE = pathlib.Path("/run/live/medium")
+CMDLINE = pathlib.Path("/proc/cmdline")
+TOOLS = pathlib.Path("/usr/share/valcon-tools/tools.list")
+
+
+def boot_options():
+    return CMDLINE.read_text().split()
+
+
+def is_first_start():
+    """valcon.install means that the installer opens by itself, so the tour stays away."""
+    return not SEEN.exists() and not {"valcon.install", "valcon.nowelcome"} & set(boot_options())
+
+
+def wait_for_desktop():
+    """The startup screen covers everything until the desktop is ready."""
+    end = time.monotonic() + 120
+    while time.monotonic() < end and subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "ksplashqml"],
+                                                    stdout=subprocess.DEVNULL).returncode == 0:
+        time.sleep(0.5)
+
+
+FIRST_START = sys.argv[1:] == ["--first-start"]
+if __name__ == "__main__" and FIRST_START:
+    # Before Qt loads, because this runs at every login.
+    if not is_first_start():
+        sys.exit()
+    wait_for_desktop()
+
+from PySide6.QtCore import QProcess, QRectF, QSize, QStandardPaths, Qt
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QDialog, QGridLayout, QLabel, QSizePolicy, QStackedWidget, QWidget
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+from valcon_apps import ui
+
+# valcon-desktop knows the themes and shortcuts, and changes them.
+TOOL = str(pathlib.Path(__file__).resolve().with_name("valcon-desktop"))
+sys.dont_write_bytecode = True
+_loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
+desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
+_loader.exec_module(desktop)
+
+# Round corners in pixels, as in the style guide: cards, then smaller things.
+CORNER, SMALL_CORNER = 10, 6
+Role = QPalette.ColorRole
+
+# The shortcuts worth learning first, by their description in shortcuts.tsv.
+SHORTCUTS = ("Open a terminal", "Open the browser", "Open files", "Search and run", "Close the window",
+             "See all windows", "Go to workspace 2", "Turn tiling on or off", "Lock the screen")
+
+# Valcon's own apps, by desktop file. Only those in this system are shown.
+APPS = (
+    ("valcon-customize", "Customize", "Change themes, windows, the dock and shortcuts."),
+    ("valcon-recon", "Recon", "Map a client's systems inside the scope, then report."),
+    ("valcon-ai", "Valcon AI", "Ask about this computer and your tests. Works offline."),
+    ("valcon-vault", "Vault", "Keep encrypted notes and evidence for each client."),
+    ("valcon-backup", "Backup", "Copy your files, encrypted, to a USB disk or your server."),
+    ("valcon-inspector", "Inspector", "Check a suspicious file safely, or right-click it in Files."),
+)
+
+
+def installed(name):
+    return bool(QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, f"{name}.desktop"))
+
+
+def tool_count():
+    """How many security tools this system has. Lines for data, such as wordlists, don't count."""
+    if not TOOLS.is_file():
+        return 0
+    stages = [line.split("|")[0] for line in TOOLS.read_text().splitlines() if "|" in line and line[0] != "#"]
+    return len([s for s in stages if s != "Data"])
+
+
+def rounded(path, size, radius, ratio):
+    """A picture with round corners, sharp on displays with scaling."""
+    whole = QPixmap(path).scaled(size * ratio, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    result = QPixmap(whole.size())
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    shape = QPainterPath()
+    shape.addRoundedRect(QRectF(result.rect()), radius * ratio, radius * ratio)
+    painter.setClipPath(shape)
+    painter.drawPixmap(0, 0, whole)
+    painter.end()
+    result.setDevicePixelRatio(ratio)
+    return result
+
+
+def round_box(widget, corner, line, line_width, fill):
+    """Draw a widget's background and return the painter, to draw more."""
+    p = QPainter(widget)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(line, line_width))
+    p.setBrush(fill)
+    inset = line_width / 2
+    p.drawRoundedRect(QRectF(widget.rect()).adjusted(inset, inset, -inset, -inset), corner, corner)
+    return p
+
+
+def card(icon, title, text, *more):
+    """A picture with a title and a sentence, and more widgets at its right."""
+    picture = QLabel()
+    picture.setFixedSize(44, 44)
+    picture.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("valcon")).pixmap(picture.size(), picture.devicePixelRatioF()))
+    result = ui.Card(across=True, gap=16)
+    row = result.layout()
+    row.addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
+    row.addLayout(ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4), 1)
+    for widget in more:
+        row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+    return result
+
+
+class Key(QLabel):
+    """A key of the keyboard."""
+
+    def __init__(self, name):
+        super().__init__({"Return": "Enter"}.get(name, name))
+        self.setFont(ui.font("strong"))
+        self.setContentsMargins(9, 3, 9, 5)
+
+    def paintEvent(self, event):
+        round_box(self, SMALL_CORNER, ui.tint(.24), 1, ui.tint(.13)).end()
+        super().paintEvent(event)
+
+
+class Dots(QWidget):
+    """Shows which page of the tour this is."""
+
+    def __init__(self, count):
+        super().__init__()
+        self.count, self.here = count, 0
+        self.setFixedSize(16 * count - 8, 8)
+
+    def show_page(self, number):
+        self.here = number
+        self.setAccessibleName(f"Step {number + 1} of {self.count}")
+        self.update()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(self.count):
+            p.setBrush(ui.tint(1, Role.Highlight) if i == self.here else ui.tint(.28))
+            p.drawEllipse(16 * i, 0, 8, 8)
+
+
+class Choice(QAbstractButton):
+    """A theme to pick: its picture, its name, and a frame in the accent color when chosen."""
+    PICTURE, MARGIN = QSize(240, 135), 10
+
+    def __init__(self, theme):
+        super().__init__()
+        self.setText(theme["title"].removeprefix("Valcon "))
+        self.setToolTip(theme["description"])
+        self.setAccessibleDescription(theme["description"])
+        self.setCheckable(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.picture = rounded(theme["preview"], self.PICTURE, SMALL_CORNER, self.devicePixelRatioF())
+
+    def sizeHint(self):
+        return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)
+
+    def paintEvent(self, _event):
+        chosen = self.isChecked()
+        line = ui.tint(1, Role.Highlight) if chosen else ui.tint(.6 if self.hasFocus() else .14)
+        p = round_box(self, CORNER, line, 2 if chosen else 1, ui.tint(.13 if self.underMouse() or self.hasFocus() else .07))
+        p.drawPixmap((self.width() - self.PICTURE.width()) // 2, self.MARGIN, self.picture)
+        p.setFont(ui.font("strong" if chosen else ""))
+        p.setPen(self.palette().color(Role.WindowText))
+        p.drawText(self.rect().adjusted(0, 0, 0, -self.MARGIN + 2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom, self.text())
+
+
+class Picture(QWidget):
+    """The current theme's wallpaper, fading into the window."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(330)
+        self.picture = QPixmap()
+
+    def load(self):
+        theme = desktop.themes().get(desktop.current_theme())
+        found = theme and next(pathlib.Path("/usr/share/wallpapers", theme["scheme"]).glob("contents/images/*"), None)
+        self.picture = QPixmap(str(found)).scaledToWidth(1920, Qt.TransformationMode.SmoothTransformation) if found else QPixmap()
+        self.update()
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        if not self.picture.isNull():
+            # From just above the falcon, as much as fits.
+            scale = self.picture.width() / self.width()
+            painter.drawPixmap(QRectF(self.rect()), self.picture,
+                               QRectF(0, self.picture.height() * .035, self.picture.width(), self.height() * scale))
+        back = self.palette().color(Role.Window)
+        clear = QColor(back)
+        clear.setAlpha(0)
+        fade = QLinearGradient(0, self.height() * .62, 0, self.height())
+        fade.setColorAt(0, clear)
+        fade.setColorAt(1, back)
+        painter.fillRect(self.rect(), fade)
+
+
+class Tour(ui.ThemeWatch, QDialog):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Welcome to Valcon")
+        self.live = LIVE.is_dir()
+        self.jobs, self.running = [], None
+        self.picture = Picture()
+        self.pages = QStackedWidget()
+        for page in (self.welcome_page(), self.themes_page(), self.shortcuts_page(), self.apps_page(), self.ready_page()):
+            self.pages.addWidget(page)
+
+        self.skip = ui.button("Skip the tour", self.accept)
+        self.skip.setFlat(True)
+        self.back = ui.button("Back", lambda: self.go(-1))
+        self.next = ui.button("Next", lambda: self.go(1), main=True)
+        self.dots = Dots(self.pages.count())
+        foot = QGridLayout()
+        foot.setContentsMargins(24, 16, 24, 24)
+        foot.addWidget(self.skip, 0, 0, Qt.AlignmentFlag.AlignLeft)
+        foot.addWidget(self.dots, 0, 1, Qt.AlignmentFlag.AlignCenter)
+        foot.addLayout(ui.box(self.back, self.next, across=True), 0, 2, Qt.AlignmentFlag.AlignRight)
+        foot.setColumnStretch(0, 1)
+        foot.setColumnStretch(2, 1)
+        self.setLayout(ui.box(self.pages, foot, gap=0))
+        self.layout().setStretch(0, 1)
+        self.show_page(0)
+        self.resize(900, 580)
+
+    # Moving through the tour
+    def go(self, step):
+        page = self.pages.currentIndex() + step
+        if page == self.pages.count():
+            self.accept()
+        else:
+            self.show_page(page)
+
+    def show_page(self, number):
+        self.pages.setCurrentIndex(number)
+        last = number == self.pages.count() - 1
+        self.skip.setVisible(not last)
+        self.back.setVisible(number > 0)
+        self.next.setText("Start using Valcon" if last else "Next" if number else "Start the tour")
+        self.next.setFocus()
+        self.dots.show_page(number)
+
+    def restyle(self):
+        self.picture.load()
+
+    # Pages
+    def page(self, title, text, *parts):
+        words = ui.box(ui.label(title, "title"), ui.label(text, muted=True), gap=4)
+        return ui.page(words, *parts, 1, margins=(24, 24, 24, 0), gap=16)
+
+    def grid(self, widgets, columns, gap=12, down=False):
+        """Widgets in columns of the same width, filled row by row or, with down, column by column."""
+        grid = QGridLayout()
+        grid.setSpacing(gap)
+        rows = -(-len(widgets) // columns)
+        for i, widget in enumerate(widgets):
+            grid.addWidget(widget, *((i % rows, i // rows) if down else divmod(i, columns)))
+        for column in range(columns):
+            grid.setColumnStretch(column, 1)
+        return grid
+
+    def welcome_page(self):
+        lines = ["Choose a look, learn a few shortcuts and see where your tools are. It takes about a minute."]
+        if self.live and "persistence" not in boot_options():
+            lines.append("Valcon is running without being installed, so it forgets your changes when you restart.")
+        words = ui.box(ui.label("Welcome to Valcon", "title"), *(ui.label(line, muted=True) for line in lines), margins=(24, 0, 24, 8))
+        self.picture.load()
+        page = ui.page(self.picture, words)
+        page.layout().setStretch(0, 1)
+        return page
+
+    def themes_page(self):
+        group = QButtonGroup(self)
+        now, choices = desktop.current_theme(), []
+        for name, theme in desktop.themes().items():
+            choice = Choice(theme)
+            choice.setChecked(name == now)
+            choice.clicked.connect(lambda _checked, n=name: self.set_theme(n))
+            group.addButton(choice)
+            choices.append(choice)
+        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.",
+                         self.grid(choices, 3))
+
+    def shortcuts_page(self):
+        keys = dict(desktop.shortcuts())
+        rows = [("Open the launcher", "Meta")] + [(text, keys[text]) for text in SHORTCUTS if keys.get(text, "Not set") != "Not set"]
+        cards = [ui.Card(ui.label(text, wrap=False), 1, *map(Key, combination.split(" or ")[0].split("+")),
+                         across=True, margins=(16, 9, 12, 9), gap=4) for text, combination in rows]
+        every = ui.button("See or change all shortcuts", lambda: self.start("valcon-customize", "shortcuts"))
+        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone to open the launcher.",
+                         self.grid(cards, 2, down=True), ui.box(every, 1, across=True))
+
+    def apps_page(self):
+        apps = [(name, title, text, ("kstart", "--application", name)) for name, title, text in APPS if installed(name)]
+        if count := tool_count():
+            apps.append(("utilities-terminal", "Security tools", f"{count} tools, in the launcher under Discover, Scan and Validate.",
+                         ("konsole", "--hold", "-e", "valcon-tools")))
+        cards = []
+        for icon, title, text, command in apps:
+            button = ui.button("Open", lambda c=command: self.start(*c))
+            button.setAccessibleName(f"Open {title}")
+            cards.append(card(icon, title, text, button))
+        return self.page("Meet your tools", "Open one now, or find them later in the launcher.", self.grid(cards, 2))
+
+    def ready_page(self):
+        notes = [card("security-high", "Test only with permission",
+                      "Scan or attack a system only when its owner has agreed in writing, and stay inside the agreed scope. "
+                      "Without permission it is illegal in many countries."),
+                 card("valcon-welcome", "Take the tour again", "Open the launcher and type “tour”.")]
+        if self.live and installed("io.calamares.calamares"):
+            notes.append(card("valcon-install", "Keep Valcon on this computer",
+                              "Open the launcher and type “install”. The installer shows you a summary before it changes a disk."))
+        return self.page("You are ready", "One rule, and where to find things.", self.grid(notes, 1))
+
+    # Actions
+    def start(self, *command):
+        QProcess.startDetached(command[0], list(command[1:]))
+
+    def set_theme(self, name):
+        """Themes take a moment to apply, so run one at a time and keep only the last choice."""
+        self.jobs = [name]
+        self.next_job()
+
+    def next_job(self):
+        if self.running or not self.jobs:
+            return
+        self.running = QProcess(self)
+        self.running.finished.connect(self.theme_set)
+        self.running.start(TOOL, ["theme", self.jobs.pop()])
+
+    def theme_set(self, code, _status):
+        error = bytes(self.running.readAllStandardError()).decode(errors="replace").strip()
+        self.running = None
+        if code:
+            ui.tell(self, "The theme did not change", error)
+        self.picture.load()
+        self.next_job()
+
+    def done(self, result):
+        # Closing the window must not stop a theme halfway.
+        if self.running:
+            self.running.waitForFinished(20000)
+        super().done(result)
+
+
+def tour():
+    SEEN.parent.mkdir(parents=True, exist_ok=True)
+    SEEN.touch()
+    return Tour()
+
+
+if __name__ == "__main__":
+    ui.start("valcon-welcome", "Welcome to Valcon", tour)
