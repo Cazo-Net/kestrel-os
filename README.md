@@ -37,6 +37,8 @@ host's bootloader or disks.
 | `docs/` | Design notes |
 | `desktop/` | The separate Debian-based desktop preview |
 | `cli/` | The `valcon` command: scans a domain through a CAZO server |
+| `server/` | The website, download server and signed update repository |
+| `packaging/` | Builds the `valcon-cli` and `valcon-archive-keyring` packages |
 | `core/`, `ui/`, `runtime/` | Reserved, not implemented yet |
 
 Buildroot is fetched into `upstream/` and is never modified or committed here.
