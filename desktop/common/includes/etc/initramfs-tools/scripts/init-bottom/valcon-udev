@@ -1,0 +1,14 @@
+#!/bin/sh
+# Make sure that the early start's device manager is gone before the system starts its own.
+#
+# Debian's script "udev" asks it to stop, but with systemd 257 that request can get lost: udevd
+# ignores a message that comes between its accept() and its SO_PASSCRED, and udevadm reports
+# success all the same. The old one then runs on next to the real one. It has only the few rules
+# of the initramfs and repeats each event without its tags, which the login manager reads as
+# "this device has left the seat": no picture, or no keyboard and mouse.
+[ "$1" != prereqs ] || { echo udev; exit 0; }
+for process in /proc/[0-9]*; do
+	if read -r name && [ "$name" = systemd-udevd ]; then
+		kill "${process#/proc/}"
+	fi < "$process/comm"
+done 2>/dev/null
