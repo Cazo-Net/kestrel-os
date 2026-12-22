@@ -116,12 +116,6 @@ class Window(QWidget):
         super().showEvent(event)
         QTimer.singleShot(400, self.builder.start)
 
-    def keep_in_sight(self, _before, now):
-        """Scroll to what the keyboard has come to."""
-        page = self.open_page()
-        if now and page and page.isAncestorOf(now) and QApplication.mouseButtons() == Qt.MouseButton.NoButton:
-            page.keep_in_sight(now)
-
     # What is set now
 
     def questions(self):
@@ -252,7 +246,6 @@ def main():
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     from customize_pages import PAGES   # after the application, because pages measure with its font
     window = Window(PAGES)
-    app.focusChanged.connect(window.keep_in_sight)
     window.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
     window.show()
     sys.exit(app.exec())

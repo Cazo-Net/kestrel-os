@@ -40,9 +40,6 @@ class Page(QWidget):
     def set_edge(self, edge):
         self.column.setContentsMargins(edge, 24, edge, 30)
 
-    def keep_in_sight(self, widget):
-        self.area.ensureWidgetVisible(widget, 0, 30)
-
     def part(self, title, note="", column=None, button=None):
         """The heading of what comes next, with a button at its end."""
         column = column or self.column

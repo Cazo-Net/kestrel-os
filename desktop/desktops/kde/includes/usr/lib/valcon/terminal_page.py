@@ -260,11 +260,6 @@ class Terminal(Page):
         self.set_edge(self.edge)
         self.small.setVisible(not self.preview.large())
 
-    def keep_in_sight(self, widget):
-        area = self.sheets.currentWidget()
-        if area.isAncestorOf(widget):
-            area.ensureWidgetVisible(widget, 0, 30)
-
     def show_tab(self, number):
         if number not in self.made:
             sheet = QWidget()

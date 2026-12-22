@@ -780,6 +780,13 @@ class Scroll(QScrollArea):
         inner.rangeChanged.connect(self.fit)
         inner.valueChanged.connect(self.bar.setValue)
         self.bar.valueChanged.connect(inner.setValue)
+        QApplication.instance().focusChanged.connect(self.keep_in_sight)
+
+    def keep_in_sight(self, before, now):
+        """Scroll to what the keyboard has come to, but not when the user only comes back to the window."""
+        page = self.widget()
+        if before and now and page and page.isAncestorOf(now) and QApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            self.ensureWidgetVisible(now, 0, 30)
 
     def fit(self):
         inner, wide = self.verticalScrollBar(), self.bar.sizeHint().width()
