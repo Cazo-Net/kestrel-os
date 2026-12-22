@@ -21,6 +21,9 @@ screenedgeEnabled=false
 [Windows]
 ElectricBorderPushbackPixels=0
 
+[TabBox]
+LayoutName=com.cazonet.valcon.windows
+
 # The top left corner is where the falcon button appears, so it opens nothing else.
 [Effect-overview]
 BorderActivate=9

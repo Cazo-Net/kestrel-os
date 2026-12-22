@@ -357,6 +357,17 @@ def main():
         check("Windows snap side by side", tiled, out)
         vm.settle(20 * slow)
         vm.screenshot("6-snapped")
+        # The amber row in the middle of the display. KWin has a plain switcher of its own, which it
+        # shows when Valcon's has a fault.
+        vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 3000 * slow})
+        for _ in range(3 * slow):
+            time.sleep(0.8)
+            switcher = sum(p[0] > p[2] + 100 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 40
+            if switcher:
+                vm.screenshot("6-switcher")
+                break
+        check("Alt+Tab lists the open windows", switcher)
+        time.sleep(3 * slow)
         vm.key("meta_l", "t")
         rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = false ]", 20 * slow)
         check("Meta+T stops the snapping", rc == 0)
