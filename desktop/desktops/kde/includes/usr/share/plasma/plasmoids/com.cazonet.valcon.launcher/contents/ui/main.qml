@@ -58,6 +58,8 @@ PlasmoidItem {
         id: processRunner
     }
 
+    Recolor {}
+
     Plasmoid.icon: Plasmoid.configuration.icon
     Plasmoid.contextualActions: [
         PlasmaCore.Action {

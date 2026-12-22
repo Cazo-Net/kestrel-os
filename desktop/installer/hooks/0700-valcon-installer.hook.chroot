@@ -1,0 +1,16 @@
+#!/bin/sh
+# Keep the two conflicting GRUB packages in the image, so installing needs no network.
+set -e
+dir=/usr/share/valcon/grub-packages
+mkdir -p $dir
+cd $dir
+apt-get -o APT::Sandbox::User=root download grub-pc grub-efi-amd64
+[ "$(ls ./*.deb | wc -l)" = 2 ]
+# The live system must not install updates into memory. finish-install turns them on.
+rm -f /etc/apt/apt.conf.d/20auto-upgrades
+systemctl disable unattended-upgrades.service
+chmod +x /usr/bin/install-valcon /usr/share/valcon/finish-install
+# Calamares brings its own menu entry, without our launcher.
+dpkg-divert --local --rename --divert /usr/share/valcon/calamares.desktop --add /usr/share/applications/calamares.desktop
+# smartctl is for the hardware check. Its service would watch the disks all the time.
+systemctl disable smartmontools.service

@@ -1,0 +1,9 @@
+# Only the boot menu entry that Valcon Graphics adds with NVIDIA's driver starts this. That driver
+# keeps the free one from loading by itself, so it is loaded by its name here.
+[Unit]
+Description=Load the free graphics driver
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe nouveau

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the vault's storage: python3 test_vault.py. Needs python3-nacl."""
 import base64
+import contextlib
 import copy
 import hashlib
 import json
@@ -413,6 +414,30 @@ class Strangers(Base):
         (self.folder / "vault.json").write_bytes(theirs)
         with self.assertRaises(Damaged):
             Vault.open(self.folder, GOOD)
+
+
+class Places(Base):
+    """Where the vaults of one client may be."""
+
+    def test_real_folders_of_this_user(self):
+        client = self.top / "client"
+        client.mkdir()
+        store.check_place(client / "vaults")      # not there yet
+        (client / "vaults").mkdir()
+        store.check_place(client / "vaults")
+
+    def test_everything_else(self):
+        client = self.top / "client"
+        client.mkdir()
+        (client / "link").symlink_to(self.top)
+        (client / "dangling").symlink_to(self.top / "nothing")
+        (client / "file").touch()
+        (self.top / "way").symlink_to(client)
+        for folder, why in ((client / "link", "is a link"), (client / "dangling", "is a link"), (client / "file", "a file"),
+                            (self.top / "way/vaults", "is a link"), (client / "no/vaults", "does not exist"), (client / "file/vaults", "a file"),
+                            (pathlib.Path("vaults"), "full path"), (pathlib.Path("/usr/vaults"), "another user" if os.getuid() else "")):
+            with self.subTest(str(folder)), self.assertRaisesRegex(VaultError, why) if why else contextlib.nullcontext():
+                store.check_place(folder)
 
 
 class Copies(Base):

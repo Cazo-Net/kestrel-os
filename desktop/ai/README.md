@@ -12,7 +12,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - Commands the model suggests run in a sandbox: no network, read-only disk, one writable work folder.
 - Scans run only against targets in the client's `scope.toml`, inside its dates, with an allowed list of options.
 - Text from files, logs and scanners is marked as untrusted before the model sees it.
-- A finding is saved only if its evidence is in the saved output of a run, and the user confirms it.
+- A finding is saved only if a run's saved output shows it on a line about that target, and the user confirms it. The evidence kept is the output's own words, not the model's.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
@@ -20,7 +20,23 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
   Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE
   number that the model brings up from memory is pointed out.
 
+A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
+waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
+
 The model server runs in its own sandbox and is reached through a socket in the user's private folder.
+
+## Changing the look
+
+Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
+It can change the theme, accent colour, wallpaper, text size, dock, tiling, gaps and workspaces, and the terminal's
+settings on images that have `valcon-terminal`. For other things it can open the right settings page.
+
+To undo, press Undo under the answer, or type `undo`. The last 20 changes are kept. The same changes work without
+the model:
+
+    valcon-ai look              # what can be set
+    valcon-ai look theme light
+    valcon-ai undo
 
 ## Build
 
@@ -36,7 +52,7 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_assistant.py     # the rules, with a scripted model
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
-    python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU
+    python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
 
@@ -56,8 +72,25 @@ To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai
 
 On a 4-core 2.1 GHz cloud machine without a GPU: the model loads in about 5 seconds from a fast disk, uses about
 4.7 GB of memory and writes about 5 tokens a second, so an answer takes 20 seconds to 2 minutes. Use it on a
-computer with at least 8 GB.
+computer with at least 8 GB. With less than 4.7 GB free it says so and does not load the model.
 
-With the real model, 15 of 17 questions passed on the full run. The other two passed when asked again after a fix
-(`tests/results/`). It still gets details wrong: in one passing answer it named a package that Debian does not have.
-Check what it says before you rely on it.
+Real-model results are in `tests/results/`:
+
+- `model-results.json`: 17 questions with the scanners installed, including a scan, a finding and a report. 15
+  passed on the full run and 2 when asked again after a fix. In one passing answer it named a package that
+  Debian does not have.
+- `model-results-image.json`: 13 questions run from the built image's own files with no network, without the
+  scanners. All 13 passed the automatic check, but reading them shows two weak answers. Asked about CVE-2021-44228
+  it described a Windows SMB flaw, which is wrong; the check passed only because Valcon added its own warning that
+  it had no record. Asked how to confirm a SQL injection it first looked at the network for no reason.
+
+It is a small model. Check what it says before you rely on it.
+
+Changes of look, asked of the real model offline: "make it white", a pink accent, the user's own picture, bigger text
+and the dock on the left were done right, and "make it red" offered a red accent. "I want a dark look with red" set
+the dark theme and only suggested the accent. In QEMU each change and its undo worked on the real desktop
+(`../tests/results-ai/`). Without KVM the model in the virtual machine is too slow to finish an answer in an hour.
+
+The smaller model for slow computers, Qwen3.5 2B (`valcon-ai model get light`, 1.3 GB), passed 8 of 13 questions
+with an earlier version of the assistant's code and used at most 2.1 GB of memory. Its speed has not been compared
+with the standard model under equal conditions. It is less accurate, so it is only an option.

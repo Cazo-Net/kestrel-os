@@ -3,7 +3,6 @@ plasma-desktop
 plasma-workspace
 plasma-nm
 plasma-pa
-plasma-systemmonitor
 bluedevil
 kscreen
 powerdevil
@@ -17,12 +16,13 @@ sddm
 sddm-theme-breeze
 systemsettings
 konsole
-dolphin
 kate
 ark
 okular
 gwenview
 kde-spectacle
+kcalc
+haruna
 kinfocenter
 kmenuedit
 python3-pyside6.qtwidgets
@@ -30,16 +30,21 @@ qdbus-qt6
 # con2fbmap in this package turns the text console on again after the boot screen
 fbset
 # live-build runs with recommended packages off, so these are named here
+baloo6
 kde-cli-tools
+libnotify-bin
 kde-config-screenlocker
 kio-extras
 ksystemstats
 libcanberra-pulse
 libkf6kcmutils-bin
+libpam-kwallet5
 pkexec
 qt6-image-formats-plugins
+sonnet6-plugins
 qt6-svg-plugins
 qt6-virtualkeyboard-plugin
 qt6-wayland
 sound-theme-freedesktop
 xdg-desktop-portal-gtk
+mesa-utils

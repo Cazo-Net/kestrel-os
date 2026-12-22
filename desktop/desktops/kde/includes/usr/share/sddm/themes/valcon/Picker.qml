@@ -13,19 +13,28 @@ Controls.AbstractButton {
 
     visible: choices.count > 1
     hoverEnabled: true
-    padding: 10
+    height: 44
+    padding: 12
     focusPolicy: Qt.TabFocus
     onClicked: popup.open()
     Keys.onReturnPressed: click()
 
-    contentItem: Text {
-        text: picker.currentText + "  ⌄"
-        color: picker.hovered || picker.visualFocus ? config.text : config.muted
-        font { family: config.font; pixelSize: 14 }
+    contentItem: Row {
+        spacing: 8
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: picker.currentText
+            color: picker.hovered || picker.visualFocus ? config.text : config.muted
+            font { family: config.font; pixelSize: 15 }
+        }
+        Line {
+            anchors.verticalCenter: parent.verticalCenter
+            size: 16
+            path: "M6 15l6 -6l6 6"
+        }
     }
     background: Rectangle {
-        radius: 8
-        color: Qt.alpha(config.text, picker.hovered ? 0.10 : 0)
+        color: Qt.alpha(config.text, picker.down ? 0.16 : picker.hovered ? 0.09 : 0)
         border.width: picker.visualFocus ? 2 : 0
         border.color: config.accent
     }
@@ -33,14 +42,13 @@ Controls.AbstractButton {
     Controls.Popup {
         id: popup
         y: -height - 6
-        padding: 6
-        width: 240
+        padding: 1
+        width: 260
         focus: true
         onOpened: choices.forceActiveFocus()
         background: Rectangle {
-            radius: 12
-            color: config.panel
-            border.color: Qt.alpha(config.text, 0.16)
+            color: config.sheet
+            border.color: config.line
         }
         contentItem: ListView {
             id: choices
@@ -58,12 +66,11 @@ Controls.AbstractButton {
                 contentItem: Text {
                     text: choice.text
                     elide: Text.ElideRight
-                    color: choice.highlighted ? config.accent : config.text
-                    font { family: config.font; pixelSize: 14 }
+                    color: choice.highlighted ? config.onAccent : config.text
+                    font { family: config.font; pixelSize: 15 }
                 }
                 background: Rectangle {
-                    radius: 8
-                    color: Qt.alpha(config.text, choice.hovered ? 0.10 : 0)
+                    color: choice.highlighted ? config.accent : Qt.alpha(config.text, choice.hovered ? 0.09 : 0)
                 }
                 onClicked: { picker.picked(index); popup.close(); }
             }

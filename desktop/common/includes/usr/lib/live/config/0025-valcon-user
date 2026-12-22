@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs at boot, before live-config's own user-setup, and does the same with one useradd
+# call. user-setup starts adduser once for each group, which made it the slowest part of
+# the whole startup. With options that this does not know, user-setup still does the work.
+set -e
+. /usr/lib/live/init-config.sh
+[ ! -e /var/lib/live/config/user-setup ] || exit 0
+name=$LIVE_USERNAME fullname=$LIVE_USER_FULLNAME
+for option in ${LIVE_CONFIG_CMDLINE:-$(cat /proc/cmdline)}; do
+	case $option in
+	*user-default-groups=* | *noroot*) exit 0 ;;
+	username=* | live-config.username=*) name=${option#*=} ;;
+	user-fullname=* | live-config.user-fullname=*) fullname=${option#*=} ;;
+	esac
+done
+! getent passwd "$name" >/dev/null || exit 0
+echo " valcon-user"
+groups=
+for group in users $LIVE_USER_DEFAULT_GROUPS; do
+	! getent group "$group" >/dev/null || groups=$groups,$group
+done
+# The account stays locked until valcon-live removes its password. Root stays locked.
+useradd --create-home --user-group --uid 1000 --shell /bin/bash --comment "$fullname" --groups "${groups#,}" "$name"
+chmod 700 "/home/$name"
+usermod --password '*' root
+mkdir -p /var/lib/live/config
+touch /var/lib/live/config/user-setup

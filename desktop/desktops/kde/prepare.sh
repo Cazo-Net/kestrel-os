@@ -9,6 +9,8 @@ out=$1
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
+python3 "$part/wallpapers/generate.py" "$out"
+python3 "$part/fonts/generate.py" "$out" "$part/downloads/Saira.ttf"
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"
@@ -20,19 +22,35 @@ cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Relea
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
 
-cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng
+# So is the part of crash recovery that lives in the window manager.
+cmake -S "$part/rescue" -B "$part/rescue/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$part/rescue/build" --parallel
+DESTDIR=$(realpath "$out") cmake --install "$part/rescue/build" --strip
+
+cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 
 # The startup writes in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
+# Windows of Valcon's own that say one thing at a time draw the falcon themselves.
+install -Dm644 "$part/themes/falcon.txt" "$out/usr/share/valcon/falcon.txt"
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"
 	rm "$f"
 done
+# Small versions, for the list in Valcon Customize.
+python3 -I - "$out" <<-'EOF'
+	import pathlib, sys
+	from PIL import Image
+	for picture in pathlib.Path(sys.argv[1]).glob("usr/share/wallpapers/*/contents/images/*.png"):
+	    small = Image.open(picture).convert("RGB").resize((640, 360), Image.Resampling.LANCZOS)
+	    small.save(picture.parent.parent / "screenshot.jpg", quality=88)
+EOF
 
 mkdir -p "$out/usr/share/kwin/scripts/krohnkite"
 python3 -m zipfile -e "$part/downloads/krohnkite.kwinscript" "$out/usr/share/kwin/scripts/krohnkite"
+patch -d "$out/usr/share/kwin/scripts/krohnkite" -p1 < "$part/krohnkite.patch"
 mkdir -p "$out/usr/share/doc/krohnkite"
 mv "$out/usr/share/valcon/krohnkite-LICENSE" "$out/usr/share/doc/krohnkite/copyright"

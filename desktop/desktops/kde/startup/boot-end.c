@@ -1,16 +1,23 @@
-/* End the boot screen once the login screen or the desktop is on the display.
+/* Keep the falcon flying between the boot screen and the login screen or the desktop.
  *
- * Plymouth has to leave the display before a display server starts, and that one needs some seconds
- * for its first picture. Without this program the falcon would stand still for so long. It draws the
- * scene on, on the kernel's own framebuffer, which stays visible until a display server shows
- * something and which nobody has to give up first.
+ * Without options it ends the boot screen. Plymouth has to leave the display before a display server
+ * starts, and that one needs some seconds for its first picture. Until then this program draws the
+ * scene on the kernel's own framebuffer, which stays visible until a display server shows something
+ * and which nobody has to give up first.
  *
- * scene.h comes from generate.py: the names and places of the pictures in /run/valcon-startup.
+ * --login does the same on the root window of the login screen's X server, until the login screen has
+ * loaded. valcon-login-start runs it. --free-console comes before both, see free_console().
+ *
+ * scene.h comes from generate.py: the names and places of the pictures in a folder.
  */
-#include <dirent.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/Xfixes.h>
 #include <fcntl.h>
 #include <glob.h>
 #include <linux/fb.h>
+#include <linux/kd.h>
+#include <linux/vt.h>
 #include <png.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,12 +29,17 @@
 
 #include "scene.h"
 
-#define PICTURES "/run/valcon-startup/"
+#define BOOT "/run/valcon-startup"
+#define LOGIN "/run/valcon-login"
+#define BEGAN "/run/valcon-falcon" /* When the falcon began to fly, so that --login goes on from there. */
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
 
 struct picture { int x, y, width, height; uint32_t *pixels; };
 
-static int display = -1;
+static int login; /* Whether this is the flight before the login screen. */
+static int framebuffer = -1;
+static Display *server; /* The login screen's X server. */
+static XImage *image;   /* "screen" in the words of that server. */
 static struct fb_var_screeninfo mode;
 static struct fb_fix_screeninfo memory;
 static uint8_t *screen; /* What is on the display now. */
@@ -59,6 +71,18 @@ static void shown(char *text, size_t length)
 			fclose(file);
 	}
 	globfree(&files);
+}
+
+/* Old graphics drivers don't tell what they show. A display server opens its socket shortly before its
+   first picture. */
+static int display_server_started(void)
+{
+	glob_t sockets;
+
+	if (glob("{/tmp/.X11-unix/X*,/run/user/*/wayland-*}", GLOB_BRACE, NULL, &sockets))
+		return 0;
+	globfree(&sockets);
+	return 1;
 }
 
 /* Count the files that a pattern names and whose text starts with the given one. */
@@ -125,37 +149,96 @@ static void put(int from, int to)
 		from = 0;
 	if (to > (int)mode.yres)
 		to = mode.yres;
-	if (from < to && pwrite(display, screen + (size_t)from * memory.line_length, (size_t)(to - from) * memory.line_length,
+	if (from >= to)
+		return;
+	if (server) {
+		XPutImage(server, DefaultRootWindow(server), DefaultGC(server, DefaultScreen(server)), image, 0, from, 0, from,
+			  mode.xres, to - from);
+		XFlush(server);
+	} else if (pwrite(framebuffer, screen + (size_t)from * memory.line_length, (size_t)(to - from) * memory.line_length,
 				(off_t)from * memory.line_length) < 0)
 		perror("/dev/fb0");
 }
 
-/* Show the scene as Plymouth left it, now from the kernel's framebuffer. */
+static int open_framebuffer(void)
+{
+	/* The text console is on this framebuffer without the kernel option fbcon=map:9. */
+	if (count("/sys/class/vtconsole/*/name", "(M) frame buffer"))
+		return 0;
+	framebuffer = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+	return framebuffer >= 0 && !ioctl(framebuffer, FBIOGET_VSCREENINFO, &mode)
+	       && !ioctl(framebuffer, FBIOGET_FSCREENINFO, &memory) && mode.bits_per_pixel == 32 && !mode.blue.offset
+	       && mode.red.offset == 16 && !mode.yoffset;
+}
+
+static int open_server(void)
+{
+	server = XOpenDisplay(NULL);
+	if (!server)
+		return 0;
+	int number = DefaultScreen(server), nothing;
+	Visual *visual = DefaultVisual(server, number);
+
+	mode.xres = DisplayWidth(server, number);
+	mode.yres = DisplayHeight(server, number);
+	memory.line_length = 4 * mode.xres;
+	image = XCreateImage(server, visual, DefaultDepth(server, number), ZPixmap, 0, NULL, mode.xres, mode.yres, 32, 0);
+	if (!image || image->bits_per_pixel != 32 || image->byte_order != LSBFirst || visual->blue_mask != 0xff)
+		return 0;
+	XSelectInput(server, DefaultRootWindow(server), SubstructureNotifyMask);
+	if (XFixesQueryExtension(server, &nothing, &nothing))
+		XFixesHideCursor(server, DefaultRootWindow(server)); /* Until this program ends. */
+	return 1;
+}
+
+/* Whether a window as wide as the display has opened, which is the login screen. */
+static int login_screen_opened(void)
+{
+	XEvent event;
+	XWindowAttributes window;
+
+	while (XPending(server)) {
+		XNextEvent(server, &event);
+		if (event.type == MapNotify && XGetWindowAttributes(server, event.xmap.window, &window)
+		    && window.width >= (int)mode.xres)
+			return 1;
+	}
+	return 0;
+}
+
+/* A window can be gone again before login_screen_opened() asks for its size. That is no reason to end. */
+static int ignore(Display *from, XErrorEvent *error)
+{
+	(void)from;
+	(void)error;
+	return 0;
+}
+
+/* Show the scene as Plymouth left it. */
 static int take_over(int *left, int *top)
 {
-	const char *paths[] = {PICTURES "radar.png", PICTURES "lit.png", "/usr/share/valcon/startup/name.png"};
+	const char *files[] = {"radar", "lit", "name"};
 	const short *places[] = {radar, lit, name};
+	char path[64];
 
 	/* With several displays the kernel shows one picture on all of them, at the size of the smallest. */
 	if (count("/sys/class/drm/*/status", "connected") > 1)
 		return 0;
-	/* The text console is on this framebuffer without the kernel option fbcon=map:9. */
-	if (count("/sys/class/vtconsole/*/name", "(M) frame buffer"))
-		return 0;
-	display = open("/dev/fb0", O_RDWR | O_CLOEXEC);
-	if (display < 0 || ioctl(display, FBIOGET_VSCREENINFO, &mode) || ioctl(display, FBIOGET_FSCREENINFO, &memory)
-	    || mode.bits_per_pixel != 32 || mode.blue.offset || mode.red.offset != 16 || mode.yoffset)
+	if (!(login ? open_server() : open_framebuffer()))
 		return 0;
 	size = (size_t)memory.line_length * mode.yres;
 	screen = calloc(1, size);
 	still = calloc(1, size);
 	if (!screen || !still)
 		return 0;
+	if (image)
+		image->data = (char *)screen;
 	*left = (int)mode.xres / 2 - WIDTH / 2;
 	*top = (int)mode.yres / 2 - HEIGHT / 2;
 	for (int i = 0; i < 3; i++) {
 		struct picture part;
-		if (!load(&part, paths[i]))
+		snprintf(path, sizeof path, "%s/%s.png", i == 2 ? "/usr/share/valcon/startup" : login ? LOGIN : BOOT, files[i]);
+		if (!load(&part, path))
 			return 0;
 		part.x = *left + places[i][0];
 		part.y = *top + places[i][1];
@@ -166,31 +249,83 @@ static int take_over(int *left, int *top)
 		free(part.pixels);
 	}
 	put(0, mode.yres);
-	return !ioctl(display, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
+	return server || !ioctl(framebuffer, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
 }
 
-int main(void)
+/* Plymouth leaves the console in graphics mode. The kernel refuses to switch away from such a console
+   unless a program manages it, so Xorg, which runs the login screen, would wait forever for its own. */
+static int free_console(void)
 {
+	struct vt_mode console = {0};
+	int file = open("/dev/tty0", O_RDWR | O_NOCTTY | O_CLOEXEC);
+
+	if (file < 0 || ioctl(file, VT_GETMODE, &console)
+	    || (console.mode == VT_AUTO && ioctl(file, KDSETMODE, KD_TEXT))) {
+		perror("/dev/tty0");
+		return 1;
+	}
+	return 0;
+}
+
+/* When the falcon began to fly. The login screen's flight goes on where the one before it ended, but
+   after a logout it is a new one. */
+static double flight_began(void)
+{
+	double start = now(), earlier;
+	FILE *file = fopen(BEGAN, login ? "r" : "w");
+
+	if (!file)
+		return start;
+	if (!login)
+		fprintf(file, "%f\n", start);
+	else if (fscanf(file, "%lf", &earlier) == 1 && earlier > start - PATIENCE / 2)
+		start = earlier;
+	fclose(file);
+	return start;
+}
+
+int main(int arguments, char **argument)
+{
+	const char *option = arguments == 2 ? argument[1] : "";
 	char before[1024], after[1024], path[64];
 	struct picture falcon = {0};
-	double start = now(), looked = 0, wait;
-	int left, top, last = -1, from = 0, to = 0, covered = 0;
-	int flying = take_over(&left, &top);
+	double looked = 0, wait;
+	int left = 0, top = 0, last = -1, from = 0, to = 0, covered = 0;
 
-	shown(before, sizeof before);
+	if (!strcmp(option, "--free-console"))
+		return free_console();
+	login = !strcmp(option, "--login");
+	int flying = take_over(&left, &top);
+	double start = flight_began();
+
+	if (login) {
+		/* The login screen loads as soon as this process ends. Its child flies the falcon. */
+		if (!flying || fork())
+			_exit(!flying);
+		setsid();
+		XSetErrorHandler(ignore);
+	} else {
+		shown(before, sizeof before);
+	}
 	while (!covered && now() < start + PATIENCE) {
 		double begin = now();
 		if (begin > looked + .2) {
 			looked = begin;
-			shown(after, sizeof after);
-			covered = flying ? strcmp(before, after) != 0 : !strstr(after, "plymouthd");
+			if (login) {
+				covered = login_screen_opened();
+			} else if (!*before) {
+				covered = display_server_started();
+			} else {
+				shown(after, sizeof after);
+				covered = flying ? strcmp(before, after) != 0 : !strstr(after, "plymouthd");
+			}
 		}
 		wait = .2;
 		if (flying) {
 			int number = (begin - start) * PER_SECOND;
 			if (number >= FIRST)
 				number = FIRST + (number - ARRIVAL) % ROUND;
-			snprintf(path, sizeof path, PICTURES "%d.png", number);
+			snprintf(path, sizeof path, "%s/%d.png", login ? LOGIN : BOOT, number);
 			if (number != last && load(&falcon, path)) {
 				falcon.x = left + place[number][0];
 				falcon.y = top + place[number][1];
@@ -212,18 +347,33 @@ int main(void)
 			wait = start + (int)((now() - start) * PER_SECOND + 1) / (double)PER_SECOND - now();
 			if (wait < 3 * (now() - begin))
 				wait = 3 * (now() - begin);
+			/* A virtual machine may have been paused just now, and its clock then jumps. */
+			if (wait > 1)
+				wait = 1;
 		}
 		usleep(wait * 1e6);
 	}
 
-	/* The kernel shows this framebuffer again whenever a display server ends. */
-	if (flying) {
-		free(screen);
-		if ((screen = calloc(1, size)))
-			put(0, mode.yres);
+	/* The lit mark, without the falcon, waits behind everything that comes and goes from now on. */
+	if (flying)
+		memcpy(screen, still, size);
+	if (login) {
+		/* The login screen closes as soon as the password is right. The server then shows the background
+		   of its root window, until the desktop takes the display. */
+		Window root = DefaultRootWindow(server);
+		GC pen = DefaultGC(server, DefaultScreen(server));
+		Pixmap background = XCreatePixmap(server, root, mode.xres, mode.yres, image->depth);
+		XPutImage(server, background, pen, image, 0, 0, 0, 0, mode.xres, mode.yres);
+		XSetWindowBackgroundPixmap(server, root, background);
+		XCloseDisplay(server);
+		return execl("/usr/bin/rm", "rm", "-rf", LOGIN, NULL);
 	}
-	/* The option fbcon=map:9 keeps the text console off the screen, also until the shutdown animation.
-	   getty@.service.d shows it when someone opens one. Without a desktop it has to come back now. */
+	/* The kernel shows this framebuffer again when a display server has ended. */
+	if (flying)
+		put(0, mode.yres);
+	/* The option fbcon=map:9 keeps the text console off the screen. It stays off, because it would paint
+	   over the mark as soon as the desktop starts; getty@.service.d turns it on when someone opens one.
+	   Without a login screen or a desktop it has to come back now. */
 	execl("/bin/sh", "sh", "-c", covered ? "plymouth quit --retain-splash; rm -rf /run/valcon-startup"
 					     : "plymouth quit; rm -rf /run/valcon-startup; con2fbmap 1 0", NULL);
 	return 1;

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Gaming
+Comment=Get Steam, play, and choose how many frames
+Exec=valcon-gaming window
+Icon=valcon-gaming

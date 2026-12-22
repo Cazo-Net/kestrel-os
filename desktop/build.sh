@@ -9,7 +9,7 @@
 #
 # TOOLS=1    add the attack surface tools, see tools/README.md
 # AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
-# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems
+# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
@@ -55,11 +55,11 @@ if [ ! -f "$builder/.ready" ]; then
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
-# What the build itself needs. A desktop can add its own, such as a compiler.
-tools="live-build librsvg2-bin python3 fonts-inter grub-common"
-if [ -f "$here/desktops/$desktop/build-packages.list" ]; then
-	tools="$tools $(grep -v '^#' "$here/desktops/$desktop/build-packages.list" | tr '\n' ' ')"
-fi
+# What the build itself needs. A desktop and our own apps can add more, such as a compiler.
+tools="live-build librsvg2-bin python3 fonts-inter grub-common qt6-l10n-tools"
+for list in "$here/desktops/$desktop/build-packages.list" "$here/apps/build-packages.list"; do
+	[ ! -f "$list" ] || tools="$tools $(grep -v '^#' "$list" | tr '\n' ' ')"
+done
 if ! chroot "$builder" dpkg -s $tools >/dev/null 2>&1; then
 	chroot "$builder" apt-get update
 	DEBIAN_FRONTEND=noninteractive chroot "$builder" apt-get install -y --no-install-recommends \
@@ -93,13 +93,14 @@ in_builder "lb config \
 	--bootloaders 'grub-pc grub-efi' \
 	--debian-installer none \
 	--memtest none \
+	--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
 	--image-name valcon-desktop \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, Valcon Inspector and Valcon's own apps.
+# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps"; do
+for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -109,7 +110,38 @@ for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/ap
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, and Valcon
+# Files. The tests of Valcon Files are for the finished system, so they stay out of the image.
+rm -rf "$work/traffic" "$work/native"
+cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
+in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
+in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
+	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
+cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
+# The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
+mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
+cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
+
+# Where Debian's pictures of apps are today, for Valcon Store. The signed list in the release still
+# has their old addresses. Only addresses are taken from this one, and without it those pictures are missing.
+mkdir -p "$c/includes.chroot/usr/share/valcon-store"
+curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
+	"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
+	{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
+
+# ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
+# packages are kept in output-desktop/clamav/ for the next build.
+clamav=$(sed -n 's/^version=//p' "$here/inspector/clamav/build.sh")
+if [ ! -f "$out/clamav/clamav_${clamav}_amd64.deb" ]; then
+	rm -rf "$out/clamav" "$work/clamav"
+	cp -r "$here/inspector/clamav" "$work/clamav"
+	in_builder "sh clamav/build.sh /work/clamav/debs"
+	mv "$work/clamav/debs" "$out/clamav"
+	rm -rf "$work/clamav"
+fi
+mkdir -p "$c/packages.chroot"
+cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
@@ -157,7 +189,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
-	cp "$here/art/recon.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
+	for a in recon client; do
+		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
+	done
 fi
 
 # Render the artwork.
@@ -165,6 +199,16 @@ i=$c/includes.chroot/usr/share
 mkdir -p "$i/icons/hicolor/scalable/apps"
 cp "$here/art/logo.svg" "$i/icons/hicolor/scalable/apps/valcon.svg"
 cp "$here/art/customize.svg" "$i/icons/hicolor/scalable/apps/valcon-customize.svg"
+cp "$here/art/security.svg" "$i/icons/hicolor/scalable/apps/valcon-security.svg"
+cp "$here/art/install.svg" "$i/icons/hicolor/scalable/apps/valcon-install.svg"
+cp "$here/art/storage.svg" "$i/icons/hicolor/scalable/apps/valcon-storage.svg"
+branding=$c/includes.chroot/etc/calamares/branding/valcon
+sed -i "s/@VERSION@/$version/g" "$branding/branding.desc"
+in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png && \
+	rsvg-convert -w 200 art/logo.svg -o ${branding#"$work/"}/welcome.png"
+mkdir -p "$branding/lang"
+cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
+in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 # A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
 cp "$here/art/greeting.py" "$work/"
 in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
@@ -195,10 +239,14 @@ cp "$c/bootloaders/grub-pc/live-theme/screen.png" "$c/bootloaders/grub-pc/splash
 cp "$here/bootloader/"*.cfg "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
 
-in_builder "lb build" 2>&1 | tee "$out/build.log"
+# zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
+# for the size.
+in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
+# The storage of a USB stick starts at 8 GiB. A larger image would overwrite it.
+[ "$(stat -c %s "$work/valcon-desktop-amd64.hybrid.iso")" -lt 8589934592 ] || { echo "The image is larger than 8 GiB, see storage/README.md" >&2; exit 1; }
 mv "$work/valcon-desktop-amd64.hybrid.iso" "$iso"
 cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 (cd "$out" && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256")

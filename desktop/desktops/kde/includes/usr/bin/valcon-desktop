@@ -3,24 +3,42 @@
 
   valcon-desktop theme               show the current theme and the available ones
   valcon-desktop theme NAME|next     switch the whole desktop to a theme
+  valcon-desktop wallpaper           list the pictures, with a * at the current one
+  valcon-desktop wallpaper NAME|FILE|theme
+  valcon-desktop wallpaper-remove FILE
+  valcon-desktop accent COLOR|theme  color of buttons and selections, like #4F8CFF
   valcon-desktop tiling on|off|toggle
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop bar-hiding none|autohide
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
+  valcon-desktop performance on|off|status
+                                     fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
+
+Without a value, a setting prints the current one. "wallpaper current" does that for the
+wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
 """
 import configparser
 import json
+import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
+import urllib.parse
 
 PACKAGES = pathlib.Path("/usr/share/plasma/look-and-feel")
 PREFIX = "com.cazonet.valcon."
+WALLPAPERS = pathlib.Path("/usr/share/wallpapers")
+OWN_PICTURES = pathlib.Path.home() / ".local/share/wallpapers"   # Plasma's own settings list these too
+PICTURE_TYPES = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "avif": ".avif", "heif": ".heif", "heic": ".heic",
+                 "jxl": ".jxl", "tiff": ".tiff", "bmp": ".bmp", "gif": ".gif"}
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
 SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
 SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
@@ -46,8 +64,9 @@ def reload_kwin():
     dbus("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
 
 
-def plasma(script):
-    dbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script)
+def plasma(script, check=True):
+    """Run a script in the desktop shell and return what it prints."""
+    return dbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script, check=check)
 
 
 def themes():
@@ -76,23 +95,127 @@ def set_theme(name):
     if name not in available:
         sys.exit(f"No theme called {name}. Available: {', '.join(available)}")
     theme = available[name]
-    wallpaper = f"/usr/share/wallpapers/{theme['scheme']}"
+    follows = wallpaper() == "theme"
     run("plasma-apply-lookandfeel", "--apply", theme["id"])
-    run("plasma-apply-wallpaperimage", wallpaper)
-    run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
-        "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{wallpaper}/")
-    run("kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry",
-        "--key", "DefaultProfile", f"{theme['scheme']}.profile")
-    # Recolor the terminals that are already open.
-    for service in run("qdbus6", check=False).split():
-        if service.startswith("org.kde.konsole"):
-            for path in run("qdbus6", service, check=False).split():
-                if path.startswith("/Sessions/"):
-                    dbus(service, path, "org.kde.konsole.Session.setProfile", theme["scheme"], check=False)
+    run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
+    if follows:
+        show_picture(WALLPAPERS / theme["scheme"])
     # The boot and login screens belong to the whole computer, so a small helper changes them.
     # That can fail, for example over a remote connection, and does not matter for the desktop.
-    run("pkexec", "/usr/libexec/valcon-startup-theme", name, check=False)
+    # Without the option pkexec would ask for a password there.
+    run("pkexec", "--disable-internal-agent", "/usr/libexec/valcon-startup-theme", name, check=False)
     print(theme["title"])
+
+
+def wallpapers():
+    """Valcon's own pictures as {name: folder}, those of the themes first."""
+    of_themes = [theme["scheme"] for theme in themes().values()]
+    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (p.name not in of_themes, p.name))
+    return {folder.name.removeprefix("Valcon").lower(): folder for folder in folders}
+
+
+def own_pictures():
+    return sorted((p for p in OWN_PICTURES.glob("*") if p.is_file() and p.suffix.lower() in PICTURE_TYPES.values()),
+                  key=lambda p: p.name.lower())
+
+
+def wallpaper():
+    """The picture on the desktop: "theme" for the theme's own, or a name or path that set_wallpaper accepts."""
+    where = plasma("""const d = desktops()[0];
+        d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+        print(d.wallpaperPlugin == "org.kde.image" ? d.readConfig("Image") : "other");""", check=False)
+    path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
+    if WALLPAPERS in path.parents:
+        folder = WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]
+        if folder.name == themes().get(current_theme(), {}).get("scheme"):
+            return "theme"
+        return {f: n for n, f in wallpapers().items()}.get(folder, str(folder))
+    return str(path) if where else "theme"
+
+
+def picture(value):
+    """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
+    if value == "theme":
+        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["scheme"]
+    return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
+
+
+def small_picture(value):
+    """A file with a small version of a wallpaper, where there is one."""
+    path = picture(value)
+    return next(path.glob("contents/screenshot.*"), path) if path.is_dir() else path
+
+
+def show_picture(path):
+    """Put a picture on the desktop and on the lock screen."""
+    run("plasma-apply-wallpaperimage", str(path))
+    run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
+        "--group", "org.kde.image", "--group", "General", "--key", "Image", path.as_uri() + "/" * path.is_dir())
+
+
+def set_wallpaper(value):
+    path = picture(value)
+    if path.is_file():
+        path = keep_picture(path)
+    elif not (path / "metadata.json").exists():
+        sys.exit(f"No wallpaper or picture called {value}. Run valcon-desktop wallpaper to see them all.")
+    show_picture(path)
+
+
+def keep_picture(path):
+    """Copy a picture to the user's wallpapers, so that it stays when the original goes."""
+    from PySide6.QtCore import QLoggingCategory, QSize, Qt   # only needed here, and slow to load
+    from PySide6.QtGui import QImageReader
+    QLoggingCategory.setFilterRules("*=false")   # one clear message below, not Qt's technical ones too
+    reader = QImageReader(str(path))
+    reader.setDecideFormatFromContent(True)
+    # Reading it small is quick, and works for photos too large to read whole.
+    reader.setScaledSize(reader.size().scaled(QSize(640, 360), Qt.AspectRatioMode.KeepAspectRatio))
+    kind = PICTURE_TYPES.get(bytes(reader.format()).decode())
+    if not kind or reader.read().isNull():
+        sys.exit(f"{path.name} is not a picture that Valcon can show. JPEG, PNG and WebP always work.")
+    # Plasma puts the name in a script and in an address, so only plain characters stay.
+    name = re.sub(r"[^\w .-]+", "-", path.stem).strip(" .-")[:80] or "picture"
+    copy, number = OWN_PICTURES / f"{name}{kind}", 1
+    while copy.exists() and copy.read_bytes() != path.read_bytes():
+        number += 1
+        copy = OWN_PICTURES / f"{name}-{number}{kind}"
+    if not copy.exists():
+        OWN_PICTURES.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, copy)
+    return copy
+
+
+def remove_picture(value):
+    path = pathlib.Path(value).expanduser().absolute()
+    if path not in own_pictures():
+        sys.exit("Only a picture that you added can be removed.")
+    if wallpaper() == str(path):
+        set_wallpaper("theme")
+    from PySide6.QtCore import QFile
+    if not QFile.moveToTrash(str(path)):
+        sys.exit(f"{path.name} could not be moved to the trash.")
+
+
+def accent():
+    color = read("--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
+    return "#" + "".join(f"{int(n):02X}" for n in color.split(",")[:3]) if color else "theme"
+
+
+def set_accent(color):
+    where = ("--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
+    if color == "theme":
+        run("kwriteconfig6", *where, "--delete")
+        color = "transparent"   # Plasma's word for the theme's own
+    elif re.fullmatch("#[0-9A-Fa-f]{6}", color):
+        run("kwriteconfig6", *where, ",".join(str(int(color[i:i + 2], 16)) for i in (1, 3, 5)))
+    else:
+        sys.exit("Write the color like #4F8CFF, or theme for the theme's own")
+    run("plasma-apply-colorscheme", "--accent-color", color)
+    # That tells the running programs before the color is saved, so they are told again.
+    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
+        "int32:0", "int32:0")
+    run("valcon-terminal", "apply")
 
 
 def tiling():
@@ -114,9 +237,7 @@ def gaps():
 def set_gaps(pixels):
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, str(int(pixels)))
-    if tiling():  # the script reads its settings when it starts
-        set_tiling("off")
-        set_tiling("on")
+    reload_kwin()
 
 
 def workspaces():
@@ -137,21 +258,44 @@ def set_workspaces(count):
             dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.removeDesktop", desktop)
 
 
-DOCK = """for (const p of panels()) {
-    if (p.widgets("org.kde.plasma.icontasks").length) { %s }
+PANELS = """for (const p of panels()) {
+    if (p.widgets("%s").length) { %s }
 }"""
+
+
+def dock(script):
+    return plasma(PANELS % ("org.kde.plasma.icontasks", script))
+
+
+def bar(script):
+    """The bar with the Valcon OS button."""
+    return plasma(PANELS % ("com.cazonet.valcon.launcher", script))
 
 
 def set_dock(side):
     if side not in ("bottom", "left", "right"):
         sys.exit("Choose bottom, left or right")
-    plasma(DOCK % f'p.location = "{side}";')
+    # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
+    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
+
+
+def set_hiding(panel, mode):
+    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
+    # A change of its size makes it do that.
+    panel(f'p.hiding = "{mode}"; p.height += 1;')
+    panel("p.height -= 1;")
 
 
 def set_dock_hiding(mode):
     if mode not in ("none", "autohide", "dodgewindows"):
         sys.exit("Choose none, autohide or dodgewindows")
-    plasma(DOCK % f'p.hiding = "{mode}";')
+    set_hiding(dock, mode)
+
+
+def set_bar_hiding(mode):
+    if mode not in ("none", "autohide"):
+        sys.exit("Choose none or autohide")
+    set_hiding(bar, mode)
 
 
 def sound():
@@ -172,37 +316,149 @@ def set_splash(state):
     print(f"Splash {state}")
 
 
+def home(variable, default):
+    return pathlib.Path(os.environ.get(variable) or pathlib.Path.home() / default)
+
+
+# What Performance mode turns down: (file, group, key, value while it is on).
+LIGHTER = (("kdeglobals", "KDE", "AnimationDurationFactor", "0"),
+           ("kwinrc", "Plugins", "blurEnabled", "false"),
+           ("kwinrc", "Plugins", "contrastEnabled", "false"),
+           ("baloofilerc", "Basic Settings", "Indexing-Enabled", "false"))
+AI_CONFIG = home("XDG_CONFIG_HOME", ".config") / "valcon-ai/config.toml"
+AI_MODEL = re.compile(r'^model *= *(".*?"|\'.*?\').*\n?', re.M)
+PERFORMANCE = home("XDG_STATE_HOME", ".local/state") / "valcon/performance.json"  # exists while it is on
+
+
+def performance():
+    return PERFORMANCE.is_file()
+
+
+def light_model():
+    """Whether the assistant's smaller model is here: True, False, or None without the assistant."""
+    if not pathlib.Path("/usr/bin/valcon-ai").exists():
+        return None
+    listed = re.search(r"^light: .*", run("valcon-ai", "model", check=False), re.M)
+    return "(installed)" in listed[0] if listed else None
+
+
+def use_light_model():
+    """Choose the smaller model. Returns the user's own model line, to put back later."""
+    text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
+    mine = AI_MODEL.search(text)
+    AI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    AI_CONFIG.write_text('model = "light"\n' + AI_MODEL.sub("", text))
+    return mine[0].strip() if mine else ""
+
+
+def restore_model(line):
+    text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
+    now = AI_MODEL.search(text)
+    if now and now[1].strip('"') == "light":  # otherwise the user has chosen another one since
+        AI_CONFIG.write_text((line + "\n" if line else "") + AI_MODEL.sub("", text))
+
+
+def apply_lighter():
+    """Make the running desktop follow the settings that Performance mode changed."""
+    reload_kwin()
+    for effect in ("blur", "contrast"):
+        on = read("--file", "kwinrc", "--group", "Plugins", "--key", f"{effect}Enabled", default="true") == "true"
+        dbus("org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{'load' if on else 'unload'}Effect", effect, check=False)
+    indexing = read("--file", "baloofilerc", "--group", "Basic Settings", "--key", "Indexing-Enabled", default="false")
+    # The indexer that this starts keeps the output open, so reading it would never end.
+    subprocess.run(["balooctl6", "enable" if indexing == "true" else "disable"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def set_performance(state):
+    if state == "status":
+        return print("Performance mode is " + ("on" if performance() else "off"))
+    on = {"on": True, "off": False}[state]
+    saved = json.loads(PERFORMANCE.read_text()) if performance() else {}
+    if on:
+        # Keep the user's own values, also when it is turned on twice.
+        saved.setdefault("settings", {key: read("--file", file, "--group", group, "--key", key)
+                                      for file, group, key, _ in LIGHTER})
+        if light_model() and "model" not in saved:
+            saved["model"] = use_light_model()
+        PERFORMANCE.parent.mkdir(parents=True, exist_ok=True)
+        PERFORMANCE.write_text(json.dumps(saved))
+    elif not saved:
+        return print("Performance mode is off")
+    for file, group, key, lighter in LIGHTER:
+        value = lighter if on else saved["settings"][key]
+        run("kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, *([value] if value else ["--delete"]))
+    if not on:
+        if "model" in saved:
+            restore_model(saved["model"])
+        PERFORMANCE.unlink()
+    apply_lighter()
+    print("Performance mode is " + state)
+    if on and light_model() is False:
+        print("The AI assistant still uses its standard model. For the smaller one, run:\n"
+              "  valcon-ai model get light && valcon-desktop performance on")
+
+
 def reset():
+    set_performance("off")
     run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "--delete")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
+    # Where the system has a default, that only hid it, with a line such as "screenGapLeft[$d]".
+    config = pathlib.Path.home() / ".config/kwinrc"
+    config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
     reload_kwin()
-    for key in (SOUND, SPLASH):
-        run("kwriteconfig6", *key, "--delete")
+    set_sound("on")
+    set_splash("on")
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
+    set_bar_hiding("autohide")
+    run("valcon-terminal", "reset")
+    set_accent("theme")
     set_theme("dark")
+    set_wallpaper("theme")
 
 
 def shortcuts():
     """The current keys for the actions Valcon sets, as [(description, keys)]."""
-    rows = []
+    return [(text, keys) for _, text, keys in grouped_shortcuts()]
+
+
+def grouped_shortcuts():
+    """The same, as [(group, description, keys)]."""
+    rows, group = [], ""
     config = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
     config.optionxform = str
     # Plasma leaves out of the user's file what equals an application's own default.
     saved = ".config/kglobalshortcutsrc"
     config.read([pathlib.Path("/etc/skel") / saved, pathlib.Path.home() / saved])
     for line in pathlib.Path("/usr/share/valcon/shortcuts.tsv").read_text().splitlines():
-        if line and not line.startswith("#"):
-            section, action, text = line.split("\t")
-            keys = config.get(section, action, fallback="").split(",")[0].replace("\\\\\\\\", "\\")
-            rows.append((text, " or ".join(k for k in keys.split("\\t") if k not in ("", "none")) or "Not set"))
+        if line.startswith("== "):
+            group = line[3:]
+        elif line and not line.startswith("#"):
+            section, actions, text = line.split("\t")
+            keys = [config.get(section, action, fallback=None) for action in actions.split("|")]
+            if section.startswith("services]["):
+                entry = next(pathlib.Path("/usr/share").glob("*/" + section.removeprefix("services][")), None)
+                if not entry:
+                    continue
+                if keys == [None]:  # the application brings its own key
+                    keys = re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1]
+            keys = [key.replace("\\\\\\\\", "\\")   # escaped twice
+                    for value in keys if value for key in value.split(",")[0].split("\\t")]
+            rows.append((group, text, " or ".join(k for k in keys if k not in ("", "none", "Screensaver")) or "Not set"))
     return rows
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "sound": set_sound, "splash": set_splash, "theme": set_theme}
+            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding,
+            "performance": set_performance, "sound": set_sound, "splash": set_splash, "theme": set_theme,
+            "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
+CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
+           "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
+           "bar-hiding": lambda: bar("print(p.hiding);"), "performance": lambda: "on" if performance() else "off",
+           "sound": lambda: "on" if sound() else "off", "splash": lambda: "on" if splash() else "off"}
 
 
 def main(args):
@@ -210,11 +466,24 @@ def main(args):
         now = current_theme()
         for name, theme in themes().items():
             print(f"{'*' if name == now else ' '} {name:10} {theme['description']}")
+    elif args == ["wallpaper"]:
+        now = wallpaper()
+        for name in ("theme", *wallpapers(), *map(str, own_pictures())):
+            print("*" if name == now else " ", name)
+    elif args == ["wallpaper", "current"]:
+        print(wallpaper())
+    elif len(args) == 1 and args[0] in CURRENT:
+        print(CURRENT[args[0]]())
     elif args == ["reset"]:
         reset()
     elif args == ["shortcuts"]:
-        for text, keys in shortcuts():
-            print(f"{keys:28} {text}")
+        group = ""
+        for title, text, keys in grouped_shortcuts():
+            if title != group:
+                print(f"\n{title}")
+                group = title
+            print(f"  {keys:28} {text}")
+        print("\nFor the terminal's own keys, run valcon-terminal.")
     elif len(args) == 2 and args[0] in COMMANDS:
         try:
             COMMANDS[args[0]](args[1])

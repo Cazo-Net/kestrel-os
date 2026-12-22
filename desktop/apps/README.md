@@ -1,11 +1,18 @@
 # Valcon's own apps
 
-Small desktop apps that belong together. They take their look from the desktop theme and run
-with your own rights, never as root. They are in every desktop image.
+Desktop apps that belong together. They take their look from the desktop theme and run with
+your own rights, not as root. They are in every desktop image. Two parts need more rights than
+you have: the traffic counter of the monitor, which is a service of its own, and the step of the
+store that installs Debian's packages, which asks for your password.
 
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
+| Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
+| Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
+| Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
 
 ## Valcon Vault
 
@@ -22,11 +29,15 @@ or drop files on the window, to add them. Text is saved as you type.
   you don't lose the text.
 - Each file's SHA-256 is recorded when it is added and compared when you save a copy. The
   activity record under **More** lists what was added, copied out and deleted.
-- Vaults are folders in `~/Vaults`. To back one up, copy its folder while it is locked.
+- Vaults are folders in `~/Vaults`. Valcon Backup copies them safely, also while they are open. To
+  copy one by hand, lock it first.
 - **More > Change password** also gives the vault a new key and encrypts everything again.
   The old password then opens only copies of the vault that were made before.
 - Whoever made a vault knows its key. If someone else gave you one, change its password before
   you add anything.
+- `valcon-vault --folder PATH --title NAME` has the vaults in that folder and no others, for
+  the workspace of one client. It refuses a folder that is a link or belongs to another user,
+  and does the same if the folder above it is one.
 
 | Key | Action |
 | --- | --- |
@@ -70,6 +81,298 @@ sandbox without network or files, only when you choose **Show**.
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
+## Valcon Backup
+
+Connect a USB disk, open **Valcon Backup**, choose the disk and a passphrase, and the first
+backup starts. After that it backs up every day by itself. If the disk is not connected, the
+backup starts when you connect it. Existing files on the disk stay as they are: everything goes
+into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not offered.
+
+- **If you lose the passphrase, every backup is lost.** Nobody can recover it. Keep it
+  somewhere other than on this computer. Choose a long one: whoever has the disk can try as many
+  as they like.
+- It copies your home folder. You can add folders and leave some out. Caches, the trash and apps
+  from the store are never copied, but the settings and files of those apps are.
+- It keeps every backup of the last 2 days, then one for each of 14 days, 8 weeks and 24 months.
+- A new backup stores only what changed. Files that are written to while they are copied are
+  counted, and the next backup copies them again.
+- If the disk is full or unplugged too early, the backup ends at once and says so. The backups that
+  are already on it stay good.
+- **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
+  back in place. Back in place, a file that changed since is kept next to the restored one.
+- **More > Test the newest backup** reads all of it and checks every piece. If it finds damage, keep
+  that disk for what can still be restored, and start a new backup on another one. New backups on
+  the same disk would use the damaged pieces again.
+
+If the disk has a Linux file system and belongs to someone else, you may not write to it. Make the
+folder for the backup once:
+
+    sudo install -d -o "$USER" "/media/$USER/DISK/Valcon Backup"
+
+### On a new computer
+
+Connect the disk and choose it. Valcon Backup finds the backup and asks for its passphrase. Then
+restore the home folder in place, log out and in, and install your apps from the store again.
+Another user name is no problem.
+
+### Your own server
+
+The server needs SSH and BorgBackup 1.2 or newer. **Allow this computer** makes a key and opens a
+terminal, which shows the server's key and asks for your password there once. Compare the key. To
+let this key do nothing but backups, put this in front of its line in the server's
+`~/.ssh/authorized_keys`:
+
+    command="borg serve --restrict-to-path ~/valcon-backup",restrict
+
+The block of [Valcon Privacy](../privacy/README.md) lets nothing past the VPN, not even to a server
+in your own network. While it is on, backups to one wait, and Valcon Backup says that the server
+cannot be reached.
+
+### How it works
+
+[BorgBackup](https://www.borgbackup.org/) does the encryption (AES-256 with BLAKE2b, mode
+`repokey-blake2`), the storage and the checks. The key is stored with the backup, locked with your
+passphrase by PBKDF2 (100,000 rounds). Valcon Backup adds the window, the disks and the schedule,
+and refuses backups that are not encrypted. Any computer with Borg can open the backups with the
+passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
+
+Between backups nothing of it is in memory. A systemd timer looks whether one is due 10 minutes
+after login, at 12:30 and at 17:30, and systemd starts it when the backup disk is connected. The
+backup runs with the lowest priority, and during a game or a heavy scan none starts by itself. A
+disk that it mounted itself is unmounted at the end.
+
+A vault that changes while it is copied is copied again, so its parts always fit together. This
+covers the vaults in `~/Vaults` and in the workspaces of clients. A restored vault never overwrites
+or mixes with a newer one.
+
+Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
+elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
+sandbox (bubblewrap) where it can write only to a new private folder, and then moves the files to
+their place itself.
+
+It follows no links there, except those of the system. A program in a sandbox, such as a client's
+workspace, could have put one in its folder to lead files out. If a folder has become a link since
+the backup, the restored folder is put beside it.
+
+### What it does not protect against
+
+- Backups that start by themselves need the passphrase, so it is kept in
+  `~/.config/valcon-backup/passphrase`. Programs that run as you can read it, and so can someone
+  who takes the disk of a computer that is not encrypted. With **Only when I start it**, it is not kept.
+- A disk that is always connected, or a server that this computer may write to, can be wiped by
+  malware on this computer. Unplug the disk after the backup.
+- Files that only an administrator can read are not copied. The window lists what was skipped.
+- It backs up your files, not the system.
+- Restore only backups of your own. Files put back in place include settings and start-up files.
+
+## Valcon Store
+
+A quiet place in space. Type an app's name, look at its pictures, and choose **Install**. The
+ring around the app, the stars and the sunrise move as far as the install really is. It covers
+the apps in Debian and on [Flathub](https://flathub.org), about 5,000 together.
+
+- **About this app** says who packaged it, what it can reach, its size, licence and version.
+  An app that both sources have can be taken from the other one there.
+- Without a choice, security and system tools come from Debian, because a sandbox would keep
+  them from the hardware and files they work on. Other apps come from Flathub if their maker
+  publishes them there, then from Debian, then from Flathub's community.
+- Debian's apps ask for your password and are updated with the system. Flathub's are installed
+  for you only: **My apps** shows when they have updates.
+- If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
+  ones come first. They are listed in `valcon_store/picks.json`, with the apps of the first screen.
+- **Search every Debian package** also finds tools for the terminal.
+- You can close the store during an install. The work is finished in the background.
+- In a live session, installed apps are gone after you shut down.
+
+| Key | Action |
+| --- | --- |
+| Any letter | Search |
+| `Enter` | Open the first app, then install it |
+| `Page Down`, `Page Up`, wheel | More apps, or the next picture |
+| `Esc` | Back |
+
+### How it works
+
+- `space.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
+  while nothing moves, and at half the rate during an install. Without animations in the system's
+  settings, everything is at its place at once. `window.py` decides what happens.
+- Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
+  opens without a network, and `apt update` does not get bigger. New ones come with a new image.
+- Flathub's list is fetched when you open the store and the last one is older than a day. The
+  first time it takes about 115 MB of disk space. It also looks for updates of
+  installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
+- Pictures are fetched from Flathub or Debian when you open an app, so these sites can see
+  which app you look at. They are decoded in a sandbox and kept for two weeks.
+- Flathub's apps are installed in your home folder by flatpak, which checks them against
+  Flathub's key. The key is in the image.
+- Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
+  package. It refuses to install an app that would remove others, and to remove one when other
+  parts of Valcon would go with it.
+
+### Limits
+
+- Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
+  an app that can reach all your files protects little.
+- It does not open `.deb` or AppImage files that you downloaded elsewhere.
+- About a third of the apps have no pictures, and reviews are not shown.
+
+## Valcon Network Scanner
+
+Open **Valcon Network Scanner** and approve the network first: its addresses, and who allowed
+the scan. **Scan** then lists the devices with their names, makers and open ports. The next
+scan marks what is new, so that you notice a device you don't know.
+
+- It contacts only the addresses that you approved. The scope is the same `scope.toml` in
+  `~/engagements` that Valcon AI and Valcon Recon use, so exclusions and end dates that were
+  set there count here too. A scope can have up to 4,096 addresses.
+- Many networks use the same addresses. If you are on another network than before, for
+  example in a hotel, it asks whether that one is approved too.
+- It opens ordinary connections, reads what services say about themselves and logs in nowhere.
+  It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
+- A phone or computer that is asleep can be missing. Scan again later.
+- A device that left less than a minute ago can still be in the list.
+- The kind of device is a guess from its open ports.
+
+| Depth | Ports on each device | Extra time for each device that ignores the scan |
+| --- | --- | --- |
+| Quick | The 73 that devices use most | Less than a second |
+| Thorough | 1 to 10000 and the usual high ones | About 1 minute |
+| All ports | All 65,535 | About 5 minutes |
+
+A quick scan of the test network, 254 addresses with 5 devices, takes 7 seconds.
+
+### How it is built
+
+The part that talks to devices, `valcon_netscan/engine.py`, runs in bubblewrap with the network
+and nothing else: no files of yours, no desktop and no D-Bus. It needs no root, because it uses
+normal TCP connections and reads the hardware addresses that the kernel learned. The window
+checks each of its results against the scope and shows them as plain text. The makers come from
+the IEEE's list in Debian's `ieee-data`.
+
+It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
+
+## Valcon Monitor
+
+Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's System Monitor.
+
+- **Overview** shows the last two minutes of the processor, memory, network and disk, the
+  busiest programs, and how full the disks are. Point at a chart to read a moment.
+- **Traffic** shows live which program talks to which computer, and how much.
+- **Programs** groups processes by the app that they belong to. Choose one to see where its
+  file came from, how it was started and its connections, or to end it. A Steam game is a
+  program of its own, so that you can end it without Steam.
+- **Connections** lists all connections, and says which programs accept them from other
+  computers.
+
+**Worth knowing** points out facts that deserve a look: a program that runs from a temporary
+folder, whose file was replaced, that takes the name of a kernel process, or that other
+computers can reach. None of them proves that something is wrong, and a program without them
+is not proven safe. Malware with root rights can hide from any monitor that runs on the same
+system.
+
+The window has no root rights, so it can end only your own programs, and shows the connections
+of system services without the name of their program. It keeps nothing on the disk unless you
+record. While the window is hidden or minimized it does no work, except for counting traffic
+once you have opened that page.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+1` to `Ctrl+4` | Overview, traffic, programs, connections |
+| `Ctrl+F` | Search |
+| `Ctrl+R`, `Ctrl+S` | On the traffic page: record, or save a table |
+| `Delete` | End the selected program |
+| `Esc` | Clear the search, or show all traffic again |
+
+### Live traffic
+
+`valcon-monitor --traffic` opens this page. Choose a program, a computer or the line between
+them to see addresses, the owner of the network, the country, the service, and whether the
+connection is encrypted. It shows the traffic of this computer only, never that of other
+devices on the network.
+
+- A computer's name is the one that the program asked for. A program can ask for any name, so
+  compare it with the owner of the network.
+- Any program of yours can start under the name of another app. Trust the row **Program file**.
+- Owners and countries come from [IPFire's list](https://www.ipfire.org/location) in Debian's
+  `libloc-database`, so a few can be out of date. Nothing is looked up on the internet.
+- "Usually not encrypted" goes by the port, unless the connection began with TLS.
+- **Record** keeps a table of who talked to whom, with one line for each pair and minute, in
+  `~/.local/share/valcon-monitor/traffic`. It is off until you turn it on, and goes on with an
+  icon in the panel when you close the window. Delete tables that you no longer need.
+- **Save** has a summary for your notes, and a table of everything since you opened the page.
+
+The numbers come from a small program inside the kernel, `traffic/traffic.bpf.c`, that adds up
+the bytes of each network socket and lets every packet pass. `traffic/traffic.c` loads it and
+tells the monitor the numbers once a second.
+
+- systemd starts it when the page opens and stops it with the last monitor, so nothing is
+  counted while nobody looks.
+- It runs as a user of its own with two rights, to load such a program (`CAP_BPF`) and to
+  attach it (`CAP_NET_ADMIN`). It has no network, devices or home folders, and ignores
+  whatever is sent to it.
+- Only users in the group `netdev`, who may also manage network connections, can connect to it.
+- For the names it reads the beginning of two kinds of messages: answers from name servers, and
+  the greeting of a TLS connection. It looks at no other contents.
+- The traffic of a virtual machine appears as "Not from a program". Traffic that stays inside
+  this computer is left out.
+
+### Memory
+
+`valcon-monitor --memory` opens the programs with the biggest first. Memory that several
+processes share counts for each of them in part, so the sums are right. **No window** marks a
+program that you started and that goes on without one, and **Without a window** shows only
+those. Some do that on purpose, such as those with an icon in the panel.
+
+## Valcon Files
+
+Press `Meta+E`, or open **Valcon Files** from the dock. It replaces KDE's Dolphin, and opens
+folders for all other programs.
+
+- **Details** on the right say what a file is, whether its name fits what is inside, where a
+  download came from, and how it begins. **SHA-256** compares it with a checksum that you
+  copied, and **Analyze** opens Valcon Inspector.
+- **A program that pretends:** if a file is named like a document but is a program, opening it
+  asks first. The same goes for names with invisible characters that hide the real ending.
+- **Search** finds names below the folder, and with **In contents** also what is inside files.
+- **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
+  go on when you close the window.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+F`, `Ctrl+L` | Search, or type an address such as `sftp://server/folder` |
+| `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | New tab, close it, open it again |
+| `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, the folder above |
+| `F2`, `Delete`, `Ctrl+Z` | Rename, move to the trash, undo |
+| `F3`, `Shift+F5`, `Shift+F6` | Two folders side by side, copy or move to the other side |
+| `F4`, `Shift+F4` | Terminal below, or in a window of its own |
+| `Ctrl+Shift+C` | Copy the path |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+H` | As pictures, as a list, show hidden files |
+| `F9`, `F11`, `F10` | Places, details, the menu |
+
+### How it is built
+
+It is written in C++, in `native/`, because it has to open at once. All that touches your
+files goes through [KIO](https://api.kde.org/kio-index.html), the library that Dolphin uses:
+listing, copying, moving, the trash, undo and network folders. The window, the list, the
+details and the search are Valcon's own.
+
+- **Small pictures** of photos and PDFs are made by `valcon-picture`, a program that runs in
+  bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
+  reach your files or the network. They are kept in memory, not on the disk, and network
+  folders have none.
+- Names, and the text in the details, are shown as they are. Characters that would change the
+  direction of a name are made visible.
+- The name of a folder never becomes a command: the terminal gets it in quotes, and not at all
+  if it holds control characters.
+- One process has all windows, so the next one opens faster. It ends with the last window, once
+  no file is being copied or deleted any more.
+
+**Limits:** archives open in Ark, not as folders. A server has no trash, so `Delete` asks
+there whether to delete for good. A file there is judged by its name only, because reading it
+can take a while. KIO's own parts for network folders and for the search in files run with your
+rights, outside of a sandbox.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -77,10 +380,39 @@ isolates whatever handles data from outside. A new app is a package beside them 
 `includes/usr/lib/valcon-apps/`, a command, a desktop file and an icon named `valcon-NAME`.
 Don't use style sheets: they switch off the theme's own controls.
 
+`native/shared/` is the same for C++: colors, labels and notices in `look`, and the terminal,
+which is Konsole's own part, loaded only when someone opens it.
+
+For windows that say one thing at a time, `valcon_apps/scene.py` draws the falcon in lines of
+light, large words and a strip of facts at the bottom. The falcon is also the progress bar.
+Optional parts, such as [gaming](../gaming/README.md) and [graphics](../graphics/README.md),
+share the rest:
+
+| Module | What it does |
+| --- | --- |
+| `addon.py` | Adds packages, writes down each change before it is made, and takes everything away again |
+| `job.py` | Runs a command that takes minutes, and follows how far it is |
+| `launch.py` | Picks the faster graphics card for a game or a 3D program, and starts what lasts as long as that program, such as full power |
+| `single.py` | A second start of an app shows the window that is already open |
+
+A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a step begins, and
+`%% share text` for how far that step is, from 0 to 1.
+
 ## Test
 
     python3 tests/test_vault.py                    # storage and encryption
     xvfb-run python3 tests/test_vault_window.py    # the window; add a folder for screenshots
+    xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
+    python3 tests/test_store.py                    # the list of apps and the safety checks
+    xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
+    xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
+    xvfb-run python3 tests/test_monitor.py         # the monitor
+    xvfb-run python3 tests/test_traffic.py         # its traffic page
 
-Both need the packages in `packages.list`. The second needs a system where bubblewrap works.
-`../tests/apps_test.py` boots the image in QEMU and runs both there.
+    cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
+    QT_QPA_PLATFORM=offscreen build/tests/files-test    # Valcon Files, in a home folder of its own
+
+They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
+where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so
+nothing real is scanned. `../tests/apps_test.py` boots the image in QEMU, runs them there and
+connects a virtual USB disk for the backup.

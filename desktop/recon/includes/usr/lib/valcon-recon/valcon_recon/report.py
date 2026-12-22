@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
+from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextCursor, QTextDocument, QTextFormat
 
 from valcon_ai.engagement import SEVERITIES
 from valcon_ai.text import clean, line
@@ -45,13 +45,60 @@ def chip(severity):
     return f"<span style='background-color:{fill}; color:{ink}; font-weight:600'>&nbsp;{severity.capitalize()}&nbsp;</span>"
 
 
+def number(n, thing):
+    return f"{n:,} {thing}{'' if n == 1 else 's'}"
+
+
+def ranked(space):
+    """The confirmed findings, the most serious first."""
+    return sorted(space.findings(), key=lambda f: SEVERITIES.index(f["severity"]))
+
+
+def was_tested(recon, name):
+    h = recon.hosts[name]
+    return h["chosen"] and h["state"] == "live" and "ports" in recon.done
+
+
+def tested(recon):
+    """What the scan covered, in words. An approved network counts as one, because its hosts are listed by themselves."""
+    names = [n for n in recon.hosts if was_tested(recon, n)]
+    networks = sum(bool(recon.hosts[n].get("network")) for n in names)
+    parts = [number(len(names) - networks, "host")] if len(names) > networks or not networks else []
+    return " and ".join(parts + ([number(networks, "network")] if networks else []))
+
+
+def draft(space, recon):
+    """A summary made from the records alone, for a tester who has not written one."""
+    found = ranked(space)
+    day = datetime.datetime.fromisoformat(recon.started) if recon.started else datetime.datetime.now()
+    out = f"We tested {tested(recon)} for {line(space.scope.client)}. The test began on {day.day} {day:%B %Y}."
+    if not found:
+        return out + " We did not confirm any findings."
+    counts = [(k, sum(f["severity"] == k for f in found)) for k in SEVERITIES]
+    out += f" We confirmed {number(len(found), 'finding')}: " + ", ".join(f"{n} {k}" for k, n in counts if n) + "."
+    first = found[0]
+    return out + f"\n\nStart with this one: {first['title'].rstrip('.')} ({first['target']})."
+
+
+def totals(found):
+    """A row of tiles with the number of findings of each severity."""
+    cells = ""
+    for k in SEVERITIES:
+        n = sum(f["severity"] == k for f in found)
+        fill, ink = SEVERITY[k] if n else ("#eef1f5", MUTED)
+        cells += (f"<td width='20%' align='center' style='background-color:{fill}; color:{ink}'>"
+                  f"<span style='font-size:20pt; font-weight:600'>{n}</span><br>{k.capitalize()}</td>")
+    return f"<table width='100%' cellspacing='4' cellpadding='7' style='margin-top:8px; margin-bottom:8px'><tr>{cells}</tr></table>"
+
+
 def body(space, recon, summary, brand):
     """The report after its cover, as the HTML that QTextDocument understands."""
-    s, found = space.scope, sorted(space.findings(), key=lambda f: SEVERITIES.index(f["severity"]))
-    counts = {k: sum(f["severity"] == k for f in found) for k in SEVERITIES}
+    s, found = space.scope, ranked(space)
     out = ["<h1>Summary</h1>", f"<p>{block(summary)}</p>" if summary.strip() else ""]
     if found:
-        out.append(table(["Severity", "Confirmed findings"], [[chip(k), str(n)] for k, n in counts.items() if n], [30, 70]))
+        out += [totals(found), "<h2>What to fix first</h2>",
+                table(["", "Finding", "Where", "Severity"],
+                      [[str(i), text(f["title"]), text(f["target"]), chip(f["severity"])] for i, f in enumerate(found, 1)], [6, 46, 32, 16])]
     else:
         out.append("<p>No findings were confirmed during this test. That does not prove that the systems are secure.</p>")
     waiting = sum(not i["reported"] for i in recon.issues)
@@ -79,17 +126,17 @@ def body(space, recon, summary, brand):
     rows = []
     for name in sorted(recon.hosts, key=sort_name):
         h = recon.hosts[name]
-        tested = h["chosen"] and h["state"] == "live" and "ports" in recon.done
-        state = "Tested" if tested else "Not tested" if h["state"] == "live" else STATES[h["state"]]
+        done = was_tested(recon, name)
+        state = "Tested" if done else "Not tested" if h["state"] == "live" else STATES[h["state"]]
         ports = text(", ".join(sorted(h["ports"], key=int))) or ("Listed by host" if h.get("network") else "None found")
-        rows.append([text(name), state, ports if tested else ""])
+        rows.append([text(name), state, ports if done else ""])
     out.append(table(["Host", "State", "Open ports"], rows, [45, 30, 25]))
 
     out += ["<h1>What was run</h1>", "<p>Times are the tester's local time. The full output of each run is kept with the tester.</p>"]
     rows = [[str(r["run"]), text(r["started"][:16].replace("T", " ")), text(Path(r["command"][0]).name), str(len(r["targets"])), "Completed" if r["result"] == "exit 0" else text(r["result"])]
             for r in space.runs() if r["targets"]]
     out.append(table(["Run", "Started", "Tool", "Targets", "Result"], rows, [8, 26, 26, 14, 26]))
-    unfinished = [f"{x.title}: {recon.done[x.key]}" for x in STAGES if recon.done.get(x.key, "done") not in ("done", "nothing to do")]
+    unfinished = [f"{x.title}: {recon.done.get(x.key, 'not run')}" for x in STAGES if recon.done.get(x.key) not in ("done", "nothing to do")]
     if unfinished:
         out.append(f"<p><b>Not complete.</b> {text('; '.join(unfinished), 1500)}. There may be more to find.</p>")
     out.append("<h1>Limits</h1><p>This report describes the systems as they were when the runs above took place. Automated checks find known "
@@ -118,8 +165,14 @@ def cover(p, space, brand, logo):
     write(p, EDGE, HIGH - BOTTOM * 1.4, f"Confidential. For {line(space.scope.client, 80)} only.", 9, MUTED)
 
 
+def plain_shapes(font):
+    """Without joined shapes such as the one for //, which cannot be copied out of the PDF as text."""
+    font.setStyleStrategy(QFont.StyleStrategy.PreferNoShaping)     # scripts that need shaping, such as Arabic, still get it
+    return font
+
+
 def write(p, x, y, value, size, colour, bold=False):
-    f = QFont("Inter")
+    f = plain_shapes(QFont("Inter"))
     f.setPointSizeF(size)
     f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
     p.setFont(f)
@@ -129,6 +182,31 @@ def write(p, x, y, value, size, colour, bold=False):
     box = p.boundingRect(room, flags, line(value, 200))
     p.drawText(room, flags, line(value, 200))
     return y + box.height() + 4
+
+
+def keep_together(doc, high):
+    """Start a finding or a section on a new page where it would otherwise be cut in two."""
+    top = lambda b: doc.documentLayout().blockBoundingRect(b).top()
+    heads, b = [], doc.begin()
+    while b.isValid():
+        if b.blockFormat().headingLevel() in (1, 2):
+            heads.append(b)
+        b = b.next()
+    i = 0
+    while i < len(heads):
+        head, after = heads[i], i + 1
+        joined = after < len(heads) and heads[after] == head.next()      # "Findings" stays with the first one
+        after += joined
+        start = top(head)
+        room = (top(heads[after]) if after < len(heads) else doc.size().height()) - start
+        if room > high * .6:
+            room = 160      # too long to keep whole, so only its beginning
+        if start % high > 1 and start // high != (start + room - 1) // high:
+            how = head.blockFormat()
+            how.setPageBreakPolicy(QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
+            QTextCursor(head).setBlockFormat(how)
+            doc.markContentsDirty(0, doc.characterCount())      # laying out only the change loses text after it
+        i = after
 
 
 def make(space, recon, summary, brand, path=None):
@@ -148,7 +226,7 @@ def make(space, recon, summary, brand, path=None):
 
     doc = QTextDocument()
     doc.documentLayout().setPaintDevice(out)
-    font = QFont("Inter")
+    font = plain_shapes(QFont("Inter"))
     font.setPointSizeF(10)
     doc.setDefaultFont(font)
     doc.setDocumentMargin(0)
@@ -159,6 +237,7 @@ def make(space, recon, summary, brand, path=None):
     doc.setHtml(f"<body>{body(space, recon, summary, brand)}</body>")
     wide, high = WIDE - 2 * EDGE, HIGH - TOP - BOTTOM
     doc.setPageSize(QSizeF(wide, high))
+    keep_together(doc, high)
 
     p = QPainter()
     if not p.begin(out):
@@ -172,8 +251,7 @@ def make(space, recon, summary, brand, path=None):
             doc.drawContents(p, QRectF(0, page * high, wide, high))
             p.restore()
             write(p, EDGE, HIGH - BOTTOM * .62, f"{brand['company'] or 'Security test report'}   ·   {line(space.scope.client, 60)}", 8, MUTED)
-            number = str(page + 2)
-            p.drawText(QRectF(EDGE, HIGH - BOTTOM * .62, wide, 30), Qt.AlignmentFlag.AlignRight, number)
+            p.drawText(QRectF(EDGE, HIGH - BOTTOM * .62, wide, 30), Qt.AlignmentFlag.AlignRight, str(page + 2))
     finally:
         p.end()
     path.chmod(0o600)

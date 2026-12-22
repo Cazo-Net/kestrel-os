@@ -7,7 +7,7 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
+from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
 SEVERITY = {"critical": ("#DC3C3D", "#FFFFFF"), "high": ("#F18A59", "#14100A"), "medium": ("#FBB315", "#14100A"),
@@ -17,16 +17,27 @@ SIZES = {"title": (1.7, QFont.Weight.DemiBold), "heading": (1.2, QFont.Weight.De
 Role = QPalette.ColorRole
 
 
-def start(name, title, window):
-    """Run an app whose command and desktop file are both called name. window makes its window."""
+def start(name, title, window, single=False):
+    """Run an app whose command and desktop file are both called name. window makes its window.
+
+    A second start of a single app only calls come(page, token) of the window that is already open.
+    """
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    token = os.environ.get("XDG_ACTIVATION_TOKEN", "")
     app = QApplication(sys.argv[:1])
+    if single:
+        from .single import Door
+        door = Door()
+        if door.shown_by_another(name, token):
+            return
     app.setApplicationName(name)
     app.setApplicationDisplayName(title)
     app.setDesktopFileName(name)
     app.setWindowIcon(QIcon.fromTheme(name))
     w = window()
     w.show()
+    if single:
+        door.lead_to(w)
     code = app.exec()
     sys.stdout.flush()
     os._exit(code)  # Python and Qt can crash when they take each other apart at exit
@@ -45,6 +56,18 @@ def tint(opacity, role=Role.WindowText):
     return color
 
 
+def blend(opacity):
+    """The text color at this strength over the window's, without transparency."""
+    p = QApplication.palette()
+    a, b = p.color(Role.WindowText), p.color(Role.Window)
+    return QColor(*(round(x * opacity + y * (1 - opacity)) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
+
+
+def warning():
+    """The color for a warning in the text, readable on dark and on light themes."""
+    return QColor("#F18A59" if QApplication.palette().color(Role.Window).lightness() < 128 else "#A8400A")
+
+
 def font(kind=""):
     f = QFont(QApplication.font())
     if kind == "fixed":
@@ -54,6 +77,15 @@ def font(kind=""):
         f.setPointSizeF(f.pointSizeF() * scale)
         f.setWeight(weight)
     return f
+
+
+def program_icon(name):
+    """A program's icon from the theme or from a file, or a general one if there is none."""
+    general = QIcon.fromTheme("application-x-executable")
+    if name.startswith("/"):
+        found = QIcon(name)
+        return found if found.availableSizes() else general
+    return QIcon.fromTheme(name, general)
 
 
 def label(text="", kind="", muted=False, wrap=True, select=False):
@@ -96,6 +128,20 @@ def box(*parts, across=False, margins=0, gap=8):
         else:
             layout.addLayout(part)
     return layout
+
+
+def facts(*rows):
+    """Names and values in two columns. A value is a widget or text, and rows without one are left out."""
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(12)
+    grid.setVerticalSpacing(6)
+    grid.setColumnStretch(1, 1)
+    for name, value in rows:
+        if value:
+            n = grid.rowCount()
+            grid.addWidget(label(name, muted=True, wrap=False), n, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(value if isinstance(value, QWidget) else label(plain(value), select=True), n, 1)
+    return grid
 
 
 def page(*parts, **how):

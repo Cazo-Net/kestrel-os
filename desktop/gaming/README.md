@@ -1,0 +1,124 @@
+# Gaming add-on
+
+Adds Steam to Valcon, with the graphics driver that games need on this computer, only when
+the user asks for it. The image contains no Steam, no 32-bit packages, no closed driver and
+no extra package source: just this small tool, the **Valcon Gaming** window and its menu entry.
+
+    valcon-gaming info                          # what it would change, on this computer
+    sudo valcon-gaming install
+    sudo valcon-gaming remove                   # keep the games, and the graphics driver
+    sudo valcon-gaming remove --delete-games    # delete the account and its games too
+    sudo valcon-gaming remove --with-drivers    # remove the graphics driver too
+
+## What installing changes
+
+| Change | Why | On removal |
+| --- | --- | --- |
+| The graphics driver that fits the card, if Valcon's own is not enough. See [../graphics/README.md](../graphics/README.md) | Many games need a newer or faster one | Stays, or goes with `--with-drivers` |
+| The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
+| Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
+| Debian's `mangohud` | It limits and counts the frames of games | Removed |
+| An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
+| A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
+| A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
+| A Steam menu entry that locks the work desktop and then opens the login screen | So that Steam does not start in the work account. If the desktop does not lock, the login screen does not open | Removed |
+| Home folders that other accounts could open are made private | To keep client files away from games | Stays |
+
+The packages for Steam are a download of 135 MB and take 540 MB. Steam itself downloads 1 GB
+more, takes 3.3 GB, and needs 5 GB while it unpacks. The games come on top.
+
+## Playing
+
+Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole screen.
+
+- **Get Steam** downloads Steam from Valve, without any of the boxes that Debian's installer
+  and Steam's updater would open. If it is stopped, it goes on from there the next time. After
+  that, Steam keeps itself up to date.
+- The window makes room when Steam opens, and comes back when Steam ends. So Valcon's own
+  part is out of the memory while a game runs, except for a few small sleeping processes.
+- While a game runs, the screen stays on and the computer does not go to sleep, also when you
+  play with a controller. It runs at full power, unless it is on battery, and file indexing and
+  backups wait. All of that ends with the game.
+- **Monitor** shows how many frames a second the display runs at. KDE starts every display at
+  its highest speed. If yours can wait for each frame of a game (variable refresh, FreeSync,
+  G-Sync Compatible), that is switched on once, for full-screen games.
+- **Frame limit** and **Frame counter** work at once, also in a running game. `Right Shift` +
+  `F12` shows and hides the counter. Both are the first lines of
+  `~/.config/MangoHud/MangoHud.conf`; the rest of that file is yours. They work in games that
+  draw with Vulkan, so in all Windows games that run through Proton with Direct3D 8 to 12. To
+  leave one game alone, set `MANGOHUD=0 %command%` as its launch option in Steam.
+
+If a game freezes, `Meta+Shift+Q` ends it and leaves Steam open. See
+[../desktops/kde/rescue/README.md](../desktops/kde/rescue/README.md).
+
+### Which games work
+
+Windows games run through [Proton](https://github.com/ValveSoftware/Proton), which Steam gets
+and switches on by itself. [ProtonDB](https://www.protondb.com/) shows how well each one runs.
+
+**Some online games refuse Linux**, because their makers don't allow their anti-cheat software
+there. No driver or setting changes that. In December 2026 these include Battlefield 6, the
+newest Call of Duty games, Apex Legends and PUBG. [GamingOnLinux](https://www.gamingonlinux.com/anticheat)
+and [Are We Anti-Cheat Yet](https://areweanticheatyet.com/) keep lists.
+
+**Fortnite** has a beta for Linux since December 2026, outside Steam. It starts only on a computer
+whose [whole startup is signed with keys that Epic knows](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2).
+Debian's kernel is, but NVIDIA's driver is not, because it is signed with a key made on your
+computer. This was not tried on Valcon.
+
+In a virtual machine, Windows games usually don't start at all: VMware's and VirtualBox's
+graphics have no Vulkan.
+
+### Security mode
+
+[Valcon Security](../security/README.md) turns Bluetooth off, and keeps USB devices off that are
+plugged in later. Turn it off to play with a controller. The gaming account's window says so
+while it is on.
+
+## What the gaming account does not keep apart
+
+The window says most of this before anything is installed.
+
+- **The network.** A game can reach whatever this computer can, including a client's network
+  over a VPN that is connected.
+- **Names of running programs and their options.** Linux shows them to every account.
+- **Files outside home folders**, such as in `/tmp` or `/opt`, if their permissions let every
+  account read them.
+- **Devices that Debian gives to whoever is at the screen:** the microphone, cameras, phones,
+  CDs, security keys and the switch that turns Wi-Fi off. A game that opened one of them
+  keeps it until the gaming account logs out.
+
+While Steam runs, it also listens for other computers on the local network. Valve lists UDP
+27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB).
+Valcon's firewall refuses those connections. To play on another device in your network, open
+these ports in Valcon Settings, under **Security**, **Protection**. This was not tested.
+
+## When something goes wrong
+
+An install that fails is undone, with the driver. An install or a removal that is cut short,
+such as by a power failure, is cleaned up by `valcon-gaming remove`. The live image refuses the
+add-on, because it would lose it at shutdown.
+
+If an administrator has set `KillUserProcesses=yes` for logind, which is off in Debian, the
+add-on's `KillOnlyUsers=gaming` turns that off for the other accounts. Name them there too.
+
+## Steam's license
+
+Valve's [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/)
+grants users a personal, non-commercial license and does not let others distribute the
+client without Valve's written consent. So Valcon does not ship it. Debian's
+`steam-installer` package is free software with none of Valve's files in it. When the user
+chooses **Get Steam**, it downloads the client from `repo.steampowered.com` and checks its
+SHA-256. The user accepts Valve's terms with Valve.
+
+## Not included
+
+- `steam-devices`, which some controllers need for extras such as motion. It lets any program
+  of the active user create virtual keyboards and mice. Common controllers work without it.
+
+## Test
+
+    ../tests/containers.py gaming      # installs and removes it for real, in throwaway containers
+    python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU, and tries what games may not do
+
+A script stands in for Steam in the first one. Neither test signs in to Steam or runs a game.

@@ -1,0 +1,17 @@
+// Added by the Valcon Gaming add-on, and deleted when it is removed.
+// Games run as "gaming". That account may only do what its desktop needs, and is refused all else
+// without a password prompt: a game could bring up a real prompt and read the password typed there.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "gaming")
+        return polkit.Result.NOT_HANDLED;
+    // React to the power button and the lid, switch desktops, play sound without gaps, set the brightness,
+    // and keep the computer at full power while a game runs.
+    if (/^org\.freedesktop\.(login1\.(inhibit-|chvt$)|RealtimeKit1\.|UPower\.PowerProfiles\.hold-profile$)/.test(action.id) ||
+        /^org\.kde\.powerdevil\.backlighthelper\./.test(action.id))
+        return polkit.Result.NOT_HANDLED;
+    // Sleep. Shut down or restart only if nobody else is logged in, whose work would be lost:
+    // for that case logind asks about "power-off-multiple-sessions" instead.
+    if (subject.active && /^org\.freedesktop\.login1\.(power-off|reboot|(suspend|hibernate)(-multiple-sessions)?)$/.test(action.id))
+        return polkit.Result.NOT_HANDLED;
+    return polkit.Result.NO;
+});

@@ -1,0 +1,6 @@
+#!/bin/sh
+# What usr/lib/live/boot/9995-valcon-storage needs, beside cryptsetup.
+[ "${1:-}" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /sbin/e2fsck
+copy_exec /sbin/blockdev

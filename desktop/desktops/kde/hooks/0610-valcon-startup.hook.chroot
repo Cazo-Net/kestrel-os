@@ -2,6 +2,10 @@
 # Use Valcon's boot screen, and check that every theme has its colors.
 set -e
 plymouth-set-default-theme valcon
+# Without a graphics driver in the initramfs the boot screen would wait for one for 8 seconds. Draw
+# on the picture that the firmware left instead. A driver that comes later takes the falcon along.
+sed -i 's/^Theme=valcon$/&\nDeviceTimeout=0.5/' /etc/plymouth/plymouthd.conf
+grep -q '^DeviceTimeout' /etc/plymouth/plymouthd.conf
 for theme in dark light arctic forest violet crimson; do
 	test -f /usr/share/valcon/startup/$theme.palette
 	test -f /usr/share/valcon/shutdown/$theme.palette
@@ -10,3 +14,17 @@ for theme in dark light arctic forest violet crimson; do
 	test -f /usr/share/grub/themes/valcon/screen-$theme.png
 done
 test -s /usr/share/sounds/valcon/stereo/desktop-login.oga
+
+# Debian's GRUB script writes "Loading Linux ..." over the picture. Ours takes its place and leaves
+# that out. dpkg puts Debian's into our folder, also when the installer adds GRUB later or updates it.
+mkdir -p /usr/share/valcon/grub
+dpkg-divert --quiet --local --rename --divert /usr/share/valcon/grub/10_linux --add /etc/grub.d/10_linux
+cat > /etc/grub.d/10_linux <<'END'
+#!/bin/sh
+# Debian's entries for Linux, called "Valcon OS" and not "Valcon OS GNU/Linux", and without the lines
+# that would write "Loading ..." over the picture.
+set -e
+entries=$(/usr/share/valcon/grub/10_linux)
+printf '%s\n' "$entries" | sed '/^[[:space:]]*echo[[:space:]]/d; s| GNU/Linux||'
+END
+chmod 755 /etc/grub.d/10_linux

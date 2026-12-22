@@ -1,24 +1,34 @@
 {
-  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "iso": "iso23.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
-  "firmware": "uefi",
-  "seconds": 1517,
+  "firmware": "bios",
+  "seconds": 1404,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "138 s after power on"
+      "detail": "116 s after power on"
+    },
+    {
+      "check": "The live user needs no password",
+      "passed": true,
+      "detail": ""
     },
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 374 MiB used of 3915 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 435 MiB used of 3921 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "198 s after power on"
+      "detail": "211 s after power on"
+    },
+    {
+      "check": "The desktop shows",
+      "passed": true,
+      "detail": ""
     },
     {
       "check": "Session is Wayland, user valcon",
@@ -33,7 +43,47 @@
     {
       "check": "No failed services",
       "passed": true,
-      "detail": "except plasma-ksplash, which timed out under software emulation"
+      "detail": ""
+    },
+    {
+      "check": "Startup repeats no setup work",
+      "passed": true,
+      "detail": "no no disabled /usr/lib/locale/locale-archive"
+    },
+    {
+      "check": "Login repeats no conversion of old settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Only known services run in the background",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The idle desktop leaves the processor alone",
+      "passed": true,
+      "detail": "0% of one processor"
+    },
+    {
+      "check": "Debian's update tools recognize the system",
+      "passed": true,
+      "detail": "trixie trixie"
+    },
+    {
+      "check": "The clock service runs and AppArmor is ready for an installed system",
+      "passed": true,
+      "detail": "active; enabled; Y"
+    },
+    {
+      "check": "Everyday basics are installed",
+      "passed": true,
+      "detail": "/usr/bin/ssh; /usr/bin/man; /usr/bin/kcalc; /usr/bin/haruna; /usr/sbin/mkfs.exfat; /usr/sbin/mkfs.ntfs; /usr/share/hunspell/en_US.dic"
+    },
+    {
+      "check": "No program accepts network connections",
+      "passed": true,
+      "detail": ""
     },
     {
       "check": "Network is up",
@@ -48,10 +98,15 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1189 MiB used of 3915 MiB"
+      "detail": "1080 MiB used of 3921 MiB"
     },
     {
       "check": "Terminal opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Launcher selects the best result",
       "passed": true,
       "detail": ""
     },
@@ -63,7 +118,7 @@
     {
       "check": "Windows use the Valcon decoration",
       "passed": true,
-      "detail": "Plugin: com.cazonet.valcon; Compositing Type: OpenGL"
+      "detail": "Plugin: com.cazonet.valcon; Compositing Type: QPainter"
     },
     {
       "check": "No errors from the Valcon launcher",
@@ -73,7 +128,7 @@
     {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 12:31:00] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [22/Dec/2026 20:52:52] \"GET / HTTP/1.1\" 200 -"
     },
     {
       "check": "Meta+T turns tiling on",
@@ -88,7 +143,7 @@
     {
       "check": "Windows tile side by side",
       "passed": true,
-      "detail": "js: GEOM 10,42,899,977 919,42,900,977"
+      "detail": "js: GEOM 10,10,899,1009 919,10,900,1009"
     },
     {
       "check": "Meta+2 goes to workspace 2",
@@ -126,24 +181,65 @@
       "detail": "Valcon Crimson"
     },
     {
-      "check": "Meta+Shift+T switches to the next theme",
+      "check": "The dock takes the color of each theme",
+      "passed": true,
+      "detail": {
+        "light": 236,
+        "arctic": 31,
+        "forest": 27,
+        "violet": 30,
+        "crimson": 22
+      }
+    },
+    {
+      "check": "Meta+Shift+C switches to the next theme",
       "passed": true,
       "detail": "* forest     Green valleys before rain"
     },
     {
       "check": "Reset returns to the defaults",
       "passed": true,
-      "detail": "Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
+      "detail": "Performance mode is off; Startup sound on; Splash on; Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
     },
     {
-      "check": "Password login at the login screen",
+      "check": "Performance mode turns effects and indexing off",
+      "passed": true,
+      "detail": "Performance mode is on; false; 0; false"
+    },
+    {
+      "check": "Performance mode puts the settings back",
+      "passed": true,
+      "detail": "Performance mode is off; false; 0.75; unset"
+    },
+    {
+      "check": "Background work waits while a scan runs, and carries on afterwards",
+      "passed": true,
+      "detail": "active; 1; 7; inactive; active"
+    },
+    {
+      "check": "Background work carries on after a crash",
+      "passed": true,
+      "detail": "active; inactive"
+    },
+    {
+      "check": "Security updates give way, and still run",
+      "passed": true,
+      "detail": "20; 19; enabled"
+    },
+    {
+      "check": "Login at the login screen",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop looks the same after login",
       "passed": true,
       "detail": ""
     },
     {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "85 s"
+      "detail": "72 s"
     }
   ]
 }

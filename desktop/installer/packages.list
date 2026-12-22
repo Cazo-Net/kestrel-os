@@ -1,0 +1,30 @@
+# The installer, and what an installed system needs to start on its own. Everything is in
+# the image, so installing works without a network.
+calamares
+# The list of common passwords that the installer refuses.
+cracklib-runtime
+cryptsetup
+cryptsetup-initramfs
+dosfstools
+e2fsprogs
+efibootmgr
+parted
+rsync
+squashfs-tools
+# Shrinks a Windows partition, and tells whether Windows was shut down properly.
+ntfs-3g
+# Security updates, turned on by the installer.
+unattended-upgrades
+# GRUB for BIOS and UEFI. The packages that keep it updated, grub-pc and grub-efi-amd64,
+# conflict with each other, so the hook only downloads them and the installer picks one.
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+grub-efi-amd64-signed
+os-prober
+shim-signed
+# hwclock
+util-linux-extra
+# The hardware check before installing.
+pciutils
+smartmontools

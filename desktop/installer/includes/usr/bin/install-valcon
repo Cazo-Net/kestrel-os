@@ -1,0 +1,27 @@
+#!/bin/sh
+# Start the Valcon installer from the live desktop.
+# With --if-asked it starts only when "Install Valcon OS" was chosen in the boot menu.
+if [ "${1:-}" = --if-asked ]; then
+	grep -qw valcon.install /proc/cmdline || exit 0
+fi
+[ -d /run/live/medium ] || { echo "The installer runs only from the Valcon live system." >&2; exit 1; }
+if [ -d /run/live/persistence/valcon-storage ]; then
+	# The installer closes encrypted devices before it changes a disk.
+	kdialog --icon valcon-install --title "Install Valcon OS" --msgbox "Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
+	exit 0
+fi
+exec 9> "$XDG_RUNTIME_DIR/install-valcon.lock"
+flock -n 9 || exit 0
+
+# Keep the screen on and the machine awake meanwhile.
+sudo install -d -m 700 /run/install-valcon
+as_root() {
+	systemd-inhibit --what=idle:sleep:handle-lid-switch --who="Valcon installer" --why="Installing Valcon OS" \
+		sudo env PATH=/usr/share/valcon/installer-bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		XDG_RUNTIME_DIR=/run/install-valcon WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-wayland-0}" \
+		QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=kde XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
+		LANG="${LANG:-C.UTF-8}" "$@"
+}
+/usr/share/valcon/installer-bin/hardware-check || [ $? != 3 ] || exit 0
+as_root windows-note || [ $? != 3 ] || exit 0
+as_root calamares

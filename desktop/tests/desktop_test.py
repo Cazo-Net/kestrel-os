@@ -14,26 +14,29 @@ KVM = os.access("/dev/kvm", os.W_OK)
 
 
 class VM:
-    def __init__(self, iso, results, uefi, memory="4G"):
+    def __init__(self, iso, results, uefi, memory="4G", extra=()):
         self.results, self.log = results, open(results / "serial.log", "wb")
         self.dir = tempfile.TemporaryDirectory()
         q, s = f"{self.dir.name}/qmp", f"{self.dir.name}/serial"
-        cmd = ["qemu-system-x86_64", "-m", memory, "-smp", str(min(4, os.cpu_count() or 1)),
-               "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
-               "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
-               "-nic", "user,model=virtio-net-pci",
-               "-qmp", f"unix:{q},server=on,wait=off",
-               "-serial", f"unix:{s},server=on,wait=off"]
-        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
-               ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
-        if uefi:
-            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
-        self.proc = subprocess.Popen(cmd)
+        self.proc = subprocess.Popen(self.command(iso, uefi, q, s, memory) + list(extra))
         self.qmp_file = self.connect(q).makefile("rw")
         self.qmp_file.readline()
         self.qmp("qmp_capabilities")
         self.serial = self.connect(s)
         self.buf = b""
+
+    def command(self, iso, uefi, qmp, serial, memory):
+        cmd = ["qemu-system-x86_64", "-m", memory, "-smp", str(min(4, os.cpu_count() or 1)),
+               "-cdrom", str(iso), "-boot", "d", "-display", "none", "-no-reboot",
+               "-device", "virtio-vga,xres=1920,yres=1080", "-device", "virtio-tablet-pci",
+               "-nic", "user,model=virtio-net-pci",
+               "-qmp", f"unix:{qmp},server=on,wait=off",
+               "-serial", f"unix:{serial},server=on,wait=off"]
+        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else \
+               ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]  # emulated AVX2 crashes Mesa
+        if uefi:
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={uefi}"]
+        return cmd
 
     @staticmethod
     def connect(path):
@@ -59,18 +62,31 @@ class VM:
     def key(self, *names):
         self.qmp("send-key", keys=[{"type": "qcode", "data": n} for n in names])
 
+    def point(self, x, y):
+        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
+                                             for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
+
     def screenshot(self, name):
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1920, bottom=1080):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out."""
+    def rows(self, left=0, top=40, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
+
+        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
+        without 3D Qt then draws one line too little, so what was there before shines through.
+        """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
         data = pathlib.Path(path).read_bytes()
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
         width, start = int(head[1]) * 3, head.end()
         return [data[start + y * width + left * 3:start + y * width + right * 3] for y in range(top, min(bottom, int(head[2])))]
+
+    def black(self):
+        """What rows() returns while nothing is on the display."""
+        return [bytes(len(row)) for row in self.rows()]
 
     @staticmethod
     def differ(a, b):
@@ -123,6 +139,13 @@ class VM:
         self.buf = self.buf[m.end():]
         return m
 
+    def start_menu(self, seconds):
+        """Open the start menu. Its key is tapped from power-on until GRUB has surely read it."""
+        for _ in range(5 * seconds):
+            time.sleep(0.2)
+            self.key("f4")
+        time.sleep(1)
+
     def serial_console(self):
         """Choose "Start messages" in the start menu, which also opens a serial console. Its key
         works before the menu shows, and this presses it until the kernel answers."""
@@ -174,18 +197,14 @@ def main():
     started = time.time()
     vm = VM(a.iso, a.results, a.uefi)
     try:
-        for _ in range(40 if KVM else 80):   # opens the start menu, once the system is loaded
-            time.sleep(0.2)
-            vm.key("esc")
-        time.sleep(1)
+        vm.start_menu(8 if KVM else 16)
         vm.screenshot("1-boot-menu")
         vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         check("Boots to a login prompt", True, f"{time.time() - started:.0f} s after power on")
         vm.serial.sendall(b"valcon\n")
-        vm.expect(r"[Pp]assword:", 60 * slow)
-        vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
+        check("The live user needs no password", True)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
 
@@ -195,11 +214,12 @@ def main():
         # Wait for the desktop: shell and compositor running, splash gone.
         rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
-        vm.wait_for_change([bytes(3 * 1920)] * 1040, 60 * slow)   # black until the wallpaper is drawn
+        vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         desktop = vm.rows()
+        check("The desktop shows", vm.differ(desktop, vm.black()))
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -212,9 +232,38 @@ def main():
             # The splash has a fixed 40 s start limit, which software emulation can exceed.
             failed, note = [], "except plasma-ksplash, which timed out under software emulation"
         check("No failed services", not failed, "; ".join(failed) or note)
+        rc, out = vm.run("systemctl show -P ConditionResult ldconfig.service systemd-journal-catalog-update.service; "
+                         "systemctl is-enabled networking.service; ls /usr/lib/locale/locale-archive")
+        check("Startup repeats no setup work", out.split()[:3] == ["no", "no", "disabled"] and rc == 0, " ".join(out.split()))
+        rc, out = vm.run("diff /etc/skel/.config/kconf_updaterc ~/.config/kconf_updaterc")
+        check("Login repeats no conversion of old settings", rc == 0, out[:200])
+        # Applications and security tools must start when they are opened, not with the system.
+        expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
+                    "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
+                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth",
+                    "power-profiles-daemon", "systemd-timesyncd", "ModemManager", "firewalld",
+                    "cups"}  # Plasma's printer list starts cups at login; it ends by itself when nobody prints
+        rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
+        extra = {unit.removesuffix(".service") for unit in out.split()} - expected
+        check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
+        # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
+        ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
+        for _ in range(12):
+            rc, out = vm.run(f"a=$({ticks}); sleep 6; echo $(($({ticks}) - a))")
+            if rc == 0 and int(out) < 60:
+                break
+            time.sleep(5)
+        check("The idle desktop leaves the processor alone", rc == 0 and int(out) < 60, f"{int(out) / 6:.0f}% of one processor")
         rc, out = vm.run(". /etc/os-release; echo $VERSION_CODENAME; . /usr/lib/os-release.debian; echo $VERSION_CODENAME")
         names = out.split()
         check("Debian's update tools recognize the system", len(names) == 2 and names[0] == names[1], " ".join(names))
+        # Debian loads the AppArmor profiles on installed systems only, not in a live session.
+        rc, out = vm.run("systemctl is-active systemd-timesyncd; systemctl is-enabled apparmor; cat /sys/module/apparmor/parameters/enabled")
+        check("The clock service runs and AppArmor is ready for an installed system",
+              out.split() == ["active", "enabled", "Y"], out.replace("\n", "; "))
+        rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
+                         " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
+        check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
@@ -283,8 +332,8 @@ def main():
                " print(\"GEOM \" + w.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(\",\")).join(\" \"));'")
         for _ in range(12):  # a terminal takes a while to show its window without KVM
             rc, out = vm.run("s=org.kde.kwin.Scripting; qdbus6 org.kde.KWin /Scripting $s.unloadScript geometry >/dev/null;"
-                             " id=$(qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry);"
-                             " qdbus6 org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run; sleep 3;"
+                             " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/w.js geometry >/dev/null;"
+                             " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
                              " journalctl --user -b --no-pager -o cat | grep GEOM | tail -1")
             boxes = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", out)]
             tiled = len(boxes) == 2 and (boxes[0][0] + boxes[0][2] <= boxes[1][0] or boxes[1][0] + boxes[1][2] <= boxes[0][0])
@@ -308,6 +357,7 @@ def main():
         vm.run("pkill -f valcon-customize; valcon-desktop tiling off")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
+        dock = {}
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
@@ -316,24 +366,51 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-        vm.key("meta_l", "shift", "t")
+            dock[name] = sum(vm.rows(960, 992, 961, 993)[0]) // 3   # above its icons
+        check("The dock takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in dock.items()), dock)
+        vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
-        check("Meta+Shift+T switches to the next theme", rc == 0, out)
+        check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
         check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling off"), out.replace("\n", "; "))
 
-        # Turn automatic login off and log in by typing the password.
+        state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
+                 " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"
+                 " kreadconfig6 --file baloofilerc --group 'Basic Settings' --key Indexing-Enabled --default unset")
+        rc, before = vm.run("true" + state)
+        rc, out = vm.run("valcon-desktop performance on >/dev/null" + state)
+        check("Performance mode turns effects and indexing off", out.split("\n") == ["Performance mode is on", "false", "0", "false"],
+              out.replace("\n", "; "))
+        vm.key("shift")
+        time.sleep(3 * slow)
+        vm.screenshot("performance")
+        rc, out = vm.run("valcon-desktop performance on >/dev/null; valcon-desktop performance off >/dev/null" + state)
+        check("Performance mode puts the settings back", out == before, out.replace("\n", "; "))
+
+        # A job that was started by a timer stands in for a running backup.
+        quiet = "systemctl --user is-active valcon-quiet.service"
+        rc, out = vm.run("systemd-run --user --quiet --unit=job sleep 600; valcon-quiet sh -c 'sleep 5; " + quiet +
+                         "; systemd-inhibit --list | grep -c Valcon; exit 7'; echo $?; sleep 5; " + quiet +
+                         "; systemctl --user is-active job; systemctl --user stop job")
+        check("Background work waits while a scan runs, and carries on afterwards",
+              out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
+        # systemd-run starts it with its full path.
+        rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600';"
+                         " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")
+        check("Background work carries on after a crash", out.split() == ["active", "inactive"], out.replace("\n", "; "))
+        rc, out = vm.run("systemctl show -P Nice -P CPUWeight apt-daily-upgrade.service; systemctl is-enabled apt-daily-upgrade.timer")
+        check("Security updates give way, and still run", sorted(out.split()) == ["19", "20", "enabled"], out.replace("\n", "; "))
+
+        # Turn automatic login off and log in at the login screen. The live user has no password.
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         vm.wait("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
-        for k in (*"valcon", "ret"):
-            vm.key(k)
-            time.sleep(0.3)
+        vm.key("ret")
         rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
-        check("Password login at the login screen", rc != 0 and rc2 == 0)
+        check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow
         while not (same := vm.same(vm.rows(), desktop)) and time.time() < end:

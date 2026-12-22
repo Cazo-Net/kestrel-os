@@ -1,0 +1,34 @@
+# /etc/fstab: static file system information.
+#
+# Use 'blkid' to print the universally unique identifier for a device; this may
+# be used with UUID= as a more robust way to name devices that works even if
+# disks are added and removed. See fstab(5).
+#
+# <file system>             <mount point>  <type>  <options>  <dump>  <pass>
+UUID=0D52-9048                            /boot/efi      vfat    defaults,umask=0077 0 2
+UUID=da884c05-0ed7-4d67-9c43-9bf20963c053 /boot          ext4    defaults,noatime 0 2
+/dev/mapper/luks-ec50b090-268c-4fcf-a419-488bd9bd908c /              ext4    defaults,noatime 0 1
+/swapfile                                 swap           swap    defaults   0 0
+# /etc/crypttab: mappings for encrypted partitions.
+#
+# Each mapped device will be created in /dev/mapper, so your /etc/fstab
+# should use the /dev/mapper/<name> paths for encrypted devices.
+#
+# See crypttab(5) for the supported syntax.
+#
+# NOTE: You need not list your root (/) partition here, but it must be set up
+#       beforehand by the initramfs (/etc/mkinitcpio.conf). The same applies
+#       to encrypted swap, which should be set up with mkinitcpio-openswap
+#       for resume support.
+#
+# <name>               <device>                         <password> <options>
+luks-ec50b090-268c-4fcf-a419-488bd9bd908c UUID=ec50b090-268c-4fcf-a419-488bd9bd908c     none 
+NAME                                          FSTYPE       SIZE MOUNTPOINTS
+sr0                                                       1024M 
+zram0                                         swap         3.8G [SWAP]
+vda                                                         30G 
+├─vda1                                        vfat         300M /boot/efi
+├─vda2                                        ext4           1G /boot
+└─vda3                                        crypto_LUKS 28.7G 
+  └─luks-ec50b090-268c-4fcf-a419-488bd9bd908c ext4        28.7G /
+/dev/mapper/luks-ec50b090-268c-4fcf-a419-488bd9bd908c ext4

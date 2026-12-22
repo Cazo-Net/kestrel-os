@@ -5,14 +5,74 @@
     "detail": ""
   },
   {
+    "check": "Traffic: the tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 28 tests in 39.824s OK With 400 connections, an update of the page takes 114 ms, and one picture 28.2 ms 5,000 new connections in one second take 1087 ms to sort"
+  },
+  {
+    "check": "Traffic: the counter runs once the page is open, and not as root",
+    "passed": true,
+    "detail": "active\n62449    /usr/lib/valcon-apps/valcon-traffic\nStarted valcon-traffic.service - Traffic counter for Valcon Monitor."
+  },
+  {
+    "check": "Traffic: a download by a program that has ended is counted right",
+    "passed": true,
+    "detail": "20,556,906 of 20,000,000 bytes. 700\nTime,Program,Program file,Direction,Other computer,Address,Network owner,Country,Service,Received bytes,Sent bytes\n2026-12-22 16:18,systemd-timesyncd,,Outgoing,10.0.2.3,10.0.2.3,Private network,,DNS,2920,2920\n2026-12-22 16:18,curl,,Outgoing,shop.example.org,10.0.2.2,Your router,,TCP port 8124,20556906,15653"
+  },
+  {
+    "check": "Traffic: the name in a TLS greeting is shown",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Traffic: recordings are private",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Monitor: a second start shows a page in the open window",
+    "passed": true,
+    "detail": "1"
+  },
+  {
+    "check": "Traffic: the counter ends with the monitor",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Monitor: the tests pass on the desktop",
+    "passed": true,
+    "detail": "Ran 35 tests in 92.777s OK One update of the program list takes 121.2 ms for 135 processes, of which 35.8 ms are for reading what the kernel says about them"
+  },
+  {
+    "check": "Monitor: Meta+Esc opens it",
+    "passed": true,
+    "detail": "2263 /usr/bin/python3 -I /usr/bin/valcon-monitor"
+  },
+  {
+    "check": "Network Scanner: the tests pass on a made-up network",
+    "passed": true,
+    "detail": "Ran 11 tests in 49.256s OK A quick scan of 10.9.0.0/24 took 13.3 s"
+  },
+  {
+    "check": "Network Scanner: finds the devices of the real network",
+    "passed": true,
+    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
+  },
+  {
+    "check": "Network Scanner: names the service on an open port",
+    "passed": true,
+    "detail": ""
+  },
+  {
     "check": "Vault: the storage and encryption tests pass",
     "passed": true,
-    "detail": "Ran 22 tests in 41.490s OK"
+    "detail": "Ran 40 tests in 131.387s OK"
   },
   {
     "check": "Vault: the window tests pass on the desktop",
     "passed": true,
-    "detail": "Ran 12 tests in 44.667s OK"
+    "detail": "Ran 19 tests in 58.843s OK"
   },
   {
     "check": "Vault: a vault made with the keyboard is private",
@@ -22,11 +82,126 @@
   {
     "check": "Vault: other programs of the user cannot look into it",
     "passed": true,
-    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/1902/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/1902/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 14:00 /proc/1902/exe"
+    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/2052/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/2052/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 16:44 /proc/2052/exe"
   },
   {
     "check": "Vault: the text is nowhere on the disk in the clear",
     "passed": true,
     "detail": ""
+  },
+  {
+    "check": "Store: the list and safety checks pass",
+    "passed": true,
+    "detail": "Ran 10 tests in 1.197s OK"
+  },
+  {
+    "check": "Store: the window tests pass",
+    "passed": true,
+    "detail": "Segmentation fault Ran 16 tests in 79.945s OK"
+  },
+  {
+    "check": "Store: the image has Debian's apps and their icons",
+    "passed": true,
+    "detail": "2063 2104"
+  },
+  {
+    "check": "Store: installing needs a password, and Valcon's own parts stay",
+    "passed": true,
+    "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
+  },
+  {
+    "check": "Backup: backup tests pass",
+    "passed": true,
+    "detail": "Ran 13 tests in 735.445s OK"
+  },
+  {
+    "check": "Backup: trouble tests pass",
+    "passed": true,
+    "detail": "Ran 8 tests in 602.643s OK"
+  },
+  {
+    "check": "Backup: vaults schedule places tests pass",
+    "passed": true,
+    "detail": "Ran 13 tests in 354.487s OK (skipped=1)"
+  },
+  {
+    "check": "Backup: window tests pass",
+    "passed": true,
+    "detail": "Ran 6 tests in 324.686s OK"
+  },
+  {
+    "check": "Backup: the first backup to a USB disk, set up with the keyboard",
+    "passed": true,
+    "detail": "{ \"last\": 1797965245.1544738, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491118, \"files\": 66 }inactive"
+  },
+  {
+    "check": "Backup: the disk is free to unplug, and nothing keeps running",
+    "passed": true,
+    "detail": "active 0"
+  },
+  {
+    "check": "Backup: a notification asks for the disk when a backup is due",
+    "passed": true,
+    "detail": ""
+  },
+  {
+    "check": "Backup: a backup that is due starts by itself when the disk is connected",
+    "passed": true,
+    "detail": "2 backups; { \"last\": 1797965324.1513002, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: none starts by itself during a game, and one that is due follows after it",
+    "passed": true,
+    "detail": "{ \"last\": 1797965414.5459185, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: a disk that is pulled out too early ends the backup, with the reason",
+    "passed": true,
+    "detail": "{ \"last\": 5, \"error\": \"The disk was disconnected before the end. Connect it again, and a new backup starts.\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }failed"
+  },
+  {
+    "check": "Backup: the next one starts when the disk is back, and the backup is whole",
+    "passed": true,
+    "detail": "whole; { \"last\": 1797965537.0730083, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 419921844, \"files\": 70, \"told\": 1797965306.924143 }inactive"
+  },
+  {
+    "check": "Backup: after that, the notification of the failure is gone",
+    "passed": true,
+    "detail": "\"data\":[4,1]}} \"data\":[5,3]}} \"data\":[6,1]}}"
+  },
+  {
+    "check": "Backup: a deleted file comes back, chosen in the window",
+    "passed": true,
+    "detail": "added later"
+  },
+  {
+    "check": "Backup: everything comes back, and the restored vault opens undamaged",
+    "passed": true,
+    "detail": "1 []\nthe northwind password is hunter2"
+  },
+  {
+    "check": "Backup: nothing on the USB disk is readable",
+    "passed": true,
+    "detail": "0 matches in the disk's image"
+  },
+  {
+    "check": "Files: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 174 ms, all after 16088 ms, sorted twice in 99 ms, all chosen in 1144 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2129 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 83476ms"
+  },
+  {
+    "check": "Files: Meta+E opens it",
+    "passed": true,
+    "detail": "4612 /usr/bin/valcon-files\n4630 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesoSzFrD.1.kioworker.socket"
+  },
+  {
+    "check": "Files: other programs open folders with it",
+    "passed": true,
+    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@7a4eb789f40b455daefdb938a4bc13e0.service"
+  },
+  {
+    "check": "Files: a program that wants to show a file starts it",
+    "passed": true,
+    "detail": "active"
   }
 ]

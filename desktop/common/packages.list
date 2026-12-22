@@ -7,11 +7,34 @@ sudo
 locales
 # Valcon boot screen
 plymouth
+# Firmware and what laptops need: Wi-Fi, graphics, sound, processor updates, battery.
+# NetworkManager can't use Wi-Fi without wpasupplicant.
+amd64-microcode
+intel-microcode
+firmware-amd-graphics
+firmware-atheros
+firmware-brcm80211
+firmware-cirrus
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-iwlwifi
+firmware-mediatek
+firmware-misc-nonfree
+firmware-nvidia-graphics
+firmware-realtek
+firmware-sof-signed
+alsa-ucm-conf
+power-profiles-daemon
+upower
+wireless-regdb
+wpasupplicant
 # Network, sound, virtual machine support
 network-manager
 pipewire-audio
 qemu-guest-agent
 spice-vdagent
+open-vm-tools
 # Applications every desktop gets
 firefox-esr
 python3
@@ -20,8 +43,23 @@ git
 nano
 fonts-inter
 fonts-jetbrains-mono
+fonts-firacode
+fonts-hack
+fonts-cascadia-code
 fonts-noto-core
 fonts-noto-color-emoji
+# Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,
+# manual pages, remote login, and disks from Windows and cameras.
+fonts-noto-cjk
+hunspell-en-us
+man-db
+manpages
+openssh-client
+exfatprogs
+ntfs-3g
+# Security profiles for programs, and the correct time
+apparmor
+systemd-timesyncd
 # live-build runs with recommended packages off, so these are named here
 7zip
 bash-completion
@@ -41,3 +79,5 @@ polkitd
 rtkit
 unzip
 xdg-user-dirs
+zstd
+systemd-zram-generator

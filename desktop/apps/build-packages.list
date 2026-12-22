@@ -1,0 +1,19 @@
+# Needed to compile traffic/. Not installed in the image.
+clang
+gcc
+libbpf-dev
+make
+# Needed to compile native/
+cmake
+extra-cmake-modules
+g++
+libkf6coreaddons-dev
+libkf6dbusaddons-dev
+libkf6guiaddons-dev
+libkf6kio-dev
+libkf6parts-dev
+libkf6windowsystem-dev
+libpoppler-qt6-dev
+ninja-build
+pkgconf
+qt6-base-dev

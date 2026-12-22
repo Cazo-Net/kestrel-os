@@ -2,9 +2,9 @@
 """Draw the start menu, a theme for GRUB and the first thing Valcon shows.
 
 Normally nobody sees the menu itself. GRUB only shows the dark mark, in the place where the boot
-screen will light it. The menu opens with Esc or Shift. GRUB's letters are coarse, so in the menu
-of the ISO each entry's text is part of its icon. An installed system has entries that nobody knows
-beforehand, so there GRUB writes them.
+screen will light it. The picture names no key for the menu, because GRUB has read the keys when it
+appears. GRUB's letters are coarse, so in the menu of the ISO each entry's text is part of its icon.
+An installed system has entries that nobody knows beforehand, so there GRUB writes them.
 
 usage: start_menu.py LOGO_SVG INSTALLED_DIR LIVE_DIR
 """
@@ -37,6 +37,7 @@ ICONS = {
     "install": "M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v4h16v-4",
     "login": "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1",
     "console": "M4 6l6 6-6 6M12 18h8",
+    "nothing": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
     "firmware": "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
     "off": "M12 3v9M7 6.2a8 8 0 1 0 10 0",
     "undo": "M4 10h11a5 5 0 0 1 0 10H9M8 5.5L3.5 10 8 14.5",
@@ -48,6 +49,7 @@ LIVE = {
     "install": ("Install Valcon OS", "On a disk of this computer"),
     "login": ("Login screen", "Start with a login instead of the desktop"),
     "console": ("Start messages", "Everything as text, also on a serial port"),
+    "nothing": ("Keep nothing", "Start without the storage of this USB stick"),
     "firmware": ("Firmware settings", "Start order, Secure Boot and more"),
     "off": ("Power off", "Turn this computer off"),
 }
@@ -114,13 +116,11 @@ def colored(light, accent):
     return Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8))
 
 
-def first_picture(size, accent, hint=None):
+def first_picture(size, accent):
     """The dark mark, where the boot screen begins with it."""
     picture = Image.new("RGB", size)
     x, y = (size[0] - scene.WIDTH) // 2, (size[1] - scene.HEIGHT) // 2
     picture.paste(colored(DARK, accent), (x, y))
-    if hint:
-        picture.paste(hint, ((size[0] - hint.width) // 2, y + scene.NAME_Y - 14), hint)
     return picture.quantize(255)
 
 
@@ -190,8 +190,7 @@ def main():
     pictures = {"falcon": falcon(), "keys": keys((("↑", "↓"), "Choose"), (("Enter",), "Start"), (("E",), "Edit"))}
     row = chosen_row()        # Its right edge is a picture of its own, so that GRUB's words end before it.
     pictures |= {"chosen_c": row.crop((0, 0, WIDTH - 2, ROW)), "chosen_e": row.crop((WIDTH - 2, 0, WIDTH, ROW))}
-    hint = keys((("Esc", "Shift"), "Options"))
-    live = {kind: first_picture(size, ACCENT, hint) for kind, size in SIZES.items()}
+    live = {kind: first_picture(size, ACCENT) for kind, size in SIZES.items()}
     live |= {f"icons/{slug}": live_entry(slug) for slug in LIVE}
     installed = {f"{kind}-{slug}": first_picture(size, accent) for kind, size in SIZES.items() for slug, accent in THEMES.items()}
     installed |= {f"icons/{slug}": installed_entry(slug) for slug in INSTALLED}
