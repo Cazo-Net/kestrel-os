@@ -104,7 +104,7 @@ def main():
             if vm.sh("pgrep -f sddm-greeter")[0] == 0:
                 break
             time.sleep(2)
-        vm.wait_text("Valcon OS", timeout=60)
+        vm.wait_text("Password", timeout=60)  # until then the startup's animation plays
         time.sleep(3 * SLOW)
         vm.screenshot(f"{number}-login")
         vm.type(PASSWORD)

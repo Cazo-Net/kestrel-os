@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot the desktop ISO in QEMU and check the welcome tour in it.
 
-The serial console entry of the boot menu keeps the tour closed. So after that is checked,
+The entry "Start messages" of the start menu keeps the tour closed. So after that is checked,
 the test hides the option and logs in again, which is a normal first login. It goes through
 the tour with the keyboard. Results go to tests/results/welcome/.
 """
@@ -55,12 +55,7 @@ def main():
         time.sleep(wait * SLOW)
 
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")  # any key stops the countdown, once the menu is there
-        for k in ("home", "down", "down", "down", "ret"):  # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         if b"assword" in vm.expect(r"[Pp]assword:|\$ ", 60 * SLOW)[0]:

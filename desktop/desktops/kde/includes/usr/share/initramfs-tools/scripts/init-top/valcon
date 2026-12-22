@@ -1,0 +1,17 @@
+#!/bin/sh
+# Make the pictures of the boot screen, in the colors of the theme that GRUB names (see
+# /etc/default/grub.d/z-valcon-startup.cfg). This runs beside the start and nothing waits for it.
+# The boot screen begins when the pictures are there.
+case ${1-} in
+prereqs) exit 0 ;;
+esac
+
+theme=dark splash=
+for option in $(cat /proc/cmdline); do
+	case $option in
+	splash) splash=y ;;
+	nosplash|plymouth.enable=0) splash= ;;
+	valcon.theme=*) theme=${option#valcon.theme=} ;;
+	esac
+done
+[ ! "$splash" ] || /usr/libexec/valcon-startup-pictures /run/valcon-startup "$theme" &

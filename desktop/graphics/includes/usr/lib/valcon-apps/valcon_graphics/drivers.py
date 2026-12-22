@@ -61,8 +61,10 @@ BUILT_HERE = (
      "needs a compiler. This is more software to keep updated, and more that an attacker could use."),
     ("The newest system core from Debian", "It is updated now if yours is older, so that the driver fits. It stays if "
      "you remove the driver."))
+BLACK = ("If the display stays black then, restart again, tap F4 until the start menu shows and choose \"Valcon OS (if the "
+         "screen stays black)\".")
 NVIDIA_WARNINGS = (
-    "You need to restart the computer afterwards.",
+    f"You need to restart the computer afterwards. {BLACK}",
     "You accept NVIDIA's terms with NVIDIA, not with CAZO NET.",
     "If a client's rules forbid closed software on this computer, don't add this.")
 NVIDIA_TERMS = "https://www.nvidia.com/en-us/drivers/nvidia-license/"
@@ -258,7 +260,7 @@ def install(driver, live=False, without_card=False):
     if driver.nvidia and blocked():
         approve()
     elif driver is not MESA:
-        say("Restart the computer to use it.")
+        say("Restart the computer to use it." + (f" {BLACK}" if driver.nvidia else ""))
 
 
 def vulkan_packages():
@@ -357,7 +359,7 @@ def advice(card):
             return "Ready for games and 3D, with NVIDIA's driver."
         if waiting():
             return ("NVIDIA's driver is installed, but Secure Boot does not accept it yet." if blocked() else
-                    "NVIDIA's driver is installed. Restart the computer to use it.")
+                    f"NVIDIA's driver is installed. Restart the computer to use it. {BLACK}")
         too_old = card.device < cards.MAXWELL
         if not card.driver:
             return f"No driver runs this card now. {slow}" + ("" if too_old else " NVIDIA's own driver can run it.")

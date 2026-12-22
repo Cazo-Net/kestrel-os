@@ -6,6 +6,7 @@ GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT nomodeset modprobe.black
 	/etc/grub.d/10_linux 2>/dev/null |
 	sed -n '/^menuentry /,/^}/ {
 		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS (if the screen stays black)'\''/
+		s/--class [^ ]*/--class screen/
 		s/gnulinux-simple-[^'\'']*/&-basic-picture/
 		p
 		/^}/q

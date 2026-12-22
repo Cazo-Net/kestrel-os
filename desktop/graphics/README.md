@@ -44,8 +44,8 @@ why the screen is slow and opens **Graphics**. This happens
 
 - on a card that is newer than the kernel,
 - when Secure Boot refuses NVIDIA's driver, or when that driver can't be built for a new kernel,
-- after choosing **Valcon OS (if the screen stays black)** in the boot menu, which leaves all graphics
-  drivers out. The live image and an installed Valcon both have this entry.
+- after choosing **Valcon OS (if the screen stays black)** in the start menu, which leaves all graphics
+  drivers out. The live image has the same entry.
 
 As on every desktop with X.Org, a program can then read what the same user types in other windows. The
 normal desktop doesn't allow that.
@@ -90,8 +90,9 @@ install or a removal that is cut short, such as by a power failure, is cleaned u
 install or by `valcon-graphics remove`. The live image refuses drivers, because it would lose
 them at shutdown.
 
-If the display stays black with NVIDIA's driver, restart and choose **Valcon OS (if the screen stays
-black)** in the boot menu. From there, open **Graphics** and remove NVIDIA's driver.
+If the display stays black with NVIDIA's driver, restart, tap F4 until the start menu shows,
+and choose **Valcon OS (if the screen stays black)**. From there, open **Graphics** and remove
+NVIDIA's driver.
 
 ## Test
 

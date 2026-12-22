@@ -79,12 +79,7 @@ def main():
 
     vm = desktop.VM(a.iso, a.results, None)
     try:
-        for _ in range(5 if desktop.KVM else 16):
-            time.sleep(1)
-            vm.key("up")
-        for k in ("home", "down", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
