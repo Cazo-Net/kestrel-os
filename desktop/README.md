@@ -76,6 +76,11 @@ A live system forgets that you have seen it, so there it opens at every start. I
 closed when you choose the installer in the boot menu. To turn it off, add
 `valcon.nowelcome` to the kernel command line, as the serial console entry does.
 
+## Add gaming
+
+Valcon does not include Steam. **Valcon Gaming** adds it on an installed system, in an
+account of its own, and removes it again. See [gaming/README.md](gaming/README.md).
+
 ## Test
 
     python3 tests/desktop_test.py                                # BIOS
@@ -121,12 +126,13 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
+| `gaming/` | The optional Gaming add-on |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
-| `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
+| `recon/` | Valcon Recon, the scanning dashboard, and Client mode, the sealed workspaces, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
 | `art/` | Logo and icons, as SVG, and `render-boot.sh`, which draws the boot menu and boot screen |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
