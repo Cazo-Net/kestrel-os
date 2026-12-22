@@ -1,14 +1,16 @@
 # Valcon's own apps
 
 Small desktop apps that belong together. They take their look from the desktop theme and run
-with your own rights, not as root. They are in every desktop image.
+with your own rights, not as root. They are in every desktop image. Two parts need more rights than
+you have: the traffic counter of the monitor, which is a service of its own, and the step of the
+store that installs Debian's packages, which asks for your password.
 
 | App | Command | What it does |
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
-| Valcon Monitor | `valcon-monitor` | The computer's load, the running programs and who they talk to |
+| Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 
 ## Valcon Vault
 
@@ -141,6 +143,7 @@ scan marks what is new, so that you notice a device you don't know.
 - It opens ordinary connections, reads what services say about themselves and logs in nowhere.
   It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
 - A phone or computer that is asleep can be missing. Scan again later.
+- A device that left less than a minute ago can still be in the list.
 - The kind of device is a guess from its open ports.
 
 | Depth | Ports on each device | Extra time for each device that ignores the scan |
@@ -167,9 +170,12 @@ Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's
 
 - **Overview** shows the last two minutes of the processor, memory, network and disk, the
   busiest programs, and how full the disks are. Point at a chart to read a moment.
+- **Traffic** shows live which program talks to which computer, and how much.
 - **Programs** groups processes by the app that they belong to. Choose one to see where its
-  file came from, how it was started and its connections, or to end it.
-- **Network** lists connections, and says which programs accept them from other computers.
+  file came from, how it was started and its connections, or to end it. A Steam game is a
+  program of its own, so that you can end it without Steam.
+- **Connections** lists all connections, and says which programs accept them from other
+  computers.
 
 **Worth knowing** points out facts that deserve a look: a program that runs from a temporary
 folder, whose file was replaced, that takes the name of a kernel process, or that other
@@ -177,14 +183,58 @@ computers can reach. None of them proves that something is wrong, and a program 
 is not proven safe. Malware with root rights can hide from any monitor that runs on the same
 system.
 
-It has no root rights, so it shows the connections of system services without the name of
-their program, and it can end only your own programs. It reads `/proc` and changes nothing,
-keeps no history on the disk, and does no work while its window is hidden or minimized.
+The window has no root rights, so it can end only your own programs, and shows the connections
+of system services without the name of their program. It keeps nothing on the disk unless you
+record. While the window is hidden or minimized it does no work, except for counting traffic
+once you have opened that page.
 
 | Key | Action |
 | --- | --- |
-| `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Overview, programs, network |
+| `Ctrl+1` to `Ctrl+4` | Overview, traffic, programs, connections |
 | `Ctrl+F` | Search |
+| `Ctrl+R`, `Ctrl+S` | On the traffic page: record, or save a table |
+| `Delete` | End the selected program |
+| `Esc` | Clear the search, or show all traffic again |
+
+### Live traffic
+
+`valcon-monitor --traffic` opens this page. Choose a program, a computer or the line between
+them to see addresses, the owner of the network, the country, the service, and whether the
+connection is encrypted. It shows the traffic of this computer only, never that of other
+devices on the network.
+
+- A computer's name is the one that the program asked for. A program can ask for any name, so
+  compare it with the owner of the network.
+- Any program of yours can start under the name of another app. Trust the row **Program file**.
+- Owners and countries come from [IPFire's list](https://www.ipfire.org/location) in Debian's
+  `libloc-database`, so a few can be out of date. Nothing is looked up on the internet.
+- "Usually not encrypted" goes by the port, unless the connection began with TLS.
+- **Record** keeps a table of who talked to whom, with one line for each pair and minute, in
+  `~/.local/share/valcon-monitor/traffic`. It is off until you turn it on, and goes on with an
+  icon in the panel when you close the window. Delete tables that you no longer need.
+- **Save** has a summary for your notes, and a table of everything since you opened the page.
+
+The numbers come from a small program inside the kernel, `traffic/traffic.bpf.c`, that adds up
+the bytes of each network socket and lets every packet pass. `traffic/traffic.c` loads it and
+tells the monitor the numbers once a second.
+
+- systemd starts it when the page opens and stops it with the last monitor, so nothing is
+  counted while nobody looks.
+- It runs as a user of its own with two rights, to load such a program (`CAP_BPF`) and to
+  attach it (`CAP_NET_ADMIN`). It has no network, devices or home folders, and ignores
+  whatever is sent to it.
+- Only users in the group `netdev`, who may also manage network connections, can connect to it.
+- For the names it reads the beginning of two kinds of messages: answers from name servers, and
+  the greeting of a TLS connection. It looks at no other contents.
+- The traffic of a virtual machine appears as "Not from a program". Traffic that stays inside
+  this computer is left out.
+
+### Memory
+
+`valcon-monitor --memory` opens the programs with the biggest first. Memory that several
+processes share counts for each of them in part, so the sums are right. **No window** marks a
+program that you started and that goes on without one, and **Without a window** shows only
+those. Some do that on purpose, such as those with an icon in the panel.
 
 ## Build on the shared base
 
@@ -201,6 +251,7 @@ Don't use style sheets: they switch off the theme's own controls.
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
+    xvfb-run python3 tests/test_traffic.py         # its traffic page
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so

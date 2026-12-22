@@ -1,0 +1,17 @@
+[Unit]
+Description=Valcon security mode
+ConditionPathExists=/var/lib/valcon-security/state.json
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/valcon-security /etc
+After=local-fs.target systemd-sysctl.service apparmor.service
+Before=sysinit.target network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/valcon-security boot
+
+[Install]
+WantedBy=sysinit.target

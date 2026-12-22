@@ -1,0 +1,667 @@
+#!/usr/bin/python3 -I
+"""Security mode: stricter protection for the whole computer, switched on and off in one step.
+
+What was there before is written to STATE before anything changes, so `off` can put it back.
+Nearly everything lives in the running system only. At startup `boot` sets it again, unless
+the computer was started with valcon.security=off, which is the way back in if something
+goes wrong. `check` reads the running system and never trusts STATE.
+"""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import pathlib
+import pwd
+import re
+import subprocess
+import sys
+import time
+
+STATE = pathlib.Path("/var/lib/valcon-security/state.json")
+RUN = pathlib.Path("/run/valcon-security")
+DATA = pathlib.Path("/usr/share/valcon-security")
+WINDOW = "/usr/lib/valcon-security/window.py"
+ESCAPE = "valcon.security=off"
+# The ready-made virtual machines come with this key to their own disk. While it is there, anyone can open the disk.
+SHIPPED_KEY = pathlib.Path("/etc/valcon-disk/key")
+
+TABLE = "inet valcon_security"
+USB = pathlib.Path("/sys/bus/usb/devices")
+USB_DEFAULT = pathlib.Path("/sys/module/usbcore/parameters/authorized_default")
+LOCK_FILE = pathlib.Path("/etc/xdg/kscreenlockerrc")
+LOCK_MINUTES = 2
+LOCK_BEGIN, LOCK_END = "# Valcon security mode begins", "# Valcon security mode ends"
+# [$i] stops a user's own settings from overriding these.
+LOCK_TEXT = f"""{LOCK_BEGIN}
+[Daemon][$i]
+Autolock=true
+Timeout={LOCK_MINUTES}
+LockOnResume=true
+LockGrace=0
+{LOCK_END}
+"""
+# Services that accept connections from outside. Those that are not installed are ignored.
+SERVICES = ["bluetooth.service", "avahi-daemon.socket", "avahi-daemon.service", "cups.socket", "cups.path",
+            "cups.service", "cups-browsed.service", "ssh.socket", "ssh.service", "smbd.service", "nmbd.service",
+            "rpcbind.socket", "rpcbind.service", "nfs-server.service", "ModemManager.service"]
+# Only values that can be lowered again without a restart. kexec_load_disabled, for example, can't.
+KERNEL = {
+    "kernel/yama/ptrace_scope": "2",        # only administrators can look inside other programs
+    "kernel/kptr_restrict": "2",            # hide kernel addresses
+    "kernel/perf_event_paranoid": "3",      # no performance events for users
+    "kernel/io_uring_disabled": "2",        # often used to attack the kernel
+    "dev/tty/ldisc_autoload": "0",          # don't load old terminal drivers on request
+}
+FIREFOX = pathlib.Path("/usr/lib/firefox-esr/firefox-esr")
+FIREFOX_MENU = pathlib.Path("/usr/share/applications/firefox-esr.desktop")
+LAUNCHER = pathlib.Path("/usr/lib/valcon-security/firefox")
+
+
+class Problem(Exception):
+    """Something the user should read, without a traceback."""
+
+
+def run(*command, **options):
+    result = subprocess.run(command, capture_output=True, text=True, **options)
+    if result.returncode:
+        raise Problem(result.stderr.strip() or f"This step failed: {' '.join(command[:3])}")
+    return result.stdout
+
+
+def works(*command):
+    return subprocess.run(command, capture_output=True).returncode == 0
+
+
+def read(path, default=""):
+    try:
+        return pathlib.Path(path).read_text(errors="replace").strip()
+    except OSError:
+        return default
+
+
+def put(path, text):
+    """Replace a file in one step, so that a power failure can't leave half of it."""
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_name(path.name + ".valcon-new")
+    with open(new, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    new.chmod(0o644)
+    new.replace(path)
+
+
+def load():
+    state = {"mode": False, "skip": [], "saved": {}, "services": [], "keep_bluetooth": False}
+    try:
+        state.update(json.loads(STATE.read_text()))
+    except FileNotFoundError:
+        pass
+    except ValueError:
+        # Fail towards protection: a damaged file is no reason to drop it silently.
+        state["mode"] = True
+    return state
+
+
+def save(state):
+    put(STATE, json.dumps(state, indent=2) + "\n")
+
+
+def set_value(state, path, value):
+    """Write a value under /proc or /sys, and remember the one it replaces."""
+    path = pathlib.Path(path)
+    if path.exists() and read(path) != value:
+        state["saved"].setdefault(str(path), read(path))
+        save(state)
+        path.write_text(value)
+
+
+def put_back(state, paths, default=None):
+    for path in map(str, paths):
+        value = state["saved"].get(path, default)
+        if value is not None and os.path.exists(path):
+            pathlib.Path(path).write_text(value)
+        state["saved"].pop(path, None)
+
+
+def people():
+    return [u for u in pwd.getpwall() if 1000 <= u.pw_uid < 60000]
+
+
+def in_sessions(*command):
+    """Run a command on the message bus of everyone who is logged in."""
+    for user in people():
+        bus = f"/run/user/{user.pw_uid}/bus"
+        if os.path.exists(bus):
+            subprocess.run(["runuser", "-u", user.pw_name, "--", "timeout", "10", "busctl",
+                            f"--address=unix:path={bus}", *command], capture_output=True)
+
+
+def paused():
+    return ESCAPE in read("/proc/cmdline").split() and not (RUN / "resumed").exists()
+
+
+# --- The parts. Each has on(state), off(state) and check(state). check returns
+# (state, detail), where state is "on", "off", "restart" (one program must be reopened)
+# or "unavailable".
+
+class Firewall:
+    id = "firewall"
+    title = "Strict firewall"
+    changes = ("No other computer can start a connection to this one, not even a ping. "
+               "Ports you opened are closed until security mode is off.")
+    stops = ("Reverse shells, callback listeners, file sharing, and the network of virtual machines and containers. "
+             "Scans that you start keep working.")
+
+    def on(self, state):
+        # One transaction: the old table is replaced without a moment in between.
+        run("nft", "-f", str(DATA / "firewall.nft"))
+        put(RUN / "firewall", run("nft", "-s", "list", "table", *TABLE.split()))
+
+    def off(self, state):
+        run("nft", f"add table {TABLE}; delete table {TABLE}")
+        (RUN / "firewall").unlink(missing_ok=True)
+
+    def check(self, state):
+        now = subprocess.run(["nft", "-s", "list", "table", *TABLE.split()], capture_output=True, text=True)
+        if now.returncode:
+            return "off", ""
+        if now.stdout.strip() != read(RUN / "firewall"):
+            return "off", "Something changed its rules."
+        return "on", ""
+
+
+def usb_ports():
+    return sorted(USB.glob("usb*/authorized_default"))
+
+
+def usb_blocked():
+    found = []
+    for device in sorted(USB.glob("[0-9]*-*")):
+        if ":" not in device.name and read(device / "authorized") == "0":
+            words = [read(device / "manufacturer"), read(device / "product")]
+            name = " ".join(w for w in words if w and not w.startswith("n/a")) or "USB device without a name"
+            # The device chose this text itself.
+            name = "".join(c for c in name if c.isprintable())[:80]
+            found.append({"id": device.name, "name": name, "kind": usb_kind(device),
+                          "code": f"{read(device / 'idVendor')}:{read(device / 'idProduct')}"})
+    return found
+
+
+def usb_interfaces(device):
+    """The (class, subclass, protocol) of each interface, from what the device says about itself."""
+    data, found, i = (device / "descriptors").read_bytes(), [], 0
+    while i < len(data):
+        if data[i] < 2 or i + data[i] > len(data):
+            raise ValueError("The device describes itself wrongly, so something may be hidden.")
+        if data[i + 1] == 4 and data[i] >= 9:
+            found.append(tuple(data[i + 5:i + 8]))
+        i += data[i]
+    return found
+
+
+def usb_kind(device):
+    try:
+        classes = {c for c, _, _ in usb_interfaces(device)}
+        keyboard = any(c == 3 and p == 1 for c, _, p in usb_interfaces(device))
+    except (OSError, ValueError):
+        return "unknown"
+    # Hubs are let in without asking, so one that is also something else doesn't count.
+    if classes == {9}:
+        return "hub"
+    if classes == {3}:
+        return "keyboard" if keyboard else "mouse or other input"
+    names = {1: "sound", 2: "network or modem", 3: "keyboard or mouse", 6: "camera or phone", 7: "printer",
+             8: "storage", 14: "camera", 0xE0: "wireless"}
+    return ", ".join(sorted({names.get(c, "other") for c in classes})) or "unknown"
+
+
+def keyboards():
+    """How many real keyboards work right now. Power buttons and virtual ones don't count."""
+    count = 0
+    for device in pathlib.Path("/sys/class/input").glob("input*"):
+        if "/virtual/" in str(device.resolve()):
+            continue
+        keys = 0
+        for word in read(device / "capabilities/key").split():
+            keys = keys << 64 | int(word, 16)
+        count += all(keys >> k & 1 for k in (1, 16, 28, 30, 57))  # Esc, Q, Enter, A, Space
+    return count
+
+
+class Usb:
+    id = "usb"
+    title = "No new USB devices"
+    changes = ("What is plugged in now keeps working. Anything plugged in later stays off until you allow it on this page. "
+               "Devices that are plugged in when the computer starts are trusted.")
+    stops = ("USB sticks, phones, network adapters and test hardware that you plug in later, until you allow each one. "
+             "If no keyboard is left, the next one works, so that you can't be locked out.")
+
+    def on(self, state):
+        for path in [USB_DEFAULT, *usb_ports()]:
+            set_value(state, path, "0")
+
+    def off(self, state):
+        # Controllers can get other names at each start, so 1, Linux's own default, covers new ones.
+        put_back(state, [USB_DEFAULT])
+        put_back(state, usb_ports(), "1")
+        state["saved"] = {k: v for k, v in state["saved"].items() if not k.startswith(str(USB))}
+        for device in usb_blocked():
+            with contextlib.suppress(OSError):  # it can be unplugged at this moment
+                (USB / device["id"] / "authorized").write_text("1")
+
+    def check(self, state):
+        ports = usb_ports()
+        if not ports:
+            return "unavailable", "This computer has no USB ports."
+        if all(read(p) == "0" for p in ports) and read(USB_DEFAULT) == "0":
+            return "on", ""
+        if state["mode"] and not (RUN / "started").exists() and not paused():
+            return "off", "It starts about half a minute after the desktop, so that your own devices are found first."
+        return "off", ""
+
+
+class Lock:
+    id = "lock"
+    title = "Quick screen lock"
+    changes = f"The screen locks after {LOCK_MINUTES} minutes without use and as soon as the computer wakes from sleep."
+    stops = "Watching a long scan without touching the computer. Scans go on behind the locked screen."
+
+    def no_password(self):
+        empty = {line.split(":")[0] for line in read("/etc/shadow").splitlines() if line.split(":")[1:2] == [""]}
+        return [u.pw_name for u in people() if u.pw_name in empty]
+
+    def without(self):
+        return re.sub(rf"\n?^{LOCK_BEGIN}$.*?^{LOCK_END}$\n?", "", read_text(LOCK_FILE), flags=re.M | re.S)
+
+    def reload(self):
+        in_sessions("call", "org.kde.screensaver", "/ScreenSaver", "org.kde.screensaver", "configure")
+
+    def on(self, state):
+        if not self.no_password():
+            put(LOCK_FILE, self.without() + "\n" + LOCK_TEXT)
+            self.reload()
+
+    def off(self, state):
+        if LOCK_BEGIN in read_text(LOCK_FILE):
+            put(LOCK_FILE, self.without())
+            self.reload()
+
+    def check(self, state):
+        if names := self.no_password():
+            return "unavailable", f"The account {names[0]} has no password, so a locked screen would protect nothing."
+        return ("on" if LOCK_TEXT in read_text(LOCK_FILE) else "off"), ""
+
+
+def read_text(path):
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ""
+
+
+def unit(name):
+    shown = run("systemctl", "show", "-p", "LoadState", "-p", "ActiveState", name)
+    return dict(line.split("=", 1) for line in shown.splitlines())
+
+
+def bluetooth_input():
+    return any(read(d) == "0005" for d in pathlib.Path("/sys/class/input").glob("input*/id/bustype"))
+
+
+class Services:
+    id = "services"
+    title = "Bluetooth and sharing off"
+    changes = "Bluetooth, printer and network discovery, remote login and file sharing are stopped and can't start."
+    stops = "Bluetooth headphones and mice, network printers, and logging in to this computer from another one."
+
+    def wanted(self, state):
+        return [s for s in SERVICES if not (s == "bluetooth.service" and state["keep_bluetooth"])]
+
+    def on(self, state):
+        if not state["services"]:
+            state["keep_bluetooth"] = state["keep_bluetooth"] or bluetooth_input()
+        for name in self.wanted(state):
+            now = unit(name)
+            if now["LoadState"] != "loaded":
+                continue
+            if now["ActiveState"] in ("active", "activating") and name not in state["services"]:
+                state["services"].append(name)
+                save(state)
+            run("systemctl", "mask", "--runtime", "--now", name)
+
+    def off(self, state):
+        run("systemctl", "unmask", "--runtime", *SERVICES)
+        for name in reversed(state["services"]):
+            if unit(name)["LoadState"] == "loaded":
+                run("systemctl", "start", name)
+        state["services"], state["keep_bluetooth"] = [], False
+
+    def check(self, state):
+        running = [n for n in self.wanted(state) if unit(n)["LoadState"] not in ("masked", "not-found")
+                   or unit(n)["ActiveState"] in ("active", "activating")]
+        if running:
+            return "off", "Can run: " + ", ".join(dict.fromkeys(n.split(".")[0] for n in running))
+        if state["keep_bluetooth"]:
+            return "on", "Bluetooth stays on, because your keyboard or mouse uses it."
+        return "on", ""
+
+
+class Kernel:
+    id = "kernel"
+    title = "Tighter system core"
+    changes = ("Programs can't look inside each other's memory, and parts of the Linux kernel that attackers "
+               "often use are closed to normal programs.")
+    stops = "Debugging with gdb or strace without sudo, and performance measuring tools."
+
+    paths = {f"/proc/sys/{name}": value for name, value in KERNEL.items()}
+
+    def on(self, state):
+        for path, value in self.paths.items():
+            set_value(state, path, value)
+
+    def off(self, state):
+        put_back(state, self.paths)
+
+    def check(self, state):
+        loose = [p for p, v in self.paths.items() if os.path.exists(p) and read(p) != v]
+        return ("off" if loose else "on"), ""
+
+
+class Browser:
+    id = "browser"
+    title = "Firefox locked in"
+    changes = ("Firefox sees only its own settings and your Downloads folder, and so do programs it opens. "
+               "That makes it much harder for a website that breaks into Firefox to reach your client files. "
+               "It doesn't protect what you copy: Firefox can still read the clipboard.")
+    stops = ("Opening or uploading files in Firefox from outside Downloads: copy them there first. "
+             "Plug in a camera or security key before you start Firefox.")
+
+    # /usr/local comes before /usr, so these are used in place of Debian's own.
+    links = [pathlib.Path("/usr/local/bin", n) for n in ("firefox", "firefox-esr", "x-www-browser")]
+    menu = pathlib.Path("/usr/local/share/applications/firefox-esr.desktop")
+
+    def wanted_menu(self):
+        return re.sub(rf"^(Exec=){FIREFOX}", rf"\1{LAUNCHER}", FIREFOX_MENU.read_text(), flags=re.M)
+
+    def on(self, state):
+        if not FIREFOX.exists():
+            return
+        for path in [*self.links, self.menu]:
+            if os.path.lexists(path) and not self.ours(path):
+                raise Problem(f"{path} was put there by someone else, so it was left alone.")
+        put(self.menu, self.wanted_menu())
+        for link in self.links:
+            if not os.path.lexists(link):
+                link.symlink_to(LAUNCHER)
+
+    def off(self, state):
+        for path in [*self.links, self.menu]:
+            if self.ours(path):
+                path.unlink()
+
+    def ours(self, path):
+        if path == self.menu:
+            return str(LAUNCHER) in read(path)
+        return path.is_symlink() and os.readlink(path) == str(LAUNCHER)
+
+    def check(self, state):
+        if not FIREFOX.exists():
+            return "unavailable", "Firefox is not installed."
+        if not all(map(self.ours, [*self.links, self.menu])):
+            return "off", ""
+        if read(self.menu) != self.wanted_menu().strip():
+            return "off", "Firefox's menu entry was changed."
+        for process in pathlib.Path("/proc").glob("[0-9]*"):
+            with contextlib.suppress(OSError):
+                # A locked in Firefox has its own view of the files, unlike this system's first program.
+                if os.readlink(process / "exe") == str(FIREFOX) and \
+                        os.readlink(process / "ns/mnt") == os.readlink("/proc/1/ns/mnt"):
+                    return "restart", "Close Firefox and open it again. The open one is not locked in."
+        return "on", ""
+
+
+PARTS = [Firewall(), Usb(), Lock(), Services(), Kernel(), Browser()]
+
+
+# --- Commands
+
+def each(parts, action, state):
+    """Do every part, even if one fails, and say which ones did."""
+    failed = []
+    for part in parts:
+        try:
+            getattr(part, action)(state)
+        except (Problem, OSError, KeyError, ValueError) as error:
+            failed.append(f"{part.title}: {error}")
+        save(state)
+    if failed:
+        raise Problem("\n".join(failed))
+
+
+def chosen(state):
+    return [p for p in PARTS if p.id not in state["skip"]]
+
+
+def from_another_computer():
+    """Whether this command came in over SSH, which the firewall would cut off."""
+    pid = os.getpid()
+    while pid > 1:
+        stat = read(f"/proc/{pid}/stat")
+        if "(sshd" in stat:
+            return True
+        pid = int(stat.rpartition(")")[2].split()[1]) if stat else 0
+    return False
+
+
+def turn_on(state):
+    if from_another_computer():
+        raise Problem("You are connected from another computer, and security mode would shut you out. "
+                      "Turn it on at this computer itself.")
+    RUN.mkdir(exist_ok=True)
+    (RUN / "resumed").touch()
+    (RUN / "started").touch()
+    state["mode"] = True
+    save(state)
+    each(chosen(state), "on", state)
+
+
+def turn_off(state):
+    state["mode"] = False
+    save(state)
+    each(PARTS, "off", state)
+    if not state["skip"]:
+        STATE.unlink()
+
+
+def boot(state):
+    """Set the mode again early in a start. New USB devices are refused later, by lock_usb."""
+    RUN.mkdir(exist_ok=True)
+    if state["mode"] and not paused():
+        each([p for p in chosen(state) if p.id != "usb"], "on", state)
+    else:
+        # What is kept in files must not outlive the mode.
+        each([p for p in PARTS if p.id in ("lock", "browser")], "off", state)
+
+
+def settle(quiet=5, limit=60):
+    """Wait until no USB device has appeared for a while. A slow keyboard must not come too late."""
+    seen, since, end = None, time.monotonic(), time.monotonic() + limit
+    while time.monotonic() < end:
+        now = sorted(p.name for p in USB.iterdir())
+        if now != seen:
+            seen, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+        time.sleep(0.5)
+
+
+def lock_usb(state):
+    if state["mode"] and not paused():
+        each([p for p in chosen(state) if p.id == "usb"], "on", state)
+    (RUN / "started").touch()
+
+
+def usb_device(name):
+    if not re.fullmatch(r"\d+-\d+(\.\d+)*", name) or not (USB / name).exists():
+        raise Problem("That device is not plugged in.")
+    return USB / name
+
+
+def notify(text):
+    in_sessions("call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Valcon Security", "0", "valcon-security",
+                "Security mode", text, "0", "0", "10000")
+
+
+def usb_arrived(name):
+    """Called for each device that Linux refused. Hubs are harmless on their own: what is behind them is refused too."""
+    device = usb_device(name)
+    if read(device / "authorized") != "0":
+        return
+    kind = usb_kind(device)
+    if kind == "hub":
+        (device / "authorized").write_text("1")
+    elif kind == "keyboard" and not keyboards():
+        (device / "authorized").write_text("1")
+        notify("A keyboard was connected and works, because no other one was left.")
+    else:
+        notify("A new USB device was blocked. Open Valcon Security to allow it.")
+
+
+def use(state, name, wanted):
+    part = next(p for p in PARTS if p.id == name)
+    state["skip"] = [s for s in state["skip"] if s != name] + ([] if wanted else [name])
+    save(state)
+    if state["mode"] and not paused():
+        each([part], "on" if wanted else "off", state)
+    elif not state["mode"] and not state["skip"]:
+        STATE.unlink()
+
+
+def always():
+    """Protection that should be there without security mode. This only looks."""
+    periodic = subprocess.run(["apt-config", "shell", "v", "APT::Periodic::Unattended-Upgrade"],
+                              capture_output=True, text=True).stdout
+    disk = subprocess.run("lsblk -nso TYPE \"$(findmnt -nvo SOURCE /)\"", shell=True, capture_output=True, text=True).stdout
+    profiles = read("/sys/kernel/security/apparmor/profiles")
+    return [
+        {"title": "Everyday firewall", "on": works("systemctl", "is-active", "--quiet", "firewalld.service"),
+         "detail": "Refuses connections from other computers, unless you open a port."},
+        {"title": "Automatic security updates", "on": "'1'" in periodic and works("systemctl", "is-active", "--quiet",
+                                                                                   "apt-daily-upgrade.timer"),
+         "detail": "Installs Debian's security fixes every day."},
+        {"title": "Disk encryption", "on": "crypt" in disk.split() and not SHIPPED_KEY.exists(),
+         "detail": "Protects your files if the computer is lost. It can be chosen only when Valcon is installed."},
+        {"title": "Program limits (AppArmor)", "on": bool(profiles),
+         "detail": "Limits what some programs can do."},
+    ]
+
+
+def report(state):
+    mode = "off" if not state["mode"] else "paused" if paused() else "on"
+    parts = []
+    for part in PARTS:
+        try:
+            now, detail = part.check(state)
+        except (Problem, OSError, ValueError, KeyError) as error:
+            now, detail = "off", f"This could not be checked: {error}"
+        if now == "unavailable":
+            pass
+        elif part.id in state["skip"]:
+            now = "skipped"
+        elif mode == "on" and now == "off":
+            now = "failed"
+        parts.append({"id": part.id, "title": part.title, "changes": part.changes, "stops": part.stops,
+                      "state": now, "detail": detail, "skipped": part.id in state["skip"]})
+    return {"mode": mode, "works": mode == "on" and all(p["state"] not in ("failed", "restart") for p in parts),
+            "parts": parts, "always": always(), "blocked_usb": usb_blocked(),
+            "live": "boot=live" in read("/proc/cmdline").split()}
+
+
+WORDS = {"on": "on", "off": "off", "failed": "NOT WORKING", "restart": "almost", "skipped": "left out",
+         "unavailable": "not possible here"}
+
+
+def show(r):
+    print({"on": "Security mode is on." if r["works"] else "Security mode is on, but not every part works.",
+           "off": "Security mode is off.",
+           "paused": f"Security mode is paused until the next restart, because of {ESCAPE}."}[r["mode"]])
+    for p in r["parts"]:
+        print(f"  {WORDS[p['state']]:18}{p['title']}" + (f". {p['detail']}" if p["detail"] else ""))
+    print("Always, without security mode:")
+    for a in r["always"]:
+        print(f"  {'on' if a['on'] else 'off':18}{a['title']}")
+    if r["blocked_usb"]:
+        print("Blocked USB devices. Allow one with: sudo valcon-security allow-usb ID")
+        for d in r["blocked_usb"]:
+            print(f"  {d['id']:18}{d['name']} ({d['kind']}, {d['code']})")
+
+
+def information():
+    lines = ["Security mode makes attacks harder. No setting can make a computer impossible to break into.", ""]
+    for p in PARTS:
+        lines += [p.title, f"  Changes: {p.changes}", f"  Stops:   {p.stops}", ""]
+    return "\n".join(lines + [f"If you can't use the computer: restart it, press e in the boot menu, add {ESCAPE}",
+                              "to the end of the line that starts with linux, and press Ctrl+X."])
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="valcon-security", description="Stricter protection for this computer.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("info", help="say what security mode changes")
+    commands.add_parser("window", help="open the window")
+    look = commands.add_parser("check", help="see which parts are really on")
+    look.add_argument("--json", action="store_true")
+    commands.add_parser("on", help="turn security mode on")
+    commands.add_parser("off", help="turn it off and put everything back")
+    for name, text in (("skip", "leave one part out"), ("use", "use a part again")):
+        commands.add_parser(name, help=text).add_argument("part", choices=[p.id for p in PARTS])
+    commands.add_parser("allow-usb", help="allow a blocked USB device until it is unplugged").add_argument("id")
+    for name in ("boot", "lock-usb"):
+        commands.add_parser(name)
+    commands.add_parser("usb-arrived").add_argument("id")
+    args = parser.parse_args()
+    if args.command == "info":
+        return print(information())
+    if args.command == "window":
+        os.execv("/usr/bin/python3", ["python3", "-I", WINDOW])
+    if os.geteuid():
+        raise Problem(f"This needs an administrator. Run: sudo valcon-security {args.command}")
+    # pkexec gives a bare environment, and the output of other programs is read here.
+    os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
+    os.umask(0o022)
+    if args.command == "lock-usb":
+        settle()
+    # Only root may open it: anyone who can open a file can also hold its lock.
+    with open(os.open("/run/valcon-security.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = load()
+        if args.command == "check":
+            r = report(state)
+            return print(json.dumps(r)) if args.json else show(r)
+        if args.command == "on":
+            turn_on(state)
+            print("Security mode is on.")
+        elif args.command == "off":
+            turn_off(state)
+            print("Security mode is off, and everything is as it was.")
+        elif args.command == "boot":
+            boot(state)
+        elif args.command == "lock-usb":
+            lock_usb(state)
+        elif args.command == "usb-arrived":
+            usb_arrived(args.id)
+        elif args.command == "allow-usb":
+            (usb_device(args.id) / "authorized").write_text("1")
+        else:
+            use(state, args.part, args.command == "use")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as problem:
+        sys.exit(str(problem))

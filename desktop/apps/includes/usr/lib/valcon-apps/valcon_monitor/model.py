@@ -15,6 +15,7 @@ CORES = psutil.cpu_count() or 1
 TEMPORARY = ("/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/")
 SESSION = {"systemd", "dbus-daemon", "dbus-broker", "dbus-broker-launch", "kwin_wayland", "kwin_wayland_wrapper", "plasmashell", "Xwayland",
            "startplasma-wayland", "ksmserver", "plasma_session", "pipewire", "wireplumber", "kded6"}
+OF_THE_USER = re.compile(r"/app-(?!dbus-)[^/]*(?<!@autostart\.service)(/|$)|/session-[^/]*\.scope$").search   # control groups of what the user started
 LANGUAGE = re.compile(r"/usr/bin/(python|perl|ruby|bash|dash|node)[\d.]*$").match   # programs that run scripts
 
 
@@ -49,9 +50,13 @@ class Load:
         """Whether this is hardware. Encrypted disks and VPNs sit on top of it and would count twice."""
         return (self.system / kind / name / "device").exists()
 
+    def counted(self, kind, names):
+        """Those that are hardware. A container has none, and there all count."""
+        return {n for n in names if self.real(kind, n)} or set(names) - {"lo"}
+
     def total(self, counters, kind, first, second):
-        real = [c for name, c in counters.items() if self.real(kind, name)] or [c for name, c in counters.items() if name != "lo"]
-        return sum(getattr(c, first) for c in real), sum(getattr(c, second) for c in real)
+        cards = self.counted(kind, counters)
+        return tuple(sum(getattr(counters[c], what) for c in cards) for what in (first, second))
 
     def read(self):
         """Percent of the processor and memory in use, and bytes a second received, sent, read and written."""
@@ -109,6 +114,41 @@ def unit(text):
     return "" if last.startswith(("session-", "user@", "init.")) else last
 
 
+class Apps:
+    """Names and icons of installed apps, and what services say about themselves, from their own files."""
+
+    FOLDERS = (Path.home() / ".local/share/applications", Path("/usr/local/share/applications"), Path("/usr/share/applications"),
+               Path("/var/lib/flatpak/exports/share/applications"))
+    SERVICES = (Path("/etc/systemd/system"), Path("/usr/lib/systemd/system"), Path("/usr/lib/systemd/user"))
+
+    def __init__(self):
+        self.known = {}
+
+    def read(self, unit, folders, *keys):
+        """The values of some keys in the first part of a unit's file."""
+        found = self.known.get(unit)
+        if found is None:
+            found = ("",) * len(keys)
+            for folder in folders if unit and "/" not in unit else ():
+                try:
+                    text = (folder / unit).read_text(errors="replace").split("\n[", 1)[0]
+                except OSError:
+                    continue
+                found = tuple(m[1].strip() if (m := re.search(rf"^{key}=(.+)$", text, re.M)) else "" for key in keys)
+                break
+            self.known[unit] = found
+        return found
+
+    def find(self, unit):
+        return self.read(f"{unit}.desktop", self.FOLDERS, "Name", "Icon", "Categories")[:2]
+
+    def is_terminal(self, unit):
+        return "TerminalEmulator" in self.read(f"{unit}.desktop", self.FOLDERS, "Name", "Icon", "Categories")[2]
+
+    def about(self, service):
+        return self.read(re.sub(r"@.*\.", "@.", service), self.SERVICES, "Description")[0]
+
+
 class Process:
     """One running process, as of the last look.
 
@@ -116,14 +156,19 @@ class Process:
     can choose its name and its command line itself.
     """
 
-    __slots__ = ("path", "pid", "parent", "name", "uid", "started", "exe", "command", "unit", "memory", "cpu", "kernel", "mine",
-                 "_name", "_stack", "_ticks", "_when")
+    __slots__ = ("path", "pid", "parent", "name", "uid", "started", "exe", "command", "unit", "resident", "cpu", "kernel", "mine",
+                 "terminal", "by_user", "is_game", "_name", "_stack", "_ticks", "_when", "_part", "_weighed", "_game")
+
+    @property
+    def memory(self):
+        """Its memory in bytes. Once weigh() has looked, what several processes share counts for each of them in part."""
+        return self.resident if self._part is None else round(self.resident * self._part)
 
     @property
     def script(self):
-        """The script that it says it runs."""
-        words = self.command[1:3] if LANGUAGE(self.exe) else ()
-        return next((w for w in words if w.startswith("/") and os.path.basename(w) == self.name), "")
+        """The script that it says it runs, if it gives the full path."""
+        found = script_in(self.command) if LANGUAGE(self.exe) else ""
+        return os.path.normpath(found) if found.startswith("/") else ""
 
     @property
     def elsewhere(self):
@@ -158,6 +203,16 @@ class Process:
         return found
 
 
+def script_in(command):
+    """The file that a language runs, as the command line has it."""
+    for word in command[1:]:
+        if not word.startswith("-"):
+            return word
+        if re.match(r"-[a-zA-Z]*[cme]$", word):
+            break   # the program itself, or the name of a module, and not a file
+    return ""
+
+
 def nice_name(name, command, exe=""):
     """The kernel cuts names at 15 characters, and scripts run under the name of their language."""
     if not command:
@@ -166,12 +221,21 @@ def nice_name(name, command, exe=""):
     if len(name) == 15 and first.startswith(name):
         name = first
     if re.match(r"(python|perl|ruby|bash|sh|node)[\d.]*$", name) and (not exe or LANGUAGE(exe)):
-        for word in command[1:]:
-            if not word.startswith("-"):
-                return os.path.basename(word) or name
-            if re.match(r"-[a-zA-Z]*[cme]$", word):
-                break   # the program itself, or the name of a module, and not a file
+        return os.path.basename(script_in(command)) or name
     return name
+
+
+def game_number(command):
+    """Steam's number for the game that a process starts, or nothing. Steam starts every game through a program named reaper."""
+    if command and os.path.basename(command[0]) == "reaper" and "SteamLaunch" in command[1:3]:
+        return next((w[6:] for w in command if re.fullmatch(r"AppId=\d+", w)), "")
+    return ""
+
+
+def game_name(command):
+    """The game's name, going by its folder. Tools that it needs, such as Proton, come before it on the command line."""
+    folders = [m[1] for word in command if (m := re.search(r"/steamapps/common/([^/]+)/", word))]
+    return folders[-1] if folders else f"Steam game {game_number(command)}"
 
 
 def small_file(path):
@@ -212,10 +276,18 @@ class Programs:
                 continue   # it ended while we looked
             ticks = int(rest[11]) + int(rest[12])
             p.cpu = 0.0 if p._when is None else max(0.0, (ticks - p._ticks) / self.tick / max(.001, now - p._when) / CORES * 100)
-            p._ticks, p._when, p.memory = ticks, now, int(rest[21]) * self.page
+            p._ticks, p._when, p.resident = ticks, now, int(rest[21]) * self.page
             found[p.pid] = p
         self.all = found
         return found
+
+    def find(self, pid):
+        """One process as it is now, also if it started after the last look. None if it has ended."""
+        try:
+            self.all[pid], _ = self.see(f"{self.root}/{pid}")
+        except (OSError, ValueError, IndexError):
+            return None
+        return self.all[pid]
 
     def see(self, path):
         """A process, and the values in its stat file. It is a new object once it runs another program."""
@@ -228,7 +300,7 @@ class Programs:
         elif p.mine and (p._stack != rest[25] or p.exe != program_file(path)):   # exec keeps the number and the start time
             old, p = p, self.meet(path, name, rest)
             p._ticks, p._when = old._ticks, old._when
-        elif p._name != name:
+        elif p._name != name and not p.is_game:
             p._name, p.name = name, nice_name(name, p.command, p.exe)
         return p, rest
 
@@ -236,29 +308,64 @@ class Programs:
         p = Process()
         p.path, p.pid, p.parent, p.started = path, int(os.path.basename(path)), int(rest[1]), int(rest[19])
         p._name, p._stack = name, rest[25]     # the stack starts at another place each time a program starts
-        p._ticks, p._when = int(rest[11]) + int(rest[12]), None
+        p._ticks, p._when, p.cpu, p.resident = int(rest[11]) + int(rest[12]), None, 0.0, 0
+        p._part, p._weighed, p._game = None, None, None
+        p.terminal = rest[4] != "0"
         p.uid = os.stat(path).st_uid
         p.mine = p.uid == self.me
         p.kernel = p.pid == 2 or p.parent == 2
-        p.command, p.unit, p.exe = [], "", ""
+        p.command, p.unit, p.exe, p.by_user = [], "", "", False
         if not p.kernel:
             with open(f"{path}/cmdline", "rb") as f:
                 p.command = [c.decode(errors="replace") for c in f.read(100_000).rstrip(b"\0").split(b"\0") if c]
             p.exe = program_file(path)
             with contextlib.suppress(OSError):
-                p.unit = unit(small_file(f"{path}/cgroup"))
-        p.name = nice_name(name, p.command, p.exe)
+                group = small_file(f"{path}/cgroup")
+                p.unit, p.by_user = unit(group), bool(OF_THE_USER(group.rstrip()))
+        p.is_game = game_number(p.command)
+        p.name = game_name(p.command) if p.is_game else nice_name(name, p.command, p.exe)
         return p
 
     def began(self, p):
         return self.boot + p.started / self.tick
 
+    def weigh(self, processes):
+        """Find out which part of their memory counts for each process, as what they share would count several times.
+
+        The kernel needs some milliseconds for a big program. So this stops early, and goes on at
+        the next call with those that were not looked at for longest.
+        """
+        start = time.monotonic()
+        for p in sorted((p for p in processes if p.mine), key=lambda p: p._weighed or (0, 0)):
+            if p._weighed and start - p._weighed[0] < 30 and abs(p.resident - p._weighed[1]) <= p._weighed[1] / 20:
+                continue
+            if time.monotonic() - start > (.01 if p._weighed else .1):
+                break
+            p._weighed = start, p.resident
+            with contextlib.suppress(OSError):   # it hides this, or has ended
+                found = re.search(r"^Pss: +(\d+) kB", small_file(f"{p.path}/smaps_rollup"), re.M)
+                if found and p.resident:
+                    p._part = min(1, int(found[1]) * 1024 / p.resident)
+
+    def game(self, p):
+        """The process that started the Steam game which this one belongs to, or None. Everything that a game starts stays below it."""
+        if p._game is None:
+            p._game, above, seen = 0, p, set()
+            while above and above.pid > 1 and above.pid not in seen:
+                if above.is_game:
+                    p._game = above.pid
+                    break
+                seen.add(above.pid)
+                above = self.all.get(above.parent) or self.find(above.parent)
+        return self.all.get(p._game)
+
     def groups(self, everything=False):
         """Processes by app: a list of (key, the main process, all of them)."""
         found = defaultdict(list)
-        for p in self.all.values():
+        for p in list(self.all.values()):
             if everything or p.mine:
-                found[("kernel",) if p.kernel else (p.uid, p.unit) if p.unit else (p.uid, p.pid)].append(p)
+                start = self.game(p) if p.mine else None
+                found[("kernel",) if p.kernel else (p.uid, start.pid) if start else (p.uid, p.unit) if p.unit else (p.uid, p.pid)].append(p)
         result = []
         for key, group in found.items():
             pids = {p.pid for p in group}
@@ -303,7 +410,7 @@ def where(text):
     return getattr(ip, "ipv4_mapped", None) or ip, int(port, 16)
 
 
-def sockets(root="/proc"):
+def sockets(root="/proc", owners=True):
     """Every network socket of this computer. Those of other users have no program, only the user."""
     found = []
     for kind in ("tcp", "tcp6", "udp", "udp6"):
@@ -327,8 +434,9 @@ def sockets(root="/proc"):
                 continue
             if s.state not in ("Closing", "Closed"):
                 found.append(s)
-    owners = {}
-    wanted = {s.inode for s in found}
+    if not owners:
+        return found
+    pids, wanted = {}, {s.inode for s in found}
     for entry in os.scandir(root):
         if not entry.name.isdigit():
             continue
@@ -336,9 +444,9 @@ def sockets(root="/proc"):
             for fd in os.scandir(f"{entry.path}/fd"):
                 link = os.readlink(fd.path)
                 if link.startswith("socket:[") and link[8:-1] in wanted:
-                    owners.setdefault(link[8:-1], int(entry.name))
+                    pids.setdefault(link[8:-1], int(entry.name))
         except OSError:
             continue
     for s in found:
-        s.pid = owners.get(s.inode)
+        s.pid = pids.get(s.inode)
     return found
