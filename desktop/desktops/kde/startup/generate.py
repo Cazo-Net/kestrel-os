@@ -141,25 +141,21 @@ def loading_screen(slug, accent, places):
     picture.paste(Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8)), (0, 0))
     picture.alpha_composite(name(), (380, scene.NAME_Y - 22))
     picture.convert("RGB").resize((600, 338), Image.LANCZOS).quantize(255).save(out / "previews/splash.png", optimize=True)
+    return x, y
 
 
-def login_screen(slug, t):
-    u = t["ui"]
-    out = OUT / "sddm/themes/valcon/palettes"
-    out.mkdir(parents=True, exist_ok=True)
-    x, y = scene.WIDTH // 2, scene.MARK_Y
-    start, rest = png(levels(together(LIT, HALO)[y - 144:y + 144, x - 144:x + 144]))
-    (out / f"{slug}.png").write_bytes(start + palette(u["accent"]) + rest)
-    (out / f"{slug}.conf").write_text(f"""[General]
-background=/usr/share/wallpapers/Valcon{t["name"]}/contents/images/3840x2160.png
-logo=palettes/{slug}.png
-panel={u["window"]}
-text={u["text"]}
-muted={u["muted"]}
-accent={u["accent"]}
-onAccent={u["on_accent"]}
-error={t["ansi"]["red"]}
-clock={"#FFFFFF" if t["dark"] else u["text"]}
+def login_screen(slug, t, place):
+    """The colors of the login screen, which shows the loading screen's picture at the same place."""
+    out = OUT / "sddm/themes/valcon"
+    (out / "palettes").mkdir(parents=True, exist_ok=True)
+    (out / f"palettes/{slug}.png").symlink_to(
+        f"/usr/share/plasma/look-and-feel/com.cazonet.valcon.{slug}/contents/splash/images/still.png")
+    (out / f"palettes/{slug}.conf").write_text(f"""[General]
+picture=palettes/{slug}.png
+pictureX={place[0]}
+pictureY={place[1]}
+accent={t["ui"]["accent"]}
+onAccent={t["ui"]["on_accent"]}
 """)
 
 
@@ -168,8 +164,10 @@ def main():
     places = boot_screen(themes)
     pathlib.Path(sys.argv[3]).write_text(header(places))
     for slug, t in themes.items():
-        loading_screen(slug, t["ui"]["accent"], places)
-        login_screen(slug, t)
+        place = loading_screen(slug, t["ui"]["accent"], places)
+        login_screen(slug, t, place)
+    # Without a chosen theme, as in the live system
+    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")
 
 
 if __name__ == "__main__":
