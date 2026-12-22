@@ -229,7 +229,9 @@ def editor(vm, check):
     rc, out = vm.run("cd ~/.local/state/valcon/editor && stat -c %a . && ls *.run | wc -l && grep -h hurry *.txt; cd")
     check("Editor: after a crash the text is there again", out.split("\n") == ["700", "1", "written down in a hurry"], out)
     vm.screenshot("editor-2-after-a-crash")
-    vm.run("pkill -x valcon-editor; rm -f ~/.local/state/valcon/editor/*; (xdg-open /etc/hosts >/dev/null 2>&1 &)")
+    # As on an installed system: the live user has no password, and a rule that allows everything.
+    vm.run("echo valcon:valcon | sudo chpasswd; sudo rm -f /usr/share/polkit-1/rules.d/sudo_on_live.rules; "
+           "pkill -x valcon-editor; rm -f ~/.local/state/valcon/editor/*; (xdg-open /etc/hosts >/dev/null 2>&1 &)")
     wait_for_window(vm, "hosts")
     write(vm, "\n")
     vm.key("ctrl", "s")
