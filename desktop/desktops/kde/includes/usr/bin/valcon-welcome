@@ -46,7 +46,7 @@ if __name__ == "__main__" and FIRST_START:
     wait_for_desktop()
 
 from PySide6.QtCore import QProcess, QRectF, QSize, QStandardPaths, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QDialog, QGridLayout, QLabel, QSizePolicy, QStackedWidget, QWidget
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
@@ -59,8 +59,6 @@ _loader = importlib.machinery.SourceFileLoader("valcon_desktop", TOOL)
 desktop = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon_desktop", _loader))
 _loader.exec_module(desktop)
 
-# Round corners in pixels, as in the style guide: cards, then smaller things.
-CORNER, SMALL_CORNER = 10, 6
 Role = QPalette.ColorRole
 
 # The shortcuts worth learning first, by their description in shortcuts.tsv.
@@ -91,30 +89,14 @@ def tool_count():
     return len([s for s in stages if s != "Data"])
 
 
-def rounded(path, size, radius, ratio):
-    """A picture with round corners, sharp on displays with scaling."""
-    whole = QPixmap(path).scaled(size * ratio, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    result = QPixmap(whole.size())
-    result.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(result)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    shape = QPainterPath()
-    shape.addRoundedRect(QRectF(result.rect()), radius * ratio, radius * ratio)
-    painter.setClipPath(shape)
-    painter.drawPixmap(0, 0, whole)
-    painter.end()
-    result.setDevicePixelRatio(ratio)
-    return result
-
-
-def round_box(widget, corner, line, line_width, fill):
+def frame(widget, line, line_width, fill):
     """Draw a widget's background and return the painter, to draw more."""
     p = QPainter(widget)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QPen(line, line_width))
+    p.setPen(QPen(line, line_width, j=Qt.PenJoinStyle.MiterJoin))
     p.setBrush(fill)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
     inset = line_width / 2
-    p.drawRoundedRect(QRectF(widget.rect()).adjusted(inset, inset, -inset, -inset), corner, corner)
+    p.drawRect(QRectF(widget.rect()).adjusted(inset, inset, -inset, -inset))
     return p
 
 
@@ -141,7 +123,7 @@ class Key(QLabel):
         self.setContentsMargins(9, 3, 9, 5)
 
     def paintEvent(self, event):
-        round_box(self, SMALL_CORNER, ui.tint(.24), 1, ui.tint(.13)).end()
+        frame(self, ui.tint(.24), 1, ui.tint(.07)).end()
         super().paintEvent(event)
 
 
@@ -160,11 +142,8 @@ class Dots(QWidget):
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
         for i in range(self.count):
-            p.setBrush(ui.tint(1, Role.Highlight) if i == self.here else ui.tint(.28))
-            p.drawEllipse(16 * i, 0, 8, 8)
+            p.fillRect(16 * i, 0, 8, 8, ui.tint(1, Role.Highlight) if i == self.here else ui.tint(.28))
 
 
 class Choice(QAbstractButton):
@@ -180,7 +159,9 @@ class Choice(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.picture = rounded(theme["preview"], self.PICTURE, SMALL_CORNER, self.devicePixelRatioF())
+        ratio = self.devicePixelRatioF()
+        self.picture = QPixmap(theme["preview"]).scaled(self.PICTURE * ratio, mode=Qt.TransformationMode.SmoothTransformation)
+        self.picture.setDevicePixelRatio(ratio)
 
     def sizeHint(self):
         return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)
@@ -188,7 +169,7 @@ class Choice(QAbstractButton):
     def paintEvent(self, _event):
         chosen = self.isChecked()
         line = ui.tint(1, Role.Highlight) if chosen else ui.tint(.6 if self.hasFocus() else .14)
-        p = round_box(self, CORNER, line, 2 if chosen else 1, ui.tint(.13 if self.underMouse() or self.hasFocus() else .07))
+        p = frame(self, line, 2 if chosen else 1, ui.tint(.1 if self.underMouse() or self.hasFocus() else .03))
         p.drawPixmap((self.width() - self.PICTURE.width()) // 2, self.MARGIN, self.picture)
         p.setFont(ui.font("strong" if chosen else ""))
         p.setPen(self.palette().color(Role.WindowText))
@@ -318,7 +299,8 @@ class Tour(ui.ThemeWatch, QDialog):
         cards = [ui.Card(ui.label(text, wrap=False), 1, *map(Key, combination.split(" or ")[0].split("+")),
                          across=True, margins=(16, 9, 12, 9), gap=4) for text, combination in rows]
         every = ui.button("See or change all shortcuts", lambda: self.start("valcon-customize", "shortcuts"))
-        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone to open the launcher.",
+        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone for the launcher, "
+                         "or move the mouse to the left edge for the side bar.",
                          self.grid(cards, 2, down=True), ui.box(every, 1, across=True))
 
     def apps_page(self):

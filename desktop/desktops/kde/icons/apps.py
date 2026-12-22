@@ -17,11 +17,9 @@ def bar(x, y, w, h, color=WHITE, r=1.5):
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{color}"/>'
 
 
-def tile(glyph, top="#3A404B", bottom="#262B34"):
-    return (f'<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/>'
-            f'<stop offset="1" stop-color="{bottom}"/></linearGradient></defs>'
-            '<rect x="6" y="6" width="52" height="52" rx="11" fill="url(#t)"/>'
-            '<rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="none" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>'
+def tile(glyph):
+    """The bottom right corner is cut, like the main button and the entry in the bar."""
+    return ('<path d="M6.75 6.75 H57.25 V45.5 L45.5 57.25 H6.75 Z" fill="#14181D" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="1.5"/>'
             + glyph)
 
 
@@ -46,9 +44,7 @@ def apps(falcon):
         "systemsettings preferences-system org.kde.systemsettings":
             tile(line("M16 25 H48") + line("M16 39 H48") + dot(40, 25, 5) + dot(25, 39, 5)),
         "valcon-ai":
-            '<circle cx="32" cy="32" r="28" fill="#20242C"/>'
-            '<circle cx="32" cy="32" r="27.25" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="1.5"/>'
-            f'<g transform="translate(13 15.5) scale(.042)">{falcon}</g>',
+            tile(f'<g transform="translate(13 15.5) scale(.042)">{falcon}</g>'),
         "valcon-install": tile(line("M32 16 V37 M23 28.5 L32 37.5 L41 28.5") + line("M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41", AMBER)),
         "kate org.kde.kate accessories-text-editor kwrite org.kde.kwrite":
             tile(PAGE + line("M23 28 H36", "#5A6474", 2) + line("M23 34 H32", "#5A6474", 2)
@@ -70,10 +66,11 @@ def apps(falcon):
                  + line("M27 15 V18 M37 15 V18 M27 46 V49 M37 46 V49 M15 27 H18 M15 37 H18 M46 27 H49 M46 37 H49", WHITE, 2.5)
                  + bar(28, 28, 8, 8, AMBER)),
         # Valcon's own apps.
-        "valcon-inspector": tile('<path d="M19 14 H34 L42 22 V31 A11 11 0 0 0 30 47 L30.5 48 H19 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>'
+        "valcon-inspector": tile('<g transform="translate(-2 -1)">'
+                                 '<path d="M19 14 H34 L42 22 V31 A11 11 0 0 0 30 47 L30.5 48 H19 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#F2F4F7"/>'
                                  '<path d="M34 14 V19 a3 3 0 0 0 3 3 H42 Z" fill="#B9C0CC"/>'
                                  + line("M22 26 H34 M22 32 H29", "#5A6474", 2)
-                                 + f'<circle cx="39.5" cy="39.5" r="7" fill="none" stroke="{AMBER}" stroke-width="3"/>' + line("M44.8 44.8 L49.5 49.5", AMBER, 3.5)),
+                                 + f'<circle cx="39.5" cy="39.5" r="7" fill="none" stroke="{AMBER}" stroke-width="3"/>' + line("M44.8 44.8 L49.5 49.5", AMBER, 3.5) + "</g>"),
         "valcon-recon": tile(line("M32 32 L19 20 M32 32 L46 22 M32 32 L45 45 M32 32 L19 43", WHITE, 2.5)
                              + dot(19, 20, 4) + dot(46, 22, 4) + dot(45, 45, 4) + dot(19, 43, 4) + dot(32, 32, 7, AMBER)),
         "valcon-netscan": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0", WHITE, 2.5) + line("M32 32 m-9 0 a9 9 0 1 1 18 0 a9 9 0 1 1 -18 0", WHITE, 2)

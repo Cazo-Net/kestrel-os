@@ -157,10 +157,9 @@ class Card(QFrame):
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(tint(.14))
-        p.setBrush(tint(.07))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 10)
+        p.setBrush(tint(.03))
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
 class Line(QFrame):
@@ -183,13 +182,10 @@ class Rows(QStyledItemDelegate):
 
     def paint(self, p, option, index):
         p.save()
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         chosen = bool(option.state & QStyle.StateFlag.State_Selected)
         area = QRectF(option.rect).adjusted(4, 1, -4, -1)
         if chosen or option.state & QStyle.StateFlag.State_MouseOver:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(tint(.24, Role.Highlight) if chosen else tint(.07))
-            p.drawRoundedRect(area, 6, 6)
+            p.fillRect(area, tint(.24, Role.Highlight) if chosen else tint(.07))
         inside = area.adjusted(10, 7, -10, -7).toRect()
         icon = index.data(Qt.ItemDataRole.DecorationRole)
         if icon:

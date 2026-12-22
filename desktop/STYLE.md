@@ -106,8 +106,9 @@ go back.
   as `document-save`, `edit-find` or `view-refresh`. They follow the text color. New ones go into
   `desktops/kde/icons/lines.py`, on a grid of 22 with a line width of 1.35.
 - The icon for places that need a colored one, such as the store or a window list, is a drawing in
-  white and amber on a dark tile. They are in `desktops/kde/icons/apps.py`, on a grid of 64. Name
-  yours `valcon-NAME`.
+  white and amber on a dark tile with a cut corner, on a grid of 64. Name yours `valcon-NAME`, put
+  it into your part's `includes/usr/share/icons/hicolor/scalable/apps/`, and copy the tile, its
+  first path, from `art/client.svg`.
 - Pictures that carry a meaning need a text beside them.
 
 ## Movement
