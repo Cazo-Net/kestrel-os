@@ -120,7 +120,7 @@ void Details::show(const KFileItemList &items, const KFileItem &folder, const QS
 	m_folder = folder;
 	m_summary = summary;
 	if (!same)
-		m_soon.start(60ms);	// who walks through a list does not read all of it
+		m_soon.start(widget() ? 60ms : 0ms);	// who walks through a list does not read all of it
 	else if (changed)
 		m_soon.start(400ms);	// a file that is being written changes all the time
 	else if (m_count)
