@@ -382,8 +382,11 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
         found = vm.undo_list()["points"][0]["title"]
         check("Newer versions install as usual, also with PackageKit", "demo-tool\t3.0" in out and "demo-app\t1.0" in out
               and "Before updating demo-tool (" in found, found + "\n" + out[-300:])
-        # PackageKit forgets the downloads when it notices the update above after them.
-        vm.sh("for i in 1 2 3 4 5; do pkcon -y --only-download update; sleep 10; pkcon offline-trigger && break; done", timeout=900)
+        # After a change by apt, PackageKit drops prepared updates every 2 seconds until there is a
+        # network. This machine has none, so PackageKit starts anew here.
+        rc, out = vm.sh("systemctl stop packagekit; pkcon -y --only-download update; pkcon offline-trigger", timeout=900)
+        if rc:
+            raise RuntimeError(f"PackageKit did not prepare the updates: {out[-300:]}")
         vm.restart()
         vm.unlock()
         vm.expect("Restarting system", timeout=300)  # by itself, when the updates are in
