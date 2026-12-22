@@ -535,6 +535,8 @@ def main():
               and undo["available"] and not undo["points"], out)
         rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
         check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
+        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
+        check("Valcon Settings shows the system's disk once", out.endswith("[('System', '/')]"), out)
         if a.windows:
             a.checksum = (a.work / "checksum").read_text()
             # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
