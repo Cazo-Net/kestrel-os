@@ -12,6 +12,7 @@ ID=valcon
 ID_LIKE=debian
 VARIANT="Desktop preview"
 VARIANT_ID=desktop
+VERSION_CODENAME=trixie
 DEBIAN_CODENAME=trixie
 LOGO=valcon
 HOME_URL="https://github.com/Cazo-Net/valcon-os"

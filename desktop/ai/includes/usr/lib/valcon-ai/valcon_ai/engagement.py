@@ -1,0 +1,195 @@
+"""The records of a chat: every run and, for a client, the scope, findings and report."""
+import datetime
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from . import sandbox
+from .scope import Scope
+from .text import clean, line
+
+SEVERITIES = ["critical", "high", "medium", "low", "info"]
+
+
+def now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+class Workspace:
+    """A folder with an action log and the output of every run. work/ is where commands may write."""
+
+    scope = None
+    active = None      # the running command
+    stopped = False
+
+    def __init__(self, folder):
+        self.folder = Path(folder).resolve()
+        self.runs_dir, self.work = self.folder / "runs", self.folder / "work"
+        for d in (self.folder, self.runs_dir, self.work):
+            d.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def log(self, event, **details):
+        """Append to the record of what was suggested, refused, approved and run."""
+        with open(self.folder / "log.jsonl", "a") as f:
+            f.write(json.dumps({"time": now(), "event": event, **details}, ensure_ascii=False) + "\n")
+
+    def runs(self):
+        found = []
+        for path in sorted(self.runs_dir.glob("*.json")):
+            found.append(json.loads(path.read_text()))
+        return found
+
+    def output(self, number):
+        for run in self.runs():
+            if run["run"] == number:
+                return (self.runs_dir / run["output"]).read_text(errors="replace")
+        raise KeyError(number)
+
+    def next_run(self):
+        return max((r["run"] for r in self.runs()), default=0) + 1
+
+    def list_file(self, number):
+        return self.runs_dir / f"{number:03d}-targets.txt"
+
+    def run(self, number, argv, targets, timeout):
+        """Run an approved scan without a shell, and keep its output."""
+        self.list_file(number).write_text("\n".join(targets) + "\n")
+        # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
+        env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
+        env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
+        return self._run(number, argv, argv, targets, timeout, cwd=self.runs_dir, env=env)
+
+    def run_local(self, number, command, timeout):
+        """Run an approved shell command in the sandbox, and keep its output."""
+        argv = sandbox.wrap(["bash", "-c", command], self.work, Path.cwd())
+        return self._run(number, argv, ["bash", "-c", command], [], timeout)
+
+    def stop(self):
+        """End the running command, from another thread."""
+        if self.active:
+            self.stopped = True
+            sandbox.stop(self.active)
+
+    def _run(self, number, argv, shown, targets, timeout, **how):
+        name = f"{number:03d}-{Path(shown[0]).name}"
+        record = {"run": number, "command": shown, "targets": targets, "started": now(), "output": name + ".txt"}
+        with open(self.runs_dir / record["output"], "wb") as out:
+            p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                 start_new_session=True, **how)
+            self.active, self.stopped = p, False
+            try:
+                p.wait(timeout)
+                record["result"] = "stopped by the user" if self.stopped else f"exit {p.returncode}"
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as e:
+                record["result"] = "stopped by the user" if isinstance(e, KeyboardInterrupt) else "timed out"
+                sandbox.stop(p)
+        self.active = None
+        record["ended"] = now()
+        (self.runs_dir / f"{name}.json").write_text(json.dumps(record, indent=1))
+        return record
+
+class Engagement(Workspace):
+    """A client's folder. scope.toml in it says what may be tested."""
+
+    def __init__(self, folder):
+        self.scope = Scope.load(Path(folder) / "scope.toml")
+        super().__init__(folder)
+
+    def reload_scope(self):
+        self.scope = Scope.load(self.folder / "scope.toml")
+
+    @classmethod
+    def create(cls, folder, client, authorisation, targets, exclude, start=None, end=None):
+        folder = Path(folder)
+        Scope(client, authorisation, targets, exclude, start, end)  # refuse a bad scope before writing
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        text = "# What the client has approved. The assistant reads this file and cannot change it.\n"
+        text += "# *.example.com covers subdomains only; list example.com as well to include it.\n"
+        text += "# start and end are dates such as 2027-01-31, and are optional.\n"
+        for key, value in (("client", client), ("authorisation", authorisation),
+                           ("targets", targets), ("exclude", exclude)):
+            text += f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
+        for key, value in (("start", start), ("end", end)):
+            text += f"{key} = {value}\n" if value else ""
+        with open(folder / "scope.toml", "x") as f:
+            f.write(text)
+        return cls(folder)
+
+    def findings(self):
+        try:
+            return json.loads((self.folder / "findings.json").read_text())
+        except FileNotFoundError:
+            return []
+
+    def check_finding(self, f):
+        """Return a finding in standard form. Raises ValueError if the evidence is missing."""
+        severity = line(f.get("severity", "")).lower()
+        if severity not in SEVERITIES:
+            raise ValueError(f"severity must be one of {', '.join(SEVERITIES)}")
+        target = self.scope.check(line(f.get("target", "")))
+        try:
+            number = int(f.get("run"))
+            output = self.output(number)
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("give the number of the run that shows this") from None
+        evidence = line(f.get("evidence", ""), 500)
+        if len(evidence) < 4 or evidence.lower() not in " ".join(clean(output).lower().split()):
+            raise ValueError(f"evidence must be copied exactly from the output of run {number}")
+        result = {"title": line(f.get("title", "")), "severity": severity, "target": target.text,
+                  "run": number, "evidence": evidence}
+        for key in ("impact", "fix"):
+            result[key] = line(f.get(key, ""), 1500)
+        if not result["title"]:
+            raise ValueError("a finding needs a title")
+        return result
+
+    def add_finding(self, finding):
+        found = self.findings() + [finding]
+        tmp = self.folder / "findings.json.new"
+        tmp.write_text(json.dumps(found, indent=1, ensure_ascii=False))
+        tmp.replace(self.folder / "findings.json")
+
+    def report(self, summary, system):
+        """Write a new draft report and return its path. Facts come from the records only."""
+        s = self.scope
+        found = sorted(self.findings(), key=lambda f: SEVERITIES.index(f["severity"]))
+
+        def code(text):
+            fence = "`" * (max((len(m) for m in re.findall(r"`+", text)), default=0) + 1)
+            return f"{fence} {text} {fence}" if "`" in text else f"`{text}`"
+
+        def plain(text):
+            return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", text)
+
+        out = [f"# Security test report: {plain(line(s.client))}", "",
+               "**Draft. A tester must check every statement before this goes to the client.**", "",
+               f"- Written permission: {plain(line(s.authorisation))}",
+               f"- Approved targets: {', '.join(code(t) for t in s.targets)}"]
+        if s.exclude:
+            out.append(f"- Excluded: {', '.join(code(t) for t in s.exclude)}")
+        out += [f"- Drafted: {datetime.date.today()}, on {system}", "", "## Summary", "", clean(summary).strip(), "",
+                "## Findings", ""]
+        if not found:
+            out += ["No findings have been recorded.", ""]
+        for i, f in enumerate(found, 1):
+            out += [f"### {i}. {plain(f['title'])}", "", f"- Severity: {f['severity']}", f"- Target: {code(f['target'])}",
+                    f"- Evidence (run {f['run']}): {code(f['evidence'])}", ""]
+            out += [f"**Impact.** {plain(f['impact'])}", ""] if f["impact"] else []
+            out += [f"**How to fix it.** {plain(f['fix'])}", ""] if f["fix"] else []
+        out += ["## Commands run", "", "| Run | Started | Tool | Targets | Result |", "| --- | --- | --- | --- | --- |"]
+        for r in self.runs():
+            if not r["targets"]:
+                continue  # a local command, which tested nothing
+            shown = ", ".join(code(t) for t in r["targets"][:5]) + (f" and {len(r['targets']) - 5} more" if len(r["targets"]) > 5 else "")
+            out.append(f"| {r['run']} | {r['started']} | {plain(Path(r['command'][0]).name)} | {shown} | {r['result']} |")
+        n = 1
+        while True:  # never replace a draft that the tester may have edited
+            path = self.folder / f"report-{n}.md"
+            try:
+                with open(path, "x") as fh:
+                    fh.write("\n".join(out) + "\n")
+                return path
+            except FileExistsError:
+                n += 1
