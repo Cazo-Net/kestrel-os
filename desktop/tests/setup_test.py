@@ -60,7 +60,7 @@ def main():
         time.sleep(1 * SLOW)
         vm.screenshot(f"{name}-1-region")
         vm.press("Next")
-        vm.wait_text("Install it, or try it first", timeout=30)
+        vm.wait_text("or try it first", timeout=30)
 
     vm = None
     try:
