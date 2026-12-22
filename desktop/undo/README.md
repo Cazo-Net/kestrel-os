@@ -90,6 +90,19 @@ install are the average of two runs, with the snapshots included.
 
 Undo adds about 0.2 seconds to each run of apt.
 
+Everyday work with files, the middle of three runs, on a disk that writes 1.4 GB a second:
+
+| | ext4 | Btrfs, in a home folder |
+| --- | --- | --- |
+| Write a file of 1 GB | 0.8 s | 1.1 s |
+| Read it, nothing cached | 0.6 s | 0.7 s |
+| Read 4,700 small files, nothing cached | 0.9 s | 1.1 s |
+| Save a database 500 times | 0.8 s | 0.7 s |
+
+Home folders and virtual machines are marked with `chattr +C`, so that Btrfs changes their files
+in place. That keeps games, databases and virtual disks fast. It keeps no checksums of these
+files then, just like ext4.
+
 ## Test it
 
 `tests/undo_test.py` installs a small Debian on this layout in QEMU and breaks it: updates that

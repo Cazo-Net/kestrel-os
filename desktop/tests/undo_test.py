@@ -372,12 +372,13 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
               and "valcon_updating" not in out, out)
         vm.settled()
 
-        # Discover installs updates through PackageKit, at once or during a restart.
+        # Programs such as Discover install updates through PackageKit, at once or during a restart.
         rc, out = vm.sh(upgrade.format(3) + "pkcon refresh force; pkcon -y update demo-tool; dpkg-query -W 'demo-*'", timeout=900)
         found = vm.undo_list()["points"][0]["title"]
         check("Newer versions install as usual, also with PackageKit", "demo-tool\t3.0" in out and "demo-app\t1.0" in out
               and "Before updating demo-tool (" in found, found + "\n" + out[-300:])
-        rc, out = vm.sh("pkcon -y --only-download update; pkcon offline-trigger", timeout=900)
+        # PackageKit forgets the downloads when it notices the update above after them.
+        vm.sh("for i in 1 2 3 4 5; do pkcon -y --only-download update; sleep 10; pkcon offline-trigger && break; done", timeout=900)
         vm.restart()
         vm.unlock()
         vm.expect("Restarting system", timeout=300)  # by itself, when the updates are in

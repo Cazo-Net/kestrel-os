@@ -420,6 +420,8 @@ def main():
         undo = json.loads(out.splitlines()[-1])
         check("Swap is on, and undo is ready with nothing saved yet", out.startswith(f"{len(needs)}\n") and "/swap/swapfile" in out
               and undo["available"] and not undo["points"], out)
+        rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
+        check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
         if a.encrypt:
             rc, out = vm.sh("cryptsetup luksDump $(blkid -t TYPE=crypto_LUKS -o device) | grep -E '^Version|PBKDF:|cipher: |Cipher key:'")
             check("The disk is encrypted with LUKS2, AES-XTS and a 512-bit key", rc == 0 and root.startswith("/dev/mapper/luks") and all(
