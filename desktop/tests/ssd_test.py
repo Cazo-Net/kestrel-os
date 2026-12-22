@@ -125,6 +125,7 @@ def main():
         pc.screenshot("1-setup")
         pc.press("Set up Valcon")
         text, _ = pc.wait_text("Valcon is yours", "did not work", timeout=900)
+        time.sleep(2 * SLOW)  # the button takes a key a moment after it is drawn
         pc.key("ret")
         return text == "Valcon is yours"
 
@@ -180,10 +181,13 @@ def main():
         check("Valcon shows the right time", zone == "+0800" and abs(int(seconds) - time.time()) < 120, zone)
 
         # What an update of the boot loader does.
-        rc, out = pc.sh("DEBIAN_FRONTEND=noninteractive dpkg-reconfigure grub-efi-amd64 shim-signed; ls /boot/efi/EFI/BOOT")
+        rc, out = pc.sh("export DEBIAN_FRONTEND=noninteractive; dpkg-reconfigure grub-efi-amd64 && dpkg --configure --pending && "
+                        "dpkg-reconfigure shim-signed && ls /boot/efi/EFI/BOOT")
         check("An update of the boot loader leaves the computer's boot list alone", rc == 0 and "fbx64.efi" not in out.lower(), out[-400:])
         rc, failed = pc.sh("systemctl --failed --plain --no-legend")
         check("No service failed", not failed, failed)
+        rc, out = pc.sh("pgrep -xc systemd-udevd")
+        check("The early start's device manager is gone", out == "1", out)
         pc.sh("echo kept > ~/kept.txt; sync", user=USER)
         pc.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
         pc.wait_text("Enter the passphrase for this disk", timeout=180)
