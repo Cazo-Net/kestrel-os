@@ -725,8 +725,16 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.start(work, ended)
         self.working("Reading the list of files…")
 
+    def is_vault(self, path):
+        """Whether this folder of the backup is a vault, as in restore.py. The home folder never is one."""
+        return {"vault.json", "data"} <= {f[0] for f in self.children.get(path, ())} and path != self.home()
+
+    def home(self):
+        """The home folder in the open backup, as Borg writes paths."""
+        return (self.archive or {}).get("home", "").strip("/")
+
     def add_file(self, parent, path, name, folder, bytes_, changed):
-        vault = folder and any(f[0] == "vault.json" for f in self.children.get(path, ()))
+        vault = folder and self.is_vault(path)
         when = QLocale().toString(datetime.datetime.fromisoformat(changed), QLocale.FormatType.ShortFormat) if changed else ""
         item = QTreeWidgetItem(parent, [ui.plain(name), "" if folder else size(bytes_), when])
         item.setIcon(0, QIcon.fromTheme("object-locked" if vault else "folder" if folder else "text-x-generic"))
@@ -751,10 +759,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search_timer.stop()
         self.tree.clear()
         words = self.search.text().casefold().split()
-        home = (self.archive or {}).get("home", "").strip("/")
+        home = self.home()
         self.tree.setColumnHidden(3, not words)
         if words:
-            vaults = [p + "/" for p, found in self.children.items() if any(f[0] == "vault.json" for f in found)]
+            vaults = [p + "/" for p in self.children if self.is_vault(p)]
             hits = 0
             for above, found in self.children.items():
                 if any((above + "/").startswith(v) for v in vaults):

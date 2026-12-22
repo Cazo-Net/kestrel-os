@@ -22,7 +22,8 @@ from .settings import HOME
 
 
 def is_vault(folder):
-    return (folder / "vault.json").is_file() and not folder.is_symlink()
+    """Whether this is a vault. Other programs also name a file vault.json."""
+    return (folder / "vault.json").is_file() and (folder / "data").is_dir() and not folder.is_symlink()
 
 
 def same(a, b):
@@ -127,10 +128,7 @@ def put(source, target, result):
                     result["restored"] += 1
                     result["beside"].append(name(new))
                 return
-            source.chmod(0o700)
-            with held(target) as folder:
-                for child in sorted(source.iterdir()):
-                    put(child, folder / child.name, result)
+            fill(source, target, result)
         elif not same(source, target):
             old = beside(target, "before restore")
             target.rename(old)
@@ -143,6 +141,14 @@ def put(source, target, result):
             result["beside"].append(name(old))
     except OSError as e:
         result["failed"].append(f"{name(target)}: {e.strerror or e}")
+
+
+def fill(source, target, result):
+    """Bring what is in source to its place in the folder target."""
+    source.chmod(0o700)
+    with held(target) as folder:
+        for child in sorted(source.iterdir()):
+            put(child, folder / child.name, result)
 
 
 def put_outside(source, home, top, result):
@@ -208,7 +214,7 @@ def bring_back(repo, archive, paths, new_folder, staging, note):
     for child in sorted(files.iterdir()):
         put_outside(child, home, top if new_folder else Path("/"), result)
     if home and home.is_dir():
-        put(home, top, result)
+        fill(home, top, result)
     return result | {"folder": str(top)}
 
 

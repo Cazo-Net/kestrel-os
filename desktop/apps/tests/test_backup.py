@@ -596,6 +596,17 @@ class TestVaults(Case):
             self.assertEqual(again.text(entry), "changed meanwhile")
             again.close()
 
+    def test_other_files_named_vault_json(self):
+        """HashiCorp's Vault has such files. Neither the home folder nor a project with one is a vault."""
+        for name in ("vault.json", "data/a.txt", "project/vault.json", "project/b.txt"):
+            write(name, "first")
+        repo, _ = self.backed_up()
+        (HOME / "data/a.txt").unlink()
+        write("project/b.txt", "second")
+        done = self.restored(repo)
+        self.assertEqual([(HOME / name).read_text() for name in ("data/a.txt", "project/b.txt")], ["first", "first"])
+        self.assertEqual((done["failed"], [pathlib.Path(p).read_text() for p in done["beside"]]), ([], ["second"]))
+
     def test_two_states_of_a_vault_are_never_mixed(self):
         vault, entry = self.vault()
         repo, _ = self.backed_up()
@@ -934,6 +945,8 @@ class TestWindow(Case):
         self.assertIs(w.focusWidget(), w.place_button)
 
     def test_a_vault_is_chosen_as_a_whole(self):
+        write("vault.json", "of another program")
+        write("data/a.txt", "a")
         self.set_up()
         self.w.show_restore()
         self.wait()
