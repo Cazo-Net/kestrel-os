@@ -61,6 +61,12 @@ static QList<Window *> s_windows;
 // The last thing that someone did, while it goes on. And that same job, when "Undo" waits for it
 static QPointer<KJob> s_latest, s_unwanted;
 
+/** Whether these files can go to the trash. A server has none, so that Delete asks there to delete them for good. */
+static bool hasTrash(const Pane *pane, const KFileItemListProperties &files)
+{
+	return !pane->isTrash() && files.isLocal();
+}
+
 // A tab
 
 Tab::Tab(QWidget *parent)
@@ -839,7 +845,7 @@ void Window::changed()
 KFileItem Window::folderItem() const
 {
 	const KFileItem item = pane()->isSearch() ? KFileItem() : pane()->model()->folder();
-	return item.isNull() ? KFileItem(pane()->folder()) : item;
+	return item.isNull() ? KFileItem(pane()->folder(), QStringLiteral("inode/directory"), S_IFDIR) : item;
 }
 
 QList<QUrl> Window::chosenUrls() const
@@ -885,9 +891,9 @@ void Window::count()
 	const KFileItemList items = p->view()->chosen();
 	const QString text = summary();
 	m_count->setText(text);
-	const bool soon = items.isEmpty() && p->model()->isBusy() && p->model()->folder().isNull();	// more is known in a moment
-	if (!m_details->isHidden() && !soon)
-		m_details->show(items, folderItem(), !text.isEmpty() ? text : p->model()->isBusy() ? QStringLiteral("…") : QStringLiteral("nothing"));
+	const bool unknown = items.isEmpty() && p->model()->folder().isNull(), busy = p->model()->isBusy();
+	if (!m_details->isHidden() && !(unknown && busy))	// more is known in a moment
+		m_details->show(items, folderItem(), !text.isEmpty() ? text : busy ? QStringLiteral("…") : unknown && !p->isSearch() ? QString() : QStringLiteral("nothing"));
 
 	const auto enable = [this](const char *name, bool on) {
 		action(QString::fromLatin1(name))->setEnabled(on);
@@ -905,7 +911,7 @@ void Window::count()
 	enable("cut", any && can.supportsMoving());
 	enable("copy", any);
 	enable("rename", any && !trash && can.supportsMoving());
-	enable("trash", any && (trash ? can.supportsDeleting() : can.supportsMoving() && can.isLocal()));
+	enable("trash", any && (hasTrash(p, can) ? can.supportsMoving() : can.supportsDeleting()));
 	enable("delete", any && can.supportsDeleting());
 	enable("restore", any && trash);
 	enable("new-folder", write);
@@ -1057,11 +1063,12 @@ void Window::open(const KFileItemList &items)
 	}
 	// A name can pretend to be harmless. Who sees that before the file opens, can still stop
 	for (const KFileItem &item : items) {
+		if (!item.isRegularFile())
+			continue;
 		bool local = false;
 		const QString path = item.mostLocalUrl(&local).toLocalFile();
-		if (!local || !item.isRegularFile() || item.isSlow())
-			continue;
-		if (const QStringList odd = Facts::look(path).odd; !odd.isEmpty()) {
+		// On a server the name has to do, because reading the file can take a while there
+		if (const QStringList odd = local && !item.isSlow() ? Facts::look(path).odd : Facts::oddities(item.name(), {}); !odd.isEmpty()) {
 			notice->offer(odd.join(QLatin1Char(' ')), QStringLiteral("Open it anyway"), [this, items] {
 				openHere(items);
 			});
@@ -1184,7 +1191,7 @@ QMenu *Window::menu(bool onFile)
 	menu->addSeparator();
 	m_with->addActionsTo(menu);
 	menu->addSeparator();
-	menu->addAction(act(act("trash")->isEnabled() ? "trash" : "delete"));
+	menu->addAction(act(hasTrash(p, can) ? "trash" : "delete"));
 	menu->addSeparator();
 	menu->addAction(act("properties"));
 	return menu;
@@ -1304,7 +1311,8 @@ void Window::remove(bool forGood)
 {
 	QPointer<Pane> p = pane();
 	const KFileItemList items = p->view()->chosen();
-	if (items.isEmpty() || !action(forGood || p->isTrash() ? QStringLiteral("delete") : QStringLiteral("trash"))->isEnabled())
+	forGood = forGood || !hasTrash(p, KFileItemListProperties(items));
+	if (items.isEmpty() || !action(forGood ? QStringLiteral("delete") : QStringLiteral("trash"))->isEnabled())
 		return;
 	// The file after these is the next one to look at
 	int last = -1;
@@ -1312,7 +1320,7 @@ void Window::remove(bool forGood)
 		last = std::max(last, i.row());
 	const QUrl next = p->model()->item(p->model()->index(last + 1, 0)).url();
 	const QList<QUrl> urls = items.urlList();
-	KJob *job = erase(urls, forGood || p->isTrash() ? Ask::Delete : Ask::Trash);
+	KJob *job = erase(urls, forGood ? Ask::Delete : Ask::Trash);
 	connect(job, &KJob::result, this, [p, next, urls, job] {
 		if (!p || job->error() || !next.isValid())
 			return;

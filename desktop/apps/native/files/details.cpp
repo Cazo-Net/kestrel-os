@@ -193,7 +193,8 @@ void Details::build()
 			add(QStringLiteral("Link to"), Look::shown(item.linkDest()), m_facts);
 		if (!item.user().isEmpty())
 			add(QStringLiteral("Owner"), item.user(), m_facts);
-		add(QStringLiteral("You can"), !item.isReadable() ? QStringLiteral("not read it") : item.isWritable() ? QStringLiteral("read and change it") : QStringLiteral("only read it"), m_facts);
+		if (item.permissions() != KFileItem::Unknown)
+			add(QStringLiteral("You can"), !item.isReadable() ? QStringLiteral("not read it") : item.isWritable() ? QStringLiteral("read and change it") : QStringLiteral("only read it"), m_facts);
 
 		bool local = false;
 		const QString path = item.mostLocalUrl(&local).toLocalFile();
@@ -235,6 +236,8 @@ void Details::build()
 			all->addWidget(m_same);
 			all->addWidget(m_text);
 			m_look.setFuture(QtConcurrent::run(&Facts::look, path));
+		} else if (item.isRegularFile()) {
+			warn(Facts::oddities(item.name(), {}));	// reading it can take a while on a server
 		} else if (item.isDir() && !item.isSlow() && local) {
 			auto *grid = m_facts;
 			QPointer<QWidget> still = page;
@@ -257,19 +260,24 @@ void Details::build()
 	setWidget(page);
 }
 
-/** The beginning of the file was read. */
-void Details::looked()
+void Details::warn(const QStringList &odd)
 {
-	if (m_look.isCanceled() || !m_text || !m_look.future().resultCount())
-		return;
-	const Facts::Look found = m_look.result();
-	for (const QString &text : found.odd) {
+	for (const QString &text : odd) {
 		auto *line = Look::label(text);
 		QPalette p = line->palette();
 		p.setColor(QPalette::WindowText, Look::warning());
 		line->setPalette(p);
 		m_odd->addWidget(line);
 	}
+}
+
+/** The beginning of the file was read. */
+void Details::looked()
+{
+	if (m_look.isCanceled() || !m_text || !m_look.future().resultCount())
+		return;
+	const Facts::Look found = m_look.result();
+	warn(found.odd);
 	if (found.odd.isEmpty())
 		add(QStringLiteral("Really a"), found.contents, m_facts);
 	add(QStringLiteral("Came from"), found.origin, m_facts);

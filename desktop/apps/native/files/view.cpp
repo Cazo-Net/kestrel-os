@@ -70,19 +70,8 @@ public:
 	{
 		auto *editor = static_cast<QLineEdit *>(widget);
 		const QString name = index.data(Qt::EditRole).toString();
-		if (editor->text() == name)
-			return;
-		editor->setText(name);
-		// The ending stays, unless someone goes there on purpose
-		const KFileItem item = index.data(FolderModel::ItemRole).value<KFileItem>();
-		const qsizetype ending = item.isDir() ? 0 : QMimeDatabase().suffixForFileName(name).size();
-		qsizetype dot = ending ? name.size() - ending - 1 : name.lastIndexOf(QLatin1Char('.'));
-		if (dot <= 0 || item.isDir())
-			dot = name.size();
-		// The view selects everything after this
-		QMetaObject::invokeMethod(editor, [editor, dot] {
-			editor->setSelection(0, int(dot));
-		}, Qt::QueuedConnection);
+		if (!editor->isModified() && editor->text() != name)	// a file that grows meanwhile comes here again
+			editor->setText(name);
 	}
 
 	void setModelData(QWidget *widget, QAbstractItemModel *model, const QModelIndex &index) const override
@@ -554,6 +543,17 @@ void FileView::rename()
 	selection()->setCurrentIndex(i, QItemSelectionModel::NoUpdate);
 	view()->scrollTo(i);
 	view()->edit(i);
+	auto *editor = qobject_cast<QLineEdit *>(view()->indexWidget(i));
+	if (!editor)
+		return;
+	// The ending stays, unless someone goes there on purpose
+	const QString name = editor->text();
+	const bool folder = m_model->item(i).isDir();
+	const qsizetype ending = folder ? 0 : QMimeDatabase().suffixForFileName(name).size();
+	qsizetype dot = ending ? name.size() - ending - 1 : name.lastIndexOf(QLatin1Char('.'));
+	if (dot <= 0 || folder)
+		dot = name.size();
+	editor->setSelection(0, int(dot));
 }
 
 QUrl FileView::top() const

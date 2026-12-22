@@ -34,6 +34,7 @@ private:
 	void build();
 	QLabel *add(const QString &name, const QString &value, QGridLayout *grid);
 	void looked();
+	void warn(const QStringList &odd);
 	void showHash(const QString &path);
 	void hashed();
 

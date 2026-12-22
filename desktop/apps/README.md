@@ -283,8 +283,10 @@ details and the search are Valcon's own.
 - One process has all windows, so the next one opens faster. It ends with the last window, once
   no file is being copied or deleted any more.
 
-**Limits:** archives open in Ark, not as folders. KIO's own parts for network folders and
-for the search in files run with your rights, outside of a sandbox.
+**Limits:** archives open in Ark, not as folders. A server has no trash, so `Delete` asks
+there whether to delete for good. A file there is judged by its name only, because reading it
+can take a while. KIO's own parts for network folders and for the search in files run with your
+rights, outside of a sandbox.
 
 ## Valcon Editor
 
