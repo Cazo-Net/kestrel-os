@@ -1,0 +1,5 @@
+# The Gaming add-on's own needs. Steam is not in the image: valcon-gaming fetches it when asked.
+dbus-bin
+pkexec
+python3
+python3-pyside6.qtwidgets

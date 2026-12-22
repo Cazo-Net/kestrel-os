@@ -77,6 +77,7 @@ class Model:
                 SERVER, "--host", "/run/valcon-ai/s.sock", "--model", "/model.gguf", "--alias", "valcon",
                 "--ctx-size", str(self.config["context"]), "--parallel", "1", "--threads", str(threads),
                 "--jinja", "--offline", "--load-mode", "none", "--no-slots", "--no-ui", "--cache-ram", "0",
+                *(["--sleep-idle-seconds", str(self.config["free_memory"] * 60)] if self.config["free_memory"] else []),
                 *(["--chat-template-file", str(template)] if template else [])]
 
     def wait(self, progress=lambda percent: None):
