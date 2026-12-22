@@ -37,7 +37,7 @@ class VM(LiveVM):
                "-device", "virtserialport,chardev=ga,name=org.qemu.guest_agent.0",
                "-drive", f"file={a.disk},if=none,id=d,format=qcow2,cache=unsafe",
                "-device", "virtio-blk-pci,drive=d,serial=valcontest,bootindex=2"]
-        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]
+        cmd += ["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "Westmere"]
         if a.firmware != "bios":
             secure = a.firmware == "secureboot"
             code = "OVMF_CODE_4M.secboot.fd" if secure else "OVMF_CODE_4M.fd"
