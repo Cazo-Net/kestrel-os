@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,7 @@ for part in ("ai", "recon"):
     sys.path.insert(0, str(tree) if tree.is_dir() else f"/usr/lib/valcon-{part}")
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
@@ -253,6 +254,34 @@ class Results(Base):
         self.assertNotEqual(report.make(self.space, r, "", settings.DEFAULTS), path)
 
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
+    def test_every_section_and_finding_is_whole_wherever_the_pages_end(self):
+        r = self.with_issue()
+        issue = r.issues[0]
+        for n in range(12):
+            r.to_report(issue, f"Finding number {n}", "high", f"Impact {n}. " * (3 + n * 5), f"Fix {n} ends here")
+            path = report.make(self.space, r, "word " * (n * 23), settings.DEFAULTS)
+            pages = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout.split("\f")
+            for part in ("Summary", "What to fix first", "Scope", "Findings", "Hosts", "What was run", "Limits"):
+                self.assertEqual(sum(re.search(rf"^\s*{part}\s*$", p, re.M) is not None for p in pages), 1, (n, part))
+            for i in range(n + 1):
+                first = [k for k, p in enumerate(pages) if re.search(rf"\d\. Finding number {i}\b", p)]
+                last = [k for k, p in enumerate(pages) if f"Fix {i} ends here" in p]
+                self.assertEqual((len(first), first), (1, last), (n, i))
+
+    def test_the_drafted_summary_has_only_what_the_records_hold(self):
+        r = self.with_issue()
+        self.assertIn("We did not confirm any findings.", report.draft(self.space, r))
+        r.to_report(r.issues[0], "Secrets are public.", "high", "", "")
+        r.add_issue({**r.issues[0], "title": "Unconfirmed thing", "at": "x"})
+        words = report.draft(self.space, r)
+        for part in ("Acme Ltd", "We tested 1 host for", "We confirmed 1 finding: 1 high.", "Secrets are public (www.example.com:443)."):
+            self.assertIn(part, words)
+        self.assertNotIn("Unconfirmed", words)
+        del r.done["checks"]
+        self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
+
+
 class Cazo(Base):
     def test_a_domain_with_an_exclusion_is_not_offered(self):
         r = core.Recon(self.space)
@@ -390,9 +419,26 @@ class Window(Base):
         w.confirm(w.recon.issues[0])
         self.button(w, "Add it").click()
         self.assertEqual(len(w.space.findings()), 1)
-        w.show_report()
-        self.button(w, "Create PDF").click()
-        self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()         # one click, with nothing typed
+            opened.assert_called_once_with(w.space.folder / "report-1.pdf")
+            self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
+            self.assertIn("report-1.pdf is ready", self.texts(w))
+            self.button(w, "Create it again").click()
+            self.assertEqual((w.space.folder / "summary.txt").read_text(), "")      # the draft still follows the findings
+            w.side.findChildren(QPlainTextEdit)[-1].setPlainText("My own words.")
+            self.button(w, "Create it again").click()
+        self.assertEqual(w.summary(), "My own words.")
+        self.assertTrue((w.space.folder / "report-3.pdf").exists())
+
+    def test_a_report_without_confirmed_issues_asks_first(self):
+        self.with_issue()
+        w = self.open(None)
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+        opened.assert_not_called()
+        self.assertFalse((w.space.folder / "report-1.pdf").exists())
+        self.assertIn("not confirmed any issue", self.texts(w))
 
     def test_the_map_is_laid_out_when_a_client_opens_directly(self):
         self.with_issue()

@@ -29,7 +29,7 @@ for part in ("ai", "recon"):
 
 import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from valcon_ai.cli import create  # noqa: E402
 from valcon_recon import settings, window  # noqa: E402
@@ -142,13 +142,11 @@ def main():
         app.processEvents()
         press("Add it")
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
-        w.show_report()
-        app.processEvents()
-        w.side.findChildren(QPlainTextEdit)[-1].setPlainText(
-            "We tested Northwind's public systems. The shop shows its settings file, which holds a database password, to anyone. "
-            "Remove the file and change that password first.")
-        press("Create PDF")
+        opened = []
+        w.open_file = opened.append
+        w.report_button.click()
         shot("7-report")
+        check("One click makes the report and opens it", opened == [space.folder / "report-1.pdf"], str(opened))
         pdf = space.folder / "report-1.pdf"
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
