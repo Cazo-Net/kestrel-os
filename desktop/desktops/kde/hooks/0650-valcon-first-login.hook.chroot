@@ -1,0 +1,14 @@
+#!/bin/sh
+# KDE runs its scripts for settings from older versions at a user's first login, just when
+# the desktop starts. A new user has no old settings, so run them now on a copy of the new
+# user's files, and give every new user the list of the ones that are done.
+set -e
+home=$(mktemp -d)
+cp -a /etc/skel/. "$home/"
+LC_ALL=C.UTF-8 HOME=$home XDG_CONFIG_HOME=$home/.config QT_QPA_PLATFORM=offscreen \
+	"$(find /usr/lib -path '*/kf6/kconf_update' -type f)" || true
+# In the image a file has no change time of its own, and KDE compares it.
+sed -i '/^ctime=/d' "$home/.config/kconf_updaterc"
+grep -q '^done=' "$home/.config/kconf_updaterc"
+install -m 644 "$home/.config/kconf_updaterc" /etc/skel/.config/kconf_updaterc
+rm -rf "$home"

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Do the slow, always identical part of the first boot now. A live system starts from the
+# same image every time, so without this it would repeat the work at every start.
+set -e
+# The default language. live-config generates it at boot only when it is missing.
+sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+# The console font and keyboard map.
+. /etc/default/locale 2>/dev/null || true
+LANG=${LANG:-en_US.UTF-8} setupcon --save-only
+[ -f /etc/console-setup/cached_setup_terminal.sh ]
+# console-setup trusts these files only while they are newer than its settings, and the
+# image gives everything that changed during the build the same time.
+touch -d 2000-01-01 /etc/default/keyboard /etc/default/console-setup
+# NetworkManager runs the network. ifupdown would only bring up the loopback interface,
+# which systemd already does.
+systemctl disable networking.service
+# live-config's steps for programs that are not in the image. Each one takes a moment to
+# find that out.
+for package in anacron apport broadcom-sta gdm3 gnome-panel-data gnome-power-manager gnome-screensaver kaboom \
+	kdm lightdm lxdm nodm openssh-server slim ssl-cert xfce4-panel xinit xscreensaver; do
+	dpkg -s "$package" >/dev/null 2>&1 || rm -f /usr/lib/live/config/[0-9]*-"$package"
+done

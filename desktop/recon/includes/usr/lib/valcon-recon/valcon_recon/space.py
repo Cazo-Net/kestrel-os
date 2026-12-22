@@ -11,6 +11,10 @@ from valcon_ai.sandbox import PATH
 
 HOME = "/home/tester"           # the home folder that a tool sees
 TARGETS = "/tmp/targets.txt"    # and where it finds its targets
+# What the form for a new client asks, with an example of each. The order is that of valcon_ai.cli.create.
+FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
+          ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
+          ("First day", "2027-01-31, optional"), ("Last day", "2027-01-31, optional"))
 API_KEY = ".config/valcon/api-key"   # for the CAZO server, and only the valcon command gets it
 KEYS = ".config/subfinder/provider-config.yaml"  # the user's own keys for public sources
 
@@ -36,6 +40,17 @@ def nameservers(path="/etc/resolv.conf"):
     return servers
 
 
+def hold(path, message):
+    """Take the lock file at path for as long as this program runs, or raise Busy."""
+    lock = open(path, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        raise Busy(message) from None
+    return lock
+
+
 class Space(Engagement):
     """An engagement whose scans see the network, the programs and their own targets, and nothing else.
 
@@ -48,12 +63,7 @@ class Space(Engagement):
         super().__init__(folder)
         self.tool_home = self.folder / "tool-home"
         self.tool_home.mkdir(mode=0o700, exist_ok=True)
-        self.lock = open(self.folder / ".lock", "w")
-        try:
-            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            self.lock.close()
-            raise Busy(f"{self.scope.client} is already open in another window") from None
+        self.lock = hold(self.folder / ".lock", f"{self.scope.client} is already open in another window")
 
     def close(self):
         self.lock.close()
@@ -82,4 +92,5 @@ class Space(Engagement):
     def run(self, number, argv, targets, timeout):
         """Run an approved scan in the sandbox. The record shows the command without the sandbox."""
         self.list_file(number).write_text("\n".join(targets) + "\n")
-        return self._run(number, self.wrap(number, argv), argv, targets, timeout)
+        quiet = shutil.which("valcon-quiet", path=PATH)  # pauses background work during the scan
+        return self._run(number, [*([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)
