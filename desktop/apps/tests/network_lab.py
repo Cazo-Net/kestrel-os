@@ -75,6 +75,8 @@ class Lab:
         ip("link", "set", "eth0", "address", mac, "up", inside=p.pid)
         ip("addr", "add", f"10.9.0.{last}/24", "dev", "eth0", inside=p.pid)
         if silent:
+            # Debian's default would also drop questions for the address when no route leads back
+            subprocess.run(["nsenter", "-t", str(p.pid), "-n", "sh", "-c", "for c in all eth0; do echo 0 > /proc/sys/net/ipv4/conf/$c/rp_filter; done"], check=True)
             ip("route", "add", "blackhole", f"{self.own}/32", inside=p.pid)
         p.stdin.write("\n")
         p.stdin.flush()
