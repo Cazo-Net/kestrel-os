@@ -3,10 +3,10 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QConicalGradient, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QSizePolicy, QWidget
 
-from surface import SMALL, Flow, Tones, mix, outline, sheet, sized
+from surface import SMALL, Flow, Reached, Tones, mix, outline, sheet, sized
 
 
-class Choice(QAbstractButton):
+class Choice(Reached, QAbstractButton):
     """One of several, with its value. Each kind paints itself."""
 
     def __init__(self, value, title):
@@ -17,18 +17,6 @@ class Choice(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.ring = False       # the frame of the one that has the keyboard, only for people who use it
-
-    def focusInEvent(self, event):
-        super().focusInEvent(event)
-        if event.reason() != Qt.FocusReason.ActiveWindowFocusReason:
-            self.ring = event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
-
-    def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):   # Qt only does this in dialogs
-            self.click()
-        else:
-            super().keyPressEvent(event)
 
 
 class Picture(Choice):
@@ -67,7 +55,7 @@ class Picture(Choice):
         if not self.isEnabled():
             paint.setOpacity(.45)
         box = QRectF(self.rect())
-        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.13 if on else 0, focus=on or self.hasFocus() and self.ring)
+        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.13 if on else 0, focus=on or self.reached())
         size, scale = self.picture_size(self.width()), self.devicePixelRatioF()
         if self.ready is None or self.ready.deviceIndependentSize().toSize() != size or self.ready.devicePixelRatio() != scale:
             self.ready = self.draw(size, scale)
@@ -94,7 +82,7 @@ class Picture(Choice):
             below = QRectF(line.x(), line.bottom(), line.width() - 12, QFontMetrics(self.small).height())
             paint.drawText(below, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                            QFontMetrics(self.small).elidedText(self.note, Qt.TextElideMode.ElideRight, round(below.width())))
-        if on and self.hasFocus() and self.ring:
+        if on and self.reached():
             paint.setPen(QPen(tones.loud, 1.5))
             paint.drawPath(outline(box.adjusted(3, 3, -3, -3), 11, 20))
 
@@ -171,7 +159,7 @@ class Swatch(Choice):
             paint.setPen(QPen(QColor("#101214"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             paint.drawLine(box.center() + QPointF(-5, 0), box.center() + QPointF(5, 0))
             paint.drawLine(box.center() + QPointF(0, -5), box.center() + QPointF(0, 5))
-        focus = self.hasFocus() and self.ring
+        focus = self.reached()
         if self.isChecked() or self.underMouse() or focus:
             paint.setBrush(Qt.BrushStyle.NoBrush)
             paint.setPen(QPen(tones.loud if self.isChecked() or focus else tones.over(.35), 2))

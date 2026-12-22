@@ -159,9 +159,9 @@ def saved():
     return {k: v for k, v in values.items() if k in SPEC and valid(k, v)}
 
 
-def wanted():
+def wanted(mine=None):
     """What differs from the desktop theme: the user's changes, and the desktop's accent color."""
-    mine = saved()
+    mine = saved() if mine is None else dict(mine)
     if not mine.keys() & {"colors", "accent"}:
         color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
         if color:
@@ -192,22 +192,22 @@ def defaults(theme=None):
     return values
 
 
+def color(scheme, group):
+    value = scheme.get(group, "Color", fallback="128,128,128")
+    return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
+
+
 def scheme_values(name):
     """The parts of a color theme that can be changed one by one."""
     scheme = ini(schemes()[name])
-
-    def color(group):
-        value = scheme.get(group, "Color", fallback="128,128,128")
-        return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
-
-    return {"background": color("Background"), "text": color("Foreground"), "accent": color("Color3"),
+    return {"background": color(scheme, "Background"), "text": color(scheme, "Foreground"), "accent": color(scheme, "Color3"),
             "opacity": str(round(100 * scheme.getfloat("General", "Opacity", fallback=1))),
             "blur": "on" if scheme.get("General", "Blur", fallback="false") == "true" else "off"}
 
 
-def effective():
-    """The value in use for every setting."""
-    mine, values = wanted(), defaults()
+def effective(mine=None):
+    """The value in use for every setting. With mine, as it would be with these changes of the user."""
+    mine, values = wanted(mine), defaults()
     values["colors"] = mine.get("colors", values["colors"])
     values.update(scheme_values(values["colors"]))
     values.update({k: v for k, v in mine.items() if k in SPEC})

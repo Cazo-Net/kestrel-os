@@ -3,7 +3,7 @@ import configparser
 import dataclasses
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QImageIOHandler, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 
 from surface import faint, line_icon
 
@@ -70,6 +70,32 @@ def theme(name, size, scale=1.):
                 QPixmap(f"/usr/share/wallpapers/{scheme}/contents/screenshot.jpg"))
 
 
+def cover(file, size):
+    """A picture from a file that covers this size. Reading it small keeps large photos quick."""
+    reader = QImageReader(str(file))
+    reader.setAutoTransform(True)
+    turned = bool(reader.transformation() & QImageIOHandler.Transformation.TransformationRotate90)
+    full = reader.size()
+    if full.isValid():
+        reader.setScaledSize(full.scaled(size.transposed() if turned else size, Qt.AspectRatioMode.KeepAspectRatioByExpanding))
+    image = reader.read()
+    if image.isNull():
+        return QPixmap()
+    image = image.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+    return QPixmap.fromImage(image.copy((image.width() - size.width()) // 2, (image.height() - size.height()) // 2, size.width(), size.height()))
+
+
+def icon(paint, name, box, color):
+    """A line drawing in a small drawing. It is made in its final size, because it would get blurred on the way."""
+    place = paint.transform().mapRect(box)
+    if place.width() < 1:
+        return
+    paint.save()
+    paint.resetTransform()
+    line_icon(paint, name, place, color)
+    paint.restore()
+
+
 class _Drawing:
     """Draws in the pixels of a real screen. The painter makes them small."""
 
@@ -101,12 +127,7 @@ class _Drawing:
         self.paint.drawPixmap(screen, picture, QRectF((picture.width() - wide) / 2, (picture.height() - high) / 2, wide, high))
 
     def icon(self, name, x, y, size, color):
-        """Drawn in its final size, because it would get blurred when it is made smaller."""
-        place = self.paint.transform().mapRect(QRectF(x, y, size, size))
-        self.paint.save()
-        self.paint.resetTransform()
-        line_icon(self.paint, name, place, color)
-        self.paint.restore()
+        icon(self.paint, name, QRectF(x, y, size, size), color)
 
     def cut(self, box, corner, color):
         """A box without its lower right corner."""

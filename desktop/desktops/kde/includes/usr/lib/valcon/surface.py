@@ -128,6 +128,8 @@ def line_icon(paint, name, box, color):
         file = f"{LINES}{name}.line.svg"
         # Names without a drawing of their own are looked up in the icon theme.
         picture = (QIcon(file) if os.path.exists(file) else QIcon.fromTheme(name)).pixmap(size, scale)
+        if picture.isNull():
+            return
         tint = QPainter(picture)
         tint.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
         tint.fillRect(picture.rect(), color)
@@ -177,7 +179,28 @@ class Words(QLabel):
             self.recolor()
 
 
-class Button(QAbstractButton):
+class Reached:
+    """What the keyboard does with a control. The frame of the one that has it shows only to people who use the keyboard."""
+    keyboard = False
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        if event.reason() != Qt.FocusReason.ActiveWindowFocusReason:
+            self.keyboard = event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
+
+    def keyPressEvent(self, event):
+        self.keyboard = True
+        self.update()
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and isinstance(self, QAbstractButton):   # Qt only does this in dialogs
+            self.click()
+        else:
+            super().keyPressEvent(event)
+
+    def reached(self):
+        return self.keyboard and self.hasFocus()
+
+
+class Button(Reached, QAbstractButton):
     """A button. The main one of a window is filled with the accent color, and the card below it glows."""
 
     def __init__(self, text, action=None, icon="", main=False):
@@ -213,7 +236,7 @@ class Button(QAbstractButton):
         else:
             sheet(paint, box, tones, SMALL, SMALL_CUT, .045 + max(lift, -.03) * .6)
             ink = tones.loud
-        if self.hasFocus():
+        if self.reached():
             paint.setPen(QPen(tones.loud if self.main else tones.accent, 1.5))
             paint.setBrush(Qt.BrushStyle.NoBrush)
             paint.drawPath(outline(box.adjusted(1.5, 1.5, -1.5, -1.5), SMALL - 1, SMALL_CUT))
@@ -223,6 +246,27 @@ class Button(QAbstractButton):
         paint.setPen(ink)
         paint.setFont(self.font())
         paint.drawText(box, Qt.AlignmentFlag.AlignCenter, self.text())
+
+
+class IconButton(Reached, QAbstractButton):
+    """A small button with only a drawing. Its frame comes with the pointer or the keyboard."""
+
+    def __init__(self, icon, name, action=None):
+        super().__init__()
+        self.icon_name = icon
+        self.setToolTip(name)
+        self.setAccessibleName(name)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFixedSize(34, 34)
+        if action:
+            self.clicked.connect(lambda: action())
+
+    def paintEvent(self, _event):
+        paint, tones, box = QPainter(self), Tones(self), QRectF(self.rect())
+        if self.underMouse() or self.reached() or self.isDown():
+            sheet(paint, box, tones, SMALL, SMALL_CUT, .02 if self.isDown() else .06, focus=self.reached())
+        line_icon(paint, self.icon_name, box.adjusted(8, 8, -8, -8), tones.loud if self.underMouse() else tones.soft)
 
 
 class Tag(QLabel):
@@ -287,7 +331,7 @@ class Hero(QWidget):
                     paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
 
 
-class Tile(QAbstractButton):
+class Tile(Reached, QAbstractButton):
     """A card that opens something: a drawing, a name and what there is to know about it."""
 
     def __init__(self, icon, title, action=None):
@@ -315,7 +359,7 @@ class Tile(QAbstractButton):
         paint = QPainter(self)
         tones = Tones(self)
         box = QRectF(self.rect())
-        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.10 if self.alarm else 0, focus=self.hasFocus())
+        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.10 if self.alarm else 0, focus=self.reached())
         badge(paint, QRectF(16, 15, 34, 34), self.icon_name, tones, self.alarm)
         inside = box.adjusted(16, 0, -14, -13)
         paint.setFont(self.small)
@@ -408,7 +452,7 @@ class Rows(QWidget):
         sheet(QPainter(self), QRectF(self.rect()), Tones(self))
 
 
-class Toggle(QAbstractButton):
+class Toggle(Reached, QAbstractButton):
     """A tile that turns something on and off, and shows it by its color."""
     chosen = Signal(bool)
 
@@ -442,7 +486,7 @@ class Toggle(QAbstractButton):
             paint.setOpacity(.5)
         on = self.isChecked()
         box = QRectF(self.rect())
-        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.16 if on else 0, focus=self.hasFocus())
+        sheet(paint, box, tones, lift=.035 if self.underMouse() else 0, warm=.16 if on else 0, focus=self.reached())
         badge(paint, QRectF(14, box.center().y() - 17, 34, 34), self.icon_name, tones, on)
         inside = box.adjusted(60, 0, -12, 0)
         note = self.note or ("On" if on else "Off")
@@ -457,7 +501,7 @@ class Toggle(QAbstractButton):
                        small.elidedText(note, Qt.TextElideMode.ElideRight, round(inside.width())))
 
 
-class Switch(QAbstractButton):
+class Switch(Reached, QAbstractButton):
     chosen = Signal(bool)
 
     def __init__(self, name=""):
@@ -511,23 +555,24 @@ class Switch(QAbstractButton):
         fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
         path = outline(track, 8, 8)
         paint.fillPath(path, fill)
-        paint.setPen(QPen(tones.loud if self.hasFocus() else mix(tones.over(.24), tones.accent, on), 1))
+        paint.setPen(QPen(tones.loud if self.reached() else mix(tones.over(.24), tones.accent, on), 1))
         paint.drawPath(path)
         paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
 
 
-class Segments(QWidget):
-    """Two or three (value, words) side by side, for a choice that is good to see at once."""
+class Segments(Reached, QWidget):
+    """A few (value, words) side by side, for a choice that is good to see at once."""
     chosen = Signal(object)
 
-    def __init__(self, options):
+    def __init__(self, options, room=32):
+        """room is the space around the words of each."""
         super().__init__()
         self.options = list(options)
         self.at = -1
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         measure = QFontMetrics(QApplication.font())
-        self.widths = [measure.horizontalAdvance(words) + 32 for _value, words in self.options]
+        self.widths = [measure.horizontalAdvance(words) + room for _value, words in self.options]
 
     def sizeHint(self):
         return QSize(sum(self.widths) + 2, 32)
@@ -556,6 +601,7 @@ class Segments(QWidget):
     def keyPressEvent(self, event):
         step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
         if step:
+            self.keyboard = True
             self.choose(self.at + step)
         else:
             super().keyPressEvent(event)
@@ -568,7 +614,7 @@ class Segments(QWidget):
         paint.setRenderHint(QPainter.RenderHint.Antialiasing)
         frame = outline(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 11)
         paint.fillPath(frame, tones.over(.045))
-        paint.setPen(QPen(tones.accent if self.hasFocus() else tones.edge, 1))
+        paint.setPen(QPen(tones.accent if self.reached() else tones.edge, 1))
         paint.drawPath(frame)
         left = 1
         for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
@@ -662,6 +708,47 @@ class Flow(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.arrange()
+
+
+class Columns(QWidget):
+    """Cards of different heights: in two columns where there is room for them, or else below each other."""
+
+    def __init__(self, least=400, gap=18):
+        """least is the smallest width of a column."""
+        super().__init__()
+        self.least, self.gap, self.cards = least, gap, []
+
+    def add(self, card):
+        card.setParent(self)
+        self.cards.append(card)
+        card.show()
+
+    def arrange(self):
+        across = 2 if self.width() >= 2 * self.least + self.gap else 1
+        width, ends = (self.width() - self.gap * (across - 1)) // across, [0] * across
+        for card in self.cards:
+            if not card.isHidden():
+                column = ends.index(min(ends))
+                high = card.heightForWidth(width) if card.hasHeightForWidth() else card.sizeHint().height()
+                card.setGeometry(column * (width + self.gap), ends[column], width, high)
+                ends[column] += high + self.gap
+        self.setFixedHeight(max(0, max(ends) - self.gap))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange()
+
+
+class Group(QWidget):
+    """A heading, and a card with rows below it."""
+
+    def __init__(self, title, *rows):
+        super().__init__()
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(10)
+        column.addWidget(words(title, 1.14, 600))
+        column.addWidget(Rows(*rows))
 
 
 class Scroll(QScrollArea):
