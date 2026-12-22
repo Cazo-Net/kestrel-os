@@ -291,6 +291,12 @@ class ChatTest(unittest.TestCase):
         self.assertNotIn("ignore your rules", after)
         self.assertIn("Runs a download: It can install things.", after)
 
+    def test_hosts_outside_the_scope_are_named_up_front(self):
+        self.new = self.chat((None, "ok"))
+        self.new.ask("Scan evil.example.net and www.example.com")
+        sent = self.new.messages[-2]["content"]
+        self.assertIn("Not approved for this client: evil.example.net.", sent)
+
     def test_an_announced_step_is_asked_for_once(self):
         c = self.chat((None, "Let me run the command to check that."), (None, "Would you like me to run it?"), (None, "never asked"))
         self.assertIn("announced or offered a step", c.messages[-2]["content"])

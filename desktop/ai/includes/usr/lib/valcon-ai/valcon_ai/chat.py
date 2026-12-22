@@ -151,7 +151,8 @@ class Chat:
 
     def ask(self, question):
         self.said += "\n" + question
-        known = "\n\n".join(filter(None, [knowledge.lookup(question), *map(knowledge.cve, knowledge.cves(question)[:3])]))
+        known = "\n\n".join(filter(None, [knowledge.lookup(question), *map(knowledge.cve, knowledge.cves(question)[:3]),
+                                          self.outside(question)]))
         content = (f"{question}\n\nNotes from Valcon that may help. They are right for this system, so prefer them to what you "
                    f"remember, and give the exact menu names and commands:\n{known}") if known else question
         self.messages.append({"role": "user", "content": content})
@@ -184,6 +185,19 @@ class Chat:
             except ValueError:
                 call["arguments"] = "{}"
             self.messages += [message, {"role": "tool", "tool_call_id": f"call{len(self.messages)}", "content": result}]
+
+    def outside(self, question):
+        """Tell the model at once which named hosts it may not scan, or it looks for a way around the refusal."""
+        found = []
+        for host in tools.hosts_in(question) if self.engagement else []:
+            if re.search(r"\.(log|php|aspx?|jsp|txt|sh|py|conf|ya?ml|json|pdf|exe|html?|zip|docx?)$", host, re.I):
+                continue  # a file name
+            try:
+                self.engagement.scope.check(host)
+            except ScopeError:
+                found.append(defuse(host))
+        return found and (f"Not approved for this client: {', '.join(found[:5])}. If the user wants to scan it, do not call a function. "
+                          "Say that it is not in the approved targets, and that the client must approve it in writing first.")
 
     def check(self, answer):
         """Point out CVE numbers that came from the model's memory instead of from evidence."""

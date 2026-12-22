@@ -85,7 +85,7 @@ class Model:
         self.log.flush()
         return Path(self.log.name).read_text(errors="replace")[-1500:]
 
-    def chat(self, messages, tools=None, on_text=lambda s: None, max_tokens=1500):
+    def chat(self, messages, tools=None, on_text=lambda s: None, max_tokens=1000):
         """Send a conversation. Returns (text, tool calls); on_text gets the text as it comes."""
         body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": 0.3, "top_p": 0.9,
                 "chat_template_kwargs": {"enable_thinking": self.config["thinking"]}}
