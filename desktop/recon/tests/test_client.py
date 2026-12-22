@@ -22,6 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 for part in ("ai", "recon", "apps"):
     tree = DESKTOP / part / f"includes/usr/lib/valcon-{part}"
     sys.path.insert(0, str(tree) if tree.is_dir() else f"/usr/lib/valcon-{part}")
+sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_recon import sealed  # noqa: E402

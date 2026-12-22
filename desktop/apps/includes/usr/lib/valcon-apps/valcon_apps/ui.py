@@ -7,8 +7,11 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QScrollArea, QStyle,
-                               QStyledItemDelegate, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+                               QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+
+sys.path.append("/usr/lib/valcon")      # what all of Valcon's windows are made of
+import surface  # noqa: E402
 
 SEVERITY = {"critical": ("#DC3C3D", "#FFFFFF"), "high": ("#F18A59", "#14100A"), "medium": ("#FBB315", "#14100A"),
             "low": ("#4C8FD6", "#FFFFFF"), "info": ("#8E9BAD", "#14100A")}
@@ -41,6 +44,16 @@ def start(name, title, window, single=False):
     code = app.exec()
     sys.stdout.flush()
     os._exit(code)  # Python and Qt can crash when they take each other apart at exit
+
+
+def to_front(window, token=""):
+    """Show an open window before all others. token is the desktop's permission for that."""
+    if token:
+        os.environ["XDG_ACTIVATION_TOKEN"] = token
+    window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+    window.show()
+    window.raise_()
+    window.activateWindow()
 
 
 def plain(text, limit=300):
@@ -90,13 +103,10 @@ def program_icon(name):
 
 def label(text="", kind="", muted=False, wrap=True, select=False):
     """Text is always shown as it is, never as HTML."""
-    w = QLabel(text)
-    w.setTextFormat(Qt.TextFormat.PlainText)
-    w.setWordWrap(wrap)
+    tone = "loud" if kind in ("title", "heading") else "quiet" if kind == "note" else "soft" if muted else "text"
+    w = surface.words(text, tone=tone, wrap=wrap)
     if kind:
         w.setFont(font(kind))
-    if muted or kind == "note":
-        w.setForegroundRole(Role.PlaceholderText)
     if select:
         w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
     return w
@@ -177,15 +187,70 @@ class Scroll(QScrollArea):
 
 
 class Card(QFrame):
-    def __init__(self, *parts, across=False, margins=16, gap=8):
+    """A lit card. warm lets the accent color shine from its top, for what needs attention."""
+
+    def __init__(self, *parts, across=False, margins=18, gap=8, warm=0.):
         super().__init__()
+        self.warm = warm
         self.setLayout(box(*parts, across=across, margins=margins, gap=gap))
 
     def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setPen(tint(.14))
-        p.setBrush(tint(.03))
-        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        corners = (surface.CARD, surface.CARD_CUT) if self.height() > 90 else (10, 12)
+        surface.sheet(QPainter(self), QRectF(self.rect()), surface.Tones(self), *corners, warm=self.warm)
+
+
+class Sides(QWidget):
+    """Two parts beside each other, or below each other where there is no room for that."""
+
+    def __init__(self, first, second, shares=(3, 2), least=760, gap=16):
+        super().__init__()
+        self.shares, self.least = shares, least
+        self.line = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
+        self.line.setContentsMargins(0, 0, 0, 0)
+        self.line.setSpacing(gap)
+        for part in (first, second):
+            self.line.addWidget(part)
+
+    def minimumSizeHint(self):
+        return QSize(max(self.line.itemAt(i).minimumSize().width() for i in (0, 1)), 0)
+
+    def resizeEvent(self, event):
+        wide = self.width() >= self.least
+        self.line.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        for i, share in enumerate(self.shares):
+            self.line.setStretch(i, share if wide else 0)
+        super().resizeEvent(event)
+
+
+def points(*rows):
+    """A card with what is good to know: a drawing, a few words and a line that explains them."""
+    return surface.Rows(*(surface.Row(title, note, icon=icon) for icon, title, note in rows))
+
+
+class Opening(Scroll):
+    """The first page of an app: a large card that says what the app is for, with a picture of light, and parts below it."""
+
+    def __init__(self, picture, title, note, *parts, actions=(), wide=1000, least=228, most=330):
+        """The large card is from least to most pixels high, depending on the window."""
+        self.least, self.most, self.wide = least, most, wide
+        self.title, self.note = surface.words(title, 1.9, 600, "loud"), surface.words(note, 1.04, tone="soft")
+        self.hero = surface.Hero(picture, least)
+        self.speech = page(1, self.title, self.note, *([box(*actions, 1, across=True, margins=(0, 12, 0, 0), gap=10)] if actions else []), 1, gap=8)
+        self.hero.setLayout(box(self.speech, 1, across=True, margins=(34, 24, 34, 24)))
+        column = page(self.hero, *parts, gap=16)
+        column.setMaximumWidth(wide)
+        across = QHBoxLayout()
+        across.addStretch(1)
+        across.addWidget(column, 1000)      # as wide as it may be, before the space beside it gets any
+        across.addStretch(1)
+        super().__init__(page(1, across, 2, margins=(28, 24, 28, 28)))
+
+    def resizeEvent(self, event):
+        self.hero.setMinimumHeight(min(self.most, max(self.least, round(self.height() * .34))))
+        width = min(self.wide, self.widget().width() - 56)
+        self.title.setFont(surface.sized(2.35 if width > 760 else 1.75, 600))
+        self.speech.setFixedWidth(max(240, min(width - 68, 500) if width > 760 else width - 68))
+        super().resizeEvent(event)
 
 
 class Line(QFrame):
@@ -203,32 +268,56 @@ class Rows(QStyledItemDelegate):
     """Draws list items with a title, and a note below it that is stored under NOTE."""
     NOTE = Qt.ItemDataRole.UserRole + 1
 
+    def __init__(self, parent, large=False):
+        """In a large list, each item stands behind one of Valcon's line drawings, and has its name instead of an icon."""
+        super().__init__(parent)
+        self.large = large
+
     def sizeHint(self, option, index):
-        return QSize(120, option.fontMetrics.height() * 2 + 18)
+        return QSize(120, option.fontMetrics.height() * 2 + (22 if self.large else 18))
 
     def paint(self, p, option, index):
         p.save()
-        chosen = bool(option.state & QStyle.StateFlag.State_Selected)
+        tones, state = surface.Tones(self.parent()), option.state
         area = QRectF(option.rect).adjusted(4, 1, -4, -1)
-        if chosen or option.state & QStyle.StateFlag.State_MouseOver:
-            p.fillRect(area, tint(.24, Role.Highlight) if chosen else tint(.07))
-        inside = area.adjusted(10, 7, -10, -7).toRect()
+        keyboard = bool(state & QStyle.StateFlag.State_HasFocus and state & QStyle.StateFlag.State_KeyboardFocusChange)
+        if state & QStyle.StateFlag.State_Selected:
+            surface.sheet(p, area, tones, 10, 11, warm=.16, focus=keyboard)
+        elif state & QStyle.StateFlag.State_MouseOver or keyboard:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.fillPath(surface.outline(area, 10, 11), surface.faint(tones.text, .06))
+        inside = area.adjusted(12 if self.large else 10, 7, -10, -7).toRect()
         icon = index.data(Qt.ItemDataRole.DecorationRole)
-        if icon:
+        if icon and self.large:
+            surface.badge(p, QRectF(inside.x(), round(area.center().y() - 17), 34, 34), icon, tones)
+        elif icon:
             icon.paint(p, inside.x(), inside.y(), 22, inside.height())
-            inside.setLeft(inside.left() + 34)
-        for part, kind, role, where in ((index.data(), "strong", Role.WindowText, Qt.AlignmentFlag.AlignTop),
-                                        (index.data(self.NOTE), "note", Role.PlaceholderText, Qt.AlignmentFlag.AlignBottom)):
+        if icon:
+            inside.setLeft(inside.left() + (50 if self.large else 34))
+        if self.large:
+            inside.adjust(0, 3, -26, -3)
+            surface.line_icon(p, "chevron-right", QRectF(area.right() - 30, round(area.center().y() - 8), 16, 16), tones.quiet)
+        for part, kind, color, where in ((index.data(), "strong", tones.loud, Qt.AlignmentFlag.AlignTop),
+                                         (index.data(self.NOTE), "note", tones.quiet, Qt.AlignmentFlag.AlignBottom)):
             p.setFont(font(kind))
-            p.setPen(option.palette.color(role))
+            p.setPen(color)
             p.drawText(inside, where, p.fontMetrics().elidedText(part or "", Qt.TextElideMode.ElideRight, inside.width()))
         p.restore()
 
 
-def rows():
+def row(name, note, icon, data):
+    """An item for a large list. icon is one of Valcon's line drawings."""
+    item = QListWidgetItem(plain(name, 80))
+    item.setData(Qt.ItemDataRole.DecorationRole, icon)
+    item.setData(Qt.ItemDataRole.UserRole, data)
+    item.setData(Rows.NOTE, note)
+    return item
+
+
+def rows(large=False):
     """A list drawn with Rows, on the window's own background."""
     w = QListWidget()
-    w.setItemDelegate(Rows(w))
+    w.setItemDelegate(Rows(w, large))
     w.setMouseTracking(True)
     w.setFrameShape(QFrame.Shape.NoFrame)
     w.viewport().setAutoFillBackground(False)

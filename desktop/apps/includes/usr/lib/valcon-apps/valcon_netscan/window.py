@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
 from valcon_ai.cli import create
 from valcon_ai.scope import ScopeError
 from valcon_apps import sandbox, tables, ui
-from valcon_apps.ui import box, button, label, plain
+from valcon_apps.ui import box, button, label, plain, surface
 
 from . import space
 from .ports import DEPTHS, KNOWN, looks_like
@@ -44,7 +44,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The approved networks, and a new one
 
     def make_start(self):
-        self.nets = ui.rows()
+        self.nets = ui.rows(large=True)
         self.nets.itemActivated.connect(lambda i: self.open(i.data(Qt.ItemDataRole.UserRole)))
         self.nets.itemClicked.connect(lambda i: self.open(i.data(Qt.ItemDataRole.UserRole)))
         self.name, self.addresses, self.owner = QLineEdit(), QLineEdit(), QLineEdit()
@@ -61,15 +61,17 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.problem.hide()
         self.found = label("", "note")
         self.approve_button = button("Approve this network", self.approve, main=True)
-        self.form = ui.Card(label("Approve a network", "heading"),
-                            label("Scanning a network without its owner's permission is against the law in many countries. "
-                                  "Valcon contacts only the addresses that you approve here.", muted=True),
-                            form, self.found, self.sure, self.problem, box(1, self.approve_button, across=True))
-        self.new_button = button("Approve another network", self.show_form, "list-add")
-        inside = ui.page(label("Valcon Network Scanner", "title"),
-                         label("See the devices on your network, what they offer, and what is new since last time.", muted=True),
-                         self.nets, box(self.new_button, 1, across=True), self.form, gap=12)
-        return ui.Scroll(ui.page(1, box(1, inside, 1, across=True), 2, margins=24))
+        self.form = ui.Sides(
+            ui.Card(label("Approve a network", "heading"),
+                    label("Scanning a network without its owner's permission is against the law in many countries.", muted=True),
+                    form, self.found, self.sure, self.problem, 1, box(1, self.approve_button, across=True), gap=10),
+            ui.points(("shield-check", "Only what you approve", "Valcon contacts the addresses in this form and no others."),
+                      ("lock", "It logs in nowhere", "A scan opens connections and looks at what answers."),
+                      ("history", "It remembers", "A device that was not there last time stands out.")))
+        self.new_button = surface.Button("Approve another network", self.show_form, "plus")
+        self.known = ui.Card(self.nets, margins=6)
+        return ui.Opening("radar", "See what is on your network", "Every device, what it offers, and what is new since the last scan.",
+                          self.known, self.form, actions=[self.new_button])
 
     def show_form(self):
         self.place = space.here()
@@ -90,13 +92,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.nets.clear()
         saved = space.saved()
         for folder, scope in saved:
-            item = QListWidgetItem(QIcon.fromTheme("network-wired"), plain(scope.client, 80))
-            item.setData(Qt.ItemDataRole.UserRole, str(folder))
-            item.setData(ui.Rows.NOTE, ", ".join(map(str, space.networks(scope)[:4])))
-            self.nets.addItem(item)
-        self.nets.setVisible(bool(saved))
-        self.nets.setMinimumSize(520, min(6, len(saved)) * (self.nets.sizeHintForRow(0) + 2))
-        self.nets.setMaximumHeight(max(1, self.nets.minimumHeight()))
+            self.nets.addItem(ui.row(scope.client, ", ".join(map(str, space.networks(scope)[:4])), "network", str(folder)))
+        self.known.setVisible(bool(saved))
+        self.nets.setFixedHeight(min(6, len(saved)) * (self.nets.sizeHintForRow(0) + 2) + 2 if saved else 1)
         self.form.setVisible(not saved)
         self.new_button.setVisible(bool(saved))
         if not saved:

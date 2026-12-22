@@ -15,6 +15,7 @@ from unittest import mock
 
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
+sys.path.append(str(LIB.parents[4] / "desktops/kde/includes/usr/lib/valcon"))     # what all of Valcon's windows are made of
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtDBus import QDBusConnection
@@ -499,7 +500,7 @@ class TestWindow(unittest.TestCase):
         self.assertFalse(door.shown_by_another("valcon-monitor"))
         door.lead_to(self.w)
         for page in ("--network", "--no-such-page", "--traffic"):
-            other = subprocess.Popen([sys.executable, "-c", START.replace("NAME", "valcon-monitor"), page], env=os.environ | {"PYTHONPATH": sys.path[0]})
+            other = subprocess.Popen([sys.executable, "-c", START.replace("NAME", "valcon-monitor"), page], env=os.environ | {"PYTHONPATH": os.pathsep.join((sys.path[0], sys.path[-1]))})
             self.wait(30, lambda: other.poll() is not None)
             self.assertEqual(other.poll(), 0)
             self.assertEqual(self.w.pages.currentIndex(), window.TRAFFIC if page == "--traffic" else window.NETWORK)
@@ -507,7 +508,7 @@ class TestWindow(unittest.TestCase):
     def test_starts_at_the_same_moment_give_one_window(self):
         """As when the user clicks an icon three times, because the computer is slow."""
         all_ = [subprocess.Popen([sys.executable, "-c", START.replace("NAME", "valcon-test"), f"--page{i}"], stdout=subprocess.PIPE, text=True,
-                                 env=os.environ | {"PYTHONPATH": sys.path[0]}) for i in range(3)]
+                                 env=os.environ | {"PYTHONPATH": os.pathsep.join((sys.path[0], sys.path[-1]))}) for i in range(3)]
         said = [p.communicate(timeout=30)[0].split() for p in all_]
         self.assertEqual(sorted(map(len, said)), [0, 0, 3])
         self.assertEqual(len(set(sum(said, []))), 3, said)

@@ -57,7 +57,7 @@
   {
     "check": "Network Scanner: finds the devices of the real network",
     "passed": true,
-    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
+    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page · BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
   },
   {
     "check": "Network Scanner: names the service on an open port",
@@ -92,12 +92,12 @@
   {
     "check": "Store: the list and safety checks pass",
     "passed": true,
-    "detail": "Ran 10 tests in 1.197s OK"
+    "detail": "Ran 11 tests in 1.538s OK (run by hand in the full system, with this version of the store copied into it)"
   },
   {
     "check": "Store: the window tests pass",
     "passed": true,
-    "detail": "Segmentation fault Ran 16 tests in 79.945s OK"
+    "detail": "Ran 23 tests in 61.335s OK (run by hand in the full system, with this version of the store copied into it)"
   },
   {
     "check": "Store: the image has Debian's apps and their icons",
@@ -108,6 +108,11 @@
     "check": "Store: installing needs a password, and Valcon's own parts stay",
     "passed": true,
     "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
+  },
+  {
+    "check": "Store: apps install and open with mouse and keyboard",
+    "passed": true,
+    "detail": "Mines from Flathub was installed and opened. galculator from Debian was installed after the password box (run by hand in the full system, with this version of the store copied into it)"
   },
   {
     "check": "Backup: backup tests pass",
@@ -223,5 +228,10 @@
     "check": "Editor: a file of the system is saved after the password",
     "passed": true,
     "detail": "644 root"
+  },
+  {
+    "check": "Store: double-click on installers for Windows in Valcon Files (by hand)",
+    "passed": true,
+    "detail": "OBS Studio's, named \"download (2).exe\": the store offers OBS Studio. Notepad++'s: Kate and Geany. \"Inspect this file\" opens Valcon Inspector. The current code was copied into an older image."
   }
 ]

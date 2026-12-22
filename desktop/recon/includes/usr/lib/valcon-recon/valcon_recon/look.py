@@ -1,77 +1,170 @@
-"""Colours and small shared widgets. Everything but the severities follows the desktop theme."""
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout
+"""Small shared widgets of Valcon Recon, made from the parts that all of Valcon's windows share."""
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient, QTextOption
+from PySide6.QtWidgets import QFrame, QPlainTextEdit, QStyle, QWidget
 
-# Always shown with the word or its first letter, so colour never carries the meaning alone.
-SEVERITY = {"critical": ("#dc3c3d", "#ffffff"), "high": ("#f18a59", "#14100a"), "medium": ("#fbb315", "#14100a"),
-            "low": ("#4c8fd6", "#ffffff"), "info": ("#8e9bad", "#14100a")}
+from valcon_apps import ui
+from valcon_apps.ui import SEVERITY, surface    # a severity is always shown with its word or first letter too, never by its color alone
 
-
-def mix(a, b, part):
-    """part of colour a over colour b."""
-    return QColor(*(round(x * part + y * (1 - part)) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
+KINDS = {"": (1, None, "text"), "big": (1.9, 600, "loud"), "heading": (1.25, 600, "loud"), "strong": (1, 600, "loud"), "muted": (1, None, "soft"),
+         "small": (.88, None, "quiet")}
 
 
-class Colours:
-    def __init__(self):
-        p = QApplication.palette()
-        self.back, self.text = p.color(QPalette.ColorRole.Window), p.color(QPalette.ColorRole.WindowText)
-        self.view = p.color(QPalette.ColorRole.Base)
-        self.accent, self.on_accent = p.color(QPalette.ColorRole.Highlight), p.color(QPalette.ColorRole.HighlightedText)
-        self.muted = mix(self.text, self.back, .66)
-        self.line = mix(self.text, self.back, .16)
-        self.soft = mix(self.text, self.back, .07)
-
-    def sheet(self):
-        edge, soft, muted = self.line.name(), self.soft.name(), self.muted.name()
-        return f"""
-        #card, #stage {{ background: {soft}; border: 1px solid {edge}; }}
-        #stage[state="running"] {{ border-color: {self.accent.name()}; }}
-        #muted {{ color: {muted}; }}
-        #small {{ color: {muted}; font-size: 9pt; }}
-        #big {{ font-size: 19pt; font-weight: 600; }}
-        #heading {{ font-size: 13pt; font-weight: 600; }}
-        #strong {{ font-weight: 600; }}
-        #mono {{ font-family: "JetBrains Mono", monospace; font-size: 9pt; background: {mix(self.text, self.back, .12).name()}; padding: 7px; }}
-        #side {{ border: none; border-left: 1px solid {edge}; background: transparent; }}
-        #side > QWidget > QWidget, #inside {{ background: transparent; }}
-        #bar {{ border: none; border-bottom: 1px solid {edge}; }}
-        QPushButton {{ background: {mix(self.text, self.back, .10).name()}; color: {self.text.name()}; border: 1px solid {edge}; padding: 7px 14px; }}
-        QPushButton:hover {{ background: {mix(self.text, self.back, .17).name()}; }}
-        QPushButton:focus {{ border-color: {self.accent.name()}; }}
-        QPushButton:checked {{ background: {mix(self.accent, self.back, .30).name()}; border-color: {self.accent.name()}; }}
-        QPushButton#go {{ background: {self.accent.name()}; color: {self.on_accent.name()}; border-color: {self.accent.name()}; font-weight: 600; }}
-        QPushButton#go:hover {{ background: {mix(self.accent, self.text, .88).name()}; }}
-        QPushButton#row {{ text-align: left; background: transparent; border-color: transparent; padding: 6px 8px; }}
-        QPushButton#row:hover, QPushButton#row:focus {{ background: {mix(self.text, self.back, .12).name()}; }}
-        QPushButton:disabled {{ color: {mix(self.text, self.back, .4).name()}; background: transparent; border-color: {edge}; }}
-        QProgressBar {{ background: {mix(self.text, self.back, .14).name()}; border: none; max-height: 4px; min-height: 4px; }}
-        QProgressBar::chunk {{ background: {self.accent.name()}; }}
-        QTableWidget {{ border: none; gridline-color: {edge}; }}
-        QTableWidget::item {{ padding-left: 5px; }}
-        QPlainTextEdit, QLineEdit {{ background: {self.view.name()}; border: 1px solid {edge}; padding: 5px; }}
-        QPlainTextEdit:focus, QLineEdit:focus {{ border-color: {self.accent.name()}; }}
-        QHeaderView::section {{ background: {self.back.name()}; color: {muted}; border: none; border-bottom: 1px solid {edge}; padding: 7px; }}
-        """
-
-
-def label(text="", name="", selectable=False):
+def label(text="", kind="", selectable=False):
     """Text from tools is untrusted, so labels never read it as HTML."""
-    w = QLabel(text)
-    w.setObjectName(name)
-    w.setWordWrap(True)
-    w.setTextFormat(Qt.TextFormat.PlainText)
+    factor, weight, tone = KINDS[kind]
+    w = surface.words(text, factor, weight, tone)
     if selectable:
         w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
     return w
 
 
-def card(*widgets):
-    box = QFrame(objectName="card")
-    column = QVBoxLayout(box)
-    column.setContentsMargins(14, 12, 14, 12)
-    column.setSpacing(6)
-    for w in widgets:
-        column.addWidget(w)
-    return box
+def card(*parts):
+    return ui.Card(*parts, margins=(16, 13, 16, 15), gap=6)
+
+
+def button(text, action, main=False):
+    return ui.button(text, action, main=main)
+
+
+class Code(QPlainTextEdit):
+    """An address or a tool's answer, letter by letter. It breaks anywhere, because an address has no spaces, and shows all of its lines."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.setReadOnly(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        font = ui.font("fixed")
+        font.setPointSizeF(font.pointSizeF() * .84)
+        self.setFont(font)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTabChangesFocus(True)
+        self.viewport().setAutoFillBackground(False)
+        self.document().setDocumentMargin(0)
+        self.setViewportMargins(12, 9, 12, 9)
+
+    def text(self):
+        return self.toPlainText()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        block, lines = self.document().begin(), 0
+        while block.isValid():
+            lines += max(1, block.layout().lineCount())
+            block = block.next()
+        self.setFixedHeight(lines * self.fontMetrics().lineSpacing() + 20)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.Paint:       # of the widget itself. The text is drawn on its viewport, which is smaller.
+            paint = QPainter(self)
+            paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+            paint.fillPath(surface.outline(QRectF(self.rect()), 9, 0), surface.faint(surface.Tones(self).text, .07))
+            paint.end()
+            return True
+        return super().event(event)
+
+
+class Step(QWidget):
+    """One step of a scan: what it has found, and how far it is."""
+
+    def __init__(self, title, tool, does):
+        super().__init__()
+        self.title, self.tool = title, tool
+        self.number, self.note, self.state, self.percent, self.phase = "0", tool, "idle", None, 0.
+        self.setToolTip(f"{tool}: {does}")
+        self.setMinimumSize(84, 92)
+        self.large, self.middle, self.small = surface.sized(1.85, 600), surface.sized(1, 500), surface.sized(.84)
+        self.timer = QTimer(self, interval=40)
+        self.timer.timeout.connect(self.move)
+
+    def say(self, number, note, state, percent=None):
+        self.number, self.note, self.state, self.percent = str(number), note, state, percent
+        self.setAccessibleName(f"{self.title}: {number}. {note}")
+        moving = state == "running" and percent is None and self.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, self)
+        if moving and not self.timer.isActive():
+            self.timer.start()
+        elif not moving:
+            self.timer.stop()
+        self.update()
+
+    def move(self):
+        self.phase = (self.phase + .012) % 1
+        self.update(self.track().toAlignedRect().adjusted(0, -2, 0, 2))
+
+    def track(self):
+        return QRectF(18, self.height() - 15, self.width() - 36, 3)
+
+    def paintEvent(self, _event):
+        paint, tones = QPainter(self), surface.Tones(self)
+        running, failed = self.state == "running", self.state == "failed"
+        box = QRectF(self.rect())
+        if running:
+            surface.sheet(paint, box.adjusted(5, 5, -5, -5), tones, 10, 12, warm=.17)
+        inside = box.adjusted(18, 10, -14, 0)
+        paint.setFont(self.large)
+        measure = QFontMetrics(self.large)
+        paint.setPen(tones.loud if self.number != "0" or running else tones.quiet)
+        paint.drawText(inside, Qt.AlignmentFlag.AlignTop, self.number)
+        wide = measure.horizontalAdvance(self.number)
+        paint.setFont(self.middle)
+        paint.setPen(tones.soft)
+        room = inside.adjusted(wide + 9, measure.ascent() - QFontMetrics(self.middle).ascent(), 0, 0)
+        paint.drawText(room, Qt.AlignmentFlag.AlignTop, QFontMetrics(self.middle).elidedText(self.title, Qt.TextElideMode.ElideRight, round(room.width())))
+        paint.setFont(self.small)
+        paint.setPen(ui.warning() if failed else tones.soft if running else tones.quiet)
+        note = inside.adjusted(0, measure.height() - 1, 0, 0)
+        paint.drawText(note, Qt.AlignmentFlag.AlignTop, QFontMetrics(self.small).elidedText(self.note, Qt.TextElideMode.ElideRight, round(note.width())))
+        track = self.track()
+        paint.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint.fillPath(surface.outline(track, 1.5, 0), surface.faint(tones.text, .10))
+        part = {"done": 1, "running": (self.percent or 0) / 100}.get(self.state, 0)
+        if running and self.percent is None:      # nobody knows how long it takes, so a light runs along
+            light = QLinearGradient(track.topLeft(), track.topRight())
+            middle = -.2 + 1.4 * self.phase
+            for at, strength in ((middle - .2, 0), (middle, 1), (middle + .06, 0)):
+                if 0 <= at <= 1:
+                    light.setColorAt(at, surface.faint(tones.accent, strength))
+            paint.fillPath(surface.outline(track, 1.5, 0), light)
+        elif part:
+            track.setWidth(max(3., track.width() * part))
+            paint.fillPath(surface.outline(track, 1.5, 0), surface.faint(tones.accent, 1 if running else .55))
+
+
+_glows = {}
+
+
+def glow(paint, at, radius, color, strength=1.):
+    """Light around a point. It is made once for each color, because a gradient takes long without 3D graphics."""
+    key = QColor(color).rgb()
+    if key not in _glows:
+        pix = QPixmap(128, 128)
+        pix.fill(Qt.GlobalColor.transparent)
+        fade = QRadialGradient(64, 64, 64)
+        for k in range(9):
+            fade.setColorAt(k / 8, surface.faint(QColor(color), (1 - k / 8) ** 2.4))
+        p = QPainter(pix)
+        p.fillRect(pix.rect(), fade)
+        p.end()
+        _glows[key] = pix
+    paint.save()
+    paint.setOpacity(paint.opacity() * strength)
+    paint.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    paint.drawPixmap(QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius), _glows[key], QRectF(0, 0, 128, 128))
+    paint.restore()
+
+
+def mark(severity):
+    """A lit point in the color of a severity, for lists."""
+    pix = QPixmap(40, 40)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    middle, color = QRectF(pix.rect()).center(), QColor(SEVERITY[severity][0])
+    glow(p, middle, 20, color, .8)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(middle, 8.5, 8.5)
+    p.end()
+    return QIcon(pix)

@@ -55,8 +55,9 @@ struct Look {
     }
 
     bool enabled, hover, down, on, focus, keyboard;
-    QColor text, field, accent, onAccent;
+    QColor text, field;
     bool dark;
+    QColor accent, onAccent;
 };
 
 // A box on whole pixels, with a line inside its edge.
@@ -188,7 +189,23 @@ public:
             }
             break;
         case PE_PanelItemViewItem:
-            return viewItem(option, painter, look, widget);
+            // Rows that keep their usual color of words when they are chosen want the light, the others the full accent.
+            return viewItem(option, painter, look, widget, option->palette.brush(QPalette::HighlightedText) == option->palette.brush(QPalette::Text));
+        case PE_FrameFocusRect:
+            // The light on a chosen row shows where the keyboard is. Only a row that is not chosen needs a line around it.
+            if (qobject_cast<const QAbstractItemView *>(widget ? static_cast<const QObject *>(widget) : option->styleObject)) {
+                const auto focus = qstyleoption_cast<const QStyleOptionFocusRect *>(option);
+                if (!(option->state & State_Selected) && !(focus && focus->backgroundColor == option->palette.color(QPalette::Active, QPalette::Highlight))) {
+                    part(painter, option->rect, Qt::NoBrush, faded(look.accent, .6), ItemRound, Cut - 2);
+                }
+                return;
+            }
+            break;
+        case PE_IndicatorHeaderArrow:
+            if (const auto header = qstyleoption_cast<const QStyleOptionHeader *>(option)) {
+                return chevron(painter, QRectF(option->rect).center(), header->sortIndicator == QStyleOptionHeader::SortDown, look.accent);
+            }
+            break;
         case PE_IndicatorCheckBox:
         case PE_IndicatorItemViewItemCheck:
             if (!marked(option, widget)) {
@@ -267,6 +284,30 @@ public:
         case CE_MenuItem:
             if (const auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option); item && item->menuItemType != QStyleOptionMenuItem::Separator) {
                 return menuItem(*item, painter, look, widget);
+            }
+            break;
+        case CE_ItemViewItem:
+            // What is chosen in a list is lit, not filled, so its words and drawings keep their colors.
+            if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && item->state & State_Selected) {
+                viewItem(item, painter, look, widget, true);
+                QStyleOptionViewItem words(*item);
+                words.state &= ~(State_Selected | State_MouseOver | State_HasFocus);
+                words.features &= ~QStyleOptionViewItem::Alternate;
+                words.backgroundBrush = Qt::NoBrush;
+                return QProxyStyle::drawControl(element, &words, painter, widget);
+            }
+            break;
+        case CE_HeaderSection:
+        case CE_HeaderEmptyArea:
+            return headerSection(option, painter, look);
+        case CE_HeaderLabel:
+            // The names of the columns are quieter than what is in them. The one that sorts the list stands out.
+            if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option); header && header->sortIndicator == QStyleOptionHeader::None) {
+                QStyleOptionHeaderV2 quiet(*header);
+                for (const auto role : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) {
+                    quiet.palette.setColor(role, faded(header->palette.color(role), .68));
+                }
+                return QProxyStyle::drawControl(element, &quiet, painter, widget);
             }
             break;
         case CE_ProgressBar:
@@ -554,7 +595,7 @@ private:
         }
     }
 
-    static void viewItem(const QStyleOption *option, QPainter *painter, const Look &look, const QWidget *widget)
+    static void viewItem(const QStyleOption *option, QPainter *painter, const Look &look, const QWidget *widget, bool light)
     {
         const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
         if (item && item->features & QStyleOptionViewItem::Alternate) {
@@ -581,8 +622,33 @@ private:
         painter->save();
         painter->setClipRect(option->rect, Qt::IntersectClip);
         shape.adjust((mirrored ? last : first) ? 0 : -20, 0, (mirrored ? first : last) ? 0 : 20, 0);
-        part(painter, shape, fill, Qt::NoBrush, ItemRound - 1);
+        const bool tile = shape.height() > 60;
+        const qreal radius = tile ? MenuRound : ItemRound, cut = tile ? MenuCut : Cut - 2;
+        if (selected && light) {
+            const qreal strength = (option->state & State_Active ? 1 : .6) * (look.hover ? 1.2 : 1);
+            part(painter, shape, Shape::lit(shape, faded(look.accent, .24 * strength), faded(look.accent, .12 * strength)),
+                 Shape::lit(shape, faded(look.accent, .7 * strength), faded(look.accent, .38 * strength)), radius, cut);
+        } else {
+            part(painter, shape, fill, Qt::NoBrush, radius, cut);
+        }
         painter->restore();
+    }
+
+    // The names of columns stand on the list's own ground, with a line below and a short one between them.
+    static void headerSection(const QStyleOption *option, QPainter *painter, const Look &look)
+    {
+        const QRectF rect(option->rect);
+        const auto header = qstyleoption_cast<const QStyleOptionHeader *>(option);
+        const bool upright = header && header->orientation == Qt::Vertical;
+        painter->fillRect(rect, option->palette.brush(QPalette::Base));
+        if (header && (look.hover || look.down)) {
+            painter->fillRect(rect, look.layer(look.down ? .12 : .06));
+        }
+        painter->fillRect(upright ? QRectF(rect.right() - 1, rect.top(), 1, rect.height()) : QRectF(rect.left(), rect.bottom() - 1, rect.width(), 1), look.layer(.13));
+        if (header && !upright && header->position != QStyleOptionHeader::End && header->position != QStyleOptionHeader::OnlyOneSection) {
+            const qreal x = option->direction == Qt::RightToLeft ? rect.left() : rect.right() - 1;
+            painter->fillRect(QRectF(x, rect.top() + 9, 1, std::max(0., rect.height() - 19)), look.layer(.13));
+        }
     }
 
     // The open tab is lit in the accent colour. Tabs beside or below their page have a line next to it.

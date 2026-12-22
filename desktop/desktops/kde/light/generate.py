@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pictures of light for the large cards of Valcon's windows: the falcon of the startup, close up.
+"""Pictures of light for the large cards of Valcon's windows: the falcon of the startup, close up, and what the apps are for.
 
 usage: generate.py OUTPUT
 
@@ -15,6 +15,7 @@ from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "startup"))
 import falcon  # noqa: E402
+import things  # noqa: E402
 
 FINE = 4                        # how many times as many points as in the startup
 WIDTH, HEIGHT = 1440, 540
@@ -26,7 +27,6 @@ RINGS = ((2.0, .10), (1.46, .15), (1.0, .28), (.66, .13), (.34, .12))   # radius
 PICTURES = {
     "strike": dict(yaw=2.2, pitch=.18, roll=.2, beat=.22, strength=.6, size=.86, at=(.16, -.1, .44)),
     "glide": dict(yaw=3.45, pitch=.10, roll=-.55, beat=.12, strength=.5, size=.80, at=(.16, 0, .55)),
-    "stage": None,      # no bird, only light behind the small desktop in Valcon Customize
 }
 
 
@@ -68,18 +68,29 @@ class Picture:
         small = blurred(light.reshape(rows, scale, columns, scale).mean((1, 3)), radius)
         return np.asarray(Image.fromarray(small.astype(np.float32)).resize((WIDTH, HEIGHT), Image.BICUBIC))
 
-    def finish(self):
+    def rings(self, strength=1.):
+        for radius, light in RINGS:
+            angle = np.linspace(0, 2 * np.pi, int(16000 * radius))
+            self.shine(np.column_stack([radius * np.cos(angle), radius * np.sin(angle), 0 * angle]), np.full(len(angle), light * strength))
+
+    def finish(self, x, y, dark, whole, air=.13):
+        """The picture, with lit air around the point x, y. It is black before dark, and complete from whole on."""
         light = .75 * self.sum.reshape(HEIGHT, WIDTH)
         for scale, radius, strength in ((2, 1, .8), (4, 3, 1.1), (8, 6, 1.1), (16, 9, 1.2), (32, 11, 1.1)):
             light = light + self.glow(scale, radius) * strength
-        return 1 - np.exp(-1.2 * light)
+        row, column = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
+        warm = np.exp(-((column - x) / 470) ** 2 - ((row - y) / 290) ** 2)
+        fade = np.clip((column - dark) / (whole - dark), 0, 1)
+        return (1 - np.exp(-1.2 * light) * (1 - air * warm)) * fade * fade * (3 - 2 * fade)
 
 
-def draw_bird(picture, yaw, pitch, roll, beat, strength, size, at):
+def fly(yaw, pitch, roll, beat, strength, size, at):
     random = np.random.default_rng(5)
+    picture, at = Picture(), np.array(at)
     bird = falcon.falcon(beat, strength)
     bird[:, :3] = falcon.turned(bird[:, :3], yaw, pitch, roll) * size + at
     picture.shine(bird, bird[:, 3] * .46)
+    picture.rings()
     back = -np.array([np.cos(yaw) * np.cos(pitch), np.sin(yaw) * np.cos(pitch), np.sin(pitch)])
     aside = np.array([-np.sin(yaw), np.cos(yaw), 0])
     way = np.linspace(0, 1, 7000)[:, None]
@@ -88,29 +99,31 @@ def draw_bird(picture, yaw, pitch, roll, beat, strength, size, at):
         picture.shine(thread + aside * bend * .7 * (np.sin(way * 3 + .6) - np.sin(.6)), light * (1 - way[:, 0]) ** 1.7)
     sparks = at + back * random.random((420, 1)) ** .6 * 2.6 + random.normal(0, 1, (420, 3)) * (.26, .26, .2)
     picture.shine(sparks, random.random(420) ** 3 * 9)
+    x, y, _near = picture.project(at[None])
+    return picture.finish(x, y, 0, 600)
 
 
-def draw(bird):
-    picture = Picture() if bird else Picture(middle=978, ground=430)
-    for radius, light in RINGS:
-        angle = np.linspace(0, 2 * np.pi, int(16000 * radius))
-        picture.shine(np.column_stack([radius * np.cos(angle), radius * np.sin(angle), 0 * angle]), np.full(len(angle), light if bird else light * 1.6))
-    if bird:
-        draw_bird(picture, **bird | {"at": np.array(bird["at"])})
-    row, column = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
-    x, y, _near = picture.project(np.array([bird["at"] if bird else (0, 0, .4)]))
-    warm = np.exp(-((column - x) / 470) ** 2 - ((row - y) / 290) ** 2)      # the air around it
-    fade = np.clip(column / 600, 0, 1)
-    return (1 - (1 - picture.finish()) * (1 - (.13 if bird else .34) * warm)) * fade * fade * (3 - 2 * fade)
+def stage():
+    """Only the rings, for the small desktop in Valcon Customize to stand on."""
+    picture = Picture(middle=978, ground=430)
+    picture.rings(1.6)
+    x, y, _near = picture.project(np.array([(0, 0, .4)]))
+    return picture.finish(x, y, 0, 600, .34)
+
+
+def show(name):
+    picture = Picture()
+    picture.shine(*things.thing(name))
+    return picture.finish(1030, 250, 130, 790)
 
 
 def main():
     out = pathlib.Path(sys.argv[1]) / "usr/share/valcon/light"
     out.mkdir(parents=True, exist_ok=True)
     falcon.build(FINE)
-    for name, pose in PICTURES.items():
-        light = np.clip(draw(pose), 0, 1)
-        Image.fromarray((light * 255 + .5).astype(np.uint8)).save(out / f"{name}.webp", quality=88, method=6)
+    for name in ["stage", *PICTURES, *things.THINGS]:
+        light = stage() if name == "stage" else fly(**PICTURES[name]) if name in PICTURES else show(name)
+        Image.fromarray((np.clip(light, 0, 1) * 255 + .5).astype(np.uint8)).save(out / f"{name}.webp", quality=88, method=6)
 
 
 if __name__ == "__main__":

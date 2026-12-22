@@ -3,6 +3,7 @@
 A picture from the internet can be hostile, so a sandbox without files or network decodes it.
 """
 import hashlib
+import http.client
 import os
 import re
 import time
@@ -75,7 +76,7 @@ class Task(QRunnable):
             try:
                 w, h, pixels = decode(fetch(self.url))
                 picture = QImage(pixels, w, h, w * 3, QImage.Format.Format_RGB888).copy()
-            except (OSError, ValueError):
+            except (OSError, ValueError, http.client.HTTPException):
                 pass
         try:
             self.loader.came.emit(self.ticket, self.number, picture)
