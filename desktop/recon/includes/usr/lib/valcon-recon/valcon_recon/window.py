@@ -17,7 +17,7 @@ from . import explain, report, settings
 from .look import SEVERITY, Colours, card, label
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
-from .space import Busy, Space
+from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
@@ -101,11 +101,8 @@ class Window(QMainWindow):
         form.setContentsMargins(18, 16, 18, 16)
         form.setSpacing(9)
         form.addRow(label("Enter only what the client has approved in writing. Valcon refuses everything else.", "muted"))
-        self.fields = [QLineEdit() for _ in range(7)]
-        for f, name, hint in zip(self.fields, ("Folder name", "Client name", "Written permission", "Approved targets", "Excluded targets",
-                                               "First day", "Last day"),
-                                 ("northwind", "Northwind Ltd", "Contract or letter, and its date", "example.com *.example.com 203.0.113.0/24",
-                                  "Optional", "2027-01-31, optional", "2027-01-31, optional")):
+        self.fields = [QLineEdit() for _ in FIELDS]
+        for f, (name, hint) in zip(self.fields, FIELDS):
             f.setPlaceholderText(hint)
             form.addRow(name, f)
         self.form_error = label("", "strong")

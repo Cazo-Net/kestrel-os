@@ -9,7 +9,7 @@
 #
 # TOOLS=1    add the attack surface tools, see tools/README.md
 # AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
-# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems
+# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
@@ -98,7 +98,7 @@ in_builder "lb config \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
 	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
 c=$work/config
 for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
@@ -174,7 +174,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
-	cp "$here/art/recon.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
+	for a in recon client; do
+		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
+	done
 fi
 
 # Render the artwork.
