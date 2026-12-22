@@ -257,9 +257,40 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
     def test_tool_calls_in_a_row_are_limited(self):
-        self.chat(*[("read_run", {"run": 1})] * 20)
+        chat = self.chat(*[("read_run", {"run": n}) for n in range(20)])
         self.assertEqual(len(self.model.seen), chat_module.STEPS + 1)
-        self.assertIsNone(self.model.offers[-1])
+        self.assertNotIn(None, self.model.offers)  # without the functions a call comes out as raw text
+        self.assertIn("after 6 steps", chat.messages[-1]["content"])
+        self.assertIn("Do not call another function", self.model.seen[-1][-1]["content"])
+
+    def test_the_same_refused_call_is_not_repeated_for_ever(self):
+        chat = self.chat(*[("run_tool", {"tool": "httpx", "targets": ["example.com"], "options": ["bogus"]})] * 20)
+        self.assertEqual(len(self.model.seen), 3)
+        self.assertIn("Do not send it again", self.model.seen[-1][-1]["content"])
+        self.assertIn("refused the same step twice", chat.messages[-1]["content"])
+
+    def test_no_option_may_be_said_as_none(self):
+        self.tool("fingerprintx", "true")
+        scope = Engagement.create(self.dir / "d", "Ex", "PO-2", ["example.com"], []).scope
+        for options in (["none"], [""], []):
+            with self.subTest(options):
+                argv, _ = tools.build("fingerprintx", ["example.com:443"], options, scope, self.dir / "list", 10)
+                self.assertEqual(argv[0], "fingerprintx")
+        with self.assertRaisesRegex(tools.ToolError, "leave the list empty"):
+            tools.build("fingerprintx", ["example.com:443"], ["all"], scope, self.dir / "list", 10)
+
+    def test_evidence_may_be_laid_out_differently(self):
+        self.tool("httpx", """printf '%s\\n' '{"ip":"127.0.0.1","port":41647,"protocol":"http","banner":"Apache/2.4.49"}'""")
+        self.answers = [True, True]
+        copied = ('Run 1: httpx, exit 0.\n--- UNTRUSTED OUTPUT 0a1b2c3d ---\n{ "ip":"127.0.0.1",\n  "port":41647, "protocol":"http", '
+                  '"banner":"Apache/2.4.49" }\n--- END OF UNTRUSTED OUTPUT 0a1b2c3d ---')
+        good = {"title": "Old Apache", "severity": "high", "target": "www.example.com", "run": 1, "impact": "x", "fix": "y"}
+        self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}),
+                  ("add_finding", good | {"evidence": copied.replace("2.4.49", "2.4.50")}),
+                  ("add_finding", good | {"evidence": "--- UNTRUSTED OUTPUT 0a1b2c3d ---"}),
+                  ("add_finding", good | {"evidence": copied}))
+        self.assertEqual(len(self.e.findings()), 1)
+        self.assertNotIn("UNTRUSTED", self.e.findings()[0]["evidence"])
 
     def test_findings_need_real_evidence_and_a_yes(self):
         self.tool("httpx", "echo 'https://www.example.com [200] [Apache/2.4.49]'")

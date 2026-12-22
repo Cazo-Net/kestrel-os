@@ -16,6 +16,7 @@ clock.writeConfig("fontFamily", "Inter");
 clock.writeConfig("fontSize", 11);
 clock.writeConfig("fontWeight", 500);
 top.addWidget("org.kde.plasma.panelspacer");
+top.addWidget("com.cazonet.valcon.privacy");
 const tray = top.addWidget("org.kde.plasma.systemtray");
 // The tray keeps its settings in a containment of its own.
 const trayItems = desktopById(tray.readConfig("SystrayContainmentId"));

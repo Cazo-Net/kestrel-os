@@ -52,7 +52,7 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_assistant.py     # the rules, with a scripted model
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
-    python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU
+    python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
 
@@ -85,6 +85,11 @@ Real-model results are in `tests/results/`:
   it had no record. Asked how to confirm a SQL injection it first looked at the network for no reason.
 
 It is a small model. Check what it says before you rely on it.
+
+Changes of look, asked of the real model offline: "make it white", a pink accent, the user's own picture, bigger text
+and the dock on the left were done right, and "make it red" offered a red accent. "I want a dark look with red" set
+the dark theme and only suggested the accent. In QEMU each change and its undo worked on the real desktop
+(`../tests/results-ai/`). Without KVM the model in the virtual machine is too slow to finish an answer in an hour.
 
 The smaller model for slow computers, Qwen3.5 2B (`valcon-ai model get light`, 1.3 GB), passed 8 of 13 questions
 with an earlier version of the assistant's code and used at most 2.1 GB of memory. Its speed has not been compared

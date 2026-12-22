@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Private Browser
+Comment=Browse the web through Tor, and forget everything afterwards
+Exec=valcon-privacy browse
+Icon=valcon-private-browser
+Categories=Network;WebBrowser;Security;
+Keywords=tor;private;incognito;onion;
