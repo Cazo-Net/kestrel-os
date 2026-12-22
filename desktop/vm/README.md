@@ -74,6 +74,8 @@ the SSD. What is different:
 - Nothing is added to the list of systems that the computer keeps. An update of the boot loader
   doesn't do that either.
 - The computer's clock keeps showing local time, as Windows expects.
+- While it is plugged in, the computer doesn't go to sleep by itself, because some computers cut
+  the power of their USB ports in sleep.
 
 One thing does stay on the computer: with Secure Boot on, NVIDIA's driver needs a key that the owner
 approves at the next start, and the computer stores that key. `sudo mokutil --delete
