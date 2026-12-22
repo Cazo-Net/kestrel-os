@@ -4,7 +4,7 @@
 usage: generate.py OUTPUT_DIR
 
 Only the shapes are here. Colors are marked with ColorScheme classes, which Plasma fills in
-from the active color scheme, so all Valcon themes share this one style. Anything not
+from the active color scheme, so all Valcon themes share these drawings. Anything not
 written here falls back to Plasma's default style.
 
 Everything is opaque and has no shadow, because both cost time on a computer without a
@@ -13,6 +13,7 @@ graphics card.
 import json
 import pathlib
 import sys
+import tomllib
 
 OUT = pathlib.Path(sys.argv[1]) / "usr/share/plasma/desktoptheme/valcon"
 CLASSES = """<style id="current-color-scheme" type="text/css">
@@ -207,7 +208,17 @@ switch.part("handle-shadow", 20, 20, "")
 switch.hint("hint-bar-size", 40, 20)
 switch.save("widgets/switch.svg")
 
-(OUT / "metadata.json").write_text(json.dumps({"KPlugin": {
-    "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Square panels, menus and controls",
-    "Id": "valcon", "Name": "Valcon", "Version": "0.1.0"}, "X-Plasma-API": "5.0"}, indent=4) + "\n")
 (OUT / "plasmarc").write_text("".join(f"[{effect}]\nenabled=false\n\n" for effect in ("ContrastEffect", "BlurBehindEffect", "AdaptiveTransparency")))
+
+# Plasma keeps finished drawings by their size and not by their color. Without 3D graphics a bar then
+# kept the color of the theme before, so every theme has a style with a name of its own.
+parts = [path.name for path in OUT.iterdir()]
+for path in sorted((pathlib.Path(__file__).resolve().parents[1] / "themes").glob("*.toml")):
+    style = OUT.with_name(f"valcon-{path.stem}")
+    style.mkdir(exist_ok=True)
+    (style / "metadata.json").write_text(json.dumps({"KPlugin": {
+        "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Square panels, menus and controls",
+        "Id": style.name, "Name": f"Valcon {tomllib.loads(path.read_text())['name']}", "Version": "0.1.0"}, "X-Plasma-API": "5.0"}, indent=4) + "\n")
+    for part in parts:
+        (style / part).unlink(missing_ok=True)
+        (style / part).symlink_to(f"../{OUT.name}/{part}")

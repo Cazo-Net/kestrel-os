@@ -144,7 +144,7 @@ ColorScheme={scheme}
 Theme={icons}
 
 [plasmarc][Theme]
-name=valcon
+name=valcon-{slug}
 
 [Wallpaper]
 Image={scheme}
