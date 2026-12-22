@@ -868,6 +868,7 @@ def main(argv=None):
     from pathlib import Path
     argv = sys.argv if argv is None else argv
     app = QApplication(argv[:1])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")
     folder, bounty = None, argv[1:] == ["--bounty"]

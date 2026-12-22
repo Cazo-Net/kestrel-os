@@ -28,6 +28,7 @@ def start(name, title, window, single=False):
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     token = os.environ.get("XDG_ACTIVATION_TOKEN", "")
     app = QApplication(sys.argv[:1])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     if single:
         from .single import Door
         door = Door()
