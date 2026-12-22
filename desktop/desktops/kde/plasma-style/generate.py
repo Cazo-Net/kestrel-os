@@ -154,6 +154,6 @@ for side, arrow in (("bottom", "M2 5 L5 2 L8 5"), ("top", "M2 2 L5 5 L8 2"), ("l
 tasks.save("widgets/tasks.svg")
 
 (OUT / "metadata.json").write_text(json.dumps({"KPlugin": {
-    "Authors": [{"Name": "CAZO NET"}], "Category": "", "Description": "Rounded panels, menus and dock",
+    "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Rounded panels, menus and dock",
     "Id": "valcon", "Name": "Valcon", "Version": "0.1.0"}, "X-Plasma-API": "5.0"}, indent=4) + "\n")
 (OUT / "plasmarc").write_text("[ContrastEffect]\nenabled=true\ncontrast=0.2\nsaturation=1.7\n\n[AdaptiveTransparency]\nenabled=true\n")

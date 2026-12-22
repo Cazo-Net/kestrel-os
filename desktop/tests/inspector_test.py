@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Boot the desktop ISO in QEMU and check Valcon Inspector in it.
+
+Runs the Inspector's own tests inside the system, then opens the file manager, uses the
+right-click menu with a real pointer, and takes screenshots. Results go to
+tests/results/inspector/. The samples are harmless and are made by inspector/tests/samples.py.
+"""
+import argparse, http.server, io, json, pathlib, tarfile, threading, time
+
+from desktop_test import KVM, TOP, VERSION, VM, HERE
+
+SLOW = 1 if KVM else 6
+SESSION = ("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE "
+           "XDG_MENU_PREFIX=plasma- DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; "
+           "systemctl --user import-environment WAYLAND_DISPLAY")
+
+
+def click(vm, x, y, button="left"):
+    """Click at a position on the 1920x1080 display."""
+    def send(*events):
+        vm.qmp("input-send-event", events=list(events))
+        time.sleep(0.3)
+    send(*({"type": "abs", "data": {"axis": a, "value": v * 32767 // m}} for a, v, m in (("x", x, 1920), ("y", y, 1080))))
+    for down in (True, False):
+        send({"type": "btn", "data": {"button": button, "down": down}})
+
+
+def serve(directory):
+    """Offer the test files to the virtual machine, which reaches this port at 10.0.2.2."""
+    quiet = type("Quiet", (http.server.BaseHTTPRequestHandler,), {
+        "log_message": lambda *a: None,
+        "do_GET": lambda s: (s.send_response(200), s.end_headers(), s.wfile.write(directory))})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server.server_address[1]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
+    p.add_argument("--results", type=pathlib.Path, default=HERE / "results/inspector")
+    p.add_argument("--file-at", default="900,375", help="where the file's icon is on the screen")
+    p.add_argument("--entry-at", default="997,633", help="where the Inspector's menu entry is")
+    a = p.parse_args()
+    a.results.mkdir(parents=True, exist_ok=True)
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append({"check": name, "passed": bool(ok), "detail": detail})
+        print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
+
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:gz") as t:
+        for f in ("test_inspector.py", "samples.py"):
+            t.add(TOP / "desktop/inspector/tests" / f, f"inspector/tests/{f}")
+    port = serve(packed.getvalue())
+
+    vm = VM(a.iso, a.results, None)
+    try:
+        for _ in range(5 if KVM else 16):
+            time.sleep(1)
+            vm.key("up")   # any key stops the countdown, once the menu is there
+        for k in ("home", "down", "down", "ret"):
+            vm.key(k)
+            time.sleep(0.5)
+        vm.expect(r"valcon login:", 200 * SLOW)
+        vm.serial.sendall(b"valcon\n")
+        vm.expect(r"[Pp]assword:", 60 * SLOW)
+        vm.serial.sendall(b"valcon\n")
+        vm.expect(r"\$ ", 60 * SLOW)
+        vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
+        time.sleep(2)
+        end = time.time() + 300 * SLOW
+        while time.time() < end and vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0]:
+            time.sleep(5)
+
+        # The tests use the installed copy, through the path they would use in the source.
+        rc, out = vm.run(f"cd && curl -sf http://10.0.2.2:{port}/ | tar xz && mkdir -p inspector/includes && ln -s /usr inspector/includes/usr")
+        check("Test files reach the system", rc == 0, out)
+        rc, out = vm.run("valcon-inspect --self-test", 60 * SLOW)
+        check("The isolation self-test passes as user valcon", rc == 0,
+              f"{out.count('PASS')} passed, {out.count('FAIL')} failed")
+        vm.run(SESSION)
+        vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
+               "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")
+        vm.run("sha256sum Suspicious/Invoice.docm > before")
+        vm.run("(dolphin --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
+        time.sleep(12 * SLOW)
+        vm.screenshot("1-file-manager")
+        click(vm, *map(int, a.file_at.split(",")), "right")
+        time.sleep(5 * SLOW)
+        vm.screenshot("2-right-click-menu")
+        click(vm, *map(int, a.entry_at.split(",")))
+        time.sleep(15 * SLOW)
+        rc, out = vm.run("pgrep -af /usr/bin/valcon-inspector")
+        check("The right-click entry opens the Inspector on the file", rc == 0 and "Invoice.docm" in out, out)
+        vm.screenshot("3-report")
+        rc, out = vm.run("sha256sum -c before")
+        check("The inspected file is unchanged", rc == 0, out)
+        # Side by side, because emulation without KVM is slow.
+        rc, out = vm.run("for t in Findings HostileFiles TheFileIsLeftAlone CommandLine; do "
+                         "python3 -B inspector/tests/test_inspector.py $t > $t.log 2>&1 & done; wait; grep -hE '^(Ran|OK|FAILED|FAIL:|ERROR:)' *.log", 400 * SLOW)
+        check("The Inspector's tests pass in the system", out.split().count("OK") == 4 and "FAIL" not in out,
+              " ".join(l for l in out.split("\n") if not l.startswith("[")))
+        vm.serial.sendall(b"sudo systemctl poweroff\n")
+        vm.proc.wait(90 * SLOW)
+    finally:
+        vm.proc.kill()
+        (a.results / "results.json").write_text(json.dumps(checks, indent=2) + "\n")
+    return 0 if checks and all(c["passed"] for c in checks) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
