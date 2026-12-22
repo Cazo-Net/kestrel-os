@@ -523,6 +523,8 @@ def main():
         root = out.splitlines()[-1]
         check("It runs from the disk", "ext4" in root and "overlay" not in root, root)
         (results / "disks.txt").write_text(out + "\n")
+        rc, out = vm.sh("for p in $(lsblk -nro NAME,PARTLABEL /dev/vda | awk '$2 ~ /^valcon/ {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
+        check("Valcon's partitions start at full MiB, and the installer's sfdisk is gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
         if a.windows:
             a.checksum = (a.work / "checksum").read_text()
             # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.

@@ -46,7 +46,7 @@ def apps(falcon):
         "valcon-ai":
             tile(f'<g transform="translate(13 15.5) scale(.042)">{falcon}</g>'),
         "valcon-install": tile(line("M32 16 V37 M23 28.5 L32 37.5 L41 28.5") + line("M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41", AMBER)),
-        "kate org.kde.kate accessories-text-editor kwrite org.kde.kwrite":
+        "accessories-text-editor valcon-editor org.kde.kate kate org.kde.kwrite kwrite":
             tile(PAGE + line("M23 28 H36", "#5A6474", 2) + line("M23 34 H32", "#5A6474", 2)
                  + f'<path d="M34 41 L46 29 L50 33 L38 45 L33 46 Z" fill="{AMBER}"/>'),
         "okular org.kde.okular": tile(PAGE + bar(22, 28, 18, 3, AMBER) + bar(22, 34, 18, 2.5, "#8A93A2") + bar(22, 39, 12, 2.5, "#8A93A2")),

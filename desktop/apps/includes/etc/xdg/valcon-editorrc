@@ -1,0 +1,12 @@
+# How texts look and behave in Valcon Editor, until someone changes it in its settings.
+[KTextEditor Document]
+# After a crash or a power cut, the changes that were not saved come back. The editor sets the folder for them.
+Swap File Mode=2
+Swap Sync Interval=5
+# This would run git in the folder of the file
+Auto Reload If State Is In Version Control=false
+
+[KTextEditor View]
+Scroll Bar MiniMap=false
+Show Scrollbars=1
+Show Statusbar Input Mode=false

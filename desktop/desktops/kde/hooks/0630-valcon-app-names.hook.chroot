@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Name the applications after what they do: Terminal, Text Editor, Image Viewer.
+"""Name the applications after what they do: Terminal, Calculator, Image Viewer.
 
 The changed entries go to /usr/local/share/applications, which comes before /usr/share, so
 the packages stay as they are. The application's own name becomes its description, so the
@@ -14,7 +14,6 @@ NAMES = {
     "org.kde.ark": "Archive Manager",
     "org.kde.gwenview": "Image Viewer",
     "org.kde.haruna": "Video Player",
-    "org.kde.kate": "Text Editor",
     "org.kde.kcalc": "Calculator",
     "org.kde.kinfocenter": "System Information",
     "org.kde.konsole": "Terminal",

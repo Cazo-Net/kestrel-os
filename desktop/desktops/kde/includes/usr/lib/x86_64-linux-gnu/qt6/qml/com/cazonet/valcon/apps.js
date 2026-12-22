@@ -97,7 +97,6 @@ const names = {
     "valcon-shortcuts": "Shortcuts",
     "io.calamares.calamares": "Install",
     "systemsettings": "Settings",
-    "org.kde.kate": "Editor",
     "org.kde.gwenview": "Photos",
     "org.kde.okular": "Reader",
     "org.kde.partitionmanager": "Partitions",
