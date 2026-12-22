@@ -100,7 +100,7 @@ in_builder "lb config \
 
 # Assemble the configuration: shared parts, the chosen desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/apps" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/apps" "$here/gaming" "$here/security"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
