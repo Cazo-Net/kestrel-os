@@ -31,6 +31,11 @@ FINDINGS = {
     "eicar-test-file": (HIGH, "This contains the EICAR antivirus test text",
         "EICAR is a harmless, standard text for testing security tools. It is not malware, but it is meant "
         "to be reported as if it were."),
+    "known-malware": (HIGH, "This matches known malware",
+        "ClamAV's database has a signature for something in this file. Signatures are sometimes wrong, but treat "
+        "the file as dangerous unless you can show otherwise."),
+    "suspected-malware": (MEDIUM, "ClamAV considers this suspicious",
+        "It matches a general rule, not a particular piece of known malware."),
     "encoded-powershell": (HIGH, "Runs a hidden PowerShell command",
         "PowerShell is started with an encoded command, which hides what it does from a reader."),
     "download-and-run": (HIGH, "Contains a command that downloads and runs code",
@@ -132,6 +137,7 @@ FINDINGS = {
 
 FACTS = {
     "type": "Type, from the contents",
+    "malware-database": "Malware database",
     "entropy": "Randomness of the data, 0 to 8",
     "pe-kind": "Windows program type",
     "pe-machine": "Built for",
@@ -158,6 +164,7 @@ CHECKS = {
     "pdf": "PDF structure",
     "archive": "Archive contents",
     "launcher": "Launcher or shortcut command",
+    "malware": "Known malware",
 }
 
 # Gaps that a check reports. %s takes one number.
@@ -173,16 +180,20 @@ GAPS = {
     "msi": "The actions in this Windows installer package.",
     "pdf-encrypted": "Text and scripts in this PDF, because it is encrypted.",
     "pdf-streams": "%s data streams in the PDF that were too large, too many or in an encoding that is not decoded.",
+    "malware-limits": "Known malware in parts of the file that were too large or too deeply nested to scan.",
+    "malware-encrypted": "Known malware inside password-protected parts.",
     "pe-imports": "The Windows functions this program uses, because its import table could not be read.",
 }
 
 # Said in every report.
 NEVER_CHECKED = (
     "What the file does when it is opened or run. The Inspector never runs it.",
-    "Antivirus signatures. This version has a small set of general patterns, not a malware database.",
     "Whether others have reported this file. Nothing was looked up or sent over the network.",
     "Whether a digital signature is valid.",
 )
+NO_DATABASE = "Known malware. The malware database has not been downloaded to this computer."
+AFTER_DATABASE = "Malware that is not in the database, which is from %s."
+OLD_DATABASE = "Malware that is not in the database, which is from %s. Update it to recognize newer malware."
 NEVER_CHECKED_FOR = {
     "pe": ("What the program's code does. It was not disassembled.",),
     "elf": ("What the program's code does. It was not disassembled.",),

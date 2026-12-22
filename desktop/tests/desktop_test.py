@@ -214,13 +214,28 @@ def main():
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
-                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1"}
+                    "user@1000", "wpa_supplicant", "qemu-guest-agent", "spice-vdagentd", "getty@tty1", "open-vm-tools", "vgauth"}
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
+        # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
+        ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
+        for _ in range(12):
+            rc, out = vm.run(f"a=$({ticks}); sleep 6; echo $(($({ticks}) - a))")
+            if rc == 0 and int(out) < 60:
+                break
+            time.sleep(5)
+        check("The idle desktop leaves the processor alone", rc == 0 and int(out) < 60, f"{int(out) / 6:.0f}% of one processor")
         rc, out = vm.run(". /etc/os-release; echo $VERSION_CODENAME; . /usr/lib/os-release.debian; echo $VERSION_CODENAME")
         names = out.split()
         check("Debian's update tools recognize the system", len(names) == 2 and names[0] == names[1], " ".join(names))
+        # Debian loads the AppArmor profiles on installed systems only, not in a live session.
+        rc, out = vm.run("systemctl is-active systemd-timesyncd; systemctl is-enabled apparmor; cat /sys/module/apparmor/parameters/enabled")
+        check("The clock service runs and AppArmor is ready for an installed system",
+              out.split() == ["active", "enabled", "Y"], out.replace("\n", "; "))
+        rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
+                         " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
+        check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
@@ -339,7 +354,7 @@ def main():
         time.sleep(3 * slow)
         vm.screenshot("performance")
         rc, out = vm.run("valcon-desktop performance on >/dev/null; valcon-desktop performance off >/dev/null" + state)
-        check("Performance mode puts the settings back", out == before and "\ntrue\n0.75\n" in out, out.replace("\n", "; "))
+        check("Performance mode puts the settings back", out == before, out.replace("\n", "; "))
 
         # A job that was started by a timer stands in for a running backup.
         quiet = "systemctl --user is-active valcon-quiet.service"

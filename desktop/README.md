@@ -43,8 +43,9 @@ hides when a window needs the space.
 
 One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
 off animations, the blur behind panels, and the background indexing of your files (which is
-off unless you turn it on), and it makes the Valcon AI assistant use its smaller model if that is on the computer. It changes
-only your own settings, no security setting, and turning it off restores what you had.
+off unless you turn it on), and it makes the Valcon AI assistant use its smaller model if
+that is on the computer. It changes only your own settings, no security setting, and turning
+it off restores what you had.
 
 During a game or a heavy scan, background work waits by itself: file indexing pauses, no new
 backup starts, and the computer does not go to sleep. It carries on when the last one ends,
@@ -52,6 +53,17 @@ also after a crash. A backup that is already running finishes. Security updates 
 held back, they only give way to other programs. The heavy scanners and Valcon Recon do this
 on their own; for anything else, put `valcon-quiet` in front of the command. A program that
 only reports its start and end can start and stop the user unit `valcon-quiet@NAME.target`.
+
+## In a virtual machine
+
+Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
+(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
+the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
+processor time. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software`
+in `/etc/environment` and log in again.
+
+open-vm-tools is included, so in VMware the desktop follows the size of the window. The
+larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Welcome tour
 
@@ -109,7 +121,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, the network scanner, the system monitor, and the base that they share |
 | `bootloader/` | Boot menu and its theme |
 | `ai/` | The Valcon AI assistant, added with `sudo AI=1 ./build.sh`; see [its README](ai/README.md) |
 | `recon/` | Valcon Recon, the scanning dashboard, added with `sudo RECON=1 ./build.sh`; see [its README](recon/README.md) |
@@ -129,5 +141,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.

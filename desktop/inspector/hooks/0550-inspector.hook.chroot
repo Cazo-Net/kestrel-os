@@ -1,0 +1,8 @@
+#!/bin/sh
+# Debian starts ClamAV's updater as a service that contacts ClamAV every hour. In Valcon
+# the user decides when to download, so keep the program and switch the service off.
+# To have it back: systemctl unmask --now clamav-freshclam
+set -e
+for unit in clamav-freshclam.service clamav-freshclam-once.service clamav-freshclam-once.timer; do
+	ln -sf /dev/null "/etc/systemd/system/$unit"
+done
