@@ -71,11 +71,10 @@ class VM:
         self.qmp("screendump", filename=str(self.results / f"{name}.png"), format="png")
         print(f"screenshot {name}.png", flush=True)
 
-    def rows(self, left=0, top=40, right=1919, bottom=1079):
-        """Part of the display as a list of pixel rows. The top bar, with its clock, is left out.
-
-        So is the last line on the right and at the bottom. KDE shows this display at 105%, and
-        without 3D Qt then draws one line too little, so what was there before shines through.
+    def rows(self, left=0, top=0, right=1919, bottom=1079):
+        """Part of the display as a list of pixel rows, without the last line on the right and at
+        the bottom. KDE shows this display at 105%, and without 3D Qt then draws one line too
+        little, so what was there before shines through.
         """
         path = f"{self.dir.name}/screen.ppm"
         self.qmp("screendump", filename=path)
@@ -95,7 +94,7 @@ class VM:
 
     @staticmethod
     def same(a, b):
-        # The frosted glass behind the dock varies by a shade or two and does not count.
+        # A shade or two of difference does not count.
         return all(x == y or all(abs(i - j) < 8 for i, j in zip(x, y)) for x, y in zip(a, b)) and len(a) == len(b)
 
     def wait_for_change(self, before, timeout, **part):
@@ -274,8 +273,8 @@ def main():
         check("Memory in use on the idle desktop", rc == 0, out)
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it. The dock shows at once that
-        # an application is starting, so only the middle of the display tells when its window is there.
+        # Applications: start each in the session, then look at it. The home screen's values change
+        # all the time, so only the middle of the display tells when a window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
         before = vm.rows(**middle)
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
