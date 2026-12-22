@@ -92,7 +92,7 @@ def monitor(vm, check):
     check("Monitor: the tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
     launch(vm, "org.kde.konsole")
     vm.key("meta_l", "esc")
-    time.sleep(20 * SLOW)
+    wait_for_window(vm, "valcon-monitor")
     rc, out = vm.run("pgrep -af valcon-monitor")
     check("Monitor: Meta+Esc opens it", "/usr/bin/valcon-monitor" in out, out)
     vm.screenshot("monitor-1-overview")
