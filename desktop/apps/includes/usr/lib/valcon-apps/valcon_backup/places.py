@@ -1,9 +1,11 @@
 """Where a backup can be: a disk, found by its UUID and mounted only while it is needed, or an SSH server."""
 import contextlib
+import fcntl
 import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 
 from .settings import HOME, RUN
@@ -97,8 +99,12 @@ def address(target):
 
 def ssh(target):
     """The ssh command for Borg. It asks nothing, and refuses a server whose key is unknown or changed."""
-    key = f"-i '{KEY}' -o IdentitiesOnly=yes " if KEY.exists() and "'" not in str(KEY) else ""
-    return f"ssh {key}-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=6"
+    own = HOME / ".ssh/config"
+    key = ["-i", str(KEY), "-o", "IdentitiesOnly=yes"] if KEY.exists() else []
+    # -F leaves out the system's settings. ssh would refuse them during a restore, when Borg is shut in and sees them as nobody's.
+    # It can then not share a connection either, because that needs a new file in the user's folder.
+    return shlex.join(["ssh", "-F", str(own) if own.exists() else "none", *key, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+                       "-o", "ControlPath=none", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=6"])
 
 
 def connect_command(target):
@@ -130,28 +136,39 @@ def ready(target):
     if target["kind"] == "server":
         yield Address(address(target), ssh(target))
         return
-    v = find(target["uuid"])
-    if not v:
-        raise Missing(f"Connect {name(target)}.")
-    ours = not v["mounts"]
-    if ours:
-        done = run("udisksctl", "mount", "--no-user-interaction", "-b", v["path"])
-        v = find(target["uuid"]) or v
+    RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The window and the worker can use the disk at the same time. The last one unmounts it, if one of them mounted it: then this file has a text.
+    with open(RUN / f"used-{target['uuid']}", "a+") as use:
+        fcntl.flock(use, fcntl.LOCK_SH)
+        v = find(target["uuid"])
+        if not v:
+            raise Missing(f"Connect {name(target)}.")
         if not v["mounts"]:
-            raise PlaceError(f"The disk “{target['name']}” could not be opened: {done.stderr.strip() or 'no reason given'}")
-        ours = done.returncode == 0   # otherwise the desktop mounted it at the same moment
-    value = Address(link(v["uuid"], v["mounts"][0]) / FOLDER)
-    held = os.open(v["mounts"][0], os.O_RDONLY | os.O_DIRECTORY)   # so that nobody unmounts it between two steps
-    try:
-        yield value
-    finally:
-        os.close(held)
-        if ours:
-            value.unplug = run("udisksctl", "unmount", "--no-user-interaction", "-b", v["path"]).returncode == 0
+            use.truncate(0)
+            done = run("udisksctl", "mount", "--no-user-interaction", "-b", v["path"])
+            v = find(target["uuid"]) or v
+            if not v["mounts"]:
+                raise PlaceError(f"The disk “{target['name']}” could not be opened: {done.stderr.strip() or 'no reason given'}")
+            if done.returncode == 0:   # otherwise the desktop mounted it at the same moment
+                use.write("mounted by Valcon Backup")
+                use.flush()
+        value = Address(link(v["uuid"], v["mounts"][0]) / FOLDER, gone=lambda: not find(v["uuid"]))
+        held = os.open(v["mounts"][0], os.O_RDONLY | os.O_DIRECTORY)   # so that nobody unmounts it between two steps
+        try:
+            yield value
+        finally:
+            os.close(held)
+            with contextlib.suppress(BlockingIOError):
+                fcntl.flock(use, fcntl.LOCK_EX | fcntl.LOCK_NB)   # fails while another one still uses the disk
+                if os.fstat(use.fileno()).st_size:
+                    value.unplug = run("udisksctl", "unmount", "--no-user-interaction", "-b", v["path"]).returncode == 0
+                    use.truncate(0)   # if the user has files on it open, it is theirs now
 
 
 class Address(str):
-    def __new__(cls, text, rsh=""):
+    """Where Borg finds the backup. rsh: the command for the connection. gone(): whether the disk was taken away."""
+
+    def __new__(cls, text, rsh="", gone=lambda: False):
         self = super().__new__(cls, text)
-        self.rsh, self.unplug = rsh, False
+        self.rsh, self.gone, self.unplug = rsh, gone, False
         return self

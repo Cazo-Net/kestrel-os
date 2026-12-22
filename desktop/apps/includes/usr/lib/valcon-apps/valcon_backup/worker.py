@@ -132,7 +132,7 @@ def do(c, what, secret, asked):
     failed = "The backup failed" if what == "backup" else "The backup test failed"
     try:
         with places.ready(c["target"]) as address:
-            repo = borg.Repo(address, secret)
+            repo = borg.Repo(address, secret, 60 if asked else settings.HOUR)   # the window can be busy with a long restore
             {"backup": back_up, "test": test}[what](repo, c)
         if address.unplug:
             tell("Backup finished" if what == "backup" else "Test finished", f"You can unplug {places.name(c['target'])}.")
@@ -150,7 +150,12 @@ def do(c, what, secret, asked):
         if not asked and getattr(e, "kind", "").startswith("ConnectionClosed"):
             remind("A backup is due", f"The server {c['target']['host']} cannot be reached. It is tried again later.")
             return 0
-        advice = f" {borg.ADVICE}" if what == "backup" and getattr(e, "kind", "") == borg.DAMAGED else ""
+        advice = ""
+        if what == "backup" and getattr(e, "kind", "") == borg.DAMAGED:
+            advice = f" {borg.ADVICE}"
+        elif what == "backup" and getattr(e, "kind", "") == "Disconnected":
+            again = settings.due(c, settings.state())
+            advice = " Connect it again, and a new backup starts." if again else " Connect it again, and start a new backup."
         settings.update_state(error=f"{e}{advice}")
         tell(failed, f"{e}{advice}", urgent=True)
         return 1

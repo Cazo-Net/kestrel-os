@@ -563,6 +563,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         """The request is gone once the worker took it. It can miss one that comes while it ends, so this asks again."""
         if not settings.asked() or settings.running():
             return
+        if settings.starting():
+            self.start_timer.start()
+            return
         self.tries -= 1
         if self.tries:
             settings.systemctl("start", "--no-block", "valcon-backup.service")

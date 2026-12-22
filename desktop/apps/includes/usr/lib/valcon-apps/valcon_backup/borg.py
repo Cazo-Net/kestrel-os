@@ -3,13 +3,20 @@
 The passphrase goes to Borg through a pipe, never on a command line or in its environment.
 """
 import collections
+import contextlib
 import errno
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
+import tempfile
 import threading
+import time
+from pathlib import Path
+
+from .settings import CONFIG, HOME
 
 # Borg's modes in which the server or disk sees nothing of the content. The others are refused.
 ENCRYPTED = ("repokey", "keyfile")
@@ -19,7 +26,7 @@ SAY = {
     "PassphraseWrong": "That passphrase does not open this backup.",
     "Repository.DoesNotExist": "There is no backup in this place.",
     "Repository.InvalidRepository": "There is no backup in this place.",
-    "LockTimeout": "The backup is in use, perhaps by another computer. Try again later.",
+    "LockTimeout": "The backup is in use. Perhaps a new one is being made right now, on this or another computer. Try again later.",
     "Repository.InsufficientFreeSpaceError": FULL,
     "Repository.StorageQuotaExceeded": "The server's storage limit for this backup is reached.",
     "Repository.ParentPathDoesNotExist": "The folder for the backup does not exist.",
@@ -34,9 +41,10 @@ for _name in ("Cache.RepositoryReplay", "Cache.EncryptionMethodMismatch", "Cache
               "Cache.RepositoryIDNotUnique", "RepositoryReplay", "EncryptionMethodMismatch", "RepositoryAccessAborted", "CacheInitAbortedError"):
     SAY[_name] = "This is not the backup that this computer knows. Someone may have replaced it with another or an older one, so nothing was done."
 MISSING = "DoesNotExist", "InvalidRepository", "ParentPathDoesNotExist"
+DISK = "The disk stopped answering. Connect it again, and test the backup."
 SIGNS = (
     ("No space left on device", "NoSpace", FULL),
-    ("Input/output error", "Disk", "The disk stopped answering. Connect it again, and test the backup."),
+    ("Input/output error", "Disk", DISK),
     ("Permission denied", "Denied", "You may not write to this place. Make a folder “Valcon Backup” there that belongs to you."),
     ("Read-only file system", "Denied", "This disk can only be read, not written to."))
 DAMAGED = "Damaged"
@@ -44,6 +52,8 @@ ADVICE = "Keep it for what can still be restored, and start a new backup in anot
 # Borg's names for its warnings about a file that was being written, and one that was deleted, while it made a backup
 CHANGED = "FileChangedWarning", "BackupRaceConditionError"
 GONE = "BackupFileNotFoundError"
+# How a warning about a file ends when the system refused something: what Borg did, and the system's number for the reason
+REFUSED = re.compile(r": (\w+): \[Errno (\d+)\] [\w /-]*(: '[^']*')?\Z")
 
 
 class BorgError(Exception):
@@ -63,6 +73,22 @@ def literal(text):
     return text.replace("{", "{{").replace("}", "}}")
 
 
+def cage(*folders):
+    """The start of a command line for a program that can change nothing but these folders."""
+    return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", *(a for f in map(os.path.realpath, folders) for a in ("--bind", f, f))]
+
+
+def borg_runs():
+    """Whether anyone runs Borg on this computer."""
+    for p in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            if any(os.path.basename(w) == b"borg" for w in p.read_bytes().split(b"\0")[:2]):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def only(path):
     """Borg's pattern for a path from its list and everything in it."""
     if "?" not in path:
@@ -72,29 +98,90 @@ def only(path):
 
 
 class Repo:
-    def __init__(self, address, passphrase):
-        self.address, self.rsh, self.passphrase = str(address), address.rsh, passphrase
-        self.process, self.stopping = None, False
+    def __init__(self, address, passphrase, patience=60):
+        """patience: how many seconds to wait while another program uses the backup."""
+        self.address, self.rsh, self.gone, self.passphrase, self.patience = str(address), address.rsh, address.gone, passphrase, patience
+        self.on_disk = self.address.startswith("/")
+        self.process, self.gently, self.stopping = None, False, False
         self._guard = threading.RLock()   # stop() can be a signal handler, which interrupts run()
 
     def stop(self):
         with self._guard:
             self.stopping = True
-            if self.process and self.process.poll() is None:
-                self.process.send_signal(signal.SIGINT)   # Borg keeps what it has copied so far
+            if self.process:
+                self._end(self.process, self.gently)
+
+    def _end(self, process, gently=False):
+        with self._guard, contextlib.suppress(ProcessLookupError):
+            if process.poll() is not None:
+                return
+            if gently:
+                process.send_signal(signal.SIGINT)   # Borg keeps what it has copied so far, once it copies the next piece
+                later = threading.Timer(20, self._end, [process])
+                later.daemon = True
+                later.start()
+            else:
+                os.killpg(process.pid, signal.SIGTERM)
 
     def environment(self, fd):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("BORG_", "PYTHON"))}
         env |= {"LC_ALL": "C.UTF-8", "BORG_PASSPHRASE_FD": str(fd), "BORG_EXIT_CODES": "modern", "BORG_DISPLAY_PASSPHRASE": "no",
                 "BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK": "no",
-                "BORG_RELOCATED_REPO_ACCESS_IS_OK": "yes"}   # the same disk can be mounted under another name
+                "BORG_RELOCATED_REPO_ACCESS_IS_OK": "yes",   # the same disk can be mounted under another name
+                "BORG_HOST_ID": "valcon-backup"}   # for its locks. Without it, Borg takes the network card's address, which can change
         return env | ({"BORG_RSH": self.rsh} if self.rsh else {})
 
-    def run(self, command, *args, archive=None, cwd="/", line=None, note=None):
-        """Run a Borg command. line gets each line of its output, note its progress messages.
+    def unlock(self):
+        """Remove the locks that an interrupted backup left, on this computer and on the disk.
+
+        Borg removes them only while no program has the number that is in them, and would wait in vain for the others.
+        """
+        folders = [*(Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "borg").glob("*")]
+        if self.on_disk:
+            folders.append(Path(self.address))
+        left = [f / name for f in folders for name in ("lock.exclusive", "lock.roster") if os.path.lexists(f / name)]
+        if left and not borg_runs():
+            for lock in left:
+                with contextlib.suppress(OSError):   # Borg says what is wrong with the disk
+                    shutil.rmtree(lock) if lock.is_dir() and not lock.is_symlink() else lock.unlink()
+
+    def _hopeless(self, command, warning):
+        """The reason to stop, if a warning about one file means that the disk Borg writes to is full or gone. Borg would try all the others."""
+        m = REFUSED.search(warning)
+        if not m:
+            return None
+        doing, number = m[1], int(m[2])
+        if command == "extract":
+            return BorgError(FULL, "NoSpace") if number in (errno.ENOSPC, errno.EDQUOT) else None
+        if command != "create" or doing != "read" or not self.on_disk:   # Borg says "read" also when it could not write to the backup
+            return None
+        if number == errno.EIO:   # this can also be about the disk with the file
+            try:
+                with tempfile.TemporaryFile(dir=self.address) as f:
+                    f.write(b"x")
+                    f.flush()
+                    os.fsync(f.fileno())
+                return None
+            except OSError:
+                pass
+        return self.explain([("", m[0])], []) if any(sign in m[0] for sign, _, _ in SIGNS) else BorgError(DISK, "Disk")
+
+    def _away(self, error):
+        """Whether the disk was taken away, so that Borg's own reason misleads."""
+        if not self.on_disk:
+            return False
+        for n in range(1 if error.kind in SAY or error.kind == "NoSpace" else 10):   # the system can notice it a moment later than Borg
+            time.sleep(.2 if n else 0)
+            if self.gone():
+                return True
+        return False
+
+    def run(self, command, *args, archive=None, cwd="/", line=None, note=None, within=(), **settings):
+        """Run a Borg command. line gets each line of its output, note its progress messages. within: a cage() for it.
 
         Returns the warnings, each with Borg's name for it. Raises BorgError when Borg could not do it, and Stopped after stop().
         """
+        self.unlock()
         read, write = os.pipe()
         os.write(write, self.passphrase.encode())
         os.close(write)
@@ -105,21 +192,22 @@ class Repo:
             with self._guard:
                 if self.stopping:
                     raise Stopped
+                self.gently = command == "create"
                 self.process = p = subprocess.Popen(
-                    ["borg", *command.split(), "--log-json", "--lock-wait=60", *options, where, *rest],
+                    [*within, "borg", *command.split(), "--log-json", f"--lock-wait={self.patience}", *options, where, *rest],
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="surrogateescape",
-                    cwd=cwd, env=self.environment(read), pass_fds=(read,), start_new_session=True)
-                if self.stopping:
-                    p.send_signal(signal.SIGINT)
-        except FileNotFoundError:
-            raise BorgError("BorgBackup is not installed.") from None
+                    cwd=cwd, env=self.environment(read) | settings, pass_fds=(read,), start_new_session=True)
+                if self.stopping:   # by a signal that came just now
+                    self._end(p, self.gently)
+        except FileNotFoundError as e:
+            raise BorgError({"borg": "BorgBackup is not installed.", "bwrap": "Bubblewrap is not installed."}.get(e.filename, str(e))) from None
         except OSError as e:
             if e.errno == errno.E2BIG:
                 raise BorgError("Too many files were chosen one by one. Choose their folder.") from None
             raise
         finally:
             os.close(read)
-        warnings, errors, other = [], [], collections.deque(maxlen=5)
+        warnings, errors, other, hopeless = [], [], collections.deque(maxlen=5), []
 
         def messages():
             for text in p.stderr:
@@ -134,6 +222,9 @@ class Repo:
                         note(m)
                 elif m.get("levelname") == "WARNING":
                     warnings.append((m.get("msgid") or "", m["message"]))
+                    if not hopeless and (reason := self._hopeless(command, m["message"])):
+                        hopeless.append(reason)
+                        self._end(p)
                 elif m.get("levelname") in ("ERROR", "CRITICAL"):
                     errors.append((m.get("msgid") or "", m["message"]))
         reader = threading.Thread(target=messages)
@@ -143,7 +234,7 @@ class Repo:
                 if line:
                     line(text)
         except BaseException:
-            p.kill()
+            self._end(p)
             raise
         finally:
             code = p.wait()
@@ -152,9 +243,14 @@ class Repo:
             p.stderr.close()
         if self.stopping:
             raise Stopped
-        if code == 0 or code == 1 or 100 <= code <= 127:
+        if within and any(t.startswith("bwrap: ") for t in other):   # it ends with 1, which from Borg only means a warning
+            raise BorgError(f"Borg could not be shut in, so nothing was done: {other[-1]}")
+        if not hopeless and (code in (0, 1) or 100 <= code <= 127):
             return warnings
-        raise self.explain(errors, [t for t in other if t] + [w for _, w in warnings if w.startswith("Remote: ")])
+        error = (hopeless or [self.explain(errors, [t for t in other if t] + [w for _, w in warnings if w.startswith("Remote: ")])])[0]
+        if self._away(error):
+            raise BorgError("The disk was disconnected before the end.", "Disconnected")
+        raise error
 
     @staticmethod
     def explain(errors, other):
@@ -192,7 +288,7 @@ class Repo:
 
     def create_repository(self):
         self.run("init", "--encryption=repokey-blake2", "--make-parent-dirs")
-        if self.address.startswith("/"):
+        if self.on_disk:
             self.run("config", "additional_free_space", "200M")   # Borg needs space even to delete
 
     def check_access(self):
@@ -242,9 +338,19 @@ class Repo:
         """Read and decrypt everything in a backup, without writing it anywhere."""
         return self.run("extract", "--dry-run", "--progress", archive=archive, note=note)
 
-    def extract(self, archive, paths, folder, note=None):
+    def extract(self, archive, paths, staging, note=None):
+        """Bring files back into staging/files. staging is a new private folder.
+
+        Borg before 1.4.5 follows links in a backup that was made to do harm (CVE-2026-62268). So it is shut in while it writes files:
+        it can change only staging and the backup itself, which gets its lock.
+        """
+        files, own, keys = staging / "files", staging / "borg", CONFIG.parent / "borg/keys"
+        for folder in (files, own):
+            folder.mkdir()
+        writable = [staging, self.address] if self.on_disk else [staging]
         try:
-            return self.run("extract", "--progress", *map(only, paths), archive=archive, cwd=folder, note=note)
+            return self.run("extract", "--progress", *map(only, paths), archive=archive, cwd=files, note=note, within=cage(*writable),
+                            BORG_BASE_DIR=str(own), **({"BORG_KEYS_DIR": str(keys)} if keys.is_dir() else {}))
         except BorgError as e:
             if e.kind == "NoSpace":
                 raise BorgError("There is not enough free space on this computer for these files.", e.kind) from e

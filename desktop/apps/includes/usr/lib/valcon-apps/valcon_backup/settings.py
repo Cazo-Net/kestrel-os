@@ -119,6 +119,11 @@ def asked():
     return (RUN / "ask").exists()
 
 
+def starting():
+    """Whether systemd is starting the worker, or runs it. On a slow computer, that takes a while."""
+    return systemctl("is-active", "valcon-backup.service").stdout.strip() == "activating"
+
+
 def take_request():
     request = read(RUN / "ask")
     (RUN / "ask").unlink(missing_ok=True)

@@ -9,6 +9,6 @@ ExecStart=/usr/bin/valcon-backup --work
 Nice=19
 CPUWeight=20
 IOSchedulingClass=idle
-# The program tells Borg to stop, which keeps what it has copied so far
+# The program tells Borg to stop, which keeps what it has copied so far, and unmounts the disk
 KillMode=mixed
-TimeoutStopSec=30
+TimeoutStopSec=45

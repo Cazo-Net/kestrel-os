@@ -87,6 +87,8 @@ into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not off
 - It keeps every backup of the last 2 days, then one for each of 14 days, 8 weeks and 24 months.
 - A new backup stores only what changed. Files that are written to while they are copied are
   counted, and the next backup copies them again.
+- If the disk is full or unplugged too early, the backup ends at once and says so. The backups that
+  are already on it stay good.
 - **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
   back in place. Back in place, a file that changed since is kept next to the restored one.
 - **More > Test the newest backup** reads all of it and checks every piece. If it finds damage, keep
@@ -127,6 +129,11 @@ backup runs with the lowest priority. A disk that it mounted itself is unmounted
 
 A vault that changes while it is copied is copied again, so its parts always fit together. This
 covers the vaults in `~/Vaults`. A restored vault never overwrites or mixes with a newer one.
+
+Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
+elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
+sandbox (bubblewrap) where it can write only to a new private folder, and then moves the files to
+their place itself. In a new folder it follows no links.
 
 ### What it does not protect against
 

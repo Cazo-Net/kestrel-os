@@ -5,12 +5,14 @@ Needs a display, BorgBackup and the packages of the apps. It uses a home folder 
 a folder stands in for the USB disk. With an SSH server installed it also backs up over SSH.
 tests/apps_test.py mounts a real USB disk, in a virtual machine.
 """
+import io
 import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -300,6 +302,173 @@ class TestBackup(Case):
         self.assertEqual((HOME / "7.bin").read_bytes(), (DISK / "before").read_bytes())
 
 
+class TestTrouble(Case):
+    """Harmful backups, disks that are full or taken away, and what an interrupted backup leaves."""
+
+    def crafted(self, repo, *entries):
+        """Make a backup of (name, text), (folder, mode), (link, "-> target") and (hard link, "= target"), in this order."""
+        tar = HOME.parents[1] / "crafted.tar"
+        with tarfile.open(tar, "w") as f:
+            for name, what in entries:
+                m = tarfile.TarInfo(name)
+                if isinstance(what, int):
+                    m.type, m.mode = tarfile.DIRTYPE, what
+                elif what.startswith("-> "):
+                    m.type, m.linkname = tarfile.SYMTYPE, what[3:]
+                elif what.startswith("= "):
+                    m.type, m.linkname = tarfile.LNKTYPE, what[2:]
+                else:
+                    m.size = len(what)
+                f.addfile(m, io.BytesIO(what.encode()) if m.isreg() else None)
+        repo.run("import-tar", str(tar), archive="crafted")
+
+    def test_a_harmful_backup_changes_nothing_outside(self):
+        """Borg before 1.4.5 follows links and dots in a backup while it writes (CVE-2026-62268)."""
+        outside = HOME.parents[1] / "outside"
+        (outside / "folder").mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, outside)
+        (outside / "secret.txt").write_text("secret")
+
+        def state():
+            return {p.name: (s.st_mode, s.st_ino, s.st_nlink, s.st_mtime_ns, p.is_file() and p.read_text())
+                    for p in sorted(outside.rglob("*")) for s in [p.stat()]}
+        before = state()
+        home, dots = str(HOME).strip("/"), "x/" + "../" * 12 + str(outside).strip("/")
+        for name, entries in {
+                "a link": [("way", f"-> {outside}"), ("way/secret.txt", "harm"), ("way/new.txt", "harm"), ("way/folder", 0o777)],
+                "dots": [(f"{dots}/secret.txt", "harm"), (f"{dots}/new.txt", "harm"), (f"{dots}/folder", 0o777)],
+                "a hard link": [("way", f"-> {outside}"), ("taken.txt", f"= {home}/way/secret.txt"), ("taken 2.txt", f"= {home}/{dots}/secret.txt")],
+                }.items():
+            for new_folder in (True, False):
+                with self.subTest(name, new_folder=new_folder):
+                    self.setUp()
+                    repo = self.repo()
+                    repo.create_repository()
+                    self.crafted(repo, *((f"{home}/{n}", what) for n, what in entries), (f"{home}/good.txt", "good"))
+                    done = self.restored(repo, [], new_folder, home=str(HOME))
+                    self.assertEqual(state(), before)
+                    self.assertEqual((pathlib.Path(done["folder"]) / "good.txt").read_text(), "good")
+                    self.assertFalse([p for p in HOME.rglob("*") if p.is_file() and not p.is_symlink() and p.read_bytes() == b"secret"])
+                    self.assertTrue(done["warnings"])
+        # Here Borg does nothing wrong. The links would harm when the two parts are put together in the new folder.
+        for link, folder in (("", f"{home}/"), (f"{home}/", "")):
+            self.setUp()
+            repo = self.repo()
+            repo.create_repository()
+            self.crafted(repo, (f"{link}way", f"-> {outside}"), (f"{folder}way", 0o777), (f"{folder}way/secret.txt", "harm"),
+                         (f"{folder}way/new.txt", "harm"), (f"{home}/good.txt", "good"))
+            done = self.restored(repo, [], True, home=str(HOME))
+            self.assertEqual((state(), done["failed"], done["warnings"]), (before, [], []))
+            self.assertEqual(len(list(pathlib.Path(done["folder"]).rglob("new.txt"))), 1)
+
+    def test_nothing_is_restored_if_borg_cannot_be_shut_in(self):
+        write("a.txt", "a")
+        repo, _ = self.backed_up()
+        self.program("bwrap", "echo 'bwrap: No permissions to create new namespace' >&2; exit 1")
+        with self.assertRaisesRegex(borg.BorgError, "No permissions"):
+            self.restored(repo)
+
+    def program(self, name, script):
+        """Put a program of this name before the real one."""
+        folder = HOME.parents[1] / "programs"
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_text(f"#!/bin/sh\n{script}\n")
+        (folder / name).chmod(0o755)
+        p = mock.patch.dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}")
+        p.start()
+        self.addCleanup(shutil.rmtree, folder)
+        self.addCleanup(p.stop)
+
+    def test_stop_ends_a_restore_at_once(self):
+        for n in range(80):
+            write(f"{n}.bin", "").write_bytes(os.urandom(1 << 20))
+        repo, _ = self.backed_up()
+        came, remove = [], restore.remove
+
+        def count(folder):
+            came.append(len(list(folder.rglob("*.bin"))))
+            remove(folder)
+        with mock.patch.object(restore, "remove", count), self.assertRaises(borg.Stopped):
+            restore.restore(repo, repo.archives()[0], [], True, lambda m: repo.stop())
+        self.assertLess(came[0], 80)
+        self.assertFalse([*HOME.glob(".valcon-restore-*"), *HOME.glob("Restored*"), *(DISK / places.FOLDER).glob("lock.*")])
+
+    def test_what_was_left_by_a_restore_that_was_cut_off(self):
+        write("a.txt", "a")
+        repo, _ = self.backed_up()
+        old, used = HOME / ".valcon-restore-old", HOME / ".valcon-restore-used"
+        write(old / "files/big.bin", "x").parent.chmod(0o500)
+        used.mkdir()
+        with restore.hold(used) as free:
+            self.assertTrue(free)
+            self.restored(repo)
+        self.assertEqual((old.exists(), used.exists()), (False, True))
+
+    def test_locks_that_were_left_do_not_matter(self):
+        repo, c = self.backed_up()
+        repo.patience = 2
+        cache = next((HOME / ".cache/borg").glob("*/config")).parent
+
+        def leave():
+            for place in (DISK / places.FOLDER, cache):
+                (place / "lock.exclusive").mkdir()
+                (place / "lock.exclusive/valcon-backup.1-0").touch()   # there is always a program with the number 1
+                (place / "lock.roster").write_text('{"exclusive": [["valcon-backup", 1, 0]]}')
+        leave()
+        with mock.patch.object(borg, "borg_runs", lambda: False):
+            worker.back_up(repo, c)
+        self.assertEqual(len(repo.archives()), 2)
+        leave()
+        with mock.patch.object(borg, "borg_runs", lambda: True), self.assertRaisesRegex(borg.BorgError, "in use"):
+            worker.back_up(repo, c)
+        seen = []
+        shutil.rmtree(DISK / places.FOLDER)
+        shutil.rmtree(cache.parent)
+        write("a.txt", "a")
+        repo.create_repository()
+        repo.create("x", [str(HOME)], [], "{}", lambda m: seen.append(borg.borg_runs()))
+        self.assertTrue(all(seen) and seen)
+
+    def test_a_full_disk_ends_the_backup_at_once(self):
+        repo, c = self.backed_up()
+        said = json.dumps({"type": "log_message", "levelname": "WARNING", "msgid": "BackupOSError",
+                           "message": "/home/a/x.bin: read: [Errno 28] No space left on device"})
+        self.program("borg", f"echo '{said}' >&2\nexec sleep 40")
+        start = time.monotonic()
+        with self.assertRaisesRegex(borg.BorgError, "not enough free space"):
+            repo.create("x", c["folders"], [], "{}")
+        self.assertLess(time.monotonic() - start, 20)
+        for text, kind in (("/a: read: [Errno 2] No such file or directory: '/run/user/1000/valcon-backup/disk-1/Valcon Backup/data/0/7'", "Disk"),
+                           ("/a: read: [Errno 30] Read-only file system", "Denied"), ("/a: read: [Errno 5] Input/output error", None),
+                           ("/a: open: [Errno 2] No such file or directory: 'a'", None),
+                           ("/a: read: [Errno 28] b: file changed while we backed it up", None),
+                           ("/a: read: [Errno 28] b: open: [Errno 13] Permission denied: '/a: read: [Errno 28] b'", None)):
+            self.assertEqual(getattr(repo._hopeless("create", text), "kind", None), kind, text)
+        self.assertEqual(repo._hopeless("extract", "a: write: [Errno 28] No space left on device").kind, "NoSpace")
+        restore.remove(DISK)
+        self.assertEqual(repo._hopeless("create", "/a: read: [Errno 5] Input/output error").kind, "Disk")
+
+    def test_the_disk_is_taken_away(self):
+        for n in range(80):
+            write(f"{n}.bin", "").write_bytes(os.urandom(1 << 20))
+        repo, c = self.repo(), settings.new_config(TARGET, "day")
+        repo.create_repository()
+        away, real = DISK.with_name("away"), borg.Repo.create
+        self.addCleanup(lambda: away.exists() and shutil.rmtree(away))
+
+        def create(repo, *a):
+            return real(repo, *a[:-1], lambda m: DISK.is_dir() and DISK.rename(away))
+        with mock.patch.object(borg.Repo, "create", create):
+            self.assertEqual(worker.do(c, "backup", GOOD, False), 1)
+        self.assertEqual(settings.state()["error"], "The disk was disconnected before the end. Connect it again, and a new backup starts.")
+        self.assertEqual(self.told, ["The backup failed"])
+        with self.assertRaisesRegex(borg.BorgError, "disconnected"), mock.patch.object(repo, "gone", lambda: True):
+            repo.archives()
+        away.rename(DISK)
+        self.assertEqual(worker.do(c, "backup", GOOD, False), 0, settings.state())
+        self.assertEqual((settings.state()["error"], settings.state()["files"]), ("", 80))
+
+
 class TestVaults(Case):
     def vault(self):
         vault = store.Vault.create(HOME / "Vaults/Northwind", GOOD)
@@ -444,6 +613,34 @@ class TestPlaces(Case):
         with mock.patch.object(places, "run", return_value=mock.Mock(stdout="")):
             self.assertEqual(real_volumes(), [])
 
+    def test_the_last_one_unmounts_the_disk(self):
+        mounted = [False]
+
+        def run(*argv):
+            busy = any(os.path.realpath(f) == str(DISK) for f in pathlib.Path("/proc/self/fd").glob("*"))
+            done = not mounted[0] if argv[1] == "mount" else mounted[0] and not busy
+            mounted[0] ^= done
+            return mock.Mock(returncode=0 if done else 1, stderr="")
+        for name, new in (("run", run), ("volumes", lambda: [VOLUME | {"mounts": [str(DISK)] if mounted[0] else []}])):
+            p = mock.patch.object(places, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        for first in (0, 1):   # the window and the worker, in both orders
+            both = [places.ready(TARGET), places.ready(TARGET)]
+            addresses = [b.__enter__() for b in both]
+            both[first].__exit__(None, None, None)
+            self.assertTrue(mounted[0])
+            both[1 - first].__exit__(None, None, None)
+            self.assertFalse(mounted[0])
+            self.assertEqual((addresses[first].unplug, addresses[1 - first].unplug), (False, True))
+        with places.ready(TARGET) as address:
+            opened = os.open(DISK, os.O_RDONLY)   # by the user, in the meantime
+        os.close(opened)
+        self.assertEqual((mounted[0], address.unplug), (True, False))
+        with places.ready(TARGET) as address:   # so it stays mounted from now on
+            pass
+        self.assertEqual((mounted[0], address.unplug), (True, False))
+
     @unittest.skipUnless(os.path.exists("/usr/sbin/sshd"), "no SSH server here")
     def test_over_ssh(self):
         etc = HOME.parents[1] / "sshd"
@@ -504,7 +701,7 @@ class TestWindow(Case):
             self.workers.append(subprocess.Popen([sys.executable, __file__, "--work"]))
         elif args[0] == "stop":
             self.workers[-1].terminate()
-        return mock.Mock(returncode=0)
+        return mock.Mock(returncode=0, stdout="activating" if any(p.poll() is None for p in self.workers) else "inactive")
 
     def close(self):
         self.wait()

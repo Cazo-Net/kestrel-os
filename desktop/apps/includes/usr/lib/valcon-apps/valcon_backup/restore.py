@@ -3,8 +3,10 @@
 Borg writes into a new private folder first. Only when that worked are the files moved to their
 place. A file that exists and differs is kept beside the restored one, under another name.
 """
+import contextlib
 import datetime
 import errno
+import fcntl
 import filecmp
 import os
 import shutil
@@ -62,14 +64,17 @@ def move(source, target):
         target.chmod(stat.S_IMODE(mode))
 
 
-def put(source, target, result):
-    """Bring source to its place at target. What cannot be brought is noted, and the rest goes on."""
+def put(source, target, result, follow):
+    """Bring source to its place at target. What cannot be brought is noted, and the rest goes on.
+
+    follow: a link at target that leads to a folder counts as that folder.
+    """
     try:
         if not os.path.lexists(target):
             target.parent.mkdir(parents=True, exist_ok=True)
             move(source, target)
             result["restored"] += 1
-        elif source.is_dir() and not source.is_symlink() and target.is_dir():
+        elif source.is_dir() and not source.is_symlink() and target.is_dir() and (follow or not target.is_symlink()):
             if is_vault(source) or is_vault(target):
                 # Files of two states of a vault must never be mixed, so it stays whole
                 if not same(source, target):
@@ -80,7 +85,7 @@ def put(source, target, result):
                 return
             source.chmod(0o700)
             for child in sorted(source.iterdir()):
-                put(child, target / child.name, result)
+                put(child, target / child.name, result, follow)
         elif not same(source, target):
             old = beside(target, "before restore")
             target.rename(old)
@@ -95,41 +100,71 @@ def put(source, target, result):
         result["failed"].append(f"{target}: {e.strerror or e}")
 
 
-def restore(repo, archive, paths, new_folder, note=None):
-    """Restore paths, or everything without any, from an archive of repo.archives().
-
-    Returns the folder, how many items came back, what was kept beside them, what failed, and Borg's warnings.
-    """
-    staging = Path(tempfile.mkdtemp(prefix=".valcon-restore-", dir=HOME))
-    try:
-        warnings = [text for _, text in repo.extract(archive["name"], paths, staging, note)]
-        result = {"restored": 0, "beside": [], "failed": [], "warnings": warnings}
-        top = HOME
-        if new_folder:
-            top = beside(HOME / "Restored files", "from a backup,")
-            top.mkdir(mode=0o700)
-        old_home = archive["home"].strip("/")
-        home = staging / old_home if old_home else staging
-        if home.resolve() != staging.resolve() / old_home:   # a crafted backup could point elsewhere
-            raise ValueError("This backup names an impossible home folder.")
-        if old_home and home.is_dir():
-            put(home, top, result)
-        for child in sorted(staging.iterdir()):
-            put_outside(child, home if old_home else None, Path(top if new_folder else "/"), result)
-        return result | {"folder": str(top)}
-    finally:
-        remove(staging)
-
-
-def put_outside(source, home, top, result):
+def put_outside(source, home, top, result, follow):
     """Restore what was not in the home folder. The folders above home itself are only a way to it."""
     if source == home:
         return
     if home and home.is_relative_to(source):
         for child in sorted(source.iterdir()):
-            put_outside(child, home, top / source.name, result)
+            put_outside(child, home, top / source.name, result, follow)
     else:
-        put(source, top / source.name, result)
+        put(source, top / source.name, result, follow)
+
+
+def restore(repo, archive, paths, new_folder, note=None):
+    """Restore paths, or everything without any, from an archive of repo.archives().
+
+    Returns the folder, how many items came back, what was kept beside them, what failed, and Borg's warnings.
+    """
+    for old in HOME.glob(".valcon-restore-*"):
+        with hold(old) as free:
+            if free:   # a restore was cut off there, such as by a power cut
+                remove(old)
+    staging = Path(tempfile.mkdtemp(prefix=".valcon-restore-", dir=HOME)).resolve()
+    with hold(staging):
+        try:
+            return bring_back(repo, archive, paths, new_folder, staging, note)
+        finally:
+            remove(staging)
+
+
+@contextlib.contextmanager
+def hold(folder):
+    """Mark a private folder as in use. Gives False if it is in use already, or no such folder."""
+    try:
+        held = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        yield False
+        return
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        free = True
+    except OSError:
+        free = False
+    try:
+        yield free
+    finally:
+        os.close(held)
+
+
+def bring_back(repo, archive, paths, new_folder, staging, note):
+    warnings = [text for _, text in repo.extract(archive["name"], paths, staging, note)]
+    result = {"restored": 0, "beside": [], "failed": [], "warnings": warnings}
+    files, old_home = staging / "files", archive["home"].strip("/")
+    home = files / old_home if old_home else None
+    if home and home.resolve() != home:   # a crafted backup could point elsewhere
+        raise ValueError("This backup names an impossible home folder.")
+    top = HOME
+    if new_folder:
+        top = beside(HOME / "Restored files", "from a backup,")
+        top.mkdir(mode=0o700)
+    # In a new folder, links from the backup are never followed. What was outside the home folder comes first, while that
+    # folder is still empty, because its way there must not lead through such a link.
+    for child in sorted(files.iterdir()):
+        put_outside(child, home, top if new_folder else Path("/"), result, follow=not new_folder)
+    if home and home.is_dir():
+        put(home, top, result, follow=not new_folder)
+    return result | {"folder": str(top)}
 
 
 def remove(folder):
