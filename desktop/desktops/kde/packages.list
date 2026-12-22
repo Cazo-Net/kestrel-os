@@ -23,6 +23,8 @@ ark
 okular
 gwenview
 kde-spectacle
+kcalc
+haruna
 kinfocenter
 kmenuedit
 python3-pyside6.qtwidgets
@@ -34,6 +36,7 @@ kio-extras
 ksystemstats
 libkf6kcmutils-bin
 qt6-image-formats-plugins
+sonnet6-plugins
 qt6-svg-plugins
 qt6-virtualkeyboard-plugin
 qt6-wayland

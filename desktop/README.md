@@ -95,5 +95,6 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 - The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Firmware for physical hardware is not included.
+- AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The boot screen shows only at startup; there is no shutdown screen.
 - The splash screen after login can time out in a virtual machine without KVM.
