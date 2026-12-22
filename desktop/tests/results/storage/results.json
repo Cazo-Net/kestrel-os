@@ -1,11 +1,11 @@
 {
-  "iso": "one.iso",
+  "iso": "final.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "stages": {
     "first": {
       "firmware": "bios",
-      "seconds": 453,
+      "seconds": 339,
       "checks": [
         {
           "check": "A stick without storage starts without a question",
@@ -30,7 +30,12 @@
         {
           "check": "A short passphrase is refused",
           "passed": true,
-          "detail": "The passphrase needs at least 12 characters. Four or more random words work well."
+          "detail": "Use at least 12 characters. Four or more unrelated words work well."
+        },
+        {
+          "check": "A long passphrase that is easy to guess is refused",
+          "passed": true,
+          "detail": "This passphrase is too easy to guess. Four or more unrelated words work well."
         },
         {
           "check": "The window sets the storage up",
@@ -45,7 +50,7 @@
         {
           "check": "The storage is encrypted with LUKS2",
           "passed": true,
-          "detail": "Version: 2 cipher: aes-xts-plain64 PBKDF: argon2id Memory: 88437"
+          "detail": "Version: 2 cipher: aes-xts-plain64 PBKDF: argon2id Memory: 524288"
         },
         {
           "check": "The start of the stick is unchanged, byte for byte",
@@ -61,12 +66,279 @@
     },
     "open": {
       "firmware": "bios",
-      "seconds": 14,
+      "seconds": 670,
       "checks": [
         {
-          "check": "Stage open completed",
-          "passed": false,
-          "detail": "[Errno 32] Broken pipe"
+          "check": "A wrong passphrase is refused and asked again",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The desktop starts with the storage open",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Files from the first session are there",
+          "passed": true,
+          "detail": "from-the-first-session\nvalcon 700"
+        },
+        {
+          "check": "The answers of the first-start setup are kept",
+          "passed": true,
+          "detail": "test-answers\nroot 700"
+        },
+        {
+          "check": "A saved network is there",
+          "passed": true,
+          "detail": "Wired connection 1; lo; test-net"
+        },
+        {
+          "check": "The user has a password, the screen locks, text consoles ask",
+          "passed": true,
+          "detail": "/wallpapers/ValconDark/\n\n[Daemon]\nExecStart={ path=/sbin/agetty ; argv[]=/sbin/agetty --noclear tty3 $TERM ; ignore_errors=yes ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+        },
+        {
+          "check": "The passphrase unlocks the screen",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Security updates are on, except for the kernel",
+          "passed": true,
+          "detail": "APT::Periodic::Update-Package-Lists \"1\";; APT::Periodic::Unattended-Upgrade \"1\";; APT::Periodic::CleanInterval \"1\";; linux-image-6.12.122+deb13-amd64; linux-image-6.12.122+deb13-amd64-unsigned; linux-image-amd64; enabled"
+        },
+        {
+          "check": "An application installs, and the updater runs",
+          "passed": true,
+          "detail": "..\r\nProcessing triggers for man-db (2.13.1-1) ...\r\nStarting unattended upgrades script\nAllowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security\nInitial blacklist: \nInitial whitelist (not strict): \nNo packages found that can be upgraded unattended and no pending auto-removals"
+        },
+        {
+          "check": "The installer refuses to run beside an open storage",
+          "passed": true,
+          "detail": "2057 kdialog --icon valcon-install --title Install Valcon OS --msgbox Your Valcon storage is open, so the installer can't run now. Restart, and choose “Install Valcon OS” in the start menu. Your storage stays as it is."
+        },
+        {
+          "check": "An open storage can't be deleted",
+          "passed": true,
+          "detail": "The storage is in use. Restart, press Enter at the passphrase without typing one, and delete it from there."
+        },
+        {
+          "check": "Changing the passphrase needs the old one",
+          "passed": true,
+          "detail": "The current passphrase is not right."
+        },
+        {
+          "check": "The passphrase changes, typed on a German keyboard",
+          "passed": true,
+          "detail": "The passphrase is changed."
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "recover": {
+      "firmware": "secureboot",
+      "seconds": 475,
+      "checks": [
+        {
+          "check": "The old passphrase no longer works",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Starts after a power cut, with the keys of a German keyboard",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Files survive the power cut",
+          "passed": true,
+          "detail": "kept\n0"
+        },
+        {
+          "check": "The new passphrase unlocks the screen",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The installed application is still there",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "without": {
+      "firmware": "bios",
+      "seconds": 271,
+      "checks": [
+        {
+          "check": "Enter alone starts Valcon without the storage",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The storage stays closed",
+          "passed": true,
+          "detail": "{\"problem\": \"\", \"disk\": \"/dev/sda\", \"name\": \"QEMU QEMU HARDDISK\", \"size\": 16000000000, \"state\": \"locked\"}\nls: cannot access '/home/valcon/later.txt': No such file or directory"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "nothing": {
+      "firmware": "bios",
+      "seconds": 269,
+      "checks": [
+        {
+          "check": "The menu entry that keeps nothing starts without a question",
+          "passed": true,
+          "detail": "{\"problem\": \"\", \"disk\": \"/dev/sda\", \"name\": \"QEMU QEMU HARDDISK\", \"size\": 16000000000, \"state\": \"locked\"}\nls: cannot access '/home/valcon/later.txt': No such file or directory"
+        },
+        {
+          "check": "(preparation) the file system is damaged",
+          "passed": true,
+          "detail": "1+0 records in\n1+0 records out\n4096 bytes (4.1 kB, 4.0 KiB) copied, 0.020006 s, 205 kB/s"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "damaged": {
+      "firmware": "bios",
+      "seconds": 364,
+      "checks": [
+        {
+          "check": "Starts with a damaged storage",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The window opens by itself and explains it",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Repairing needs the passphrase",
+          "passed": true,
+          "detail": "The passphrase is not right."
+        },
+        {
+          "check": "The storage is repaired",
+          "passed": true,
+          "detail": "The storage is repaired. Restart to open it."
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "installer": {
+      "firmware": "bios",
+      "seconds": 391,
+      "checks": [
+        {
+          "check": "The installer starts without asking for the storage's passphrase",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The installer offers only the computer's disk",
+          "passed": true,
+          "detail": "vda - 20.00 GiB (/dev/vda)"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "newer": {
+      "firmware": "bios",
+      "seconds": 385,
+      "checks": [
+        {
+          "check": "A newer image opens the same storage",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "Files and networks carry over",
+          "passed": true,
+          "detail": "kept; Wired connection 1; lo; test-net; valcon"
+        },
+        {
+          "check": "System changes of the old image are gone, the password stays",
+          "passed": true,
+          "detail": "/run/live/persistence/valcon-storage/system-48934c82-8768-4cd5-a21b-b260e22881c2\n48934c82-8768-4cd5-a21b-b260e22881c2\nvalcon:$6$UT"
+        },
+        {
+          "check": "The start of the stick is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "The computer's own disk is unchanged, byte for byte",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    },
+    "remove": {
+      "firmware": "bios",
+      "seconds": 314,
+      "checks": [
+        {
+          "check": "The storage is deleted",
+          "passed": true,
+          "detail": "The storage is deleted."
         },
         {
           "check": "The start of the stick is unchanged, byte for byte",
