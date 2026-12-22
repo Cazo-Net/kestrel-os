@@ -89,7 +89,7 @@ class About(Page):
                  "It comes without any warranty. Copyright 2026 CAZO NET.",
                  button("Read", lambda: self.do(lambda: open_app("kioclient", "exec", "/usr/share/common-licenses/GPL-3"))), words="gpl open source")
         card.row("Built from the work of others", "Debian, the Linux kernel, KDE Plasma, Qt, Firefox and many more projects. Each keeps its own license, in "
-                 "/usr/share/doc.", button("Show", lambda: self.do(lambda: open_app("dolphin", "/usr/share/doc"))), words="credits thanks licenses")
+                 "/usr/share/doc.", button("Show", lambda: self.do(lambda: open_app("valcon-files", "/usr/share/doc"))), words="credits thanks licenses")
 
     def visit(self, address):
         self.do(lambda: open_app("kioclient", "exec", address))

@@ -39,8 +39,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/inspector")
-    p.add_argument("--file-at", default="900,375", help="where the file's icon is on the screen")
-    p.add_argument("--entry-at", default="997,633", help="where the Inspector's menu entry is")
+    p.add_argument("--file-at", default="660,330", help="where the file's icon is on the screen")
+    p.add_argument("--entry-at", default="767,497", help="where the Inspector's menu entry is")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -87,7 +87,7 @@ def main():
         vm.run("mkdir -p ~/Suspicious && python3 -B -c \"import sys; sys.path.insert(0, 'inspector/tests'); import samples as s; "
                "open('Suspicious/Invoice.docm', 'wb').write(s.SUSPICIOUS['auto.docm'][0])\"")
         vm.run("sha256sum Suspicious/Invoice.docm > before")
-        vm.run("(dolphin --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
+        vm.run("(valcon-files --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
         time.sleep(12 * SLOW)
         vm.screenshot("1-file-manager")
         click(vm, *map(int, a.file_at.split(",")), "right")

@@ -96,7 +96,7 @@ class Storage(Page):
             row = Row(place["name"], f"{words_for(place['free'])} free of {words_for(place['total'])}, {place['where']}",
                       icon="drive-removable-media" if place["removable"] else "drive-harddisk")
             row.lines.addWidget(bar)
-            row.line.addWidget(button("Show files", lambda p=place: self.do(lambda: open_app("dolphin", p["where"]))))
+            row.line.addWidget(button("Show files", lambda p=place: self.do(lambda: open_app("valcon-files", p["where"]))))
             if place["removable"]:
                 row.line.addWidget(button("Eject", lambda p=place: self.do(lambda: run("udisksctl", "unmount", "-b", p["path"]))))
             rows.append(row)

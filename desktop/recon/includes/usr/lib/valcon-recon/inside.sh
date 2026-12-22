@@ -15,7 +15,7 @@ while read -r app; do
 	case $app in
 	terminal) konsole -p "LocalTabTitleFormat=$VALCON_CLIENT: %d : %n" & ;;
 	browser) firefox-esr & ;;
-	files) dolphin --new-window "$HOME" & ;;
+	files) valcon-files --new-window "$HOME" & ;;
 	esac
 done
 
