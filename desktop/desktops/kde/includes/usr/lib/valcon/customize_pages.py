@@ -5,7 +5,7 @@ import subprocess
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QStandardPaths, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QColorDialog, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxLayout
+from PySide6.QtWidgets import QColorDialog, QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout
 
 import miniature
 import surface
@@ -252,10 +252,8 @@ class Wallpapers(Page):
 
     def ask_to_remove(self):
         path = pathlib.Path(self.main.state["wallpaper"])
-        answer = QMessageBox.question(self, "Remove this picture?",
-                                      f"“{path.stem}” goes to the trash, and the desktop shows the theme's own picture again. "
-                                      "The file that you added it from stays where it is.")
-        if answer == QMessageBox.StandardButton.Yes:
+        if self.sure("Remove this picture?", f"“{path.stem}” goes to the trash, and the desktop shows the theme's own picture again. "
+                                             "The file that you added it from stays where it is.", "Remove"):
             self.main.run(DESKTOP, "wallpaper-remove", str(path))
 
 
@@ -486,11 +484,8 @@ class More(Page):
                       Button("Reset", self.reset), "arrow-back-up"))
 
     def reset(self):
-        answer = QMessageBox.question(self, "Reset the desktop?",
-                                      "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and "
-                                      "side bar, and turns Performance mode off. Your files, pictures and desktop shortcuts are "
-                                      "not changed.")
-        if answer == QMessageBox.StandardButton.Yes:
+        if self.sure("Reset the desktop?", "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and side bar, "
+                                           "and turns Performance mode off. Your files, pictures and desktop shortcuts are not changed.", "Reset"):
             self.main.run(DESKTOP, "reset")
 
 

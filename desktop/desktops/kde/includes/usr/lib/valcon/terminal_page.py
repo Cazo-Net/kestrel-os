@@ -441,7 +441,5 @@ class Terminal(Page):
         self.show_state(self.main.state)
 
     def reset(self):
-        answer = QMessageBox.question(self, "Reset the terminal?",
-                                      "This restores the default look, prompt, tabs and shortcuts of the terminal.")
-        if answer == QMessageBox.StandardButton.Yes:
+        if self.sure("Reset the terminal?", "This restores the default look, prompt, tabs and shortcuts of the terminal.", "Reset"):
             self.main.run(TERMINAL, "reset")

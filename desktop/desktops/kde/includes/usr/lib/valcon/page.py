@@ -1,5 +1,5 @@
 """What the pages of Valcon Customize have in common."""
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from surface import Rows, Scroll, words
 
@@ -39,6 +39,14 @@ class Page(QWidget):
 
     def set_edge(self, edge):
         self.column.setContentsMargins(edge, 24, edge, 30)
+
+    def sure(self, question, effect, yes):
+        """Ask before something that can't be taken back. yes is the word on its button. Enter and Escape mean no."""
+        box = QMessageBox(QMessageBox.Icon.Question, question, effect, QMessageBox.StandardButton.Cancel, self)
+        button = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is button
 
     def part(self, title, note="", column=None, button=None):
         """The heading of what comes next, with a button at its end."""
