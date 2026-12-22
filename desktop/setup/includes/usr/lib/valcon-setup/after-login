@@ -4,12 +4,15 @@ file=${XDG_STATE_HOME:-$HOME/.local/state}/valcon/after-setup
 [ -f "$file" ] || exit 0
 next=$(cat "$file")
 rm -f "$file"
-while pgrep -u "$(id -u)" -x ksplashqml >/dev/null; do sleep 1; done
-case $next in
-install) exec install-valcon ;;
-backup)
-	# After the welcome tour, so that the two don't cover each other.
-	sleep 5
-	while pgrep -u "$(id -u)" -f '^/usr/bin/python3 /usr/bin/valcon-welcome' >/dev/null; do sleep 1; done
-	exec valcon-backup ;;
-esac
+running() { pgrep -u "$(id -u)" "$@" >/dev/null; }
+while running -x ksplashqml; do sleep 1; done
+[ "$next" != install ] || exec install-valcon
+# After the welcome tour, and one after the other, so that they don't cover each other.
+sleep 5
+while running -f '^/usr/bin/python3 /usr/bin/valcon-welcome'; do sleep 1; done
+for what in $next; do
+	case $what in
+	backup) valcon-backup ;;
+	games) valcon-gaming window ;;
+	esac
+done

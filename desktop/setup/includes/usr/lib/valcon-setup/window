@@ -312,7 +312,7 @@ class Account(Page):
 
     def next_problem(self):
         user = self.user.text()
-        taken = {line.split(":")[0] for file in ("/etc/passwd", "/etc/group") for line in Path(file).read_text().splitlines()}
+        taken = rules.taken_names()
         for problem, field in ((rules.name_problem(self.name.text()), self.name), (rules.user_problem(user, taken), self.user),
                                (rules.password_problem(self.password.text(), user), self.password)):
             if problem:
@@ -325,7 +325,7 @@ class Account(Page):
 
 
 class Protect(Page):
-    title = "Protect your files"
+    title = "Last choices"
     button = "Set up Valcon"
 
     def build(self):
@@ -358,6 +358,11 @@ class Protect(Page):
             self.first = self.first or self.backup
         else:
             self.backup.setChecked(False)
+        self.games = QCheckBox("Play games on this computer")
+        if shutil.which("valcon-gaming"):
+            self.add(self.games, "Adds Steam and the driver for your graphics card. You see what it adds before anything "
+                                 "is installed.")
+            self.first = self.first or self.games
         self.encrypt.toggled.connect(self.show_fields)
         self.other.toggled.connect(self.show_fields)
         self.show_fields()
@@ -391,7 +396,8 @@ class Protect(Page):
 
     def answers(self):
         own = self.password if self.other.isChecked() else self.setup.account.password
-        return {"disk_password": own.text() if self.encrypt.isChecked() else "", "backup": self.backup.isChecked()}
+        return {"disk_password": own.text() if self.encrypt.isChecked() else "", "backup": self.backup.isChecked(),
+                "games": self.games.isChecked()}
 
 
 class WhatNext(Page):

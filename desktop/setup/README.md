@@ -4,7 +4,7 @@ A few questions before the desktop, in Valcon's own look. Nobody answers one twi
 
 | How Valcon starts | What it asks | What comes next |
 | --- | --- | --- |
-| Ready-made machine, first start | Language, keyboard, time zone, Wi-Fi if needed, name, user name, password, disk encryption, backup | The login screen, with the new account |
+| Ready-made machine, first start | Language, keyboard, time zone, Wi-Fi if needed, name, user name, password, disk encryption, backup, games | The login screen, with the new account |
 | From a USB stick or the ISO | Language, keyboard, time zone, Wi-Fi if needed, then install or try | The installer with these answers chosen, or the desktop |
 | Installed with the installer | Nothing: the installer asked | The login screen |
 
@@ -21,7 +21,7 @@ stick, it asks once and keeps the answers there. "Try" can lock the session with
 | `.../disk.py` | Encrypts and grows the disk of a ready-made machine |
 | `.../rules.py`, `languages.tsv` | What is accepted, and the languages offered |
 | `.../enable` | Puts the setup in front of the desktop. The machine's build and the live system's start call it |
-| `.../session`, `.../after-login` | Run the window, and open the installer or the backup at the first login |
+| `.../session`, `.../after-login` | Run the window, and open the installer, the backup or the games window at the first login |
 | `includes/usr/lib/live/config/9994-valcon-setup` | Turns it on in the live system |
 
 `apply` takes no arguments, and the account that runs the window may start nothing else as

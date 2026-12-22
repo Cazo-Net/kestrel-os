@@ -49,6 +49,8 @@ class VM(InstallVM):
 
     def click(self, x, y):
         super().click(x * WIDTH / SCREEN[0], y * HEIGHT / SCREEN[1])  # this screen is smaller
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": 32767}} for n in "xy"])
+        # A button under the pointer has a colour that OCR can't read.
 
 
 def unpack(machine, package, work):
@@ -163,7 +165,7 @@ def main():
         vm.key("ret")
 
         # The disk
-        vm.wait_text("Protect your files", timeout=30)
+        vm.wait_text("Last choices", timeout=30)
         time.sleep(1 * SLOW)
         vm.screenshot("4-protect")
         if not a.encrypt:

@@ -51,6 +51,9 @@ def save_region(answers):
     link.unlink(missing_ok=True)
     link.symlink_to(f"/usr/share/zoneinfo/{zone}")
     Path("/etc/timezone").write_text(zone + "\n")
+    clock = Path("/etc/adjtime")
+    if clock.exists() and "LOCAL" in clock.read_text().split():  # beside Windows: read the clock again in the new zone
+        run("timedatectl", "set-local-rtc", "1", "--adjust-system-clock")
 
     # Debian's file is for the login screen and the console, KDE's for the desktop.
     layout, options = rules.keyboard(answers["layout"])
@@ -91,21 +94,22 @@ def machine(answers):
         return
     user, name, password = answers["user"], " ".join(answers["name"].split()), answers["password"]
     secret = answers.get("disk_password", "")
-    taken = {p.pw_name for p in pwd.getpwall()} | {l.split(":")[0] for l in Path("/etc/group").read_text().splitlines()}
-    stop_if(rules.region_problem(answers) or rules.name_problem(name) or rules.user_problem(user, taken)
+    stop_if(rules.region_problem(answers) or rules.name_problem(name) or rules.user_problem(user, rules.taken_names())
             or rules.password_problem(password, user) or (rules.disk_password_problem(secret, user) if secret else ""))
 
     tell(step="Saving your language and keyboard")
     save_region(answers)
     tell(step="Making your account")
+    for left in [p.pw_name for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000]:  # an earlier try was cut off
+        subprocess.run(["userdel", "-r", left], check=True, stderr=subprocess.DEVNULL)
     present = {l.split(":")[0] for l in Path("/etc/group").read_text().splitlines()}
     run("useradd", "--create-home", "--shell", "/bin/bash", "--comment", name,
         "--groups", ",".join(g for g in GROUPS if g in present), user)
     try:
         os.chmod(pwd.getpwnam(user).pw_dir, 0o700)
         run("chpasswd", input=f"{user}:{password}\n")
-        if answers.get("backup"):
-            remember_for_login(pwd.getpwnam(user).pw_dir, user, "backup")
+        if later := [what for what in ("backup", "games") if answers.get(what)]:
+            remember_for_login(pwd.getpwnam(user).pw_dir, user, "\n".join(later))
         if secret:
             tell(step="Preparing the disk")
             disk.add_password(secret)

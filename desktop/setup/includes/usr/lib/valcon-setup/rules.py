@@ -63,6 +63,13 @@ def name_problem(name):
     return ""
 
 
+def taken_names():
+    """The names of the system's accounts and groups. An owner's account can only be there when an
+    earlier try was cut off, and that one is made again."""
+    return {name for file in ("/etc/passwd", "/etc/group") for name, _, number, *_ in
+            (line.split(":") for line in Path(file).read_text().splitlines()) if not 1000 <= int(number) < 60000}
+
+
 def user_problem(user, taken):
     if not re.fullmatch("[a-z][a-z0-9_-]{0,30}", user):
         return "A user name has small letters and numbers, and starts with a letter."
