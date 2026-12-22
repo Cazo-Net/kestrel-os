@@ -473,7 +473,7 @@ class Working(Page):
     def build(self):
         self.step = text("", "quiet")
         self.bar = QProgressBar(textVisible=False)
-        self.bar.setRange(0, 0)
+        self.bar.setRange(0, 100)
         self.note = text("", "label")
         for widget in (self.step, self.bar, self.note):
             self.box.addWidget(widget)
@@ -482,11 +482,11 @@ class Working(Page):
     def show(self, step="", percent=None):
         if step:
             self.step.setText(step)
-            self.bar.setRange(0, 0)
+            # No moving bar here: without 3D graphics, drawing it takes more than the work itself.
+            self.bar.setVisible("Encrypting" in step)
             self.note.setText("This happens once and takes a few minutes. If the power goes off, nothing is lost."
-                              if "Encrypting" in step else "")
+                              if "Encrypting" in step else "This can take a minute.")
         if percent is not None:
-            self.bar.setRange(0, 100)
             self.bar.setValue(percent)
             self.step.setText(f"Encrypting the disk: {percent} %")
 
