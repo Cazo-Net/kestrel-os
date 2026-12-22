@@ -24,6 +24,8 @@ DESTDIR=$(realpath "$out") cmake --install "$part/rescue/build" --strip
 # The boot menu shows the logo where the falcon flies, so its background goes without.
 grep -v 'translate(1573 140)' "$out/usr/share/wallpapers/ValconDark/contents/images/3840x2160.svg" \
 	| rsvg-convert -w 1920 -o config/wallpaper.png
+# Windows of Valcon's own that say one thing at a time draw the falcon themselves.
+install -Dm644 "$part/themes/falcon.txt" "$out/usr/share/valcon/falcon.txt"
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"
