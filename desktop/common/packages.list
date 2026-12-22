@@ -1,0 +1,43 @@
+# Live system
+live-boot
+live-config
+live-config-systemd
+user-setup
+sudo
+locales
+# Kestrel boot screen
+plymouth
+# Network, sound, virtual machine support
+network-manager
+pipewire-audio
+qemu-guest-agent
+spice-vdagent
+# Applications every desktop gets
+firefox-esr
+python3
+curl
+git
+nano
+fonts-inter
+fonts-jetbrains-mono
+fonts-noto-core
+fonts-noto-color-emoji
+# live-build runs with recommended packages off, so these are named here
+7zip
+bash-completion
+ca-certificates
+console-setup
+dbus-user-session
+iproute2
+iputils-ping
+keyboard-configuration
+less
+libegl-mesa0
+libgl1-mesa-dri
+libpam-systemd
+pciutils
+pipewire-pulse
+polkitd
+rtkit
+unzip
+xdg-user-dirs

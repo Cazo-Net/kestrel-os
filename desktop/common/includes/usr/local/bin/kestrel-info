@@ -1,0 +1,9 @@
+#!/bin/sh
+# Print the identity and state of the running system.
+. /etc/os-release
+echo "$PRETTY_NAME"
+echo "Developed by CAZO NET"
+echo "Architecture: $(uname -m)"
+echo "Base: Debian $(cat /etc/debian_version)"
+echo "Kernel: $(uname -r)"
+awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "Memory: %d MiB used of %d MiB\n",(t-a)/1024,t/1024}' /proc/meminfo
