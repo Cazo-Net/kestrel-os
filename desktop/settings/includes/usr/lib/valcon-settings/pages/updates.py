@@ -111,14 +111,14 @@ class Updates(Page):
         points, blocked = past.get("points", []), past.get("blocked", [])
         planned = next((point for point in points if point["id"] == past.get("planned")), None)
         if planned:
-            rows.append(Row("Goes back at the next restart", f"To {self.title_of(planned)}.", button("Restart now", self.ask_restart, main=True)))
+            rows.append(Row("Goes back at the next restart", self.title_of(planned), button("Restart now", self.ask_restart, main=True)))
             rows.append(Row("Stay as it is now", "", button("Cancel going back", lambda: self.do(lambda: as_root(UNDO, "cancel")))))
         if blocked:
             rows.append(Row("Held back after you went back", f"{', '.join(blocked[:12])}{' and more' if len(blocked) > 12 else ''}. A security fix can be among them.",
                             button("Allow again", lambda: self.do(lambda: as_root(UNDO, "allow")))))
         for point in points:
             changed = point.get("packages", [])
-            note = ", ".join(f"{name} {old} to {new}" if old and new else name for name, old, new in changed[:3])
+            note = ", ".join(f"{name} {old} to {new}" if "-" not in (old or "-", new or "-") else name for name, old, new in changed[:3])
             note += f" and {len(changed) - 3} more" if len(changed) > 3 else ""
             rows.append(Row(self.title_of(point), note, button("Go back", lambda point=point: self.back(point))))
             rows.append(Row(f"Remove the state of {day(point['time'])}", "Frees its space on the disk.",
@@ -126,7 +126,7 @@ class Updates(Page):
         self.past.replace_rows(rows or [Row("None yet", "Valcon keeps the state before each update.")])
 
     def title_of(self, point):
-        return f"{day(point['time'])}, {point.get('title') or {'update': 'before an update', 'undo': 'before going back'}.get(point.get('kind'), 'kept by you')}"
+        return point.get("title") or f"{ {'update': 'Before an update', 'undo': 'Before going back'}.get(point.get('kind'), 'Kept by you')} ({day(point['time'])})"
 
     def ask_restart(self):
         self.do(lambda: run("qdbus6", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt.promptReboot"))

@@ -45,7 +45,7 @@ def open_page(name):
     page = window.page(name)
     end = time.time() + 60
     spin(0.3)
-    while (page.loading or page.jobs) and time.time() < end:
+    while (page.loading or page.jobs or getattr(page, "asking", False)) and time.time() < end:
         spin(0.1)
     return page
 
@@ -96,7 +96,7 @@ if not only and "--controls" not in sys.argv:
         page = open_page(name)
         took = f"{time.time() - began:.1f} s"
         wide = page.minimumSizeHint().width() - window.stack.currentWidget().viewport().width()
-        report(f"Page {page.title}", not page.message.text() and wide <= 0, page.message.text() or (f"{wide} px too wide" if wide > 0 else took))
+        report(f"Page {page.title}", time.time() - began < 60 and not page.message.text() and wide <= 0, page.message.text() or (f"{wide} px too wide" if wide > 0 else took))
         window.grab().save(f"/tmp/settings-{name}.png")
 
 VOLUME = "wpctl get-volume @DEFAULT_AUDIO_SINK@"

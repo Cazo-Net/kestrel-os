@@ -18,6 +18,10 @@ class Failed(Exception):
     """A command failed. The text is shown to the user."""
 
 
+class NoAnswer(Failed):
+    """A program that ran for too long."""
+
+
 class Cancelled(Failed):
     """The user closed the password prompt."""
 
@@ -31,7 +35,7 @@ def run(*command, check=True, give=None, timeout=60):
     except FileNotFoundError:
         raise Failed(f"{command[0]} is not installed.") from None
     except subprocess.TimeoutExpired:
-        raise Failed(f"{command[0]} did not answer in time.") from None
+        raise NoAnswer(f"{command[0]} did not answer in time.") from None
     if check and done.returncode:
         said = (done.stderr.strip() or done.stdout.strip()).splitlines()
         raise Failed(said[-1] if said else f"{command[0]} failed.")

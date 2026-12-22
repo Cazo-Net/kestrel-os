@@ -4,8 +4,8 @@ import json
 from PySide6.QtCore import QTime, QTimer
 from PySide6.QtWidgets import QMessageBox, QTimeEdit
 
-from system import Failed, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
-from widgets import Choice, Page, Row, Slider, Switch, button
+from system import Failed, NoAnswer, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
+from widgets import Choice, Page, Row, Slider, Switch, button, in_background
 
 BRIGHT = "org.kde.ScreenBrightness"
 BRIGHT_PATH = "/org/kde/ScreenBrightness"
@@ -20,8 +20,18 @@ VARY = (("never", "Off"), ("automatic", "Full-screen programs"), ("always", "Alw
 VARY_NAMES = {0: "never", 1: "always", 2: "automatic"}
 
 
+def doctor(*changes):
+    """kscreen-doctor waits for ever when KWin is too busy to answer it at once, so ask again after a few seconds."""
+    for _ in range(5):
+        try:
+            return run("kscreen-doctor", *changes, timeout=6)
+        except NoAnswer:
+            pass
+    raise Failed("The desktop is too busy to answer about the screens. This page asks again by itself.")
+
+
 def screens():
-    return [output for output in json.loads(run("kscreen-doctor", "-j"))["outputs"] if output["connected"]]
+    return [output for output in json.loads(doctor("-j"))["outputs"] if output["connected"]]
 
 
 def shown_mode(screen):
@@ -75,6 +85,7 @@ class Display(Page):
     def build(self):
         self.lights = self.card("Brightness")
         self.shown_lights = self.shown_screens = None
+        self.asking = self.changed = False
         card = self.card("Night light")
         self.night = card.row("Night light", "Warmer colors in the evening are easier on the eyes.", Choice(MODES),
                               words="blue light filter warm redshift night shift eye")
@@ -98,7 +109,7 @@ class Display(Page):
         self.end_preview.timeout.connect(lambda: self.do(lambda: call("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "stopPreview")))
 
     def load(self):
-        return {"lights": lights(), "night": night(), "screens": screens()}
+        return {"lights": lights(), "night": night()}
 
     def show_state(self, state):
         look = [light[:2] for light in state["lights"]]
@@ -115,10 +126,33 @@ class Display(Page):
             row.set_available(now["mode"] == "Times")
             if not row.control.hasFocus():
                 row.control.setTime(QTime.fromString(now[key], "HHmm"))
-        if [s["name"] for s in state["screens"]] != self.shown_screens:
-            self.make_screens(state["screens"])
-        for screen, rows in zip(state["screens"], self.screens):
-            self.show_screen(screen, rows, state["screens"])
+        self.ask_screens()
+
+    def ask_screens(self):
+        """Apart from load(), because the answer can take long and nothing else should wait for it."""
+        if not self.asking:
+            self.asking, self.changed = True, False
+            in_background(screens, self.show_screens)
+
+    def show_screens(self, found, error):
+        self.asking = False
+        if self.jobs or any(row.busy() for row in self.rows()):
+            return      # the next look at the page asks again
+        if self.changed:
+            self.ask_screens()
+            return
+        if error:
+            self.say(str(error))
+            return
+        self.say()
+        if [s["name"] for s in found] != self.shown_screens:
+            self.make_screens(found)
+        for screen, rows in zip(found, self.screens):
+            self.show_screen(screen, rows, found)
+
+    def change(self, function, then=None):
+        self.changed = True
+        self.do(function, then)
 
     def light_row(self, screen, label, percent, count):
         slider = Slider(5, 100)
@@ -160,7 +194,7 @@ class Display(Page):
                     "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
             name = screen["name"]
             rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(f"output.{n}.{'enable' if on else 'disable'}"))
-            rows["main"].control.chosen.connect(lambda _on, n=name: self.do(lambda: run("kscreen-doctor", f"output.{n}.primary")))
+            rows["main"].control.chosen.connect(lambda _on, n=name: self.change(lambda: doctor(f"output.{n}.primary")))
             rows["size"].control.chosen.connect(lambda v, n=name: self.set_size(n, v))
             rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.mode.{v}"))
             rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.vrrpolicy.{v}"))
@@ -217,7 +251,7 @@ class Display(Page):
                            f"{name}.rotation.{TURN_NAMES.get(old['rotation'], 'none')}", f"{name}.position.{old['pos']['x']},{old['pos']['y']}"]
                 if old.get("vrrPolicy") in VARY_NAMES:
                     before.append(f"{name}.vrrpolicy.{VARY_NAMES[old['vrrPolicy']]}")
-        self.do(lambda: run("kscreen-doctor", change), then=lambda _done: self.confirm(before))
+        self.change(lambda: doctor(change), then=lambda _done: self.confirm(before))
 
     def confirm(self, before):
         box = QMessageBox(QMessageBox.Icon.Question, "Valcon Settings", "Keep these screen settings?", parent=self)
@@ -239,4 +273,4 @@ class Display(Page):
         box.exec()
         clock.stop()
         if box.clickedButton() is not keep:
-            self.do(lambda: run("kscreen-doctor", *before))
+            self.change(lambda: doctor(*before))
