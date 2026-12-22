@@ -1,0 +1,82 @@
+"""Bluetooth, through BlueZ. Pairing is done by KDE's own assistant."""
+from system import call, open_app, put, run
+from widgets import Page, Row, Switch, button
+
+RFKILL = "/usr/sbin/rfkill"
+KINDS = {"audio-headset": "Headset", "audio-headphones": "Headphones", "audio-card": "Speaker", "input-keyboard": "Keyboard",
+         "input-mouse": "Mouse", "input-tablet": "Tablet", "input-gaming": "Game controller", "phone": "Phone", "computer": "Computer"}
+
+
+def look():
+    """(adapter or None, [paired devices])"""
+    objects = call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", system=True)
+    adapter, found = None, []
+    for path, parts in sorted(objects.items()):
+        if "org.bluez.Adapter1" in parts and not adapter:
+            adapter = {"path": path, **parts["org.bluez.Adapter1"]}
+        if parts.get("org.bluez.Device1", {}).get("Paired"):
+            found.append({"path": path, "battery": parts.get("org.bluez.Battery1", {}).get("Percentage"), **parts["org.bluez.Device1"]})
+    return adapter, found
+
+
+def turn(on):
+    if on:
+        run(RFKILL, "unblock", "bluetooth", check=False)
+    adapter, _devices = look()
+    put("org.bluez", adapter["path"], "org.bluez.Adapter1", "Powered", "b", on, system=True)
+
+
+class Bluetooth(Page):
+    name, title, icon = "bluetooth", "Bluetooth", "network-bluetooth-symbolic"
+    note = "Headphones, keyboards, mice and phones."
+    words = "wireless headphones headset pair device"
+    more = (("kcm_bluetooth", "All Bluetooth options"),)
+
+    def build(self):
+        card = self.card()
+        self.power = card.row("Bluetooth", "", Switch())
+        self.power.control.chosen.connect(lambda on: self.do(lambda: turn(on)))
+        self.add = card.row("New device", "Put the device in pairing mode first.",
+                            button("Add device", lambda: self.do(lambda: open_app("bluedevil-wizard"))), words="pair connect")
+        self.seen = card.row("Visible to others", "Lets new devices find this computer. Off is safer.", Switch(),
+                             words="discoverable", advanced=True)
+        self.seen.control.chosen.connect(lambda on: self.do(
+            lambda: put("org.bluez", self.adapter, "org.bluez.Adapter1", "Discoverable", "b", on, system=True)))
+        self.devices = self.card("Your devices")
+        self.shown = None
+
+    def load(self):
+        if run("systemctl", "is-active", "bluetooth.service", check=False) != "active":
+            stopped = run("systemctl", "is-enabled", "bluetooth.service", check=False) in ("masked", "masked-runtime")
+            return None, [], stopped
+        return (*look(), False)
+
+    def show_state(self, state):
+        adapter, found, stopped = state
+        self.power.control.setEnabled(bool(adapter))
+        on = bool(adapter and adapter.get("Powered"))
+        self.power.control.show_value(on)
+        self.power.set_note("On" if on else "Off" if adapter else "Turned off by security mode" if stopped else
+                            "This computer has no Bluetooth, or its driver is missing.")
+        self.add.set_available(on)
+        self.seen.set_available(on)
+        self.devices.set_available(on)
+        if adapter:
+            self.adapter = adapter["path"]
+            self.seen.control.show_value(adapter.get("Discoverable"))
+        look_now = [(d["path"], d.get("Alias"), d.get("Connected"), d["battery"]) for d in found]
+        if look_now != self.shown:
+            self.shown = look_now
+            self.devices.replace_rows([self.device_row(d) for d in found])
+
+    def device_row(self, device):
+        path, joined = device["path"], device.get("Connected")
+        parts = [KINDS.get(device.get("Icon"), ""), "Connected" if joined else "Not connected",
+                 f"{device['battery']} % battery" if device["battery"] is not None else ""]
+        row = Row(device.get("Alias") or device.get("Address", ""), ", ".join(p for p in parts if p), button(
+            "Disconnect" if joined else "Connect",
+            lambda: self.do(lambda: call("org.bluez", path, "org.bluez.Device1", "Disconnect" if joined else "Connect", system=True))),
+            icon=device.get("Icon", "preferences-system-bluetooth"))
+        row.line.insertWidget(row.line.count() - 1, button("Remove", lambda: self.do(
+            lambda: call("org.bluez", self.adapter, "org.bluez.Adapter1", "RemoveDevice", "o", path, system=True))))
+        return row

@@ -1,0 +1,11 @@
+# KDE's single settings pages open too small for their content.
+[General]
+count=1
+rules=valcon-settings-pages
+
+[valcon-settings-pages]
+Description=Settings pages open large enough
+minsize=880,680
+minsizerule=2
+wmclass=kcmshell6
+wmclassmatch=2

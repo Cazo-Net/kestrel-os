@@ -1,0 +1,335 @@
+"""Wi-Fi, cable, VPN, hotspot and what a connection may give away. NetworkManager does the work."""
+import json
+import re
+
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
+
+from system import Failed, has, open_app, open_module, run
+from widgets import Choice, Page, Row, Switch, button, text
+
+RFKILL = "/usr/sbin/rfkill"
+HOTSPOT = "Valcon hotspot"
+
+
+def fields(line):
+    """Split one line of nmcli -t, where a colon inside a value is written as \\:"""
+    return [part.replace("\\:", ":").replace("\\\\", "\\") for part in re.split(r"(?<!\\):", line)]
+
+
+def nm(*args, **options):
+    return [fields(line) for line in run("nmcli", "-t", *args, **options).splitlines()]
+
+
+def devices():
+    return [dict(zip(("name", "kind", "state", "connection"), row))
+            for row in nm("-f", "DEVICE,TYPE,STATE,CONNECTION", "device") if row[1] in ("wifi", "ethernet", "gsm")]
+
+
+def wifi_on():
+    return run("nmcli", "radio", "wifi") == "enabled"
+
+
+def set_wifi(on):
+    if on:
+        run(RFKILL, "unblock", "wlan", check=False)
+    run("nmcli", "radio", "wifi", "on" if on else "off")
+
+
+def flight_mode():
+    """On when every radio is switched off."""
+    radios = json.loads(run(RFKILL, "--json", check=False) or "{}")
+    radios = next(iter(radios.values()), [])
+    return bool(radios) and all(radio["soft"] == "blocked" for radio in radios)
+
+
+def set_flight_mode(on):
+    run(RFKILL, "block" if on else "unblock", "all")
+    if not on:
+        run("nmcli", "radio", "all", "on")
+
+
+def networks():
+    """Wi-Fi networks in range, the strongest point of each, the connected one first."""
+    found = {}
+    for used, name, signal, security in nm("-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"):
+        if not name:
+            continue
+        here = {"name": name, "used": used == "*", "signal": int(signal or 0), "security": "" if security == "--" else security}
+        if name not in found or (here["used"], here["signal"]) > (found[name]["used"], found[name]["signal"]):
+            found[name] = here
+    return sorted(found.values(), key=lambda n: (not n["used"], -n["signal"]))
+
+
+def saved():
+    return [dict(zip(("name", "uuid", "kind", "active"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show")]
+
+
+def join(name, password=None, hidden=False):
+    """Connect to a new network. The password goes through a pipe, where other programs can't read it."""
+    options = ("hidden", "yes") if hidden else ()
+    try:
+        if password:
+            run("nmcli", "--ask", "--wait", "45", "device", "wifi", "connect", name, *options, give=password + "\n")
+        else:
+            run("nmcli", "--wait", "45", "device", "wifi", "connect", name, *options)
+    except Failed as problem:
+        for row in saved():   # nmcli keeps a connection that never worked
+            if row["name"] == name and row["active"] != "yes":
+                run("nmcli", "connection", "delete", row["uuid"], check=False)
+        said = str(problem)
+        if "Secrets were required" in said or "802-1x" in said or "psk" in said.lower():
+            raise Failed(f"The password for {name} is not right.") from None
+        raise
+
+
+def details(uuid):
+    keys = ("connection.id", "connection.metered", "connection.autoconnect", "802-11-wireless.cloned-mac-address",
+            "ipv4.dns", "ipv4.ignore-auto-dns", "ipv6.method")
+    found = {}
+    for row in nm("-f", ",".join(key for key in keys), "connection", "show", uuid):
+        found[row[0]] = ":".join(row[1:])
+    return found
+
+
+def addresses(device):
+    found = {}
+    for row in nm("-f", "GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS", "device", "show", device):
+        kind = row[0].split("[")[0]
+        found.setdefault(kind, []).append(":".join(row[1:]))
+    return {kind: ", ".join(value for value in values if value and value != "--") for kind, values in found.items()}
+
+
+def change(uuid, *settings):
+    run("nmcli", "connection", "modify", uuid, *settings)
+    run("nmcli", "--wait", "45", "connection", "up", uuid)
+
+
+def privacy(*command):
+    return json.loads(run("valcon-privacy", *command, "--json") or "{}")
+
+
+def vpns():
+    """[(name, uuid, on)] of the saved VPNs."""
+    return [(row["name"], row["uuid"], row["active"] == "yes") for row in saved() if row["kind"] in ("vpn", "wireguard")]
+
+
+def turn_vpn(name, uuid, on):
+    if has("valcon-privacy"):
+        run("valcon-privacy", *(("on", name) if on else ("off",)))
+    else:
+        run("nmcli", "--wait", "60", "connection", "up" if on else "down", uuid)
+
+
+class Password(QDialog):
+    def __init__(self, page, name, ask_name=False):
+        super().__init__(page)
+        self.setWindowTitle("Connect to Wi-Fi")
+        self.setMinimumWidth(380)
+        box = QVBoxLayout(self)
+        self.network = QLineEdit(name)
+        self.secret = QLineEdit()
+        self.secret.setEchoMode(QLineEdit.EchoMode.Password)
+        if ask_name:
+            box.addWidget(text("Network name"))
+            box.addWidget(self.network)
+        box.addWidget(text("Password, if it has one" if ask_name else f"Password for {name}"))
+        box.addWidget(self.secret)
+        show = Switch("Show the password")
+        show.chosen.connect(lambda on: self.secret.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
+        row = Row("Show the password", control=show)
+        box.addWidget(row)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton("Connect", QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+        (self.network if ask_name else self.secret).setFocus()
+
+
+class Network(Page):
+    name, title, icon = "network", "Network", "network-wireless-symbolic"
+    also = ("wifi", "wi-fi", "internet", "hotspot", "vpn", "ethernet")
+    note = "Wi-Fi, cable, VPN and sharing your connection."
+    words = "internet wifi wi-fi wireless ethernet lan cable online connection"
+    more = (("kcm_networkmanagement", "All details of every connection"), ("kcm_proxy", "Proxy"),
+            ("kcm_netpref", "Connection timeouts"), ("kcm_webshortcuts", "Web search keywords"))
+
+    def build(self):
+        card = self.card()
+        self.wifi = card.row("Wi-Fi", "", Switch(), words="wireless internet")
+        self.wifi.control.chosen.connect(lambda on: self.do(lambda: set_wifi(on)))
+        self.flight = card.row("Flight mode", "Turns off Wi-Fi, Bluetooth and mobile data.", Switch(), words="airplane radio")
+        self.flight.control.chosen.connect(lambda on: self.do(lambda: set_flight_mode(on)))
+        self.cable = card.row("Cable", "", words="ethernet wired lan")
+        self.range = self.card("Networks in range")
+        self.hidden = button("Connect", self.join_hidden)
+        self.other = self.card()
+        self.other.row("Hidden network", "Connect to one that does not show its name.", self.hidden, words="ssid")
+        self.vpn = self.card("VPN")
+        self.vpn_status = self.vpn.row("VPN", "", words="private tunnel wireguard openvpn")
+        self.now = self.card("This connection")
+        n = self.now
+        self.address = n.row("Addresses", "", words="ip mac gateway dns", advanced=True)
+        self.metered = n.row("Limited data plan", "Tells programs to download less on this network.", Switch(), words="metered", advanced=True)
+        self.metered.control.chosen.connect(lambda on: self.alter("connection.metered", "yes" if on else "no"))
+        self.auto = n.row("Connect by itself", "Joins this network whenever it is in range.", Switch(), advanced=True)
+        self.auto.control.chosen.connect(lambda on: self.do(
+            lambda: run("nmcli", "connection", "modify", self.uuid, "connection.autoconnect", "yes" if on else "no")))
+        self.mac = n.row("Hardware address", "The network sees this number. A random one keeps it from recognizing this computer.",
+                         Choice((("", "Standard"), ("stable", "Random, the same each time here"), ("random", "Random, new each time"),
+                                 ("permanent", "The real one"))), words="mac random privacy tracking", advanced=True)
+        self.mac.control.chosen.connect(lambda v: self.alter("802-11-wireless.cloned-mac-address", v))
+        self.dns = n.row("DNS servers", "Leave empty to use the network's own.", QLineEdit(), words="name server resolver", advanced=True)
+        self.dns.control.setMinimumWidth(240)
+        self.dns.control.setPlaceholderText("9.9.9.9, 1.1.1.1")
+        self.dns.control.returnPressed.connect(self.set_dns)
+        self.ipv6 = n.row("IPv6", "", Switch(), advanced=True)
+        self.ipv6.control.chosen.connect(lambda on: self.alter("ipv6.method", "auto" if on else "disabled"))
+        share = self.card("Share your connection")
+        self.share = share
+        self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=False)
+        self.hotspot.control.chosen.connect(self.turn_hotspot)
+        self.uuid = self.device = None
+        self.scans = 0
+        self.shown = None
+
+    def load(self):
+        if self.scans % 3 == 0:
+            run("nmcli", "device", "wifi", "rescan", check=False)   # refused when the last one was seconds ago
+        self.scans += 1
+        state = {"devices": devices(), "saved": saved(), "flight": flight_mode()}
+        state["wifi"] = wifi_on() if any(d["kind"] == "wifi" for d in state["devices"]) else None
+        state["range"] = networks() if state["wifi"] else []
+        active = next((d for kind in ("wifi", "ethernet", "gsm") for d in state["devices"]
+                       if d["kind"] == kind and d["state"] == "connected"), None)
+        if active:
+            uuid = run("nmcli", "-g", "GENERAL.CON-UUID", "device", "show", active["name"])
+            state["now"] = {**active, "uuid": uuid, "set": details(uuid), "address": addresses(active["name"])}
+        if has("valcon-privacy"):
+            state["privacy"] = privacy("status")
+        shared = next((row for row in state["saved"] if row["name"] == HOTSPOT and row["active"] == "yes"), None)
+        if shared:
+            state["hotspot"] = dict(zip(("name", "password"), run(
+                "nmcli", "--show-secrets", "-g", "802-11-wireless.ssid,802-11-wireless-security.psk", "connection", "show",
+                shared["uuid"]).splitlines()))
+        return state
+
+    def show_state(self, state):
+        wireless = [d for d in state["devices"] if d["kind"] == "wifi"]
+        cables = [d for d in state["devices"] if d["kind"] == "ethernet"]
+        self.wifi.set_available(wireless)
+        self.flight.set_available(wireless)
+        self.wifi.control.show_value(state["wifi"])
+        joined = next((n["name"] for n in state["range"] if n["used"]), None)
+        self.wifi.set_note(f"Connected to {joined}" if joined else "On, not connected" if state["wifi"] else "Off")
+        self.flight.control.show_value(state["flight"])
+        self.cable.set_available(cables)
+        self.cable.set_note(", ".join("Connected" if d["state"] == "connected" else "No cable" if d["state"] == "unavailable"
+                                      else "Not connected" for d in cables))
+        self.range.set_available(state["wifi"])
+        self.other.set_available(state["wifi"])
+        known = {row["name"]: row["uuid"] for row in state["saved"] if row["kind"] == "802-11-wireless"}
+        look = [(n["name"], n["used"], n["signal"] // 25, n["security"], n["name"] in known) for n in state["range"][:12]]
+        if look != self.shown:   # keep the rows, and the focus, while nothing changed
+            self.shown = look
+            self.range.replace_rows([self.network_row(n, known.get(n["name"])) for n in state["range"][:12]])
+        self.show_vpn(state)
+        self.show_connection(state.get("now"))
+        self.share.set_available(wireless)
+        shared = state.get("hotspot")
+        self.hotspot.control.show_value(shared)
+        self.hotspot.set_note(f"Others can join “{shared['name']}” with the password {shared.get('password', '')}" if shared else
+                              "Lets other devices use this computer's internet over Wi-Fi. Wi-Fi itself disconnects.")
+
+    def network_row(self, network, uuid):
+        name, security = network["name"], network["security"]
+        strength = ("Weak", "Fair", "Good", "Strong")[min(network["signal"] // 25, 3)]
+        parts = ["Connected" if network["used"] else "", f"{strength} signal", security or "Open: others can read what is not encrypted",
+                 "Saved" if uuid and not network["used"] else ""]
+        level = ("00", "40", "60", "100")[min(network["signal"] // 25, 3)]
+        if network["used"]:
+            act = button("Disconnect", lambda: self.do(lambda: run("nmcli", "connection", "down", uuid)))
+        else:
+            act = button("Connect", lambda: self.join_network(name, security, uuid))
+        row = Row(name, ", ".join(part for part in parts if part), act, icon=f"network-wireless-{level}" + ("-locked" if security else ""))
+        if uuid:
+            row.line.insertWidget(row.line.count() - 1, button("Forget", lambda: self.do(
+                lambda: run("nmcli", "connection", "delete", uuid))))
+        return row
+
+    def join_network(self, name, security, uuid):
+        if uuid:
+            self.do(lambda: run("nmcli", "--wait", "45", "connection", "up", uuid))
+        elif "802.1X" in security:   # a company network with a user name and a certificate
+            self.do(lambda: open_module("kcm_networkmanagement"))
+            self.say("Networks with a user name are set up in the window that opens: choose Wi-Fi under +.")
+        elif security:
+            dialog = Password(self, name)
+            if dialog.exec():
+                self.say(f"Connecting to {name}…")
+                self.do(lambda: join(name, dialog.secret.text()))
+        else:
+            self.do(lambda: join(name))
+
+    def join_hidden(self):
+        dialog = Password(self, "", ask_name=True)
+        if dialog.exec() and dialog.network.text():
+            self.do(lambda: join(dialog.network.text(), dialog.secret.text(), hidden=True))
+
+    def show_vpn(self, state):
+        rows = []
+        if "privacy" in state:
+            status = state["privacy"]
+            switch = Switch("VPN")
+            switch.show_value(status.get("state") == "on")
+            switch.chosen.connect(lambda on: self.do(lambda: run("valcon-privacy", "on" if on else "off")))
+            rows.append(Row(status.get("title", "VPN"), status.get("detail") or "", switch))
+            rows.append(Row("Privacy settings", "Add a VPN, block traffic outside it, and private browsing.",
+                            button("Open", lambda: self.do(lambda: open_app("valcon-privacy", "window")))))
+        else:
+            for row in state["saved"]:
+                if row["kind"] in ("vpn", "wireguard"):
+                    switch = Switch(row["name"])
+                    switch.show_value(row["active"] == "yes")
+                    switch.chosen.connect(lambda on, r=row: self.do(lambda: turn_vpn(r["name"], r["uuid"], on)))
+                    rows.append(Row(row["name"], "WireGuard" if row["kind"] == "wireguard" else "VPN", switch))
+            rows.append(Row("Add a VPN" if not rows else "Add another VPN", "WireGuard, OpenVPN or OpenConnect. Choose + in the window that opens.",
+                            button("Add", lambda: self.do(lambda: open_module("kcm_networkmanagement"))), words="wireguard openvpn import"))
+        look = [(row.title_text, row.note.text(), isinstance(row.control, Switch) and row.control.value()) for row in rows]
+        if look != getattr(self, "vpn_look", None):
+            self.vpn_look = look
+            self.vpn.replace_rows(rows)
+
+    def show_connection(self, now):
+        self.now.set_available(now)
+        if not now:
+            self.uuid = None
+            return
+        self.uuid, self.device, chosen, address = now["uuid"], now["name"], now["set"], now["address"]
+        self.address.set_note("\n".join(f"{label}: {address[key]}" for key, label in (
+            ("IP4.ADDRESS", "IPv4"), ("IP6.ADDRESS", "IPv6"), ("IP4.GATEWAY", "Router"), ("IP4.DNS", "DNS"),
+            ("GENERAL.HWADDR", "Hardware address")) if address.get(key)))
+        self.metered.control.show_value(chosen.get("connection.metered") == "yes")
+        self.auto.control.show_value(chosen.get("connection.autoconnect") == "yes")
+        self.mac.set_available(now["kind"] == "wifi")
+        self.mac.control.show_value({"--": ""}.get(value := chosen.get("802-11-wireless.cloned-mac-address", ""), value))
+        if not self.dns.control.hasFocus():
+            self.dns.control.setText("" if chosen.get("ipv4.dns") == "--" else chosen.get("ipv4.dns", ""))
+        self.ipv6.control.show_value(chosen.get("ipv6.method") != "disabled")
+
+    def alter(self, key, value):
+        self.do(lambda: change(self.uuid, key, value))
+
+    def set_dns(self):
+        servers = ",".join(re.split(r"[\s,;]+", self.dns.control.text().strip())).strip(",")
+        self.dns.control.clearFocus()
+        self.do(lambda: change(self.uuid, "ipv4.dns", servers, "ipv4.ignore-auto-dns", "yes" if servers else "no"))
+
+    def turn_hotspot(self, on):
+        def start():
+            wireless = next(d["name"] for d in devices() if d["kind"] == "wifi")
+            if any(row["name"] == HOTSPOT for row in saved()):
+                run("nmcli", "--wait", "45", "connection", "up", HOTSPOT)
+            else:   # NetworkManager makes up a password
+                run("nmcli", "--wait", "45", "device", "wifi", "hotspot", "ifname", wireless, "con-name", HOTSPOT, "ssid", "Valcon")
+        self.do(start if on else lambda: run("nmcli", "connection", "down", HOTSPOT))

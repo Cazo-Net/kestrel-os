@@ -97,7 +97,7 @@ in_builder "lb config \
 
 # Assemble the configuration: shared parts, the chosen desktop, then Valcon Inspector.
 c=$work/config
-for part in "$here/common" "$here/desktops/$desktop" "$here/inspector"; do
+for part in "$here/common" "$here/desktops/$desktop" "$here/inspector" "$here/settings"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"

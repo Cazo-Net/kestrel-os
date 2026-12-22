@@ -1,0 +1,69 @@
+#!/usr/bin/python3 -I
+"""The two switches of the quick panel that Plasma has no ready part for. Prints the state as JSON.
+
+  quick state | vpn on|off | night on|off
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+PRIVACY = "/usr/bin/valcon-privacy"
+
+
+def run(*command):
+    done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    if done.returncode:
+        print(done.stderr.strip() or done.stdout.strip(), file=sys.stderr)
+    return done.stdout
+
+
+def tunnels():
+    """[(name, id, is it on)] of the VPNs that NetworkManager knows."""
+    found = []
+    for line in run("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,NAME", "connection", "show").splitlines():
+        uuid, kind, active, name = line.split(":", 3)
+        if kind in ("vpn", "wireguard"):
+            found.append((name.replace("\\:", ":").replace("\\\\", "\\"), uuid, active == "yes"))
+    return found
+
+
+def vpn_state():
+    if shutil.which(PRIVACY):
+        try:
+            state = json.loads(run(PRIVACY, "status", "--json"))
+            return {"there": True, "on": state["state"] == "on", "title": state["title"], "warn": state["state"] in ("partial", "waiting", "blocked")}
+        except (ValueError, KeyError):
+            return {"there": True, "on": False, "title": "Can't be read", "warn": True}
+    known = tunnels()
+    used = [name for name, _uuid, on in known if on]
+    return {"there": bool(known), "on": bool(used), "title": ", ".join(used) or ("Off" if known else "Set up")}
+
+
+def vpn(state):
+    if shutil.which(PRIVACY):
+        run(PRIVACY, state)
+        return
+    known = tunnels()
+    if state == "off":
+        for _name, uuid, on in known:
+            if on:
+                run("nmcli", "--wait", "20", "connection", "down", uuid)
+    elif known:
+        run("nmcli", "--wait", "45", "connection", "up", known[0][1])
+
+
+def night(state):
+    if state == "on":
+        run("kwriteconfig6", "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", "Mode", "Constant")
+    run("kwriteconfig6", "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", "Active", "--type", "bool", "true" if state == "on" else "false")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] in ("vpn", "night") and args[1] in ("on", "off"):
+        {"vpn": vpn, "night": night}[args[0]](args[1])
+    elif args != ["state"]:
+        sys.exit(__doc__)
+    print(json.dumps({"vpn": vpn_state(), "traffic": os.path.exists("/usr/share/applications/valcon-monitor.desktop")}))

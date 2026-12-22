@@ -1,0 +1,116 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Settings
+GenericName=Settings
+Comment=Network, sound, screen, security and everything else that can be set
+Exec=valcon-settings
+Icon=valcon-settings
+Categories=Qt;KDE;Settings;
+Keywords=settings;preferences;options;control panel;system;configure;internet;volume;brightness;screen;light;wifi;hotspot;microphone;speaker;resolution;battery;sleep;lock;password;firewall;port;printer;scanner;date;time;language;
+StartupWMClass=valcon-settings
+Actions=look;wifi;vpn;bluetooth;sound;display;night;notifications;power;energy;firewall;updates;apps;keyboard;pointer;accessibility;region;users;printers;storage;about;
+
+[Desktop Action look]
+Name=Theme
+Exec=valcon-settings look
+Icon=draw-brush-symbolic
+
+[Desktop Action wifi]
+Name=Wi-Fi
+Exec=valcon-settings wifi
+Icon=network-wireless-symbolic
+
+[Desktop Action vpn]
+Name=VPN
+Exec=valcon-settings vpn
+Icon=network-vpn-symbolic
+
+[Desktop Action bluetooth]
+Name=Bluetooth
+Exec=valcon-settings bluetooth
+Icon=network-bluetooth-symbolic
+
+[Desktop Action sound]
+Name=Sound
+Exec=valcon-settings sound
+Icon=audio-volume-high-symbolic
+
+[Desktop Action display]
+Name=Display
+Exec=valcon-settings display
+Icon=monitor-symbolic
+
+[Desktop Action night]
+Name=Night light
+Exec=valcon-settings night
+Icon=redshift-status-on-symbolic
+
+[Desktop Action notifications]
+Name=Do not disturb
+Exec=valcon-settings notifications
+Icon=notifications-symbolic
+
+[Desktop Action power]
+Name=Power and battery
+Exec=valcon-settings power
+Icon=battery-profile-powersave-symbolic
+
+[Desktop Action energy]
+Name=Energy use
+Exec=valcon-settings energy
+Icon=speedometer-symbolic
+
+[Desktop Action firewall]
+Name=Firewall
+Exec=valcon-settings firewall
+Icon=lock-symbolic
+
+[Desktop Action updates]
+Name=Updates
+Exec=valcon-settings updates
+Icon=view-refresh-symbolic
+
+[Desktop Action apps]
+Name=Default apps
+Exec=valcon-settings apps
+Icon=view-grid-symbolic
+
+[Desktop Action keyboard]
+Name=Keyboard layout
+Exec=valcon-settings keyboard
+Icon=input-keyboard-symbolic
+
+[Desktop Action pointer]
+Name=Mouse and touchpad
+Exec=valcon-settings pointer
+Icon=input-mouse-symbolic
+
+[Desktop Action accessibility]
+Name=Accessibility
+Exec=valcon-settings accessibility
+Icon=preferences-desktop-accessibility-symbolic
+
+[Desktop Action region]
+Name=Date, time and language
+Exec=valcon-settings region
+Icon=globe-symbolic
+
+[Desktop Action users]
+Name=Users
+Exec=valcon-settings users
+Icon=user-symbolic
+
+[Desktop Action printers]
+Name=Printers
+Exec=valcon-settings printers
+Icon=printer-symbolic
+
+[Desktop Action storage]
+Name=Storage
+Exec=valcon-settings storage
+Icon=drive-harddisk-symbolic
+
+[Desktop Action about]
+Name=About Valcon
+Exec=valcon-settings about
+Icon=help-about-symbolic
