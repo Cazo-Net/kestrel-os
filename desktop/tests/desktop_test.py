@@ -343,7 +343,7 @@ def main():
         vm.run("pkill -f valcon-customize")
         vm.key("meta_l", "1")
         vm.wait(workspace % 1, 20 * slow)
-        dock = {}
+        bar = {}
         for name in ("light", "arctic", "forest", "violet", "crimson"):
             vm.key("shift")  # the screen locks after five idle minutes
             rc, out = vm.run(f"valcon-desktop theme {name}")
@@ -351,9 +351,12 @@ def main():
             vm.settle(30 * slow)
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
+            vm.point(0, 540)   # the bar comes out
+            time.sleep(3 * slow)
             vm.screenshot(f"theme-{name}")
-            dock[name] = sum(vm.rows(960, 992, 961, 993)[0]) // 3   # above its icons
-        check("The dock takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in dock.items()), dock)
+            bar[name] = sum(vm.rows(8, 740, 9, 741)[0]) // 3   # between the workspaces and the status icons
+            vm.point(960, 540)
+        check("The side bar takes the color of each theme", all((shade > 128) == (name == "light") for name, shade in bar.items()), bar)
         vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)

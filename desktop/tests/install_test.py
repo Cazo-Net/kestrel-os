@@ -84,7 +84,7 @@ class VM(LiveVM):
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
         # Tesseract misses the dark text on the orange button, so read that on its own.
-        # It is always just above the dock.
+        # It is always in this part of the display.
         above = im.height * 4 // 5
         red, green, blue = (c.crop((0, above, im.width, im.height * 9 // 10)) for c in im.split())
         orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
@@ -219,9 +219,9 @@ def bar_comes(vm):
     while time.time() < end:
         vm.point(WIDTH // 2, HEIGHT // 2)
         time.sleep(SLOW)
-        vm.point(WIDTH // 2, 0)
+        vm.point(0, HEIGHT // 2)
         time.sleep(2 * SLOW)
-        if any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words()):
+        if any(line[0][1] < 80 for _, line in vm.words()):
             return True
     return False
 
@@ -372,7 +372,7 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    check("The top bar comes out when the pointer touches its edge", bar_comes(vm))
+    check("The side bar comes out when the pointer touches its edge", bar_comes(vm))
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 

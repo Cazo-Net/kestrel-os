@@ -32,12 +32,6 @@ def main():
         """The color of one pixel on the display, as #RRGGBB."""
         return "#" + bytes(vm.rows(top=0)[y][3 * x:3 * x + 3]).hex().upper()
 
-    def pointer(x, y):
-        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
-        vm.qmp("input-send-event", events=[
-            {"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
-            for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
-
     def send(kind, what, *states):
         """Press (True) and release (False) a mouse button or a key."""
         data = {"button": what} if kind == "btn" else {"key": {"type": "qcode", "data": what}}
@@ -75,7 +69,7 @@ def main():
 
     def bar():
         """The side bar: its edge brings it up, also where it was moved to and on a smaller screen."""
-        pointer(960, 500)
+        vm.point(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("1-desktop")
@@ -91,16 +85,16 @@ def main():
             return True
 
         hiding = vm.run("valcon-desktop bar-hiding")[1]
-        pointer(0, 540)
+        vm.point(0, 540)
         shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
-        pointer(960, 500)
+        vm.point(960, 500)
         check("The bar shows when the pointer touches the edge, and hides again",
               hiding == "autohide" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
         for _ in range(5):
-            pointer(0, 540)
-            pointer(960, 500)
+            vm.point(0, 540)
+            vm.point(960, 500)
             time.sleep(2 * SLOW)
             quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
@@ -112,11 +106,11 @@ def main():
 
         def comes(x, y, **strip):
             """Whether something comes up in this part of the display when the pointer touches the edge."""
-            pointer(960, 500)
+            vm.point(960, 500)
             time.sleep(3 * SLOW)
             vm.settle(10 * SLOW)
             before, end = vm.rows(**strip), time.time() + 5 * SLOW
-            pointer(x, y)
+            vm.point(x, y)
             while time.time() < end:
                 if sum(a != b for a, b in zip(before, vm.rows(**strip))) > 25:
                     return True
@@ -141,7 +135,7 @@ def main():
         check("With another size of the screen the bar comes up at its edge", rc == 0 and left, out)
         vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
                " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
-        pointer(960, 500)
+        vm.point(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
 
@@ -218,7 +212,7 @@ def main():
         before = vm.run("valcon-terminal")[1]
         x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "valcon-customize")'
                                             '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
-        pointer(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
+        vm.point(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
         for _ in range(15):
             send("btn", "wheel-down", True, False)
         time.sleep(3 * SLOW)
