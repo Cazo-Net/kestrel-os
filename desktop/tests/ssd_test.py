@@ -165,7 +165,7 @@ def main():
 
         size = int(pc.sh("findmnt -bno SIZE /")[1])
         check("The system fills the SSD", size > 55 << 30, f"{size / 2**30:.1f} GB of 64")
-        disk = pc.sh("lsblk -nrso NAME,TYPE $(findmnt -no SOURCE /) | awk '$2 == \"disk\" {print \"/dev/\" $1}'")[1]
+        disk = pc.sh("lsblk -nrso NAME,TYPE $(findmnt -nvo SOURCE /) | awk '$2 == \"disk\" {print \"/dev/\" $1}'")[1]
         cipher = pc.sh(f"cryptsetup luksDump {disk}3 | grep cipher:")[1]
         check("The SSD is encrypted", "aes-xts-plain64" in cipher and "null" not in cipher, cipher)
         # The whole disk comes last: udev reads the partitions again after that, and they are gone for a moment.
@@ -192,6 +192,8 @@ def main():
         rc, out = pc.sh("pgrep -xc systemd-udevd")
         check("The early start's device manager is gone", out == "1", out)
         pc.sh("echo kept > ~/kept.txt; sync", user=USER)
+        rc, out = pc.sh("valcon-undo save test && touch /etc/changed-later && valcon-undo back")
+        check("Undo keeps the system as it is", rc == 0, out)
         pc.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
         pc.wait_text("Enter the passphrase for this disk", timeout=180)
         pc.screenshot("4-disk-password")
@@ -200,6 +202,8 @@ def main():
         pc.wait_agent()
         check("It starts again, asks for the disk's password and then for the owner's", log_in(5))
         check("Files are still there after a restart", pc.sh("cat ~/kept.txt", user=USER)[1] == "kept")
+        rc, out = pc.sh("cat /var/lib/valcon-undo/last.json; ls /etc/changed-later")
+        check("Undo took the system back", rc != 0 and '"ok": true' in out and '"problems": []' in out, out)
         off, shown = clock()
         check("The clock is still right after a restart", off < 120, shown)
         check("The computer's boot list has nothing from Valcon", not boot_list(), " / ".join(boot_list()))
