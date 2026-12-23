@@ -460,6 +460,150 @@ class Flatpaks(ContainerCase):
             self.assertIsNone(self.heroic.running())
 
 
+class Proton(ContainerCase):
+    """Windows games without Steam. Scripts stand in for umu and Proton."""
+
+    def setUp(self):
+        load()
+        import proton
+        self.proton, self.home = proton, self.folder()
+        self.version = self.home / "place" / proton.VERSION
+        self.enterContext(mock.patch.multiple(proton, HOME=self.home, GAMES=self.home / "Games", PLACE=self.home / "place",
+                                              MENU=self.home / "applications", UMU=self.home / "place/umu-run"))
+        self.enterContext(mock.patch("games.start_unit"))
+
+    def have(self, umu="exit 0"):
+        """As after fetch(). umu gets the program to start as $1, and its Windows as $WINEPREFIX."""
+        self.version.mkdir(parents=True)
+        (self.version / "proton").touch()
+        script(self.proton.UMU, umu)
+        fixes = self.version / "protonfixes"
+        (fixes / "gamefixes-egs").mkdir(parents=True)
+        (fixes / "gamefixes-egs/umu-1174180.py").touch()
+        (fixes / "umu-database.csv").write_text("TITLE,STORE,CODENAME,UMU_ID\nRed Dead Redemption 2,none,none,umu-1174180\n"
+                                                "Red Dead Redemption 2,egs,Heather,umu-1174180\nGod of War Ragnarök,egs,45,umu-2322010\nShort\n")
+
+    def pack(self, umu):
+        """Serve small archives instead of the real ones, and return what would be asked for."""
+        source = self.home / "source"
+        (source / "umu").mkdir(parents=True)
+        (source / self.version.name).mkdir()
+        (source / self.version.name / "proton").touch()
+        script(source / "umu/umu-run", umu)
+        for name, inside in (("umu.tar", "umu"), ("proton.tar.gz", self.version.name)):
+            subprocess.run(["tar", "-caf", source / name, "-C", source, inside], check=True)
+        return mock.patch.object(self.proton, "download", side_effect=lambda url, checksum, target: shutil.copy(source / target.name, target))
+
+    def test_an_older_version_goes_when_the_new_one_works(self):
+        old = self.home / "place/GE-Proton10-1"
+        old.mkdir(parents=True)
+        (old / "proton").touch()
+        with self.pack("exit 1"), redirect_stdout(io.StringIO()), self.assertRaisesRegex(load().Problem, "did not arrive"):
+            self.proton.fetch()
+        self.assertTrue(old.exists())
+        self.assertFalse(self.proton.ready())
+        shutil.rmtree(self.home / "source")
+        with self.pack('mkdir "$WINEPREFIX"') as download, redirect_stdout(io.StringIO()):
+            self.proton.fetch()
+        self.assertEqual(download.call_count, 1)  # the big part was here already
+        self.assertTrue(self.proton.current())
+        self.assertEqual(sorted(os.listdir(self.home / "place")), [self.version.name, "umu-run"])
+
+    def test_a_full_disk_is_said_first(self):
+        with mock.patch.object(self.proton, "FREE_GB", 10**6), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(load().Problem, "1000000 GB of free disk space"):
+                self.proton.fetch()
+
+    def test_fixes_are_found_by_the_name(self):
+        self.have()
+        self.assertEqual(self.proton.fixes("red dead  redemption 2"), ("umu-1174180", "egs"))  # where the fix is
+        self.assertEqual(self.proton.fixes("God of War: Ragnarok"), ("umu-2322010", "egs"))
+        for name in ("Another game", "", "!"):
+            self.assertEqual(self.proton.fixes(name), ("umu-default", "none"))
+
+    def test_the_name_is_guessed_from_the_file(self):
+        for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
+                           "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
+                           "/a/Battle.net-Setup.exe": ("Battle.net", True)}.items():
+            self.assertEqual(self.proton.guess(file), told)
+
+    def test_a_game_is_installed_and_then_played(self):
+        self.have(f"""echo "$1|$WINEPREFIX|$GAMEID|$STORE|$PWD" >> {self.home}/started
+            menu="$WINEPREFIX/drive_c/users/steamuser/Desktop"; mkdir -p "$menu"; cd "$menu"
+            touch "The Game.lnk" "Uninstall The Game.lnk" "Profile folder.lnk"\nexit 3""")
+        setup = self.home / "Downloads/setup.exe"
+        setup.parent.mkdir()
+        setup.touch()
+        game = self.proton.add("  Red Dead\nRedemption 2 ", setup, True)
+        self.assertEqual((game.key, game.name), ("red-dead-redemption-2", "Red Dead Redemption 2"))
+        self.assertIn("Exec=valcon-gaming play proton red-dead-redemption-2\n", (self.home / "applications/valcon-game-red-dead-redemption-2.desktop").read_text())
+        self.assertEqual(self.proton.run([game.key]), 0)  # an installer's number says nothing
+        self.assertEqual(self.proton.run([game.key]), 3)
+        self.proton.run([game.key, "again"])
+        self.assertEqual(self.proton.run(["another"]), 0)
+        link = game.folder / "drive_c/users/steamuser/Desktop/The Game.lnk"
+        self.assertEqual((self.home / "started").read_text().splitlines(), [
+            f"{file}|{game.folder}|umu-1174180|egs|{file.parent}" for file in (setup, link, setup)])
+        self.assertEqual(self.proton.add("Red Dead Redemption 2", setup, True).key, "red-dead-redemption-2-2")
+        self.proton.Game(game.folder).remove()
+        self.assertEqual([game.key for game in self.proton.games()], ["red-dead-redemption-2-2"])
+        self.assertEqual(os.listdir(self.home / "applications"), ["valcon-game-red-dead-redemption-2-2.desktop"])
+
+    def test_programs_are_found_without_a_menu(self):
+        game = self.proton.add("Game", "/setup.exe", True)
+        drive = game.folder / "drive_c"
+        for name, size in (("GOG Games/Game/Game.exe", 9), ("GOG Games/Game/unins000.exe", 99), ("Program Files/Small.EXE", 1),
+                           ("Program Files/Internet Explorer/iexplore.exe", 9), ("windows/notepad.exe", 9)):
+            (drive / name).parent.mkdir(parents=True, exist_ok=True)
+            (drive / name).write_bytes(bytes(size))
+        self.assertEqual(list(game.programs()), ["Game", "Small"])
+
+    def test_a_damaged_note_hides_only_its_game(self):
+        self.proton.add("One", "/one.exe", False)
+        self.proton.add("Two", "/two.exe", False).note.write_text("[]")
+        self.assertEqual([game.name for game in self.proton.games()], ["One"])
+
+    def test_battlenet_comes_from_blizzard_once(self):
+        self.have()
+        def arrive(url, checksum, target):
+            self.assertTrue(url.startswith("https://downloader.battle.net/"))
+            target.write_text("new")
+        with mock.patch.object(self.proton, "download", side_effect=arrive), redirect_stdout(io.StringIO()):
+            self.proton.fetch_battlenet()
+            self.proton.fetch_battlenet()
+        game, = self.proton.games()
+        self.assertEqual((game.name, pathlib.Path(game.setup).read_text(), game.start), ("Battle.net", "new", None))
+
+    def test_only_the_game_itself_counts_as_showing(self):
+        def start(name, folder):
+            """Something that sleeps, with this name."""
+            process = subprocess.Popen([name, "1000"], executable="/usr/bin/sleep", env={"WINEPREFIX": f"{folder}/pfx/"})
+            self.addCleanup(lambda: (process.kill(), process.wait()))
+        for name in ("C:\\windows\\system32\\explorer.exe", "\\\\?\\X:\\share\\xalia\\xalia.exe", "/usr/bin/python3"):
+            start(name, self.proton.GAMES / "one")
+        start("Z:\\game.exe", self.home / "another")
+        self.assertFalse(self.proton.showing())
+        for name in ("bin\\Game.exe", "C:\\windows\\system32\\msiexec.exe"):
+            with self.subTest(name):
+                start(name, self.proton.GAMES / "one")
+                self.assertTrue(self.proton.showing())
+
+    def test_a_hanging_game_is_closed_with_all_it_started(self):
+        place = self.home / "place"
+        self.have()
+        script(place / "game", "trap '' TERM\nsleep 1000 &\nsleep 1000")
+        self.proton.UMU.write_text(f"#!/usr/bin/python3\nimport subprocess, sys\nsys.exit(subprocess.run(['{place}/game']).returncode != 0)\n")
+        process = subprocess.Popen(["python3", self.proton.UMU])
+        self.addCleanup(process.kill)
+        while len(found := self.proton.below(process.pid)) < 3:
+            time.sleep(.05)
+        self.assertEqual(self.proton.running(), process.pid)
+        self.proton.close()
+        self.assertEqual(process.wait(10), 1)
+        self.assertFalse([number for number in found if self.proton.said(number, "cmdline")[1:]])
+        self.assertIsNone(self.proton.running())
+
+
 class AntiCheat(ContainerCase):
     """A start for games with strict anti-cheat. Folders stand in for what the firmware and the core say."""
 
@@ -749,6 +893,115 @@ class Window(WindowCase):
         self.assertNotIn("Open GeForce NOW", self.reads())
         self.press("Steam")
         self.until("Get Steam")
+
+    def windows_games(self):
+        """The gaming home, turned to Windows games, with a file to choose."""
+        import proton
+        self.proton = proton
+        self.enterContext(mock.patch.multiple(proton, GAMES=self.place / "Games", MENU=self.place / "menu", PLACE=self.place / "proton",
+                                              UMU=self.place / "proton/umu-run", running=lambda: None,
+                                              ready=lambda: (self.place / "ready-proton").exists(), current=lambda: True))
+        self.file = self.place / "setup_dead_space.exe"
+        self.file.touch()
+        self.asked = self.enterContext(mock.patch("proton_pages.QFileDialog.getOpenFileName", return_value=(str(self.file), "")))
+        self.go_home()
+        self.press("Windows games from files, and Battle.net")
+
+    def test_the_gaming_home_adds_a_windows_game(self):
+        self.windows_games()
+        self.answers("== Getting Windows games", "%% 0.3 Downloading, 250 of 599 MB", then=f"touch {self.place}/ready-proton")
+        self.press("Get it")
+        self.until("Add a game from its installer")
+        self.assertEqual(self.called()[0], "--progress fetch proton")
+        self.press("Add a game")
+        self.press("Choose a file")
+        self.assertTrue(self.button("This file installs the game").isChecked())
+        self.write("Name of the game", " ")
+        self.assertFalse(self.button("Add it").isEnabled())
+        self.write("Name of the game", "Dead Space")
+        self.press("Add it")
+        self.answers()
+        self.press("Install")
+        self.until("Opening Dead Space")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton dead-space")
+
+        # The installer left two programs.
+        game, = self.proton.games()
+        for name in ("Dead Space", "Dead Space Benchmark"):
+            place = game.folder / f"drive_c/users/steamuser/Desktop/{name}.lnk"
+            place.parent.mkdir(parents=True, exist_ok=True)
+            place.touch()
+        self.window.come("proton")
+        self.assertIn("Dead Space is installed.", self.reads())
+        self.press("Choose")
+        self.press("Dead Space")
+        self.assertIn("Dead Space is ready.", self.reads())
+        self.window.come("proton-stopped")
+        self.assertIn("Dead Space stopped right after it started.", self.reads())
+
+        self.press("Change Dead Space")
+        self.press("Run its installer again")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton dead-space again")
+        self.window.come("proton")
+        self.press("Change Dead Space")
+        self.press("Remove it")
+        self.assertTrue(game.folder.exists())
+        self.press("Remove it")
+        self.assertFalse(game.folder.exists())
+        self.assertIn("Add a game from its installer", self.reads())
+
+    def test_the_gaming_home_shows_which_shooters_run(self):
+        self.go_home()
+        self.enterContext(mock.patch.object(self.steam, "running", return_value=None))
+        ready = self.enterContext(mock.patch.object(self.steam, "ready", return_value=True))
+        self.window.come("steam")
+        self.press("Does my game work?")
+        self.assertIn("Valorant", self.reads())
+        self.answers()
+        self.press("Counter-Strike 2")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play steam://store/730")
+        self.window.come("steam")
+        self.press("Does my game work?")
+        ready.return_value = False
+        self.press("THE FINALS")
+        self.assertIn("Get Steam first.", self.reads())
+
+    def test_the_gaming_home_gets_battlenet_and_opens_its_installer(self):
+        self.windows_games()
+        (self.place / "ready-proton").touch()
+        self.window.come("proton")
+        self.press("Add a game")
+        self.answers("== Getting Battle.net", "Error: no connection", code=1)
+        self.press("Get Battle.net, for World of Warcraft and Diablo")
+        self.until("no connection")
+        self.assertEqual(self.called()[0], "--progress fetch battlenet")
+        self.proton.add("Battle.net", self.file, True)
+        self.press("Steam and other stores")
+        self.press("Windows games from files, and Battle.net")
+        self.assertIn("Battle.net is not installed yet.", self.reads())
+        self.press("Add a game")
+        self.assertNotIn("Get Battle.net", self.reads())
+
+    def test_the_gaming_home_finds_a_game_that_was_moved_and_closes_one(self):
+        self.windows_games()
+        (self.place / "ready-proton").touch()
+        for name in ("One", "Two"):
+            self.proton.add(name, "/gone.exe", False)
+        self.window.come("proton")
+        self.assertIn("Two is not where it was.", self.reads())
+        self.press("Find it")
+        self.assertIn("Two is ready.", self.reads())
+        self.press("Your games")
+        self.press("One")
+        self.assertIn("One is not where it was.", self.reads())
+        with mock.patch.object(self.proton, "running", return_value=os.getpid()), mock.patch.object(self.proton, "close") as close:
+            self.window.come("proton")
+            self.assertIn("Two is open.", self.reads())
+            self.press("Close it")
+            close.assert_called_once()
 
     def test_the_gaming_home_says_what_security_mode_stops(self):
         usb = self.place / "authorized_default"
