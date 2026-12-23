@@ -85,11 +85,16 @@ terminal.
 The large words in that card say what matters now, such as "Everything is fine." or "The
 firewall is off.", and its main button leads to what to do about it.
 
-In QML the cut corner is ready to use:
+In QML the card and the cut corner are ready to use. `warm`, from 0 to 1, lights a card in the accent color, for
+the one entry that is selected or that matters most:
 
     import com.cazonet.valcon as Valcon
 
+    Valcon.Card { width: 320; height: 120; radius: 14; cut: 22; warm: 0.2 }
     Valcon.Cut { width: 120; height: 44; corner: 20; color: Kirigami.Theme.highlightColor }
+
+An app's first page is `ui.Opening` in `apps/`: the picture, a large sentence, a quiet one, and
+below them what to do first.
 
 ## Text
 
@@ -171,6 +176,11 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 
 ## Parts of the desktop
 
+- The side bar is 68 px wide and always shows, so that the falcon, which opens the Start menu, is
+  never out of sight. Hiding it is a setting.
+- The Start menu shows every app at once in a grid, with groups above. Its field is only as wide
+  as a name needs and grows when the user types.
+- Apps on the desktop are links in `~/Desktop`. Don't put any there by yourself.
 - The desktop file needs `Name`, `Comment`, `Icon`, `Categories` and `Keywords`. The launcher
   finds an app by its name and keywords. List the pages or tasks people look for as `Actions`,
   and the launcher finds those too.

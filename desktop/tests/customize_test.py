@@ -2,8 +2,8 @@
 """Boot the desktop ISO in QEMU and check what the user can change about its look.
 
 Changes the terminal, the wallpaper and the accent color with their commands, looks at the real
-display, presses the shortcuts and moves the pointer to the bar. Results go to
-tests/results/customize/. It takes about 40 minutes without KVM; --only repeats single parts,
+display, presses the shortcuts and uses the Start menu and the bar with the pointer. Results go to
+tests/results/customize/. It takes about 45 minutes without KVM; --only repeats single parts,
 without writing results.json.
 """
 import argparse, base64, json, pathlib, re, time
@@ -16,7 +16,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/customize")
-    p.add_argument("--only", nargs="+", choices=("bar", "terminal", "tiling", "pictures", "shortcuts"))
+    p.add_argument("--only", nargs="+", choices=("start", "bar", "terminal", "tiling", "pictures", "shortcuts"))
     p.add_argument("--graphics", choices=("gpu", "software"), help="how the desktop draws, instead of what the login finds out")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
@@ -71,6 +71,71 @@ def main():
 
     def konsole(what):
         return vm.run(f"s=$(qdbus6 | grep -o 'org.kde.konsole-[0-9]*' | tail -1); qdbus6 $s {what}")[1]
+
+    def start():
+        """The Start menu and apps on the desktop, all with the mouse, as on Windows."""
+        def click(x, y, button="left", times=1):
+            vm.point(x, y)
+            time.sleep(.3 * SLOW)   # the first movement only shows the name of what is there
+            vm.point(x + 1, y)
+            for _ in range(times):
+                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": True}}])
+                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": False}}])
+
+        def shows(area, act):
+            """Whether something new comes up in a part of the display."""
+            before = vm.rows(**area)
+            act()
+            shown = vm.wait_for_change(before, 20 * SLOW, **area)
+            vm.settle(20 * SLOW)
+            return shown
+
+        def desktop():
+            return vm.run("ls ~/Desktop")[1].split("\n")
+
+        sheet, free = dict(left=120, top=20, right=900, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
+        corner = dict(left=1780, top=0, right=1910, bottom=120)
+        vm.run("rm -f ~/Desktop/*; pkill -x konsole")
+        vm.point(960, 1000)
+        vm.settle(20 * SLOW)
+        check("The falcon opens the Start menu", shows(sheet, lambda: click(35, 38)))
+        vm.screenshot("0-start-menu")
+        click(160, 190, "right")   # the first app
+        time.sleep(3 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-start-menu-app")
+        added = shows(corner, lambda: (vm.key("down"), vm.key("ret")))
+        vm.key("esc")
+        found = desktop()
+        check("Its menu puts an app on the desktop", len(found) == 1 and found[0].endswith(".desktop"), " ".join(found))
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon")
+
+        def drag():
+            vm.point(1850, 50)
+            send("btn", "left", True)
+            for step in range(1, 9):
+                vm.point(1850 - 500 * step // 8, 50 + 350 * step // 8)
+                time.sleep(.2 * SLOW)
+            send("btn", "left", False)
+
+        moved = shows(free, drag)
+        vm.point(960, 1000)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon-moved")
+        check("The icon shows there and can be moved", added and moved and desktop() == found)
+        program = vm.run("grep -m1 -o '^Exec=[^ ]*' ~/Desktop/*.desktop")[1].removeprefix("Exec=")
+        click(1350, 400, times=2)
+        rc, out = vm.wait(f"pgrep -af '{program}'", 30 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon-opened")
+        check("A double click opens the app", rc == 0 and program, f"{program}: {out}")
+        vm.run(f"pkill -f '{program}'")
+        vm.settle(20 * SLOW)
+        click(1350, 400)
+        vm.key("delete")
+        rc, _ = vm.wait("test -z \"$(ls ~/Desktop)\"", 20 * SLOW)
+        check("The Delete key takes it off the desktop, and the app stays", rc == 0 and vm.run(f"command -v {program}")[0] == 0)
 
     def bar():
         """The side bar where it hides: its edge brings it up, also where it was moved to and on a smaller screen."""
@@ -247,6 +312,8 @@ def main():
         """Off, on, other gaps while it runs, and off again."""
         places = ('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
                   '.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(",")).join(" ")')
+
+        vm.run("valcon-desktop bar-hiding autohide")   # the places below are counted from the edge of the display
 
         def windows(expected, seconds=20 * SLOW):
             """Place and size of each terminal window, once they are as expected."""
@@ -431,7 +498,7 @@ def main():
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
                " qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure")   # the test takes long
 
-        for run_part in (bar, terminal, tiling, pictures, shortcuts):
+        for run_part in (start, bar, terminal, tiling, pictures, shortcuts):
             if not a.only or run_part.__name__ in a.only:
                 run_part()
         vm.serial.sendall(b"sudo systemctl poweroff\n")
