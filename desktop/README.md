@@ -298,6 +298,19 @@ Btrfs can repair its own tables, but not a file: that comes back from a backup. 
 without checksums, for speed. There the check finds what can't be read any more, but not a
 file that was changed by a fault. `journalctl -u 'valcon-disk-check@*'` shows what it did.
 
+## Lock for the start menu
+
+Settings, Security, Safety check has a switch "Lock the start menu", off at first. `valcon-settings/start-lock`
+makes a code of 12 digits, shows it once and keeps only its hash; `/etc/grub.d/46_valcon-lock` puts it into each new
+start menu. Starting and going back to before an update need no code. Changing an entry and GRUB's command line do,
+and a start that fails restarts the computer.
+
+- It stops someone at the keyboard, not someone who starts another system from a USB stick or takes the disk out.
+- The way back in with `valcon.security=off` is typed in the start menu, so with the lock it needs the code too.
+- Going back to before the lock was turned on also turns it off.
+
+`settings/tests/test_start_lock.py` looks at the files, `tests/undo_test.py --locked` tries it in virtual machines.
+
 ## Keep it fast
 
 A live system starts from the same image every time, so anything it sets up at the first

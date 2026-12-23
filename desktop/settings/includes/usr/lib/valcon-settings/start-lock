@@ -1,0 +1,102 @@
+#!/usr/bin/python3 -I
+"""Lock the start menu, so that nobody changes how this Valcon starts without a code.
+
+    start-lock on     make a new code, lock the menu and print the code. It is shown only this once
+    start-lock off    open the menu again
+
+Starting stays as it is, also going back to before an update. Only changing an entry ("e") and GRUB's
+command line ("c") ask, and a start that fails restarts the computer.
+
+This stops someone at the keyboard. It doesn't stop someone who starts another system from a USB
+stick or takes the disk out, because /boot is not encrypted. For the same reason the code is made
+here: a password of the owner would lie on /boot as a hash that everybody with the disk can try out.
+Digits are at the same place on every keyboard, and GRUB knows only the American one.
+"""
+import hashlib
+import os
+import pathlib
+import re
+import secrets
+import subprocess
+import sys
+
+LOCK = pathlib.Path("/etc/valcon-start/lock")       # /etc/grub.d/46_valcon-lock reads it
+MENU = pathlib.Path("/boot/grub/grub.cfg")
+NAME = "1"
+ROUNDS = 10000
+
+
+def hashed(code, salt=None):
+    """What grub-mkpasswd-pbkdf2 prints, without a program that wants a terminal."""
+    salt = salt or secrets.token_bytes(64)
+    result = hashlib.pbkdf2_hmac("sha512", code.encode(), salt, ROUNDS, 64)
+    return f"grub.pbkdf2.sha512.{ROUNDS}.{salt.hex().upper()}.{result.hex().upper()}"
+
+
+def locked(text):
+    """Does this menu ask for the code, and only for changes?"""
+    entries = re.findall(r"^\s*(?:menuentry|submenu)\s.*$", text, re.M)
+    return bool(entries) and f"password_pbkdf2 {NAME} grub." in text and all(" --unrestricted " in each for each in entries)
+
+
+def write(text):
+    LOCK.parent.mkdir(mode=0o755, exist_ok=True)
+    new = LOCK.with_suffix(".new")
+    new.unlink(missing_ok=True)
+    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    new.replace(LOCK)
+
+
+def language():
+    """The system's language, because GRUB's menu takes it over."""
+    try:
+        found = re.search(r'^LANG="?([\w.@-]+)"?\s*$', pathlib.Path("/etc/default/locale").read_text(), re.M)
+    except OSError:
+        found = None
+    return found[1] if found else "C.UTF-8"
+
+
+def make_menu():
+    done = subprocess.run(["/usr/sbin/update-grub"], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    return done.returncode == 0
+
+
+def turn(on):
+    before = LOCK.read_text() if LOCK.exists() else None
+    code = f"{secrets.randbelow(10 ** 12):012}" if on else None
+    if on:
+        write(hashed(code) + "\n")
+    else:
+        LOCK.unlink(missing_ok=True)
+    if make_menu() and locked(MENU.read_text(errors="replace")) == on:
+        os.sync()
+        return code
+    # The menu that was there works, so go back to it.
+    if before is None:
+        LOCK.unlink(missing_ok=True)
+    else:
+        write(before)
+    make_menu()
+    raise SystemExit("The start menu could not be changed. It is as it was before.")
+
+
+def main():
+    if sys.argv[1:] not in (["on"], ["off"]):
+        raise SystemExit("Usage: start-lock on|off")
+    if os.geteuid():
+        raise SystemExit("Only an administrator can do that.")
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG=language())
+    os.umask(0o022)
+    if not MENU.exists():
+        raise SystemExit("This Valcon has no start menu of its own to lock.")
+    code = turn(sys.argv[1] == "on")
+    if code:
+        print(code)
+
+
+if __name__ == "__main__":
+    main()

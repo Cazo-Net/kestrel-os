@@ -195,11 +195,12 @@ def write_menu(found):
         variables |= set(re.findall(r"\$\{?(\w+)", kernel[2]))
         folder = f"/valcon-undo/{p['id']}"
         # "noresume": a hibernated system would wake up instead of going back.
+        # "--unrestricted" and valcon_lock: with a locked start menu (/etc/grub.d/46_valcon-lock), going back needs no code.
         # The menu cuts long lines at their end, so the time comes first.
         what, _, when = title(p).rpartition(" (")
         name = re.sub(r"[^\w ,.:+()-]", "", f"{when[:-1]} - {what}")
         entries.append(f"""\
-	menuentry '{name}' --class undo --class valcon --id valcon-undo-{p['id']} {{
+	menuentry '{name}' --class undo --class valcon --id valcon-undo-{p['id']} --unrestricted {{
 		load_video
 		set gfxpayload=keep
 		insmod gzio
@@ -207,14 +208,14 @@ def write_menu(found):
 		insmod part_msdos
 		insmod ext2
 		search --no-floppy --fs-uuid --set=root {uuid}
-		linux {folder}/{kernel[1]} {kernel[2]} noresume valcon.undo={p['id']} valcon.boot={uuid}
+		linux {folder}/{kernel[1]} {kernel[2]} noresume valcon.undo={p['id']} valcon.boot={uuid} $valcon_lock
 		initrd {' '.join(folder + f for f in initrd[1].split())}
 	}}
 """)
     # /etc/grub.d/11_valcon-undo sets the title: it says more after a start that failed.
     text = "".join(entries)
     if entries:   # The menu shows pictures of names. In here GRUB writes them itself, with the theme that has letters.
-        text = ('submenu "$valcon_undo_title" --class undo --class valcon --id valcon-undo {\n'
+        text = ('submenu "$valcon_undo_title" --class undo --class valcon --id valcon-undo --unrestricted {\n'
                 '\tif [ -n "$valcon_letters" ]; then set theme=$valcon_letters; fi\n' + text + "}\n")
     # Kernel options may use variables, and entries in a submenu see only those that are exported.
     text = "".join(f"export {v}\n" for v in sorted(variables)) + text

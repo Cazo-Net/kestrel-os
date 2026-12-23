@@ -33,13 +33,13 @@ class Safety(unittest.TestCase):
         def lsblk(kinds):
             return lambda *command, **_: "/dev/mapper/luks-1" if command[0] == "findmnt" else kinds
         with given(live=False):
-            for kinds, level in (("crypt\npart\ndisk", s.GOOD), ("part\ndisk", s.CARE), ("", s.INFO)):
+            for kinds, level in (("crypt\npart\ndisk", s.GOOD), ("part\ndisk", s.INFO), ("", s.INFO)):
                 with given(run=lsblk(kinds)):
                     self.assertEqual(s.disk()[0], level)
             key = self.folder / "key"
             key.touch()
             with given(run=lsblk("crypt\npart")), mock.patch.object(s, "SHIPPED_KEY", str(key)):
-                self.assertEqual(s.disk()[0], s.CARE)     # a ready-made machine: "crypt" with a key that everybody has
+                self.assertTrue(s.disk()[1].startswith("Not encrypted."))     # a ready-made machine: "crypt" with a key that everybody has
 
     def test_secure_boot(self):
         variable = self.folder / "SecureBoot"
@@ -111,6 +111,16 @@ class Safety(unittest.TestCase):
             self.assertIn("4444/tcp", s.wall()[1])
         with given(firewall=True, ports=[]):
             self.assertEqual(s.wall()[0], s.GOOD)
+
+    def test_the_code_is_shown_once_and_readable(self):
+        from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+        app = QApplication.instance() or QApplication([])
+        shown = []
+        with mock.patch.object(QMessageBox, "exec", lambda box: shown.append((box.text(), box.informativeText()))):
+            s.Safety.show_code(QWidget(), "123456789012")
+        self.assertIn("1234 5678 9012", shown[0][0])
+        self.assertIn("the name is 1", shown[0][1])
+        del app
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -I
+"""Lock the start menu, when the owner turned that on in Valcon Settings (valcon-settings/start-lock).
+
+GRUB then asks for the code before each entry, so this comes behind all entries and marks them as free
+to start. It writes to the file that already holds them, and moves on the end where the next script writes.
+"""
+import os
+import pathlib
+import re
+
+LOCK = pathlib.Path("/etc/valcon-start/lock")
+
+try:
+    code = LOCK.read_text().strip()
+except OSError:
+    code = ""
+if re.fullmatch(r"grub\.pbkdf2\.sha512\.\d+\.[0-9A-F]+\.[0-9A-F]+", code) and os.path.isfile("/proc/self/fd/1"):
+    with open("/proc/self/fd/1", encoding="utf-8", errors="surrogateescape") as file:
+        text = file.read()
+    text = re.sub(r"^(\s*(?:menuentry|submenu)\s(?!.* --unrestricted ).*)\{[ \t]*$", r"\1--unrestricted {", text, flags=re.M)
+    # A start that fails restarts the computer.
+    text = re.sub(r"^(\s*linux\s+\S*/vmlinuz\S*(?!.* panic=).*?)[ \t]*$", r"\1 panic=10", text, flags=re.M)
+    # Submenus see only what is exported. valcon_lock is for the entries of valcon-undo.
+    text += f"""set superusers="1"
+export superusers
+password_pbkdf2 1 {code}
+set valcon_lock=panic=10
+export valcon_lock
+"""
+    data = text.encode("utf-8", "surrogateescape")
+    os.lseek(1, 0, os.SEEK_SET)
+    os.ftruncate(1, 0)
+    while data:
+        data = data[os.write(1, data):]
