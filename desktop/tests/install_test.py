@@ -582,7 +582,7 @@ def main():
         root = out.splitlines()[-1]
         check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
-        rc, out = vm.sh("for p in $(lsblk -nro NAME,PARTLABEL /dev/vda | awk '$2 ~ /^valcon/ {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
+        rc, out = vm.sh("for p in $(lsblk -nro NAME,TYPE,PTTYPE,PARTLABEL /dev/vda | awk '$2 == \"part\" && ($3 == \"dos\" || $4 ~ /^valcon/) {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
         check("Valcon's partitions start at full MiB, and the installer's sfdisk is gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
         needs = [l for l in (TOP / "desktop/undo/packages.list").read_text().split("\n") if l and l[0] != "#"]
         rc, out = vm.sh(f"apt-mark showmanual {' '.join(needs)} | wc -l; swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
@@ -591,7 +591,7 @@ def main():
               and undo["available"] and not undo["points"], out)
         rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
         check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
-        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
+        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'import sys; sys.path[:0] = [\".\", \"/usr/lib/valcon\"]; from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
         check("Valcon Settings shows the system's disk once", out.endswith("[('valcon', '/')]"), out)
         if a.windows:
             before = (a.work / "checksum").read_text().split()
