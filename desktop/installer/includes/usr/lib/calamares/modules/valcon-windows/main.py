@@ -1,4 +1,4 @@
-"""Stop before the disk changes if shrinking Windows would damage it.
+"""Stop before the disk changes if that would damage Windows, or if Valcon could not start beside Debian.
 
 The partitioning library runs ntfsresize with --force, which skips these checks.
 """
@@ -11,7 +11,7 @@ import windows_disks
 
 
 def pretty_name():
-    return "Checking that Windows is safe to keep."
+    return "Checking the systems that are already here."
 
 
 def run():
@@ -19,6 +19,8 @@ def run():
     choice = (storage.value("partitionChoices") or {}).get("install")
     disk = (storage.value("bootLoader") or {}).get("installPath")
     problem = windows_disks.problem(windows_disks.find(), choice, disk)
+    if not problem and storage.value("firmwareType") == "efi":
+        problem = windows_disks.debian_problem(choice)
     if problem:
         return ("Nothing was changed on this computer", problem)
     return None
