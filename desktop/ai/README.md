@@ -25,6 +25,25 @@ waits for a yes. These commands run outside the sandbox, because they talk to th
 
 The model server runs in its own sandbox and is reached through a socket in the user's private folder.
 
+## Settings, effort and models
+
+    valcon-ai settings                  # every setting and what it does
+    valcon-ai effort high               # low, medium or high
+    valcon-ai model                     # the models: which are here, which is in use
+    valcon-ai model get large           # download one; a stopped download goes on where it was
+    valcon-ai model use large           # switch
+    valcon-ai model add ~/my.gguf       # keep a model file of your own in the list
+    valcon-ai model remove large
+
+In a chat the same are `/settings`, `/set`, `/effort` and `/model`, and `/open` and `/new` move to a client's folder.
+
+Effort decides whether the model thinks before it answers, how long an answer may be and how many steps it takes:
+low (short answers, 3 steps), medium (the default) and high (thinks first, 8 steps, several times slower).
+
+A model from the list is downloaded only when the user asks, is pinned by its SHA-256, and goes to
+`~/.local/share/valcon-ai/models/`. The download is the only part of the assistant that uses the network; the
+model server still runs without it. A user's own file runs in the same sandbox.
+
 ## Changing the look
 
 Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
@@ -62,11 +81,11 @@ Results of the last real-model run are in `tests/results/`.
 | --- | --- |
 | `includes/usr/lib/valcon-ai/` | The assistant, in Python |
 | `includes/usr/share/valcon-ai/` | Model list, chat template and notes about Valcon that the assistant looks things up in |
-| `includes/etc/valcon-ai/config.toml` | Settings: name, model, context, threads, scan speed |
+| `includes/etc/valcon-ai/config.toml` | Settings: name, model, effort, context, threads, scan speed |
 | `runtime/build.sh` | Builds llama.cpp's server as a Debian package |
 
-To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai.desktop`. To add a model, add it to
-`models.toml`. Licences are in `includes/usr/share/doc/valcon-ai/THIRD-PARTY.md`.
+To rename the assistant, change `name` in `config.toml` and `Name` in `valcon-ai.desktop`. To add a model to the
+list, add it to `models.toml` with its size and SHA-256. Licences are in `includes/usr/share/doc/valcon-ai/THIRD-PARTY.md`.
 
 ## Measured
 
