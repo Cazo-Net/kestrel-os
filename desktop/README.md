@@ -472,6 +472,13 @@ stands in front of it and tries those again with libarchive, but never calls an 
 `usbmuxd` brings the files of an iPhone to Valcon Files, except for the gaming account. `iio-sensor-proxy` tells
 KDE how a foldable laptop or a tablet is held.
 
+### Printers
+
+Printers of the last ten years need no driver. For older ones the image has Debian's free drivers (about 4 MB to
+download), and `system-config-printer-udev` sets a USB printer up when it is plugged in, with a message once it is
+ready. `settings/tests/usb_printer.py` plugs in a pretended one. Some printers have no free driver, such as
+Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which Valcon doesn't bring.
+
 ### Clear voice
 
 Sound, Clear voice takes noise and echo out of the microphone for every app that listens to it. PipeWire already
@@ -535,6 +542,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- Older printers were tried with a pretended USB printer, never with a real one.
 - No real iPhone, foldable laptop or tablet was tried.
 - Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.

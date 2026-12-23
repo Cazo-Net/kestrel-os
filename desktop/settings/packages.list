@@ -30,6 +30,19 @@ cups-pk-helper
 ipp-usb
 print-manager
 system-config-printer
+# Printers that need a driver, mostly older ones, set themselves up when they are plugged in
+foomatic-db-compressed-ppds
+printer-driver-brlaser
+printer-driver-c2esp
+printer-driver-escpr
+printer-driver-foo2zjs
+printer-driver-gutenprint
+printer-driver-hpcups
+printer-driver-min12xxw
+printer-driver-ptouch
+printer-driver-pxljr
+printer-driver-splix
+system-config-printer-udev
 # What apps from Flathub may reach, in every detail
 kde-config-flatpak
 # Users, storage, tablets, Thunderbolt, color profiles
