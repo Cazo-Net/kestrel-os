@@ -1,0 +1,82 @@
+Two fixes for xwayland-satellite 0.8.3, under its license, the MPL 2.0.
+
+1. Java's windows (Burp Suite, ZAP) got no keys after a switch from another window, until a click inside:
+   the window's own wish to take the focus was looked up on the keyboard instead of on the window.
+2. Text copied in older X11 programs could not be pasted into Wayland programs, because it was offered
+   under its X11 name only.
+
+--- a/src/server/event.rs
++++ b/src/server/event.rs
+@@ -854,10 +854,12 @@
+                 let mut query = surface.data().copied().and_then(|key| {
+                     state
+                         .world
+-                        .query_one::<(&x::Window, &WlSurface, Option<&OnOutput>)>(key)
++                        .query_one::<(&x::Window, &WlSurface, Option<&OnOutput>, &WindowData)>(key)
+                         .ok()
+                 });
+-                let Some((window, surface, output)) = query.as_mut().and_then(|q| q.get()) else {
++                let Some((window, surface, output, window_data)) =
++                    query.as_mut().and_then(|q| q.get())
++                else {
+                     return;
+                 };
+                 state.last_kb_serial = Some((
+@@ -868,8 +870,9 @@
+                     serial,
+                 ));
+                 let output_name = get_output_name(output, &state.world);
+-                let window_data = data.get::<&WindowData>();
+-                let has_take_focus = window_data.as_ref().is_some_and(|d| d.attrs.has_take_focus);
++                // Java's windows take the focus themselves, and get no keys if it is given to them.
++                let has_take_focus =
++                    window_data.attrs.has_take_focus && !window_data.attrs.accepts_input;
+                 state.to_focus = Some(FocusData {
+                     window: *window,
+                     output_name,
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -758,9 +758,9 @@
+                     self.connection.send_take_focus(window);
+                 } else {
+                     self.connection.focus_window(window, output_name);
+-                    if !is_popup {
+-                        self.last_focused_toplevel = Some(window);
+-                    }
++                }
++                if !is_popup {
++                    self.last_focused_toplevel = Some(window);
+                 }
+             } else if self.unfocus {
+                 self.connection.focus_window(x::WINDOW_NONE, None);
+--- a/src/xstate/selection.rs
++++ b/src/xstate/selection.rs
+@@ -477,7 +477,7 @@
+         }
+ 
+         let selection = get_atom_name(connection, self.atom);
+-        let mimes = targets
++        let mut mimes: Vec<SelectionTargetId> = targets
+             .iter()
+             .copied()
+             .filter(|atom| ![atoms.targets, atoms.multiple, atoms.save_targets].contains(atom))
+@@ -499,6 +499,19 @@
+             })
+             .collect();
+ 
++        // Wayland programs ask for text by its MIME type only.
++        const UTF8: &str = "text/plain;charset=utf-8";
++        let text = mimes.iter().find(|t| t.name == "UTF8_STRING");
++        let text = text.map(|t| (t.target, t.property));
++        if let (Some((target, property)), false) = (text, mimes.iter().any(|t| t.name == UTF8)) {
++            mimes.push(SelectionTargetId {
++                name: UTF8.to_string(),
++                target,
++                property,
++                source: None,
++            });
++        }
++
+         let selection = Rc::new(Selection {
+             mimes,
+             connection: connection.clone(),

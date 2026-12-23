@@ -8,3 +8,5 @@ python3-pyside6.qtwidgets
 qt6-svg-plugins
 # reads the text in screenshots
 tesseract-ocr
+# programs for the older X11 display, such as ZAP and Burp Suite, in client mode; see x11/build.sh
+valcon-xwayland-satellite

@@ -14,6 +14,9 @@ rfkill
 bluez
 bluez-obexd
 libspa-0.2-bluetooth
+# Phone link, built with fixes in kdeconnect/, and browsing the files of an Android phone
+kdeconnect
+sshfs
 # Sound
 pulseaudio-utils
 wireplumber
@@ -27,6 +30,8 @@ cups-pk-helper
 ipp-usb
 print-manager
 system-config-printer
+# What apps from Flathub may reach, in every detail
+kde-config-flatpak
 # Users, storage, tablets, Thunderbolt, color profiles
 accountsservice
 # Fingerprints: the lock screen takes a finger beside the password, and the page for users adds one

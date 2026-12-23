@@ -1,0 +1,129 @@
+#!/usr/bin/python3 -I
+"""What happened to this computer in the last 30 days, from the system's journal, as JSON for the Timeline page.
+
+pkexec starts it without a password for an administrator who sits at the computer (50-valcon-settings.rules).
+It therefore tells little: of a command only its name and first word, because the rest can hold a password.
+"""
+import json
+import os
+import re
+import subprocess
+
+SINCE = "--since=-30days"
+FLATPAK = "c7b39b1e006b464599465e105b361485"
+FOUND = re.compile(r"usb ([\d.-]+): New USB device found, idVendor=(\w+), idProduct=(\w+)")
+DETAIL = re.compile(r"usb ([\d.-]+): (Product|Manufacturer|SerialNumber): (.*)")
+KEYBOARD = re.compile(r"USB HID v\S+ Keyboard \[(.*)\] on ")
+COMMAND = re.compile(r"^\s*([\w.-]+) ?: .*?COMMAND=([^\]]*)")
+REFUSED = re.compile(r"pam_unix\(([\w-]+):auth\): authentication failure;.* user=([\w.-]+)")
+REFUSED_MORE = re.compile(r"PAM (\d+) more authentication failures?;")
+ACCOUNT = re.compile(r"(new|delete) user:? (?:name=|')([\w.-]+)")
+# What Valcon asks for by itself while its windows are open
+QUIET = ("history",)
+
+
+def journal(*match):
+    done = subprocess.run(["/usr/bin/journalctl", "-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE,OPERATION,REF,RESULT", SINCE, *match],
+                          capture_output=True, text=True, errors="replace", env={"LC_ALL": "C.UTF-8"})
+    for line in done.stdout.splitlines():
+        entry = json.loads(line)
+        message = entry.get("MESSAGE") or ""
+        if isinstance(message, list):       # it has signs that are no text
+            message = bytes(message).decode(errors="replace")
+        yield int(entry["__REALTIME_TIMESTAMP"]) / 1e6, message, entry
+
+
+# Any program can write to the journal. What the kernel and root wrote is marked by journald itself, so those marks are used.
+def starts():
+    done = subprocess.run(["/usr/bin/journalctl", "-q", "--no-pager", "-o", "json", "--list-boots"], capture_output=True, text=True)
+    return [boot["first_entry"] / 1e6 for boot in json.loads(done.stdout or "[]")]
+
+
+def devices(entries, boots):
+    """What was plugged in. What is there at every start is left out, unless it is new."""
+    found, at = [], {}
+    for when, message, _entry in entries:
+        if m := FOUND.search(message):
+            at[m[1]] = {"time": when, "id": f"{m[2]}:{m[3]}", "keyboard": False}
+            found.append(at[m[1]])
+        elif (m := DETAIL.search(message)) and m[1] in at:
+            at[m[1]][m[2]] = m[3].strip()
+        elif m := KEYBOARD.search(message):
+            for one in reversed(found[-8:]):
+                if when - one["time"] < 10 and name(one) == m[1].strip():
+                    one["keyboard"] = True
+                    break
+    known, shown = set(), []
+    for one in found:
+        key = one["id"], one.get("SerialNumber")
+        start = max((b for b in boots if b <= one["time"] + 1), default=0)
+        new = key not in known
+        known.add(key)
+        if one["time"] - start > 60 or new and start != min(boots, default=0):
+            shown.append({"time": one["time"], "kind": "device", "name": title(one) or one["id"], "new": new, "keyboard": one["keyboard"]})
+    return shown
+
+
+def name(device):
+    return " ".join(filter(None, (device.get("Manufacturer"), device.get("Product"))))
+
+
+def title(device):
+    """The name without its maker twice, as in "Logitech Logitech Webcam"."""
+    maker, product = device.get("Manufacturer", ""), device.get("Product", "")
+    return product if maker and product.lower().startswith(maker.lower()) else name(device)
+
+
+def commands(entries):
+    for when, message, _entry in entries:
+        if (m := COMMAND.search(message)) and "authentication failure" not in message:
+            program, *rest = m[2].split() or [""]
+            program = os.path.basename(program)
+            first = f" {rest[0]}" if rest and re.fullmatch(r"[a-z][a-z-]*", rest[0]) else ""
+            if program not in QUIET:
+                yield {"time": when, "kind": "admin", "name": program + first, "user": m[1]}
+
+
+def refusals(entries):
+    """Wrong passwords. Several for the same place within ten minutes are one."""
+    shown = []
+    for when, message, _entry in entries:
+        last = shown[-1] if shown else None
+        if m := REFUSED.search(message):
+            if last and (last["place"], last["user"]) == (m[1], m[2]) and when - last["time"] < 600:
+                last["times"] += 1
+                last["time"] = when
+            else:
+                shown.append({"time": when, "kind": "password", "place": m[1], "user": m[2], "times": 1})
+        elif (m := REFUSED_MORE.search(message)) and last and when - last["time"] < 600:
+            last["times"] += int(m[1])
+    return shown
+
+
+def accounts(entries):
+    for when, message, _entry in entries:
+        if m := ACCOUNT.search(message):
+            yield {"time": when, "kind": "account", "name": m[2], "new": m[1] == "new"}
+
+
+def store(entries):
+    for when, _message, entry in entries:
+        kind, _, rest = (entry.get("REF") or "").partition("/")
+        change = {"deploy install": "Install", "deploy update": "Upgrade", "uninstall": "Remove"}.get(entry.get("OPERATION"))
+        if kind == "app" and change and entry.get("RESULT") != "0":
+            yield {"time": when, "kind": "program", "change": change, "name": rest.partition("/")[0]}
+
+
+def main():
+    boots = starts()
+    print(json.dumps([
+        *({"time": when, "kind": "start"} for when in boots),
+        *devices(journal("_TRANSPORT=kernel", r"--grep=usb [\d.-]+: (New USB device found|Product: |Manufacturer: |SerialNumber: )|USB HID .* Keyboard"), boots),
+        *commands(journal("_EXE=/usr/bin/sudo", "_EXE=/usr/bin/pkexec")),
+        *refusals(journal("--grep=authentication failure")),
+        *accounts(journal("_UID=0", "SYSLOG_IDENTIFIER=useradd", "SYSLOG_IDENTIFIER=userdel")),
+        *store(journal(f"MESSAGE_ID={FLATPAK}"))]))
+
+
+if __name__ == "__main__":
+    main()

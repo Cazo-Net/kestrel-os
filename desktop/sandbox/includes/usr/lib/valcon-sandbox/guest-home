@@ -1,0 +1,45 @@
+#!/usr/bin/python3 -I
+"""What the sandbox shows below its programs: open the file or the page again, look at the files, a terminal."""
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from PySide6.QtCore import QProcess, Qt, QTimer
+from PySide6.QtWidgets import QWidget
+
+from valcon_apps import ui
+
+what = os.environ["OPEN"]
+link = what.startswith(("http://", "https://"))
+
+
+def run(*command):
+    QProcess.startDetached(command[0], list(command[1:]))
+
+
+def again():
+    if link:
+        run("firefox-esr", what)
+    elif os.path.isdir(what):
+        run("valcon-files", what)
+    else:
+        run("kde-open", what)
+
+
+class Home(QWidget):
+    def __init__(self):
+        super().__init__()
+        buttons = [ui.button("Open the page" if link else "Open it again", again, main=True)]
+        if not link:
+            buttons.append(ui.button("Show the files", lambda: run("valcon-files", os.path.dirname(what))))
+        buttons.append(ui.button("Terminal", lambda: run("konsole")))
+        name = ui.label(ui.plain(what if link else os.path.basename(what), 90), "title")
+        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        note = ui.label("Programs take a moment to open here.", muted=True)
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setLayout(ui.box(1, name, note, ui.box(1, *buttons, 1, across=True), 1, margins=32, gap=16))
+        QTimer.singleShot(0, again)
+
+
+ui.start("valcon-sandbox", "Valcon Sandbox", Home)

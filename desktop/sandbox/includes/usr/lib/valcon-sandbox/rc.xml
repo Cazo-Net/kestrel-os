@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- The window manager inside the sandbox. There is no bar, so windows can't be minimized. -->
+<labwc_config>
+  <core><decoration>server</decoration></core>
+  <placement><policy>center</policy></placement>
+  <theme>
+    <titlebar><layout>:max,close</layout><showTitle>yes</showTitle></titlebar>
+    <cornerRadius>0</cornerRadius>
+    <keepBorder>no</keepBorder>
+    <font><name>Inter</name><size>10</size></font>
+  </theme>
+  <keyboard><default/></keyboard>
+  <mouse><default/></mouse>
+  <windowRules>
+    <windowRule identifier="valcon-sandbox" serverDecoration="no" skipWindowSwitcher="yes"><action name="Maximize"/></windowRule>
+    <!-- The first window of a program fills the screen, its dialogs don't. -->
+    <windowRule identifier="firefox-esr" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="valcon-editor" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="valcon-files" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="org.kde.okular" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="org.kde.gwenview" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="org.kde.ark" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="org.kde.konsole" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="org.kde.haruna" matchOnce="true"><action name="Maximize"/></windowRule>
+    <windowRule identifier="libreoffice*" matchOnce="true"><action name="Maximize"/></windowRule>
+  </windowRules>
+</labwc_config>

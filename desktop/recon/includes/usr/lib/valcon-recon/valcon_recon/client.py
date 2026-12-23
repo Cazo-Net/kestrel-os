@@ -14,7 +14,7 @@ from valcon_ai.text import clean, line
 from valcon_apps import ui
 
 from .gallery import Gallery, Reader
-from .sealed import Desk, Sealed, forget_clipboard
+from .sealed import Desk, Sealed, burp, forget_clipboard
 from .shots import Shots
 from .space import FIELDS, Busy
 
@@ -22,6 +22,14 @@ PROGRAMS = (("terminal", "Terminal", "utilities-terminal"), ("browser", "Browser
 VAULT = Path("/usr/share/applications/valcon-vault.desktop")
 SEALED = ("Programs in the sealed workspace see this client's files and no others. They use the same network, and nothing there checks "
           "that a target is approved. The files are kept when you close it, and only disk encryption protects them on this computer.")
+
+
+def testers():
+    """Programs for testing web applications by hand that are on this computer. They run in the sealed workspace."""
+    if Path("/usr/bin/zaproxy").exists():
+        yield "zap", "ZAP", "/opt/zaproxy/zap.ico"
+    if found := burp():
+        yield "burp", "Burp Suite", str(found[2] or "applications-internet")
 
 
 def outside(space):
@@ -150,12 +158,13 @@ class Window(ui.ThemeWatch, QMainWindow):
             state = f"Testing is approved until {scope.end}" if scope.end else "Testing is approved, with no end date"
         except ScopeError as e:
             state = line(e)[:1].upper() + line(e)[1:]
-        programs = [self.big(name, icon, lambda n=key: self.start(n)) for key, name, icon in PROGRAMS]
+        programs, more = ([self.big(name, icon, lambda n=key: self.start(n)) for key, name, icon in some] for some in (PROGRAMS, testers()))
         own = [self.big(name, icon, lambda a=argv: self.launch(a)) for name, icon, argv in outside(self.space)]
         for part in (ui.label(line(scope.client, 60), "title"),
                      ui.Card(ui.label(state, "strong"), ui.label("Approved: " + line(", ".join(scope.targets), 300), muted=True),
                              *([ui.label("Not: " + line(", ".join(scope.exclude), 300), muted=True)] if scope.exclude else [])),
-                     ui.label("In the sealed workspace", "strong"), ui.box(*programs, across=True)):
+                     ui.label("In the sealed workspace", "strong"), ui.box(*programs, across=True),
+                     *([ui.box(*more, across=True)] if more else [])):
             self.inside.addLayout(part) if isinstance(part, QLayout) else self.inside.addWidget(part)
         if own:
             self.inside.addWidget(ui.label("Valcon's own programs, for this client", "strong"))
@@ -166,6 +175,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.inside.addLayout(ui.box(ui.button("Add files", self.add, "document-open", tip="Copy files of yours into the workspace"), self.pictures, 1,
                                      ui.button("Close workspace", self.close_space, "window-close"), across=True))
         self.pages.setCurrentIndex(2)
+        self.resize(self.width(), max(self.height(), self.pages.currentWidget().heightForWidth(self.width())))   # or its text is cut off
         programs[0].setFocus()
 
     @staticmethod

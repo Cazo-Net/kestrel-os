@@ -771,6 +771,8 @@ class Window(QMainWindow):
             for other in item.offers:
                 if other is not o:
                     links.append(look.Pill("Use Debian's version" if other["source"] == "debian" else "Use Flathub's version", lambda other=other: self.choose(other)))
+        if o["source"] == "flathub" and self.has([o]):
+            links.append(look.Pill("Change what it can reach", lambda: QProcess.startDetached("/usr/bin/valcon-settings", ["permissions"])))
         if QUrl(o["homepage"]).scheme() in ("http", "https"):
             links.append(look.Pill("Open its website", lambda: QDesktopServices.openUrl(QUrl(o["homepage"]))))
             links[-1].setToolTip(o["homepage"])
