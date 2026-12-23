@@ -2,7 +2,7 @@
 """Write accepted.json for check-start: the checksums of the programs that start Valcon, from Debian's own packages, and
 the keys that a computer's firmware normally accepts.
 
-make-accepted --key NAME=FILE.der ... PACKAGE.deb ...    with shim-signed, grub-efi-amd64-signed and linux-image"""
+make-accepted --key NAME=FILE.der ... PACKAGE.deb ...    with shim-signed, grub-efi-amd64-signed, linux-image and, from Linux 7 on, linux-binary"""
 import argparse
 import hashlib
 import json
@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 PROGRAMS = {"usr/lib/shim/shimx64.efi.signed": "shim", "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed": "grub",
-            "boot/vmlinuz-*": "linux"}
+            "boot/vmlinuz-*": "linux", "usr/lib/modules/*/vmlinuz": "linux"}
 
 
 def checksum(data):

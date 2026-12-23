@@ -9,6 +9,7 @@
   },
   "programs": {
     "4723da70afd558617a87dadf9087ca335822c60e5f2aec0135fcc0122d3b96ff": "grub 1+2.12+9+deb13u4",
+    "9a7cfc14a8476af91537d2b625fc2044c43e79da01765fd033f8acbc42710b7f": "linux 7.3.4-1~bpo13+1",
     "f4166948f7adafa71e45c7ca5d30d97f78f382ecf1e3c8e4767b1ec1770cd52f": "shim 1.51~1+deb13u1+16.1-2~deb13u1",
     "f429f66753caf7324a9bfb6a9c3f66f91ce7439f25b6ec3a885fb0424550a501": "linux 6.12.122-1"
   }

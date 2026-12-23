@@ -48,10 +48,11 @@ The record also names the computer's disks. `valcon-gaming proof` only prints; a
 ## The list of accepted files
 
 ```sh
-./make-accepted --key NAME=certificate.der ... shim-signed_*.deb grub-efi-amd64-signed_*.deb linux-image-*.deb > accepted.json
+./make-accepted --key NAME=certificate.der ... shim-signed_*.deb grub-efi-amd64-signed_*.deb linux-*.deb > accepted.json
 ```
 
-It has to be made again for each new boot loader or kernel. The one here fits Linux 6.12.122.
+It has to be made again for each new boot loader or kernel. The one here fits Linux 6.12.122 and
+7.3.4. Only a start with 6.12.122 was tried.
 
 ## Tests
 
