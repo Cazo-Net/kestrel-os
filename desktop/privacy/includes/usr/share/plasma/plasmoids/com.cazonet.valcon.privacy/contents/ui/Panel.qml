@@ -85,6 +85,21 @@ Item {
             visible: text !== ""
             text: panel.now.detail
         }
+        RowLayout {
+            visible: panel.hub.address !== ""
+            spacing: panel.gap
+            ColumnLayout {
+                spacing: 0
+                Note { text: "Your address in the VPN" }
+                Words { text: panel.hub.address; font.family: "monospace"; wrapMode: Text.WrapAnywhere }
+            }
+            PC3.Button {
+                text: panel.hub.copied ? "Copied" : "Copy"
+                icon.name: panel.hub.copied ? "dialog-ok-apply" : "edit-copy"
+                Accessible.name: "Copy your address in the VPN"
+                onClicked: panel.hub.copyAddress()
+            }
+        }
         Words {
             visible: text !== ""
             text: panel.hub.problem

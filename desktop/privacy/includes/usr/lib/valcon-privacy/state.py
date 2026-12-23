@@ -32,6 +32,19 @@ def ways(addresses):
     return "outside" if "outside" in found else "vpn" if "vpn" in found else "none"
 
 
+def address():
+    """This computer's own address inside the VPN, or None. A VPN started in a terminal counts too."""
+    p = subprocess.run(["ip", "-j", "-d", "address", "show", "up"], capture_output=True, text=True)
+    try:
+        links = [link for link in json.loads(p.stdout) if link.get("linkinfo", {}).get("info_kind") in ("tun", "wireguard")]
+    except ValueError:
+        return None
+    links.sort(key=lambda link: link["ifname"] != TUNNEL)
+    found = [a for link in links for a in link["addr_info"] if a["scope"] == "global"]
+    found.sort(key=lambda a: a["family"] != "inet")
+    return found[0]["local"] if found else None
+
+
 def dns():
     try:
         lines = open("/etc/resolv.conf").read().splitlines()
@@ -62,7 +75,8 @@ def read(switch):
     if connected and seen:
         silent = seen["unanswered"] and time.time() - seen["unanswered"] > 10
         answers = not silent and (not seen["wireguard"] or time.time() - seen["handshake"] < 195)
-    result = {"vpn": active.get_id() if active else None, "connected": connected, "block": block, "answers": answers, "routes": routes}
+    result = {"vpn": active.get_id() if active else None, "connected": connected, "block": block, "answers": answers, "routes": routes,
+              "address": address()}
     outside = [kind for kind, w in routes.items() if w == "outside"]
     if block in ("unknown", "failed"):
         kind, title = "unknown", "The block is not working"
