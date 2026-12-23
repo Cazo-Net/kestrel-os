@@ -196,6 +196,21 @@ public:
     }
 
     using QProxyStyle::polish;
+    void polish(QPalette &palette) override
+    {
+        QProxyStyle::polish(palette);
+        // KDE makes these from the window's color. From one that is nearly black it makes a light blue.
+        if (palette.color(QPalette::Active, QPalette::Window).lightnessF() < .15) {
+            for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+                const QColor window = palette.color(group, QPalette::Window), text = palette.color(group, QPalette::WindowText);
+                palette.setColor(group, QPalette::Shadow, Qt::black);
+                palette.setColor(group, QPalette::Dark, mixed(window, Qt::black, .3));
+                palette.setColor(group, QPalette::Mid, mixed(window, text, .08));
+                palette.setColor(group, QPalette::Midlight, mixed(window, text, .13));
+            }
+        }
+    }
+
     void polish(QWidget *widget) override
     {
         // Applications can bring their own rows, but the usual ones get our highlight.
@@ -207,6 +222,10 @@ public:
         }
         if (widget->inherits("KDEPrivate::KPageListView") && !widget->findChild<PageList *>(Qt::FindDirectChildrenOnly)) {
             new PageList(widget);
+        }
+        // Gwenview brings a palette of its own, with KDE's light blue behind the folder's address.
+        if (widget->inherits("KUrlNavigator") && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
+            widget->parentWidget()->setBackgroundRole(QPalette::Window);
         }
         Terminal::adopt(widget);
     }
