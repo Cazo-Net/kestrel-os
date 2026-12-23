@@ -1,0 +1,45 @@
+#!/bin/sh
+# Make the key that signs Valcon's ready-made graphics driver. Run it once, on the key owner's own computer.
+# usage: make-key FOLDER, best on a USB stick that is used for nothing else
+#
+# FOLDER/valcon-drivers.key is the secret part. It never leaves the owner: whoever has it and its password can sign
+# code that runs with full rights on every computer that accepts the key. FOLDER/valcon-drivers.der is for everyone.
+set -eu
+umask 077
+folder=${1:?"usage: make-key FOLDER"}
+key=$folder/valcon-drivers.key
+certificate=$folder/valcon-drivers.der
+if [ -e "$key" ] || [ -e "$certificate" ]; then
+	echo "There is a key in $folder already. Nothing was changed." >&2
+	exit 1
+fi
+work=$(mktemp -d /dev/shm/valcon-key.XXXXXX) # in memory, so that the open key is never written to a disk
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+cat > "$work/settings" <<'END'
+[req]
+distinguished_name = name
+x509_extensions = use
+prompt = no
+[name]
+CN = Valcon Driver Signing
+[use]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+# Only for drivers (Linux's own number for that). shim then refuses it for boot loaders and for Linux itself.
+extendedKeyUsage = critical, codeSigning, 1.3.6.1.4.1.2312.16.1.2
+subjectKeyIdentifier = hash
+END
+openssl req -new -x509 -newkey rsa:2048 -noenc -sha256 -days 3650 -config "$work/settings" -keyout "$work/open" \
+	-outform DER -out "$work/certificate" 2>/dev/null
+echo "Choose a long password for the key. Without it, nobody can sign, and nobody can recover it."
+openssl pkcs8 -topk8 -scrypt -in "$work/open" -out "$work/locked"
+cp "$work/locked" "$key"
+cp "$work/certificate" "$certificate"
+chmod 644 "$certificate" 2>/dev/null || true
+sync
+echo
+echo "Done. Keep $key to yourself, with a copy in another safe place."
+echo "You can give $certificate to anyone. Its fingerprint:"
+openssl x509 -inform DER -in "$certificate" -noout -fingerprint -sha256
