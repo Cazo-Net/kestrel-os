@@ -369,6 +369,7 @@ def firefox(vm, check):
           out.replace("\n", "; "))
     vm.run("kde-open ~/Downloads/page.html >/dev/null 2>&1")
     time.sleep(3 * SLOW)
+    vm.wait_for("[ $(pgrep -xc firefox-esr) = 1 ]", 20 * SLOW)   # what hands the link over ends by itself
     _, out = vm.run("pgrep -xc firefox-esr")
     check("A link opens in the same Firefox", out == "1", f"{out} running")
     vm.run("pkill -x firefox-esr; sleep 3; (CLIENT_KEY=hidden firefox >/dev/null 2>&1 &)")
