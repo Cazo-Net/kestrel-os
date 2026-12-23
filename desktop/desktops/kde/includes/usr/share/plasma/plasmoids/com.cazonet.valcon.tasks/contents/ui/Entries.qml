@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.taskmanager as TaskManager
@@ -96,6 +97,14 @@ ListView {
         open: !model.IsLauncher
         calling: model.IsDemandingAttention
         opacity: model.IsStartup ? 0.6 : 1
+        // KWin wants to know where a window goes when it is minimized.
+        function publish() {
+            if (open) {
+                tasks.requestPublishDelegateGeometry(place, Qt.rect(Kirigami.ScenePosition.x, Kirigami.ScenePosition.y, width, height), entry);
+            }
+        }
+        readonly property string where: `${open} ${index} ${Kirigami.ScenePosition.x} ${Kirigami.ScenePosition.y} ${width} ${model.ChildCount}`
+        onWhereChanged: Qt.callLater(publish)
         // Its icon hops beside the pointer meanwhile, see the KWin script valcon-opening.
         readonly property bool opening: model.IsStartup === true
         onOpeningChanged: System.Shell.tellOpening(opening ? model.decoration : undefined)

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "System Information",
+        "Description": "Asks whether to shut down, restart or log out",
+        "Icon": "system-shutdown",
+        "Id": "com.cazonet.valcon.power",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Power",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -3,7 +3,7 @@
 v is always what valcon-terminal calls the settings: {"prompt": "valcon", "font": "JetBrains Mono", ...}.
 """
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QLinearGradient, QPainterPath, QPen, QPixmap
 
 from miniature import icon
 from surface import faint, mix
@@ -146,8 +146,11 @@ def window(size, scale, v, shades, desktop, small=.74):
     picture, paint = _sheet(size, scale, Qt.GlobalColor.transparent)
     paint.scale(small, small)
     box = QRectF(0, 0, size.width() / small, size.height() / small)
+    edge = QPainterPath()
+    edge.addRoundedRect(box.adjusted(.7, .7, -.7, -.7), 12, 12)
+    paint.setClipPath(edge)
     paint.fillRect(box.adjusted(0, HEAD, 0, 0), faint(QColor(v["background"]), int(v["opacity"]) / 100))
-    paint.fillRect(QRectF(0, 0, box.width(), HEAD), mix(desktop.window, desktop.text, .03))
+    paint.fillRect(QRectF(0, 0, box.width(), HEAD), mix(desktop.window, desktop.text, .05))
     in_head = v["tab-bar"] == "always" and v["tab-position"] == "top"   # the tabs are in the title bar
     _tab(paint, "~/Reports" if in_head else "~/Reports — Konsole", desktop)
     for i, name in enumerate(("x", "square", "minus")):
@@ -165,9 +168,12 @@ def window(size, scale, v, shades, desktop, small=.74):
     if v["scroll-bar"] != "hidden":
         paint.fillRect(QRectF(5 if v["scroll-bar"] == "left" else box.width() - 11, inside.bottom() - inside.height() * .45, 6, inside.height() * .4), faint(QColor(v["text"]), .35))
     _text(paint, inside, v, shades)
-    paint.setBrush(Qt.BrushStyle.NoBrush)
-    paint.setPen(QPen(desktop.accent, 1.4))
-    paint.drawRect(box.adjusted(.7, .7, -.7, -.7))
+    paint.setClipping(False)
+    paint.strokePath(edge, QPen(mix(desktop.window, desktop.text, .24), 1.4))
+    light = QLinearGradient(box.width() * .3, 0, box.width() * .7, 0)
+    for place, strength in ((0, 0), (.5, 1), (1, 0)):
+        light.setColorAt(place, faint(desktop.accent, strength))
+    paint.fillRect(QRectF(box.width() * .3, 0, box.width() * .4, 2.5), light)
     paint.end()
     return picture
 
@@ -176,12 +182,12 @@ def _tab(paint, title, desktop):
     face = QFont()
     wide = QFontMetricsF(face).horizontalAdvance(title) + 56
     shape = QPainterPath()
-    for i, (x, y) in enumerate(((0, 0), (wide, 0), (wide + 20, HEAD), (0, HEAD))):
-        shape.lineTo(x, y) if i else shape.moveTo(x, y)
-    paint.fillPath(shape, desktop.accent)
-    icon(paint, "terminal-2", QRectF(16, HEAD / 2 - 9, 18, 18), desktop.ink)
+    shape.addRoundedRect(QRectF(5, 5, wide, HEAD - 10), 8, 8)
+    paint.fillPath(shape, mix(desktop.window, desktop.accent, .2))
+    paint.strokePath(shape, QPen(mix(desktop.window, desktop.accent, .5), 1))
+    icon(paint, "terminal-2", QRectF(16, HEAD / 2 - 9, 18, 18), desktop.accent)
     paint.setFont(face)
-    paint.setPen(desktop.ink)
+    paint.setPen(desktop.text)
     paint.drawText(QRectF(44, 0, wide, HEAD), Qt.AlignmentFlag.AlignVCenter, title)
 
 

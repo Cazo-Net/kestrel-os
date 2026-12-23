@@ -214,7 +214,7 @@ class Window(QWidget):
     def desk(self, **other):
         """The desktop as it is set now. other says what is different in the drawing."""
         now = self.state
-        return miniature.Desk(**{"colors": self.colors(), "bar": now["bar"] or "dock", "hides": now["bar-hiding"] != "none",
+        return miniature.Desk(**{"colors": self.colors(), "dock": now["dock"] or "bottom", "dock_hides": now["dock-hiding"] == "autohide", "bar_hides": now["bar-hiding"] == "autohide",
                                  "snapped": now["tiling"] == "on", "gap": now["gaps"] or 0, "workspaces": now["workspaces"] or 4} | other)
 
     def colors(self):

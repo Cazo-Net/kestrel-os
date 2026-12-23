@@ -91,7 +91,7 @@ Item {
         Kirigami.Theme.inherit: false
         Kirigami.Theme.colorSet: Kirigami.Theme.View
         anchors.fill: parent
-        visible: home.covered
+        visible: home.covered && (Plasmoid.configuration.homeClock || Plasmoid.configuration.homeStrip || Plasmoid.configuration.homeSearch)
         color: home.light ? Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.04)
                           : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, "black", 0.4)
     }

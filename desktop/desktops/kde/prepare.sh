@@ -31,7 +31,7 @@ mkdir -p "$out/usr/share/valcon/shell"
 cp "$part/shell/WidgetExplorer.qml" "$part/shell/LockScreen.qml" "$part/shell/OsdItem.qml" "$out/usr/share/valcon/shell/"
 
 # The window decoration, the widget style and what the home screen reads are compiled plugins.
-for plugin in decoration style system files; do
+for plugin in decoration style system files minimize; do
 	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$part/$plugin/build" --parallel
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip

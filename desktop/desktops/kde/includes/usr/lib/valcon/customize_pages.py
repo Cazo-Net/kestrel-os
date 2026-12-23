@@ -90,14 +90,14 @@ class Stage(Hero):
             paint.restore()
 
 
-BARS = {"dock": "Floating bar", "full": "Full bar", "left": "Left side bar", "right": "Right side bar"}
+DOCKS = {"bottom": "Dock at the bottom", "left": "Dock at the left", "right": "Dock at the right"}
 
 
 def told(state):
     """How the desktop is set up, in words."""
     many = state["workspaces"]
     return "   ·   ".join(filter(None, (
-        BARS.get(state["bar"]), state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
+        DOCKS.get(state["dock"]), state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
         many and ("1 workspace" if many == 1 else f"{many} workspaces"))))
 
 
@@ -118,7 +118,7 @@ class Themes(Page):
         self.column.addWidget(self.choice)
         self.accents = Choices(42, gap=4)
         self.accents.chosen.connect(self.pick)
-        row = Row("Accent color", "For buttons, for what is selected, and for the edge of the active window.", icon="color-filter")
+        row = Row("Accent color", "For buttons, for what is selected, and for the light on the active window.", icon="color-filter")
         row.lines.addSpacing(8)
         line = QHBoxLayout()
         line.addWidget(self.accents, 1)
@@ -307,18 +307,22 @@ class Windows(Live):
         self.many.show_value(state["workspaces"])
 
 
-class Bar(Live):
-    name, title, icon = "bar", "Bar", "layout-sidebar"
+class Bars(Live):
+    name, title, icon = "bar", "Bars", "layout-sidebar"
 
     def build(self):
-        self.part("Shape and place")
-        self.pictures("bar", 230, 2, [(name, title, note, dict(bar=name, hides=False, wide=1280)) for (name, title), note in zip(BARS.items(), (
-            "In the middle of the bottom edge", "Along the whole bottom edge, with the workspaces", "With names, best on wide screens", "With names, on the other side"))])
-        self.part("When it shows")
+        self.part("Dock")
+        self.pictures("dock", 180, 3, [(side, side.capitalize(), None, dict(dock=side, dock_hides=False, bar_hides=False, wide=1280)) for side in DOCKS])
+        self.part("When the dock shows")
+        self.pictures("dock-hiding", 180, 3, (
+            ("dodgewindows", "Makes room", "For windows, then at the edge", dict(windows=1, dock_hides=False, wide=1280)),
+            ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer="dock", wide=1280)),
+            ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280))))
+        self.part("Bar at the top")
         self.pictures("bar-hiding", 230, 2, (
-            ("autohide", "Only at the edge", "When the pointer touches it", dict(hides=True, pointer=True, wide=1280)),
-            ("none", "Always", "Windows leave room for it", dict(hides=False, wide=1280))))
-        self.rows(Row("What is in it", "Right-click the bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
+            ("none", "Always", "Windows leave room for it", dict(bar_hides=False, wide=1280)),
+            ("autohide", "Only at the edge", "When the pointer touches it", dict(bar_hides=True, pointer="bar", wide=1280))))
+        self.rows(Row("What is in them", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
 
 
 class Shortcuts(Page):
@@ -493,4 +497,4 @@ class More(Page):
             self.main.run(DESKTOP, "reset")
 
 
-PAGES = [Themes, Wallpapers, Windows, Bar, Terminal, Shortcuts, Startup, Performance, More]
+PAGES = [Themes, Wallpapers, Windows, Bars, Terminal, Shortcuts, Startup, Performance, More]

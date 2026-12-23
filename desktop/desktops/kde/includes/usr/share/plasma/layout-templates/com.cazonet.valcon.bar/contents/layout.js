@@ -28,11 +28,7 @@ if (trayItems) {
     ]);
 }
 top.addWidget("com.cazonet.valcon.controls").globalShortcut = "Meta+X";
-const power = top.addWidget("org.kde.plasma.lock_logout");
-power.currentConfigGroup = ["General"];
-power.writeConfig("show_lockScreen", false);
-power.writeConfig("show_requestLogoutScreen", false);
-power.writeConfig("show_requestShutDown", true);
+top.addWidget("com.cazonet.valcon.power");
 
 // The one at the bottom floats and holds the applications. It makes room for windows.
 const dock = new Panel;

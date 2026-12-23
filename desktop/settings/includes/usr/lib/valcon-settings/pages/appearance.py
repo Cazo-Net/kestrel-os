@@ -87,11 +87,11 @@ class Appearance(Page):
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
         self.snap.control.chosen.connect(self.set_snap)
-        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
+        self.hide_bar = self.switch(look, "Hide the bar at the top", "It appears when the mouse reaches the edge.", "panel autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
-        self.bar = look.row("Shape of the bar", "Right-click the bar to change what is in it.",
-                            Segments((("dock", "Floating"), ("full", "Full"), ("left", "Left"), ("right", "Right"))), words="panel dock taskbar launcher")
-        self.bar.control.chosen.connect(lambda shape: self.do(lambda: run(TOOL, "bar", shape)))
+        self.dock = look.row("Place of the dock", "The floating bar with your apps.",
+                             Segments((("left", "Left"), ("bottom", "Bottom"), ("right", "Right"))), words="panel taskbar launcher bar")
+        self.dock.control.chosen.connect(lambda side: self.do(lambda: run(TOOL, "dock", side)))
         self.fast = self.switch(look, "Performance mode", "Fewer effects and less work in the background, for slower computers.", "fast speed slow lag effects blur",
                                 lambda on: run(TOOL, "performance", "on" if on else "off"))
         for title, note, page, words in (
@@ -116,7 +116,7 @@ class Appearance(Page):
         self.do(work)
 
     def load(self):
-        return {"theme": self.desktop.current_theme(), "speed": animations(), "snap": read_bool("kwinrc", "Plugins", "krohnkiteEnabled"), "hide": asked("bar-hiding"), "bar": asked("bar"),
+        return {"theme": self.desktop.current_theme(), "speed": animations(), "snap": read_bool("kwinrc", "Plugins", "krohnkiteEnabled"), "hide": asked("bar-hiding"), "dock": asked("dock"),
                 "large": text_size() >= LARGE, "fast": asked("performance", "status") if hasattr(self.desktop, "set_performance") else None}
 
     def show_state(self, state):
@@ -129,6 +129,6 @@ class Appearance(Page):
         for row, words, on in ((self.hide_bar, state["hide"], "autohide"), (self.fast, state["fast"], "on")):
             row.set_available(words is not None)
             row.control.show_value(on in (words or []))
-        shape = next((word for word in state["bar"] or [] if word in ("dock", "full", "left", "right")), None)
-        self.bar.set_available(shape)
-        self.bar.control.show_value(shape)
+        side = next((word for word in state["dock"] or [] if word in ("left", "bottom", "right")), None)
+        self.dock.set_available(side)
+        self.dock.control.show_value(side)

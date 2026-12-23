@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{ "Name": "CAZO NET" }],
         "Category": "Windows and Tasks",
-        "Description": "Home, pinned applications and open windows, each with its name",
+        "Description": "Pinned applications and open windows",
         "Icon": "valcon",
         "Id": "com.cazonet.valcon.tasks",
         "License": "GPL-3.0-only",

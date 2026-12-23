@@ -1,8 +1,8 @@
-// Valcon window frame: a header that holds the program's icon and the title in a slanted tab,
-// square corners and a line around the window. The active window carries the accent color.
+// Valcon window frame: round corners like the bar's, the program's icon at the left, the title in the
+// middle, and round buttons. A light at the upper edge marks the active window.
 //
-// There is no shadow and nothing see-through, so that a moving window costs little on a computer
-// without a graphics card. All colors come from the active color scheme.
+// There is no shadow, and only the corners are see-through, so that a moving window costs little on a
+// computer without a graphics card. All colors come from the active color scheme.
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/Decoration>
 #include <KDecoration3/DecorationButton>
@@ -39,14 +39,6 @@ public:
     QColor accent() const
     {
         return window()->palette().color(QPalette::Active, QPalette::Highlight);
-    }
-    QColor tabColor() const
-    {
-        return window()->isActive() ? accent() : mix(headerColor(), window()->palette().color(QPalette::WindowText), 0.055);
-    }
-    QColor tabTextColor() const
-    {
-        return window()->isActive() ? window()->palette().color(QPalette::Active, QPalette::HighlightedText) : textColor();
     }
 
 private:
@@ -112,24 +104,22 @@ public:
         const QRectF cell = geometry();
         const Sizes sizes(deco->settings()->font());
         if (type() == DecorationButtonType::Menu) {
-            Frame::icon(p, deco->window()->icon(), QRectF(cell.right() - sizes.icon, cell.center().y() - sizes.icon / 2, sizes.icon, sizes.icon), deco->tabTextColor());
+            Frame::icon(p, deco->window()->icon(), QRectF(cell.right() - sizes.icon, cell.center().y() - sizes.icon / 2, sizes.icon, sizes.icon), deco->window()->isActive() ? deco->accent() : deco->textColor());
             return;
         }
 
-        // Buttons at the left stand on the tab.
-        const bool onTab = cell.center().x() < deco->size().width() / 2;
-        const QColor back = onTab ? deco->tabColor() : deco->headerColor();
-        const QColor text = onTab ? deco->tabTextColor() : deco->textColor();
+        const QColor back = deco->headerColor();
+        const QColor text = deco->textColor();
         const bool close = type() == DecorationButtonType::Close;
         QColor glyph = text;
         if (isHovered() || isPressed()) {
             const QColor strong = close ? deco->window()->color(ColorGroup::Warning, ColorRole::Foreground) : mix(back, text, isPressed() ? 0.28 : 0.16);
-            p->fillRect(cell, strong);
+            Frame::spot(p, cell, sizes, strong);
             if (close) {
                 glyph = back;
             }
         } else if (isChecked() && type() != DecorationButtonType::Maximize) {
-            p->fillRect(cell, mix(back, text, 0.16));
+            Frame::spot(p, cell, sizes, mix(back, text, 0.16));
         }
         if (!isEnabled()) {
             glyph = mix(glyph, back, 0.6);
@@ -154,7 +144,7 @@ public:
         switch (type()) {
         case DecorationButtonType::OnAllDesktops:
             p->setBrush(isChecked() ? QBrush(glyph) : QBrush(Qt::NoBrush));
-            p->drawRect(QRectF(-4, -4, 8, 8));
+            p->drawEllipse(QRectF(-4, -4, 8, 8));
             break;
         case DecorationButtonType::KeepAbove:
             p->drawPolyline(up.translated(0, -3));
@@ -214,7 +204,6 @@ bool ValconDecoration::init()
     connect(s.get(), &DecorationSettings::decorationButtonsLeftChanged, this, geometry);
     connect(s.get(), &DecorationSettings::decorationButtonsRightChanged, this, geometry);
 
-    setOpaque(true);
     updateGeometry();
     return true;
 }
@@ -227,7 +216,8 @@ void ValconDecoration::updateGeometry()
     const bool max = window()->isMaximized();
     const qreal side = max || settings()->borderSize() == BorderSize::None ? 0 : Frame::Line;
     const qreal width = window()->width() + 2 * side;
-    setBorders(QMarginsF(side, sizes.header, side, max ? 0 : Frame::Line));
+    setBorders(QMarginsF(side, sizes.header, side, max ? 0 : Frame::Foot));
+    setOpaque(max);     // round corners let the desktop through
     // Easier to grab than the visible line.
     const qreal grab = max ? 0 : settings()->gridUnit();
     setResizeOnlyBorders(QMarginsF(grab, max ? 0 : grab / 2, grab, grab));
@@ -242,7 +232,7 @@ void ValconDecoration::updateGeometry()
         group->setSpacing(0);
     }
     m_left->setPos(QPointF(0, 0));
-    m_right->setPos(QPointF(width - m_right->geometry().width(), 0));
+    m_right->setPos(QPointF(width - m_right->geometry().width() - (max ? 0 : sizes.gap / 2), 0));
 }
 
 void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
@@ -253,30 +243,37 @@ void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
     const QRectF header(0, 0, frame.width(), borderTop());
     const QColor window = w->palette().color(QPalette::Active, QPalette::Window);
 
-    p->save();
-    p->fillRect(frame, window);
-    p->fillRect(header, headerColor());
+    const QColor text = w->palette().color(QPalette::Active, QPalette::WindowText);
+    const bool round = !w->isMaximized();
 
-    // The tab is as wide as the title, as far as the buttons leave room for it.
-    const qreal start = m_left->buttons().isEmpty() ? sizes.edge : m_left->geometry().right() + sizes.gap;
-    const qreal room = m_right->geometry().left() - sizes.gap - sizes.slant - sizes.edge - start;
-    const QFontMetricsF metrics(settings()->font());
-    const QString caption = room > sizes.font ? metrics.elidedText(w->caption(), Qt::ElideMiddle, room) : QString();
-    const qreal end = start + metrics.horizontalAdvance(caption) + sizes.edge;
-    if (room > 0) {
-        Frame::tab(p, 0, end, sizes, header.height(), tabColor());
+    p->save();
+    if (round) {
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setClipPath(Frame::shape(frame, true));
+    }
+    p->fillRect(frame, window);
+    Frame::header(p, header, headerColor(), text);
+
+    // The title stands in the middle of the window, or as near to it as the buttons allow.
+    const qreal left = m_left->buttons().isEmpty() ? sizes.edge : m_left->geometry().right() + sizes.gap;
+    const qreal right = m_right->geometry().left() - sizes.gap;
+    if (right - left > sizes.font) {
+        const QFontMetricsF metrics(settings()->font());
+        const QString caption = metrics.elidedText(w->caption(), Qt::ElideMiddle, right - left);
+        const qreal wide = metrics.horizontalAdvance(caption);
+        const qreal start = qRound(qBound(left, (frame.width() - wide) / 2, right - wide));
         p->setFont(settings()->font());
-        p->setPen(tabTextColor());
-        p->drawText(QRectF(start, 0, end - start, header.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, caption);
+        p->setPen(textColor());
+        p->drawText(QRectF(start, 0, wide + 1, header.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, caption);
     }
 
     m_left->paint(p, repaintRegion);
     m_right->paint(p, repaintRegion);
-
-    if (!w->isMaximized()) {
-        Frame::outline(p, frame, w->isActive() ? accent() : mix(window, w->palette().color(QPalette::Active, QPalette::WindowText), 0.125));
-    }
     p->restore();
+
+    if (round) {
+        Frame::outline(p, frame, Frame::edge(window, text, w->isActive()), w->isActive() ? accent() : QColor(Qt::transparent));
+    }
 }
 
 K_PLUGIN_CLASS_WITH_JSON(ValconDecoration, "valcon.json")

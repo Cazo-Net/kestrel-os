@@ -1,4 +1,4 @@
-// The look of a window's header: its sizes, the slanted tab and the signs on the buttons. KWin's
+// The look of a window's frame: its sizes, the round corners, the light at the top and the signs on the buttons. KWin's
 // decoration (decoration/) and the terminal, which draws a header of its own (style/terminal.cpp),
 // share it.
 #pragma once
@@ -7,12 +7,15 @@
 #include <QFontInfo>
 #include <QHash>
 #include <QIcon>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 
 namespace Frame
 {
 constexpr qreal Line = 1;
+constexpr qreal Round = 12;     // the upper corners
+constexpr qreal Foot = 9;       // the strip below the contents, where the lower corners have room to be round
 
 // All sizes are shares of the title font.
 struct Sizes {
@@ -25,7 +28,6 @@ struct Sizes {
     const qreal icon = qRound(font * 1.22);
     const qreal edge = qRound(font * 1.1);   // free space left of the icon and right of the title
     const qreal gap = qRound(font * 0.6);
-    const qreal slant = qRound(font * 1.36);
 };
 
 inline QColor mix(const QColor &a, const QColor &b, qreal t)
@@ -65,14 +67,42 @@ inline void icon(QPainter *p, const QIcon &own, const QRectF &place, const QColo
     }
 }
 
-// The tab, from its left edge to where the title ends at the top. The slant comes on top of that.
-inline void tab(QPainter *p, qreal left, qreal end, const Sizes &sizes, qreal height, const QColor &color)
+// The shape of a window: all corners round, unless it fills the screen.
+inline QPainterPath shape(const QRectF &frame, bool round)
 {
+    QPainterPath path;
+    if (!round) {
+        path.addRect(frame);
+        return path;
+    }
+    const qreal up = 2 * Round, down = 2 * Foot;
+    path.moveTo(frame.left(), frame.top() + Round);
+    path.arcTo(frame.left(), frame.top(), up, up, 180, -90);
+    path.arcTo(frame.right() - up, frame.top(), up, up, 90, -90);
+    path.arcTo(frame.right() - down, frame.bottom() - down, down, down, 0, -90);
+    path.arcTo(frame.left(), frame.bottom() - down, down, down, 270, -90);
+    path.closeSubpath();
+    return path;
+}
+
+// The header is a little lighter at its top, as if light fell on it.
+inline void header(QPainter *p, const QRectF &place, const QColor &color, const QColor &text)
+{
+    QLinearGradient light(place.topLeft(), place.bottomLeft());
+    light.setColorAt(0, mix(color, text, .075));
+    light.setColorAt(1, mix(color, text, .02));
+    p->fillRect(place, light);
+}
+
+// What a button stands on while the pointer is there.
+inline void spot(QPainter *p, const QRectF &cell, const Sizes &sizes, const QColor &color)
+{
+    const qreal size = qRound(sizes.header * .76);
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(Qt::NoPen);
     p->setBrush(color);
-    p->drawPolygon(QPolygonF{{left, 0}, {end, 0}, {end + sizes.slant, height}, {left, height}});
+    p->drawEllipse(QRectF(cell.center() - QPointF(size / 2, size / 2), QSizeF(size, size)));
     p->restore();
 }
 
@@ -85,7 +115,7 @@ inline void beginSign(QPainter *p, const QPointF &center, const Sizes &sizes, co
     p->setRenderHint(QPainter::Antialiasing);
     p->translate(center);
     p->scale(sizes.icon / 24, sizes.icon / 24);
-    p->setPen(QPen(color, 1.7, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    p->setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p->setBrush(Qt::NoBrush);
 }
 
@@ -101,10 +131,10 @@ inline void sign(QPainter *p, Sign sign, const QPointF &center, const Sizes &siz
         p->drawLine(QPointF(-6.5, 0), QPointF(6.5, 0));
         break;
     case Sign::Maximize:
-        p->drawRect(QRectF(-6.5, -6.5, 13, 13));
+        p->drawRoundedRect(QRectF(-6, -6, 12, 12), 2, 2);
         break;
     case Sign::Restore:
-        p->drawRect(QRectF(-6.5, -3.5, 10, 10));
+        p->drawRoundedRect(QRectF(-6.5, -3.5, 10, 10), 2, 2);
         p->drawPolyline(QPolygonF{QPointF(-2.5, -6.5), QPointF(6.5, -6.5), QPointF(6.5, 2.5)});
         break;
     case Sign::Plus:
@@ -115,12 +145,28 @@ inline void sign(QPainter *p, Sign sign, const QPointF &center, const Sizes &siz
     p->restore();
 }
 
-// The line around a window.
-inline void outline(QPainter *p, const QRectF &frame, const QColor &color)
+// The line around a window. The active one has a light in the middle of its upper edge.
+inline void outline(QPainter *p, const QRectF &frame, const QColor &line, const QColor &light)
 {
-    p->fillRect(QRectF(frame.left(), frame.top(), frame.width(), Line), color);
-    p->fillRect(QRectF(frame.left(), frame.bottom() - Line, frame.width(), Line), color);
-    p->fillRect(QRectF(frame.left(), frame.top(), Line, frame.height()), color);
-    p->fillRect(QRectF(frame.right() - Line, frame.top(), Line, frame.height()), color);
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(QPen(line, Line));
+    p->setBrush(Qt::NoBrush);
+    p->drawPath(shape(frame.adjusted(Line / 2, Line / 2, -Line / 2, -Line / 2), true));
+    if (light.alpha()) {
+        const qreal wide = qMin(frame.width() * .5, 360.);
+        const QRectF place(qRound(frame.center().x() - wide / 2), frame.top(), wide, 2);
+        QLinearGradient fade(place.topLeft(), place.topRight());
+        fade.setColorAt(0, Qt::transparent);
+        fade.setColorAt(.5, light);
+        fade.setColorAt(1, Qt::transparent);
+        p->fillRect(place, fade);
+    }
+    p->restore();
+}
+
+inline QColor edge(const QColor &window, const QColor &text, bool active)
+{
+    return mix(window, text, active ? .24 : .13);
 }
 }
