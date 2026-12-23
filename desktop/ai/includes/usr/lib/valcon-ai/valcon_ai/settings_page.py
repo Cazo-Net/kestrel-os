@@ -3,7 +3,7 @@ import os
 import sys
 import threading
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal, Qt
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QProgressBar, QSpinBox, QVBoxLayout, QWidget
 
 from . import config, library
@@ -102,8 +102,9 @@ class SettingsPage(ui.Scroll):
             ui.label("Memory and speed", "heading"), surface.Rows(*rows),
             ui.label("Scans", "heading"), surface.Rows(*scans),
             self.usage, 1, margins=(20, 12, 20, 20), gap=10)
-        column.setMaximumWidth(1000)
+        column.setMaximumWidth(760)
         super().__init__(column)
+        self.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.timer = QTimer(self, interval=2000)
         self.timer.timeout.connect(self.show_usage)
 

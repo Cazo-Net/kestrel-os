@@ -171,6 +171,9 @@ class Worker(QThread):
             self.wait(2000)
 
 
+WIDE = 760  # the conversation and the question box stay a column of this width, in the middle
+
+
 class Window(QWidget):
     def __init__(self, settings, engagement=None):
         super().__init__()
@@ -197,7 +200,9 @@ class Window(QWidget):
         self.column.setContentsMargins(18, 18, 18, 8)
         self.column.setSpacing(14)
         self.column.addStretch()
+        self.messages.setMaximumWidth(WIDE + 36)  # and the margins
         self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.setWidget(self.messages)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -235,7 +240,10 @@ class Window(QWidget):
         row.addWidget(self.send_button)
         holder = QHBoxLayout()
         holder.setContentsMargins(18, 8, 18, 18)
-        holder.addWidget(ask)
+        ask.setMaximumWidth(WIDE)
+        holder.addStretch(1)
+        holder.addWidget(ask, 1000)  # as wide as it may be, before the space beside it gets any
+        holder.addStretch(1)
         body.addLayout(holder)
         self.restyle()
         self.show_effort()
@@ -292,7 +300,7 @@ class Window(QWidget):
         tiles.add(client)
         tiles.add(self.model_tile)
         return ui.Opening("mind", "Ask me anything", "I run on this computer only. Nothing you ask leaves it.", tiles,
-                          least=150, most=230)
+                          wide=WIDE, least=150, most=230)
 
     def suggest(self, words):
         self.input.setText(words)
@@ -562,8 +570,8 @@ class Window(QWidget):
 
     def on_failed(self, text):
         self.set_status("Not running", "#e5484d")
-        self.on_note(text)
         if self.worked and any(self.loaded[key] != self.worked[key] for key in config.RESTART):
+            self.on_note(text)
             self.on_note("Going back to what worked before.")
             for key in config.RESTART:
                 if self.settings[key] != self.worked[key]:
@@ -571,9 +579,13 @@ class Window(QWidget):
             self.restart()
             return
         self.input.setEnabled(False)
-        self.again = QPushButton("Try again", objectName="no")
-        self.again.clicked.connect(lambda: self.restart())
-        self.add(self.again)
+        card = self.bubble("answer")
+        title = label("The assistant is not running")
+        title.setStyleSheet("font-weight: 600;")
+        card.addWidget(title)
+        card.addWidget(label(text))
+        self.again = surface.Button("Try again", self.restart, main=True)
+        card.addLayout(ui.box(self.again, surface.Button("Settings and models", self.open_settings), 1, across=True))
 
     def on_idle(self):
         self.busy = False
