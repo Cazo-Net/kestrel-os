@@ -1,5 +1,7 @@
 """Help with seeing, hearing and typing."""
 
+import os
+
 from system import has, read_bool, read_int, set_effect, write
 from widgets import Choice, Page, Switch
 
@@ -67,6 +69,8 @@ class Accessibility(Page):
 
     def show_state(self, state):
         self.reader.set_available(state["reader"] is not None)
+        # Without 3D graphics KWin's magnifier stops the whole picture, see valcon-graphics.sh.
+        self.zoom.set_available(os.environ.get("VALCON_GRAPHICS") != "software")
         self.text.control.show_value(state["text"], f"{state['text']} points")
         self.filter.control.setCurrentIndex([v for v, _w in FILTERS].index(state["filter"]))
         for key in ("zoom", "reader", "still", "flash", "sticky", "slow", "bounce", "keys"):
