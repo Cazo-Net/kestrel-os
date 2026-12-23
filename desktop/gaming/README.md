@@ -1,7 +1,8 @@
 # Gaming add-on
 
 Adds Steam to Valcon, with the graphics driver that games need on this computer, only when
-the user asks for it. The image contains no Steam, no 32-bit packages, no closed driver and
+the user asks for it. Games from Epic, GOG and Amazon work too, through
+[Heroic](https://heroicgameslauncher.com/). The image contains no Steam, no 32-bit packages, no closed driver and
 no extra package source: just this small tool, the **Valcon Gaming** window and its menu entry.
 
     valcon-gaming info                          # what it would change, on this computer
@@ -51,6 +52,17 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
   draw with Vulkan, so in all Windows games that run through Proton with Direct3D 8 to 12. To
   leave one game alone, set `MANGOHUD=0 %command%` as its launch option in Steam.
 
+### Epic, GOG and Amazon games
+
+**Epic, GOG and Amazon games** in the window gets Heroic, which is free and open source. Its makers
+publish it on Flathub, and Valcon installs it the way Valcon Store does, for the gaming account
+only. It is a download of 1.6 GB and takes 3.4 GB, because it brings its own graphics libraries.
+
+Everything above works for its games too: the frame limit, full power while a Windows game runs,
+and a screen that stays on. Heroic runs in Flatpak's sandbox. Valcon looks for a new version each
+time Heroic opens. With NVIDIA's driver, Heroic needs a matching part of it from Flathub. When the
+driver has changed, the window offers **Get Heroic** again, and only that part is downloaded.
+
 If a game freezes, `Meta+Shift+Q` ends it and leaves Steam open. See
 [../desktops/kde/rescue/README.md](../desktops/kde/rescue/README.md).
 
@@ -64,10 +76,19 @@ there. No driver or setting changes that. In December 2026 these include Battlef
 newest Call of Duty games, Apex Legends and PUBG. [GamingOnLinux](https://www.gamingonlinux.com/anticheat)
 and [Are We Anti-Cheat Yet](https://areweanticheatyet.com/) keep lists.
 
-**Fortnite** has a beta for Linux since December 2026, outside Steam. It starts only on a computer
-whose [whole startup is signed with keys that Epic knows](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2).
-Debian's kernel is, but NVIDIA's driver is not, because it is signed with a key made on your
-computer. This was not tried on Valcon.
+**Fortnite** has a beta for Linux since December 2026, outside Steam. Its anti-cheat only runs on a
+computer whose [whole start it can check](https://www.easy.ac/support/articles#linux-setup). In your
+work account, **Fortnite and other strict anti-cheat** in this window says whether yours qualifies:
+
+- Secure Boot, TPM 2.0 and IOMMU are on in the BIOS.
+- No driver is signed on the computer itself, so not with NVIDIA's driver. AMD and Intel cards are fine.
+
+If all of that is so, **Restart for them** adds a start with the options that Epic asks for on
+Debian, and chooses it for the next restart only. Later, it stands in the start menu as **Valcon OS
+for games with strict anti-cheat**. In that start the kernel is locked, so nothing can change it,
+hibernation is off, and tools that need their own kernel modules don't work. The usual start stays
+as it was. In a terminal: `sudo valcon-gaming anticheat`. For a game in a sandbox, such as Heroic's, Epic
+may also ask for a service of its own; its page has the command. Fortnite itself was not tried on Valcon.
 
 In a virtual machine, Windows games usually don't start at all: VMware's and VirtualBox's
 graphics have no Vulkan.

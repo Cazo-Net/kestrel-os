@@ -4,6 +4,7 @@
 Most of them attack a real workspace from the inside. They open no windows. The checks with a screen
 run only where WAYLAND_DISPLAY names a KWin session.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -270,6 +271,32 @@ class Window(Base):
             self.wait(lambda: w.space is None)
             self.assertEqual(w.pages.currentIndex(), 0)
         self.assertEqual(self.told, ["The workspace has ended"] * 2)
+
+    def test_screenshots_go_to_the_client(self):
+        w, mine = self.window, self.root / "Pictures"
+        mine.mkdir()
+        (mine / "old.png").write_bytes(b"old")
+        with mock.patch.object(self.client.Shots.__init__, "__defaults__", (None, [mine])):
+            w.open(self.root / "acme")
+        w.shots.here = lambda: False
+        (mine / "private.png").write_bytes(b"on another desktop")
+        self.wait(lambda: mine / "private.png" in w.shots.known[mine])
+        w.shots.here = lambda: True
+        shots = self.root / "acme/screenshots"
+        for content in (b"one", b"two"):    # two of the same name must both survive, as after Annotate
+            (mine / "Screenshot.png").unlink(missing_ok=True)
+            (mine / "Screenshot.png").write_bytes(content)
+            self.wait(lambda: (mine / "Screenshot.png").is_symlink() and not w.shots.growing)
+            self.assertEqual((mine / "Screenshot.png").read_bytes(), content)
+        (mine / "notes.txt").write_text("not a picture")
+        self.assertEqual({p.name: p.read_bytes() for p in shots.iterdir()}, {"Screenshot.png": b"one", "Screenshot-2.png": b"two"})
+        self.assertIn(hashlib.sha256(b"two").hexdigest(), (self.root / "acme/log.jsonl").read_text())
+        (mine / "last.png").write_bytes(b"just before closing")
+        self.wait(lambda: w.shots.growing)
+        w.close()
+        self.assertTrue((shots / "last.png").exists())
+        self.assertEqual({p.name for p in mine.iterdir()}, {"old.png", "private.png", "notes.txt"})
+        self.assertEqual(self.told, [])
 
     def test_already_open(self):
         first = sealed.Sealed(self.root / "acme")

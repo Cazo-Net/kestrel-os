@@ -12,6 +12,7 @@ from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, Q
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from valcon_apps import ui
+from valcon_apps.awake import Awake
 
 from . import catalog, look, pictures, ratings, windows
 
@@ -79,6 +80,7 @@ class Window(QMainWindow):
         self.path = path
         self.catalog = catalog.Catalog(path)
         self.picks, self.ratings = catalog.picks(), ratings.read()
+        self.awake = Awake("Valcon Store")
         self.queue, self.job, self.source, self.facts, self.icons = [], None, {}, {}, {}
         self.updates, self.looked, self.leaving, self.sure, self.behind = None, False, False, False, []
         self.hero, self.head, self.shots, self.details, self.item = None, None, None, None, None
@@ -843,6 +845,7 @@ class Window(QMainWindow):
     def next(self):
         if self.job is None and self.queue:
             self.job = self.queue.pop(0)
+            self.awake.hold("Installing or removing an app")
             self.run(self.job)
             self.show_states()
 
@@ -877,6 +880,7 @@ class Window(QMainWindow):
             job.answer = {"stopped": True} if job.stopping or dismissed else {"error": "It stopped before it was finished."}
         if job is self.job:
             self.job = None
+            self.awake.let_go()
         job.process.deleteLater()
         if job.then:
             job.then(job)

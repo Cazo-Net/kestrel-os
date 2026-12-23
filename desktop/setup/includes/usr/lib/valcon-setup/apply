@@ -64,6 +64,8 @@ def save_region(answers):
     for key, value in (("XKBLAYOUT", layout), ("XKBVARIANT", ""), ("XKBOPTIONS", options)):
         text = re.sub(f"(?m)^{key}=.*\n?", "", text).rstrip("\n") + f'\n{key}="{value}"\n'
     keyboard.write_text(text)
+    # The console keeps its own copy. Without this the next start makes it, and the login screen waits.
+    subprocess.run(["setupcon", "--save-only"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     Path("/etc/xdg/kxkbrc").write_text(
         f"[Layout]\nUse=true\nModel=pc105\nLayoutList={layout}\nOptions={options}\nResetOldOptions=true\n")
     subprocess.run(["udevadm", "trigger", "--subsystem-match=input", "--action=change"], check=False)

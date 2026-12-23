@@ -79,6 +79,9 @@ and files that you start there belong to this client only.
 - **Its own home folder.** Downloads, browser logins, history and settings stay in `~/engagements/NAME/home`.
 - **The client's records are at `~/client`.** They can only be read there, except `~/client/work`. **Add files** copies
   files of yours to `~/client/inbox`.
+- **Screenshots and recordings** that you take on the client's desktop go to `~/engagements/NAME/screenshots`, not to your
+  Pictures folder. **Screenshots** opens it. In the workspace they are at `~/client/screenshots`. The log keeps the time
+  and SHA-256 of each.
 - **Recon, the assistant and the vault** open for the same client, but outside the seal. They keep their own
   sandboxes, checks and approvals.
 - **Close workspace** ends every program in it, removes the virtual desktop and clears the clipboard and its history.
@@ -112,7 +115,7 @@ Several clients can be open at once. Each has its own window.
 - `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
 - Programs that need X11, such as ZAP and Burp Suite, do not open in it.
 - There is no sound, and no notifications outside the browser's window.
-- Screenshots taken with the desktop's own tool are saved in your Pictures folder, not with the client.
+- Until the workspace closes, a link to each of its screenshots stays in your Pictures folder, because Spectacle's message points there.
 
 ### How it is built
 

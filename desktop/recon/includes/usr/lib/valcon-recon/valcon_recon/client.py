@@ -14,6 +14,7 @@ from valcon_apps import ui
 from valcon_apps.ui import surface
 
 from .sealed import Desk, Sealed, forget_clipboard
+from .shots import Shots
 from .space import FIELDS, Busy
 
 PROGRAMS = (("terminal", "Terminal", "terminal-2"), ("browser", "Browser", "world"), ("files", "Files", "folder"))
@@ -38,7 +39,7 @@ def outside(space):
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self, folder=None):
         super().__init__()
-        self.space = self.desk = None
+        self.space = self.desk = self.shots = None
         self.watches = []
         self.setWindowTitle("Client mode")
         self.resize(820, 680)
@@ -124,6 +125,9 @@ class Window(ui.ThemeWatch, QMainWindow):
             watch.activated.connect(self.ended)
             self.watches.append(watch)
         self.desk = Desk(space.short)
+        self.shots = Shots(space, self.desk.in_front, self)
+        self.shots.filed.connect(self.filed)
+        self.shots.failed.connect(lambda why: ui.tell(self, "The screenshot was not filed with the client", clean(why)))
         self.setWindowTitle(f"{space.short} - Client mode")
         self.show_inside()
         self.move_here()
@@ -146,11 +150,13 @@ class Window(ui.ThemeWatch, QMainWindow):
             approved.append(surface.Row("Not approved", line(", ".join(scope.exclude), 300), icon="hand-stop"))
         programs = [self.tile(icon, name, "Sealed", lambda n=key: self.start(n)) for key, name, icon in PROGRAMS]
         own = [self.tile(icon, name, "For this client", lambda a=argv: self.launch(a)) for name, icon, argv in outside(self.space)]
+        self.pictures = surface.Button("Screenshots", self.show_shots, "photo")
+        self.pictures.setToolTip("Those that you take on this desktop are filed with this client")
         page = ui.Opening("cube", line(scope.client, 60), "This workspace is sealed. Close it when you change to another client.",
                           ui.label("In the sealed workspace", "strong"), self.flow(programs),
                           *([ui.label("Valcon's own programs, for this client", "strong"), self.flow(own)] if own else []),
                           surface.Rows(*approved), ui.points(*SEALED),
-                          actions=[surface.Button("Add files", self.add, "plus"), surface.Button("Close workspace", self.close_space, "lock")])
+                          actions=[surface.Button("Add files", self.add, "plus"), self.pictures, surface.Button("Close workspace", self.close_space, "lock")])
         if self.inside:
             self.pages.removeWidget(self.inside)
             self.inside.deleteLater()
@@ -197,6 +203,14 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         self.statusBar().showMessage("Copied. In the workspace they are in client/inbox.", 10000)
 
+    def filed(self, path):
+        self.statusBar().showMessage(f"Filed with {self.space.short}: {Path(path).name}", 10000)
+
+    def show_shots(self):
+        folder = self.space.folder / "screenshots"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        self.launch(["valcon-files" if Path("/usr/bin/valcon-files").exists() else "xdg-open", str(folder)])
+
     def ended(self):
         """The workspace stopped by itself."""
         if self.space:
@@ -209,10 +223,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             os.close(watch.socket())
             watch.deleteLater()
         self.watches = []
+        self.shots.close()
         self.space.close()
         self.desk.close()
         forget_clipboard()
-        self.space = self.desk = None
+        self.space = self.desk = self.shots = None
         self.setWindowTitle("Client mode")
         self.fill()
         self.move_here()

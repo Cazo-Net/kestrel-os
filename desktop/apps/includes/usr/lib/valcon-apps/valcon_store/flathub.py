@@ -19,7 +19,8 @@ from gi.repository import Flatpak, Gio, GLib
 from . import catalog, ratings
 
 REPO = "/usr/share/valcon-store/flathub.flatpakrepo"  # has Flathub's key, so its files are checked from the first one on
-REF = re.compile(r"app/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+/x86_64/[A-Za-z0-9._-]+")
+# An app, or a part that adds something to the graphics of apps, such as a frame limit.
+REF = re.compile(r"(app/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+|runtime/org\.freedesktop\.Platform\.VulkanLayer\.[A-Za-z0-9_-]+)/x86_64/[A-Za-z0-9._-]+")
 
 
 def say(**what):

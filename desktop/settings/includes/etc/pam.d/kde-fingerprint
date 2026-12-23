@@ -1,0 +1,14 @@
+# How the lock screen checks a finger. The password is checked beside it, by the file "kde".
+#
+# KDE's own file (/usr/lib/pam.d/kde-fingerprint) goes on to hand a password to the
+# wallet. A finger has no password to hand over, so that step asks for one, nobody
+# answers, and the screen stays locked although the finger was right. The wallet is
+# open anyway: signing in, with the password, opened it.
+#
+# If "finger" fails, the lock screen is told that there is nothing to scan with.
+auth    requisite                       pam_nologin.so
+auth    requisite                       pam_succeed_if.so user != root quiet_success
+auth    [success=1 default=ignore]      pam_exec.so quiet /usr/lib/valcon-settings/finger
+auth    requisite                       pam_debug.so auth=authinfo_unavail
+auth    required                        pam_permit.so
+@include common-account

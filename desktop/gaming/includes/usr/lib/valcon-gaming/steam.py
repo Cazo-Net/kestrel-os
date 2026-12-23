@@ -12,6 +12,7 @@ from valcon_apps.addon import Problem, say, span, tell
 from valcon_apps.awake import Awake
 from valcon_apps.launch import fastest, start_unit
 
+NAME = "Steam"
 HOME = pathlib.Path.home()
 STEAM = HOME / ".steam/debian-installation"  # where Debian's steam-installer puts it
 LOG = STEAM / "logs/bootstrap_log.txt"

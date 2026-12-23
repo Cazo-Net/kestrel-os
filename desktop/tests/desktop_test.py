@@ -211,7 +211,7 @@ def main():
         check("Identifies as Valcon OS", f"Valcon OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
 
         # Wait for the desktop: shell and compositor running, splash gone.
-        rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
+        rc, _ = vm.wait("systemctl --user is-active plasma-workspace.target && pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
         vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
@@ -277,16 +277,17 @@ def main():
         check("Memory in use on the idle desktop", rc == 0, out)
         # KDE's programs load the whole 3D library to test it, unless a setting says that it works. A Debian or KDE
         # update can bring that back, or the large memory blocks that Debian gives to every program.
-        rc, out = vm.run("cat /sys/kernel/mm/transparent_hugepage/enabled /run/valcon-drawing; for p in $(pgrep -u 1000);"
+        rc, out = vm.run("cat /sys/kernel/mm/transparent_hugepage/enabled; tr '\\0' '\\n' </proc/$(pgrep -x plasmashell)/environ"
+                         " | sed -n 's/^VALCON_GRAPHICS=//p'; for p in $(pgrep -u 1000);"
                          " do ! grep -q libLLVM /proc/$p/maps 2>/dev/null || cat /proc/$p/comm; done")
         blocks, drawing, *holders = out.splitlines() + [""]
         extra = set(filter(None, holders)) - {"kwin_wayland", "Xwayland"}
         check("Programs hold no memory that they don't need", "[madvise]" in blocks and (drawing != "software" or not extra),
               " ".join(sorted(extra)) or blocks)
 
-        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it. The home screen's values change
-        # all the time, so only the middle of the display tells when a window is there.
+        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6; systemctl --user import-environment WAYLAND_DISPLAY")
+        # Applications: start each in the session, then look at it. The dock shows at once that
+        # an application is starting, so only the middle of the display tells when its window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
         # Without 3D, KWin's magnifier would stop the picture here, and nothing below could be seen.
         vm.key("meta_l", "equal")
@@ -479,10 +480,13 @@ def main():
         _, out = vm.run("ps -u sddm -o comm= | sort -u")
         helpers = set(out.split()) - {"(sd-pam)", "dbus-daemon", "sddm-greeter-qt", "systemd"}
         check("The login screen starts no other programs", "sddm-greeter-qt" in out and not helpers, " ".join(sorted(helpers)))
+        # Earlier, this check could hold the graphics card just when the display server needs it: no login screen.
+        rc, out = vm.wait("grep . /run/valcon-drawing && systemctl is-enabled valcon-drawing", 60 * slow)
+        check("The check for 3D graphics waits for the login screen", out.split() in (["gpu", "static"], ["software", "static"]), out)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
         vm.key("ret")
-        rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
+        rc2, _ = vm.wait("systemctl --user is-active plasma-workspace.target && pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
         check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow

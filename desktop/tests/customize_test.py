@@ -380,7 +380,7 @@ def main():
         vm.run("valcon-desktop bar-hiding autohide")
         alone = windows(lambda w: len(w) == 2 and w[0][1] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         vm.run("valcon-desktop bar-hiding none")
-        again = windows(lambda w: w == found)
+        again = windows(lambda w: len(w) == 2 and all(abs(a - b) < 3 for new, old in zip(w, found) for a, b in zip(new, old)))   # rounding
         check("Snapped windows use the place of a bar that hides, and make room when it stays", alone[0] and again[0],
               f"{alone[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")

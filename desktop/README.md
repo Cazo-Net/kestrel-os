@@ -151,6 +151,14 @@ clients (`~/engagements` and `~/Vaults`) are left out, so that no client's name 
 somebody looks at your screen. To search inside files as well, turn on **File Search** in System
 Settings, and then the result type of the same name under **Plasma Search**.
 
+### Unlock with a finger
+
+With a fingerprint reader, the lock screen takes a finger beside the password. Add yours in
+Valcon Settings, under **Security, Users, Fingerprint**, which shows only when there is a
+reader. After five wrong fingers only the password opens the screen. Logging in, `sudo` and
+changes to the system still ask for the password. It works with the readers that
+[libfprint](https://fprint.freedesktop.org/supported-devices.html) knows.
+
 ### Performance mode
 
 One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
@@ -169,7 +177,8 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 ## In a virtual machine
 
 Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while the login
-screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
+screen waits (`valcon-drawing.service`, never earlier, because the check would take the graphics
+card away from the login screen) and then draws the desktop in a lighter way
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
 animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
 in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` and `+`) is off,
@@ -226,6 +235,7 @@ look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration
 Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` goes through
 Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
+`tests/fake_reader.py` stands in for a fingerprint reader.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_customize.py` opens every page of Valcon Customize in every size that snapping
 gives. It runs in a few seconds in the file system of a build.
