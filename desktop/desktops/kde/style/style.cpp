@@ -7,6 +7,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QEvent>
 #include <QItemDelegate>
 #include <QPainter>
 #include <QPainterPath>
@@ -110,6 +111,47 @@ bool marked(const QStyleOption *option, const QWidget *widget)
     return object && object->property("_kde_highlight_neutral").toBool();
 }
 
+// The chosen entry of a menu or an open list: lit, not filled, so its words keep their color.
+void chosenEntry(QPainter *painter, const QRectF &row, const QColor &accent)
+{
+    part(painter, row, Shape::lit(row, faded(accent, .26), faded(accent, .14)), Shape::lit(row, faded(accent, .6), faded(accent, .3)), ItemRound);
+}
+
+// KDE's dialogs with a list of pages write the open page's name in the color for words on the accent.
+// With the usual color the page is lit like any other row.
+class PageList : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit PageList(QWidget *list)
+        : QObject(list)
+    {
+        list->installEventFilter(this);
+        useUsualWords(list);
+    }
+
+    bool eventFilter(QObject *list, QEvent *event) override
+    {
+        if (event->type() == QEvent::PaletteChange) {
+            useUsualWords(static_cast<QWidget *>(list));
+        }
+        return false;
+    }
+
+private:
+    static void useUsualWords(QWidget *list)
+    {
+        QPalette palette = list->palette();
+        for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            palette.setBrush(group, QPalette::HighlightedText, palette.brush(group, QPalette::Text));
+        }
+        if (palette != list->palette()) {
+            list->setPalette(palette);
+        }
+    }
+};
+
 // The rows in the open list of a combo box.
 class ChoiceDelegate : public QItemDelegate
 {
@@ -121,8 +163,7 @@ public:
         QStyleOptionViewItem plain(option);
         plain.rect.adjust(4, 0, -4, 0);
         if (option.state & QStyle::State_Selected) {
-            part(painter, QRectF(option.rect).adjusted(3, 1, -3, -1), option.palette.color(QPalette::Active, QPalette::Highlight), Qt::NoBrush, ItemRound, ItemRound);
-            plain.palette.setColor(QPalette::Text, option.palette.color(QPalette::Active, QPalette::HighlightedText));
+            chosenEntry(painter, QRectF(option.rect).adjusted(3, 1, -3, -1), option.palette.color(QPalette::Active, QPalette::Highlight));
             plain.state &= ~QStyle::State_Selected;
         }
         if (index.data(Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator")) {
@@ -163,6 +204,9 @@ public:
         QProxyStyle::polish(widget);
         if (usual) {
             combo->view()->setItemDelegate(new ChoiceDelegate(combo->view()));
+        }
+        if (widget->inherits("KDEPrivate::KPageListView") && !widget->findChild<PageList *>(Qt::FindDirectChildrenOnly)) {
+            new PageList(widget);
         }
         Terminal::adopt(widget);
     }
@@ -572,9 +616,7 @@ private:
     void menuItem(QStyleOptionMenuItem item, QPainter *painter, Look look, const QWidget *widget) const
     {
         if (look.enabled && item.state & State_Selected) {
-            const QRectF row = QRectF(item.rect).adjusted(1, 0, -1, 0);
-            part(painter, row, Shape::lit(row, faded(look.accent, .26), faded(look.accent, .14)),
-                 Shape::lit(row, faded(look.accent, .6), faded(look.accent, .3)), ItemRound);
+            chosenEntry(painter, QRectF(item.rect).adjusted(1, 0, -1, 0), look.accent);
         }
         look.hover = false;
         look.on = item.checked;
