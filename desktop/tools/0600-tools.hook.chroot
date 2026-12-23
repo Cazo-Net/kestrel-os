@@ -25,3 +25,12 @@ cat > /etc/systemd/system/valcon-own-certificate.service <<-'END'
 	WantedBy=multi-user.target
 END
 systemctl enable valcon-own-certificate.service
+
+# Wireshark: let members of the "wireshark" group capture traffic, and no one else. This
+# creates that group and gives /usr/bin/dumpcap the capture capability restricted to it,
+# instead of giving every user the right (see security-rules). The operator's account is
+# added to the group when it is created (live boot, the installer, and first-start setup).
+if dpkg -s wireshark-common >/dev/null 2>&1; then
+	echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections
+	DEBIAN_FRONTEND=noninteractive dpkg-reconfigure wireshark-common
+fi

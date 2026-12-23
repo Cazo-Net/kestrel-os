@@ -24,7 +24,7 @@ STORAGE = Path("/run/live/persistence/valcon-storage")
 OPEN = Path("/etc/sudoers.d/valcon-setup")     # there until the setup is finished
 CLEANUP = Path("/etc/systemd/system/valcon-setup-cleanup.service")
 LIVE_ANSWERS = Path("/run/valcon-setup/answers.json")
-GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth".split()
+GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth wireshark".split()
 
 
 def run(*command, **how):

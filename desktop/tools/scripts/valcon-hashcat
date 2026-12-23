@@ -1,0 +1,11 @@
+#!/bin/sh
+# Hashcat needs a backend to crack: a graphics card driver (which brings its own), or the
+# processor backend. If none is present, say so, then still run hashcat (so --version,
+# --help and listing devices work).
+if ! ls /etc/OpenCL/vendors/*.icd >/dev/null 2>&1; then
+	echo "Hashcat has no cracking backend on this computer yet." >&2
+	echo "A graphics card uses its own. For a computer without one, install the processor" >&2
+	echo "backend (about 600 MB) by running:  valcon-hashcat-backend" >&2
+	echo >&2
+fi
+exec hashcat "$@"

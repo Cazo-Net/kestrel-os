@@ -124,6 +124,10 @@ MANUAL = {
     "zaproxy": "testing web applications by hand (ZAP)",
     "sqlmap": "confirming database injection",
     "msfconsole": "confirming that a weakness is exploitable (Metasploit)",
+    "nmap": "finding hosts, open ports and services (run by hand, like sqlmap, for its licence)",
+    "wireshark": "capturing and reading network traffic",
+    "john": "recovering passwords from hashes on the processor",
+    "hashcat": "recovering passwords from hashes with a graphics card or processor backend",
 }
 
 
