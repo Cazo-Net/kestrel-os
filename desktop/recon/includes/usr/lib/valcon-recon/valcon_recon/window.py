@@ -14,7 +14,8 @@ from valcon_ai.cli import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import bounty_page, explain, report, settings
+from . import bounty_page, drafts, explain, report, settings
+from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
@@ -94,6 +95,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.bounty = bounty_page.Start(HOME)
         self.bounty.left.connect(self.go_back)
         self.bounty.opened.connect(self.begin_bounty)
+        self.bounty.resumed.connect(self.resume)
         self.pages.addWidget(self.bounty)
         if folder:
             self.open(folder)
@@ -151,9 +153,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.form_error.show()
 
     def start_bounty(self):
-        self.bounty.setCurrentIndex(0)
-        self.bounty.choose_platform()       # with a saved key, this asks the platform for the programs
         self.pages.setCurrentWidget(self.bounty)
+        self.bounty.open_first()
 
     def begin_bounty(self, folder, sealed):
         if not sealed:
@@ -266,11 +267,49 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.runner:
             self.tell("A scan is running", "Stop the scan before you leave this client.")
             return
+        hunting = self.recon is not None and self.recon.program is not None
         self.leave()
         self.recon = self.map.recon = None
         self.setWindowTitle("Valcon Recon")
         self.fill_start()
-        self.pages.setCurrentIndex(0)
+        if hunting:         # back to where it was opened
+            self.pages.setCurrentWidget(self.bounty)
+            self.bounty.show_tab(bounty_page.MINE)
+        else:
+            self.pages.setCurrentIndex(0)
+
+    # Reports to a bug bounty program
+
+    def write(self, draft):
+        if self.bounty.write(self.space.folder, draft, guest=True):
+            self.pages.setCurrentWidget(self.bounty)
+
+    def write_about(self, i):
+        """The report that an issue has already, or a new one that begins with what the scan said."""
+        new = drafts.from_issue(i)
+        self.write(next((d for d in drafts.every(self.space.folder) if (d.issue, d.given) == (new.issue, new.given)), new))
+
+    def resume(self):
+        self.pages.setCurrentIndex(1)
+        self.refresh()
+        if self.picked[0] == "drafts":
+            self.show_drafts()
+
+    def show_drafts(self):
+        """The hunter's reports to this program."""
+        self.clear_panel()
+        self.picked = ("drafts", None)
+        self.add_back("Back", "")
+        written = drafts.every(self.space.folder)
+        self.add(label("Your reports", "heading"))
+        if not written:
+            self.add(label("None yet. Open a lead from the scan and choose \"Write a report\", or start with an empty one for what you found by hand.", "muted"))
+        else:
+            states = {"draft": ("Draft", ""), "sending": ("Did it arrive?", "warm")}
+            self.add(ui.Card(*(ReportRow(d.title or "Without a title", d.day or d.changed[:10], d.severity, *states.get(d.state, ("Sent", "")), action=lambda d=d: self.write(d))
+                               for d in written), margins=(2, 6, 2, 6), gap=0))
+        self.add(button("New report", lambda: self.write(drafts.Draft()), main=True))
+        self.add(button("Make a PDF instead", self.report_pdf))
 
     # Scanning
 
@@ -442,6 +481,13 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The report
 
     def report(self):
+        """A hunter reports to the program's platform. A client gets a PDF."""
+        if self.recon.program:
+            self.show_drafts()
+        else:
+            self.report_pdf()
+
+    def report_pdf(self):
         """One click makes the PDF and opens it. The panel then offers changes."""
         if not self.space.findings() and self.recon.issues:
             self.show_report()      # nobody has confirmed anything yet, so ask first
@@ -698,15 +744,17 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_overview(self):
         r, issues = self.recon, self.recon.issues
         if r.program:
-            self.add(button("The program's rules", self.show_rules))
+            self.add(ui.box(surface.Button("The rules", self.show_rules, "book"), surface.Button("New report", lambda: self.write(drafts.Draft()), "plus"), 1, across=True, gap=10))
         if not r.started:
             self.add(label("Ready to scan", "heading"), ui.points(
                 ("search", "First it looks names up", "In public sources and DNS. Nothing connects to the client's systems."),
                 ("hand-stop", "Then it asks you", "It shows the hosts it found and asks before it connects to any of them."),
+                ("report", "At the end you write the report", "Valcon helps you with it, checks it, and you send it to the program.") if r.program else
                 ("report", "At the end you get a report", "Confirm what it found, and make a PDF for the client.")))
             if any(not e.startswith("*.") and not e[0].isdigit() and ":" not in e for e in self.space.scope.targets) and not r.domains():
                 self.add(label("To look for subdomains, the scope must approve them, as in *.example.com.", "muted"))
             return
+        self.show_news()
         self.add(label("Reported issues" if issues else "Overview", "heading"))
         if issues:
             self.add(label("Leads from the scanner. Confirm each one before it goes in the report.", "muted"))
@@ -724,6 +772,19 @@ class Window(ui.ThemeWatch, QMainWindow):
                                       label(", ".join(r.left_out[:30]), "muted", True)))
         if self.runner is None:
             self.add(button("Scan with CAZO EASM...", self.ask_cazo))
+
+    def show_news(self):
+        """What the scan before this one did not have, because that is where few have looked yet."""
+        found, day = self.recon.news()
+        if not found:
+            return
+        parts = [label(f"New since {day}", "heading")]
+        for name in sorted(found, key=sort_name)[:20]:
+            parts.append(ReportRow(name, ", ".join(found[name][:4]), self.recon.severity(name) or "", action=lambda n=name: self.pick(n)))
+        if len(found) > 20:
+            parts.append(label(f"and {len(found) - 20} more hosts", "small"))
+        self.add(ui.Card(*parts, margins=(4, 14, 4, 8), gap=2, warm=.08))
+        parts[0].setContentsMargins(14, 0, 0, 4)
 
     def issue_rows(self, issues):
         self.add(*(Issue(i, lambda n=i["id"]: self.pick_issue(n)) for i in issues))
@@ -752,7 +813,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.ask = button("Explain in plain language", lambda: self.explain(i))
         self.ask.setEnabled(not self.explainer.isRunning())
         self.add(self.ask)
-        if i["reported"]:
+        if self.recon.program:
+            self.add(button("Write a report", lambda: self.write_about(i), main=True))
+        elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))
@@ -794,7 +857,9 @@ class Window(ui.ThemeWatch, QMainWindow):
                     {"done": "Done", "nothing to do": "Nothing to do", "stopped": "Stopped", None: "Waiting for you" if waiting and s in SECOND
                      else s.tool}.get(done, "Not complete"))
             self.steps[s.key].say(counts[s.key], text, state, r.percent if running else None)
-        self.report_button.setVisible(bool(r.started))
+        self.report_button.setVisible(bool(r.started or r.program))
+        self.report_button.setText("Reports" if r.program else "Report")
+        self.report_button.updateGeometry()
         self.report_button.setEnabled(not self.runner)
         self.go.setText("Stop" if self.runner else "Scan again" if r.started else "Start scan")
         self.go.main = not self.runner and not waiting      # while it waits, the main button is the one in the panel

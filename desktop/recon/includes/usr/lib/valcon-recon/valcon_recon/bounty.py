@@ -10,7 +10,7 @@ import io
 import ipaddress
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -50,6 +50,9 @@ class Entry:
     kind: str = ""
     inside: bool = True
     note: str = ""
+    number: str = ""        # what the platform calls it, for a report
+    pays: bool | None = None
+    most: str = ""          # the highest severity that the program accepts for it
 
 
 @dataclass
@@ -60,6 +63,15 @@ class Program:
     entries: list = field(default_factory=list)
     rules: str = ""
     alerts: list = field(default_factory=list)      # what Valcon itself has to say about the program
+    key: str = ""                                   # of the platform, and the program's number there, if it was read with an API key
+    number: str = ""
+    rewards: list = field(default_factory=list)     # [[group, [[severity, lowest, highest]]]]
+    currency: str = ""                              # empty if the platform doesn't say
+    unwanted: list = field(default_factory=list)    # [[what the program doesn't reward, details]]
+    news: list = field(default_factory=list)        # [[title, text, day]], newest first
+    weaknesses: list = field(default_factory=list)  # [[number, name]]
+    questions: list = field(default_factory=list)   # what the program asks in a report: {id, label, kind, required, help, items}
+    needs: list = field(default_factory=list)       # what else a report must name: asset, weakness
 
 
 @dataclass
@@ -126,7 +138,8 @@ def read_hackerone(items):
     found = []
     for item in items:
         a = item["attributes"]
-        found.append(Entry(str(a["asset_identifier"]), kind_of(a["asset_type"]), a["eligible_for_submission"] is True, str(a.get("instruction") or "")))
+        found.append(Entry(str(a["asset_identifier"]), kind_of(a["asset_type"]), a["eligible_for_submission"] is True, str(a.get("instruction") or ""),
+                           str(item.get("id") or ""), a.get("eligible_for_bounty") is True, line(a.get("max_severity") or "", 20).lower()))
     return found
 
 
@@ -424,23 +437,79 @@ def check_header(text):
     return text
 
 
+TEXTS = ("platform", "name", "link", "read", "rules", "key", "number", "currency")
+PLAIN = ("alerts", "unchecked", "needs", "left")
+TABLES = ("unclear", "others", "notes", "unwanted", "news", "weaknesses")
+
+
 def load(folder):
     """What is known about the program that a client folder is for, or None if it isn't for one."""
     try:
         saved = json.loads((Path(folder) / FILE).read_text())
         rate = saved.get("rate")
-        found = {k: str(saved.get(k) or "") for k in ("platform", "name", "link", "read", "rules")}
+        found = {k: str(saved.get(k) or "") for k in TEXTS}
         found["header"] = check_header(str(saved.get("header") or ""))
         found["rate"] = rate if type(rate) is int and 1 <= rate <= 1000 else RATE
-        for k in ("alerts", "unchecked"):
+        for k in PLAIN:
             found[k] = [str(x) for x in saved.get(k) or []]
-        for k in ("unclear", "others", "notes"):
+        for k in TABLES:
             found[k] = [[str(x) for x in row] for row in saved.get(k) or []]
+        found["entries"] = [Entry(**e) for e in saved.get("entries") or []]     # none in a folder from an earlier version
+        found["rewards"] = [[str(name), [[str(s), int(low), int(high)] for s, low, high in amounts]] for name, amounts in saved.get("rewards") or []]
+        found["questions"] = [{"id": str(q["id"]), "label": str(q["label"]), "kind": str(q["kind"]), "required": q["required"] is True,
+                               "help": str(q["help"]), "items": [str(i) for i in q["items"]]} for q in saved.get("questions") or []]
         return found
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, TypeError, AttributeError) as e:
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:
         raise ScopeError(f"The program's rules in {Path(folder) / FILE} can't be read: {line(e)}") from None
+
+
+def changes(old, new):
+    """How a program's scope differs from an earlier reading of it: [(what happened, entry)], the most useful first."""
+    def sorted_out(entries):
+        return {(e.kind, line(e.text, 300)): e.inside for e in entries}
+    before, now, found = sorted_out(old), sorted_out(new), []
+    for (kind, text), inside in now.items():
+        was = before.get((kind, text))
+        if was is None:
+            found.append(("New in scope" if inside else "Newly out of scope", text))
+        elif was != inside:
+            found.append(("Now in scope" if inside else "Now out of scope", text))
+    found += [("No longer in scope" if inside else "No longer listed as out of scope", text) for (kind, text), inside in before.items() if (kind, text) not in now]
+    order = ("New in scope", "Now in scope", "Now out of scope", "Newly out of scope", "No longer in scope")
+    return sorted(found, key=lambda c: order.index(c[0]) if c[0] in order else len(order))
+
+
+def known(home, program):
+    """What was saved about a program that the hunter has a workspace for, or None."""
+    try:
+        folder, there = place(home, program)
+        return load(folder) | {"folder": folder} if there else None
+    except ScopeError:
+        return None
+
+
+def mine(home):
+    """The hunter's bug bounties, the one that was used last first: what load returns, with the folder and what is in it."""
+    found = []
+    for path in home.glob("*/" + FILE) if home.is_dir() else ():
+        folder = path.parent
+        try:
+            p = load(folder)
+        except ScopeError:
+            continue
+        if p is None or not (folder / "scope.toml").is_file():
+            continue
+        try:
+            scan = json.loads((folder / "recon.json").read_text())
+            hosts = sum(h["state"] == "live" for h in scan["hosts"].values())
+            counts = {"hosts": hosts, "issues": len(scan["issues"]), "scanned": str(scan["started"])[:10]}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            counts = {"hosts": None, "issues": None, "scanned": ""}
+        used = max((f.stat().st_mtime for n in (FILE, "recon.json", "reports") if (f := folder / n).exists()), default=0)
+        found.append(p | counts | {"folder": folder, "used": used})
+    return sorted(found, key=lambda p: p["used"], reverse=True)
 
 
 def place(home, program):
@@ -454,9 +523,22 @@ def place(home, program):
             old = load(folder)
         except ScopeError:
             continue
-        if old and (old["platform"], old["name"], old["link"]) == (program.platform, program.name, program.link):
+        same = (old["key"], old["number"]) == (program.key, program.number) if old and old["number"] and program.number else \
+            old and (old["platform"], old["name"], old["link"]) == (program.platform, program.name, program.link)
+        if same:
             return folder, True
     raise ScopeError("There are too many folders with this name.")
+
+
+def picked(plan, before):
+    """The entries to tick at first. A program that the hunter knows keeps the choices that were made for it."""
+    if not before:
+        return set(plan.targets)
+    try:
+        taken = set(Scope.load(before["folder"] / "scope.toml").targets)
+    except (ScopeError, OSError):
+        taken = set()
+    return {t for t in plan.targets if t not in before["left"]} | {o.entry for o in plan.offers if o.entry in taken}
 
 
 def begin(home, program, plan, chosen, header="", rate=RATE):
@@ -470,18 +552,20 @@ def begin(home, program, plan, chosen, header="", rate=RATE):
     source = " ".join(filter(None, (program.platform, "program", program.name)))
     permission = f"{source}, its published scope as read on {today}" + (f", {program.link}" if program.link else "")
     Scope(program.name, permission, chosen_targets, exclude)     # refuse a bad scope before anything changes
-    folder, known = place(home, program)
+    folder, there = place(home, program)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = hold(folder / ".lock", f"{program.name} is open in Recon. Close it there first, so that its scope can change.")
     try:
         path, old = folder / "scope.toml", None
-        if known and path.exists():
+        if there and path.exists():
             old = folder / f"scope-until-{datetime.datetime.now():%Y-%m-%d-%H%M%S}.toml"
             path.rename(old)            # without a scope nothing can be tested
         rules = {"platform": program.platform, "name": program.name, "link": program.link, "read": today, "header": header, "rate": rate,
                  "rules": clean(program.rules)[:300_000], "alerts": program.alerts, "unchecked": plan.unchecked, "unclear": plan.unclear,
                  "others": [[t, "in scope" if inside else "out of scope", note] for t, inside, note in plan.others],
-                 "notes": [[t, plan.targets[t]] for t in chosen_targets if plan.targets.get(t)]}
+                 "notes": [[t, plan.targets[t]] for t in chosen_targets if plan.targets.get(t)],
+                 "left": [t for t in plan.targets if t not in chosen_targets], "entries": [asdict(e) for e in program.entries],
+                 **{k: getattr(program, k) for k in ("key", "number", "currency", "rewards", "unwanted", "news", "weaknesses", "questions", "needs")}}
         tmp = folder / (FILE + ".new")
         tmp.write_text(json.dumps(rules, indent=1, ensure_ascii=False))
         tmp.replace(folder / FILE)

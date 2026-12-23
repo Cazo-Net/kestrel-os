@@ -5,7 +5,7 @@ while nobody touches it, and nothing needs 3D graphics.
 """
 import os
 
-from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
@@ -308,7 +308,7 @@ class Hero(QWidget):
         paint.restore()
         for button in self.findChildren(Button):
             if button.main and button.isEnabled() and tones.dark:   # the light it throws on the card
-                place = QRectF(button.geometry())
+                place = QRectF(QRect(button.mapTo(self, QPoint()), button.size()))
                 for k in range(9, 0, -1):
                     paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
 

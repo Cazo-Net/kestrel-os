@@ -175,6 +175,13 @@ def main():
             check("Valcon AI explains the issue", spin(lambda: not w.explainer.isRunning(), 900) and "What to do" in w.words[issue["id"]],
                   f"{time.time() - began:.0f} s. {w.words[issue['id']]}")
         shot("6-issue")
+        if a.bounty:        # the hunter writes to the program, and the PDF is one of the choices
+            press("Write a report")
+            shot("6-report")
+            e = w.bounty.editor
+            check("A lead becomes a draft that isn't ready", e.isVisible() and e.inputs["target"].text() == issue["at"] and bool(e.missing) and not e.go.isEnabled(), str(e.missing))
+            e.close_it()
+            w.pick_issue(issue["id"])
         w.confirm(issue)
         app.processEvents()
         press("Add it")
@@ -182,6 +189,8 @@ def main():
         opened = []
         w.open_file = opened.append
         w.report_button.click()
+        if a.bounty:
+            press("Make a PDF instead")
         shot("7-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"
