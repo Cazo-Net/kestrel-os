@@ -19,6 +19,8 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 APPS = ROOT / "desktop/apps"
+# Where git keeps the history, which is elsewhere in a second working folder (git worktree)
+HISTORY = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 # These need more than a container. The name says which test, the text what it needs.
 ELSEWHERE = {
@@ -84,12 +86,12 @@ exit $failed
 """
 
 
-def container(image, script, *options, given=None, limit=900):
+def container(image, script, given=None, limit=900):
     """The return code and what it wrote. Privileged, because the tests make namespaces and disks of their own."""
     name = f"valcon-{os.getpid()}-{time.monotonic_ns()}"
     try:
         done = subprocess.run(["docker", "run", "--rm", "--init", "--interactive", "--name", name, "--privileged", "--network", "none",
-                               "--volume", f"{ROOT}:/repo:ro", *options, image, "bash", "-c", script],
+                               "--volume", f"{ROOT}:/repo:ro", "--volume", f"{HISTORY}:{HISTORY}:ro", image, "bash", "-c", script],
                               input=given or "", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=limit)
     except subprocess.TimeoutExpired as late:
         subprocess.run(["docker", "rm", "--force", name], stdout=subprocess.DEVNULL)
