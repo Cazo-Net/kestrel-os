@@ -14,6 +14,9 @@ rfkill
 bluez
 bluez-obexd
 libspa-0.2-bluetooth
+# Phone link, built with fixes in kdeconnect/, and browsing the files of an Android phone
+kdeconnect
+sshfs
 # Sound
 pulseaudio-utils
 wireplumber
