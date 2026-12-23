@@ -147,7 +147,8 @@ Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while 
 screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
 animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
-in the search, because KWin cannot draw its overview. To choose yourself, put
+in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` and `+`) is off,
+because it would stop the whole picture (`usr/share/valcon/without-3d/kwinrc`). To choose yourself, put
 `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The

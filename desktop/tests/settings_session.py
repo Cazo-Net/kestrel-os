@@ -121,7 +121,10 @@ setting("keyboard", "Repeat speed", "Repeat speed", 40, kde("kcminputrc", "Keybo
 setting("pointer", "Pointer size", "Pointer size", 36, kde("kcminputrc", "Mouse", "cursorSize"), "36", (24, "24"))
 setting("notifications", "Do not disturb", "Do not disturb", "on", "busctl --user get-property org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications Inhibited",
         "b true", ("off", "b false"))
-setting("accessibility", "Magnifier", "Magnifier", False, "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded zoom", "false", (True, "true"))
+if os.environ.get("VALCON_GRAPHICS") != "software":
+    setting("accessibility", "Magnifier", "Magnifier", False, "qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded zoom", "false", (True, "true"))
+elif not only or "Magnifier" in only:   # it would stop the whole picture
+    report("Magnifier is not offered without 3D", not row(open_page("accessibility"), "Magnifier").available)
 setting("look", "Animations", "Animations", False, kde("kdeglobals", "KDE", "AnimationDurationFactor"), lambda s: float(s or 1) == 0, (True, lambda s: float(s or 1) == 0.75))
 setting("look", "Large text", "Large text", True, kde("kdeglobals", "General", "font"), lambda s: s.split(",")[1:2] == ["13"], (False, lambda s: s.split(",")[1:2] in (["11"], [])))
 setting("look", "Snap windows side by side", "Snap windows side by side", True,
