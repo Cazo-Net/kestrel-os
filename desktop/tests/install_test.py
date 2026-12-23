@@ -114,10 +114,12 @@ class VM(LiveVM):
 
     def places(self, text, whole=False):
         """Centres of the text in all lines that contain it, or, with whole, that are it."""
-        want, found = text.lower().split(), []
+        # Tesseract sees the edge of a button or of a chosen row as a mark beside its label.
+        def bare(word):
+            return word.strip(".,:;&|?!>()\"'“”‘’").lower()
+        want, found = [bare(w) for w in text.split()], []
         for _, line in self.words():
-            # Tesseract sees the edge of a button as a mark beside its label.
-            plain = [w[0].strip(".,:;&|?!>\"'“”‘’").lower() for w in line]
+            plain = [bare(w[0]) for w in line]
             if whole and len(plain) != len(want):
                 continue
             for i in range(len(plain) - len(want) + 1):
