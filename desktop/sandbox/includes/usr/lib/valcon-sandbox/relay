@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -ISs
+"""Joins one connection of the sandbox (standard input and output) to the gate on this computer."""
+import os
+import socket
+import threading
+
+gate = socket.socket(socket.AF_UNIX)
+gate.connect("/run/sandbox/gate")
+
+
+def outward():
+    while data := os.read(0, 65536):
+        gate.sendall(data)
+    gate.shutdown(socket.SHUT_WR)
+
+
+threading.Thread(target=outward, daemon=True).start()
+while data := gate.recv(65536):
+    while data:
+        data = data[os.write(1, data):]
