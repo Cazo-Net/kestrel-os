@@ -110,7 +110,10 @@ class VM(LiveVM):
                     lines.setdefault((number, *f[1:5]), []).append((f[11], left + x + w / 2, top + y + h / 2))
         if len(parts) > 1:
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-        return [(" ".join(w[0] for w in l), l) for l in lines.values()]
+        words = [(" ".join(w[0] for w in l), l) for l in lines.values()]
+        if any("output is not active" in text for text, _ in words):
+            self.key("shift")  # the desktop turns the screen off after five minutes without a key
+        return words
 
     def places(self, text, whole=False):
         """Centres of the text in all lines that contain it, or, with whole, that are it."""
@@ -511,7 +514,6 @@ def log_in(vm, a, number, check):
     date = vm.sh("LC_ALL=C date '+%b %-d'")[1].strip()  # as the bar at the top writes it
     while not (bar := vm.find(date)) and time.time() < end:
         time.sleep(3)
-        vm.key("shift")  # the screen turns itself off after five minutes without a key
     check("The desktop shows its bar", bar, date)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
@@ -519,7 +521,6 @@ def log_in(vm, a, number, check):
 
 def go_back_in_settings(vm, title):
     """Plan the way back as the owner does it: in Valcon Settings, on the page Updates."""
-    vm.key("shift")  # the updates took longer than the screen stays on
     vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
     vm.wait_text("Undo an update", timeout=60)
     time.sleep(1 * SLOW)
@@ -697,7 +698,6 @@ def main():
         end = time.time() + 60 * SLOW
         while not (said := vm.find("Valcon went back")) and time.time() < end:
             time.sleep(3)
-            vm.key("shift")
         vm.screenshot("24-message-after-going-back")
         check("A message on the desktop says so", said, vm.sh(f"ls /run/user/$(id -u {USER})/valcon-undo-told")[1])
 
