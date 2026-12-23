@@ -6,6 +6,10 @@ pref("browser.toolbars.bookmarks.visibility", "always");
 pref("browser.aboutwelcome.enabled", false);
 pref("datareporting.policy.firstRunURL", "");
 
+// Send no usage data to Mozilla, which also saves the message about it at the second start.
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("datareporting.policy.dataSubmissionEnabled", false);
+
 // Valcon's look: the desktop's own colors, and a style sheet that valcon.cfg loads.
 pref("browser.theme.native-theme", true);
 pref("general.config.filename", "valcon.cfg");
