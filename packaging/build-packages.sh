@@ -98,6 +98,10 @@ cat > "$d/etc/apt/apt.conf.d/50valcon-updates" <<END
 // Let Valcon's own update source turn itself on once the server is open. See updates-auto-enable.
 APT::Update::Pre-Invoke { "/usr/lib/valcon/updates-auto-enable 2>/dev/null || true"; };
 END
+# As configuration files they stay as they are on this computer when the package is updated. Otherwise
+# an update would switch the source off again.
+mkdir -p "$d/DEBIAN"
+printf '%s\n' /etc/apt/sources.list.d/valcon.sources /etc/apt/apt.conf.d/50valcon-updates > "$d/DEBIAN/conffiles"
 package valcon-archive-keyring "gpgv, curl" "Valcon update server and its public key"
 
 install -Dm755 "$top/cli/valcon" "$work/valcon-cli/usr/bin/valcon"

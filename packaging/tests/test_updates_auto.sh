@@ -66,6 +66,9 @@ dpkg-deb --fsys-tarfile "$deb" | tar -xO ./usr/lib/valcon/updates-auto-enable > 
 dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/apt/sources.list.d/valcon.sources > "$work/source-template"
 grep -qi '^Enabled: no' "$work/source-template" || fail "the package does not ship the source switched off"
 pass "the package ships the update source switched off"
+dpkg-deb --ctrl-tarfile "$deb" | tar -xO ./conffiles | grep -qx /etc/apt/sources.list.d/valcon.sources ||
+	fail "an update of the package would switch the source off again"
+pass "an update of the package keeps the source as it is"
 
 src="$work/valcon.sources"
 stamp="$work/stamp"
