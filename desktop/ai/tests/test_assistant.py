@@ -2,8 +2,11 @@
 """Tests for the assistant's own rules. They need no model, network or scanning tools."""
 import contextlib
 import datetime
+import hashlib
+import http.server
 import io
 import json
+import threading
 import subprocess
 import socket
 import shutil
@@ -18,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, knowledge, logs, look, model, sandbox, system, text, tools  # noqa: E402
+from valcon_ai import chat as chat_module, cli, config, knowledge, library, logs, look, model, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement, quote  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -143,7 +146,8 @@ class FakeModel:
     def __init__(self, *answers):
         self.answers, self.seen, self.offers = list(answers), [], []
 
-    def chat(self, messages, tools=None, on_text=None, max_tokens=0):
+    def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
+        self.asked = max_tokens, thinking
         self.seen.append(json.loads(json.dumps(messages)))
         self.offers.append(tools)
         name, args = self.answers.pop(0) if self.answers else (None, "done")
@@ -828,6 +832,7 @@ class SettingsTest(unittest.TestCase):
                                  ("How do I back up my files?", "Valcon Backup"),
                                  ("How do I turn on the VPN?", "shield icon"),
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
+                                 ("How do I download a larger model?", "model get NAME"),
                                  ("An update broke something. How do I undo it?", "valcon-undo back")):
             with self.subTest(question):
                 self.assertIn(answer, knowledge.lookup(question, folder))
@@ -835,6 +840,180 @@ class SettingsTest(unittest.TestCase):
             self.assertLess(note.stat().st_size, 1500, note.name)
         self.assertIn("scope.toml", knowledge.lookup("add a target to the scope", folder))
         self.assertEqual(knowledge.lookup("xyzzy", folder), "")
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    """Serves one model file, from any byte on. ranges keeps what was asked for."""
+    body, ranges, whole = b"", [], False
+
+    def do_GET(self):
+        asked = self.headers.get("Range")
+        self.ranges.append(asked)
+        start = int(asked[6:-1]) if asked and not self.whole else 0
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(len(self.body) - start))
+        self.end_headers()
+        self.wfile.write(self.body[start:])
+
+    def log_message(self, *args):
+        pass
+
+
+class LibraryTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name).resolve()
+        self.body = b"GGUF" + bytes(range(256)) * 9000
+        Server.body, Server.ranges, Server.whole = self.body, [], False
+        server = http.server.HTTPServer(("127.0.0.1", 0), Server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        listing = self.dir / "models.toml"
+        listing.write_text("".join(
+            f'[{name}]\ntitle = "{name} model"\nshort = "{name}"\nfile = "{name}.gguf"\nmemory = 8\n'
+            f'url = "http://127.0.0.1:{server.server_port}/{name}"\nsize = {len(self.body)}\n'
+            f'sha256 = "{hashlib.sha256(self.body).hexdigest()}"\n' for name in ("standard", "other")))
+        (self.dir / "system").mkdir()
+        (self.dir / "system/standard.gguf").write_bytes(self.body)
+        for name, value in (("MODELS", listing), ("MODEL_DIRS", [self.dir / "system", self.dir / "mine"]),
+                            ("USER", self.dir / "config/config.toml")):
+            p = mock.patch.object(config, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.settings = dict(config.DEFAULTS)
+        self.part = self.dir / "mine/other.gguf.part"
+
+    def saved(self):
+        return config.load([config.USER])
+
+    def test_download_choose_and_remove(self):
+        standard, other = library.entries()
+        self.assertEqual((standard.path.name, standard.removable, other.path), ("standard.gguf", False, None))
+        steps = []
+        library.download("other", lambda done, size: steps.append((done, size)))
+        self.assertEqual(steps[-1], (len(self.body), len(self.body)))
+        self.assertTrue(library.entries()[1].removable)
+        library.use("other", self.settings)
+        self.assertEqual((self.settings["model"], self.saved()["model"]), ("other", "other"))
+        with self.assertRaisesRegex(config.ConfigError, "in use"):
+            library.remove("other", self.settings)
+        library.use("standard", self.settings)
+        library.remove("other", self.settings)
+        self.assertIsNone(library.entries()[1].path)
+        with self.assertRaisesRegex(config.ConfigError, "part of the system"):
+            library.remove("standard", self.settings | {"model": "other"})
+        self.assertTrue((self.dir / "system/standard.gguf").exists())
+
+    def test_a_model_that_is_not_here_cannot_be_chosen(self):
+        with self.assertRaisesRegex(config.ConfigError, "not on this system"):
+            library.use("other", self.settings)
+        self.assertEqual(self.settings["model"], "standard")
+
+    def test_a_stopped_download_goes_on(self):
+        with self.assertRaises(library.Cancelled):
+            library.download("other", cancelled=lambda: self.part.stat().st_size > 0)
+        kept = self.part.stat().st_size
+        self.assertEqual((library.entries()[1].partial, library.entries()[1].path), (kept, None))
+        library.download("other")
+        self.assertEqual(Server.ranges, [None, f"bytes={kept}-"])
+        self.assertEqual((self.dir / "mine/other.gguf").read_bytes(), self.body)
+        self.assertFalse(self.part.exists())
+
+    def test_a_server_that_starts_again_from_the_beginning(self):
+        self.part.parent.mkdir()
+        self.part.write_bytes(self.body[:1000])
+        Server.whole = True
+        library.download("other")
+        self.assertEqual((self.dir / "mine/other.gguf").read_bytes(), self.body)
+
+    def test_a_wrong_file_is_deleted(self):
+        Server.body = b"X" + self.body[1:]
+        with self.assertRaisesRegex(config.ConfigError, "checksum"):
+            library.download("other")
+        self.assertEqual(list((self.dir / "mine").iterdir()), [])
+
+    def test_no_room_is_said_before_downloading(self):
+        with mock.patch.object(library.shutil, "disk_usage", return_value=mock.Mock(free=1000)), \
+                self.assertRaisesRegex(config.ConfigError, "not enough room"):
+            library.download("other")
+        self.assertEqual(Server.ranges, [])
+
+    def test_the_users_own_file_is_added_and_stays(self):
+        mine = self.dir / "falcon.gguf"
+        mine.write_bytes(self.body)
+        link = library.add(str(mine), self.settings)
+        self.assertEqual((self.saved()["model"], config.model_path(str(link))), (str(link), link))
+        self.assertEqual([e.title for e in library.entries(str(link))], ["standard model", "other model", "falcon"])
+        library.use("standard", self.settings)
+        library.remove(str(link), self.settings)
+        self.assertTrue(mine.exists())
+        self.assertEqual(len(library.entries()), 2)
+
+    def test_only_model_files_are_added(self):
+        (self.dir / "notes.gguf").write_text("not a model")
+        for bad in (self.dir / "notes.gguf", self.dir / "missing.gguf"):
+            with self.subTest(bad), self.assertRaises(config.ConfigError):
+                library.add(str(bad), self.settings)
+        with self.assertRaisesRegex(config.ConfigError, "own folder"):
+            library.remove(str(self.dir / "notes.gguf"), self.settings)
+        self.assertTrue((self.dir / "notes.gguf").exists())
+
+    def test_saving_keeps_the_rest_of_the_file(self):
+        config.USER.parent.mkdir()
+        config.USER.write_text('# mine\nthinking = true\nrate_limit = 10\nmodel = "other"\n')
+        self.assertEqual(self.saved()["effort"], "high")   # the old setting still works
+        config.save("effort", "low")
+        config.save("model", 'a "quoted" \\ name')
+        self.assertEqual(config.USER.read_text(), '# mine\nrate_limit = 10\neffort = "low"\nmodel = "a \\"quoted\\" \\\\ name"\n')
+        self.assertEqual(self.saved()["effort"], "low")
+
+    def test_a_broken_file_and_bad_values_are_not_written(self):
+        config.USER.parent.mkdir()
+        config.USER.write_text("oops =\n")
+        with self.assertRaises(config.ConfigError):
+            config.save("effort", "low")
+        for key, value in (("effort", "max"), ("rate_limit", 0), ("context", "big"), ("colour", "red")):
+            with self.subTest(key), self.assertRaises(config.ConfigError):
+                config.save(key, value)
+        self.assertEqual(config.USER.read_text(), "oops =\n")
+
+
+class EffortTest(ChatTest.__base__):
+    setUp, new_chat, patch, tool, chat = ChatTest.setUp, ChatTest.new_chat, ChatTest.patch, ChatTest.tool, ChatTest.chat
+
+    def ask(self, effort, context=12288):
+        chat = self.chat()
+        chat.settings |= {"effort": effort, "context": context}
+        with contextlib.redirect_stdout(io.StringIO()):
+            chat.ask("hello")
+        return self.model.asked, self.model.seen[-1][-1]["content"]
+
+    def test_effort_sets_thinking_and_length(self):
+        for effort, want in (("low", (450, False)), ("medium", (1000, False)), ("high", (3000, True))):
+            with self.subTest(effort):
+                asked, content = self.ask(effort)
+                self.assertEqual(asked, want)
+                self.assertEqual(chat_module.QUICK in content, effort == "low")
+        self.assertEqual(self.ask("high", 4096)[0], (1365, True))   # a short memory leaves less room
+
+    def command(self, chat, line):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            done = cli.command(chat, line)
+        return done, out.getvalue()
+
+    def test_commands_in_a_chat(self):
+        with mock.patch.object(config, "USER", self.dir / "config.toml"), mock.patch.object(cli, "HOME", self.dir):
+            chat = self.chat()
+            self.assertEqual(self.command(chat, "/effort high"), (True, "Effort: high\n"))
+            self.assertEqual(chat.settings["effort"], "high")
+            self.assertEqual(self.command(chat, "/set free_memory 30")[0], "restart")
+            self.assertEqual(config.load([config.USER])["free_memory"], 30)
+            self.assertIn("free_memory = 30", self.command(chat, "/settings")[1])
+            other, shown = self.command(chat, "/open c")
+            self.assertEqual(other.engagement.folder.resolve(), self.e.folder.resolve())
+            self.assertIn("PO-1", shown)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@
 [standard]
 title = "Qwen3 4B abliterated"
 short = "Qwen3 4B"
+about = "The one Valcon comes with."
 file = "huihui-qwen3-4b-abliterated-v2-q4_k_m.gguf"
 url = "https://registry.ollama.ai/v2/huihui_ai/qwen3-abliterated/blobs/sha256:087261ad87b92af58ece978548eb7a2bd2b9b3a1962388ca3d7dcc33da38dc44"
 sha256 = "087261ad87b92af58ece978548eb7a2bd2b9b3a1962388ca3d7dcc33da38dc44"
@@ -18,8 +19,21 @@ template = "qwen3.jinja"
 [light]
 title = "Qwen3.5 2B"
 short = "Qwen3.5 2B"
+about = "Smaller and quicker, for computers with little memory. Gets more answers wrong."
 file = "qwen3.5-2b-q4_k_m.gguf"
 url = "https://registry.ollama.ai/v2/library/qwen3.5/blobs/sha256:20cb277f0967ace47b0b5d5658e5e494a88937f7378b74b5a266496400938f4c"
 sha256 = "20cb277f0967ace47b0b5d5658e5e494a88937f7378b74b5a266496400938f4c"
 size = 1274396992
 memory = 4
+
+# For computers with much memory. Not in the image.
+[large]
+title = "Qwen3 8B abliterated"
+short = "Qwen3 8B"
+about = "Larger and slower. Needs a computer with much memory."
+file = "huihui-qwen3-8b-abliterated-v2-q4_k_m.gguf"
+url = "https://registry.ollama.ai/v2/huihui_ai/qwen3-abliterated/blobs/sha256:6da140c19a3625dc4e98e57a2d87cab5b5613854402f1f389def4540037541ab"
+sha256 = "6da140c19a3625dc4e98e57a2d87cab5b5613854402f1f389def4540037541ab"
+size = 5027779392
+memory = 16
+template = "qwen3.jinja"

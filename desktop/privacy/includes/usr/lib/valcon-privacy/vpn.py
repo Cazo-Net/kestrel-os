@@ -4,6 +4,7 @@ import os
 import pwd
 import re
 import socket
+import tempfile
 
 import gi
 
@@ -132,12 +133,20 @@ def pin(connection):
 def load(path):
     """Read a WireGuard or OpenVPN file. Commands inside it are not kept: NetworkManager never runs them."""
     try:
-        text = open(path, encoding="utf-8", errors="replace").read(1_000_000)
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read(1_000_000)
     except OSError as e:
         raise Problem(f"{path}: {e.strerror}")
     try:
         if re.search(r"^\s*\[Interface\]", text, re.M | re.I):
-            connection = NM.conn_wireguard_import(path)
+            # libnm wants a file named like a network device, which "wg-US-FREE#12.conf" and
+            # "home (1).conf" are not. The connection keeps the file's own name.
+            with tempfile.TemporaryDirectory() as folder:
+                copy = os.path.join(folder, TUNNEL + ".conf")
+                with open(copy, "x", encoding="utf-8") as f:
+                    f.write(text)
+                connection = NM.conn_wireguard_import(copy)
+            connection.get_setting_connection().props.id = os.path.basename(path).removesuffix(".conf")
         else:
             plugin = NM.VpnPluginInfo.new_search_file(None, OPENVPN)
             if not plugin:

@@ -5,6 +5,7 @@
 name = "Valcon AI"
 
 # A model name from "valcon-ai model", or the full path of a .gguf file.
+# Settings can also be changed with "valcon-ai set", and models with "valcon-ai model".
 model = "standard"
 
 # How much text the model can keep in mind, in tokens. More needs more memory.
@@ -13,8 +14,9 @@ context = 12288
 # Processor threads. 0 picks one per physical core.
 threads = 0
 
-# Let the model reason at length before it answers. Better answers, but much slower.
-thinking = false
+# How hard the assistant works on an answer: "low" (quick and short), "medium", or "high"
+# (it thinks first, which is several times slower).
+effort = "medium"
 
 # The most requests per second that a scan may send.
 rate_limit = 50

@@ -1,0 +1,43 @@
+PASS The menu's second entry installs
+PASS The live desktop starts after the setup
+PASS The live user has no shared password: valcon NP 2026-12-22 0 99999 7 -1
+PASS The hardware check comes first and finds this computer ready
+PASS The installer notices Windows and asks for a backup first
+PASS It explains how to make room when BitLocker protects Windows
+PASS 'Install Valcon OS' in the boot menu opens the installer
+PASS The installer doesn't offer to shrink a locked Windows
+PASS The installer takes a disk passphrase
+PASS The old shared password is refused
+PASS A common password is refused
+PASS The installer finishes: 1643 s
+PASS The start menu offers Valcon and Windows
+PASS Choosing Windows starts Microsoft's boot file (a stand-in)
+PASS The installed system asks for a login
+PASS The owner logs in with the chosen password
+PASS The top bar comes out when the pointer touches its edge
+PASS It runs from the disk: /dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323[/@] btrfs
+PASS Valcon's partitions start at full MiB, and the installer's sfdisk is gone: 62912512
+PASS Swap is on, and undo is ready with nothing saved yet: 5
+PASS The owner's files are changed in place, for speed: ---------------C------ /home/robin/fast
+PASS Valcon Settings shows the system's disk once: [('valcon', '/')]
+PASS The locked Windows partition and the one beside it are unchanged: de4324507038d3a8cfd2acf91220a7c4eb8e48b0010a4631c624b4d36a120555  -
+PASS The clock works for both, and Microsoft's boot files are there: LOCAL /boot/efi/EFI: BOOT debian Microsoft valcon  /boot/efi/EFI/Microsoft/Boot: BCD bootmgfw.efi
+PASS The disk is encrypted with LUKS2, AES-XTS and a 512-bit key: Version: 2 cipher: aes-xts-plain64 Cipher key: 512 bits PBKDF: argon2id
+PASS Secure Boot is on: SecureBoot enabled
+PASS The firmware has a Valcon entry: BootCurrent: 0003; Timeout: 0 seconds; BootOrder: 0003,0002,0000; Boot0000* UiApp	FvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device	PciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* valcon	HD(1,GPT,c033859f-f7a1-4775-a8a1-0a3583adb858,0x800,0x32000)/File(\EFI\valcon\shimx64.efi)
+PASS Only the owner can log in: accounts with a password: ['robin']
+PASS sudo takes the owner's password and not the old one: 0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt
+PASS The installer and live packages are gone
+PASS No failed services
+PASS No failed services in the session
+PASS Valcon theme and the chosen keyboard layout: com.cazonet.valcon.dark; us
+PASS Identity and network: valcon; America/New_York; Valcon OS 0.1.0-alpha; 6a5580d78d3d42aa8563f7c5dad248b3; enp0s1:connected; lo:connected (externally)
+PASS Security updates install by themselves: Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security; enabled; APT::Periodic::Unattended-Upgrade "1";
+PASS Package lists update from Debian: Hit:1 http://deb.debian.org/debian trixie InRelease; Hit:2 http://deb.debian.org/debian-security trixie-security InRelease; Hit:3 http://deb.debian.org/debian trixie-updates InRelease; Reading package lists...
+PASS Packages install and update, with GRUB and the kernel: Processing triggers for shim-signed:amd64 (1.51~1+deb13u1+16.1-2~deb13u1) ...
+PASS The installed system asks for a login
+PASS The owner logs in with the chosen password
+PASS The top bar comes out when the pointer touches its edge
+PASS Files and updates are still there after a restart: kept; Status: install ok installed
+PASS The updates can be undone in Valcon Settings: {"available": true, "why": null, "planned": 1, "blocked": [], "points": [{"id": 2, "time": 1798002285, "kind": "update", "note": "", "packages": [["linux-image-6.12.122+deb13-amd64", "6.12.122-1", "6.12.122-1"], ["grub-efi-amd64", "2.12-9+deb13u4", "2.12-9+deb13u4"]], "process": [], "title": "Before updating grub-efi-amd64 and 1 more (23 December,
+PASS The installed system asks for a login
