@@ -1,0 +1,172 @@
+Fixes from KDE Connect 26.08, for 25.04:
+- Two computers or a phone and a computer often did not see each other, or a request to pair
+  arrived only with the next packet. What the other side sent right after the handshake was read
+  before anybody listened for it.
+- Broken packets from anyone in the network made the desktop's D-Bus busy (CVE-2026-111426).
+Without Bluetooth, which no firewall covers. On a computer that has none, asking for it kept KDE
+Connect from starting for half a minute.
+The second half of the first fix, for packets that arrive together with the identity, is Valcon's.
+
+--- a/core/CMakeLists.txt
++++ b/core/CMakeLists.txt
+@@ -6,7 +6,7 @@
+ add_subdirectory(backends/lan)
+ add_subdirectory(backends/loopback)
+ 
+-option(BLUETOOTH_ENABLED "Bluetooth support for kdeconnect" ON)
++option(BLUETOOTH_ENABLED "Bluetooth support for kdeconnect" OFF)
+ if(BLUETOOTH_ENABLED)
+     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Bluetooth)
+     add_subdirectory(backends/bluetooth)
+--- a/core/backends/lan/landevicelink.cpp
++++ b/core/backends/lan/landevicelink.cpp
+@@ -35,6 +35,8 @@
+ 
+     connect(socket, &QAbstractSocket::disconnected, this, &QObject::deleteLater);
+     connect(socket, &QAbstractSocket::readyRead, this, &LanDeviceLink::dataReceived);
++    // Packets that came together with the identity were read already, and are not announced again.
++    QMetaObject::invokeMethod(this, &LanDeviceLink::dataReceived, Qt::QueuedConnection);
+ }
+ 
+ QHostAddress LanDeviceLink::hostAddress() const
+@@ -95,7 +97,9 @@
+     while (m_socket->canReadLine()) {
+         const QByteArray serializedPacket = m_socket->readLine();
+         NetworkPacket packet;
+-        NetworkPacket::unserialize(serializedPacket, &packet);
++        if (!NetworkPacket::unserialize(serializedPacket, &packet)) {
++            continue;
++        }
+ 
+         // qCDebug(KDECONNECT_CORE) << "LanDeviceLink dataReceived" << serializedPacket;
+ 
+--- a/core/backends/lan/lanlinkprovider.cpp
++++ b/core/backends/lan/lanlinkprovider.cpp
+@@ -433,9 +433,6 @@
+         disconnect(socket, &QObject::destroyed, nullptr, nullptr);
+         delete m_receivedIdentityPackets.take(socket).np;
+ 
+-        NetworkPacket myIdentity = KdeConnectConfig::instance().deviceInfo().toIdentityPacket();
+-        socket->write(myIdentity.serialize());
+-        socket->flush();
+         connect(socket, &QIODevice::readyRead, this, [this, socket, protocolVersion, deviceId]() {
+             if (!socket->canReadLine()) {
+                 // This can happen if the packet is large enough to be split in two chunks
+@@ -466,6 +463,11 @@
+             disconnect(socket, &QObject::destroyed, nullptr, nullptr);
+             addLink(socket, deviceInfo);
+         });
++
++        // Only now: flush() also reads, and the other side's identity may already be there.
++        NetworkPacket myIdentity = KdeConnectConfig::instance().deviceInfo().toIdentityPacket();
++        socket->write(myIdentity.serialize());
++        socket->flush();
+     } else {
+         DeviceInfo deviceInfo = DeviceInfo::FromIdentityPacketAndCert(*identityPacket, socket->peerCertificate());
+ 
+--- a/core/device.cpp
++++ b/core/device.cpp
+@@ -48,6 +48,7 @@
+     QMultiMap<QString, KdeConnectPlugin *> m_pluginsByIncomingCapability;
+     QSet<QString> m_supportedPlugins;
+     PairingHandler *m_pairingHandler;
++    PairState m_lastNotifiedPairState;
+ };
+ 
+ static void warn(const QString &info)
+@@ -62,6 +63,7 @@
+     d = new Device::DevicePrivate(info);
+ 
+     d->m_pairingHandler = new PairingHandler(this, PairState::Paired);
++    d->m_lastNotifiedPairState = PairState::Paired;
+     const auto supported = PluginLoader::instance()->getPluginList();
+     d->m_supportedPlugins = QSet(supported.begin(), supported.end()); // Assume every plugin is supported until we get the capabilities
+ 
+@@ -80,6 +82,7 @@
+     d = new Device::DevicePrivate(dl->deviceInfo());
+ 
+     d->m_pairingHandler = new PairingHandler(this, PairState::NotPaired);
++    d->m_lastNotifiedPairState = PairState::NotPaired;
+     const auto supported = PluginLoader::instance()->getPluginList();
+     d->m_supportedPlugins = QSet(supported.begin(), supported.end()); // Assume every plugin is supported until we get the capabilities
+ 
+@@ -217,7 +220,7 @@
+ {
+     qCDebug(KDECONNECT_CORE) << "Request pairing";
+     d->m_pairingHandler->requestPairing();
+-    Q_EMIT pairStateChanged(pairStateAsInt());
++    notifyPairStateChanged();
+ }
+ 
+ void Device::unpair()
+@@ -238,10 +241,20 @@
+     d->m_pairingHandler->cancelPairing();
+ }
+ 
++void Device::notifyPairStateChanged()
++{
++    const PairState state = pairState();
++    if (state == d->m_lastNotifiedPairState) {
++        return;
++    }
++    d->m_lastNotifiedPairState = state;
++    Q_EMIT pairStateChanged((int)state);
++}
++
+ void Device::pairingHandler_incomingPairRequest()
+ {
+     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::RequestedByPeer);
+-    Q_EMIT pairStateChanged(pairStateAsInt());
++    notifyPairStateChanged();
+ }
+ 
+ void Device::pairingHandler_pairingSuccessful()
+@@ -249,14 +262,14 @@
+     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::Paired);
+     KdeConnectConfig::instance().addTrustedDevice(d->m_deviceInfo);
+     reloadPlugins(); // Will load/unload plugins
+-    Q_EMIT pairStateChanged(pairStateAsInt());
++    notifyPairStateChanged();
+ }
+ 
+ void Device::pairingHandler_pairingFailed(const QString &errorMessage)
+ {
+     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::NotPaired);
+     Q_EMIT pairingFailed(errorMessage);
+-    Q_EMIT pairStateChanged(pairStateAsInt());
++    notifyPairStateChanged();
+ }
+ 
+ void Device::pairingHandler_unpaired()
+@@ -265,7 +278,7 @@
+     qCDebug(KDECONNECT_CORE) << "Unpaired";
+     KdeConnectConfig::instance().removeTrustedDevice(id());
+     reloadPlugins(); // Will load/unload plugins
+-    Q_EMIT pairStateChanged(pairStateAsInt());
++    notifyPairStateChanged();
+ }
+ 
+ void Device::addLink(DeviceLink *link)
+--- a/core/device.h
++++ b/core/device.h
+@@ -121,6 +121,7 @@
+     void pairingHandler_pairingFailed(const QString &errorMessage);
+     void pairingHandler_pairingSuccessful();
+     void pairingHandler_unpaired();
++    void notifyPairStateChanged();
+ 
+ Q_SIGNALS:
+     Q_SCRIPTABLE void pluginsChanged();
+--- a/core/networkpacket.cpp
++++ b/core/networkpacket.cpp
+@@ -73,6 +73,10 @@
+     }
+ 
+     np->m_type = obj[QStringLiteral("type")].toString();
++    if (np->m_type.isEmpty()) {
++        qCDebug(KDECONNECT_CORE) << "Unserialization error: packet has no type";
++        return false;
++    }
+     np->m_body = obj[QStringLiteral("body")].toObject().toVariantMap();
+     np->m_payloadSize = obj[QStringLiteral("payloadSize")].toInteger();
+     // Will return an empty qvariantmap if was not present, which is ok

@@ -8,6 +8,10 @@ cp -r --remove-destination /run/valcon-look/. .
 # A bus of its own: programs here find each other, and nothing on the desktop.
 DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --config-file=/run/valcon-bus.conf --fork --print-address)
 export DBUS_SESSION_BUS_ADDRESS
+if [ -x /usr/lib/valcon-recon/xwayland-satellite ]; then
+	export DISPLAY=:77 _JAVA_AWT_WM_NONREPARENTING=1
+	python3 -I -S /usr/lib/valcon-recon/x11.py >/dev/null 2>&1
+fi
 echo ready
 exec >/dev/null 2>&1
 
@@ -15,6 +19,8 @@ while read -r app; do
 	case $app in
 	terminal) konsole -p "LocalTabTitleFormat=$VALCON_CLIENT: %d : %n" & ;;
 	browser) firefox-esr & ;;
+	zap) zaproxy & ;;
+	burp) "$BURP_JAVA" -jar "$BURP_JAR" & ;;
 	files) valcon-files --new-window "$HOME" & ;;
 	esac
 done

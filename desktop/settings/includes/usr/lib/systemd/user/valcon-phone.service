@@ -1,0 +1,15 @@
+[Unit]
+Description=Phone link (KDE Connect), only in the networks chosen for it
+PartOf=graphical-session.target
+After=plasma-core.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/lib/valcon-settings/phone-link
+Restart=on-failure
+RestartSec=5
+Slice=background.slice
+
+[Install]
+WantedBy=graphical-session.target

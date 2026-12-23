@@ -16,6 +16,10 @@ qt6-declarative-dev
 libpng-dev
 libx11-dev
 libxfixes-dev
+# Needed to compile startup/loading.c.
+libsystemd-dev
+libwayland-dev
+wayland-protocols
 # Needed to draw the wallpapers and the startup, and to encode its sound.
 python3-fonttools
 python3-numpy
@@ -30,7 +34,6 @@ kwin-dev
 libkf6globalaccel-dev
 libkf6i18n-dev
 libkf6service-dev
-libwayland-dev
 libxcb-composite0-dev
 libxcb-damage0-dev
 libxcb-randr0-dev

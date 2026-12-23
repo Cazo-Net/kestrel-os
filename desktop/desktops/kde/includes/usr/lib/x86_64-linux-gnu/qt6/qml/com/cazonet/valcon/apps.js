@@ -21,6 +21,7 @@ const lines = {
     "valcon-privacy": "spy",
     "valcon-private-browser": "eye-off",
     "valcon-client": "briefcase",
+    "valcon-phone": "device-mobile",
     "valcon-store": "download",
     "valcon-settings": "settings",
     "valcon-customize": "palette",

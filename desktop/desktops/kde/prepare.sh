@@ -47,6 +47,20 @@ done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 
+# The loading screen speaks Wayland. Its protocols' licence goes with every copy.
+protocols="$part/startup/protocols"
+mkdir -p "$protocols" "$out/usr/share/doc/valcon-loading"
+for file in "$part/startup/wlr-layer-shell-unstable-v1.xml" /usr/share/wayland-protocols/stable/*/viewporter.xml \
+	/usr/share/wayland-protocols/stable/*/xdg-shell.xml; do
+	protocol=$(basename "$file" .xml)
+	wayland-scanner client-header "$file" "$protocols/$protocol.h"
+	wayland-scanner private-code "$file" "$protocols/$protocol.c"
+	echo "$protocol:"
+	sed -n '/<copyright>/,/<\/copyright>/{/copyright>/d;p}' "$file"
+done > "$out/usr/share/doc/valcon-loading/copyright"
+cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$part/startup/loading.c" \
+	"$protocols"/*.c -lpng -lwayland-client -lsystemd
+
 # The desktop and the startup write in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"

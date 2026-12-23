@@ -14,7 +14,7 @@ from valcon_apps import ui
 from valcon_apps.ui import surface
 
 from .gallery import Gallery, Reader
-from .sealed import Desk, Sealed, forget_clipboard
+from .sealed import Desk, Sealed, burp, forget_clipboard
 from .shots import Shots
 from .space import FIELDS, Busy
 
@@ -23,6 +23,14 @@ VAULT = Path("/usr/share/applications/valcon-vault.desktop")
 SEALED = (("briefcase", "Only this client's files", "Programs in the sealed workspace see no others."),
           ("network", "The network is the same", "Nothing in there checks that a target is approved."),
           ("files", "The files stay", "They are kept when you close it. Only disk encryption protects them on this computer."))
+
+
+def testers():
+    """Programs for testing web applications by hand that are on this computer. They run in the sealed workspace."""
+    if Path("/usr/bin/zaproxy").exists():
+        yield "zap", "ZAP", "bolt"
+    if burp():
+        yield "burp", "Burp Suite", "bug"
 
 
 def outside(space):
@@ -151,7 +159,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         approved = [surface.Row(state, "Approved: " + line(", ".join(scope.targets), 300), icon="shield-check")]
         if scope.exclude:
             approved.append(surface.Row("Not approved", line(", ".join(scope.exclude), 300), icon="hand-stop"))
-        programs = [self.tile(icon, name, "Sealed", lambda n=key: self.start(n)) for key, name, icon in PROGRAMS]
+        programs = [self.tile(icon, name, "Sealed", lambda n=key: self.start(n)) for key, name, icon in (*PROGRAMS, *testers())]
         own = [self.tile(icon, name, "For this client", lambda a=argv: self.launch(a)) for name, icon, argv in outside(self.space)]
         self.pictures = surface.Button("Screenshots", self.show_shots, "photo")
         self.pictures.setToolTip("Those that you take on this desktop, with a search for the text in them")

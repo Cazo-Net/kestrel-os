@@ -144,20 +144,21 @@ fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
-# KDE's library for the shapes of the bars, with two fixes, see desktops/kde/ksvg/build.sh. It is
-# kept in output-desktop/ksvg/, and built again when the fixes change.
-ksvg=$here/desktops/$desktop/ksvg
-if [ -d "$ksvg" ]; then
-	if ! (cd "$ksvg" && sha256sum *) | cmp -s - "$out/ksvg/built-from"; then
-		rm -rf "$out/ksvg" "$work/ksvg"
-		cp -r "$ksvg" "$work/ksvg"
-		in_builder "sh ksvg/build.sh /work/ksvg/debs"
-		mv "$work/ksvg/debs" "$out/ksvg"
-		(cd "$ksvg" && sha256sum *) > "$out/ksvg/built-from"
-		rm -rf "$work/ksvg"
+# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, and the phone
+# link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
+for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
+	[ -d "$part" ] || continue
+	name=$(basename "$part")
+	if ! (cd "$part" && sha256sum *) | cmp -s - "$out/$name/built-from"; then
+		rm -rf "$out/$name" "$work/$name"
+		cp -r "$part" "$work/$name"
+		in_builder "sh $name/build.sh /work/$name/debs"
+		mv "$work/$name/debs" "$out/$name"
+		(cd "$part" && sha256sum *) > "$out/$name/built-from"
+		rm -rf "$work/$name"
 	fi
-	cp "$out"/ksvg/*.deb "$c/packages.chroot/"
-fi
+	cp "$out/$name"/*.deb "$c/packages.chroot/"
+done
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
@@ -205,6 +206,18 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
+	# What shows older programs in Client mode. It is kept in output-desktop/x11/, and built again when it changes.
+	if ! (cd "$here/recon/x11" && sha256sum *) | cmp -s - "$out/x11/built-from"; then
+		rm -rf "$out/x11" "$work/x11"
+		cp -r "$here/recon/x11" "$work/x11"
+		"$work/x11/fetch.py" "$work/x11/fetched"
+		in_builder "sh x11/build.sh x11/fetched /work/x11/debs"
+		mv "$work/x11/debs" "$out/x11"
+		(cd "$here/recon/x11" && sha256sum *) > "$out/x11/built-from"
+		rm -rf "$work/x11"
+	fi
+	mkdir -p "$c/packages.chroot"
+	cp "$out"/x11/*.deb "$c/packages.chroot/"
 	for a in recon client; do
 		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
 	done

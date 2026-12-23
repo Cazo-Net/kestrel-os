@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 from unittest import mock
@@ -387,6 +388,32 @@ class Window(Base):
                 self.assertEqual("Vault" in [name for name, *_ in self.client.outside(space)], there)
 
 
+class Burp(unittest.TestCase):
+    """Where Burp Suite is looked for."""
+
+    def test_find(self):
+        with tempfile.TemporaryDirectory() as d:
+            home, system = pathlib.Path(d, "home"), pathlib.Path(d, "system")
+
+            def add(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                return path
+
+            self.assertIsNone(sealed.burp(home, system))
+            own = home / "BurpSuiteCommunity"
+            jar = add(own / "burpsuite_community.jar")
+            self.assertIsNone(sealed.burp(home, system))   # there is no Java for it
+            java = add(own / "jre/bin/java")
+            self.assertEqual(sealed.burp(home, system), (jar, java, None))
+            store = home / ".local/share/flatpak/app/net.portswigger.BurpSuite-Community/current/active/files"
+            jar = add(store / "extra/BurpSuiteCommunity/burpsuite.jar")
+            java, icon = add(store / "jre/bin/java"), add(store / "share/icons/hicolor/128x128/apps/burp.png")
+            self.assertEqual(sealed.burp(home, system), (jar, java, icon))
+            java = add(system / "usr/bin/java")
+            self.assertEqual(sealed.burp(home, system), (jar, java, icon))
+
+
 class Look(Base):
     def test_recent_files_stay_behind(self):
         user, target = self.root / "user", self.root / "look"
@@ -440,6 +467,34 @@ class OnScreen(Base):
         self.assertIn("xdg_wm_base", shielded)
         self.assertIn("zwlr_data_control_manager_v1", normal - shielded)   # reads the clipboard in the background
         self.assertLessEqual(shielded, {name.decode() for name in filter.ALLOWED})
+
+    @unittest.skipUnless(os.access("/usr/lib/valcon-recon/xwayland-satellite", os.X_OK), "needs valcon-xwayland-satellite")
+    def test_older_programs(self):
+        """A stand-in for Burp Suite reaches an X server, which belongs to this workspace alone."""
+        java = self.root / "BurpSuite/jre/bin/java"
+        java.parent.mkdir(parents=True)
+        java.write_text("#!/usr/bin/python3\n" + textwrap.dedent("""
+            import os, pathlib, socket, struct, sys, time
+            with socket.socket(socket.AF_UNIX) as s:
+                s.connect("/tmp/.X11-unix/X" + os.environ["DISPLAY"][1:])
+                s.sendall(struct.pack("<cxHHHHxx", b"l", 11, 0, 0, 0))
+                answer = s.recv(1)      # 1: welcome
+                pathlib.Path("/client/work/x11").write_text(f"{answer[0]} {sys.argv[2]}")
+                time.sleep(30)
+            """))
+        java.chmod(0o755)
+        jar = self.root / "BurpSuite/burpsuite.jar"
+        jar.touch()
+        with mock.patch.object(sealed, "burp", lambda: (jar, java, None)):
+            self.space.open()
+        self.space.start("burp")
+        said, end = self.space.work / "x11", time.monotonic() + 15
+        while not (said.exists() and said.read_text()) and time.monotonic() < end:
+            time.sleep(.1)
+        self.assertEqual(said.read_text(), "1 /run/valcon-burp/burpsuite.jar")
+        sockets = pathlib.Path("/proc/net/unix").read_text()
+        self.assertIn(" /tmp/.X11-unix/X77", sockets)
+        self.assertNotIn("@/tmp/.X11-unix/X77", sockets)    # one without a file would be open to other accounts
 
     def test_unoffered_number(self):
         """A program guesses the number of something that it was not offered."""

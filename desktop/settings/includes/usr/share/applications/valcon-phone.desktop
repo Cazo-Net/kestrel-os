@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Phone link
+Comment=Files, messages and notifications between your phone and this computer
+Exec=valcon-settings phone
+Icon=smartphone
+Categories=Settings;Qt;
+Keywords=android;iphone;kde connect;sms;files;notifications;

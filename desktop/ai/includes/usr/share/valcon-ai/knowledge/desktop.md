@@ -1,5 +1,5 @@
 # Desktop settings
-Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace virtual appearance customize customise settings welcome tour bar dock taskbar clock snap tiling
+Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace virtual appearance customize customise settings welcome tour bar dock taskbar clock snap tiling phone android iphone sms
 The desktop is KDE Plasma. Valcon AI changes the look itself with change_look when asked: theme, accent colour, wallpaper (also the user's own picture), text size, dock, window snapping, workspaces. Each change can be undone.
 Valcon Settings (Meta+Shift+X, or `valcon-settings`) holds every setting, with a search field; Meta+X opens the quick panel for Wi-Fi, volume, brightness and VPN.
 - Theme: Valcon Settings, Desktop and screen, or `valcon-desktop theme light`.
@@ -10,3 +10,4 @@ Valcon Settings (Meta+Shift+X, or `valcon-settings`) holds every setting, with a
 - Dock at the bottom: apps. Bar at the top: clock, network, sound, battery, power. Its falcon button or the Meta key opens the Start menu with all apps. To move or hide them: Valcon Customize, then Bars.
 - Windows snap side by side by themselves. Meta+T turns that off and on, Meta+Shift+F lets one window float. Steam, games and System Settings keep their own size.
 - Welcome tour (themes, shortcuts and Valcon's apps): type "tour" in the launcher, or run `valcon-welcome`.
+- Phone: Valcon Settings, Network, Phone turns on the phone link (off by default, works only in networks you allow). On the phone, install KDE Connect and join the same network. Then files, notifications and text messages.

@@ -26,12 +26,14 @@ def run(*command, check=True):
 
 
 def both(*change):
-    """Change the firewall now and for the next start."""
-    if run("firewall-cmd", "--state", check=False).returncode:
-        run("firewall-offline-cmd", *change)
-        return
-    run("firewall-cmd", "--permanent", *change)
-    run("firewall-cmd", *change)
+    """Change the firewall now and for the next start, also for the networks that the phone link uses."""
+    running = not run("firewall-cmd", "--state", check=False).returncode
+    for zone in (), ("--zone=valcon-phone",):
+        if running:
+            run("firewall-cmd", "--permanent", *zone, *change)
+            run("firewall-cmd", *zone, *change)
+        else:
+            run("firewall-offline-cmd", *zone, *change)
 
 
 def firewall(state):
