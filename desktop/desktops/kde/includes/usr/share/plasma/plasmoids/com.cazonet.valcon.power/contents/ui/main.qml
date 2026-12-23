@@ -27,7 +27,7 @@ PlasmoidItem {
         Accessible.name: tip.mainText
         Accessible.role: Accessible.Button
         Keys.onReturnPressed: clicked(null)
-        onClicked: session.requestShutdown()
+        onClicked: session.requestLogoutPrompt()
 
         Rectangle {
             anchors.fill: parent
