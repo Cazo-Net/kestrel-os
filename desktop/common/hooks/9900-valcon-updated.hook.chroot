@@ -11,3 +11,11 @@ done
 ldconfig
 journalctl --update-catalog
 touch /etc/.updated /var/.updated
+# Linux 7 has its files in /boot as hard links to those in /usr/lib/modules. On an installed system
+# /boot is a partition of its own, where such a link can't be made: the installer would leave the
+# file in /boot out without a word. So each gets its own copy.
+find /boot -xdev -type f -links +1 | while read -r f; do
+	cp -a "$f" "$f.copy"
+	mv "$f.copy" "$f"
+done
+[ -z "$(find /boot -xdev -type f -links +1)" ]
