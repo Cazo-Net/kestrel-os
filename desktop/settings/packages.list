@@ -29,6 +29,10 @@ print-manager
 system-config-printer
 # Users, storage, tablets, Thunderbolt, color profiles
 accountsservice
+# Fingerprints: the lock screen takes a finger beside the password, and the page for users adds one
+fprintd
+procps
+python3-gi
 udisks2
 smartmontools
 plasma-disks

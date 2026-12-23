@@ -1,0 +1,3 @@
+# How the lock screen checks the password: as KDE does, and then it stops waiting for a finger.
+@include /usr/lib/pam.d/kde
+auth    optional    pam_exec.so quiet /usr/lib/valcon-settings/finger-done
