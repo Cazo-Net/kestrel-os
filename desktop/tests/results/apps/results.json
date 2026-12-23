@@ -5,59 +5,14 @@
     "detail": ""
   },
   {
-    "check": "Traffic: the tests pass on the desktop",
-    "passed": true,
-    "detail": "Ran 28 tests in 39.824s OK With 400 connections, an update of the page takes 114 ms, and one picture 28.2 ms 5,000 new connections in one second take 1087 ms to sort"
-  },
-  {
-    "check": "Traffic: the counter runs once the page is open, and not as root",
-    "passed": true,
-    "detail": "active\n62449    /usr/lib/valcon-apps/valcon-traffic\nStarted valcon-traffic.service - Traffic counter for Valcon Monitor."
-  },
-  {
-    "check": "Traffic: a download by a program that has ended is counted right",
-    "passed": true,
-    "detail": "20,556,906 of 20,000,000 bytes. 700\nTime,Program,Program file,Direction,Other computer,Address,Network owner,Country,Service,Received bytes,Sent bytes\n2026-12-22 16:18,systemd-timesyncd,,Outgoing,10.0.2.3,10.0.2.3,Private network,,DNS,2920,2920\n2026-12-22 16:18,curl,,Outgoing,shop.example.org,10.0.2.2,Your router,,TCP port 8124,20556906,15653"
-  },
-  {
-    "check": "Traffic: the name in a TLS greeting is shown",
-    "passed": true,
-    "detail": ""
-  },
-  {
-    "check": "Traffic: recordings are private",
-    "passed": true,
-    "detail": ""
-  },
-  {
-    "check": "Monitor: a second start shows a page in the open window",
-    "passed": true,
-    "detail": "1"
-  },
-  {
-    "check": "Traffic: the counter ends with the monitor",
-    "passed": true,
-    "detail": ""
-  },
-  {
-    "check": "Monitor: the tests pass on the desktop",
-    "passed": true,
-    "detail": "Ran 35 tests in 92.777s OK One update of the program list takes 121.2 ms for 135 processes, of which 35.8 ms are for reading what the kernel says about them"
-  },
-  {
-    "check": "Monitor: Meta+Esc opens it",
-    "passed": true,
-    "detail": "2263 /usr/bin/python3 -I /usr/bin/valcon-monitor"
-  },
-  {
     "check": "Network Scanner: the tests pass on a made-up network",
     "passed": true,
-    "detail": "Ran 11 tests in 49.256s OK A quick scan of 10.9.0.0/24 took 13.3 s"
+    "detail": "Ran 11 tests in 40.341s OK A quick scan of 10.9.0.0/24 took 9.6 s"
   },
   {
     "check": "Network Scanner: finds the devices of the real network",
     "passed": true,
-    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page \u00b7 BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}}"
+    "detail": "grep: network.json: No such file or directory\ngrep: network.json: No such file or directory\ngrep: network.json: No such file or directory\n{'10.0.2.2': {'8123': 'Test page · BaseHTTP/0.6 Python/3.13.18'}, '10.0.2.3': {}, '10.0.2.15': {}, '10.0.2.225': {}}"
   },
   {
     "check": "Network Scanner: names the service on an open port",
@@ -65,79 +20,74 @@
     "detail": ""
   },
   {
-    "check": "Vault: the storage and encryption tests pass",
-    "passed": true,
-    "detail": "Ran 40 tests in 131.387s OK"
-  },
-  {
-    "check": "Vault: the window tests pass on the desktop",
-    "passed": true,
-    "detail": "Ran 19 tests in 58.843s OK"
-  },
-  {
-    "check": "Vault: a vault made with the keyboard is private",
-    "passed": true,
-    "detail": "700 /home/valcon/Vaults\n700 /home/valcon/Vaults/Northwind\n600 /home/valcon/Vaults/Northwind/vault.json\n600 /home/valcon/Vaults/Northwind/index"
-  },
-  {
-    "check": "Vault: other programs of the user cannot look into it",
-    "passed": true,
-    "detail": "Max core file size 0 0 bytes head: cannot open '/proc/2052/mem' for reading: Permission denied ls: cannot read symbolic link '/proc/2052/exe': Permission denied lrwxrwxrwx 1 root root 0 Dec 22 16:44 /proc/2052/exe"
-  },
-  {
-    "check": "Vault: the text is nowhere on the disk in the clear",
-    "passed": true,
-    "detail": ""
-  },
-  {
-    "check": "Store: the list and safety checks pass",
-    "passed": true,
-    "detail": "Ran 11 tests in 1.538s OK (run by hand in the full system, with this version of the store copied into it)"
-  },
-  {
-    "check": "Store: the window tests pass",
-    "passed": true,
-    "detail": "Ran 23 tests in 61.335s OK (run by hand in the full system, with this version of the store copied into it)"
-  },
-  {
-    "check": "Store: the image has Debian's apps and their icons",
-    "passed": true,
-    "detail": "2063 2104"
-  },
-  {
-    "check": "Store: installing needs a password, and Valcon's own parts stay",
-    "passed": true,
-    "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
-  },
-  {
-    "check": "Store: apps install and open with mouse and keyboard",
-    "passed": true,
-    "detail": "Mines from Flathub was installed and opened. galculator from Debian was installed after the password box (run by hand in the full system, with this version of the store copied into it)"
-  },
-  {
     "check": "Backup: backup tests pass",
     "passed": true,
-    "detail": "Ran 13 tests in 735.445s OK"
+    "detail": "Ran 13 tests in 867.999s OK"
   },
   {
     "check": "Backup: trouble tests pass",
     "passed": true,
-    "detail": "Ran 8 tests in 602.643s OK"
+    "detail": "Ran 8 tests in 711.970s OK"
   },
   {
     "check": "Backup: vaults schedule places tests pass",
     "passed": true,
-    "detail": "Ran 13 tests in 354.487s OK (skipped=1)"
+    "detail": "Ran 13 tests in 445.948s OK (skipped=1)"
   },
   {
     "check": "Backup: window tests pass",
     "passed": true,
-    "detail": "Ran 6 tests in 324.686s OK"
+    "detail": "Ran 6 tests in 356.383s OK"
+  },
+  {
+    "check": "Files: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 293 ms, all after 25995 ms, sorted twice in 125 ms, all chosen in 1295 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2362 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 138501ms"
+  },
+  {
+    "check": "Files: a file is copied and pasted with the keyboard",
+    "passed": true,
+    "detail": "A"
+  },
+  {
+    "check": "Files: Meta+E opens it",
+    "passed": true,
+    "detail": "1848 /usr/bin/valcon-files\n1859 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-fileszUpQpS.1.kioworker.socket"
+  },
+  {
+    "check": "Files: other programs open folders with it",
+    "passed": true,
+    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@49d6003103ca41228c69bd9e8399705c.service"
+  },
+  {
+    "check": "Files: a program that wants to show a file starts it",
+    "passed": true,
+    "detail": "active"
+  },
+  {
+    "check": "Editor: the tests pass on the desktop",
+    "passed": true,
+    "detail": "QINFO  : EditorTest::searchManyFiles() 3000 files searched after 1852 ms QINFO  : EditorTest::largeTextsAreQuick() 20 MB opened after 3211 ms, a key took 456 ms, the end 12310 ms Totals: 55 passed, 0 failed, 2 skipped, 0 blacklisted, 201171ms"
+  },
+  {
+    "check": "Editor: other programs open texts with it",
+    "passed": true,
+    "detail": "2075 /usr/bin/valcon-editor /home/valcon/recon/reach.py"
+  },
+  {
+    "check": "Editor: after a crash the text is there again",
+    "passed": true,
+    "detail": "700\n1\nwritten down in a hurry"
+  },
+  {
+    "check": "Editor: a file of the system is saved after the password",
+    "passed": true,
+    "detail": "644 root"
   },
   {
     "check": "Backup: the first backup to a USB disk, set up with the keyboard",
     "passed": true,
-    "detail": "{ \"last\": 1797965245.1544738, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491118, \"files\": 66 }inactive"
+    "detail": "{ \"last\": 1798028898.5934339, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 930151, \"files\": 76 }inactive"
   },
   {
     "check": "Backup: the disk is free to unplug, and nothing keeps running",
@@ -152,22 +102,22 @@
   {
     "check": "Backup: a backup that is due starts by itself when the disk is connected",
     "passed": true,
-    "detail": "2 backups; { \"last\": 1797965324.1513002, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+    "detail": "2 backups; { \"last\": 1798028971.5568707, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 930205, \"files\": 78, \"told\": 1798028959.2244408 }inactive"
   },
   {
     "check": "Backup: none starts by itself during a game, and one that is due follows after it",
     "passed": true,
-    "detail": "{ \"last\": 1797965414.5459185, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }inactive"
+    "detail": "{ \"last\": 1798029058.0682404, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 930205, \"files\": 78, \"told\": 1798028959.2244408 }inactive"
   },
   {
     "check": "Backup: a disk that is pulled out too early ends the backup, with the reason",
     "passed": true,
-    "detail": "{ \"last\": 5, \"error\": \"The disk was disconnected before the end. Connect it again, and a new backup starts.\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 491172, \"files\": 68, \"told\": 1797965306.924143 }failed"
+    "detail": "{ \"last\": 5, \"error\": \"The disk was disconnected before the end. Connect it again, and a new backup starts.\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 930205, \"files\": 78, \"told\": 1798028959.2244408 }failed"
   },
   {
     "check": "Backup: the next one starts when the disk is back, and the backup is whole",
     "passed": true,
-    "detail": "whole; { \"last\": 1797965537.0730083, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 419921844, \"files\": 70, \"told\": 1797965306.924143 }inactive"
+    "detail": "whole; { \"last\": 1798029182.5010211, \"error\": \"\", \"waiting\": false, \"warned\": 0, \"warnings\": [], \"changed\": 0, \"bytes\": 420360877, \"files\": 80, \"told\": 1798028959.2244408 }inactive"
   },
   {
     "check": "Backup: after that, the notification of the failure is gone",
@@ -190,68 +140,43 @@
     "detail": "0 matches in the disk's image"
   },
   {
-    "check": "Files: the tests pass on the desktop",
+    "check": "Move from Windows: the tests pass",
     "passed": true,
-    "detail": "QINFO  : FilesTest::manyFiles() 20,000 files: the first after 174 ms, all after 16088 ms, sorted twice in 99 ms, all chosen in 1144 ms QINFO  : FilesTest::picturesOfHostileFiles() 127 damaged pictures took 2129 ms Totals: 50 passed, 0 failed, 1 skipped, 0 blacklisted, 83476ms"
+    "detail": "Ran 14 tests in 9.742s OK"
   },
   {
-    "check": "Files: Meta+E opens it",
+    "check": "Move from Windows: files arrive, one that is only in OneDrive is named, and the bookmarks are added once",
     "passed": true,
-    "detail": "4612 /usr/bin/valcon-files\n4630 /lib/x86_64-linux-gnu/libexec/kf6/kioworker /usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kio/tags.so tags  local:/run/user/1000/valcon-filesoSzFrD.1.kioworker.socket"
-  },
-  {
-    "check": "Files: other programs open folders with it",
-    "passed": true,
-    "detail": "Comm=valcon-files\nCommandLine=/usr/bin/valcon-files /home/valcon/Pictures/Site\nUserUnit=app-valcon\\x2dfiles@7a4eb789f40b455daefdb938a4bc13e0.service"
-  },
-  {
-    "check": "Files: a program that wants to show a file starts it",
-    "passed": true,
-    "detail": "active"
-  },
-  {
-    "check": "Editor: the tests pass on the desktop",
-    "passed": true,
-    "detail": "QINFO  : EditorTest::searchManyFiles() 3000 files searched after 1171 ms QINFO  : EditorTest::largeTextsAreQuick() 20 MB opened after 1864 ms, a key took 118 ms, the end 10370 ms Totals: 48 passed, 0 failed, 2 skipped, 0 blacklisted, 122832ms"
-  },
-  {
-    "check": "Editor: other programs open texts with it",
-    "passed": true,
-    "detail": "1973 /usr/bin/valcon-editor /home/valcon/recon/reach.py"
-  },
-  {
-    "check": "Editor: after a crash the text is there again",
-    "passed": true,
-    "detail": "700\n1\nwritten down in a hurry"
-  },
-  {
-    "check": "Editor: a file of the system is saved after the password",
-    "passed": true,
-    "detail": "644 root"
-  },
-  {
-    "check": "Store: double-click on installers for Windows in Valcon Files (by hand)",
-    "passed": true,
-    "detail": "OBS Studio's, named \"download (2).exe\": the store offers OBS Studio. Notepad++'s: Kate and Geany. \"Inspect this file\" opens Valcon Inspector. The current code was copied into an older image."
-  },
-  {
-    "check": "Move from Windows: files arrive, one that is only in OneDrive is named, and the bookmarks are added once (move_disk.py, by hand)",
-    "passed": true,
-    "detail": "[\"Anna\", 7, 1, [], 3, 0]. The current code was copied into an older image."
+    "detail": "[\"Anna\", 7, 1, [], 3, 0]. Run by itself on the image with the repaired file copied in."
   },
   {
     "check": "Move from Windows: the disk stays the same to the last byte",
     "passed": true,
-    "detail": "unchanged"
+    "detail": "unchanged. Run by itself on the image with the repaired file copied in."
   },
   {
     "check": "Move from Windows: no settings for tests stay in Firefox",
     "passed": true,
-    "detail": ""
+    "detail": "Run by itself on the image with the repaired file copied in."
   },
   {
-    "check": "Move from Windows: the window, on a disk locked with BitLocker (by hand)",
+    "check": "Store: the list and safety checks pass",
     "passed": true,
-    "detail": "cryptsetup's test disk bitlk-aes-xts-128, with a new file system inside. A wrong key is refused, the recovery key opens it, 6 files arrive unchanged, and the disk is locked again when the window closes. The current code was copied into an older image."
+    "detail": "Ran 15 tests in 1.705s OK"
+  },
+  {
+    "check": "Store: the window tests pass",
+    "passed": true,
+    "detail": "Ran 26 tests in 64.359s OK"
+  },
+  {
+    "check": "Store: the image has Debian's apps and their icons",
+    "passed": true,
+    "detail": "2063 2104"
+  },
+  {
+    "check": "Store: installing needs a password, and Valcon's own parts stay",
+    "passed": true,
+    "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
   }
 ]
