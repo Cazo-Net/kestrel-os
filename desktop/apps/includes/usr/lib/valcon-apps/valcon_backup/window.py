@@ -63,7 +63,7 @@ def date(when, start=False):
     if start and day:
         day = day.capitalize()
     if not day:
-        day = ("" if start else "on ") + QLocale().toString(d.date(), "d MMMM yyyy")
+        day = ("" if start else "on ") + QLocale().toString(d.date(), "d MMMM" if d.year == datetime.date.today().year else "d MMM yyyy")
     return f"{day} at {QLocale().toString(d.time(), QLocale.FormatType.ShortFormat)}"
 
 
@@ -612,9 +612,10 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Bringing files back
 
     def make_restore(self):
-        self.archives = ui.rows()
+        self.archives = ui.rows(large=True)
         self.archives.currentItemChanged.connect(lambda item, _old: item and self.open_archive(item.data(DATA)))
-        self.archives.setMinimumWidth(270)
+        self.archives.setMinimumWidth(290)
+        self.which = surface.words("", 1.45, 600, "loud")
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search file names")
         self.search.setClearButtonEnabled(True)
@@ -640,12 +641,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.to_new = button("Restore to a new folder", lambda: self.bring_back(True), main=True)
         self.to_place = button("Put back in place", lambda: self.bring_back(False))
         left = ui.page(label("Backups", "heading"), self.archives, box(button("Back", self.leave_restore, "go-previous"), 1, across=True), margins=12)
-        right = ui.page(self.search, self.tree, self.restore_note, self.restore_progress,
+        right = ui.page(self.which, label("Choose files or folders, then say where they go.", muted=True), self.search, self.tree, self.restore_note, self.restore_progress,
                         box(self.restore_stop, 1, self.to_place, self.to_new, across=True), margins=12)
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([280, 760])
+        split.setSizes([310, 760])
         split.setStretchFactor(1, 1)
         split.setChildrenCollapsible(False)
         for keys, act in ((QKeySequence(Qt.Key.Key_Escape), self.leave_restore), (QKeySequence("Ctrl+F"), self.search.setFocus)):
@@ -676,6 +677,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.archives.clear()
             self.tree.clear()
             self.search.clear()
+            self.which.setText("")
             self.pages.setCurrentIndex(3)
             target, secret = self.config["target"], self.secret
 
@@ -688,10 +690,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.restore_note.setText("" if found else say(error) if error else "There is no backup yet.")
                 self.archives.blockSignals(True)
                 for a in found or []:
-                    item = QListWidgetItem(QIcon.fromTheme("view-history"), date(a["time"], True))
-                    item.setData(ui.Rows.NOTE, ui.plain(f"From {a['user']} on {a['host']}"))
-                    item.setData(DATA, a)
-                    self.archives.addItem(item)
+                    self.archives.addItem(ui.row(date(a["time"], True), ui.plain(f"From {a['user']} on {a['host']}"), "history", a))
                 self.archives.blockSignals(False)
                 if found:
                     self.archives.setCurrentRow(0)
@@ -705,6 +704,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         self.tree.clear()
         self.children, self.archive = {}, archive
+        self.which.setText("Backup of " + date(archive["time"]).removeprefix("on "))
         target, secret = self.config["target"], self.secret
 
         def work(job):
@@ -799,6 +799,8 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def selected(self):
         ready = not self.job and bool(self.tree.selectedItems())
+        many = len(self.chosen())
+        self.to_new.setText(f"Restore {many:n} items to a new folder" if many > 1 else "Restore to a new folder")
         self.to_new.setEnabled(ready)
         self.to_place.setEnabled(ready)
 

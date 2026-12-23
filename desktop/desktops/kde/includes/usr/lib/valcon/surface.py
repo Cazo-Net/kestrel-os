@@ -423,16 +423,16 @@ def badge(paint, box, icon, tones, on=False, size=19):
 class Badge(QWidget):
     """The drawing in front of a row."""
 
-    def __init__(self, icon):
+    def __init__(self, icon, size=34):
         super().__init__()
         self.icon_name = icon
-        self.setFixedSize(34, 34)
+        self.setFixedSize(size, size)
 
     def paintEvent(self, _event):
         paint = QPainter(self)
         if not self.isEnabled():
             paint.setOpacity(.5)
-        badge(paint, QRectF(self.rect()), self.icon_name, Tones(self))
+        badge(paint, QRectF(self.rect()), self.icon_name, Tones(self), size=round(self.width() * .56))
 
 
 class Row(QWidget):

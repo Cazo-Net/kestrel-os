@@ -16,6 +16,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QStyleOption>
 #include <QTabBar>
@@ -439,10 +440,57 @@ private:
     QList<Grip *> m_grips;
     std::optional<QPoint> m_from;
 };
+
+// The line above each part of a split window. The part that has the keyboard is lit like an active window.
+class PartHeader : public QObject
+{
+public:
+    explicit PartHeader(QWidget *bar)
+        : QObject(bar)
+    {
+        bar->setProperty(Owned, true);
+        bar->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() != QEvent::Paint) {
+            return QObject::eventFilter(watched, event);
+        }
+        const auto bar = static_cast<QWidget *>(watched);
+        const Colors colors(bar);
+        const bool typing = bar->parentWidget()->hasFocus();
+        QPainter painter(bar);
+        painter.fillRect(bar->rect(), colors.header);
+        painter.fillRect(QRect(0, bar->height() - 1, bar->width(), 1), mix(colors.header, colors.text, .08));
+        if (typing) {
+            QLinearGradient light(0, 0, bar->width(), 0);
+            light.setColorAt(0, Qt::transparent);
+            light.setColorAt(.5, QApplication::palette().color(QPalette::Active, QPalette::Highlight));
+            light.setColorAt(1, Qt::transparent);
+            painter.fillRect(QRect(0, 0, bar->width(), 1), light);
+        }
+        const QColor color = typing ? colors.text : colors.quiet;
+        const auto labels = bar->findChildren<QLabel *>(Qt::FindDirectChildrenOnly);
+        for (const auto label : labels) {
+            if (QPalette palette = label->palette(); palette.color(QPalette::WindowText) != color) {
+                palette.setColor(QPalette::WindowText, color);
+                label->setPalette(palette);
+            }
+        }
+        return true;
+    }
+};
 }
 
 void Terminal::adopt(QWidget *widget)
 {
+    if (widget->inherits("Konsole::TerminalHeaderBar")) {
+        if (!owns(widget)) {
+            new PartHeader(widget);
+        }
+        return;
+    }
     // A window gets its style just before it shows, when everything in it is there.
     if (!widget->inherits("Konsole::MainWindow") || !widget->windowHandle() || widget->isVisible()
         || !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
