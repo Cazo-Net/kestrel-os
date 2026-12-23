@@ -4,7 +4,7 @@
 const known = knownWidgetTypes;
 const bar = new Panel;
 bar.location = "left";
-bar.height = 84;
+bar.height = 68;
 bar.lengthMode = "fill";
 bar.floating = false;
 bar.opacity = "opaque";

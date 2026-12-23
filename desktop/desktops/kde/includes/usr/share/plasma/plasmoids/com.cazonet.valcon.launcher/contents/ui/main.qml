@@ -100,10 +100,10 @@ PlasmoidItem {
             value: Plasmoid.containment.screen
         }
 
-        Layout.minimumHeight: launcher.vertical ? 76 : -1
-        Layout.maximumHeight: launcher.vertical ? 76 : Infinity
-        Layout.minimumWidth: launcher.vertical ? -1 : 76
-        Layout.maximumWidth: launcher.vertical ? Infinity : 76
+        Layout.minimumHeight: launcher.vertical ? 64 : -1
+        Layout.maximumHeight: launcher.vertical ? 64 : Infinity
+        Layout.minimumWidth: launcher.vertical ? -1 : 68
+        Layout.maximumWidth: launcher.vertical ? Infinity : 68
         hoverEnabled: true
         activeFocusOnTab: true
         Accessible.name: Plasmoid.title
@@ -116,15 +116,15 @@ PlasmoidItem {
 
         // As easy to find as the start button of other systems: a lit tile with the falcon
         Valcon.Card {
-            anchors { fill: parent; margins: 7 }
+            anchors { fill: parent; margins: 6 }
             radius: 11
             cut: 16
             warm: compact.containsMouse || compact.activeFocus || window.visible ? 0.36 : 0.2
         }
         Valcon.LineIcon {
             anchors.centerIn: parent
-            width: 46
-            height: 46
+            width: 38
+            height: 38
             line: "falcon"
             color: Kirigami.Theme.highlightColor
         }
@@ -153,8 +153,18 @@ PlasmoidItem {
         mainItem: Loader {
             id: content
             active: false
-            width: Math.min(1180, launcher.screen.width - (launcher.vertical ? 84 : 0))
-            height: launcher.screen.height - (launcher.vertical ? 0 : launcher.height)
+            width: Math.min(880, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
+            // As high as all applications need, and not lower when a group or a search has less.
+            height: Math.min(launcher.screen.height - (launcher.vertical ? 0 : launcher.height), Math.max(560, tallest))
+            property int tallest
+            Connections {
+                target: content.item
+                function onHighChanged() {
+                    if (content.item.group === 0) {
+                        content.tallest = content.item.high;
+                    }
+                }
+            }
             sourceComponent: Sheet {}
         }
     }

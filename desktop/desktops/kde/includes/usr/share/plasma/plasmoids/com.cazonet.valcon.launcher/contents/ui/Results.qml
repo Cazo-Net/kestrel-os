@@ -11,7 +11,10 @@ ListView {
     property bool complete     // the search for the current text is done
     property bool chosen       // the user picked a result, so a later one does not take its place
     // Without any result KDE offers to search the web. Enter alone must not send the words there.
-    property bool offered
+    // The first search after the login can end before its results come, so what comes is looked at.
+    property bool ended        // the search ended without a result
+    property bool web: true    // the first one leads to no app, file or setting
+    readonly property bool offered: ended && web && count < 2
 
     function move(step) {
         sheet.pointing = false;
@@ -47,12 +50,13 @@ ListView {
         target: launcher.runnerModel
         function onQueryChanged() {
             early.stop();
-            list.complete = list.chosen = list.offered = sheet.pointing = false;
+            list.complete = list.chosen = list.ended = sheet.pointing = false;
+            list.web = true;
             list.selectBest();
         }
         function onQueryFinished() {
             list.complete = true;
-            list.offered = list.count === 0;     // what comes now is the offer
+            list.ended = list.count === 0;
             list.selectBest();
             if (early.running) {
                 early.stop();
@@ -66,6 +70,8 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     highlightMoveDuration: 0
     onCurrentIndexChanged: Qt.callLater(selectBest)
+    onCountChanged: Qt.callLater(selectBest)
+    onOfferedChanged: Qt.callLater(selectBest)
     PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
     header: Item {
@@ -87,14 +93,15 @@ ListView {
         id: result
         required property int index
         required property var model
+        Component.onCompleted: if (index === 0) list.web = !model.url && !model.description
         readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
         readonly property bool current: ListView.isCurrentItem
-        readonly property color ink: current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+        readonly property color ink: Kirigami.Theme.textColor
 
         // Beside the scroll bar, not below it
         x: sheet.mirrored ? list.width - width : 0
         width: list.width - (bar.visible ? bar.width : 0)
-        height: 58
+        height: 54
         hoverEnabled: true
         onContainsMouseChanged: if (containsMouse && sheet.pointing) list.choose(index)
         onPositionChanged: if (sheet.pointing) list.choose(index)
@@ -105,10 +112,10 @@ ListView {
         Accessible.role: Accessible.MenuItem
         Accessible.name: model.display ?? ""
 
-        Rectangle {
-            anchors.fill: parent
-            visible: result.current
-            color: Kirigami.Theme.highlightColor
+        Loader {
+            anchors { fill: parent; margins: 1 }
+            active: result.current
+            sourceComponent: Valcon.Card { radius: 11; cut: 14; warm: 0.3; solid: false }
         }
         Valcon.LineIcon {
             id: icon
@@ -119,8 +126,6 @@ ListView {
             line: list.offered ? "world" : Valcon.Apps.line(result.app)
             picture: result.model.decoration
             color: result.ink
-            // Icons of files and settings are made for the window's color, and could vanish on the selection.
-            mask: result.current && !result.app
         }
         Column {
             anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }

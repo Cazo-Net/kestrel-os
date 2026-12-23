@@ -23,7 +23,7 @@ MouseArea {
         launcher.close();
     }
 
-    height: sheet.height > 900 ? 126 : 108
+    height: 110
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     preventStealing: true
@@ -54,8 +54,8 @@ MouseArea {
     Kirigami.Icon {
         id: icon
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 14
-        width: sheet.height > 900 ? 60 : 48
+        y: 11
+        width: 48
         height: width
         source: tile.model.decoration
         roundToIconSize: false

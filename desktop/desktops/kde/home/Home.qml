@@ -283,7 +283,7 @@ Item {
     MouseArea {
         id: search
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: home.margin; rightMargin: home.margin; bottomMargin: home.small ? 24 : 40 }
-        height: Plasmoid.configuration.homeSearch ? (home.small ? 54 : 64) : 0
+        height: Plasmoid.configuration.homeSearch ? (home.small ? 44 : 50) : 0
         visible: Plasmoid.configuration.homeSearch && !home.covered
         hoverEnabled: true
         cursorShape: Qt.IBeamCursor
@@ -293,25 +293,25 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: 14
+            radius: 12
             color: Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.03)
             border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, parent.containsMouse ? 1 : 0.5) }
         }
         Valcon.LineIcon {
             id: glass
-            anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
             line: "search"
             color: Kirigami.Theme.highlightColor
         }
         Words {
             id: hint
-            anchors { left: glass.right; leftMargin: 18; verticalCenter: parent.verticalCenter }
+            anchors { left: glass.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
             text: i18n("Open an app, find a file, or type a command")
             color: Qt.alpha(home.ink, 0.72)
-            font.pointSize: home.size * 1.43
+            font.pointSize: home.size * 1.15
         }
         Rectangle {
-            anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             width: key.implicitWidth + 16
             height: key.implicitHeight + 6
             radius: 6

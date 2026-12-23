@@ -17,8 +17,10 @@ FocusScope {
 
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
-    readonly property int margin: width > 900 ? 44 : 28
-    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin + 28) / 132))
+    readonly property int margin: 26
+    readonly property int gap: 8           // around the card
+    readonly property int high: 24 + search.height + 14 + groups.height + 12 + content.height + 10 + power.height + 14 + 2 * gap
+    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin - 2 * gap + 16) / 116))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
     readonly property bool mirrored: Plasmoid.location === PlasmaCore.Types.RightEdge
     property Item current      // the entry that Enter starts
@@ -71,10 +73,10 @@ FocusScope {
     NumberAnimation {
         id: slide
         target: body
-        property: "x"
-        from: sheet.mirrored ? 40 : -40
+        property: "shift"
+        from: 1
         to: 0
-        duration: Kirigami.Units.shortDuration
+        duration: Kirigami.Units.longDuration
         easing.type: Easing.OutCubic
     }
 
@@ -96,42 +98,33 @@ FocusScope {
 
     Keys.onEscapePressed: sheet.searching ? launcher.query = "" : launcher.close()
 
-    // The sheet with its corner cut off.
-    Shape {
-        anchors.fill: parent
-        transform: Scale { origin.x: sheet.width / 2; xScale: sheet.mirrored ? -1 : 1 }
-        ShapePath {
-            fillColor: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.012)
-            strokeWidth: -1
-            PathMove { x: 0; y: 0 }
-            PathLine { x: sheet.width; y: 0 }
-            PathLine { x: sheet.width; y: sheet.height - 90 }
-            PathLine { x: sheet.width - 90; y: sheet.height }
-            PathLine { x: 0; y: sheet.height }
-        }
-        ShapePath {
-            strokeColor: sheet.line
-            strokeWidth: 1
-            fillColor: "transparent"
-            PathMove { x: sheet.width - 0.5; y: 0 }
-            PathLine { x: sheet.width - 0.5; y: sheet.height - 90 }
-            PathLine { x: sheet.width - 90; y: sheet.height - 0.5 }
-        }
-    }
-
+    // The card comes from the side of the bar.
     Item {
         id: body
-        width: parent.width
-        height: parent.height
+        property real shift
+        x: sheet.gap + Math.round((sheet.mirrored ? 28 : -28) * shift)
+        y: sheet.gap
+        width: parent.width - 2 * sheet.gap
+        height: parent.height - 2 * sheet.gap
+        opacity: 1 - shift
+
+        Valcon.Card {
+            anchors.fill: parent
+            radius: 18
+            cut: 40
+        }
 
         PC3.TextField {
             id: search
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: sheet.margin; rightMargin: sheet.margin; topMargin: sheet.height > 900 ? 40 : 20 }
-            height: 64
+            anchors { left: parent.left; top: parent.top; leftMargin: sheet.margin; topMargin: 24 }
+            // It opens up like the menu, and again when something is typed.
+            width: Math.round((sheet.searching ? 440 : 340) - 120 * body.shift)
+            Behavior on width { enabled: slide.running === false; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+            height: 44
             focus: true
-            leftPadding: 62
-            rightPadding: 20
-            font { pointSize: sheet.size * 1.55; weight: Font.Normal }
+            leftPadding: 46
+            rightPadding: 14
+            font { pointSize: sheet.size * 1.1; weight: Font.Normal }
             placeholderText: i18n("Type to search everything")
             text: launcher.query
             onTextEdited: launcher.query = text
@@ -142,14 +135,14 @@ FocusScope {
             Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
             onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
             background: Rectangle {
-                radius: 14
+                radius: 11
                 color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
                 border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
                 Valcon.LineIcon {
-                    x: 20
+                    x: 15
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 26
-                    height: 26
+                    width: 20
+                    height: 20
                     line: "search"
                     color: Kirigami.Theme.highlightColor
                 }
@@ -159,7 +152,7 @@ FocusScope {
         // All applications, or one group of them
         Row {
             id: groups
-            anchors { left: parent.left; leftMargin: sheet.margin; top: search.bottom; topMargin: 18 }
+            anchors { left: parent.left; leftMargin: sheet.margin; top: search.bottom; topMargin: 14 }
             spacing: 8
             visible: !sheet.searching
             Repeater {
@@ -175,7 +168,7 @@ FocusScope {
                         pages.contentY = 0;
                     }
                     width: name.width + 32
-                    height: 36
+                    height: 32
                     hoverEnabled: true
                     onClicked: {
                         sheet.current = null;
@@ -205,13 +198,18 @@ FocusScope {
 
         Results {
             id: results
-            anchors { top: search.bottom; topMargin: 20; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
+            anchors { top: search.bottom; topMargin: 14 + come; bottom: power.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
             visible: sheet.searching
+            // The results rise into their place when the search begins.
+            property int come: sheet.searching ? 0 : 24
+            opacity: sheet.searching ? 1 : 0
+            Behavior on come { enabled: sheet.searching; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+            Behavior on opacity { enabled: sheet.searching; NumberAnimation { duration: Kirigami.Units.longDuration } }
         }
 
         Flickable {
             id: pages
-            anchors { top: groups.bottom; topMargin: 16; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin - 14; rightMargin: sheet.margin - 14 }
+            anchors { top: groups.bottom; topMargin: 12; bottom: power.top; bottomMargin: 10; left: parent.left; right: parent.right; leftMargin: sheet.margin - 8; rightMargin: sheet.margin - 8 }
             visible: !sheet.searching
             clip: contentHeight > height
             contentHeight: content.height
@@ -272,7 +270,7 @@ FocusScope {
             id: power
             // On the side of the bar, away from the cut corner
             x: sheet.mirrored ? parent.width - width - sheet.margin + 14 : sheet.margin - 14
-            anchors { bottom: parent.bottom; bottomMargin: sheet.height > 900 ? 34 : 14 }
+            anchors { bottom: parent.bottom; bottomMargin: 14 }
             layoutDirection: Qt.LeftToRight
             PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
             PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }

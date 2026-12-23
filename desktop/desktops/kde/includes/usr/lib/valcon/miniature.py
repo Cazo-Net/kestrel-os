@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QFont, QImageIOHandler, QImageReader, QLinearG
 
 from surface import faint, line_icon
 
-BAR, TITLE, STRIP = 84, 42, 200     # as on a real screen: the side bar, a window's title, the strip that a hidden bar leaves
+BAR, TITLE, STRIP = 68, 42, 200     # as on a real screen: the side bar, a window's title, the strip that a hidden bar leaves
 SEVERITY = ("#DC3C3D", 300), ("#F18A59", 240), ("#FBB315", 330), ("#4C8FD6", 200), ("#8E9BAD", 270)
 
 

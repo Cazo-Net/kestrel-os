@@ -13,7 +13,7 @@ MouseArea {
     property bool calling    // a window wants attention
     property int edge: Qt.LeftEdge     // the edge of the screen where the bar is
     readonly property bool upright: edge === Qt.LeftEdge || edge === Qt.RightEdge
-    readonly property bool named: height > 56
+    readonly property bool named: height > 48
     readonly property color ink: active ? Kirigami.Theme.highlightedTextColor
                                : calling ? Kirigami.Theme.highlightColor
                                : Qt.alpha(Kirigami.Theme.textColor, containsMouse || activeFocus ? 1 : 0.75)
@@ -22,8 +22,8 @@ MouseArea {
     signal another()         // the middle button
     signal menuAsked()
 
-    implicitWidth: 84
-    implicitHeight: 64
+    implicitWidth: 68
+    implicitHeight: 54
     hoverEnabled: true
     activeFocusOnTab: true
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -70,14 +70,16 @@ MouseArea {
     }
     LineIcon {
         id: icon
+        width: 20
+        height: 20
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round((parent.height - height - (entry.named ? 4 + label.height : 0)) / 2)
+        y: Math.round((parent.height - height - (entry.named ? 3 + label.height : 0)) / 2)
         color: entry.ink
     }
     Text {
         id: label
         visible: entry.named
-        anchors { top: icon.bottom; topMargin: 4; left: parent.left; right: parent.right; margins: 3 }
+        anchors { top: icon.bottom; topMargin: 3; left: parent.left; right: parent.right; margins: 1 }
         horizontalAlignment: Text.AlignHCenter
         text: entry.name
         textFormat: Text.PlainText
@@ -86,7 +88,7 @@ MouseArea {
         renderType: Text.NativeRendering
         font {
             family: Kirigami.Theme.defaultFont.family
-            pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85
+            pointSize: Kirigami.Theme.defaultFont.pointSize * 0.78
             weight: entry.active ? Font.DemiBold : Font.Normal
         }
     }
