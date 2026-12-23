@@ -363,7 +363,7 @@ class Map(QWidget):
                 p.drawEllipse(QPointF(x + 4, y), 5, 5)
             p.setPen(t.quiet)
             p.drawText(QPointF(x + 15, y + 5), text)
-            x += p.fontMetrics().horizontalAdvance(text) + 38
+            x += p.fontMetrics().horizontalAdvance(text) + (38 if self.width() > 340 else 26)
 
     # Mouse
 

@@ -283,6 +283,52 @@ class Results(Base):
         self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
 
 
+class News(Base):
+    """What a scan found that the one before it did not."""
+
+    def again(self, r, more=None, ports="100", depth="quick"):
+        """The same scan a day later, with more ports or hosts."""
+        r.started = "2026-12-01T10:00:00+01:00"
+        r.save()
+        r.begin()
+        for host, address in (("www.example.com", "93.184.216.34"), *(more or {}).items()):
+            r.feed(NAMES, json.dumps({"host": host}))
+            r.feed(DNS, json.dumps({"host": host, "a": [address]}))
+        r.finish(NAMES, "done")
+        r.finish(DNS, "done")
+        r.approve(set(r.hosts), depth, ports)
+        for port in (443, 8080):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+        for stage in core.SECOND:
+            r.finish(stage, "done")
+        return r
+
+    def test_the_first_scan_has_no_news(self):
+        self.assertEqual(self.with_issue().news(), ({}, ""))
+
+    def test_new_hosts_and_ports(self):
+        found, day = self.again(self.with_issue(), {"new.example.com": "93.184.216.35"}).news()
+        self.assertEqual((found, day), ({"new.example.com": ["New host"], "www.example.com": ["Port 8080 is open now"]}, "2026-12-01"))
+
+    def test_other_ports_are_not_news(self):
+        self.assertEqual(self.again(self.with_issue(), ports="1000").news()[0], {})
+
+    def test_an_issue_is_new_once(self):
+        r = self.with_issue()
+        kept = list(r.issues)
+        self.again(r)
+        r.issues = kept
+        self.assertEqual(r.news()[0]["www.example.com"], ["Port 8080 is open now"])
+        r.issues = [kept[0] | {"title": "Something else"}]
+        self.assertIn("New: Something else", r.news()[0]["www.example.com"])
+
+    def test_a_broken_or_unfinished_scan_is_passed_over(self):
+        r = self.again(self.with_issue())
+        (self.space.folder / "recon-2026-12-05T100000.json").write_text("{")
+        (self.space.folder / "recon-2026-12-04T100000.json").write_text(json.dumps({"started": "x", "hosts": {}, "issues": [], "done": {"dns": "stopped"}, "left_out": {}}))
+        self.assertEqual(r.news()[1], "2026-12-01")
+
+
 class Cazo(Base):
     def test_a_domain_with_an_exclusion_is_not_offered(self):
         r = core.Recon(self.space)
