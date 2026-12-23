@@ -217,7 +217,8 @@ class Finished(Exception):
 def wait_desktop(vm, user, timeout=300):
     end = time.time() + timeout * SLOW
     while time.time() < end:
-        if vm.sh(f"pgrep -u {user} -x plasmashell && pgrep -u {user} -x kwin_wayland && ! pgrep -x ksplashqml")[0] == 0:
+        # The bars start before the loading screen, so its end only counts once the desktop is complete.
+        if vm.sh(f"systemctl --user -M {user}@ is-active plasma-workspace.target && ! pgrep -x ksplashqml")[0] == 0:
             return True
         time.sleep(3)
     return False

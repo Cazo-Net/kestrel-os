@@ -54,6 +54,35 @@ In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then s
 that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
 still draws with the processor.
 
+## An external SSD
+
+`build-ssd.sh` makes one more download from the same image: a disk for an external SSD. It starts
+on a real computer with UEFI and leaves that computer's own system alone, so people can try Valcon
+and its games on their own graphics card without touching Windows.
+
+    sudo apt install xorriso squashfs-tools btrfs-progs fdisk dosfstools mtools xz-utils
+    sudo ./build-ssd.sh
+
+balenaEtcher or Rufus writes `valcon-<version>-ssd.img.xz` to the SSD and erases what was on it.
+Then restart the computer, open its boot menu (F12 on Gigabyte boards) and choose the SSD. Secure
+Boot can stay on. The first start is the same as in the virtual machines, so the owner can encrypt
+the SSD. What is different:
+
+- The disk has a partition for the boot loader, one for the start files and one for everything
+  else, with the installer's Btrfs subvolumes. All firmware stays in, because the computer can
+  have any hardware.
+- The computer's own disks are read-only, and the file manager doesn't offer them. Other disks and
+  sticks on USB work as usual. This prevents accidents. An administrator can still lift it.
+- Nothing is added to the list of systems that the computer keeps. An update of the boot loader
+  doesn't do that either.
+- The computer's clock keeps showing local time, as Windows expects.
+- While it is plugged in, the computer doesn't go to sleep by itself, because some computers cut
+  the power of their USB ports in sleep.
+
+One thing does stay on the computer: with Secure Boot on, NVIDIA's driver needs a key that the owner
+approves at the next start, and the computer stores that key. `sudo mokutil --delete
+/var/lib/dkms/mok.pub` takes it out again.
+
 ## Test
 
     ../tests/vm_test.py vmware --work /tmp/vmware
@@ -65,6 +94,11 @@ Each test unpacks the finished download and starts its disk in QEMU, with the ki
 disk and network devices that the machine uses. It goes through the setup, logs in,
 checks the system, restarts and looks for a file it left. Results go to
 `../tests/results/vm-<machine>/`.
+
+    ../tests/ssd_test.py --work /tmp/ssd
+
+This one starts the external SSD on USB, in a computer with Secure Boot and a stand-in for Windows
+on its own disk. At the end that disk must be the same as before, byte for byte.
 
 QEMU can't show that VMware and VirtualBox accept the settings, and it can't test their
 graphics: Linux's `vmwgfx` driver refuses QEMU's copy of that card. If `VBoxManage` is
