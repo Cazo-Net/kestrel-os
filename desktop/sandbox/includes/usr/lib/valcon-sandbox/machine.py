@@ -32,7 +32,7 @@ nobody:x:65534:65534::/nonexistent:/bin/false
 """
 BROWSER = {"policies": {
     "Proxy": {"Mode": "manual", "HTTPProxy": PROXY[7:], "UseHTTPProxyForAllProtocols": True, "Locked": True},
-    "DisableFirefoxStudies": True, "DisableTelemetry": True, "DisableFirefoxAccounts": True, "DontCheckDefaultBrowser": True, "NoDefaultBookmarks": True,
+    "DisableFirefoxStudies": True, "DisableTelemetry": True, "DisableFirefoxAccounts": True, "DontCheckDefaultBrowser": True, "NoDefaultBookmarks": True, "DisplayBookmarksToolbar": "never",
     "OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DownloadDirectory": "/home/sandbox/Downloads", "CaptivePortal": False, "NetworkPrediction": False,
     "DNSOverHTTPS": {"Enabled": False, "Locked": True},
     "Preferences": {"browser.cache.disk.enable": {"Value": False, "Status": "locked"}, "browser.privatebrowsing.autostart": {"Value": True, "Status": "locked"},
