@@ -228,13 +228,14 @@ def main():
         check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
         # The waits are for Bash to start and to load what completes each command.
         rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
-                         f" printf '\\necho documents/tab\\t'; sleep {SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
+                         f" printf '\\n'; sleep {SLOW}; printf 'echo documents/tab\\t'; sleep {2 * SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
                          " | sed 's/\\x1b[^a-zA-Z]*[a-zA-Z]//g'; rm ~/Documents/Tab-1.txt")
+        out = out.replace("\r", "\n")
         check("Terminal: Tab finds files and folders also in the wrong case",
               re.search(r"^Documents/\s*$", out, re.M) and re.search(r"^/.*/Documents/Tab-1.txt\s*$", out, re.M), out[-300:])
         open_terminal("3-terminal")
         x, y, width, height = place("org.kde.konsole")
-        title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
+        title = {"left": x + 16, "right": x + width - 16, "top": y, "bottom": y + 36}   # not the corners, where the wallpaper shows
         before = vm.rows(**title)
         vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
         time.sleep(2 * SLOW)
