@@ -242,8 +242,8 @@ def attack(vm, check):
     while not seen and time.time() < start + 90 * SLOW:   # its button is amber
         time.sleep(2)
         x, y = BUTTON
-        red, _, blue = vm.rows(left=x - 70, top=y, right=x - 69, bottom=y + 1)[0]
-        seen = red > 220 and blue < 120
+        row = vm.rows(left=x - 80, top=y, right=x + 80, bottom=y + 1)[0]
+        seen = sum(row[i] > 220 and row[i + 2] < 120 for i in range(0, len(row) - 2, 3)) > 80
     print(f"The window is there after {time.time() - start:.0f} s", vm.run("pgrep -a ksplash; uptime")[1], flush=True)
     time.sleep(2 * SLOW)
     vm.screenshot("1-off")
