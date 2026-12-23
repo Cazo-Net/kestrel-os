@@ -6,3 +6,5 @@ publicsuffix
 python3
 python3-pyside6.qtwidgets
 qt6-svg-plugins
+# reads the text in screenshots
+tesseract-ocr
