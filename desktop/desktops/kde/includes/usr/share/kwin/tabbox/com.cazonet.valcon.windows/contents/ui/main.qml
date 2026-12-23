@@ -16,12 +16,7 @@ KWin.TabBoxSwitcher {
             readonly property rect area: switcher.screenGeometry
             readonly property int row: 52
             readonly property int edge: 12
-            readonly property color ground: Kirigami.Theme.backgroundColor
             readonly property color ink: Kirigami.Theme.textColor
-
-            function layer(share) {   // the text's color over the background
-                return Qt.tint(ground, Qt.alpha(ink, share));
-            }
 
             flags: Qt.Popup | Qt.FramelessWindowHint
             color: "transparent"
@@ -31,15 +26,10 @@ KWin.TabBoxSwitcher {
             x: area.x + Math.round((area.width - width) / 2)
             y: area.y + Math.round((area.height - height) / 2)
 
-            Valcon.Cut {
+            Valcon.Card {
                 anchors.fill: parent
-                corner: 22
-                color: sheet.layer(0.2)
-            }
-            Valcon.Cut {
-                anchors { fill: parent; margins: 1 }
-                corner: 22
-                color: sheet.layer(0.012)
+                radius: 18
+                cut: 0
             }
             ListView {
                 id: list
@@ -60,7 +50,6 @@ KWin.TabBoxSwitcher {
                     required property var icon
                     required property bool minimized
                     readonly property bool current: ListView.isCurrentItem
-                    readonly property color ink: current ? Kirigami.Theme.highlightedTextColor : sheet.ink
                     // A window's title ends with the name of its app.
                     readonly property var words: caption.match(/^(.*\S)\s+[—–-]\s+([^—–]+)$/) ?? [caption, caption, ""]
 
@@ -70,11 +59,13 @@ KWin.TabBoxSwitcher {
                     Accessible.role: Accessible.ListItem
                     Accessible.name: caption
 
-                    Valcon.Cut {
+                    Valcon.Card {
                         anchors.fill: parent
                         visible: entry.current
-                        corner: 16
-                        color: Kirigami.Theme.highlightColor
+                        radius: 12
+                        cut: 0
+                        warm: 0.3
+                        solid: false
                     }
                     Kirigami.Icon {
                         id: tile
@@ -90,7 +81,7 @@ KWin.TabBoxSwitcher {
                         text: entry.words[1]
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
-                        color: entry.minimized && !entry.current ? Qt.alpha(entry.ink, 0.65) : entry.ink
+                        color: entry.minimized && !entry.current ? Qt.alpha(sheet.ink, 0.65) : sheet.ink
                         font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.15; weight: entry.current ? Font.DemiBold : Font.Normal }
                     }
                     Text {
@@ -98,7 +89,7 @@ KWin.TabBoxSwitcher {
                         anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
                         text: entry.words[2]
                         textFormat: Text.PlainText
-                        color: Qt.alpha(entry.ink, 0.7)
+                        color: Qt.alpha(sheet.ink, 0.7)
                         font: Kirigami.Theme.defaultFont
                     }
                 }
