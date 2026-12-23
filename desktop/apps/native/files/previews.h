@@ -47,6 +47,7 @@ private:
 		QUrl url;
 		QString key, path;
 		int size, page;
+		bool film;
 	};
 
 	Previews();

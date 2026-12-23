@@ -111,6 +111,24 @@ private:
 		style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, p, o.widget);
 	}
 
+	/** What tells a film from a photo. */
+	static void drawFilm(QPainter *p, const QRectF &picture)
+	{
+		const qreal size = std::clamp(std::min(picture.width(), picture.height()) * .36, 10., 26.);
+		QRectF disc(0, 0, size, size);
+		disc.moveBottomRight(picture.bottomRight() - QPointF(size, size) / 5);
+		p->save();
+		p->setRenderHint(QPainter::Antialiasing);
+		p->setPen(Qt::NoPen);
+		p->setBrush(QColor(0, 0, 0, 150));
+		p->drawEllipse(disc);
+		p->setBrush(Qt::white);
+		p->translate(disc.center());
+		p->scale(size, size);
+		p->drawPolygon(QPolygonF{QPointF(-.14, -.23), QPointF(.25, 0), QPointF(-.14, .23)});
+		p->restore();
+	}
+
 	/** The small picture of what is in the file, or its icon. */
 	void drawPicture(QPainter *p, const QRect &room, const QModelIndex &index) const
 	{
@@ -138,6 +156,8 @@ private:
 			return;
 		p->setPen(Look::tint(.14));
 		p->drawRect(where.adjusted(-.5, -.5, .5, .5));	// a white picture needs an edge on a white ground
+		if (room.width() >= 48 && index.data(FolderModel::ItemRole).value<KFileItem>().currentMimeType().name().startsWith(QLatin1String("video/")))
+			drawFilm(p, where);
 	}
 
 	void paintTile(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const

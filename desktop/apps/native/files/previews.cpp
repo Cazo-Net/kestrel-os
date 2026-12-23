@@ -23,7 +23,7 @@ static const int MOST_WISHES = 300;
 static const int MOST_MISSES = 5;
 static const auto PATIENCE = 10s;	// for one file
 static const auto REST = 20s;	// then a helper without work ends, and its memory is free again
-static const qint64 LARGEST_FILE = 200'000'000;
+static const qint64 LARGEST_FILE = 200'000'000;	// not for films, of which only small parts are read
 
 QString Previews::program = QStringLiteral("/usr/lib/valcon-apps/valcon-picture");
 
@@ -83,12 +83,12 @@ public:
 	{
 		const int file = ::open(QFile::encodeName(w.path).constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
 		struct stat s;
-		if (file < 0 || fstat(file, &s) || !S_ISREG(s.st_mode) || s.st_size > LARGEST_FILE) {
+		if (file < 0 || fstat(file, &s) || !S_ISREG(s.st_mode) || (!w.film && s.st_size > LARGEST_FILE)) {
 			if (file >= 0)
 				close(file);
 			return false;
 		}
-		PictureWish ask = {++m_number, quint32(w.size), quint32(w.page)};
+		PictureWish ask = {++m_number, quint32(w.size), quint32(w.page), w.film};
 		iovec part = {&ask, sizeof ask};
 		alignas(cmsghdr) char room[CMSG_SPACE(sizeof file)] = {};
 		msghdr m = {};
@@ -187,6 +187,12 @@ Previews &Previews::self()
 	return *one;
 }
 
+static bool isFilm(const KFileItem &item)
+{
+	const QString type = item.currentMimeType().name();
+	return type.startsWith(QLatin1String("video/")) || type.startsWith(QLatin1String("audio/"));
+}
+
 bool Previews::can(const KFileItem &item)
 {
 	if (item.isDir() || item.isSlow() || item.size() == 0)
@@ -194,7 +200,7 @@ bool Previews::can(const KFileItem &item)
 	bool local = false;
 	item.mostLocalUrl(&local);
 	const QString type = item.currentMimeType().name();
-	return local && (type.startsWith(QLatin1String("image/")) || type == QLatin1String("application/pdf"));
+	return local && (type.startsWith(QLatin1String("image/")) || type == QLatin1String("application/pdf") || isFilm(item));
 }
 
 QStringList Previews::sandbox(const QString &program)
@@ -255,7 +261,7 @@ QPixmap Previews::get(const KFileItem &item, int size, int page)
 		return {};
 	if (!m_waiting.contains(k)) {
 		m_waiting.insert(k);
-		m_wishes.append({item.url(), k, item.mostLocalUrl().toLocalFile(), size, page});
+		m_wishes.append({item.url(), k, item.mostLocalUrl().toLocalFile(), size, page, isFilm(item)});
 		if (m_wishes.size() > MOST_WISHES)
 			m_waiting.remove(m_wishes.takeFirst().key);
 		QMetaObject::invokeMethod(this, &Previews::next, Qt::QueuedConnection);

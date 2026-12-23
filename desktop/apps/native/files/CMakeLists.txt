@@ -8,5 +8,5 @@ install(TARGETS valcon-files DESTINATION bin)
 
 # Opens files that can be hostile, in a sandbox, so it gets no more than it needs
 add_executable(valcon-picture picture.cpp)
-target_link_libraries(valcon-picture PRIVATE Qt6::Gui PkgConfig::POPPLER)
+target_link_libraries(valcon-picture PRIVATE Qt6::Gui PkgConfig::AV PkgConfig::POPPLER)
 install(TARGETS valcon-picture DESTINATION lib/valcon-apps)
