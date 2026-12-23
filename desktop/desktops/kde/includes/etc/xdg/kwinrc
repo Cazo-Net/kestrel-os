@@ -15,11 +15,18 @@ krohnkiteEnabled=true
 blurEnabled=true
 desktopchangeosdEnabled=true
 screenedgeEnabled=false
+# With 3D a minimized window flows into its icon by KWin's own effect. Without 3D, where KWin
+# has no such effect, the script valcon-minimize does it.
+squashEnabled=false
+magiclampEnabled=true
 
 # A hidden bar shows at the first touch of the screen edge. With a pushback it takes
 # a longer push, which a virtual machine's pointer cannot give.
 [Windows]
 ElectricBorderPushbackPixels=0
+
+[Effect-magiclamp]
+AnimationDuration=700
 
 [TabBox]
 LayoutName=com.cazonet.valcon.windows

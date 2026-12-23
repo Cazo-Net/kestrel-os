@@ -92,7 +92,7 @@ MouseArea {
             readonly property string address: `applications:${tile.app}`
             readonly property bool kept: bar?.launchers.includes(address) ?? false
             visible: Boolean(bar) && tile.app.length > 0
-            text: kept ? i18n("Remove from the bar") : i18n("Keep in the bar")
+            text: kept ? i18n("Remove from the dock") : i18n("Keep in the dock")
             icon: kept ? "window-unpin" : "window-pin"
             onClicked: bar.launchers = kept ? bar.launchers.filter(known => known !== address)
                                                           : [...bar.launchers, address]

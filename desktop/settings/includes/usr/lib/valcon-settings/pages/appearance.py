@@ -58,7 +58,7 @@ def asked(*words):
 def theme_pictures(themes, change, least, notes=True):
     """All themes as small desktops. change(name) is called for the one that the user picks."""
     choices = Choices(least, most=3 if notes else 6)
-    choices.fill([Picture(name, theme["title"].removeprefix("Valcon "), lambda size, scale, n=name: miniature.theme(n, size, scale),
+    choices.fill([Picture(name, theme["title"].removeprefix("Valcon "), lambda size, scale, t=theme: miniature.theme(t, size, scale),
                           theme["description"] if notes else "") for name, theme in themes.items()])
     choices.chosen.connect(change)
     return choices

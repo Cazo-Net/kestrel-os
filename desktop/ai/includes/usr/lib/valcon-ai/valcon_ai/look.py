@@ -33,7 +33,6 @@ HEX = dict(zip(ACCENTS, (
     "#ff0000", "#fa8072", "#c0c0c0", "#d2b48c", "#008080", "#ff6347", "#40e0d0", "#ee82ee", "#ffffff", "#ffff00",
     "#ff69b4", "#87ceeb", "#2e8b57")))
 DOCK = {"bottom": "bottom", "left": "left", "right": "right"}
-BAR = {"dock": "dock", "floating": "dock", "bottom": "dock", "full": "full", "left": "left", "right": "right"}
 HIDING = {"never": "none", "none": "none", "always-visible": "none", "show": "none", "always": "autohide", "autohide": "autohide",
           "hide": "autohide", "when-covered": "dodgewindows", "dodgewindows": "dodgewindows"}
 ONOFF = {"on": "on", "true": "on", "yes": "on", "off": "off", "false": "off", "no": "off"}
@@ -48,10 +47,10 @@ PICTURES = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8"
 
 WALLPAPER_NOW = ('var d = desktops()[0]; d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];'
                  ' print(d.readConfig("Image"))')
-DOCK_NOW = ('for (const p of panels()) { if (p.widgets("org.kde.plasma.icontasks").length) '
+DOCK_NOW = ('for (const p of panels()) { if (p.widgets("com.cazonet.valcon.tasks").length) '
             '{ print(p.location + " " + p.hiding); } }')
 
-SETTINGS = ("theme", "accent", "wallpaper", "text-size", "dock", "dock-hiding", "bar", "bar-hiding", "tiling", "gaps", "workspaces",
+SETTINGS = ("theme", "accent", "wallpaper", "text-size", "dock", "dock-hiding", "bar-hiding", "tiling", "gaps", "workspaces",
             "settings", "reset", "undo")
 
 
@@ -60,7 +59,7 @@ def available():
 
 
 def has(word):
-    """Whether this image's valcon-desktop has a command. Newer ones have more, and may drop the dock."""
+    """Whether this image's valcon-desktop has a command. Not every version has the same."""
     try:
         return bool(re.search(rf"valcon-desktop {word}(?![\w-])", Path(DESKTOP).read_text(errors="replace")))
     except OSError:
@@ -68,7 +67,7 @@ def has(word):
 
 
 def settings():
-    found = [s for s in SETTINGS if s not in ("dock", "dock-hiding", "bar", "bar-hiding") or has(s)]
+    found = [s for s in SETTINGS if s not in ("dock", "dock-hiding", "bar-hiding") or has(s)]
     return tuple(found[:-2] + (["terminal"] if os.path.exists(TERMINAL) else []) + found[-2:])
 
 
@@ -76,8 +75,8 @@ def describe():
     """What the model may put in value."""
     words = {"theme": ", ".join(f"{n} ({d})" for n, d in THEMES.items()), "accent": "a colour name or #RRGGBB, or default",
              "wallpaper": "a theme name, or the full path of the user's own picture", "text-size": "a number like 12, bigger or smaller",
-             "dock": "bottom, left, right", "dock-hiding": "never, always, when-covered",
-             "bar": "dock (floating at the bottom), full (all along the bottom), left, right (also called taskbar or side bar)", "bar-hiding": "never, always",
+             "dock": "bottom, left, right (the bar with the apps, also called taskbar)", "dock-hiding": "never, always, when-covered",
+             "bar-hiding": "never, always (the thin bar at the top)",
              "tiling": "on, off (snaps windows side by side)", "gaps": "pixels", "workspaces": "1 to 10",
              "settings": "opens a page: " + ", ".join(PAGES)}
     text = " ".join(f"{name}: {words[name]}." for name in settings() if name in words) + " reset, undo: empty."
@@ -139,7 +138,7 @@ class Look:
         if name == "text-size":
             parts = self.config("kdeglobals", "General", "font").split(",")
             return parts[1] if len(parts) > 1 else "10"
-        if name in ("bar", "bar-hiding"):
+        if name == "bar-hiding":
             return self.run([DESKTOP, name])
         if name == "terminal":
             return json.dumps(self.terminal_saved(), sort_keys=True)
@@ -183,7 +182,7 @@ class Look:
             signal = ["dbus-send", "--session", "--type=signal"]
             return found + [[*signal, "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:1", "int32:0"],
                             [*signal, "/KDEPlatformTheme", "org.kde.KDEPlatformTheme.refreshFonts"]]
-        if name in ("dock", "dock-hiding", "bar", "bar-hiding", "tiling", "gaps", "workspaces"):
+        if name in ("dock", "dock-hiding", "bar-hiding", "tiling", "gaps", "workspaces"):
             return [[DESKTOP, name, value]] if value else []
         if name.startswith("terminal "):
             return [[TERMINAL, name.split()[1], value]]
@@ -239,8 +238,8 @@ class Look:
                 raise ValueError("text-size is a number from 8 to 20, or bigger or smaller")
             number = min(20, max(8, number))
             return Change(f"text size: {number}", self.commands("text-size", str(number)))
-        if setting in ("dock", "dock-hiding", "bar", "bar-hiding", "tiling"):
-            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF, "bar": BAR,
+        if setting in ("dock", "dock-hiding", "bar-hiding", "tiling"):
+            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF,
                      "bar-hiding": {k: v for k, v in HIDING.items() if v != "dodgewindows"}}[setting]
             if word not in words:
                 raise ValueError(f"{setting} is one of: {', '.join(words)}")
@@ -299,7 +298,7 @@ class Look:
             return [kind]
         if kind.startswith("reset "):
             return [name for name in ("theme", "accent", "wallpaper", "tiling", "gaps", "workspaces", "dock", "dock-hiding",
-                                      "bar", "bar-hiding", "terminal") if name in settings()]
+                                      "bar-hiding", "terminal") if name in settings()]
         return {"theme": ["theme", "wallpaper"], "accent colour": ["accent"], "text size": ["text-size"]}.get(
             kind, [kind] if kind in settings() else [])
 

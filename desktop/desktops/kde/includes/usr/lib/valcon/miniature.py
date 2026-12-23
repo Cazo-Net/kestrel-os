@@ -65,11 +65,10 @@ def draw(size, scale, desk, wallpaper):
     return picture
 
 
-def theme(name, size, scale=1.):
-    """The desktop in one of Valcon's themes, like "dark"."""
-    scheme = "Valcon" + name.capitalize()
-    return draw(size, scale, Desk(Colors.of_scheme(scheme), windows=1, wide=1280),
-                QPixmap(f"/usr/share/wallpapers/{scheme}/contents/screenshot.jpg"))
+def theme(details, size, scale=1.):
+    """The desktop in one of Valcon's themes, as valcon-desktop's themes() describes it."""
+    return draw(size, scale, Desk(Colors.of_scheme(details["scheme"]), windows=1, wide=1280),
+                QPixmap(f"/usr/share/wallpapers/{details['wallpaper']}/contents/screenshot.jpg"))
 
 
 def cover(file, size):

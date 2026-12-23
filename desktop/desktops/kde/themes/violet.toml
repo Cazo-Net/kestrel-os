@@ -19,7 +19,7 @@ blue = "#88A8F8"
 magenta = "#B894F6"
 cyan = "#74CCE0"
 
-[wallpaper]   # the picture beside the theme's own, which has the accent color
+[wallpaper]   # the picture that comes with the theme
 name = "Dusk"
 sky = ["#251A4A", "#7A3F86", "#FF93A8"]   # top, middle, horizon
 sun = ["#FFD9A0", "#FF6F91"]   # top, bottom

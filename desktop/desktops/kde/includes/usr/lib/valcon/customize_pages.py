@@ -112,7 +112,7 @@ class Themes(Page):
         self.column.addWidget(self.stage)
         self.part("Themes", "One click changes the colors, the wallpaper, the terminal and the lock screen together. What you picked yourself stays.")
         self.choice = Choices(230, most=3)
-        self.choice.fill([Picture(name, theme["title"].removeprefix("Valcon "), lambda size, scale, n=name: miniature.theme(n, size, scale), theme["description"])
+        self.choice.fill([Picture(name, theme["title"].removeprefix("Valcon "), lambda size, scale, t=theme: miniature.theme(t, size, scale), theme["description"])
                           for name, theme in self.themes.items()])
         self.choice.chosen.connect(lambda name: self.main.set("theme", name))
         self.column.addWidget(self.choice)
@@ -226,7 +226,7 @@ class Wallpapers(Page):
 
     def show_state(self, state):
         desktop, own = self.desktop, {str(path): path.stem for path in self.desktop.own_pictures()}
-        theme = desktop.themes().get(state["theme"], {}).get("scheme")
+        theme = desktop.themes().get(state["theme"], {}).get("wallpaper")
         found = {"theme": "From the theme"} | own | {
             name: folder.name.removeprefix("Valcon") for name, folder in desktop.wallpapers().items() if folder.name != theme}
         if (theme, found) != self.shown:

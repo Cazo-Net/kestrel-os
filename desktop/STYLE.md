@@ -60,7 +60,8 @@ because not everyone can tell the colors apart.
   | Switch, slider's handle, check box | 5 to 8 px | 5 to 8 px |
 - Light comes from above: a card and a button are a little brighter at their top, and so is
   their border. Keep it that quiet. No shadows, no blur.
-- Windows and the bar at the edge of the display are square. The bar's pop-ups are cards.
+- Windows have round corners of 12 px, except where they are maximized. The bar at the top is
+  square, the dock and all pop-ups are cards.
 - Spacing in steps of 4 px: 8 between related controls, 12 between tiles, 18 inside a card and
   between cards, 36 inside the large card.
 - A page is at most 1000 px wide and stays in the middle of a wide window. Longer rows are hard
@@ -111,7 +112,7 @@ below them what to do first.
 ## Pages and rows
 
 - A choice of looks is shown as pictures, never as a list of names: `Choices` with a `Picture` for
-  each, from `choices.py`. `miniature.py` draws the whole desktop small, `miniature.theme("dark",
+  each, from `choices.py`. `miniature.py` draws the whole desktop small, `miniature.theme(details,
   size)` in one of the themes, and `Keys` in `choices.py` a shortcut as keys of a keyboard.
 - Put a page with pictures into `surface.Scroll`, not into Qt's own scroll area. There a scroll
   bar makes the page narrower, so the pictures and the page get lower, the bar goes away, the page
@@ -148,7 +149,7 @@ application, or else Qt turns its window around in Arabic and Hebrew.
   They come from [Tabler Icons](https://tabler.io/icons) (MIT) and are in
   `desktops/kde/includes/usr/share/valcon/lines/`, each as `NAME.line.svg`. Add your app to
   `apps.js` in `desktops/kde/includes/usr/lib/x86_64-linux-gnu/qt6/qml/com/cazonet/valcon/`: the
-  name of its `.desktop` file, the name of the drawing, and a short name for the bar if the full
+  name of its `.desktop` file, the name of the drawing, and a short name for the desktop if the full
   one is long. The build stops when the drawing is missing.
 - In QML use `Valcon.LineIcon { line: "radar-2" }`. Keep `.line` in the file's name: inside
   Plasma, an icon file called `home.svg` is replaced by the icon theme's own `home`.
@@ -176,17 +177,21 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 
 ## Parts of the desktop
 
-- The bar floats at the bottom with the icons in color. It always shows, so that the falcon, which
-  opens the Start menu, is never out of sight. Hiding it is a setting, and so are its other shapes:
-  along the whole bottom edge, or at the left or right with line icons and names.
-- The Start menu shows every app at once in a grid, with groups above. Its field is only as wide
-  as a name needs and grows when the user types.
+- The bar at the top is thin and always shows: the falcon, which opens the Start menu, the clock in
+  the middle, the status icons and the power button. No name stands beside the falcon.
+- The dock floats at the bottom with the icons in color, without names. It makes room for a window
+  that needs its place, and can stand at the left or right.
+- The Start menu shows every app at once in a grid, without groups. Its field is small.
+- A window's frame has the title in the middle, the app's icon at the left, and light at its top
+  edge when it is active.
+- Motion belongs to something the user did: an icon hops at the pointer while its app opens, and
+  a minimized window flows into its icon. Nothing moves by itself.
 - Apps on the desktop are links in `~/Desktop`. Don't put any there by yourself.
 - The desktop file needs `Name`, `Comment`, `Icon`, `Categories` and `Keywords`. The launcher
   finds an app by its name and keywords. List the pages or tasks people look for as `Actions`,
   and the launcher finds those too.
 - Keep the desktop's window frame, and don't draw a title bar of your own.
-- Set the desktop file name in the app (`QGuiApplication::setDesktopFileName`), or the bar shows
+- Set the desktop file name in the app (`QGuiApplication::setDesktopFileName`), or the dock shows
   a second entry with a generic icon.
 - An app can offer its task on the home screen under "Continue where you stopped". It writes
   `~/.local/state/valcon/continue.json` and removes it when nothing is left to do:

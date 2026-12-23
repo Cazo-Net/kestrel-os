@@ -22,7 +22,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the bar of the live desktop, or choose it in the first questions
+Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions
 of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -91,8 +91,8 @@ desktop with it.
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
-    valcon-desktop bar full          # dock (floating), full, left or right
-    valcon-desktop bar-hiding autohide   # show it only at the edge
+    valcon-desktop dock left         # bottom, left or right
+    valcon-desktop bar-hiding autohide   # show the bar at the top only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -124,13 +124,17 @@ brings back the usual `user@computer:folder$`, and `valcon-terminal run-times of
 `Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
 puts the new part below.
 
-The falcon button at the start of the bar, or the Meta key, opens the Start menu. It shows
+The dock at the bottom holds your applications and makes room when a window needs its place. A
+minimized window flows into its icon there. The thin bar at the top has the clock, the status
+icons and the power button.
+
+The falcon button at the top left, or the Meta key, opens the Start menu. It shows
 every application at once, and typing searches applications, files and settings. Right-click an
-application to keep it in the bar or to add it to the desktop, or drag it there. An icon on the
+application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
-A home folder from an older Valcon still has the top bar and the dock of that time. It gets the
-new bar, and the new look of its theme, a few seconds after the first login.
+A home folder from an older Valcon still has the bar and the dock of that time. It gets the
+new ones, and the new look of its theme, a few seconds after the first login.
 
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
@@ -298,7 +302,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the bar, one lists the windows without 3D acceleration |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |

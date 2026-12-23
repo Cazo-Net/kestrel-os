@@ -19,7 +19,7 @@ blue = "#84ACE8"
 magenta = "#D08CD0"
 cyan = "#70C4C8"
 
-[wallpaper]   # the picture beside the theme's own, which has the accent color
+[wallpaper]   # the picture that comes with the theme
 name = "Ember"
 sky = ["#1E0A0E", "#6E1A20", "#E2483A"]   # top, middle, horizon
 sun = ["#FF8A5A", "#D92B2B"]   # top, bottom

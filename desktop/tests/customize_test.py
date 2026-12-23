@@ -93,14 +93,14 @@ def main():
         def desktop():
             return vm.run("ls ~/Desktop")[1].split("\n")
 
-        sheet, free = dict(left=120, top=20, right=900, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
+        sheet, free = dict(left=20, top=60, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
         corner = dict(left=1780, top=0, right=1910, bottom=120)
         vm.run("rm -f ~/Desktop/*; pkill -x konsole")
         vm.point(960, 1000)
         vm.settle(20 * SLOW)
-        check("The falcon opens the Start menu", shows(sheet, lambda: click(35, 38)))
+        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))
         vm.screenshot("0-start-menu")
-        click(160, 190, "right")   # the first app
+        click(160, 190, "right")   # an app of the first row
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("0-start-menu-app")
@@ -112,10 +112,10 @@ def main():
         vm.screenshot("0-desktop-icon")
 
         def drag():
-            vm.point(1850, 50)
+            vm.point(1850, 80)
             send("btn", "left", True)
             for step in range(1, 9):
-                vm.point(1850 - 500 * step // 8, 50 + 350 * step // 8)
+                vm.point(1850 - 500 * step // 8, 80 + 320 * step // 8)
                 time.sleep(.2 * SLOW)
             send("btn", "left", False)
 
@@ -138,38 +138,39 @@ def main():
         check("The Delete key takes it off the desktop, and the app stays", rc == 0 and vm.run(f"command -v {program}")[0] == 0)
 
     def bar():
-        """The side bar where it hides: its edge brings it up, also where it was moved to and on a smaller screen."""
+        """The bar at the top where it hides, and the dock that makes room for windows, also where it was moved to."""
         hiding = vm.run("valcon-desktop bar-hiding; valcon-desktop bar-hiding autohide")[1]
         vm.point(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("1-desktop")
-        rest = vm.rows(top=0, right=30)   # all of its height, so that a notification does not count
+        rest = vm.rows(top=0, bottom=30, right=600)   # beside the clock, which changes
 
         def becomes(shown, seconds):
             """Wait until the bar is there, or gone."""
             end = time.time() + seconds
-            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, right=30))) > 900) != shown:
+            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, bottom=30, right=600))) > 20) != shown:
                 if time.time() > end:
                     return False
                 time.sleep(.5)
             return True
 
-        vm.point(0, 540)
+        vm.point(960, 0)
         shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
         vm.point(960, 500)
-        check("The bar always shows, and where it is set to hide, the pointer brings it out at the edge",
+        check("The bar at the top always shows, and where it is set to hide, the pointer brings it out at the edge",
               hiding == "none" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
         for _ in range(5):
-            vm.point(0, 540)
+            vm.point(960, 0)
             vm.point(960, 500)
             time.sleep(2 * SLOW)
             quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
+        vm.run("valcon-desktop bar-hiding none")
 
-        # It must still come up at its own edge below a window, after a move, and after the screen
+        # The dock must come up at its own edge below a window, after a move, and after the screen
         # got another size, as it does with the window of a virtual machine.
         open_terminal("2-terminal")
         kwin("workspace.activeWindow.setMaximize(true, true)")
@@ -187,22 +188,24 @@ def main():
                 time.sleep(.5)
             return False
 
-        vm.run("valcon-desktop bar right")
-        right = comes(1919, 540, left=1890, top=400, bottom=680)
-        vm.screenshot("2-bar-right")
-        vm.run("valcon-desktop bar bottom")
-        bottom = comes(960, 1079, right=900, top=1000)   # its middle is empty and as dark as the terminal
-        vm.screenshot("2-bar-bottom")
-        vm.run("valcon-desktop bar left")
-        left = comes(0, 540, right=30, top=400, bottom=680)
-        check("A bar that a window covers comes up where it was moved to", right and bottom and left,
+        vm.run("valcon-desktop dock right")
+        right = comes(1919, 540, left=1870, top=400, bottom=680)
+        vm.screenshot("2-dock-right")
+        vm.run("valcon-desktop dock left")
+        left = comes(0, 540, right=50, top=400, bottom=680)
+        vm.screenshot("2-dock-left")
+        vm.run("valcon-desktop dock bottom")
+        bottom = comes(960, 1079, left=700, right=1220, top=1000)
+        vm.screenshot("2-dock-bottom")
+        check("A dock that a window covers comes up where it was moved to", right and bottom and left,
               f"right {right}, bottom {bottom}, left {left}")
         rc, out = vm.run("m=$(kscreen-doctor -o | sed 's/\\x1b\\[[0-9;]*m//g' | grep -o '1280x[0-9]*@[0-9.]*' | head -1);"
                          " kscreen-doctor output.1.mode.$m >/dev/null 2>&1; echo $m")
         time.sleep(3 * SLOW)
-        left = comes(0, 400, right=30, top=200, bottom=600)
+        height = int(out.split("@")[0].split("x")[1]) if "x" in out else 0
+        low = height and comes(640, height - 1, left=400, right=880, top=height - 70)
         vm.screenshot("2-small-screen")
-        check("With another size of the screen the bar comes up at its edge", rc == 0 and left, out)
+        check("With another size of the screen the dock comes up at its edge", rc == 0 and low, out)
         # The new state, or the next terminal opens maximized.
         vm.run("pkill -x konsole; sleep 2; cp /etc/skel/.local/state/konsolestaterc ~/.local/state/;"
                " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
@@ -363,7 +366,7 @@ def main():
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
         vm.run("valcon-desktop bar-hiding none")
-        beside = windows(lambda w: len(w) == 2 and w[0][0] > 60 and w[1][0] - w[0][0] - w[0][2] == 60)
+        beside = windows(lambda w: len(w) == 2 and w[0][1] > 80 and w[1][0] - w[0][0] - w[0][2] == 60)
         vm.run("valcon-desktop bar-hiding autohide")
         again = windows(lambda w: w == found)
         check("Tiled windows make room for a bar that stays, and take it back", beside[0] and again[0],

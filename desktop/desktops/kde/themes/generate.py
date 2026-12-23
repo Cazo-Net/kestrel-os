@@ -33,7 +33,7 @@ def toward_text(t, share):
 
 
 def line_falcon(t):
-    """The theme's own wallpaper: a falcon of lines, without the surrounding svg element."""
+    """The wallpaper with the theme's name: a falcon of lines, without the surrounding svg element."""
     u, accent = t["ui"], t["ui"]["accent"]
     ground = mix(u["view"], "#000000", .4) if t["dark"] else mix(u["window"], u["text"], .04)
     bright = mix(accent, "#FFFFFF", .38) if t["dark"] else mix(accent, "#000000", .12)
@@ -53,15 +53,17 @@ def line_falcon(t):
 
 
 def preview(t):
-    """The theme's wallpaper with a simple drawing of the bar and a window."""
+    """The theme's wallpaper with a simple drawing of the bar, the dock and a window."""
     u = t["ui"]
-    apps = "".join(f'<rect x="{1440 + i * 220}" y="1925" width="110" height="110" rx="20" fill="{u["accent"] if i == 0 else u["muted"]}"/>' for i in range(5))
-    text = "".join(f'<rect x="1000" y="{940 + i * 150}" width="{w}" height="56" fill="{c}"/>'
+    apps = "".join(f'<rect x="{1465 + i * 160}" y="1945" width="110" height="110" rx="30" fill="{u["accent"] if i == 0 else u["muted"]}"/>' for i in range(6))
+    text = "".join(f'<rect x="1000" y="{900 + i * 150}" width="{w}" height="56" rx="16" fill="{c}"/>'
                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    return svg(line_falcon(t) + f'''<rect x="1340" y="1870" width="1160" height="220" rx="50" fill="{u["window"]}"/>
-{apps}<rect x="860" y="560" width="1900" height="1060" fill="{u["view"]}" stroke="{u["accent"]}" stroke-width="10"/>
-<rect x="865" y="565" width="1890" height="150" fill="{u["button"]}"/>
-<path d="M865 565 H1480 L1560 715 H865 Z" fill="{u["accent"]}"/>
+    return svg(scene(t["wallpaper"]) + f'''<rect width="{WIDTH}" height="70" fill="{u["window"]}"/>
+<rect x="1800" y="24" width="240" height="22" rx="11" fill="{u["muted"]}"/>
+<rect x="1410" y="1895" width="1020" height="210" rx="60" fill="{u["window"]}"/>
+{apps}<rect x="860" y="480" width="1900" height="1060" rx="50" fill="{u["view"]}" stroke="{toward_text(t, .2)}" stroke-width="8"/>
+<path d="M864 630 V530 A46 46 0 0 1 910 484 H2710 A46 46 0 0 1 2756 530 V630 Z" fill="{u["button"]}"/>
+<rect x="1650" y="545" width="320" height="26" rx="13" fill="{u["text"]}"/>
 {text}''', 960, 540)
 
 
@@ -185,7 +187,7 @@ Theme={icons}
 name=valcon-{slug}
 
 [Wallpaper]
-Image={scheme}
+Image=Valcon{light}
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
@@ -197,7 +199,7 @@ theme=Valcon
 [KSplash]
 Theme={ident}
 """)
-        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", scheme))
+        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", f"Valcon{light}"))
         write(f"{package}/contents/previews/preview.svg", preview(t))
 
 

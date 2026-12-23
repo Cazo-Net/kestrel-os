@@ -404,14 +404,11 @@ def main():
             vm.settle(30 * slow)
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
-            vm.point(0, 540)   # the bar comes out
-            time.sleep(3 * slow)
             vm.screenshot(f"theme-{name}")
-            seen = list(vm.rows(8, 800, 9, 801)[0])   # between the workspaces and the status icons
+            seen = list(vm.rows(500, 12, 501, 13)[0])   # between the falcon and the clock
             own = vm.run("kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal")[1]
             bar[name] = f"{seen} of {own}", max(abs(a - int(b)) for a, b in zip(seen, own.split(","))) < 3
-            vm.point(960, 540)
-        check("The side bar takes the color of each theme", all(right for _, right in bar.values()), bar)
+        check("The bar takes the color of each theme", all(right for _, right in bar.values()), bar)
         vm.key("meta_l", "shift", "c")
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)

@@ -228,7 +228,10 @@ class Window(QWidget):
     def wallpaper(self, value=None):
         """The file with a small version of a wallpaper, or of the one on the desktop."""
         value = value or self.state["wallpaper"] or "theme"
-        return self.desktop.small_picture(self.state["theme"] or "dark" if value == "theme" else value)
+        if value == "theme":
+            themes = self.desktop.themes()
+            value = str(self.desktop.WALLPAPERS / themes.get(self.state["theme"], themes["dark"])["wallpaper"])
+        return self.desktop.small_picture(value)
 
     def picture(self):
         """The wallpaper as the drawings need it."""

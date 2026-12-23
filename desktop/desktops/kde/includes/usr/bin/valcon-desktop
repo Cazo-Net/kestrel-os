@@ -70,6 +70,12 @@ def plasma(script, check=True):
     return dbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script, check=check)
 
 
+def theme_wallpaper(package):
+    """The folder in /usr/share/wallpapers that a theme names in its [Wallpaper] group."""
+    lines = (package / "contents/defaults").read_text().splitlines()
+    return lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")
+
+
 def themes():
     """All Valcon themes as {short name: details}, default first."""
     found = {}
@@ -78,6 +84,7 @@ def themes():
         name = path.name.removeprefix(PREFIX)
         found[name] = {"id": path.name, "title": plugin["Name"], "description": plugin["Description"],
                        "scheme": plugin["Name"].replace(" ", ""),
+                       "wallpaper": theme_wallpaper(path),
                        "preview": str(path / "contents/previews/preview.png")}
     return dict(sorted(found.items(), key=lambda item: item[0] != "dark"))
 
@@ -102,7 +109,7 @@ def set_theme(name):
         fill_with_accent()
     run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     if follows:
-        show_picture(WALLPAPERS / theme["scheme"])
+        show_picture(WALLPAPERS / theme["wallpaper"])
     # The boot and login screens belong to the whole computer, so a small helper changes them.
     # That can fail, for example over a remote connection, and does not matter for the desktop.
     # Without the option pkexec would ask for a password there.
@@ -112,8 +119,8 @@ def set_theme(name):
 
 def wallpapers():
     """Valcon's own pictures as {name: folder}, those of the themes first."""
-    of_themes = [theme["scheme"] for theme in themes().values()]
-    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (p.name not in of_themes, p.name))
+    of_themes = [theme[picture] for picture in ("wallpaper", "scheme") for theme in themes().values()]
+    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
     return {folder.name.removeprefix("Valcon").lower(): folder for folder in folders}
 
 
@@ -130,7 +137,7 @@ def wallpaper():
     path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
     if WALLPAPERS in path.parents:
         folder = WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]
-        if folder.name == themes().get(current_theme(), {}).get("scheme"):
+        if folder.name == themes().get(current_theme(), {}).get("wallpaper"):
             return "theme"
         return {f: n for n, f in wallpapers().items()}.get(folder, str(folder))
     return str(path) if where else "theme"
@@ -139,7 +146,7 @@ def wallpaper():
 def picture(value):
     """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
     if value == "theme":
-        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["scheme"]
+        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["wallpaper"]
     return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
 
 
