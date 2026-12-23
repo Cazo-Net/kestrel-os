@@ -77,6 +77,7 @@ PlasmoidItem {
                         readonly property bool current: desks.desktopIds[index] === desks.currentDesktop
                         width: 14
                         height: 26
+                        radius: 5
                         color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, pointer.containsMouse ? 0.1 : 0)
                         Text {
                             anchors.centerIn: parent

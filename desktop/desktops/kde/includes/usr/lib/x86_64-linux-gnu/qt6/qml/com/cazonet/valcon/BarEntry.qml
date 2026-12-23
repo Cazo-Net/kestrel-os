@@ -1,7 +1,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 
-// One entry of the bar: an icon above a short name. The active one is amber with a cut corner.
+// One entry of the bar: an icon above a short name. The active one is a lit card with an amber drawing.
 MouseArea {
     id: entry
 
@@ -14,9 +14,8 @@ MouseArea {
     property int edge: Qt.LeftEdge     // the edge of the screen where the bar is
     readonly property bool upright: edge === Qt.LeftEdge || edge === Qt.RightEdge
     readonly property bool named: height > 48
-    readonly property color ink: active ? Kirigami.Theme.highlightedTextColor
-                               : calling ? Kirigami.Theme.highlightColor
-                               : Qt.alpha(Kirigami.Theme.textColor, containsMouse || activeFocus ? 1 : 0.75)
+    readonly property color ink: calling && !active ? Kirigami.Theme.highlightColor
+                               : Qt.alpha(Kirigami.Theme.textColor, active || containsMouse || activeFocus ? 1 : 0.75)
 
     signal chosen()
     signal another()         // the middle button
@@ -48,25 +47,24 @@ MouseArea {
     }
 
     Loader {
-        anchors.fill: parent
+        anchors { fill: parent; margins: 2; leftMargin: entry.upright ? 6 : 2; rightMargin: anchors.leftMargin }
         active: entry.active
-        sourceComponent: Cut {
-            color: Kirigami.Theme.highlightColor
-            mirrored: entry.edge === Qt.RightEdge
-        }
+        sourceComponent: Card { radius: 11; cut: 14; warm: 0.32 }
     }
     Rectangle {
-        anchors.fill: parent
+        anchors { fill: parent; margins: 2; leftMargin: entry.upright ? 6 : 2; rightMargin: anchors.leftMargin }
+        radius: 11
         visible: !entry.active && (entry.containsMouse || entry.activeFocus)
         color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
     }
     Rectangle {
-        visible: entry.open && !entry.active
+        visible: entry.open || entry.active
+        radius: 1.5
         x: entry.edge === Qt.RightEdge ? parent.width - width : entry.upright ? 0 : Math.round((parent.width - width) / 2)
         y: entry.edge === Qt.BottomEdge ? parent.height - height : entry.upright ? Math.round((parent.height - height) / 2) : 0
         width: entry.upright ? 3 : 20
         height: entry.upright ? 20 : 3
-        color: entry.calling ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.35)
+        color: entry.active || entry.calling ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.35)
     }
     LineIcon {
         id: icon
@@ -74,7 +72,7 @@ MouseArea {
         height: 20
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round((parent.height - height - (entry.named ? 3 + label.height : 0)) / 2)
-        color: entry.ink
+        color: entry.active ? Kirigami.Theme.highlightColor : entry.ink
     }
     Text {
         id: label
