@@ -22,7 +22,7 @@ session with a password.
 | `.../disk.py` | Encrypts and grows the disk of a ready-made machine |
 | `.../rules.py`, `languages.tsv` | What is accepted, and the languages offered |
 | `.../enable` | Puts the setup in front of the desktop. The machine's build and the live system's start call it |
-| `.../session`, `.../after-login` | Run the window, and open the installer, the backup or the games window at the first login |
+| `.../session`, `.../after-login` | Run the window, and open the installer, the backup or the games window at the first login. In Chinese, Japanese, Korean and Vietnamese it also opens the keyboard settings once, to install what typing needs |
 | `includes/usr/lib/live/config/9994-valcon-setup` | Turns it on in the live system |
 
 `apply` takes no arguments, and the account that runs the window may start nothing else as
