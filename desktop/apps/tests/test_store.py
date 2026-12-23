@@ -32,7 +32,7 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
 
 from valcon_store import catalog, debian, flathub, ratings, windows
 
-ENTRY = LIB.parents[1] / "share/applications/valcon-store.desktop"
+ENTRY = (LIB if LIB.is_dir() else pathlib.Path("/usr/lib/valcon-apps")).parents[1] / "share/applications/valcon-store.desktop"
 
 DEBIAN = """---
 File: DEP-11
