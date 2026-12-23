@@ -23,7 +23,7 @@
 #define ROOM 4000000	/* bytes that a monitor may be behind */
 #define AT_ONCE 512	/* flows in one message */
 
-static struct pollfd at[1 + MOST];	/* the listening socket and the monitors */
+static struct pollfd at[1 + MOST + 1];	/* the listening socket, the monitors, and then the new sockets */
 static int count;
 
 /* A monitor that waits for an answer learns at once that there is none. If it stayed in the
@@ -39,7 +39,7 @@ static void die(const char *what)
 }
 
 /* Since Linux 6.16 only programs with more rights may ask for the name of a process, and this one
- * should not have them. Without the names, a program that ended within a second is shown by its app. */
+ * should not have them. The monitor then looks at the process itself, as soon as it makes a socket. */
 static struct bpf_object *load(const char *file, int may_ask_name)
 {
 	struct bpf_object *o = bpf_object__open_file(file, NULL);
@@ -84,6 +84,27 @@ static int name(void *unused, void *data, size_t size)
 	(void)unused;
 	if (size >= sizeof(*s) && s->size <= SAID)
 		tell(NAMES, s, sizeof(*s) - SAID + s->size);
+	return 0;
+}
+
+/* Collect the sockets that were made since the last look, to tell of them all at once. */
+static struct made fresh[AT_ONCE];
+static int births;
+
+static void tell_births(void)
+{
+	if (births)
+		tell(MADE, fresh, births * sizeof(fresh[0]));
+	births = 0;
+}
+
+static int birth(void *unused, void *data, size_t size)
+{
+	(void)unused;
+	if (size >= sizeof(fresh[0]))
+		fresh[births++] = *(struct made *)data;
+	if (births == AT_ONCE)
+		tell_births();
 	return 0;
 }
 
@@ -132,7 +153,7 @@ int main(int argc, char **argv)
 	const char *group = argc > 2 ? argv[2] : "/sys/fs/cgroup";
 	struct bpf_object *o;
 	struct bpf_program *p;
-	struct ring_buffer *names;
+	struct ring_buffer *names, *made;
 	libbpf_print_fn_t print;
 	int cgroup, flows, missed;
 	long long last, next;
@@ -158,7 +179,8 @@ int main(int argc, char **argv)
 	flows = bpf_object__find_map_fd_by_name(o, "flows");
 	missed = bpf_object__find_map_fd_by_name(o, "missed");
 	names = ring_buffer__new(bpf_object__find_map_fd_by_name(o, "names"), name, NULL, NULL);
-	if (flows < 0 || missed < 0 || !names)
+	made = ring_buffer__new(bpf_object__find_map_fd_by_name(o, "births"), birth, NULL, NULL);
+	if (flows < 0 || missed < 0 || !names || !made)
 		die("cannot open the counters");
 
 	at[0] = (struct pollfd){.fd = LISTEN, .events = POLLIN};
@@ -167,10 +189,15 @@ int main(int argc, char **argv)
 	do {
 		long long wait = (next - now()) / 1000000 + 1;
 
-		if (poll(at, 1 + count, wait > 0 ? wait : 0) < 0) {
+		at[1 + count] = (struct pollfd){.fd = ring_buffer__epoll_fd(made), .events = POLLIN};
+		if (poll(at, 2 + count, wait > 0 ? wait : 0) < 0) {
 			if (errno != EINTR)
 				die("cannot wait");
 			continue;
+		}
+		if (at[1 + count].revents) {
+			ring_buffer__consume(made);
+			tell_births();
 		}
 		for (int i = count; i > 0; i--) {
 			char ignored[64];

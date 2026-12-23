@@ -29,6 +29,12 @@ struct owner {
 	char name[16];
 };
 
+/* A socket that was made just now, while its process is still there to be looked at. */
+struct made {
+	__u64 cookie;
+	__u32 pid, unused;
+};
+
 enum { DNS = 1, TLS };
 #define SAID 2048
 
@@ -41,5 +47,5 @@ struct said {
 };
 
 /* Messages to the monitor start with one of these numbers in 8 bytes. */
-enum { FLOWS = 1, NAMES, TICK };
+enum { FLOWS = 1, NAMES, TICK, MADE };
 #endif

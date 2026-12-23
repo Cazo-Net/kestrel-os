@@ -25,8 +25,9 @@ from valcon_netscan.ports import KNOWN
 from . import model
 
 SOCKET = "/run/valcon-traffic"
-FLOWS, NAMES, SECOND = 1, 2, 3        # what a message has, as in traffic.h
+FLOWS, NAMES, SECOND, MADE = 1, 2, 3, 4   # what a message has, as in traffic.h
 FLOW = struct.Struct("=QQ16sHHIII4QI16sI")
+BIRTH = struct.Struct("=QII")
 SAID = struct.Struct("=Q16sII")
 DNS, TLS = 1, 2
 MAPPED = bytes(10) + b"\xff\xff"      # before an IPv4 address
@@ -223,6 +224,7 @@ class Traffic:
         self.apps = {}
         self.sockets, self.pairs = {}, {}    # whose a socket or a pair of addresses is, and whether the other side called
         self.found = {}                      # processes looked up in this second
+        self.makers = {}                     # who made a socket, as it was then: it can be gone when the first bytes are counted
         self.table, self.tabled = {}, 0      # sockets as the kernel lists them
         self.moving, self.touched = set(), set()
         self.past = deque(maxlen=KEEP + 1)   # received and sent by the whole computer in each second
@@ -240,6 +242,11 @@ class Traffic:
         if kind == FLOWS:
             for flow in FLOW.iter_unpack(memoryview(message)[8:]):
                 self.flow(*flow)
+        elif kind == MADE:
+            for cookie, pid, _ in BIRTH.iter_unpack(memoryview(message)[8:]):
+                if p := self.process(pid):
+                    limit(self.makers)
+                    self.makers[cookie] = p
         elif kind == NAMES:
             self.name(message)
         elif kind == SECOND:
@@ -372,9 +379,7 @@ class Traffic:
             self.look_at_table()
             incoming = incoming or kind == "TCP" and (kind, port) in self.table
             pid = pid or self.table.get((kind, port, address, remote_port)) or self.table.get((kind, port)) or 0
-        if pid not in self.found:
-            self.found[pid] = self.programs.find(pid) if pid else None
-        p, path, name = self.found[pid], self.groups.find(group), name.split(b"\0")[0].decode(errors="replace")
+        p, path, name = self.makers.get(cookie) or self.process(pid), self.groups.find(group), name.split(b"\0")[0].decode(errors="replace")
         if not p and not pid and not name and not model.unit(path):
             # The kernel itself. It also says goodbye for programs that have ended or closed their socket.
             return self.pairs.get(pair) or (self.app("kernel", "Linux", "Upkeep of the network, such as answers to pings", "preferences-system"), incoming)
@@ -388,6 +393,11 @@ class Traffic:
         limit(self.pairs)
         self.sockets[cookie] = self.pairs[pair] = app, incoming
         return app, incoming
+
+    def process(self, pid):
+        if pid not in self.found:
+            self.found[pid] = self.programs.find(pid) if pid else None
+        return self.found[pid]
 
     def look_at_table(self):
         if self.beat - self.tabled < 3 and self.table:
