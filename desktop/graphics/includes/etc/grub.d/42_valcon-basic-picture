@@ -1,0 +1,13 @@
+#!/bin/sh
+# A start without any graphics driver, for when the display stays black. The desktop then draws on the
+# picture of the computer's firmware, see /usr/lib/valcon-graphics/basic-picture. This is a copy of the
+# first entry with other options.
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT nomodeset modprobe.blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm" \
+	/etc/grub.d/10_linux 2>/dev/null |
+	sed -n '/^menuentry /,/^}/ {
+		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS (if the screen stays black)'\''/
+		s/--class [^ ]*/--class screen/
+		s/gnulinux-simple-[^'\'']*/&-basic-picture/
+		p
+		/^}/q
+	}'

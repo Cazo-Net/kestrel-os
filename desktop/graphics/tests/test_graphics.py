@@ -154,6 +154,10 @@ class Graphics(AddonCase):
         self.assertIn("license:        NVIDIA", module)  # its closed kernel part, which these cards need
         self.assertRegex(module, "signer: +DKMS")
         self.assertEqual(sh("ls -d /var/cache/valcon-*").stdout, "")
+        sleep = sh("cat /etc/systemd/system/systemd-suspend.service.d/*").stdout  # this driver refuses to sleep without its own services
+        for service in re.search("^Wants=(nvidia-suspend.*)", sleep, re.M)[1].split():
+            self.assertTrue(pathlib.Path("/usr/lib/systemd/system", service).exists(), service)
+        self.works(sh("which chvt fgconsole"))  # which these services need
         self.assertEqual(sh("apt-get -s autoremove | grep ^Remv; apt-get -s dist-upgrade | grep ^Inst").stdout, "")
         self.assertIn("Remove NVIDIA's driver for older cards first", tool("install", "nvidia", "--without-card").stderr)
         self.works(gaming("install"))
@@ -187,7 +191,7 @@ class Graphics(AddonCase):
         self.works(gaming("remove", "--delete-games"))
         self.same_as(self.before)
 
-    def test_the_boot_menu_offers_a_start_without_nvidia_s_driver(self):
+    def test_the_boot_menu_offers_a_start_without_a_graphics_driver(self):
         # A container has no disk of its own to start from, so this stands in for the part of GRUB that asks for it.
         probe, menu = pathlib.Path("/usr/sbin/grub-probe"), pathlib.Path("/boot/grub/grub.cfg")
         probe.rename("/usr/sbin/grub-probe.real")
@@ -201,18 +205,14 @@ class Graphics(AddonCase):
         probe.chmod(0o755)
         menu.parent.mkdir(exist_ok=True)
         sh("update-grub")
-        before = menu.read_text()
-        drivers.boot_menu(True)
-        after = menu.read_text()
-        entries = re.findall(r"^menuentry '(.*?)'.*?^}", after, re.M | re.S)
-        self.assertEqual(entries[1:], ["Valcon OS with the free graphics driver"])
-        added = after[after.index("menuentry 'Valcon OS with"):]
-        for option in ("root=", "modprobe.blacklist=nvidia,", "systemd.wants=valcon-free-graphics.service"):
+        text = menu.read_text()
+        entries = re.findall(r"^menuentry '(.*?)'.*?^}", text, re.M | re.S)
+        self.assertEqual(entries[1:], ["Valcon OS (if the screen stays black)"])
+        added = text[text.index("menuentry 'Valcon OS (if"):]
+        for option in ("root=", "nomodeset", "modprobe.blacklist=nvidia,"):
             self.assertRegex(added, rf"linux\s+/boot/vmlinuz-{re.escape(KERNEL)} .*{option}")
         self.assertIn(f"/boot/initrd.img-{KERNEL}", added)
-        self.assertEqual(sh("systemctl is-enabled valcon-free-graphics.service").stdout.strip(), "static")
-        drivers.boot_menu(False)
-        self.assertEqual(menu.read_text(), before)
+        self.assertNotIn("nomodeset", text[:text.index("menuentry 'Valcon OS (if")])
 
     def test_which_driver_fits_which_card(self):
         rtx, gtx1080, gtx680 = (cards.Card("NVIDIA", cards.NVIDIA, device, "nouveau") for device in (0x1f08, 0x1b80, 0x1180))
@@ -226,6 +226,17 @@ class Graphics(AddonCase):
                 for name in expected:
                     self.assertTrue(drivers.fits(drivers.DRIVERS[name]))
         self.assertIn("too old", drivers.advice(gtx680))
+        # A card that is newer than Valcon's kernel, and one whose driver was left out on purpose.
+        rtx5070, arc = cards.Card("NVIDIA", cards.NVIDIA, 0x2f04, ""), cards.Card("Intel", cards.INTEL, 0xb080, "")
+        with mock.patch("valcon_graphics.cards.cards", return_value=[rtx5070]):
+            self.assertEqual([driver.name for driver in drivers.for_games()], ["nvidia"])
+        self.assertEqual(drivers.brief(rtx5070), "No driver yet")
+        self.assertIn("NVIDIA's own driver can run it", drivers.advice(rtx5070))
+        self.assertIn("newer than this version of Valcon", drivers.advice(arc))
+        with mock.patch("pathlib.Path.read_text", return_value="quiet splash nomodeset"):
+            for card in (arc, cards.Card("QEMU", 0x1234, 0x1111, "")):
+                self.assertIn("You started Valcon without this card's driver", drivers.advice(card))
+        self.assertEqual(cards.fastest([intel, radeon, rtx5070]), rtx5070)
         self.assertNotIn("too old", drivers.advice(gtx1080))
         self.assertIn("Accelerate 3D graphics", drivers.too_slow([vmware]))
 
@@ -312,6 +323,7 @@ class Blender(unittest.TestCase):
 
 class Window(WindowCase):
     RTX_2060 = cards.Card("NVIDIA GeForce RTX 2060", cards.NVIDIA, 0x1f08, "nouveau")
+    RTX_5070 = cards.Card("NVIDIA GeForce RTX 5070", cards.NVIDIA, 0x2f04, "")
     RADEON = cards.Card("AMD Radeon RX 7900 XT", cards.AMD, 0x744c, "amdgpu")
     VMWARE = cards.Card("SVGA II Adapter", cards.VMWARE, 0x405, "vmwgfx")
 
@@ -341,6 +353,11 @@ class Window(WindowCase):
             self.until("Done.")
             self.assertEqual(self.called()[0], "--progress install nvidia")
             self.button("Restart")
+
+    def test_the_window_offers_a_driver_to_a_card_that_has_none(self):
+        self.open(self.RTX_5070, drawn_by="")
+        self.assertIn("No driver runs this card now. The processor draws the screen", self.reads())
+        self.button("Get NVIDIA's driver")
 
     def test_the_window_shows_the_code_for_secure_boot(self):
         with mock.patch.multiple(drivers, waiting=lambda: True, blocked=lambda: True):

@@ -36,7 +36,7 @@ class Card:
     @property
     def in_mesa(self):
         """True if it uses Mesa, the free drivers in Debian."""
-        return self.vendor in (AMD, INTEL) or self.vendor == NVIDIA and self.driver in ("", "nouveau")
+        return self.driver in ("amdgpu", "radeon", "i915", "xe", "nouveau")
 
 
 def cards():
@@ -54,10 +54,10 @@ def cards():
     return found
 
 
-def fastest():
-    """The card that games use, as far as its maker tells, or None. In laptops, Intel's card is the slower one."""
+def fastest(found=None):
+    """The card of these that games use, as far as its maker tells, or None. In laptops, Intel's card is the slower one."""
     order = [NVIDIA, AMD, INTEL]
-    return min(cards(), key=lambda card: order.index(card.vendor) if card.vendor in order else 3, default=None)
+    return min(cards() if found is None else found, key=lambda card: order.index(card.vendor) if card.vendor in order else 3, default=None)
 
 
 def amd_renders():
