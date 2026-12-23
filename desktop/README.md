@@ -215,6 +215,7 @@ Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/fake_reader.py` stands in for a fingerprint reader.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
+`tests/test_firefox.py` checks Firefox's bookmarks bar. It needs firefox-esr.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
