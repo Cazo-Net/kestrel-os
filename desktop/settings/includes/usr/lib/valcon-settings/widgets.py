@@ -292,7 +292,7 @@ class Page(QWidget):
         if self.fix:   # after the loop above: it has to work when the page can't be read
             title, words, repair = self.fix
             self.fixer = self.card().row(title, "Looks for the cause, repairs it, and tells you what it was.",
-                            button("Fix it", lambda: self.mend(repair)), words=words + " fix repair troubleshoot broken not working help restart")
+                            button("Fix it", lambda: self.mend(repair)), icon="wand", words=words + " fix repair troubleshoot broken not working help restart")
         links = [(module, words) for module, words in self.more if module in window.modules]
         if links:
             card = self.card("More options")
