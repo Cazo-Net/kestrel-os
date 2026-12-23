@@ -377,19 +377,19 @@ def main():
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
-        vm.run("valcon-desktop bar-hiding autohide")
-        alone = windows(lambda w: len(w) == 2 and w[0][1] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         vm.run("valcon-desktop bar-hiding none")
-        again = windows(lambda w: len(w) == 2 and all(abs(a - b) < 3 for new, old in zip(w, found) for a, b in zip(new, old)))   # rounding
-        check("Snapped windows use the place of a bar that hides, and make room when it stays", alone[0] and again[0],
-              f"{alone[1]}, then {again[1]}")
+        room = windows(lambda w: len(w) == 2 and w[0][1] > 85 and w[1][1] == w[0][1] and w[0][1] + w[0][3] == found[0][1] + found[0][3])
+        vm.run("valcon-desktop bar-hiding autohide")
+        again = windows(lambda w: w == found)
+        check("Snapped windows make room for a bar that stays, and use its place when it hides", room[0] and again[0],
+              f"{room[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
         check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
-        vm.run("pkill -x konsole")
+        vm.run("pkill -x konsole; valcon-desktop bar-hiding none")
 
     def pictures():
         """Wallpapers and the accent color."""

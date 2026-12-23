@@ -89,7 +89,7 @@ def main():
         time.sleep(10 * slow)
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
         rc, out = vm.run("systemctl is-enabled tor nftables; pgrep -x tor; sudo ss -tulnH; sudo nft list tables; systemctl --failed --no-legend --plain")
-        check("Nothing runs before it is turned on", out.split() == ["disabled", "disabled"], out)
+        check("Nothing runs before it is turned on, only the everyday firewall", out.split("\n") == ["disabled", "disabled", "table inet firewalld"], out)
         check("Off after startup", state()["state"] == "off")
 
         vm.run(f"cat > /tmp/server.sh <<'EOF'\n{SERVER}\nEOF")
