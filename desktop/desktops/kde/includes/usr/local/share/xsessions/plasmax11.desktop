@@ -1,0 +1,8 @@
+# Without kwin-x11, which isn't part of Valcon, this desktop has no window manager. The login screen
+# reads this file in place of Debian's one, and offers it only when kwin-x11 is installed.
+[Desktop Entry]
+Type=XSession
+Exec=/usr/bin/startplasma-x11
+TryExec=/usr/bin/kwin_x11
+DesktopNames=KDE
+Name=Plasma (X11)

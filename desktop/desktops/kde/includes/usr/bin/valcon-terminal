@@ -74,14 +74,14 @@ WINDOW = {
                       "never": "AlwaysHideSplitHeader"}),
 }
 # Terminal shortcuts: our name -> (Konsole's action, description, keys).
-# Meta+Return opens a terminal, so Return with other keys splits one.
+# Alt+S splits: the left hand reaches it, and neither Bash nor its programs use it.
 KEYS = {
     "new-tab": ("new-tab", "New tab", "Ctrl+Shift+T"),
     "close-tab": ("close-session", "Close the tab or split view", "Ctrl+Shift+W"),
     "next-tab": ("next-tab", "Next tab", "Shift+Right"),
     "previous-tab": ("previous-tab", "Previous tab", "Shift+Left"),
-    "split": ("split-view-auto", "Split in the direction that fits", "Ctrl+Shift+Return"),
-    "split-down": ("split-view-top-bottom", "Split top and bottom", "Ctrl+Alt+Return"),
+    "split": ("split-view-auto", "Split in the direction that fits", "Alt+S"),
+    "split-down": ("split-view-top-bottom", "Split top and bottom", "Alt+Shift+S"),
     "split-right": ("split-view-left-right", "Split side by side", "Ctrl+("),
     "focus-left": ("focus-view-left", "Go to the split view on the left", "Ctrl+Shift+Left"),
     "focus-right": ("focus-view-right", "Go to the split view on the right", "Ctrl+Shift+Right"),

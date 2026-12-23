@@ -287,7 +287,7 @@ static double flight_began(void)
 int main(int arguments, char **argument)
 {
 	const char *option = arguments == 2 ? argument[1] : "";
-	char before[1024], after[1024], path[64];
+	char before[1024] = "", after[1024], path[64];
 	struct picture falcon = {0};
 	double looked = 0, wait;
 	int left = 0, top = 0, last = -1, from = 0, to = 0, covered = 0;
@@ -304,7 +304,8 @@ int main(int arguments, char **argument)
 			_exit(!flying);
 		setsid();
 		XSetErrorHandler(ignore);
-	} else {
+	} else if (access("/run/valcon-basic-picture", F_OK)) {
+		/* Otherwise the display's card has no driver (see graphics/), and what another card shows says nothing. */
 		shown(before, sizeof before);
 	}
 	while (!covered && now() < start + PATIENCE) {

@@ -121,8 +121,16 @@ The prompt is the folder on the accent color, then the git branch and the Python
 How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
 brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
-`Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
-puts the new part below.
+`Alt+S` splits the terminal in the direction that fits, and `Alt+Shift+S` puts the new part below.
+
+`Tab` completes commands, folders and files. It finds `Documents` when you type `doc`, and shows
+at once what fits if there is more than one. `Shift+Tab` goes through them.
+
+`Meta+Shift+S` takes a screenshot of an area: draw around it and let go. `Print` takes the whole
+screen and `Meta+Print` the active window. Each picture is copied, and saved in
+`Pictures/Screenshots`. KWin can only do this with 3D graphics, so without them, as in a virtual
+machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it. Recording the screen
+still needs 3D graphics.
 
 The dock at the bottom holds your applications and makes room when a window needs its place. A
 minimized window flows into its icon there. The thin bar at the top has the clock, the status
@@ -152,7 +160,7 @@ that is on the computer. It changes only your own settings, no security setting,
 it off restores what you had.
 
 During a game or a heavy scan, background work waits by itself: file indexing pauses, no new
-backup starts, and the computer does not go to sleep. It carries on when the last one ends,
+backup starts, and the computer does not go to sleep by itself. It carries on when the last one ends,
 also after a crash. A backup that is already running finishes. Security updates are never
 held back, they only give way to other programs. The heavy scanners and Valcon Recon do this
 on their own; for anything else, put `valcon-quiet` in front of the command. A program that
@@ -298,6 +306,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/ksvg/` | Builds KDE's KSvg library with two fixes, see [Keep it fast](#keep-it-fast) |
+| `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |

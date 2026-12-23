@@ -110,6 +110,17 @@ function clear {
 	command clear "$@"
 	__valcon_start=
 }
+# Tab finds "Documents" for "doc" and "my-notes" for "my_", and shows at once what else fits, in the
+# colors of ls. Shift+Tab goes through it. An ~/.inputrc of the user's own wins.
+if [[ $- = *i* ]] && [ ! -e "${INPUTRC:-$HOME/.inputrc}" ]; then
+	bind 'set completion-ignore-case on'
+	bind 'set completion-map-case on'
+	bind 'set show-all-if-ambiguous on'
+	bind 'set mark-symlinked-directories on'
+	bind 'set colored-stats on'
+	bind '"\e[Z": menu-complete'
+	shopt -s dirspell direxpand   # and "documents/off" the folder "Documents" on the way to a file
+fi 2> /dev/null
 if [ "$__valcon_greeting" != off ] && [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 1 ]; then
 	(:) # Bash looks up the size of the terminal after this.
 	# A small split view has no room for the greeting.

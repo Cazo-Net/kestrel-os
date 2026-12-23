@@ -437,11 +437,14 @@ def main():
 
         # A job that was started by a timer stands in for a running backup.
         quiet = "systemctl --user is-active valcon-quiet.service"
-        rc, out = vm.run("systemd-run --user --quiet --unit=job sleep 600; valcon-quiet sh -c 'sleep 5; " + quiet +
+        # KDE must hold off sleep, five seconds after it is asked. systemd must not, because it would refuse the Sleep button too.
+        agent = "org.kde.Solid.PowerManagement.PolicyAgent"
+        rc, out = vm.run("systemd-run --user --quiet --unit=job sleep 600; valcon-quiet sh -c 'sleep 15; " + quiet +
+                         f"; busctl --user call {agent} /{agent.replace('.', '/')} {agent} ListInhibitions | grep -c \\\"Valcon\\\""
                          "; systemd-inhibit --list | grep -c Valcon; exit 7'; echo $?; sleep 5; " + quiet +
                          "; systemctl --user is-active job; systemctl --user stop job")
         check("Background work waits while a scan runs, and carries on afterwards",
-              out.split() == ["active", "1", "7", "inactive", "active"], out.replace("\n", "; "))
+              out.split() == ["active", "1", "0", "7", "inactive", "active"], out.replace("\n", "; "))
         # systemd-run starts it with its full path.
         rc, out = vm.run("(valcon-quiet sleep 600 & sleep 15; " + quiet + "; pkill -KILL -fx '/usr/bin/sleep 600';"
                          " for n in $(seq 60); do [ $(" + quiet + ") = inactive ] && break; sleep 1; done; " + quiet + ") 2>/dev/null")

@@ -37,10 +37,12 @@ for plugin in decoration style system files minimize; do
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
-# So is the part of crash recovery that lives in the window manager.
-cmake -S "$part/rescue" -B "$part/rescue/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build "$part/rescue/build" --parallel
-DESTDIR=$(realpath "$out") cmake --install "$part/rescue/build" --strip
+# So are the part of crash recovery that lives in the window manager, and screenshots without 3D.
+for plugin in rescue screenshot; do
+	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+	cmake --build "$part/$plugin/build" --parallel
+	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
+done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
 

@@ -220,6 +220,12 @@ def main():
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         lines, size = map(int, vm.run("valcon-info --greeting | wc -lc")[1].split())
         check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
+        # The waits are for Bash to start and to load what completes each command.
+        rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
+                         f" printf '\\necho documents/tab\\t'; sleep {SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
+                         " | sed 's/\\x1b[^a-zA-Z]*[a-zA-Z]//g'; rm ~/Documents/Tab-1.txt")
+        check("Terminal: Tab finds files and folders also in the wrong case",
+              re.search(r"^Documents/\s*$", out, re.M) and re.search(r"^/.*/Documents/Tab-1.txt\s*$", out, re.M), out[-300:])
         open_terminal("3-terminal")
         x, y, width, height = place("org.kde.konsole")
         title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
@@ -230,11 +236,11 @@ def main():
         moved = sum(x != y for x, y in zip(before, vm.rows(**title)))
         check("The title bar stays as it is when a setting changes", moved < 5, f"{moved} rows differ")
         for _ in range(3):   # after two, each part is higher than wide at the latest
-            vm.key("ctrl", "shift", "ret")
+            vm.key("alt", "s")
             time.sleep(4 * SLOW)
         views = konsole("/Windows/1 viewHierarchy")   # [side by side], {one above the other}, one line for each tab
         vm.screenshot("4-splits")
-        check("Ctrl+Shift+Enter splits the terminal, each time in the direction that fits",
+        check("Alt+S splits the terminal, each time in the direction that fits",
               konsole("/Windows/1 sessionCount") == "4" and "[" in views and "{" in views, views)
         vm.key("ctrl", "shift", "w")
         time.sleep(4 * SLOW)
@@ -271,7 +277,7 @@ def main():
         vm.key("ctrl", "t")
         time.sleep(4 * SLOW)
         after = konsole("/Windows/1 sessionCount")
-        vm.key("ctrl", "shift", "ret")
+        vm.key("alt", "s")
         time.sleep(4 * SLOW)
         split = konsole("/Windows/1 sessionCount")
         check("A changed terminal shortcut works, and the others stay", (before, after, split) == ("1", "2", "3"),
@@ -473,9 +479,30 @@ def main():
         for key, name in (("r", "valcon-recon"), ("a", "valcon-ai")):
             if vm.run(f"command -v {name}")[0] == 0:   # not every image has them
                 press(f"Meta+{key.upper()} opens {name}", ("meta_l", key), f"pgrep -f {name}", f"20-{name}")
-        press("Meta+S takes a screenshot of an area", ("meta_l", "s"), "pgrep -x spectacle", "21-area")
-        vm.key("esc")
-        time.sleep(2 * SLOW)
+        # KWin's own screenshot effect needs 3D graphics, ours takes over without them.
+        saved = "ls ~/Pictures/Screenshots | wc -l; file ~/Pictures/Screenshots/* | tail -1; qdbus6 org.kde.klipper /klipper getClipboardContents"
+        vm.run("rm -rf ~/Pictures/Screenshots")
+        press("Meta+Shift+S opens the choice of an area", ("meta_l", "shift", "s"), "pgrep -x spectacle", "21-area")
+        time.sleep(4 * SLOW)
+        vm.point(400, 300)
+        send("btn", "left", True)
+        for step in range(1, 6):
+            vm.point(400 + 80 * step, 300 + 40 * step)
+            time.sleep(.2 * SLOW)
+        send("btn", "left", False)
+        time.sleep(6 * SLOW)
+        out = vm.run(saved)[1]
+        vm.screenshot("21-area-taken")
+        check("Letting go saves and copies the area", re.search(r"^1$", out, re.M) and len(re.findall(r"\b(?:39[89]|40\d) ?x ?(?:19[89]|20\d)\b", out)) == 2, out)
+        for keys, what in ((("print",), "the whole screen"), (("meta_l", "print"), "the active window")):
+            vm.run("rm -rf ~/Pictures/Screenshots")
+            vm.key(*keys)
+            time.sleep(8 * SLOW)
+            out = vm.run(saved)[1]
+            sizes = re.findall(r"\b(\d+) ?x ?(\d+)\b", out)
+            whole = ("1920", "1080")
+            check(f"{'+'.join(keys)} saves and copies {what}",
+                  len(sizes) == 2 and sizes[0] == sizes[1] and (sizes[0] == whole) == (what == "the whole screen"), out)
         vm.run("pkill spectacle; pkill valcon-files; pkill -f valcon-inspector; pkill -f valcon-vault; pkill -f valcon-monitor;"
                " pkill -f valcon-recon; pkill -f valcon-ai; pkill -f valcon-customize")
         vm.settle(20 * SLOW)
