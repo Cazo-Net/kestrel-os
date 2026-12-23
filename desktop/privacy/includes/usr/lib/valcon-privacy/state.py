@@ -16,6 +16,9 @@ from vpn import TUNNEL, NM
 # some VPNs replace the default route with two halves.
 PLACES = {"IPv4": ("9.9.9.9", "198.41.0.4"), "IPv6": ("2620:fe::fe", "2001:503:ba3e::2:30")}
 STALE = 10
+# Private name lookups: this computer asks its own Unbound, which asks one of these.
+NAMES = "127.0.0.54"
+SERVICES = {"quad9": ("9.9.9.9", "2620:fe::fe"), "cloudflare": ("1.1.1.1", "2606:4700:4700::1111")}
 
 
 def way(address):
@@ -45,12 +48,27 @@ def address():
     return found[0]["local"] if found else None
 
 
-def dns():
+def servers_in_use():
     try:
         lines = open("/etc/resolv.conf").read().splitlines()
     except OSError:
-        return "none"
-    servers = [f[1] for f in (line.split() for line in lines) if len(f) > 1 and f[0] == "nameserver"]
+        return []
+    return [f[1] for f in (line.split() for line in lines) if len(f) > 1 and f[0] == "nameserver"]
+
+
+def names():
+    """The service that private name lookups are set to, or None."""
+    try:
+        chosen = open("/etc/unbound/valcon-names.conf").readline().strip("# \n").split(":")[0]
+    except OSError:
+        return None
+    return chosen if chosen in SERVICES else None
+
+
+def dns():
+    servers = servers_in_use()
+    if NAMES in servers and names():
+        return ways(SERVICES[names()])
     servers = [s for s in servers if not ipaddress.ip_address(s.split("%")[0]).is_loopback] or servers
     return ways(servers) if servers else "none"
 
@@ -77,7 +95,7 @@ def read(switch):
         silent = seen["unanswered"] and time.time() - seen["unanswered"] > 10
         answers = not silent and (not seen["wireguard"] or time.time() - seen["handshake"] < 195)
     result = {"vpn": active.get_id() if active else None, "connected": connected, "block": block, "answers": answers, "routes": routes,
-              "address": address()}
+              "address": address(), "names": names() if NAMES in servers_in_use() else None}
     outside = [kind for kind, w in routes.items() if w == "outside"]
     if block in ("unknown", "failed"):
         kind, title = "unknown", "The block is not working"

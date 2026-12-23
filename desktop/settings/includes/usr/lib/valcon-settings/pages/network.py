@@ -222,6 +222,13 @@ class Network(Page):
             "in its place.", Switch(), words="hotel captive portal", advanced=True)
         self.notice.set_available(has("valcon-privacy"))
         self.notice.control.chosen.connect(lambda on: self.do(lambda: set_notice(on)))
+        self.names = signin.row(
+            "Private name lookups", "Every web address is looked up first, and the network's owner can read which. "
+            "Quad9 or Cloudflare then sees them instead, and nobody on the way. A VPN keeps its own.",
+            Choice((("off", "Off"), ("quad9", "Quad9, blocks harmful sites"), ("cloudflare", "Cloudflare"))),
+            words="dns encrypted dot doh over tls resolver unbound privacy tracking", advanced=True)
+        self.names.set_available(has("valcon-privacy"))
+        self.names.control.chosen.connect(lambda service: self.do(lambda: run("valcon-privacy", "names", service, timeout=60)))
         self.slow = self.card().row(
             "Slow internet?", "Measures the way to your router, to the internet and back, and says which part is slow. "
             "It takes about 15 seconds and downloads up to 100 MB.",
@@ -245,6 +252,7 @@ class Network(Page):
             state["now"] = {**active, "uuid": uuid, "set": details(uuid), "address": addresses(active["name"])}
         if has("valcon-privacy"):
             state["privacy"] = privacy("status")
+            state["names"] = run("valcon-privacy", "names")
         shared = next((row for row in state["saved"] if row["name"] == HOTSPOT and row["active"] == "yes"), None)
         if shared:
             state["hotspot"] = dict(zip(("name", "password"), run(
@@ -272,6 +280,9 @@ class Network(Page):
             self.shown = look
             self.range.replace_rows([self.network_row(n, known.get(n["name"])) for n in state["range"][:12]])
         self.notice.control.show_value(not NOTICE_OFF.exists())
+        self.names.control.show_value(state.get("names", "off"))
+        self.dns.set_note("Not asked while private name lookups are on." if state.get("names", "off") != "off" else
+                          "Leave empty to use the network's own.")
         self.show_vpn(state)
         self.show_connection(state.get("now"))
         self.share.set_available(wireless)

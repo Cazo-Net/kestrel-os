@@ -63,7 +63,7 @@ _BY_ICON = {
     "rotate": "Rotation",
     "scan": "Scan a page",
     "shield-check": "Firewall; Install security updates by themselves",
-    "shield-lock": "Security mode; VPN",
+    "shield-lock": "Security mode; VPN; Private name lookups",
     "spy": "Privacy; Privacy settings",
     "sun": "Brightness; Lights",
     "sun-low": "Dim the screen after",

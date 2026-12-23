@@ -90,6 +90,7 @@ class Window(ui.ThemeWatch, QWidget):
         for kind, tile in self.rows.items():
             where = now["routes"][kind]
             tile.say("Blocked" if where == "outside" and now["block"] == "on" else
+                     "Encrypted" if kind == "DNS" and now.get("names") and where == "outside" else
                      {"vpn": "Through the VPN", "none": "Not available"}.get(where, "Your normal connection"))
         names = [(c.get_id(), c.get_uuid()) for c in known]
         if names != [(self.choice.itemText(i), self.choice.itemData(i)) for i in range(self.choice.count())]:
