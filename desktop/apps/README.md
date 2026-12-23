@@ -243,6 +243,13 @@ about 5,000 together.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 
+## Disk images
+
+A double-click on an `.iso` or `.img` file opens it like a disk that was plugged in. Eject it in the
+list on the left of Valcon Files when you are done. `valcon-disk-image` asks the system's disk service (udisks) for
+that, so it needs no password. The image is opened read-only, and no program on it starts by itself. The
+system's core reads what is inside, so open images from strangers in Ark instead: right mouse button, **Open With**.
+
 ## Move from Windows
 
 Open **Move from Windows** from the launcher and choose the disk. It finds Windows on this

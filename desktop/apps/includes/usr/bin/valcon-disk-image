@@ -1,0 +1,114 @@
+#!/usr/bin/python3 -I
+"""valcon-disk-image FILE: open an image of a disc or a disk (.iso, .img) like a disk that was plugged in, read-only."""
+import os
+import subprocess
+import sys
+import time
+
+from gi.repository import Gio, GLib
+
+UDISKS = "org.freedesktop.UDisks2"
+HOME = "/org/freedesktop/UDisks2"
+PATIENCE = 8  # seconds until the system knows what is in the image
+
+
+class ImageError(Exception):
+    """str() is what the person reads."""
+
+
+class Disks:
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+    def ask(self, where, what, call, kinds, *values):
+        return self.bus.call_sync(UDISKS, where, f"{UDISKS}.{what}", call, GLib.Variant(kinds, values), None, Gio.DBusCallFlags.NONE, 120 * 1000, None).unpack()
+
+    def all(self):
+        return self.bus.call_sync(UDISKS, HOME, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, None, Gio.DBusCallFlags.NONE, 60 * 1000, None).unpack()[0]
+
+    def there(self, path):
+        """The disk that this file is open as, if somebody opened it before."""
+        for disk, has in self.all().items():
+            if loop := has.get(f"{UDISKS}.Loop"):
+                name = bytes(loop["BackingFile"]).rstrip(b"\0")
+                try:
+                    if name and os.path.samefile(name, path):
+                        return disk
+                except OSError:
+                    continue
+        return None
+
+    def add(self, path):
+        with open(path, "rb") as f:
+            answer, _ = self.bus.call_with_unix_fd_list_sync(
+                UDISKS, f"{HOME}/Manager", f"{UDISKS}.Manager", "LoopSetup", GLib.Variant("(ha{sv})", (0, {"read-only": GLib.Variant("b", True)})),
+                None, Gio.DBusCallFlags.NONE, 120 * 1000, Gio.UnixFDList.new_from_array([os.dup(f.fileno())]), None)
+        return answer.unpack()[0]
+
+    def inside(self, disk):
+        """What can be opened in it: all of it, or else its partitions."""
+        end = time.monotonic() + PATIENCE
+        while True:
+            objects = self.all()
+            if f"{UDISKS}.Filesystem" in objects.get(disk, {}):
+                return [disk]
+            parts = objects.get(disk, {}).get(f"{UDISKS}.PartitionTable", {}).get("Partitions", [])
+            found = [p for p in parts if f"{UDISKS}.Filesystem" in objects.get(p, {})]
+            if found and len(parts) == len([p for p in parts if p in objects]) or time.monotonic() > end:
+                return found
+            time.sleep(.2)
+
+    def mount(self, part):
+        """The folder with its files."""
+        places = self.all()[part][f"{UDISKS}.Filesystem"]["MountPoints"]
+        return bytes(places[0]).rstrip(b"\0").decode("utf-8", "surrogateescape") if places else self.ask(part, "Filesystem", "Mount", "(a{sv})", {})[0]
+
+
+def open_image(path):
+    """Returns the folders to show."""
+    disks = Disks()
+    disk = disks.there(path)
+    new = not disk
+    folders = []
+    try:
+        disk = disk or disks.add(path)
+        for part in disks.inside(disk):
+            try:
+                folders.append(disks.mount(part))
+            except GLib.Error as e:  # one part of a disk that Linux can't read doesn't close the others
+                print(e.message, file=sys.stderr)
+        if folders:
+            disks.ask(disk, "Loop", "SetAutoclear", "(ba{sv})", True, {})  # ejecting it is then all there is to do
+            return folders
+        raise ImageError("Valcon knows none of the kinds of disk in this file. It may be damaged, or not completely downloaded.")
+    except OSError as e:
+        raise ImageError(f"The file can't be read: {e.strerror}.") from None
+    except GLib.Error as e:
+        print(e.message, file=sys.stderr)
+        raise ImageError("The system did not open it as a disk.") from None
+    finally:
+        if new and disk and not folders:
+            try:
+                disks.ask(disk, "Loop", "Delete", "(a{sv})", {})
+            except GLib.Error as e:
+                print(e.message, file=sys.stderr)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    path = os.path.abspath(sys.argv[1])
+    try:
+        folders = open_image(path)
+    except ImageError as e:
+        sys.path.insert(0, "/usr/lib/valcon-apps")
+        from PySide6.QtWidgets import QApplication
+        from valcon_apps import ui
+        app = QApplication(sys.argv[:1])
+        app.setDesktopFileName("valcon-disk-image")
+        ui.tell(None, f"{ui.plain(os.path.basename(path), 80)} could not be opened", str(e))
+        sys.exit(1)
+    subprocess.run(["xdg-open", max(folders, key=lambda f: os.statvfs(f).f_blocks * os.statvfs(f).f_frsize)], check=False)
+
+
+main()
