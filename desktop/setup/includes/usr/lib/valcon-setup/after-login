@@ -1,9 +1,18 @@
 #!/bin/sh
-# Opens what the owner asked for in the setup, once, at the first login.
-file=${XDG_STATE_HOME:-$HOME/.local/state}/valcon/after-setup
-[ -f "$file" ] || exit 0
-next=$(cat "$file")
-rm -f "$file"
+# Opens what the owner asked for in the setup, once, at the first login. In a language that can't be
+# typed with a layout alone, the keyboard settings come first: they install what it needs.
+folder=${XDG_STATE_HOME:-$HOME/.local/state}/valcon
+next=$(cat "$folder/after-setup" 2>/dev/null)
+rm -f "$folder/after-setup"
+if [ "$next" != install ] && [ ! -e "$folder/typing-shown" ] && id -nG | grep -qw sudo; then
+	case $LANG in
+	ja* | ko* | vi* | zh*)
+		mkdir -p "$folder" && touch "$folder/typing-shown"
+		next="typing $next"
+		;;
+	esac
+fi
+[ -n "$next" ] || exit 0
 running() { pgrep -u "$(id -u)" "$@" >/dev/null; }
 while running -x ksplashqml; do sleep 1; done
 [ "$next" != install ] || exec install-valcon
@@ -12,7 +21,11 @@ sleep 5
 while running -f '^/usr/bin/python3 /usr/bin/valcon-welcome'; do sleep 1; done
 for what in $next; do
 	case $what in
+	typing) valcon-settings keyboard ;;
 	backup) valcon-backup ;;
-	games) valcon-gaming window ;;
+	games) # A small message, not a window. It goes away by itself.
+		[ "$(notify-send -a "Valcon Gaming" -i valcon-gaming -t 12000 --action=open="Open Games" "Ready for your games" \
+			"Get Steam and the driver for your graphics card in Settings, under System, Games.")" != open ] || valcon-settings games
+		;;
 	esac
 done

@@ -11,7 +11,10 @@ usage: valcon-privacy COMMAND
   on [NAME]           connect; without a name, the last one used
   off                 disconnect and remove the block
   block on|off        block everything that would go outside the VPN
+  names [quad9|cloudflare|off]
+                      look up names encrypted at this service, and not at the network's server
   browse [ADDRESS]    open a private browser window over Tor
+  signin              open the page of a network that wants a sign-in first, as in a hotel
   window              open the window
 """
 import json
@@ -23,17 +26,21 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, "/usr/lib/valcon-privacy")
 
-BLOCK = "/usr/libexec/valcon-privacy-block"
+BLOCK, NAMES = "/usr/libexec/valcon-privacy-block", "/usr/libexec/valcon-privacy-names"
 LAST = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state") / "valcon-privacy/last"
 
 
-def block(*args):
+def as_root(program, *args):
     from vpn import Problem
-    p = subprocess.run(["/usr/bin/pkexec", BLOCK, *args], text=True, capture_output=True)
+    p = subprocess.run(["/usr/bin/pkexec", program, *args], text=True, capture_output=True)
     if p.returncode in (126, 127):
         raise Problem("Nothing was changed, because permission was not given.")
     if p.returncode:
-        raise Problem(p.stderr.strip() or "The block did not work.")
+        raise Problem(p.stderr.strip() or "That did not work.")
+
+
+def block(*args):
+    as_root(BLOCK, *args)
 
 
 def nmcli(*args):
@@ -110,6 +117,9 @@ def main():
     if args[:1] == ["browse"]:
         import browse
         return browse.main(args[1:])
+    if args[:1] == ["signin"]:
+        import signin
+        return signin.main(args[1:])
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 0 if args else 2
@@ -152,6 +162,11 @@ def main():
                 turn_off(switch)
             case ["block", "on" | "off" as value]:
                 set_block(switch, value == "on")
+            case ["names"]:
+                import state
+                print(state.names() or "off")
+            case ["names", "quad9" | "cloudflare" | "off" as service]:
+                as_root(NAMES, service)
             case _:
                 print(__doc__)
                 return 2

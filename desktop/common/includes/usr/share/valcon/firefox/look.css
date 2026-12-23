@@ -19,6 +19,7 @@
     --chrome-content-separator-color: var(--valcon-line) !important;
     --tabs-navbar-separator-color: transparent !important;
   }
+  #personal-toolbar-empty { display: none !important; }
   notification-message {
     --info-bar-background-color: color-mix(in srgb, CaptionText 6%, ActiveCaption) !important;
     --info-bar-text-color: CaptionText !important;

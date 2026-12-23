@@ -40,6 +40,12 @@ struct {
 	__uint(max_entries, 1024 * 1024);
 } names SEC(".maps");
 
+/* The sockets that were made just now. */
+struct {
+	__uint(type, BPF_MAP_TYPE_RINGBUF);
+	__uint(max_entries, 256 * 1024);
+} births SEC(".maps");
+
 /* Bytes that found no room in flows. */
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -172,9 +178,13 @@ int made(struct bpf_sock *sk)
 {
 	struct owner o = {.pid = bpf_get_current_pid_tgid() >> 32};
 	__u64 cookie = bpf_get_socket_cookie(sk);
+	struct made m = {};
 
 	if (may_ask_name)
 		bpf_get_current_comm(o.name, sizeof(o.name));
 	bpf_map_update_elem(&owners, &cookie, &o, BPF_ANY);
+	m.cookie = cookie;
+	m.pid = o.pid;
+	bpf_ringbuf_output(&births, &m, sizeof(m), 0);
 	return PASS;
 }

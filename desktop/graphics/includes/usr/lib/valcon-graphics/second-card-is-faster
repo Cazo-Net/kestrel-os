@@ -1,0 +1,13 @@
+#!/bin/sh
+# Succeeds if there are two graphics cards, and the main one is part of the processor.
+pci=${1:-/sys/bus/pci/devices}
+[ "$(cat "$pci"/*/class | grep -c ^0x03)" -gt 1 ] || exit 1
+for main in "$pci"/*/boot_vga; do
+    [ "$(cat "$main" 2>/dev/null)" = 1 ] || continue
+    card=${main%/boot_vga}
+    case ${card##*/} in 0000:00:*) exit 0 ;; esac  # Intel's, and AMD's older ones
+    # In AMD's newer processors, the graphics share their place with the security processor.
+    cat "${card%.*}".*/class | grep -q ^0x1080
+    exit
+done
+exit 0  # nothing says which one is the main one

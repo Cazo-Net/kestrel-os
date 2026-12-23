@@ -19,6 +19,8 @@ struct Look {
 
 /** Reads the beginning of a file. Can take a while on a slow disk. */
 Look look(const QString &path);
+/** What is in a text file, or its first half megabyte. Nothing if it is no text. */
+QString text(const QString &path);
 QStringList oddities(const QString &name, const QByteArray &head);
 /** Fills the promise with the file's SHA-256 in hexadecimal, or with nothing if it cannot be read. */
 void hash(QPromise<QString> &promise, const QString &path);

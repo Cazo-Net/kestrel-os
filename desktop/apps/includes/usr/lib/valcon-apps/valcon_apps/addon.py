@@ -192,8 +192,8 @@ def built_files():
     return min(1, done / total) if total else 0
 
 
-def debian_source(part, suite=""):
-    """The text of a source for another part of Debian, such as "contrib", or another suite, such as "-backports".
+def debian_source(part):
+    """The text of a source for another part of Debian, such as "contrib".
 
     The mirror and signing key are those that this system already uses for Debian, because apt refuses
     all sources when two entries for one archive name different keys. It is empty if the system has it already.
@@ -202,8 +202,7 @@ def debian_source(part, suite=""):
                for block in output("apt-get", "indextargets", "Created-By: Packages").split("\n\n")]
     debian = {(t["Repo-URI"], t["Release"], t.get("Signed-By", ""), t["Component"])
               for t in targets if t.get("Origin") == "Debian"}
-    entries = sorted((uri, release + suite, key) for uri, release, key, component in debian
-                     if component == "main" and not (suite and "-" in release))
+    entries = sorted((uri, release, key) for uri, release, key, component in debian if component == "main")
     if not entries:
         raise Problem("Cannot find Debian in this system's package sources.")
     suites = {release for _, release, _ in entries}

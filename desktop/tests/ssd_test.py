@@ -20,13 +20,13 @@ from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, wait_desktop
 from vm_test import SCREEN, VM
 
-USER, PASSWORD = "robin", "Kestrel-flies-42"
+USER, PASSWORD = "robin", "zy-1"  # short: the owner may choose any
 OVMF = "/usr/share/OVMF/OVMF_{}_4M"
 OWN = "/dev/nvme0n1"  # the computer's own disk, as Valcon sees it
 
 
 class Computer(VM):
-    button_area = 0, .7, .54, .92  # the setup's button, left of its falcon
+    button_area = .5, .7, .9, .92  # the setup's button, in its window
 
     def __init__(self, work, results):
         self.results, self.layout = results, "us"
@@ -121,6 +121,7 @@ def main():
         pc.key("ret")
         pc.wait_text("Last choices", timeout=30)
         time.sleep(1 * SLOW)
+        pc.press("Encrypt the disk")  # it is off unless turned on
         pc.press("Set up encrypted backup")  # it is chosen already, so this leaves it out
         pc.press("Play games on this computer")
         time.sleep(1 * SLOW)
@@ -158,10 +159,9 @@ def main():
         check("The setup finishes", first_start())
         check("The owner logs in with the new password", log_in(2))
         pc.sh("pkill -f /usr/bin/valcon-welcome")  # the tour comes first
-        opened = pc.wait_text("Adds Steam and the right driver", timeout=120)
+        said = pc.wait_text("Ready for your games", timeout=120)
         pc.screenshot("3-gaming")
-        check("Valcon Gaming opens after the first login, because games were chosen in the setup", opened)
-        pc.sh("pkill -f valcon-gaming/window.py")
+        check("A small message about games comes after the first login, because games were chosen in the setup", said)
 
         size = int(pc.sh("findmnt -bno SIZE /")[1])
         check("The system fills the SSD", size > 55 << 30, f"{size / 2**30:.1f} GB of 64")

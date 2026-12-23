@@ -153,10 +153,16 @@ void Details::build()
 	m_path.clear();
 
 	auto *page = new QWidget;
-	auto *all = Look::column(10);
-	all->setContentsMargins(16, 16, 16, 16);
-	page->setLayout(all);
+	auto *around = Look::column(0);
+	around->setContentsMargins(12, 12, 12, 12);
+	page->setLayout(around);
 	page->setAutoFillBackground(false);
+	auto *card = new Card;
+	auto *all = Look::column(10);
+	all->setContentsMargins(16, 18, 16, 20);
+	card->setLayout(all);
+	around->addWidget(card);
+	around->addStretch(1);
 
 	const KFileItem item = m_items.size() == 1 ? m_items.first() : m_items.isEmpty() ? m_folder : KFileItem();
 	if (!item.isNull()) {
@@ -164,7 +170,7 @@ void Details::build()
 		all->addWidget(m_preview);
 	}
 	const QString name = m_items.size() > 1 ? QStringLiteral("%1 chosen").arg(m_items.size()) : m_items.isEmpty() ? Pane::titleOf(m_folder.url()) : Look::shown(item.text());
-	auto *title = Look::label(name, Look::Strong);
+	auto *title = Look::label(name, Look::Heading);
 	title->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	QSizePolicy wraps(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	wraps.setHeightForWidth(true);
@@ -256,7 +262,6 @@ void Details::build()
 		};
 		m_preview->look();
 	}
-	all->addStretch(1);
 	setWidget(page);
 }
 

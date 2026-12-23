@@ -16,13 +16,16 @@ from pages.apps import Apps
 from pages.accessibility import Accessibility
 from pages.region import Region
 from pages.users import Users
+from pages.controllers import Controllers
 from pages.printers import Printers
 from pages.storage import Storage
 from pages.security import Security
+from pages.safety import Safety
 from pages.permissions import Permissions
 from pages.timeline import Timeline
 from pages.updates import Updates
 from pages.about import About
+from pages.games import Games
 
 # Each group is one entry in the list. Its pages are the tabs at the top.
 GROUPS = (("Home", (Overview,)),
@@ -30,6 +33,6 @@ GROUPS = (("Home", (Overview,)),
           ("Network", (Network, Bluetooth, Phone)),
           ("Sound", (Sound, Notifications)),
           ("Power", (Power, Energy)),
-          ("Security", (Security, Permissions, Updates, Timeline, Users)),
-          ("Devices", (Keyboard, Pointer, Printers, Storage)),
-          ("System", (About, Apps, Region, Accessibility, Everything)))
+          ("Security", (Safety, Security, Permissions, Updates, Timeline, Users)),
+          ("Devices", (Keyboard, Pointer, Controllers, Printers, Storage)),
+          ("System", (About, Apps, Games, Region, Accessibility, Everything)))

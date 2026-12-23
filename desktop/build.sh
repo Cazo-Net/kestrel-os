@@ -88,6 +88,7 @@ in_builder "lb config \
 	--mirror-binary-security http://deb.debian.org/debian-security \
 	${proxy:+--apt-http-proxy '$proxy'} \
 	--apt-recommends false \
+	--backports true \
 	--firmware-chroot false --firmware-binary false \
 	--binary-images iso-hybrid \
 	--bootloaders 'grub-pc grub-efi' \
@@ -101,6 +102,9 @@ in_builder "lb config \
 # Assemble the configuration: shared parts, the installer, undo for updates, the USB stick's storage, the chosen
 # desktop, then the parts on top of it.
 c=$work/config
+mkdir -p "$c/archives"
+cp "$here"/common/archives/* "$c/archives/"
+cp "$here/bootloader/kernels.hook.binary" "$c/hooks/normal/0100-valcon-kernels.hook.binary"
 for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/sandbox" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
@@ -115,6 +119,7 @@ done
 # and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
 cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
+cp "$here/desktops/kde/frame/shape.h" "$work/native/shared/"	# the outline of cards, the same as the desktop's
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
@@ -159,6 +164,21 @@ for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
 	fi
 	cp "$out/$name"/*.deb "$c/packages.chroot/"
 done
+
+# Valcon's update source and its public key, and the "valcon" command. Built whenever the
+# public key is in the repository (it may be public). The source ships switched off and turns
+# itself on once CAZO's server is open; see packaging/build-packages.sh.
+keyring="$top/packaging/valcon-archive-keyring.pgp"
+have_keyring=0
+if [ -f "$keyring" ]; then
+	have_keyring=1
+	rm -rf "$work/own-packages"
+	sh "$top/packaging/build-packages.sh" "$keyring" "$work/own-packages"
+	mkdir -p "$c/packages.chroot"
+	cp "$work"/own-packages/*.deb "$c/packages.chroot/"
+	echo "valcon-archive-keyring" > "$c/package-lists/valcon-keyring.list.chroot"
+	echo "valcon-cli" >> "$c/package-lists/valcon-keyring.list.chroot"
+fi
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
@@ -205,7 +225,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	mkdir -p "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps"
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
-	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
+	# The "valcon" command comes from the valcon-cli package when the keyring is in the repository;
+	# only without it does Recon bring its own copy, so it is never installed twice.
+	[ "$have_keyring" = 1 ] || install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
 	# What shows older programs in Client mode. It is kept in output-desktop/x11/, and built again when it changes.
 	if ! (cd "$here/recon/x11" && sha256sum *) | cmp -s - "$out/x11/built-from"; then
 		rm -rf "$out/x11" "$work/x11"
@@ -240,8 +262,8 @@ cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 
 # The picture behind the first-start setup.
-cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
-in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
+cp -r "$here/setup/background.py" "$here/desktops/kde/themes" "$work/"
+in_builder "python3 background.py themes > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.

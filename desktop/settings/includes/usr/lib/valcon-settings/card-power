@@ -1,0 +1,140 @@
+#!/usr/bin/python3 -I
+"""Read and change how much power a graphics card may take, inside the bounds that its maker allows.
+
+    card-power list
+    card-power set CARD WATTS
+    card-power restore
+
+CARD is its place on the PCI bus. "list" needs no rights. pkexec starts "set" without a password for an
+administrator who sits at the computer (50-valcon-settings.rules). Drivers forget the limit when the
+computer restarts, so valcon-card-power.service runs "restore".
+
+NVIDIA's driver is asked through nvidia-smi, AMD's through /sys. Intel's says no lowest value, so its
+cards are left out.
+"""
+import contextlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+PCI = pathlib.Path("/sys/bus/pci/devices")
+SMI = "/usr/bin/nvidia-smi"
+SAVED = pathlib.Path("/var/lib/valcon-settings/card-power.json")
+ASKED = "pci.bus_id", "power.limit", "power.default_limit", "power.min_limit", "power.max_limit", "name"
+
+
+def awake(place):
+    """Asking a sleeping card of a laptop would wake it, and that takes battery."""
+    with contextlib.suppress(OSError):
+        return (PCI / place / "power/runtime_status").read_text().strip() != "suspended"
+    return True
+
+
+def smi(*words):
+    try:
+        done = subprocess.run([SMI, *words], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def card(place, name, now, usual, least, most):
+    """What is known about a card, in whole watts, or None if it has nothing to choose."""
+    least, most, usual, now = -int(-least // 1), int(most), round(usual), round(now)
+    if not 0 < least <= usual <= most or least == most:
+        return None
+    return {"card": place, "name": name, "now": now, "usual": usual, "least": least, "most": most}
+
+
+def nvidia():
+    places = [d.name for d in PCI.glob("*") if (d / "driver").exists() and (d / "driver").resolve().name == "nvidia"]
+    if not places or not all(map(awake, places)):
+        return []
+    found = []
+    for line in (smi(f"--query-gpu={','.join(ASKED)}", "--format=csv,noheader,nounits") or "").splitlines():
+        with contextlib.suppress(ValueError):   # many laptops say [N/A]
+            place, *watts, name = [part.strip() for part in line.split(",", 5)]
+            found.append(card(place.lower()[-12:], name, *map(float, watts)))
+    return found
+
+
+def cap(place):
+    """AMD's files for the limit of this card."""
+    return next(iter(sorted((PCI / place).glob("hwmon/hwmon*/power1_cap"))), None)
+
+
+def amd():
+    found = []
+    for driver in sorted(PCI.glob("*/driver")):
+        place = driver.parent.name
+        if driver.resolve().name != "amdgpu" or not awake(place) or not (file := cap(place)):
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            watts = [int(file.with_name("power1_cap" + end).read_text()) / 1e6 for end in ("", "_default", "_min", "_max")]
+            found.append(card(place, "AMD Radeon", *watts))
+    return found
+
+
+def cards():
+    return [c for c in (*nvidia(), *amd()) if c]
+
+
+def change(chosen, watts):
+    if not chosen["least"] <= watts <= chosen["most"]:
+        raise SystemExit("The card doesn't allow that.")
+    if file := cap(chosen["card"]):
+        try:
+            file.write_text(str(watts * 1_000_000))
+        except OSError:
+            raise SystemExit("The card didn't take that.") from None
+    elif smi("-i", chosen["card"], "-pl", str(watts)) is None:
+        raise SystemExit("The card didn't take that.")
+
+
+def saved():
+    try:
+        return json.loads(SAVED.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save(chosen, watts):
+    """The maker's own value needs no note. The name is kept too: another card in this place starts fresh."""
+    all_ = saved()
+    all_.pop(chosen["card"], None)
+    if watts != chosen["usual"]:
+        all_[chosen["card"]] = {"name": chosen["name"], "usual": chosen["usual"], "watts": watts}
+    SAVED.parent.mkdir(mode=0o755, exist_ok=True)
+    new = SAVED.with_suffix(".new")
+    new.write_text(json.dumps(all_))
+    new.replace(SAVED)
+
+
+def restore():
+    wanted = saved()
+    for found in cards():
+        want = wanted.get(found["card"])
+        if want and (want["name"], want["usual"]) == (found["name"], found["usual"]) and want["watts"] != found["now"]:
+            with contextlib.suppress(SystemExit):
+                change(found, want["watts"])
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(cards()))
+    elif argv == ["restore"]:
+        restore()
+    elif len(argv) == 3 and argv[0] == "set" and re.fullmatch(r"\d{1,4}", argv[2], re.ASCII):
+        chosen = next((c for c in cards() if c["card"] == argv[1]), None)
+        if not chosen:
+            raise SystemExit("This card is not here, or it sleeps.")
+        change(chosen, int(argv[2]))
+        save(chosen, int(argv[2]))
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

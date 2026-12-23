@@ -1,0 +1,5 @@
+#!/bin/sh
+# The monthly check of the disk.
+set -e
+command -v btrfs > /dev/null
+systemctl enable valcon-disk-check.timer

@@ -1,0 +1,5 @@
+// The problem report reads crashes and errors from the journal, for an administrator only.
+polkit.addRule(function(action, subject) {
+	if (action.id == "com.cazonet.valcon.report.trouble" && subject.local && subject.active && subject.isInGroup("sudo"))
+		return polkit.Result.YES;
+});

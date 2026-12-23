@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sign In to a Network
+Comment=Open the sign-in page of a hotel, train or café network
+Exec=valcon-privacy signin
+Icon=valcon-privacy
+Categories=Network;
+Keywords=hotel;wifi;wi-fi;captive;portal;login;airport;cafe;

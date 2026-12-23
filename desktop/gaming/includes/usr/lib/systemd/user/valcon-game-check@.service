@@ -1,0 +1,7 @@
+# The window manager starts this when a game may have opened: %i is the process number and the app's name.
+[Unit]
+Description=See if a program is a game
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/valcon-gaming/check.py %i

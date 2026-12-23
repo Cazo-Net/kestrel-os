@@ -10,11 +10,11 @@ import argparse, json, os, pathlib, subprocess, sys, time
 from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, VM, wait_desktop
 
-PASSWORD = "Kestrel-flies-42"
+PASSWORD = "zy-1"  # short: the owner may choose any
 
 
 class SetupVM(VM):
-    button_area = 0, .7, .5, .9  # left of the falcon
+    button_area = .5, .7, .77, .9  # in the setup's window
 
     def click(self, x, y):
         super().click(x, y)

@@ -2,6 +2,7 @@
 
 #include "look.h"
 #include "previews.h"
+#include "start.h"
 #include "window.h"
 
 #include <KIO/CopyJob>
@@ -10,6 +11,7 @@
 #include <KIO/JobUiDelegate>
 #include <KJobWidgets>
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QBoxLayout>
 #include <QDir>
 #include <QFileInfo>
@@ -44,12 +46,13 @@ protected:
 	}
 };
 
-Pane::Pane(QWidget *parent)
+Pane::Pane(KFilePlacesModel *places, QWidget *parent)
 	: QWidget(parent)
 	, m_model(new FolderModel(parent ? parent->window() : this, this))
 	, m_view(new FileView(m_model))
 	, m_notice(new Notice)
 	, m_empty(Look::label({}, Look::Normal, true))
+	, m_places(places)
 {
 	m_empty->setParent(m_view);
 	m_empty->setAlignment(Qt::AlignCenter);
@@ -64,17 +67,14 @@ Pane::Pane(QWidget *parent)
 	m_contents->setText(QStringLiteral("In contents"));
 	m_contents->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	m_contents->setCheckable(true);
-	m_contents->setAutoRaise(true);
 	m_contents->setToolTip(QStringLiteral("Look for the text inside the files, and not in their names"));
 	m_hint = Look::label({}, Look::Note);
 	auto *line = Look::row(8);
-	line->setContentsMargins(12, 8, 12, 4);
-	line->addWidget(m_field, 1);
+	line->setContentsMargins(14, 4, 8, 4);
+	line->addWidget(m_hint, 1);
 	line->addWidget(m_contents);
 	auto *lines = Look::column(0);
 	lines->addLayout(line);
-	lines->addWidget(m_hint);
-	m_hint->setContentsMargins(14, 0, 12, 6);
 	lines->addWidget(new Line);
 	m_searching = new QWidget;
 	m_searching->setLayout(lines);
@@ -131,6 +131,21 @@ Pane::Pane(QWidget *parent)
 		m_view->widget(i)->installEventFilter(this);
 }
 
+Pane::~Pane()
+{
+	delete m_field;	// the window has it, not this
+}
+
+QLineEdit *Pane::field() const
+{
+	return m_field;
+}
+
+Start *Pane::start() const
+{
+	return m_start;
+}
+
 FolderModel *Pane::model() const
 {
 	return m_model;
@@ -163,6 +178,11 @@ bool Pane::isSearch() const
 	return url().scheme() == SEARCH;
 }
 
+bool Pane::isStart() const
+{
+	return Start::is(url());
+}
+
 bool Pane::isTrash() const
 {
 	return url().scheme() == TRASH;
@@ -174,12 +194,14 @@ QString Pane::titleOf(const QUrl &url)
 		return QStringLiteral("Search: %1").arg(Look::plain(QUrlQuery(url).queryItemValue(QStringLiteral("title"), QUrl::FullyDecoded), 40));
 	if (url.isLocalFile() && QUrl::fromLocalFile(QDir::homePath()).matches(url, QUrl::StripTrailingSlash))
 		return QStringLiteral("Home");
+	if (Start::is(url))
+		return QStringLiteral("This computer");
 	if (url.scheme() == TRASH && url.path().size() < 2)
 		return QStringLiteral("Trash");
 	const QString name = url.adjusted(QUrl::StripTrailingSlash).fileName();
 	if (!name.isEmpty())
 		return Look::plain(name, 60);
-	return url.isLocalFile() ? QStringLiteral("This computer") : Look::plain(url.toDisplayString(QUrl::PreferLocalFile), 60);
+	return url.isLocalFile() ? QStringLiteral("System disk") : Look::plain(url.toDisplayString(QUrl::PreferLocalFile), 60);
 }
 
 QString Pane::title() const
@@ -278,6 +300,27 @@ void Pane::show(bool again)
 		m_view->setMode(m_before);
 	}
 	m_view->setProperty("search", search);
+	const bool start = isStart(), focus = isAncestorOf(QApplication::focusWidget());
+	if (start && !m_start) {
+		m_start = new Start(m_places);
+		layout()->addWidget(m_start);
+		connect(m_start, &Start::folderAsked, this, [this](const QUrl &url, bool inTab) {
+			if (inTab)
+				Q_EMIT tabAsked(url);
+			else
+				go(url);
+		});
+		connect(m_start, &Start::fileAsked, this, &Pane::fileAsked);
+	}
+	QWidget *page = start ? static_cast<QWidget *>(m_start) : m_view;
+	setFocusProxy(page);
+	page->show();
+	if (focus)	// before the other one goes, or the focus would wander
+		page->setFocus();
+	if (start)
+		m_view->hide();
+	else if (m_start)
+		m_start->hide();
 	m_view->setShowWhere(search || isTrash() || url.scheme() == QLatin1String("recentlyused"));
 	if (!search) {
 		m_model->setFilter({});
@@ -285,7 +328,15 @@ void Pane::show(bool again)
 		const QSignalBlocker quiet(m_field);
 		m_field->clear();
 	}
-	m_model->open(url, again);
+	name();
+	if (start) {
+		m_model->stop();
+		m_arriving = false;
+		m_start->refresh();
+		say();
+	} else {
+		m_model->open(url, again);
+	}
 	Q_EMIT moved();
 }
 
@@ -371,14 +422,20 @@ void Pane::rename(const KFileItem &item, const QString &name)
 void Pane::find()
 {
 	m_searching->show();
+	Q_EMIT changed();
 	const QSignalBlocker quiet(m_field);
 	if (isSearch())
 		m_field->setText(QUrlQuery(url()).queryItemValue(QStringLiteral("title"), QUrl::FullyDecoded));
-	m_field->setPlaceholderText(QStringLiteral("Search in %1").arg(titleOf(folder())));
-	m_field->setAccessibleName(m_field->placeholderText());
 	m_field->setFocus();
 	m_field->selectAll();
 	say();
+}
+
+/** The field says where it looks. */
+void Pane::name()
+{
+	m_field->setPlaceholderText(isStart() ? QStringLiteral("Search your files") : QStringLiteral("Search %1").arg(titleOf(folder())));
+	m_field->setAccessibleName(m_field->placeholderText());
 }
 
 bool Pane::isFinding() const
@@ -396,7 +453,7 @@ void Pane::setMark(bool show, bool active)
 void Pane::endSearch()
 {
 	if (isSearch()) {
-		if (canGoBack() && m_stops[m_at - 1].url == folder())
+		if (canGoBack() && (m_stops[m_at - 1].url == folder() || Start::is(m_stops[m_at - 1].url)))
 			back();
 		else
 			go(folder());
@@ -406,8 +463,9 @@ void Pane::endSearch()
 		const QSignalBlocker quiet(m_field);
 		m_field->clear();
 	}
-	m_view->setFocus();
+	setFocus();
 	say();
+	Q_EMIT changed();
 }
 
 /** While the user types, the files in this folder are sorted out at once. */
@@ -422,7 +480,7 @@ void Pane::searchText()
 void Pane::searchBelow()
 {
 	const QString text = m_field->text();
-	const QUrl from = folder();
+	const QUrl from = isStart() ? QUrl::fromLocalFile(QDir::homePath()) : folder();
 	if (text.isEmpty() || !from.isValid())
 		return;
 	const bool contents = m_contents->isChecked(), pattern = !contents && (text.contains(QLatin1Char('*')) || text.contains(QLatin1Char('?')));
@@ -456,7 +514,7 @@ void Pane::searchBelow()
 void Pane::say()
 {
 	QString text;
-	if (m_model->rowCount()) {
+	if (m_model->rowCount() || isStart()) {
 		// the files speak for themselves
 	} else if (m_model->isBusy()) {
 		if (!m_slow.isActive())
@@ -480,6 +538,8 @@ void Pane::say()
 		hint = m_model->isBusy() ? QStringLiteral("Searching below %1. Esc stops.").arg(titleOf(folder())) : QStringLiteral("Found below %1. Esc goes back.").arg(titleOf(folder()));
 	else if (m_field->text().isEmpty())
 		hint = QStringLiteral("Type a part of the name, or a pattern such as *.pdf");
+	else if (isStart())
+		hint = m_contents->isChecked() ? QStringLiteral("Press Enter to look inside all your files") : QStringLiteral("Press Enter to look through all your files");
 	else
 		hint = m_contents->isChecked() ? QStringLiteral("Press Enter to look inside the files here and in all folders below") : QStringLiteral("Press Enter to look in all folders below as well");
 	m_hint->setText(hint);
@@ -487,8 +547,18 @@ void Pane::say()
 
 bool Pane::eventFilter(QObject *watched, QEvent *event)
 {
-	if (event->type() == QEvent::FocusIn)
+	if (event->type() == QEvent::FocusIn) {
 		Q_EMIT touched();
+		if (watched == m_field && m_searching->isHidden())
+			find();
+	}
+	if (event->type() == QEvent::FocusOut && watched == m_field && m_field->text().isEmpty() && !isSearch()) {
+		// Whoever only came by leaves nothing behind
+		if (const auto why = static_cast<QFocusEvent *>(event)->reason(); why == Qt::MouseFocusReason || why == Qt::TabFocusReason || why == Qt::BacktabFocusReason) {
+			m_searching->hide();
+			Q_EMIT changed();
+		}
+	}
 	if (event->type() == QEvent::KeyPress) {
 		const auto *key = static_cast<QKeyEvent *>(event);
 		if (watched == m_field) {
@@ -501,6 +571,8 @@ bool Pane::eventFilter(QObject *watched, QEvent *event)
 				endSearch();
 				return true;
 			case Qt::Key_Down:
+				if (isStart())
+					break;
 				m_view->setFocus();
 				if (!m_view->selection()->hasSelection() && m_model->rowCount())
 					m_view->choose({m_model->item(m_model->index(0, 0)).url()});

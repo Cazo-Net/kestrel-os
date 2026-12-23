@@ -61,6 +61,7 @@ def card_fact(note=None):
 
 class Offer(Stage):
     """Adds gaming to this computer, and removes it."""
+    picture = "pad"
 
     def __init__(self):
         super().__init__()
@@ -105,12 +106,11 @@ class Offer(Stage):
     def ask_password(self):
         if problem := gaming.no_room(drivers.for_games()):
             return self.show_state(problem)
-        first, second = (Field(name, secret=True) for name in ("At least 8 characters", "The same again"))
+        first, second = (Field(name, secret=True) for name in ("Password", "The same again"))
         hint, go = Words("", "note", accent=True), Main("Add gaming", lambda: self.add(first.text()))
 
         def check():
-            long, same = len(first.text()) >= 8, first.text() == second.text()
-            go.setEnabled(long and same)
+            go.setEnabled(bool(first.text()) and first.text() == second.text())
             hint.say("The two are not the same." if second.text() and not first.text().startswith(second.text()) else "", accent=True)
         for field in (first, second):
             field.textChanged.connect(check)
@@ -225,6 +225,7 @@ class Offer(Stage):
 
 class Home(ProtonPages, Stage):
     """The gaming account opens this when it logs in."""
+    picture = "pad"
 
     def __init__(self):
         super().__init__()
@@ -301,8 +302,10 @@ class Home(ProtonPages, Stage):
         note = "Security mode is on. A controller that you plug in now stays off, and some games may not start. " \
                "You can turn it off in your work account." if security_mode() else ""
         self.button = button
-        self.fill(Words("Play", "giant"), 10, Words(text, "lead", accent=accent), *([26, button] if button else []), 12,
-                  *links, 2, Words(note, "note", accent=True), strip=self.controls())
+        full = len(links) > 3  # then the space between the parts goes to them
+        self.fill(Words("Play", "title" if note else "giant"), 10, Words(text, "lead", accent=accent),
+                  *([16 if full else 26, button] if button else []), 4 if full else 12, *links,
+                  *([2, Words(note, "note", accent=True)] if note else []), strip=self.controls())
 
     def show_what_works(self):
         parts = []

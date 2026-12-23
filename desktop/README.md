@@ -29,13 +29,13 @@ location, a keyboard layout, a disk, and your name and password.
 
 - **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
   when there is room, installing beside another system are the alternatives.
-- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
-  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
-  characters and must be hard to guess: four unrelated words work well. With manual
+- **Encrypt system** is your choice, and off unless you turn it on. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. Any
+  passphrase is accepted, but one that is easy to guess protects little. With manual
   partitioning, add an unencrypted `/boot` of 2 GiB, or the installer stops.
   [Undo](undo/README.md) also needs that partition, with ext4, and Btrfs for the system.
-- The password you choose is the only one on the system. It needs at least 8 characters and
-  can't be a common word. The root account has none; use `sudo`.
+- The password you choose is the only one on the system. Any password is
+  accepted. The root account has none; use `sudo`.
 
 Before the installer, a window tells what works on this computer, what doesn't, and what it
 can't tell. It only reads, and nothing leaves the computer. "Works" means that a driver is in use
@@ -215,6 +215,10 @@ comes out for a moment when the shield changes. See [privacy/README.md](privacy/
 come back by themselves. See [crash recovery](desktops/kde/rescue/README.md), also for what still
 needs a restart.
 
+To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
+report**. It writes one text file with the computer's parts, its crashes and the errors of the last
+seven days, without names, addresses and clients, and opens it. Nothing is sent.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -231,8 +235,8 @@ closed when you choose the installer in the start menu. To turn it off, add
 Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
 removed again:
 
-- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
-  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Steam** opens like any app, in a sandbox that keeps your files away from games. **Valcon Gaming** gets it with
+  one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
 
@@ -271,8 +275,7 @@ to before the update, breaks the system, and repairs it from the boot menu. It n
 `tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
 Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
 `mtools` and `dosfstools`. `--bitlocker` locks that Windows, and Valcon goes into the free space.
-With `--encrypt --weak` the test only checks that the installer refuses a weak passphrase.
-`installer/tests/` has tests of that and of the hardware check that need no virtual machine.
+`installer/tests/` has tests of the partition check and of the hardware check that need no virtual machine.
 `tests/undo_test.py` tries many more ways to break and undo an update, on a small system.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
@@ -285,6 +288,15 @@ This one sets up the storage on a virtual USB stick and starts from it several t
 
 It fails if startup, idle memory or size got more than 10% worse. Run nothing else on the
 machine meanwhile.
+
+## Disk check
+
+Once a month an installed Valcon reads its whole disk and compares it with the checksums that
+Btrfs keeps, in the background and only while the computer is plugged in. If something is
+damaged, a message says so, and Settings, **Devices**, **Storage** names the files. With one disk
+Btrfs can repair its own tables, but not a file: that comes back from a backup. Home folders are kept
+without checksums, for speed. There the check finds what can't be read any more, but not a
+file that was changed by a fault. `journalctl -u 'valcon-disk-check@*'` shows what it did.
 
 ## Keep it fast
 
@@ -345,7 +357,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
 | `undo/` | [Going back](undo/README.md) to how the system was before an update |
-| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `gaming/` | [Valcon Gaming](gaming/README.md), Steam, and the optional account for games |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `sandbox/` | [Valcon Sandbox](sandbox/README.md), a throwaway virtual machine for files and web pages you don't trust |
@@ -494,6 +506,63 @@ lights. `ratbagd` talks to the mouse. It starts when the page opens and ends whe
 anything. Only an administrator's account may use it, because such a mouse can type commands with
 one button, and the account for games must not be able to change that.
 
+Razer's mice are not in `ratbagd`, so `lib/valcon-settings/razer` talks to 67 of their models. OpenRazer, the
+usual driver, needs a compiler and a module for the kernel, and lets every program of the user read
+the keys of Razer's keyboards. Valcon's tool only sends the few messages about sensitivity, reports
+and battery, and `settings/tests/test_razer.py` compares each with what OpenRazer sends. Some mice
+forget their settings without power, so `valcon-razer.service` gives them back when one is plugged in.
+`settings/tests/usb_mouse.py` plugs a pretended Razer mouse into a test machine.
+
+For the lights of mice, keyboards and headsets, both pages lead to OpenRGB in the store.
+
+### Chinese, Japanese, Korean and Vietnamese
+
+These need more than a keyboard layout. One choice in Devices, Keyboard installs Fcitx 5 with the part
+for that language (9 to 48 MB from Debian) and turns it on at once. `Ctrl+Space` changes between it and the usual
+letters. KWin starts it and passes the keys through it, so apps need no setting. Fcitx's cloud
+suggestions stay off, because they would send what is typed to a server. The lock screen always takes
+the plain keys. The code is `lib/valcon-settings/scripts.py`.
+
+### RAR archives, iPhones and foldable laptops
+
+Ark opens RAR archives with Debian's `unar`. That fails on some "solid" archives of RAR 5, so `/usr/local/bin/unar`
+stands in front of it and tries those again with libarchive, but never calls an incomplete archive complete.
+`usbmuxd` brings the files of an iPhone to Valcon Files, except for the gaming account. `iio-sensor-proxy` tells
+KDE how a foldable laptop or a tablet is held.
+
+### Printers
+
+Printers of the last ten years need no driver. For older ones the image has Debian's free drivers (about 4 MB to
+download), and `system-config-printer-udev` sets a USB printer up when it is plugged in, with a message once it is
+ready. `settings/tests/usb_printer.py` plugs in a pretended one. Some printers have no free driver, such as
+Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which Valcon doesn't bring.
+
+### Clear voice
+
+Sound, Clear voice takes noise and echo out of the microphone for every app that listens to it. PipeWire already
+brings WebRTC's clean-up, so nothing is installed and nothing leaves the computer. The switch links
+`lib/valcon-settings/clear-voice.conf` into the configuration of PipeWire's filter chain. It follows the
+chosen microphone, and works only while an app listens. In QEMU, steady noise got 14 dB quieter while a
+voice kept its level, and the sound of the speakers disappeared from the microphone.
+
+### Controllers
+
+Devices, Controllers shows every game controller, wheel and flight stick with its battery. The drawing
+lights up what is pressed, so a broken button or a drifting stick is seen at once, and a button makes it
+vibrate. The page also says why a controller does nothing: it is connected over Bluetooth but sends
+nothing, mostly because its own software is too old; it needs Microsoft's own wireless adapter, for which
+Linux has no driver of its own; or security mode keeps it off. Copies of a controller that Steam makes are left out.
+`settings/tests/uhid_pad.py` connects pretended controllers to a test machine.
+
+### Graphics card power
+
+Settings, Power limits how many watts a graphics card may take: cooler and quieter, or the most that
+its maker allows. `lib/valcon-settings/card-power` asks NVIDIA's own tool or AMD's files in `/sys`, and
+takes no value outside their bounds. Drivers forget the limit, so `valcon-card-power.service` sets it
+again at the start and after waking up. The row is missing for Intel's cards and for laptops whose
+maker keeps the limit to itself. A sleeping card isn't woken. Curves for fans are left to LACT in the
+store, because a wrong one can overheat a card. `settings/tests/test_card_power.py` uses pretended cards.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
@@ -528,5 +597,11 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - The phone link has only met another KDE Connect, never a real phone.
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
-- Gaming mice were tried with ratbagd's own pretend mouse, never with a real one.
+- Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- Older printers were tried with a pretended USB printer, never with a real one.
+- No real iPhone, foldable laptop or tablet was tried.
+- Clear voice was tried with made-up sounds, never with a real voice and microphone.
+- Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
+- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
+- The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

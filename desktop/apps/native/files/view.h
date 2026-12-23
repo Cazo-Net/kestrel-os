@@ -41,6 +41,8 @@ public:
 	KFileItem current() const;
 	/** Choose these files, and show the first one. */
 	void choose(const QList<QUrl> &urls);
+	/** Choose the next file, or the one before. */
+	void step(int by);
 	void chooseAll();
 	void invert();
 	/** Change the current file's name in place. */
@@ -73,6 +75,7 @@ private:
 	template<class Base>
 	friend class Dropping;
 	void layOut();
+	void fitColumns();
 	void setTarget(const QModelIndex &index);
 	bool takes(const QDropEvent *event, const QModelIndex &index) const;
 	void press(QMouseEvent *event, const QModelIndex &index);

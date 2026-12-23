@@ -23,6 +23,7 @@ add_link_options(-Wl,-z,relro,-z,now,--as-needed)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Concurrent DBus Test Widgets)
 find_package(KF6 6.13 REQUIRED COMPONENTS CoreAddons DBusAddons GuiAddons KIO Parts TextEditor WindowSystem XmlGui)
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(AV REQUIRED IMPORTED_TARGET libavcodec libavformat libavutil libswscale)
 pkg_check_modules(POPPLER REQUIRED IMPORTED_TARGET poppler-qt6)
 
 add_subdirectory(shared)

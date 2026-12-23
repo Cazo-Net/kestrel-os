@@ -4,7 +4,9 @@
 #include "facts.h"
 #include "look.h"
 #include "places.h"
+#include "quick.h"
 #include "settings.h"
+#include "start.h"
 #include "terminal.h"
 
 #include <KApplicationTrader>
@@ -45,6 +47,8 @@
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QProcess>
+#include <QLineEdit>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTimer>
@@ -71,8 +75,8 @@ static bool hasTrash(const Pane *pane, const KFileItemListProperties &files)
 
 // A tab
 
-Tab::Tab(QWidget *parent)
-	: QSplitter(parent)
+Tab::Tab(KFilePlacesModel *places, QWidget *parent)
+	: QSplitter(parent), m_places(places)
 {
 	setChildrenCollapsible(false);
 	setHandleWidth(1);
@@ -81,7 +85,7 @@ Tab::Tab(QWidget *parent)
 
 Pane *Tab::add()
 {
-	auto *pane = new Pane(this);
+	auto *pane = new Pane(m_places, this);
 	addWidget(pane);
 	setStretchFactor(count() - 1, 1);
 	setActive(m_active ? m_active.data() : pane);
@@ -131,7 +135,7 @@ void Tab::removeOther()
 // The window
 
 Window::Window(const QUrl &url, const QList<QUrl> &choose)
-	: m_model(new KFilePlacesModel(this))
+	: m_model(new PlacesModel(this))
 	, m_with(new KFileItemActions(this))
 	, m_new(new KNewFileMenu(this))
 {
@@ -155,11 +159,11 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 	buildBars();
 	buildActions();
 	buildMenu();
-	resize(settings.value(QStringLiteral("size"), QSize(1120, 680)).toSize());
+	resize(settings.value(QStringLiteral("size"), QSize(1180, 740)).toSize());
 	const auto sizes = [&settings](const char *name, int usual) {
 		return settings.value(QString::fromLatin1(name), usual).toInt();
 	};
-	const int places = sizes("placesWidth", 190), details = sizes("detailsWidth", 260);
+	const int places = sizes("placesWidth", 204), details = sizes("detailsWidth", 280);
 	m_across->setSizes({places, width() - places - details, details});
 	arrange();
 	s_windows += this;
@@ -211,6 +215,11 @@ Places *Window::places() const
 	return m_places;
 }
 
+Quick *Window::quickLook() const
+{
+	return m_quick;
+}
+
 QAction *Window::action(const QString &name) const
 {
 	return m_actions.value(name);
@@ -226,8 +235,40 @@ void Window::eachPane(const std::function<void(Pane *)> &then)
 	}
 }
 
-/** The list on the left stands on a ground of its own. */
-class Side : public QWidget
+/** The way to the first page, above the list of places, and drawn like one of them. */
+class Here : public QToolButton
+{
+public:
+	Here()
+	{
+		setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		setFixedHeight(38);
+		setAttribute(Qt::WA_Hover);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		QStyleOptionViewItem o;
+		o.initFrom(this);
+		o.rect = rect();
+		o.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+		o.showDecorationSelected = true;
+		o.palette.setBrush(QPalette::HighlightedText, o.palette.brush(QPalette::Text));	// lit, see Places::color()
+		o.state.setFlag(QStyle::State_Selected, isChecked());
+		o.state.setFlag(QStyle::State_HasFocus, false);
+		if (isChecked() || underMouse())
+			style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, &p, this);
+		icon().paint(&p, QRect(8, (height() - 22) / 2, 22, 22));
+		p.setPen(palette().color(QPalette::Text));
+		p.setFont(Look::font(Look::Strong));
+		p.drawText(rect().adjusted(38, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, p.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 46));
+	}
+};
+
+/** Holds the name of the first page, where the address of a folder stands otherwise, and looks the same. */
+class Address : public QWidget
 {
 public:
 	using QWidget::QWidget;
@@ -235,9 +276,26 @@ public:
 protected:
 	void paintEvent(QPaintEvent *) override
 	{
-		QPainter(this).fillRect(rect(), Look::tint(.04));
+		QPainter p(this);
+		QStyleOptionFrame o;
+		o.initFrom(this);
+		o.lineWidth = 1;
+		o.state.setFlag(QStyle::State_MouseOver, false);
+		o.state.setFlag(QStyle::State_Sunken, true);
+		style()->drawPrimitive(QStyle::PE_PanelLineEdit, &o, &p, this);
 	}
 };
+
+/** A line between two groups of buttons. */
+static QWidget *gap()
+{
+	auto *w = new QWidget;
+	auto *line = Look::row(0);
+	line->setContentsMargins(6, 7, 6, 7);
+	line->addWidget(new Line(Qt::Vertical));
+	w->setLayout(line);
+	return w;
+}
 
 void Window::buildBars()
 {
@@ -248,6 +306,10 @@ void Window::buildBars()
 	connect(m_address, &KUrlNavigator::urlChanged, this, [this](const QUrl &url) {
 		go(url);
 		pane()->setFocus();
+	});
+	connect(m_address, &KUrlNavigator::editableStateChanged, this, [this](bool editable) {
+		if (!editable && pane()->isStart())
+			m_where->setCurrentIndex(1);	// nobody typed an address after all
 	});
 	connect(m_address, &KUrlNavigator::tabRequested, this, [this](const QUrl &url) {
 		openTab(url, false);
@@ -281,9 +343,11 @@ void Window::buildBars()
 				w->m_terminal->follow(QDir::homePath());
 		}
 	});
-	auto *side = new Side;
-	auto *sideLayout = Look::column(0);
-	sideLayout->setContentsMargins(6, 8, 6, 6);
+	m_here = new Here;
+	auto *side = new QWidget;
+	auto *sideLayout = Look::column(4);
+	sideLayout->setContentsMargins(8, 10, 8, 8);
+	sideLayout->addWidget(m_here);
 	sideLayout->addWidget(m_places);
 	side->setLayout(sideLayout);
 
@@ -373,18 +437,25 @@ void Window::buildActions()
 	add(s("home"), s("Home"), s("go-home"), {key("Alt+Home")}, [this] {
 		go(QUrl::fromLocalFile(QDir::homePath()));
 	});
+	add(s("start"), s("This computer"), s("computer"), {key("Alt+Shift+Home")}, [this] {
+		go(Start::url());
+		pane()->setFocus();
+	})->setCheckable(true);
 	add(s("reload"), s("Read again"), s("view-refresh"), {key("F5"), key("Ctrl+R")}, [this] {
 		pane()->reload();
 	});
 	add(s("address"), s("Type an address"), s("edit-entry"), {key("Ctrl+L"), key("F6")}, [this] {
+		m_where->setCurrentIndex(0);
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
 	});
 	add(s("find"), s("Search"), s("edit-find"), {key("Ctrl+F")}, [this] {
-		if (pane()->isFinding() && !pane()->isSearch() && !pane()->view()->isAncestorOf(QApplication::focusWidget()))
+		if (pane()->isFinding() && !pane()->isSearch() && pane()->field()->hasFocus()) {
 			pane()->endSearch();
-		else
+		} else {
+			m_fields->show();	// it can only take the keys once it is there
 			pane()->find();
+		}
 	});
 
 	add(s("new-window"), s("New window"), s("window-new"), {key("Ctrl+N")}, [this] {
@@ -416,6 +487,9 @@ void Window::buildActions()
 	add(s("open"), s("Open"), s("document-open"), none, [this] {
 		open(pane()->view()->chosen());
 	});
+	add(s("quick"), s("Quick look"), s("view-preview"), {key("Space")}, [this] {
+		quick();
+	}, true);
 	add(s("open-tab"), s("Open in a new tab"), s("tab-new"), {key("Ctrl+Return")}, [this] {
 		for (const KFileItem &item : pane()->view()->chosen()) {
 			if (item.isDir())
@@ -605,6 +679,13 @@ void Window::buildActions()
 		pane()->chooseLater({url});
 	});
 	m_new->setNewFolderShortcutAction(action(s("new-folder")));
+
+	// What stands on the buttons. The menus say it in full
+	const struct {
+		const char *name, *text;
+	} brief[] = {{"paste", "Paste"}, {"trash", "Delete"}, {"undo", "Undo"}, {"split", "Two folders"}, {"details", "Details"}};
+	for (const auto &b : brief)
+		action(s(b.name))->setIconText(s(b.text));
 }
 
 /** The bar at the top with its menu, and everything put together. */
@@ -634,7 +715,7 @@ void Window::buildMenu()
 	order->addSeparator();
 	order->addAction(act("reverse"));
 	m_menu->addSeparator();
-	for (const char *name : {"split", "places", "details", "terminal", "", "address", "reload", "terminal-here", "", "quit"})
+	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "reload", "terminal-here", "", "quit"})
 		*name ? m_menu->addAction(act(name)) : (void)m_menu->addSeparator();
 	connect(m_menu, &QMenu::aboutToShow, this, [this] {
 		m_new->checkUpToDate();
@@ -642,45 +723,132 @@ void Window::buildMenu()
 		count();
 	});
 
-	auto *bar = Look::row(2);
-	bar->setContentsMargins(6, 6, 6, 6);
-	const auto button = [&](QAction *a) {
+	// How to get somewhere: the first row
+	const auto prepare = [](QToolButton *b) {
+		b->setAutoRaise(true);
+		b->setIconSize({20, 20});
+		b->setMinimumSize(36, 36);
+	};
+	const auto button = [&](const char *name) {
+		QAction *a = act(name);
+		const QString keys = a->shortcut().toString(QKeySequence::NativeText);
+		a->setToolTip(keys.isEmpty() ? a->text() : QStringLiteral("%1 (%2)").arg(a->text(), keys));
 		auto *b = new QToolButton;
 		b->setDefaultAction(a);
-		b->setAutoRaise(true);
-		b->setIconSize({22, 22});
-		const QString keys = a->shortcut().toString(QKeySequence::NativeText);
-		b->setToolTip(keys.isEmpty() ? a->text() : QStringLiteral("%1 (%2)").arg(a->text(), keys));
-		bar->addWidget(b);
+		prepare(b);
 		return b;
 	};
-	for (const char *name : {"back", "forward", "up"})
-		button(act(name));
-	bar->addSpacing(4);
-	bar->addWidget(m_address, 1);
-	bar->addSpacing(4);
-	for (const char *name : {"find", "tiles", "table", "split", "details"})
-		button(act(name));
-	auto *more = new QToolButton;
-	more->setIcon(QIcon::fromTheme(QStringLiteral("application-menu")));
-	more->setIconSize({22, 22});
-	more->setAutoRaise(true);
-	more->setToolTip(QStringLiteral("Menu"));
-	more->setAccessibleName(more->toolTip());
-	more->setMenu(m_menu);
-	more->setPopupMode(QToolButton::InstantPopup);
-	bar->addWidget(more);
+	m_here->setDefaultAction(act("start"));
+	auto *start = new QToolButton;	// where the address would be, while the first page has none
+	start->setText(act("start")->text());
+	start->setIcon(act("start")->icon());
+	prepare(start);
+	start->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	start->setToolTip(QStringLiteral("Type an address (Ctrl+L)"));
+	connect(start, &QToolButton::clicked, act("address"), &QAction::trigger);
+	start->setMinimumHeight(30);
+	auto *here = new Address;
+	auto *hereLayout = Look::row(0);
+	hereLayout->setContentsMargins(4, 4, 4, 4);
+	hereLayout->addWidget(start);
+	hereLayout->addStretch(1);
+	here->setLayout(hereLayout);
+	auto *path = new Address;
+	auto *pathLayout = Look::row(0);
+	pathLayout->setContentsMargins(0, 0, 0, 0);
+	pathLayout->addWidget(m_address);
+	path->setLayout(pathLayout);
+	m_where = new QStackedWidget;
+	m_where->addWidget(path);
+	m_where->addWidget(here);
+	m_where->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	m_fields = new QStackedWidget;
+	m_fields->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	for (QStackedWidget *w : {m_where, m_fields})
+		w->setFixedHeight(std::max(38, m_address->sizeHint().height()));
+
+	auto *bar = Look::row(2);
+	bar->setContentsMargins(8, 8, 10, 6);
+	for (const char *name : {"back", "forward", "up", "reload"})
+		bar->addWidget(button(name));
+	bar->addSpacing(6);
+	bar->addWidget(m_where, 5);
+	bar->addSpacing(6);
+	bar->addWidget(m_fields, 2);
+
+	// What to do with files: the second row
+	auto *commands = Look::row(2);
+	commands->setContentsMargins(8, 0, 10, 8);
+	const auto menuButton = [&](const char *text, const char *icon, QMenu *menu) {
+		auto *b = new QToolButton;
+		b->setText(QString::fromLatin1(text));
+		b->setIcon(QIcon::fromTheme(QString::fromLatin1(icon)));
+		prepare(b);
+		b->setToolTip(b->text());
+		b->setMenu(menu);
+		b->setPopupMode(QToolButton::InstantPopup);
+		commands->addWidget(b);
+		return b;
+	};
+	auto *make = menuButton("New", "list-add", m_new->menu());
+	make->setObjectName(QStringLiteral("new"));
+	make->setAutoRaise(false);
+	m_named = {make};
+	connect(m_new->menu(), &QMenu::aboutToShow, this, [this] {
+		m_new->checkUpToDate();
+		m_new->setWorkingDirectory(pane()->folder());
+	});
+	commands->addWidget(gap());
+	for (const char *name : {"cut", "copy", "paste", "rename", "trash"}) {
+		m_named += button(name);
+		commands->addWidget(m_named.last());
+	}
+	commands->addWidget(gap());
+	for (QToolButton *b : {menuButton("Order", "view-sort", order), menuButton("View", "view-list-icons", view)}) {
+		b->setProperty("folder", true);
+		m_named += b;
+	}
+	commands->addStretch(1);
+	for (const char *name : {"split", "details"}) {
+		m_spare += button(name);
+		commands->addWidget(m_spare.last());
+	}
+	QToolButton *more = menuButton("Menu", "application-menu", m_menu);
+	m_commands = new QWidget;
+	m_commands->setLayout(commands);
 	add(QStringLiteral("menu"), QStringLiteral("Menu"), {}, {QKeySequence(Qt::Key_F10)}, [more] {
 		more->showMenu();
 	});
 
-	auto *status = Look::row(12);
-	status->setContentsMargins(12, 5, 12, 5);
+	// How much there is, and how large it is shown
+	m_zoom = new QSlider(Qt::Horizontal);
+	m_zoom->setFixedWidth(110);
+	m_zoom->setPageStep(1);
+	m_zoom->setFocusPolicy(Qt::NoFocus);
+	m_zoom->setAccessibleName(QStringLiteral("Size of the pictures"));
+	m_zoom->setToolTip(m_zoom->accessibleName());
+	connect(m_zoom, &QSlider::valueChanged, this, [this](int step) {
+		FileView *view = pane()->view();
+		view->setZoom(step);
+		Q_EMIT view->zoomed();
+	});
+	auto *status = Look::row(4);
+	status->setContentsMargins(14, 3, 8, 3);
 	status->addWidget(m_count, 1);
 	status->addWidget(m_free);
+	status->addSpacing(12);
+	status->addWidget(m_zoom);
+	status->addSpacing(4);
+	for (const char *name : {"tiles", "table"}) {
+		QToolButton *b = button(name);
+		b->setIconSize({18, 18});
+		b->setMinimumSize(30, 28);
+		status->addWidget(b);
+	}
 
 	auto *all = Look::column(0);
 	all->addLayout(bar);
+	all->addWidget(m_commands);
 	all->addWidget(new Line);
 	all->addWidget(m_across, 1);
 	all->addWidget(new Line);
@@ -724,6 +892,13 @@ void Window::connectPane(Pane *p)
 		if (p == pane())
 			moved();
 	});
+	m_fields->addWidget(p->field());
+	connect(p, &Pane::fileAsked, this, [this](const KFileItem &item) {
+		open({item});
+	});
+	connect(p, &Pane::tabAsked, this, [this](const QUrl &url) {
+		openTab(url, false);
+	});
 	connect(p, &Pane::changed, this, [this, p] {
 		if (p == pane())
 			changed();
@@ -748,6 +923,7 @@ void Window::connectPane(Pane *p)
 			other->view()->setZoomOf(mode, step);
 		});
 		Settings().setValue(mode == FileView::Tiles ? QStringLiteral("tileSize") : QStringLiteral("rowSize"), step);
+		changed();
 	});
 	connect(view, &FileView::dropped, this, [this, p](QDropEvent *event, const KFileItem &folder) {
 		if (!folder.isNull())
@@ -761,7 +937,7 @@ void Window::connectPane(Pane *p)
 
 Tab *Window::openTab(const QUrl &url, bool show)
 {
-	auto *t = new Tab;
+	auto *t = new Tab(m_model);
 	connectPane(t->pane());
 	m_tabs->addWidget(t);
 	QSignalBlocker quiet(m_bar);	// the first tab would be shown before it is complete
@@ -811,7 +987,7 @@ void Window::split()
 		changed();
 		return;
 	}
-	const QUrl url = pane()->folder();
+	const QUrl url = pane()->isStart() ? QUrl::fromLocalFile(QDir::homePath()) : pane()->folder();
 	Pane *p = t->add();
 	connectPane(p);
 	p->go(url);
@@ -829,10 +1005,16 @@ void Window::moved()
 	{
 		const QSignalBlocker quiet(m_address);
 		m_address->setUrlEditable(false);
-		m_address->setLocationUrl(p->folder());
+		m_address->setLocationUrl(p->isStart() ? QUrl::fromLocalFile(QDir::homePath()) : p->folder());
 	}
+	m_where->setCurrentIndex(p->isStart());
+	m_fields->setCurrentWidget(p->field());
 	m_places->setUrl(p->folder());
 	setWindowTitle(p->title());
+	if (m_atStart != p->isStart()) {
+		m_atStart = p->isStart();
+		arrange();
+	}
 	m_new->setWorkingDirectory(p->folder());
 	follow();
 	freeSpace();
@@ -896,6 +1078,13 @@ void Window::count()
 	const bool unknown = items.isEmpty() && p->model()->folder().isNull(), busy = p->model()->isBusy();
 	if (!m_details->isHidden() && !(unknown && busy))	// more is known in a moment
 		m_details->show(items, folderItem(), !text.isEmpty() ? text : busy ? QStringLiteral("…") : unknown && !p->isSearch() ? QString() : QStringLiteral("nothing"));
+	if (m_quick && m_quick->isVisible()) {
+		const KFileItem current = items.contains(p->view()->current()) || items.isEmpty() ? p->view()->current() : items.first();
+		if (current.isNull())
+			m_quick->hide();
+		else
+			m_quick->look(current);
+	}
 
 	const auto enable = [this](const char *name, bool on) {
 		action(QString::fromLatin1(name))->setEnabled(on);
@@ -905,25 +1094,44 @@ void Window::count()
 	};
 	const KFileItemListProperties can(items);
 	const bool any = !items.isEmpty(), trash = p->isTrash();
-	const bool write = KFileItemListProperties(KFileItemList({folderItem()})).supportsWriting() && !trash;
+	const bool start = p->isStart();
+	const bool write = !start && !trash && KFileItemListProperties(KFileItemList({folderItem()})).supportsWriting();
 	enable("back", p->canGoBack());
 	enable("forward", p->canGoForward());
 	enable("up", p->canGoUp());
 	enable("reopen-tab", !m_closed.isEmpty());
 	enable("cut", any && can.supportsMoving());
 	enable("copy", any);
+	enable("quick", any);
 	enable("rename", any && !trash && can.supportsMoving());
 	enable("trash", any && (hasTrash(p, can) ? can.supportsMoving() : can.supportsDeleting()));
 	enable("delete", any && can.supportsDeleting());
 	enable("restore", any && trash);
 	enable("new-folder", write);
 	m_new->setEnabled(write);
-	enable("copy-other", any && tab()->other());
-	enable("move-other", any && tab()->other() && can.supportsMoving());
+	for (QToolButton *b : std::as_const(m_named)) {
+		if (b->objectName() == QLatin1String("new"))
+			b->setEnabled(write);
+		else if (b->property("folder").toBool())
+			b->setEnabled(!start);
+	}
+	for (const char *name : {"tiles", "table", "larger", "smaller", "usual-size", "hidden", "all", "invert", "properties", "details"})
+		enable(name, !start);
+	m_zoom->setEnabled(!start);
+	{
+		const QSignalBlocker quiet(m_zoom);
+		m_zoom->setRange(0, p->view()->largestZoom());
+		m_zoom->setValue(p->view()->zoom());
+	}
+	m_fields->setVisible(width() >= MIDDLE || p->isFinding());
+	check("start", start);
+	enable("copy-other", any && tab()->other() && !tab()->other()->isStart());
+	enable("move-other", any && tab()->other() && !tab()->other()->isStart() && can.supportsMoving());
 	bool paste = false;
 	const QString pasteText = KIO::pasteActionText(QApplication::clipboard()->mimeData(), &paste, folderItem());
-	enable("paste", paste && !trash);
-	action(QStringLiteral("paste"))->setText(paste && !trash ? pasteText : QStringLiteral("Paste"));
+	paste = paste && !trash && !start;
+	enable("paste", paste);
+	action(QStringLiteral("paste"))->setText(paste ? pasteText : QStringLiteral("Paste"));
 
 	check(p->view()->mode() == FileView::Tiles ? "tiles" : "table", true);
 	check("hidden", p->model()->showsHidden());
@@ -944,6 +1152,8 @@ void Window::freeSpace()
 		return;
 	m_measured = folder;
 	m_free->clear();
+	if (pane()->isStart())	// it says that itself
+		return;
 	KIO::FileSystemFreeSpaceJob *job = KIO::fileSystemFreeSpace(folder);
 	connect(job, &KJob::result, this, [this, job, folder] {
 		if (!job->error() && folder == m_measured)
@@ -967,6 +1177,10 @@ bool Window::event(QEvent *event)
 	// Who chooses a file and presses a key at once must not find that key still off
 	if (event->type() == QEvent::ShortcutOverride && m_soon.isActive())
 		count();
+	if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::StyleChange) {
+		m_room = 0;
+		QMetaObject::invokeMethod(this, &Window::arrangeBars, Qt::QueuedConnection);
+	}
 	return QMainWindow::event(event);
 }
 
@@ -974,12 +1188,30 @@ bool Window::event(QEvent *event)
 void Window::arrange()
 {
 	m_across->widget(0)->setVisible(m_wantsPlaces && width() >= MIDDLE);
-	m_details->setVisible(m_wantsDetails && width() >= WIDE);
+	m_details->setVisible(m_wantsDetails && width() >= WIDE && !m_atStart);
+}
+
+/** The buttons have words where there is room for them. */
+void Window::arrangeBars()
+{
+	const auto words = [this](bool show) {
+		for (QToolButton *b : std::as_const(m_named))
+			b->setToolButtonStyle(show ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+	};
+	for (QToolButton *b : std::as_const(m_spare))
+		b->setVisible(width() >= MIDDLE);
+	if (!m_room) {
+		words(true);
+		m_room = m_commands->sizeHint().width();
+	}
+	words(width() >= m_room);
+	m_fields->setVisible(width() >= MIDDLE || (m_tabs->count() && pane()->isFinding()));
 }
 
 void Window::resizeEvent(QResizeEvent *event)
 {
 	QMainWindow::resizeEvent(event);
+	arrangeBars();
 	const int now = event->size().width(), before = event->oldSize().width();
 	const bool crossed = (now >= WIDE) != (before >= WIDE) || (now >= MIDDLE) != (before >= MIDDLE);
 	if (before > 0 && crossed) {	// not at every step, or a panel that someone opened by hand would close again
@@ -1010,7 +1242,7 @@ void Window::closeEvent(QCloseEvent *event)
 	const QList<int> across = m_across->sizes();
 	if (across[0])
 		settings.setValue(QStringLiteral("placesWidth"), across[0]);
-	if (across[2])
+	if (across[2] && !m_details->isHidden())
 		settings.setValue(QStringLiteral("detailsWidth"), across[2]);
 	if (m_terminal && !m_terminal->isHidden())
 		settings.setValue(QStringLiteral("terminalHeight"), m_down->sizes().at(1));
@@ -1037,6 +1269,10 @@ void Window::raiseHere()
 
 void Window::go(const QUrl &url)
 {
+	if (Start::is(url)) {
+		pane()->go(Start::url());
+		return;
+	}
 	if (url.isLocalFile()) {
 		if (const QFileInfo info(url.toLocalFile()); info.exists() && !info.isDir()) {
 			pane()->go(KIO::upUrl(url), {url});
@@ -1050,6 +1286,31 @@ void Window::go(const QUrl &url)
 		return;
 	}
 	pane()->go(url);
+}
+
+/** Show what is in the chosen file, without another program. */
+void Window::quick()
+{
+	const KFileItemList items = pane()->view()->chosen();
+	if (items.isEmpty())
+		return;
+	if (!m_quick) {
+		m_quick = new Quick(this);
+		connect(m_quick, &Quick::opened, this, [this](const KFileItem &item) {
+			open({item});
+		});
+		connect(m_quick, &Quick::moved, this, [this](QKeyEvent *event) {
+			if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right) {
+				pane()->view()->step((event->key() == Qt::Key_Right) == isLeftToRight() ? 1 : -1);
+				return;
+			}
+			QKeyEvent same(event->type(), event->key(), event->modifiers(), event->text(), event->isAutoRepeat());
+			QCoreApplication::sendEvent(pane()->view()->view(), &same);
+		});
+	}
+	const KFileItem current = pane()->view()->current();
+	m_quick->look(items.contains(current) ? current : items.first());
+	m_quick->activateWindow();
 }
 
 void Window::open(const KFileItemList &items)
@@ -1183,6 +1444,8 @@ QMenu *Window::menu(bool onFile)
 	}
 	if (items.size() == 1 && (p->isSearch() || !p->url().matches(KIO::upUrl(items.first().url()), QUrl::StripTrailingSlash)))
 		menu->addAction(act("show-folder"));
+	if (!can.isDirectory())
+		menu->addAction(act("quick"));
 	m_with->insertOpenWithActionsTo(nullptr, menu, {DESKTOP_FILE});
 	menu->addSeparator();
 	menu->addAction(act("cut"));
@@ -1377,6 +1640,8 @@ void Window::toOther(bool move)
 	Pane *other = tab()->other();
 	const QList<QUrl> urls = chosenUrls();
 	if (!other || urls.isEmpty())
+		return;
+	if (other->isStart())
 		return;
 	const QUrl folder = other->folder();
 	KIO::CopyJob *job = move ? KIO::move(urls, folder) : KIO::copy(urls, folder);

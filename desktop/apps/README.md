@@ -14,6 +14,7 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 | Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
+| Valcon Camera | `valcon-camera` | Your webcam's picture, photos and videos |
 | Valcon Editor | `valcon-editor` | Texts and code, with a search in all files of a folder |
 
 ## Valcon Vault
@@ -193,6 +194,9 @@ about 5,000 together.
 - Double-click an installer for Windows (`.exe` or `.msi`), and the store shows the app for Valcon, or
   the closest one. It never runs the file. It takes the name from the file's name and from the product
   name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
+- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
+  Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
+  same kinds. Once an app for them is installed, it opens them, and the store steps back.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
@@ -239,6 +243,13 @@ about 5,000 together.
   access to parts where a mistake can break hardware, so Valcon leaves that out.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
+
+## Disk images
+
+A double-click on an `.iso` or `.img` file opens it like a disk that was plugged in. Eject it in the
+list on the left of Valcon Files when you are done. `valcon-disk-image` asks the system's disk service (udisks) for
+that, so it needs no password. The image is opened read-only, and no program on it starts by itself. The
+system's core reads what is inside, so open images from strangers in Ark instead: right mouse button, **Open With**.
 
 ## Move from Windows
 
@@ -301,6 +312,26 @@ the IEEE's list in Debian's `ieee-data`.
 
 It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
 
+## Valcon Camera
+
+Shows the picture of your webcam, takes photos and records videos.
+
+- Photos go to `Pictures/Camera` as JPEG, videos to `Videos/Camera` as MP4 (H.264).
+- A video has sound when the computer has a microphone. Without one, it is recorded without sound.
+- The picture on the screen is mirrored, as in most video call programs. The files are not. The button with the round arrow turns the mirror off.
+- The camera is on only while the window can be seen, or while it records. When the window is minimized, the camera and its light go off.
+- If the camera is unplugged during a recording, or the window is closed, the video up to that moment is kept.
+
+| Key | Action |
+| --- | --- |
+| `Space` | Take a photo, or start and stop a video |
+
+In a virtual machine, the webcam belongs to the other system first. VMware: VM, Removable Devices, your camera, Connect. VirtualBox: Devices, USB, your camera. The
+window says so when it finds no camera.
+
+It uses the largest picture up to 1920x1080 that the camera delivers with at least 14 pictures a second. The picture is drawn without 3D graphics, so it also works
+where there is none.
+
 ## Valcon Monitor
 
 Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's System Monitor.
@@ -313,6 +344,9 @@ Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's
   program of its own, so that you can end it without Steam.
 - **Connections** lists all connections, and says which programs accept them from other
   computers.
+- **Processor** shows the load and the speed of each core, whether heat slowed it down, and
+  what programs have to wait for: the processor, memory or the disk. So a slow computer
+  shows what it lacks.
 
 **Worth knowing** points out facts that deserve a look: a program that runs from a temporary
 folder, whose file was replaced, that takes the name of a kernel process, or that other
@@ -353,7 +387,8 @@ devices on the network.
 
 The numbers come from a small program inside the kernel, `traffic/traffic.bpf.c`, that adds up
 the bytes of each network socket and lets every packet pass. `traffic/traffic.c` loads it and
-tells the monitor the numbers once a second.
+tells the monitor the numbers once a second. It tells of a new socket at once, so that the monitor
+can look at the program behind it before a short one ends.
 
 - systemd starts it when the page opens and stops it with the last monitor, so nothing is
   counted while nobody looks.
@@ -378,21 +413,33 @@ those. Some do that on purpose, such as those with an icon in the panel.
 Press `Meta+E`, or click **Files** in the dock. It replaces KDE's Dolphin, and opens
 folders for all other programs.
 
+- **This computer** is the first page: how much space is free, your folders with what they
+  hold, all disks with how full they are, and the files that you opened not long ago. A click
+  on a disk that is not connected yet connects it.
+- **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
+  Delete, Order and View. A narrow window shows them without words, and what has no room left is
+  in the menu of the right mouse button.
+- **Space** shows what is in a file without opening it: a picture, the pages of a PDF, a picture from
+  a film, the cover of a song, or a text. The arrows go on to the next file, and Space or Esc
+  closes it. All but the text is drawn in the same sandbox as the small pictures.
 - **Details** on the right say what a file is, whether its name fits what is inside, where a
   download came from, and how it begins. **SHA-256** compares it with a checksum that you
   copied, and **Analyze** opens Valcon Inspector.
 - **A program that pretends:** if a file is named like a document but is a program, opening it
   asks first. The same goes for names with invisible characters that hide the real ending.
-- **Search** finds names below the folder, and with **In contents** also what is inside files.
+- **Search** is always in the top right corner. It finds names below the folder, or in your
+  whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
 | Key | Action |
 | --- | --- |
+| `Space` | Look into the file. `Page Up` and `Page Down` turn the pages of a PDF, `Return` opens it |
 | `Ctrl+F`, `Ctrl+L` | Search, or type an address such as `sftp://server/folder` |
 | `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | New tab, close it, open it again |
 | `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, the folder above |
+| `Alt+Shift+Home` | This computer |
 | `F2`, `Delete`, `Ctrl+Z` | Rename, move to the trash, undo |
 | `F3`, `Shift+F5`, `Shift+F6` | Two folders side by side, copy or move to the other side |
 | `F4`, `Shift+F4` | Terminal below, or in a window of its own |
@@ -407,7 +454,9 @@ files goes through [KIO](https://api.kde.org/kio-index.html), the library that D
 listing, copying, moving, the trash, undo and network folders. The window, the list, the
 details and the search are Valcon's own.
 
-- **Small pictures** of photos and PDFs are made by `valcon-picture`, a program that runs in
+- **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
+  knows. The items are counted beside the window, so a slow disk doesn't hold it up.
+- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.
@@ -494,8 +543,9 @@ Don't use style sheets: they switch off the theme's own controls.
 `native/shared/` is the same for C++: colors, labels and notices in `look`, and the terminal,
 which is Konsole's own part, loaded only when someone opens it.
 
-For windows that say one thing at a time, `valcon_apps/scene.py` draws the falcon in lines of
-light, large words and a strip of facts at the bottom. The falcon is also the progress bar.
+For windows that say one thing at a time, `valcon_apps/scene.py` has one large card with a
+picture of light and large words, and a row of small cards with facts below it. A window chooses its
+picture with `picture = "pad"`, and the picture is also the progress bar.
 Optional parts, such as [gaming](../gaming/README.md) and [graphics](../graphics/README.md),
 share the rest:
 

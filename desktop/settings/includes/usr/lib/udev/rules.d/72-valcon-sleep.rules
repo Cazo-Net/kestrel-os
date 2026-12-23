@@ -1,0 +1,4 @@
+# Linux's driver for VMware's own kind of disk (PVSCSI) has no code for sleep. After waking up, the disk doesn't
+# answer for about a minute and a half, and everything that needs it stands still. So a virtual machine with
+# such a disk doesn't offer sleep. VMware's own Suspend works.
+SUBSYSTEM=="pci", DRIVER=="vmw_pvscsi", ACTION!="remove", RUN+="/usr/bin/install -Dm644 /usr/lib/valcon-settings/no-sleep.conf /run/systemd/sleep.conf.d/valcon-no-sleep.conf"

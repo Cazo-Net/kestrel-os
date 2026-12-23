@@ -111,6 +111,24 @@ private:
 		style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, p, o.widget);
 	}
 
+	/** What tells a film from a photo. */
+	static void drawFilm(QPainter *p, const QRectF &picture)
+	{
+		const qreal size = std::clamp(std::min(picture.width(), picture.height()) * .36, 10., 26.);
+		QRectF disc(0, 0, size, size);
+		disc.moveBottomRight(picture.bottomRight() - QPointF(size, size) / 5);
+		p->save();
+		p->setRenderHint(QPainter::Antialiasing);
+		p->setPen(Qt::NoPen);
+		p->setBrush(QColor(0, 0, 0, 150));
+		p->drawEllipse(disc);
+		p->setBrush(Qt::white);
+		p->translate(disc.center());
+		p->scale(size, size);
+		p->drawPolygon(QPolygonF{QPointF(-.14, -.23), QPointF(.25, 0), QPointF(-.14, .23)});
+		p->restore();
+	}
+
 	/** The small picture of what is in the file, or its icon. */
 	void drawPicture(QPainter *p, const QRect &room, const QModelIndex &index) const
 	{
@@ -138,6 +156,8 @@ private:
 			return;
 		p->setPen(Look::tint(.14));
 		p->drawRect(where.adjusted(-.5, -.5, .5, .5));	// a white picture needs an edge on a white ground
+		if (room.width() >= 48 && index.data(FolderModel::ItemRole).value<KFileItem>().currentMimeType().name().startsWith(QLatin1String("video/")))
+			drawFilm(p, where);
 	}
 
 	void paintTile(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -449,7 +469,9 @@ void FileView::layOut()
 		return;
 	}
 	const int least = std::max(delegate->picture + 40, m_tiles->fontMetrics().averageCharWidth() * 12) + 2 * (EDGE + INSIDE);
-	const int room = std::max(least, m_tiles->viewport()->width() - 1);
+	// The list keeps the room for its scroll bar free, also while it has none
+	const int bar = m_tiles->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, m_tiles);
+	const int room = std::max(least, std::min(m_tiles->viewport()->width(), m_tiles->maximumViewportSize().width() - bar) - 1);
 	const QSize tile(room / (room / least), delegate->picture + LINES * m_tiles->fontMetrics().lineSpacing() + 2 * (EDGE + INSIDE) + 8);
 	if (tile != delegate->tile) {
 		delegate->tile = tile;
@@ -462,11 +484,26 @@ void FileView::resizeEvent(QResizeEvent *event)
 	QStackedWidget::resizeEvent(event);
 }
 
+/** Where it is narrow, the names need the room more than the other columns do. */
+void FileView::fitColumns()
+{
+	const int letter = fontMetrics().averageCharWidth(), room = m_table->viewport()->width();
+	const struct {
+		int column, least;
+	} last[] = {{FolderModel::Kind, 95}, {FolderModel::Modified, 62}, {FolderModel::Size, 38}};
+	for (const auto &c : last) {
+		if (const bool hide = room < letter * c.least; hide != m_table->isColumnHidden(c.column))
+			m_table->setColumnHidden(c.column, hide);
+	}
+}
+
 bool FileView::eventFilter(QObject *watched, QEvent *event)
 {
 	// Only now is it certain whether there is a scroll bar
 	if (event->type() == QEvent::Resize && watched == m_tiles->viewport() && mode() == Tiles)
 		layOut();
+	if (event->type() == QEvent::Resize && watched == m_table->viewport())
+		fitColumns();
 	return QStackedWidget::eventFilter(watched, event);
 }
 
@@ -536,6 +573,15 @@ void FileView::choose(const QList<QUrl> &urls)
 	selection()->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
 	selection()->select(all, QItemSelectionModel::ClearAndSelect);
 	view()->scrollTo(first);
+}
+
+void FileView::step(int by)
+{
+	const QModelIndex next = m_model->index(selection()->currentIndex().row() + by, FolderModel::Name);
+	if (!next.isValid())
+		return;
+	selection()->setCurrentIndex(next, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+	view()->scrollTo(next);
 }
 
 void FileView::chooseAll()

@@ -1,10 +1,13 @@
 """Wi-Fi, cable, VPN, hotspot and what a connection may give away. NetworkManager does the work."""
 import json
+import os
+import pathlib
 import re
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
 
 import fixes
+import speed
 from system import Failed, has, open_app, open_module, run
 from widgets import Choice, Page, Row, Switch, button, text
 
@@ -113,6 +116,18 @@ def privacy(*command):
     return json.loads(run("valcon-privacy", *command, "--json") or "{}")
 
 
+NOTICE_OFF = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "valcon-privacy/no-signin-check"
+
+
+def set_notice(on):
+    """valcon-signin.service looks for this file."""
+    if on:
+        NOTICE_OFF.unlink(missing_ok=True)
+    else:
+        NOTICE_OFF.parent.mkdir(parents=True, exist_ok=True)
+        NOTICE_OFF.touch()
+
+
 def vpns():
     """[(name, uuid, on)] of the saved VPNs."""
     return [(row["name"], row["uuid"], row["active"] == "yes") for row in saved() if row["kind"] in ("vpn", "wireguard")]
@@ -198,6 +213,27 @@ class Network(Page):
         self.share = share
         self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=True)
         self.hotspot.control.chosen.connect(self.turn_hotspot)
+        signin = self.card()
+        signin.row("Sign in to a network", "Opens the page that hotels, trains and cafés show before they let you onto the internet.",
+                   button("Sign in", lambda: self.do(lambda: open_app("valcon-privacy", "signin"))),
+                   words="hotel captive portal login airport cafe wifi").set_available(has("valcon-privacy"))
+        self.notice = signin.row(
+            "Notice sign-in pages", "After joining a network, Valcon asks Debian's server for one page, and tells you when the network answers "
+            "in its place.", Switch(), words="hotel captive portal", advanced=True)
+        self.notice.set_available(has("valcon-privacy"))
+        self.notice.control.chosen.connect(lambda on: self.do(lambda: set_notice(on)))
+        self.names = signin.row(
+            "Private name lookups", "Every web address is looked up first, and the network's owner can read which. "
+            "Quad9 or Cloudflare then sees them instead, and nobody on the way. A VPN keeps its own.",
+            Choice((("off", "Off"), ("quad9", "Quad9, blocks harmful sites"), ("cloudflare", "Cloudflare"))),
+            words="dns encrypted dot doh over tls resolver unbound privacy tracking", advanced=True)
+        self.names.set_available(has("valcon-privacy"))
+        self.names.control.chosen.connect(lambda service: self.do(lambda: run("valcon-privacy", "names", service, timeout=60)))
+        self.slow = self.card().row(
+            "Slow internet?", "Measures the way to your router, to the internet and back, and says which part is slow. "
+            "It takes about 15 seconds and downloads up to 100 MB.",
+            button("Test", lambda: self.mend(speed.test, self.slow, "Measuring. This takes about 15 seconds.")),
+            words="speed test speedtest latency ping lag bandwidth bufferbloat wifi slow connection")
         self.uuid = self.device = None
         self.scans = 0
         self.shown = None
@@ -216,6 +252,7 @@ class Network(Page):
             state["now"] = {**active, "uuid": uuid, "set": details(uuid), "address": addresses(active["name"])}
         if has("valcon-privacy"):
             state["privacy"] = privacy("status")
+            state["names"] = run("valcon-privacy", "names")
         shared = next((row for row in state["saved"] if row["name"] == HOTSPOT and row["active"] == "yes"), None)
         if shared:
             state["hotspot"] = dict(zip(("name", "password"), run(
@@ -242,6 +279,10 @@ class Network(Page):
         if look != self.shown:   # keep the rows, and the focus, while nothing changed
             self.shown = look
             self.range.replace_rows([self.network_row(n, known.get(n["name"])) for n in state["range"][:12]])
+        self.notice.control.show_value(not NOTICE_OFF.exists())
+        self.names.control.show_value(state.get("names", "off"))
+        self.dns.set_note("Not asked while private name lookups are on." if state.get("names", "off") != "off" else
+                          "Leave empty to use the network's own.")
         self.show_vpn(state)
         self.show_connection(state.get("now"))
         self.share.set_available(wireless)

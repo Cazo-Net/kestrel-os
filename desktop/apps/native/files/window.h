@@ -14,11 +14,14 @@ class KFilePlacesModel;
 class KNewFileMenu;
 class KUrlNavigator;
 class Places;
+class Quick;
 class QActionGroup;
 class QDropEvent;
 class QLabel;
 class QMenu;
+class QSlider;
 class QTabBar;
+class QToolButton;
 class Terminal;
 
 /** One tab: a folder, or two side by side. */
@@ -26,7 +29,7 @@ class Tab : public QSplitter
 {
 	Q_OBJECT
 public:
-	explicit Tab(QWidget *parent = nullptr);
+	explicit Tab(KFilePlacesModel *places, QWidget *parent = nullptr);
 	Pane *pane() const;	// the one that the user works in
 	Pane *other() const;
 	QList<Pane *> panes() const;
@@ -35,6 +38,7 @@ public:
 	void setActive(Pane *pane);
 
 private:
+	KFilePlacesModel *const m_places;
 	QPointer<Pane> m_active;
 };
 
@@ -55,6 +59,8 @@ public:
 	Terminal *terminal() const;
 	Places *places() const;
 	QAction *action(const QString &name) const;
+	/** The window that the space bar opens, or null as long as nobody asked for it. */
+	Quick *quickLook() const;
 
 	Tab *openTab(const QUrl &url, bool show = true);
 	void closeTab(int index);
@@ -85,6 +91,7 @@ private:
 	void count();
 	void showTab(int index);
 	void arrange();
+	void arrangeBars();
 	void freeSpace();
 
 	void copy(bool cut);
@@ -97,6 +104,7 @@ private:
 	void undo();
 	void toOther(bool move);
 	void properties();
+	void quick();
 	void analyze(const QStringList &paths);
 	void split();
 	void showTerminal(bool show);
@@ -112,8 +120,14 @@ private:
 	KFileItemActions *m_with;
 	KNewFileMenu *m_new;
 	KUrlNavigator *m_address;
+	QStackedWidget *m_where, *m_fields;	// the address, or the name of the first page, and the fields for searching
+	QWidget *m_commands;
+	QToolButton *m_here;
+	QList<QToolButton *> m_named, m_spare;	// buttons with words if there is room, and those that a narrow window has no room for
+	QSlider *m_zoom;
 	Places *m_places;
 	Details *m_details;
+	QPointer<Quick> m_quick;
 	QTabBar *m_bar;
 	QStackedWidget *m_tabs;
 	QSplitter *m_across, *m_down;
@@ -125,6 +139,7 @@ private:
 	QList<QUrl> m_closed;
 	QTimer m_soon;
 	QUrl m_measured;
-	bool m_wantsPlaces, m_wantsDetails;
+	bool m_wantsPlaces, m_wantsDetails, m_atStart = false;
+	int m_room = 0;	// that the buttons need with their words
 	int m_erasing = 0;	// jobs
 };

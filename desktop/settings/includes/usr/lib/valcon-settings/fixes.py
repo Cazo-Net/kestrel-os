@@ -167,13 +167,17 @@ def internet():
     if not active:
         return "No network is connected. Choose a Wi-Fi network above, or plug in a cable.", True
     said = answer()
+    if said != "yes" and has("valcon-privacy") and run("valcon-privacy", "signin", "--check", check=False, timeout=45) == "portal":
+        said = "portal"   # also seen where the lookups above don't work before the sign-in
     if said == "yes":
         return "The internet works.", False
     if said == "portal":
-        return "This network wants you to sign in first. Open the browser and go to any page.", False
+        return "This network wants you to sign in first. Choose Sign in above.", False
     privacy = json.loads(run("valcon-privacy", "status", "--json", check=False) or "{}") if has("valcon-privacy") else {}
     if privacy.get("state") == "blocked":
         return f"{privacy['title']}. {privacy['detail']}", False
+    if said == "no names" and privacy.get("names"):
+        return "Private name lookups get no answer in this network. Turn them off above to use the network's own server.", False
     own = details(run("nmcli", "-g", "GENERAL.CON-UUID", "device", "show", active["name"])).get("ipv4.dns", "--")
     if said == "no names" and own not in ("", "--"):
         return f"The DNS server set by hand, {own}, does not answer. Empty that field in the advanced settings above.", False

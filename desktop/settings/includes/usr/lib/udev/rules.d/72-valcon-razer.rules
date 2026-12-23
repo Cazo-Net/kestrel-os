@@ -1,0 +1,2 @@
+# Some Razer mice forget their settings without power, so they get them back.
+SUBSYSTEM=="hidraw", ACTION=="add", KERNELS=="0003:1532:*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="valcon-razer.service"

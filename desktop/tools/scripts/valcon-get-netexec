@@ -1,0 +1,7 @@
+#!/bin/sh
+# Install NetExec (the network execution tool, "nxc"). NetExec is free and open, but it
+# bundles third-party Windows helpers whose licences do not let Valcon redistribute them,
+# so it is installed from its own source instead of built into the image. Needs the internet.
+set -e
+echo "Installing NetExec from PyPI with pipx..."
+exec pkexec sh -c 'PIPX_HOME=/opt/valcon-netexec PIPX_BIN_DIR=/usr/local/bin pipx install netexec && echo "NetExec is installed. Run it with: nxc"'

@@ -13,8 +13,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps
 from desktop_test import KVM, TOP, VERSION, VM as LiveVM
 
 SLOW = 1 if KVM else 6
-USER, PASSWORD, PASSPHRASE = "robin", "Kestrel-flies-42", "open sesame 77"
-WEAK = "Summer2026"  # as a disk passphrase
+USER, PASSWORD, PASSPHRASE = "robin", "zy-1", "zy-12"  # short: the owner may choose any
 WIDTH, HEIGHT = 1920, 1080
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret"}
 # Keys that are elsewhere on a German keyboard, for --layout de.
@@ -111,14 +110,19 @@ class VM(LiveVM):
                     lines.setdefault((number, *f[1:5]), []).append((f[11], left + x + w / 2, top + y + h / 2))
         if len(parts) > 1:
             self.button = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-        return [(" ".join(w[0] for w in l), l) for l in lines.values()]
+        words = [(" ".join(w[0] for w in l), l) for l in lines.values()]
+        if any("output is not active" in text for text, _ in words):
+            self.key("shift")  # the desktop turns the screen off after five minutes without a key
+        return words
 
     def places(self, text, whole=False):
         """Centres of the text in all lines that contain it, or, with whole, that are it."""
-        want, found = text.lower().split(), []
+        # Tesseract sees the edge of a button or of a chosen row as a mark beside its label.
+        def bare(word):
+            return word.strip(".,:;&|?!>()\"'“”‘’").lower().replace("f", "t")  # it takes one for the other in Valcon's font
+        want, found = [bare(w) for w in text.split()], []
         for _, line in self.words():
-            # Tesseract sees the edge of a button as a mark beside its label.
-            plain = [w[0].strip(".,:;&|?!>\"'“”‘’").lower() for w in line]
+            plain = [bare(w[0]) for w in line]
             if whole and len(plain) != len(want):
                 continue
             for i in range(len(plain) - len(want) + 1):
@@ -297,7 +301,7 @@ def windows_disk(a):
 def answer_setup(vm, zone="", ask=True):
     """Go through the live system's setup: "Next", then "Try", unless the boot menu chose to install."""
     vm.wait_text("Welcome to Valcon", timeout=200)
-    vm.button_area = 0, .7, .5, .9  # the setup's button, left of its falcon
+    vm.button_area = .5, .7, .77, .9  # the setup's button, in its window
     if zone:
         time.sleep(2 * SLOW)
         vm.key("tab")
@@ -385,14 +389,18 @@ def install(vm, a, check):
             x, y = vm.find("After", whole=True)  # the label, not the hint that names it
             vm.click(x + WIDTH / 6, y - 77)  # the Windows partition in the bar "Current"
     else:
-        vm.press("Erase disk")
-    time.sleep(2 * SLOW)
-    if not a.encrypt:
-        vm.press("Encrypt system")  # it is on unless turned off
-    else:
+        # A slow guest can lose the first click, while the page still reads the disk.
+        for _ in range(3):
+            vm.press("Erase disk")
+            time.sleep(2 * SLOW)
+            if vm.find("Encrypt system"):
+                break
+    if a.encrypt:
+        vm.press("Encrypt system")  # it is off unless turned on
+        time.sleep(2 * SLOW)
         vm.press("Confirm passphrase")
         for field in range(2):
-            vm.type(WEAK if a.weak else PASSPHRASE)
+            vm.type(PASSPHRASE)
             vm.key("shift", "tab")
         time.sleep(2 * SLOW)
         vm.words()
@@ -402,22 +410,6 @@ def install(vm, a, check):
     vm.press("What is your name", dy=32)
     vm.type("Robin")
     vm.press("Choose a password to keep your account safe", dy=32)
-    vm.type("valcon")
-    vm.key("tab")
-    vm.type("valcon")
-    time.sleep(2 * SLOW)
-    vm.screenshot("06-weak-password")
-    vm.words()
-    check("The old shared password is refused", vm.button is None and vm.find("Password is too short") is not None)
-    vm.press("Choose a password to keep your account safe", dy=32)
-    for field in range(2):
-        vm.key("ctrl", "a")
-        vm.type("password1")
-        vm.key("tab")
-    time.sleep(2 * SLOW)
-    vm.words()
-    check("A common password is refused", vm.button is None and vm.find("dictionary check") is not None)
-    vm.press("Choose a password to keep your account safe", dy=32)
     for field in range(2):
         vm.key("ctrl", "a")
         vm.type(PASSWORD)
@@ -425,6 +417,8 @@ def install(vm, a, check):
         if field == 0:
             time.sleep(0.5)
     time.sleep(2 * SLOW)
+    vm.words()
+    check("The installer takes a short password", vm.button is not None)
     vm.screenshot("07-user")
     vm.forward("This is an overview of")
     time.sleep(4 * SLOW)
@@ -432,12 +426,6 @@ def install(vm, a, check):
     vm.forward("Continue with Installation")
     vm.screenshot("09-confirm")
     vm.key("ret")  # Install Now
-    if a.weak:
-        vm.wait_text("disk passphrase is too weak", timeout=300)
-        vm.screenshot("10-weak-passphrase")
-        rc, out = vm.sh("lsblk -no NAME /dev/vda; blkid /dev/vda")
-        check("A weak disk passphrase stops the installer before it changes the disk", out == "vda", out)
-        return
     if a.hibernated:
         vm.wait_text("Windows was not shut down completely", timeout=300)
         vm.screenshot("10-hibernated")
@@ -523,9 +511,10 @@ def log_in(vm, a, number, check):
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
     end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while not (home := vm.find("Open an app")) and time.time() < end:
+    date = vm.sh("LC_ALL=C date '+%b %-d'")[1].strip()  # as the bar at the top writes it
+    while not (bar := vm.find(date)) and time.time() < end:
         time.sleep(3)
-    check("The desktop shows its home screen", home)
+    check("The desktop shows its bar", bar, date)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
@@ -560,7 +549,6 @@ def main():
     p.add_argument("--bitlocker", action="store_true", help="Windows is locked and has made room itself; use with --windows")
     p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
     p.add_argument("--debian", action="store_true", help="only check that Valcon isn't installed where a Debian starts; use with --windows")
-    p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
     p.add_argument("--cpus", type=int, default=min(4, os.cpu_count() or 1))
@@ -591,7 +579,7 @@ def main():
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
-        if a.weak or a.hibernated or a.debian:
+        if a.hibernated or a.debian:
             raise Finished
 
         # First start from the disk, without the ISO.
@@ -604,7 +592,7 @@ def main():
         root = out.splitlines()[-1]
         check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
-        rc, out = vm.sh("for p in $(lsblk -nro NAME,PARTLABEL /dev/vda | awk '$2 ~ /^valcon/ {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
+        rc, out = vm.sh("for p in $(lsblk -nro NAME,TYPE,PTTYPE,PARTLABEL /dev/vda | awk '$2 == \"part\" && ($3 == \"dos\" || $4 ~ /^valcon/) {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && ! test -e /usr/sbin/sfdisk.distrib")
         check("Valcon's partitions start at full MiB, and the installer's sfdisk is gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
         needs = [l for l in (TOP / "desktop/undo/packages.list").read_text().split("\n") if l and l[0] != "#"]
         rc, out = vm.sh(f"apt-mark showmanual {' '.join(needs)} | wc -l; swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
@@ -613,7 +601,7 @@ def main():
               and undo["available"] and not undo["points"], out)
         rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
         check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
-        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
+        rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'import sys; sys.path[:0] = [\".\", \"/usr/lib/valcon\"]; from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
         check("Valcon Settings shows the system's disk once", out.endswith("[('valcon', '/')]"), out)
         if a.windows:
             before = (a.work / "checksum").read_text().split()
@@ -659,7 +647,12 @@ def main():
         check("Identity and network", f"Valcon OS {VERSION}" in out and ":connected" in out, out.replace("\n", "; "))
 
         rc, out = vm.sh("unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'; systemctl is-enabled apt-daily-upgrade.timer; apt-config dump APT::Periodic::Unattended-Upgrade")
-        check("Security updates install by themselves", "codename=trixie-security" in out and "enabled" in out and '"1"' in out, out.replace("\n", "; "))
+        check("Security updates install by themselves", "codename=trixie-security" in out and "codename=trixie-backports" in out and "enabled" in out and '"1"' in out, out.replace("\n", "; "))
+
+        rc, out = vm.sh("uname -r; linux-version list; apt-cache policy linux-image-amd64 mesa-libgallium | grep Installed; "
+                        "grep -A20 \"^menuentry 'Valcon OS with the older Linux'\" /boot/grub/grub.cfg | grep -o 'vmlinuz-6[^ ]*' | head -1; apt-get -s autoremove | grep -c ^Remv")
+        check("The newest Linux runs, and the start menu offers the older one",
+              out.split()[0].startswith("7.") and out.count("~bpo13") == 2 and "vmlinuz-6.12." in out and out.endswith("\n0"), out.replace("\n", "; "))
 
         # Updates: install a package, rebuild what kernel and GRUB updates rebuild, restart.
         proxy = f"-o Acquire::http::Proxy={a.apt_proxy}" if a.apt_proxy else ""

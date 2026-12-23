@@ -29,6 +29,7 @@ public:
 	~FolderModel() override;
 
 	void open(const QUrl &url, bool again = false);
+	/** Show nothing. */
 	void stop();
 	QUrl url() const;
 	/** The folder itself. Null until it is listed. */

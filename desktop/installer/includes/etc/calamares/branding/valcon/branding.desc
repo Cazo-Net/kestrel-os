@@ -2,7 +2,7 @@
 componentName: valcon
 welcomeStyleCalamares: false
 welcomeExpandingLogo: false
-windowExpanding: normal
+windowExpanding: noexpand  # or the summary makes the window higher than the screen, and "Install" is out of reach
 windowSize: 1040px,700px
 windowPlacement: center
 sidebar: widget

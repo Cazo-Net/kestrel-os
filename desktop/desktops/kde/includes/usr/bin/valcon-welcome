@@ -14,6 +14,7 @@ import pathlib
 import subprocess
 import sys
 import time
+from functools import partial
 
 SEEN = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state") / "valcon/welcome-seen"
 LIVE = pathlib.Path("/run/live/medium")
@@ -92,17 +93,38 @@ def tool_count():
     return len([s for s in stages if s != "Data"])
 
 
-def card(icon, title, text, *more):
-    """A picture with a title and a sentence, and more widgets at its right."""
+class Door(surface.Reached, QAbstractButton):
+    """A card that opens something, wherever one clicks on it."""
+
+    def __init__(self, icon, title, text, action):
+        super().__init__()
+        self.setLayout(ui.box(*about(icon, title, text), across=True, margins=(18, 16, 34, 16), gap=16))
+        self.layout().setStretch(1, 1)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setAccessibleName(f"Open {title}")
+        self.setAccessibleDescription(text)
+        self.clicked.connect(lambda: action())
+
+    def paintEvent(self, _event):
+        p, tones, box = QPainter(self), surface.Tones(self), QRectF(self.rect())
+        surface.sheet(p, box, tones, lift=.035 if self.underMouse() else 0, focus=self.reached())
+        surface.line_icon(p, "chevron-right", QRectF(box.right() - 28, round(box.center().y() - 8), 16, 16), tones.quiet)
+
+
+def about(icon, title, text):
+    """A picture, and a title with a sentence."""
     picture = QLabel()
     picture.setFixedSize(44, 44)
     picture.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("valcon")).pixmap(picture.size(), picture.devicePixelRatioF()))
-    result = ui.Card(across=True, gap=16)
-    row = result.layout()
-    row.addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
-    row.addLayout(ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4), 1)
-    for widget in more:
-        row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+    return ui.box(picture, 1), ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4)
+
+
+def card(icon, title, text):
+    result = ui.Card(*about(icon, title, text), across=True, gap=16)
+    result.layout().setStretch(1, 1)
     return result
 
 
@@ -184,8 +206,9 @@ class Tour(ui.ThemeWatch, QDialog):
         self.live = LIVE.is_dir()
         self.jobs, self.running = [], None
         self.pages = QStackedWidget()
-        for page in (self.welcome_page(), self.themes_page(), self.shortcuts_page(), self.apps_page(), self.ready_page()):
-            self.pages.addWidget(page)
+        pages = self.welcome_page(), self.themes_page(), self.shortcuts_page(), self.apps_page(), self.ready_page()
+        for page in pages:
+            self.pages.addWidget(surface.Scroll(page))  # on a low screen, or with large text
 
         self.skip = ui.button("Skip the tour", self.accept)
         self.skip.setFlat(True)
@@ -204,7 +227,9 @@ class Tour(ui.ThemeWatch, QDialog):
         self.show_page(0)
         # The page of the apps needs more height when all of them are installed.
         width = min(1080, self.screen().availableGeometry().width() - 60)
-        self.resize(width, max(600, self.layout().heightForWidth(width)))
+        high = max(page.layout().heightForWidth(width) for page in pages) + foot.sizeHint().height()
+        self.resize(width, min(max(600, high), self.screen().availableGeometry().height() - 60))
+        self.setMinimumSize(700, 420)
 
     # Moving through the tour
     def go(self, step):
@@ -280,11 +305,7 @@ class Tour(ui.ThemeWatch, QDialog):
         if count := tool_count():
             apps.append(("utilities-terminal", "Security tools", f"{count} tools, in the Start menu under Security.",
                          ("konsole", "--hold", "-e", "valcon-tools")))
-        cards = []
-        for icon, title, text, command in apps:
-            button = ui.button("Open", lambda c=command: self.start(*c))
-            button.setAccessibleName(f"Open {title}")
-            cards.append(card(icon, title, text, button))
+        cards = [Door(icon, title, text, partial(self.start, *command)) for icon, title, text, command in apps]
         return self.page("Meet your tools", "Open one now, or find them later in the Start menu.", self.grid(cards, 3))
 
     def ready_page(self):
@@ -293,9 +314,8 @@ class Tour(ui.ThemeWatch, QDialog):
                       "Without permission it is illegal in many countries."),
                  card("valcon-welcome", "Take the tour again", "Open the Start menu and type “tour”.")]
         if not self.live and installed("valcon-move"):
-            button = ui.button("Open", lambda: self.start("kstart", "--application", "valcon-move"))
-            button.setAccessibleName("Open Move from Windows")
-            notes.insert(1, card("valcon-move", "Coming from Windows?", "Bring your files and browser bookmarks along. Windows keeps everything.", button))
+            notes.insert(1, Door("valcon-move", "Coming from Windows?", "Bring your files and browser bookmarks along. Windows keeps everything.",
+                                 partial(self.start, "kstart", "--application", "valcon-move")))
         if self.live and installed("io.calamares.calamares"):
             notes.append(card("valcon-install", "Keep Valcon on this computer",
                               "Open the Start menu and type “install”. The installer shows you a summary before it changes a disk."))

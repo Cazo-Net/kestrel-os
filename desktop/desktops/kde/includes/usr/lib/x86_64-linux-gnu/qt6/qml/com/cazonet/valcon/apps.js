@@ -15,6 +15,7 @@ const lines = {
     "valcon-vault": "notes",
     "valcon-netscan": "network",
     "valcon-monitor": "activity",
+    "valcon-camera": "video",
     "valcon-files": "folder",
     "valcon-editor": "code",
     "valcon-security": "shield-lock",
@@ -74,6 +75,7 @@ const lines = {
     "com.obsproject.Studio": "video",
     "audacity": "wave-sine",
     "steam": "device-gamepad-2",
+    "com.valvesoftware.Steam": "device-gamepad-2",
     "virt-manager": "server-2",
     "org.wireshark.Wireshark": "wave-square",
 };
@@ -92,6 +94,7 @@ const names = {
     "valcon-store": "Store",
     "valcon-netscan": "Scanner",
     "valcon-monitor": "Monitor",
+    "valcon-camera": "Camera",
     "valcon-security": "Security",
     "valcon-backup": "Backup",
     "valcon-move": "Move",

@@ -814,7 +814,7 @@ class Scroll(QScrollArea):
         self.bar = QScrollBar(Qt.Orientation.Vertical, self)
         self.bar.hide()
         inner = self.verticalScrollBar()
-        inner.rangeChanged.connect(self.fit)
+        inner.rangeChanged.connect(self.place_bar)
         inner.valueChanged.connect(self.bar.setValue)
         self.bar.valueChanged.connect(inner.setValue)
         QApplication.instance().focusChanged.connect(self.keep_in_sight)
@@ -825,7 +825,7 @@ class Scroll(QScrollArea):
         if before and now and page and page.isAncestorOf(now) and QApplication.mouseButtons() == Qt.MouseButton.NoButton:
             self.ensureWidgetVisible(now, 0, 30)
 
-    def fit(self):
+    def place_bar(self):
         inner, wide = self.verticalScrollBar(), self.bar.sizeHint().width()
         self.bar.setRange(inner.minimum(), inner.maximum())
         self.bar.setPageStep(inner.pageStep())
@@ -837,7 +837,7 @@ class Scroll(QScrollArea):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.fit()
+        self.place_bar()
 
 
 class Entry(QStyledItemDelegate):

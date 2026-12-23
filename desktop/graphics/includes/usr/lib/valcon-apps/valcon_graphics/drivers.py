@@ -40,10 +40,6 @@ class Driver:
     files: dict = field(default_factory=dict)
     # Instead of a package source: a list of the packages on a website, with their checksums.
     pinned: str = ""
-    # The parts of Debian's backports that it takes packages from.
-    backports: tuple = ()
-    # An entry for the start menu: its text and where it goes.
-    entry: tuple = ()
 
     def record(self):
         return addon.Record(STATE / f"{self.name}.json")
@@ -114,23 +110,6 @@ SIGNING = ("A signing key", "This computer uses Secure Boot, which lets only app
            "sign the driver, and you approve it when you restart. Someone who gets administrator rights could use it to "
            "add their own code to the system's core.")
 VULKAN = "mesa-vulkan-drivers"
-MESA = Driver(
-    name="mesa",
-    title="Newer drivers for games",
-    short="newer drivers",
-    about="The free drivers for your card are part of Valcon. Debian also has a newer version of the part that games use, "
-          "called Vulkan. Many new games need it, and newer cards are faster with it.",
-    packages=(VULKAN,),
-    gigabytes=1,
-    changes=(
-        ("A newer version of the free Vulkan drivers", "Games and some 3D programs use them. Your desktop keeps the drivers "
-         "it has."),
-        ("One more Debian package source", "Debian's backports, limited to these drivers. Their updates come with your "
-         "others, but Debian's security team does not look after them."),
-    ),
-    warnings=("Restart programs that use 3D, such as Steam, afterwards.",),
-    files=files("mesa"),
-    backports=("main",))
 AMD = Driver(
     name="amd",
     title="AMD's rendering runtime",
@@ -146,33 +125,8 @@ AMD = Driver(
     ),
     warnings=("Restart the computer afterwards.",),
     files=files("amd", ("amd.sources", source("amd")), ("amd.rules", "/etc/udev/rules.d/70-valcon-amd.rules")))
-CORE, CORE_HEADERS = "linux-image-amd64", "linux-headers-amd64"
-HARDWARE = Driver(
-    name="hardware",
-    title="Newer Linux for new hardware",
-    short="newer Linux",
-    about="For a computer or a graphics card that is newer than Valcon, or when Wi-Fi, sound or sleep don't work on a new "
-          "laptop. It brings Debian's newer Linux and drivers. If everything works here, you don't need it.",
-    packages=(CORE,),
-    gigabytes=3,
-    changes=(
-        ("A newer Linux, the core of the system", "It knows more hardware. The one you have stays beside it, so you can always "
-         "start with that."),
-        ("Newer firmware and graphics drivers", "The software that runs inside Wi-Fi, sound and graphics chips, and the free "
-         "drivers that draw the desktop."),
-        ("One more Debian package source", "Debian's backports, limited to these parts. Their updates come with your others, but "
-         "Debian's security team does not look after them, so fixes can take longer."),
-    ),
-    warnings=("The download is about 400 MB. Restart the computer afterwards.",
-              "If it doesn't start well then, restart again, tap F4 until the start menu shows and choose \"Valcon OS with the "
-              "standard Linux\". Then remove this here."),
-    files=files("hardware"),
-    backports=("main", "non-free-firmware"),
-    entry=("boot-menu-hardware", "/etc/grub.d/43_valcon-hardware"))
-# The packages that HARDWARE takes from the backports, with those that come along. The Vulkan drivers belong to MESA.
-NEWER = re.compile(r"linux-(image|binary|modules|base|headers|kbuild)\b|firmware-|mesa-(libgallium|va-drivers|vdpau-drivers)\b"
-                   r"|lib(gl1-mesa-dri|glx-mesa0|egl-mesa0|gbm1)\b")
-DRIVERS = {driver.name: driver for driver in (NVIDIA, NVIDIA_580, MESA, AMD, HARDWARE)}
+CORE = "linux-image-amd64"
+DRIVERS = {driver.name: driver for driver in (NVIDIA, NVIDIA_580, AMD)}
 
 
 def has_account():
@@ -192,25 +146,13 @@ def nvidia_here():
 
 def fits(driver):
     """True if this computer has a card that the driver is for."""
-    if driver is HARDWARE:
-        return True  # it is also for Wi-Fi, sound and everything else
-    if driver.nvidia:
-        return driver is for_nvidia()
-    return cards.amd_renders() if driver is AMD else any(card.in_mesa for card in cards.cards())
+    return driver is for_nvidia() if driver.nvidia else cards.amd_renders()
 
 
 def for_games():
     """The drivers that games on this computer need, and that are not here yet."""
-    nvidia, here = for_nvidia(), [driver for driver in DRIVERS.values() if driver.record().get("finished")]
-    # The free driver is only for the NVIDIA cards that NVIDIA's own one leaves out.
-    free = any(card.in_mesa and not (nvidia and card.vendor == cards.NVIDIA) for card in cards.cards())
-    wanted = [MESA] if free and MESA not in here else []
-    return wanted + ([nvidia] if nvidia and not any(driver.nvidia for driver in here) else [])
-
-
-def too_new(card):
-    """True if this card may need HARDWARE."""
-    return card.vendor in (cards.AMD, cards.INTEL) and not card.driver and not left_out() and not HARDWARE.record()
+    nvidia = for_nvidia()
+    return [nvidia] if nvidia and not any(driver.nvidia and driver.record().get("finished") for driver in DRIVERS.values()) else []
 
 
 def changes(driver):
@@ -275,11 +217,6 @@ def install(driver, live=False, without_card=False):
         names = [*driver.packages]
         if driver.nvidia:
             names.append(CORE)  # the headers in Debian fit its newest kernel, so that has to come along
-        add_backports(driver)
-        if driver is MESA:
-            names = vulkan_packages() or names
-        elif driver is HARDWARE:
-            names = keep_standard_core(record)
         if pathlib.Path(source(driver.name)).exists():
             refresh(source(driver.name))
         with addon.span(0, .9), packages_of(driver, "amd64", names) as packages:
@@ -288,12 +225,9 @@ def install(driver, live=False, without_card=False):
             check_module()
             with addon.span(.9, 1):
                 add_steam_part()
-        elif driver is HARDWARE and nvidia_here():
-            check_module()
         elif driver is AMD:
             subprocess.run(["udevadm", "control", "--reload"])
             subprocess.run(["udevadm", "trigger", "--subsystem-match=kfd"])
-        boot_menu(driver, True)
         record.save(finished=True)
     except (Exception, KeyboardInterrupt) as error:
         say(f"\n{error or 'Stopped.'}\nUndoing the changes made so far.")
@@ -302,93 +236,8 @@ def install(driver, live=False, without_card=False):
     say(f"\n{driver.title}: installed.")
     if driver.nvidia and blocked():
         approve()
-    elif driver is not MESA:
-        say("Restart the computer to use it." + (f" {BLACK}" if driver.nvidia else ""))
-
-
-def vulkan_packages():
-    """The free Vulkan drivers that are installed. The 64-bit and the 32-bit one have to be of the same version."""
-    return sorted(addon.installed() & {VULKAN, f"{VULKAN}:i386"})
-
-
-def add_backports(driver):
-    """Add Debian's backports for this driver, unless this system has them already."""
-    if text := "".join(addon.debian_source(part, "-backports") for part in driver.backports):
-        addon.put("# Added by Valcon Graphics for newer drivers, and deleted when they are removed.\n" + text, source(driver.name))
-
-
-def older(packages):
-    """Go back to the versions that belong to this Debian."""
-    wanted = []
-    for package in packages:
-        lines = addon.output("apt-cache", "madison", package.split(":")[0]).splitlines()
-        if version := next((line.split("|")[1].strip() for line in lines if "-backports/" not in line), ""):
-            wanted.append(f"{package}={version}")
-    return wanted
-
-
-def go_back(packages, *gone):
-    """Install Debian's own versions of these packages again, and take away the ones in gone in the same step."""
-    if (wanted := older(packages)) or gone:
-        along = addon.came_along(packages)
-        # Again even if this is the version here, because an interruption can leave it half unpacked.
-        # Firmware moves between its packages from one version to the next, so they may overwrite each other's files.
-        addon.apt("install", "-y", "--no-install-recommends", "--reinstall", "--allow-downgrades", "--purge",
-                  "-o", "Dpkg::Options::=--force-overwrite", *wanted, *(f"{package}-" for package in gone))
-        addon.mark_auto(along)
-
-
-def from_backports():
-    """The packages of HARDWARE that are here in a version from Debian's backports."""
-    here = addon.native()
-    rows = addon.output("dpkg-query", "-W", "-f", "${binary:Package}\t${Version}\t${db:Status-Abbrev}\n").splitlines()
-    return {name.removesuffix(here) for name, version, status in (row.split("\t") for row in rows)
-            if "~bpo" in version and status[1] not in "nc" and NEWER.match(name)}
-
-
-def keep_standard_core(record):
-    """Keep Debian's own core when the newer one comes. Returns the packages to get in their newer version."""
-    here = addon.installed()
-    cores = sorted(name for name in here if re.match(r"linux-image-\d", name))
-    record.save(had=sorted(from_backports()), kept=sorted(addon.came_along(cores)))
-    if record["kept"]:  # apt would call them unneeded, because the newest core is another one now
-        addon.run("apt-mark", "manual", *record["kept"], stdout=subprocess.DEVNULL)
-    return [CORE] + sorted(name for name in here if name != CORE and NEWER.match(name)
-                           and not re.match(r"linux-(?!headers-amd64|base$)", name))
-
-
-def standard_core(record):
-    """Take HARDWARE's packages away, and put the versions of this Debian in their place."""
-    before = addon.installed()
-    # Written down first: when this is cut short, a package can have its older version already, but only half unpacked.
-    newer = (from_backports() - {*record.get("had", [])}) | before.intersection(record.get("leaving", []))
-    record.save(leaving=sorted(newer))
-    # First the core that the computer will start with, so that there is one at every moment.
-    if first := newer & {CORE, CORE_HEADERS}:
-        with addon.span(0, .4):
-            go_back(sorted(first))
-    back = {name for name in newer - first if older([name])}
-    with addon.span(.4, .9):
-        go_back(sorted(back), *sorted(newer - first - back))
-    addon.mark_auto(addon.installed() & {*record.get("kept", [])})
-    if driver := nvidia_here():  # what it needs for the older core goes when it goes
-        ours, new = driver.record(), {name for name in addon.installed() - before if "headers" in name or "kbuild" in name}
-        ours.save(packages=sorted(new.union(ours["packages"])))
-        addon.mark_auto(new)
-
-
-def boot_menu(driver, offered):
-    """Offer a start without this in the start menu, for when it doesn't work here."""
-    if not driver.entry:
-        return
-    text, entry = driver.entry[0], pathlib.Path(driver.entry[1])
-    if offered:
-        addon.put(DATA / text, entry)
-        entry.chmod(0o755)
     else:
-        entry.unlink(missing_ok=True)
-    if pathlib.Path("/boot/grub/grub.cfg").exists():
-        addon.run("update-grub")
+        say("Restart the computer to use it." + (f" {BLACK}" if driver.nvidia else ""))
 
 
 def next_core():
@@ -427,18 +276,8 @@ def remove(driver):
         drop_steam_part()
     for target in driver.files.values():
         pathlib.Path(target).unlink(missing_ok=True)
-    if driver is MESA:
-        go_back(vulkan_packages())
-    elif driver is HARDWARE:
-        standard_core(record)
-    # Only now, because apt does nothing at all when it can't find the version of a package that is half unpacked.
-    pathlib.Path(source(driver.name)).unlink(missing_ok=True)
-    for other in DRIVERS.values():
-        if other is not driver and other.record():
-            add_backports(other)  # it may have used the source of this one
     subprocess.run(["apt-get", "-q", "update"], stdin=subprocess.DEVNULL)  # drop the old package lists
     addon.remove_packages(record, *driver.packages)
-    boot_menu(driver, False)
     if driver.nvidia:
         if record["new_account"] and has_account():
             addon.run("userdel", ACCOUNT)
@@ -448,7 +287,7 @@ def remove(driver):
     record.delete()
     if not any(STATE.iterdir()):
         STATE.rmdir()
-    say(f"\n{driver.title}: removed." + ("" if driver is MESA else " Restart the computer."))
+    say(f"\n{driver.title}: removed." + " Restart the computer.")
 
 
 def brief(card):
@@ -492,12 +331,11 @@ def advice(card):
         return ("This card uses a free driver, which is slower in games and 3D." +
                 (" It is too old for the drivers that NVIDIA still looks after." if too_old else ""))
     if not card.driver:
-        return f"No driver runs this card. {slow}" + (" It may be newer than Valcon. A newer Linux can help." if too_new(card) else "")
+        return f"No driver runs this card. {slow}" + (" It may be newer than Valcon." if card.vendor in (cards.AMD, cards.INTEL) else "")
     if card.driver == "radeon":
         return "This card works, but it is too old for most new games. Its driver is part of Valcon."
     if card.vendor in (cards.AMD, cards.INTEL):
-        return "Ready for games and 3D. " + ("Games use the newer drivers from Debian." if MESA.record().get("finished") else
-                                             "Its driver is part of Valcon, and new games can need a newer one.")
+        return "Ready for games and 3D. Its driver is part of Valcon."
     return "This card shows the desktop, but it can't speed up games and 3D."
 
 
@@ -512,9 +350,8 @@ def too_slow(found):
 
 
 def other_core():
-    """True if the computer has to restart, because it runs another core than the one that HARDWARE brought or took away."""
-    running = os.uname().release
-    return bool(HARDWARE.record().get("finished")) and running != next_core() or not pathlib.Path("/lib/modules", running).exists()
+    """True if an update took the running core away, so that no more of its drivers can be loaded."""
+    return not pathlib.Path("/lib/modules", os.uname().release).exists()
 
 
 def waiting():

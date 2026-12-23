@@ -34,6 +34,9 @@ HARDWARE = ("drive-harddisk drive-harddisk-root drive-partition drive-multidisk 
 
 SIZES = {"apps": (22, 512, "Applications"), "lines": (16, 31, "Actions"), "large": (32, 512, "Places"), "files": (32, 512, "MimeTypes"),
          "files-small": (16, 31, "MimeTypes"), "emblems": (8, 64, "Emblems")}
+# On a screen with larger letters, KDE looks for a small icon in twice or three times its size. Without these
+# folders it would find the large, colored drawing in place of the line icon.
+SCALED = {f"{directory}@{scale}x": (directory, scale) for directory in ("lines", "files-small") for scale in (2, 3)}
 
 
 def write(directory, names, size, body):
@@ -113,13 +116,20 @@ Inherits={base},hicolor
 Example=utilities-terminal
 FollowsColorScheme=true
 Directories={directories}
+ScaledDirectories={scaled}
 """
-for directory, (smallest, largest, context) in SIZES.items():
-    index += f"\n[{directory}]\nSize={min(64, max(22, smallest))}\nMinSize={smallest}\nMaxSize={largest}\nContext={context}\nType=Scalable\n"
+for directory, (source, scale) in ({d: (d, 1) for d in SIZES} | SCALED).items():
+    smallest, largest, context = SIZES[source]
+    index += (f"\n[{directory}]\nSize={min(64, max(22, smallest))}\nScale={scale}\nMinSize={smallest}\nMaxSize={largest}\n"
+              f"Context={context}\nType=Scalable\n")
 light = THEME.with_name("ValconLight")
 light.mkdir(exist_ok=True)
 for theme, name, base in ((THEME, "Dark", "breeze-dark"), (light, "Light", "breeze")):
-    (theme / "index.theme").write_text(index.format(name=name, base=base, directories=",".join(SIZES)))
+    (theme / "index.theme").write_text(index.format(name=name, base=base, directories=",".join(SIZES), scaled=",".join(SCALED)))
+    for directory, (source, _) in SCALED.items():
+        link = theme / directory
+        link.unlink(missing_ok=True)
+        link.symlink_to(source)
 for directory in SIZES:
     link = light / directory
     link.unlink(missing_ok=True)

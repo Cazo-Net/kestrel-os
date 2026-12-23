@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Open as a Disk
+Comment=Show the files in an image of a disc or a disk, without changing it
+Exec=/usr/bin/valcon-disk-image %f
+Icon=media-optical
+NoDisplay=true
+StartupNotify=true
+MimeType=application/vnd.efi.iso;application/vnd.efi.img;application/x-cd-image;application/x-raw-disk-image;

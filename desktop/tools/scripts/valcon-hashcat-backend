@@ -1,0 +1,7 @@
+#!/bin/sh
+# Install pocl, Hashcat's processor (CPU) backend. It is kept out of the image because it is
+# large (about 600 MB). A graphics card driver brings its own backend and needs none of this.
+set -e
+echo "This installs the processor backend for Hashcat (about 600 MB to download)."
+echo "A graphics card does not need it."
+exec pkexec sh -c 'apt-get update && apt-get install -y pocl-opencl-icd'

@@ -1,0 +1,251 @@
+"""The hunter's reports to bug bounty programs, from the first note until they are sent. No window and no network code here.
+
+A report is a file in the workspace, so it is sealed, backed up and deleted together with it. Valcon fills in only what it
+knows. The hunter says how the bug works and what it is good for, because no scanner knows that.
+"""
+import datetime
+import difflib
+import json
+import re
+from dataclasses import asdict, dataclass, field
+
+from valcon_ai.scope import ScopeError, Target, matches, parse_host
+from valcon_ai.text import clean, line
+
+from .bounty import OTHERS, ascii_name, split
+from .platforms import PlatformError, Unsure
+from .space import hold
+
+FOLDER, PICTURES = "reports", "screenshots"
+SEVERITIES = ["critical", "high", "medium", "low"]
+LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the platform's form takes
+# What must not go to anyone: keys and sessions, which a copied request often holds. (what it is, how it looks)
+SECRETS = [("a cookie", re.compile(r"^\s*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
+           ("a login header", re.compile(r"\bauthorization\s*:\s*(?:basic|bearer|token|digest)\s+[A-Za-z0-9._~+/=:-]{8,}", re.I)),
+           ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
+           ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+           ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))]
+
+
+@dataclass
+class Draft:
+    number: int = 0
+    title: str = ""
+    target: str = ""            # the address where the bug is
+    severity: str = ""
+    weakness: str = ""          # as in Program.weaknesses
+    summary: str = ""
+    steps: str = ""
+    impact: str = ""
+    evidence: str = ""
+    answers: dict = field(default_factory=dict)     # to the program's own questions
+    issue: str = ""             # the scanner's words that it began with
+    given: str = ""             # the steps that Valcon filled in, which alone are no report
+    state: str = "draft"        # draft, sending, sent
+    sent: str = ""              # its number on the platform, if Valcon knows it
+    day: str = ""               # on which it was sent
+    changed: str = ""
+    pictures: list = field(default_factory=list)    # names in the workspace's screenshots, which the hunter adds on the platform's page
+
+
+def now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def every(folder):
+    """The reports in a workspace, the one that was changed last first."""
+    found = []
+    for path in (folder / FOLDER).glob("*.json"):
+        if path.stem.isdigit():
+            try:
+                found.append(load(folder, int(path.stem)))
+            except ScopeError:
+                continue
+    return sorted(found, key=lambda d: d.changed, reverse=True)
+
+
+def load(folder, number):
+    try:
+        saved = json.loads((folder / FOLDER / f"{number:03d}.json").read_text())
+        d = Draft(**{k: saved[k] for k in Draft.__dataclass_fields__ if k in saved})
+        if not all(isinstance(getattr(d, k), str) for k in Draft.__dataclass_fields__ if k not in ("number", "answers", "pictures")) or not isinstance(d.answers, dict) or not isinstance(d.pictures, list):
+            raise ValueError("it is not a report")
+        d.number, d.answers, d.pictures = number, {str(k): str(v) for k, v in d.answers.items()}, [str(n) for n in d.pictures]
+        return d
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        raise ScopeError(f"This report can't be read: {line(e)}") from None
+
+
+def save(folder, d):
+    """Keep a report. A new one gets the next number."""
+    place = folder / FOLDER
+    place.mkdir(mode=0o700, exist_ok=True)
+    d.number = d.number or max((int(p.stem) for p in place.glob("*.json") if p.stem.isdigit()), default=0) + 1
+    d.changed = now()
+    tmp = place / f"{d.number:03d}.new"
+    tmp.write_text(json.dumps(asdict(d), indent=1, ensure_ascii=False))
+    tmp.replace(place / f"{d.number:03d}.json")
+    return d
+
+
+def delete(folder, d):
+    (folder / FOLDER / f"{d.number:03d}.json").unlink(missing_ok=True)
+
+
+def from_issue(i):
+    """A report that begins with what a scan reported. It still lacks what only the hunter can say."""
+    steps = f"1. Open {i['at']}\n2. "
+    shown = "\n".join(i["shown"])
+    return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
+                 summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
+
+
+def pictures(folder):
+    """The pictures and recordings that were taken on this workspace's desktop, the newest first."""
+    try:
+        found = [(p.stat().st_mtime, p.name) for p in (folder / PICTURES).iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    return [name for _, name in sorted(found, reverse=True)]
+
+
+def host_of(target):
+    """The host of an address that the hunter typed, as the scope check wants it, or raise ScopeError."""
+    text = target.strip().split()[0] if target.strip() else ""
+    if not text:
+        raise ScopeError("Say where the bug is")
+    host, _port, _path = split(text)
+    return Target(host).text
+
+
+def asset(target, entries):
+    """The program's own entry that a target belongs to, the most exact one, or None."""
+    exact = next((e for e in entries if e.inside and e.text.strip().lower() == target.strip().lower()), None)
+    if exact:
+        return exact
+    try:
+        host = parse_host(host_of(target))
+    except (ScopeError, IndexError, ValueError):
+        return None
+    best = None
+    for e in entries:
+        if not e.inside or e.kind in OTHERS:
+            continue
+        for word in re.split(r"[\s,;]+", clean(e.text).lower()):
+            try:
+                name, _port, path = split(word)
+                hit = not path and matches(host, ascii_name(name))
+            except (ScopeError, ValueError):
+                continue
+            if hit and (best is None or len(name.removeprefix("*.")) > best[0]):
+                best = len(name.removeprefix("*.")), e
+    return best and best[1]
+
+
+def words(text):
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower())} - {"with", "that", "this", "from", "without", "missing", "security", "vulnerability", "issues", "reports", "other"}
+
+
+def check(d, program, scope, others=()):
+    """(what is missing before it can be sent, what to think about first). others are titles of the hunter's other reports to this program."""
+    missing, hints = [], []
+    a = asset(d.target, program["entries"])
+    if len(d.title.strip()) < 8:
+        missing.append("A title that names the bug and the place")
+    if not d.target.strip():
+        missing.append("Where the bug is")
+    elif not (a and a.kind in OTHERS):
+        try:
+            scope.check(host_of(d.target))
+        except (ScopeError, IndexError, ValueError):
+            hints.append("Valcon can't confirm that this target is in scope. Compare it with the program's page.")
+    if len(d.steps.strip()) < 20 or d.steps.strip() == d.given.strip():
+        missing.append("The steps that show the bug, so that anyone can repeat them")
+    if len(d.impact.strip()) < 20:
+        missing.append("What an attacker gains from it")
+    if d.severity not in SEVERITIES:
+        missing.append("How serious it is")
+    if "weakness" in program["needs"] and not d.weakness:
+        missing.append("The kind of weakness, which this program requires")
+    if "asset" in program["needs"] and not (a and a.number):
+        missing.append("A target from the program's own list, which this program requires")
+    missing += [f"An answer to: {q['label']}" for q in program["questions"] if q["required"] and not d.answers.get(q["id"], "").strip()]
+    text = "\n".join((d.title, whole(d, program["key"]), *d.answers.values()))
+    if (most := LONGEST.get(program["key"])) and len(text) > most:
+        missing.append(f"A shorter text. {program['platform']} takes {most:,} characters")
+    for what, look in SECRETS:
+        if look.search(text):
+            hints.append(f"The text seems to hold {what}. Replace it with stars if it is real.")
+    if a and a.most in SEVERITIES and d.severity in SEVERITIES and SEVERITIES.index(d.severity) < SEVERITIES.index(a.most):
+        hints.append(f"The program accepts at most {a.most} for {line(a.text, 80)}.")
+    if a and a.pays is False:
+        hints.append(f"The program pays no bounty for {line(a.text, 80)}.")
+    name = next((n for number, n in program["weaknesses"] if number == d.weakness), "")
+    about = words(f"{d.title} {name}")
+    for title, *_ in program["unwanted"]:
+        if (w := words(title)) and len(w & about) * 2 >= len(w):
+            hints.append(f"The program doesn't reward this: {line(title, 160)}. Check whether yours is one of them.")
+    for other in others:
+        if d.title.strip() and difflib.SequenceMatcher(None, d.title.lower(), other.lower()).ratio() > .72:
+            hints.append(f"You already have a similar report: {line(other, 120)}")
+            break
+    return missing, hints
+
+
+def whole(d, key=""):
+    """The text of a report in the form that the platform's own page asks for. HackerOne has a field of its own for the impact."""
+    parts = [("Summary", d.summary), ("Where", f"`{d.target.strip().replace('`', '%60')}`" if d.target.strip() else ""), ("Steps to reproduce", d.steps), ("Evidence", fence(d.evidence))]
+    if key != "hackerone":
+        parts.insert(3, ("Impact", d.impact))
+    return "\n\n".join(f"## {name}\n\n{text.strip()}" for name, text in parts if text.strip())
+
+
+def fence(text):
+    """Text that is shown letter by letter. The fence is longer than any inside it, so nothing in the text can end it."""
+    if not text.strip():
+        return ""
+    ticks = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
+    return f"{ticks}\n{text.strip()}\n{ticks}"
+
+
+def fields(d, program):
+    """What HackerOne's API takes, without the program's name."""
+    found = {"title": d.title.strip(), "vulnerability_information": whole(d, "hackerone"), "impact": d.impact.strip(), "severity_rating": d.severity}
+    if d.weakness.isdigit():
+        found["weakness_id"] = int(d.weakness)
+    if (a := asset(d.target, program["entries"])) and a.number.isdigit():
+        found["structured_scope_id"] = int(a.number)
+    if answers := [{"custom_field_attribute_id": int(q["id"]), "value": d.answers[q["id"]].strip()} for q in program["questions"] if d.answers.get(q["id"], "").strip()]:
+        found["custom_field_values"] = answers
+    return found
+
+
+def send(folder, d, program, platform):
+    """Submit a report, once. If the connection breaks on the way it stays in the state "sending", because it may have arrived."""
+    (folder / FOLDER).mkdir(mode=0o700, exist_ok=True)
+    lock = hold(folder / FOLDER / ".lock", "This report is being sent by another window.")
+    try:
+        if load(folder, d.number).state != "draft":
+            raise ScopeError("This report was sent already, or it may have been. Look at your reports on the platform's page.")
+        d.state, d.day = "sending", datetime.date.today().isoformat()
+        save(folder, d)
+        try:
+            d.sent = platform.send(program["number"], fields(d, program))
+        except Unsure:
+            raise
+        except PlatformError:       # a plain no, so it was not taken
+            d.state, d.day = "draft", ""
+            save(folder, d)
+            raise
+        d.state = "sent"
+        save(folder, d)
+    finally:
+        lock.close()
+    return d.sent
+
+
+def settle(folder, d, arrived, number=""):
+    """The hunter has looked, or has sent the text by hand."""
+    d.state, d.sent = ("sent", number) if arrived else ("draft", "")
+    d.day = (d.day or datetime.date.today().isoformat()) if arrived else ""
+    save(folder, d)

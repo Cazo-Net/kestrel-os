@@ -7,8 +7,10 @@
 #include "pane.h"
 #include "places.h"
 #include "previews.h"
+#include "quick.h"
 #include "service.h"
 #include "settings.h"
+#include "start.h"
 #include "terminal.h"
 #include "view.h"
 #include "window.h"
@@ -36,10 +38,12 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -197,7 +201,11 @@ public:
 	}
 	void run(const char *action) const
 	{
-		w->action(action)->trigger();
+		QAction *a = w->action(action);
+		(void)QTest::qWaitFor([a] {	// it follows what is chosen a moment later
+			return a->isEnabled();
+		}, 5000);
+		a->trigger();
 	}
 	Window *operator->() const
 	{
@@ -485,6 +493,85 @@ private Q_SLOTS:
 		}), 60000);
 		qInfo("%lld damaged pictures took %lld ms", qint64(files.size()), t.elapsed());
 		QVERIFY(all.find(KFileItem(url(f("good.png"))), 96));
+	}
+
+	void picturesOfFilms()
+	{
+		if (Previews::sandbox(Previews::program).isEmpty() || QStandardPaths::findExecutable("ffmpeg").isEmpty())
+			QSKIP("valcon-picture, bubblewrap or ffmpeg is not installed");
+		Folder f;
+		const auto make = [&](const QString &command, const char *name) {
+			QProcess p;
+			p.setWorkingDirectory(f("."));
+			p.start("ffmpeg", QStringList{"-v", "error", "-y"} + command.split(' ') + QStringList{name});
+			return p.waitForFinished(60000) && !p.exitCode();
+		};
+		// Black for the first half second, then red
+		const QString scene = "-f lavfi -i color=black:s=640x360:r=10:d=0.5 -f lavfi -i color=red:s=640x360:r=10:d=9.5 -filter_complex concat=n=2:v=1 -g 5";
+		QVERIFY(make(scene + " -c:v mpeg4 -q:v 2", "film.mp4"));
+		QVERIFY(make(scene + " -c:v mpeg4 -q:v 2", "film.mkv"));
+		QVERIFY(make(scene + " -c:v mpeg4 -q:v 2", "film.avi"));
+		QVERIFY(make("-f lavfi -i color=red:s=640x360:r=10:d=3 -c:v mpeg4 -g 500", "television.ts"));	// one whole picture, at the start
+		QVERIFY(make("-display_rotation 90 -i film.mp4 -c copy", "phone.mp4"));
+		QVERIFY(make("-i film.mp4 -c copy -aspect 1:1", "narrow.mp4"));
+		QImage cover(300, 300, QImage::Format_RGB32);
+		cover.fill(Qt::blue);
+		QVERIFY(cover.save(f("cover.png")));
+		QVERIFY(make("-f lavfi -i anullsrc=d=1 -c:a flac", "plain.flac"));
+		QVERIFY(make("-i plain.flac -i cover.png -map 0 -map 1 -c copy -disposition:v attached_pic", "song.flac"));
+		// What names other files is not followed
+		write(f("list.m3u8"), "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nfilm.mp4\n#EXT-X-ENDLIST\n");
+		QVERIFY(QFile::copy(f("list.m3u8"), f("list.mp4")));
+
+		Previews &all = Previews::self();
+		const auto get = [&](const QString &name) {
+			const KFileItem item(url(f(name)));
+			(void)QTest::qWaitFor([&] {
+				return !all.get(item, 128).isNull() || all.failed(item, 128);
+			}, 20000);
+			const Previews::Picture *p = all.find(item, 128);
+			return p ? *p : Previews::Picture();
+		};
+		const auto isRed = [](const QPixmap &p) {
+			const QColor c = p.toImage().pixelColor(p.width() / 2, p.height() / 2);
+			return c.red() > 230 && c.green() < 25 && c.blue() < 25;
+		};
+		for (const char *name : {"film.mp4", "film.mkv", "film.avi", "television.ts"}) {
+			QCOMPARE(get(name).pixmap.size(), QSize(128, 72));
+			QCOMPARE(get(name).full, QSize(640, 360));
+			QVERIFY2(isRed(get(name).pixmap), name);
+		}
+		QCOMPARE(get("phone.mp4").pixmap.size(), QSize(72, 128));
+		QCOMPARE(get("phone.mp4").full, QSize(360, 640));
+		QCOMPARE(get("narrow.mp4").pixmap.size(), QSize(128, 128));
+		QCOMPARE(get("song.flac").pixmap.size(), QSize(128, 128));
+		QCOMPARE(get("song.flac").pixmap.toImage().pixelColor(60, 60), QColor(Qt::blue));
+		QVERIFY(get("song.flac").full.isEmpty());
+		QVERIFY(get("plain.flac").pixmap.isNull());
+		QVERIFY(get("list.m3u8").pixmap.isNull());
+		QVERIFY(get("list.mp4").pixmap.isNull());
+
+		// Damaged films don't stop the good ones
+		QRandomGenerator dice(5);
+		QStringList files;
+		for (const char *type : {"mp4", "mkv", "avi"}) {
+			const QByteArray bytes = read(f(QString("film.") + type));
+			for (int i = 0; i < 20; ++i) {
+				QByteArray bad = i % 4 ? bytes : bytes.left(dice.bounded(20, int(bytes.size())));
+				for (int k = 0; k < 40; ++k)
+					bad[dice.bounded(4, int(bad.size()))] = char(dice.bounded(256));
+				files += f(QString("bad %1.%2").arg(i).arg(type));
+				write(files.last(), bad);
+			}
+		}
+		for (const QString &path : files)
+			all.get(KFileItem(url(path)), 128);
+		QTRY_VERIFY_WITH_TIMEOUT(std::all_of(files.cbegin(), files.cend(), [&](const QString &path) {
+			const KFileItem item(url(path));
+			return all.find(item, 128) || all.failed(item, 128) || (all.get(item, 128), false);
+		}), 60000);
+		QVERIFY(QFile::copy(f("film.mp4"), f("after.mp4")));
+		QVERIFY(isRed(get("after.mp4").pixmap));
 	}
 
 	/** Look around with another program from inside the same walls. */
@@ -928,6 +1015,93 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY2(tip.contains("&lt;b&gt;bold"), qPrintable(tip));
 	}
 
+	void theQuickLook()
+	{
+		Folder f;
+		write(f("a notes.txt"), "First line\n\u202Ehidden\n");
+		write(f("b nothing.bin"), QByteArray("\0\1\2", 3));
+		QImage red(400, 200, QImage::Format_RGB32);
+		red.fill(Qt::red);
+		red.save(f("c red.png"));
+		{
+			QPdfWriter pdf(f("d two pages.pdf"));
+			QPainter p(&pdf);
+			p.drawPoint(0, 0);
+			pdf.newPage();
+			p.fillRect(0, 0, 90000, 90000, Qt::blue);
+		}
+		QDir(f("")).mkdir("e folder");
+		Shown w(url(f("")));
+		w.choose({"a notes.txt"});
+		w->pane()->setFocus();
+		w.key(Qt::Key_Space);
+		Quick *q = w->quickLook();
+		QVERIFY(q && q->isVisible());
+		QVERIFY(waitForKeys(q));
+		auto *text = q->findChild<QPlainTextEdit *>();
+		QTRY_VERIFY(text->isVisible());
+		QVERIFY2(text->toPlainText().startsWith("First line\n\uFFFDhidden"), qPrintable(text->toPlainText()));
+		const auto inside = [q] {
+			auto *what = q->findChild<QStackedWidget *>();
+			return what->grab().toImage().pixelColor(what->rect().center());
+		};
+		const auto press = [q](Qt::Key key) {
+			QTest::keyClick(q, key);
+			QTest::qWait(80);
+		};
+
+		// The arrows go to the next file in the folder, and the window stays
+		press(Qt::Key_Right);
+		QTRY_COMPARE(q->item().text(), QString("b nothing.bin"));
+		QTRY_VERIFY(!text->isVisible());
+		press(Qt::Key_Left);
+		QTRY_COMPARE(q->item().text(), QString("a notes.txt"));
+		QTRY_VERIFY(text->isVisible());
+		w->pane()->view()->setMode(FileView::Details);
+		press(Qt::Key_Down);
+		QTRY_COMPARE(q->item().text(), QString("b nothing.bin"));
+		w->pane()->view()->setMode(FileView::Tiles);
+		if (!Previews::sandbox(Previews::program).isEmpty()) {
+			w.choose({"c red.png"});
+			QTRY_COMPARE(q->item().text(), QString("c red.png"));
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::red), 20000);
+			w.choose({"d two pages.pdf"});
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
+			press(Qt::Key_PageDown);
+			QCOMPARE(q->page(), 1);
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::blue), 20000);
+			press(Qt::Key_PageDown);
+			QCOMPARE(q->page(), 1);	// it was the last one
+			press(Qt::Key_PageUp);
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
+		}
+		w.choose({"e folder"});
+		QTRY_COMPARE(q->item().text(), QString("e folder"));
+		press(Qt::Key_Return);	// opens it
+		QVERIFY(!q->isVisible());
+		w.wait();
+		QCOMPARE(w->pane()->url().fileName(), QString("e folder"));
+
+		w->pane()->back();
+		w.wait();
+		w->activateWindow();
+		QVERIFY(waitForKeys(w.w));
+		w.choose({"a notes.txt"});
+		w.run("quick");
+		QVERIFY(waitForKeys(q));
+		press(Qt::Key_Space);
+		QVERIFY(!q->isVisible());
+
+		// A space in a name is a space
+		w->activateWindow();
+		QVERIFY(waitForKeys(w.w));
+		w.run("rename");
+		QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
+		w.key(Qt::Key_Space);
+		QVERIFY(!q->isVisible());
+		w.key(Qt::Key_Escape);
+	}
+
 	void theTerminal()
 	{
 		if (!QFile::exists(Terminal::plugin) || !QFile::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + "/kf6/parts/konsolepart.so"))
@@ -1005,6 +1179,81 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY(w->action("reverse")->isChecked());
 	}
 
+	void theFirstPage()
+	{
+		Settings().setValue("details", true);
+		const QStringList mine = {"Documents", "Downloads"};
+		for (const QString &name : mine)
+			QDir().mkpath(s_home + '/' + name);
+		write(s_home + "/Documents/plan.txt", "a needle");
+		write(s_home + "/Documents/list.txt");
+		QString recent;	// KRecentDocument::add() leaves out what is in /tmp, as this home folder is
+		for (const char *name : {"gone", "plan"})
+			recent += QString("<bookmark href='%1' added='2026-01-02T03:04:05Z' modified='2026-01-02T03:04:05Z' visited='2026-01-02T03:04:05Z'><info><metadata owner='http://freedesktop.org'>"
+							  "<mime:mime-type type='text/plain'/><bookmark:applications><bookmark:application name='test' exec='test' modified='2026-01-02T03:04:05Z' count='1'/></bookmark:applications>"
+							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString());
+		write(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel",
+			  QString("<xbel version='1.0' xmlns:bookmark='http://www.freedesktop.org/standards/desktop-bookmarks' xmlns:mime='http://www.freedesktop.org/standards/shared-mime-info'>%1</xbel>").arg(recent).toUtf8());
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w->resize(1120, 680);
+		w->pane()->setFocus();
+		w.run("start");
+		QVERIFY(w->pane()->isStart());
+		QVERIFY(w->pane()->view()->isHidden() && w->pane()->start()->isVisible());
+		QVERIFY(w->pane()->start()->hasFocus());
+		QCOMPARE(w->windowTitle(), "This computer");
+		const auto words = [&] {
+			return w->pane()->start()->words();
+		};
+		QTRY_VERIFY2(words().contains("Documents: 2 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
+		QVERIFY2(words().contains("plan.txt") && !words().contains("gone.txt"), qPrintable(words().join('|')));
+		QVERIFY2(!words().filter("System disk: ").isEmpty() && words().first().endsWith(" free"), qPrintable(words().join('|')));
+		// What was chosen before is not chosen any more, and nothing here can be made or changed
+		QTest::qWait(60);
+		QVERIFY(w->pane()->view()->chosen().isEmpty());
+		for (const char *name : {"new-folder", "cut", "copy", "paste", "rename", "trash", "delete", "details", "up"})
+			QVERIFY2(!w->action(name)->isEnabled(), name);
+		QVERIFY(!w->details()->isVisible());
+
+		// Into a folder, and back
+		for (QAbstractButton *b : w->pane()->start()->findChildren<QAbstractButton *>()) {
+			if (b->text() == "Documents")
+				b->click();
+		}
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(s_home + "/Documents"));
+		QVERIFY(w->pane()->view()->isVisible() && w->details()->isVisible() && w->action("new-folder")->isEnabled());
+		QVERIFY(w->pane()->isAncestorOf(QApplication::focusWidget()));
+		w.key(Qt::Key_Left, Qt::AltModifier);
+		QVERIFY(w->pane()->isStart());
+		w->pane()->reload();
+		QVERIFY(w->pane()->isStart());
+
+		// The search looks through all files of the user, and leads back
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		QCOMPARE(QApplication::focusWidget(), w->pane()->field());
+		QTest::keyClicks(w->pane()->field(), "plan");
+		QTest::keyClick(w->pane()->field(), Qt::Key_Return);
+		QTRY_VERIFY_WITH_TIMEOUT(names(w->pane()->model()).contains("plan.txt"), 15000);
+		QTest::keyClick(w->pane()->field(), Qt::Key_Escape);
+		QVERIFY(w->pane()->isStart());
+
+		// Folders beside it and from it
+		w->openTab(Start::url());
+		QCOMPARE(w->tabs(), 2);
+		w.run("split");
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(s_home));
+		QVERIFY(w->tab()->other()->isStart());
+		w->closeTab(1);
+		w->go(url(f()));
+		w.wait();
+		QCOMPARE(w->pane()->model()->rowCount(), 1);
+	}
+
 	void aNarrowWindow()
 	{
 		Folder f;
@@ -1017,6 +1266,11 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		w->resize(500, 400);
 		QTRY_VERIFY(!w->places()->isVisible());
 		QVERIFY2(w->width() == 500, qPrintable(QString::number(w->width())));
+		QVERIFY(!w->pane()->field()->isVisible());	// there is no room for it, until someone searches
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		QVERIFY(w->pane()->field()->isVisible() && w->pane()->field()->hasFocus());
+		QTest::keyClick(w->pane()->field(), Qt::Key_Escape);
+		QTRY_VERIFY(!w->pane()->field()->isVisible());
 		w.key(Qt::Key_F11);	// opens in a narrow window as well, if someone wants that
 		QTRY_VERIFY(w->details()->isVisible());
 		w->resize(1120, 680);

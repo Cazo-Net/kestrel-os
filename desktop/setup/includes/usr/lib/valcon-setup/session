@@ -1,6 +1,9 @@
 #!/bin/sh
 # Runs in place of the desktop until the setup is done.
 # On a ready-made machine the login screen follows. In the live system the desktop does.
+# SDDM has the console send this signal when it is switched. Until KWin handles that, it would end the setup, and
+# leave a login screen that nobody can pass.
+trap '' 64
 here=/usr/lib/valcon-setup
 done=/run/valcon-setup-done
 display=valcon-setup

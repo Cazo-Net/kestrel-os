@@ -65,7 +65,7 @@ def make_disk(iso, folder):
     for layer in sorted((folder / "live").glob("*.squashfs")):   # a second one lies over the first, as in a live start
         subprocess.run(["unsquashfs", "-q", "-n", "-f", "-d", root, layer], check=True)
     for name in ("vmlinuz", "initrd.img"):
-        shutil.copy(next((folder / "live").glob(name + "-*")), folder / name)
+        shutil.copy(folder / "live" / name, folder / name)
     (root / "etc/fstab").write_text("/dev/vda / ext4 defaults 0 1\n")
     (root / "etc/hostname").write_text("valcon\n")
     (root / "etc/hosts").write_text("127.0.0.1 localhost\n127.0.1.1 valcon\n")

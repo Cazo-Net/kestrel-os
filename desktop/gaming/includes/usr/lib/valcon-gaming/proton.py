@@ -127,12 +127,24 @@ def fixes(name):
     return known
 
 
+def made_by_an_installer(file):
+    """True if one of the usual tools for making installers has left its name near the start of this file."""
+    try:
+        with open(file, "rb") as opened:
+            start = opened.read(4 << 20)
+    except OSError:
+        return False
+    return any(maker in start for maker in (b"Nullsoft.NSIS", b"Inno Setup", b"InstallShield"))
+
+
 def guess(file):
     """What the game in this file is probably called, and if the file installs it."""
     file = pathlib.Path(file)
     word = r"(?:setup|installer|install)"
-    installs = file.suffix.lower() == ".msi" or bool(re.search(word, file.stem, re.I))
-    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if installs else file.parent.name
+    installs = file.suffix.lower() == ".msi" or bool(re.search(word, file.stem, re.I)) or made_by_an_installer(file)
+    # A game that is installed already lies in a folder with its name, but not in one where downloads end up.
+    own = installs or file.parent in (HOME, HOME / "Downloads", HOME / "Desktop")
+    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else file.parent.name
     name = re.sub(r"[ _]+", " ", re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)).strip(" -.")
     name = name or file.parent.name
     return name.title() if name.islower() else name, installs

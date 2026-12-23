@@ -15,6 +15,8 @@ systemctl disable smartmontools.service
 # Firmware updates are looked up when the owner asks.
 systemctl disable fwupd-refresh.timer
 systemctl enable firewalld.service
+# The chosen power limit of the graphics card. It does nothing until one is chosen.
+systemctl enable valcon-card-power.service
 
 # KDE Connect starts by itself with the desktop, and whenever a program asks for it. Here only the
 # phone link starts it, in the networks chosen for it (lib/valcon-settings/phone-link). Its menu

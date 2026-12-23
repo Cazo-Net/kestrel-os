@@ -38,9 +38,9 @@ for plugin in decoration style system files minimize; do
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
-# So are the part of crash recovery that lives in the window manager, and what shows the screen to
+# So are the parts of crash recovery and of game mode that live in the window manager, and what shows the screen to
 # other programs without 3D.
-for plugin in rescue screenshot screencast; do
+for plugin in rescue games screenshot screencast; do
 	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$part/$plugin/build" --parallel
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
@@ -66,8 +66,6 @@ cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$pa
 mkdir -p "$out/usr/share/doc/saira"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
-# Windows of Valcon's own that say one thing at a time draw the falcon themselves.
-install -Dm644 "$part/themes/falcon.txt" "$out/usr/share/valcon/falcon.txt"
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"

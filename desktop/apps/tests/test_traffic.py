@@ -212,6 +212,17 @@ class TestTraffic(unittest.TestCase):
         self.assertEqual(set(found), {("ssh", "192.168.1.9", True), ("ssh", "192.168.1.8", True), ("ssh", "93.184.216.34", False), ("ssh", "1.1.1.1", False)})
         self.assertEqual({t.service() for t in found.values() if t.incoming}, {"SSH"})
 
+    def test_a_short_program(self):
+        """The kernel of today gives no names, so a new socket is told at once, and its program can be gone when the bytes are counted."""
+        p = self.process(20, "curl", exe="/usr/bin/curl", terminal=5) | {"cookie": 5, "name": b""}
+        self.told(struct.pack("=Q", traffic.MADE) + traffic.BIRTH.pack(5, 20, 0) + traffic.BIRTH.pack(6, 21, 0))
+        for file in (self.top / "proc/20").iterdir():
+            file.unlink()
+        self.t.programs.all.clear()
+        found = self.told(flows(p))
+        self.assertEqual(set(found), {("curl", "93.184.216.34", False)})
+        self.assertEqual(list(self.t.talks[0].app.files), ["/usr/bin/curl"])
+
     def test_the_kernel(self):
         p = self.process(20, "x")
         end = {"cookie": 99, "sent": 40, "received": 0}

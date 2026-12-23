@@ -16,7 +16,7 @@ from PIL import Image, ImageStat
 from desktop_test import KVM, TOP, VERSION
 from install_test import HEIGHT, SLOW, VM as InstallVM, WIDTH, wait_desktop
 
-USER, PASSWORD = "robin", "Kestrel-flies-42"
+USER, PASSWORD = "robin", "zy-1"  # short: the owner may choose any
 DEVICES = {
     "vmware": ["-device", "pvscsi,id=s", "-device", "scsi-hd,drive=d,bus=s.0", "-nic", "user,model=e1000-82545em"],
     "virtualbox": ["-device", "ich9-ahci,id=s", "-device", "ide-hd,drive=d,bus=s.0", "-nic", "user,model=e1000"],
@@ -27,7 +27,7 @@ SCREEN = 1280, 800
 
 
 class VM(InstallVM):
-    button_area = 0, .7, .54, .92  # left of the setup's falcon, on a smaller screen
+    button_area = .5, .7, .9, .92  # in the setup's window, on a smaller screen
 
     def __init__(self, machine, disk, work, results):
         self.results, self.layout = results, "us"
@@ -79,7 +79,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("machine", choices=DEVICES)
     p.add_argument("--file", type=pathlib.Path, help="default: the one in output-desktop/")
-    p.add_argument("--no-encrypt", dest="encrypt", action="store_false", help="turn encryption off in the setup")
+    p.add_argument("--no-encrypt", dest="encrypt", action="store_false", help="leave encryption off in the setup")
     p.add_argument("--power-cut", action="store_true", help="switch the machine off while its disk is encrypted")
     p.add_argument("--work", type=pathlib.Path, required=True, help="new folder for the virtual disk")
     a = p.parse_args()
@@ -158,11 +158,6 @@ def main():
         vm.type("Robin Tester")
         vm.key("tab")
         vm.key("tab")
-        vm.type("short")
-        vm.key("ret")
-        vm.wait_text("needs at least 8", timeout=20)
-        check("A short password is refused", True)
-        vm.key("ctrl", "a")
         vm.type(PASSWORD)
         vm.key("tab")
         vm.type(PASSWORD)
@@ -174,8 +169,10 @@ def main():
         vm.wait_text("Last choices", timeout=30)
         time.sleep(1 * SLOW)
         vm.screenshot("4-protect")
-        if not a.encrypt:
-            vm.key("spc")
+        if a.encrypt:
+            vm.key("spc")  # it is off unless turned on
+            time.sleep(1 * SLOW)
+            vm.screenshot("4-protect-encrypted")
         size = int(vm.sh("lsblk -bdno SIZE /dev/sda2")[1])
         asked = time.time()
         vm.press("Set up Valcon")

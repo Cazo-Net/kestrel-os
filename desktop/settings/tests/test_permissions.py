@@ -13,6 +13,7 @@ os.environ |= {"HOME": HOME.name, "XDG_DATA_HOME": HOME.name + "/data", "XDG_CON
 HERE = pathlib.Path(__file__).resolve()
 PROGRAM = HERE.parents[1] / "includes/usr/lib/valcon-settings"
 sys.path.insert(0, str(PROGRAM if PROGRAM.exists() else "/usr/lib/valcon-settings"))
+sys.path.insert(1, "/usr/lib/valcon")   # the shared look
 sys.dont_write_bytecode = True
 from pages import permissions as p  # noqa: E402
 

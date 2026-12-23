@@ -94,16 +94,46 @@ updates have to come from the Tor Project.
 
 Where a network blocks Tor, put `UseBridges 1` and `Bridge` lines in `/etc/valcon-privacy/torrc`.
 
+## Signing in to a network
+
+Hotels, trains and cafés answer in place of the internet until a page of theirs is filled in.
+`valcon-privacy signin` opens that page in Debian's Firefox with a throwaway profile, in a sandbox
+that sees no files. It asks the network's own DNS server, as these pages need. The block and the
+VPN rest while it is open, and come back when the sign-in worked, when the window is closed, or
+after ten minutes, even if the program was killed.
+
+To notice such a network, Valcon asks deb.debian.org for one page after joining it. A message with
+a button appears when something else answers. With the VPN or the block on, it asks nothing.
+Settings, Internet, "Notice sign-in pages" turns this off.
+
+## Private name lookups
+
+Off by default. `valcon-privacy names quad9` or `cloudflare` sends every name that this computer
+looks up encrypted to that service, so the network's owner can't read or change the lookups. The
+service itself sees them. Unbound does the work, listens on 127.0.0.54 only, and runs only while
+this is on. It is turned on only if a first lookup gets through, and never falls back to readable
+lookups: where a network blocks them, no name is found until it is turned off.
+
+NetworkManager learns of it through a connection on the loopback device with DNS priority -40.
+That is before every network and after a VPN of Valcon's (-50), so a VPN keeps its own server.
+Names that end in local, lan, internal, intranet, corp, home or private are not sent out.
+
 ## Known limits
 
 - The VPN ends when its user signs out. The block stays.
+- With private name lookups on, names that only the network's own router knows are not found, a VPN
+  that was not added with Valcon keeps its server but it isn't asked, and containers of Docker ask
+  Google's servers, which is Docker's own choice when it finds only a local one.
+- A network's server is still asked for deb.debian.org, readable, to notice a sign-in page, and for
+  everything on that page.
 - A program that runs as root can remove the block.
 - A VPN that needs a proxy or a `tap` device is not supported.
-- Behind a sign-in page, such as a hotel's, turn the switch off to sign in.
+- While a network's sign-in page is open, the block and the VPN rest, for ten minutes at most.
+  Programs that are open can reach the network, and the internet once it lets them, in this time.
 
 ## Test
 
-    sudo tests/run.sh                    # leaks, Tor and a restart, in small virtual machines
+    sudo tests/run.sh                    # leaks, a hotel's page, name lookups, Tor and a restart, in small virtual machines
     python3 ../tests/privacy_test.py     # the windows, on the desktop image
     QT_QPA_PLATFORM=offscreen python3 tests/test_free.py   # the steps to a free VPN
     sudo unshare -n python3 tests/test_address.py          # your own address in a VPN
@@ -112,6 +142,6 @@ The first makes its own small internet with a router, DNS, a web site, VPN serve
 network, and records what crosses the cable. It first checks that each way to leak is seen with
 the VPN off.
 
-Not tested: a commercial VPN (only a file of the form that Proton's have), a VPN that asks for a
+Not tested: the real Quad9 and Cloudflare, a real hotel's network, a commercial VPN (only a file of the form that Proton's have), a VPN that asks for a
 password, the real Tor network, Wi-Fi, mobile modems and other physical hardware, and waking from
 sleep.

@@ -16,7 +16,7 @@ done
 ! getent passwd "$name" >/dev/null || exit 0
 echo " valcon-user"
 groups=
-for group in users $LIVE_USER_DEFAULT_GROUPS; do
+for group in users wireshark $LIVE_USER_DEFAULT_GROUPS; do
 	! getent group "$group" >/dev/null || groups=$groups,$group
 done
 # The account stays locked until valcon-live removes its password. Root stays locked.

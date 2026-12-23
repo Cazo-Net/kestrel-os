@@ -2,11 +2,13 @@
 #pragma once
 #include <cstdint>
 
-constexpr int PICTURE_LARGEST = 1024;
+constexpr int PICTURE_LARGEST = 2048;
 
 /** Comes with the file. */
 struct PictureWish {
 	std::uint32_t number, size;	// the picture has to fit in a square of this size
+	std::uint32_t page;	// of a document, from 0
+	std::uint32_t film;	// 1 for a film or a song
 };
 
 /** Comes with the picture, four bytes for each point. Without one, there is no picture of that file. */
