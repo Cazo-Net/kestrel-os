@@ -8,7 +8,7 @@ without writing results.json.
 """
 import argparse, base64, json, pathlib, re, time
 
-from desktop_test import TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
 
 
@@ -99,12 +99,12 @@ def main():
         def desktop():
             return vm.run("ls ~/Desktop")[1].split("\n")
 
-        sheet, free = dict(left=20, top=60, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
+        sheet, free = dict(left=420, top=200, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
         corner = dict(left=1780, top=0, right=1910, bottom=120)
         vm.run("rm -f ~/Desktop/*; pkill -x konsole")
         vm.point(960, 1000)
         vm.settle(20 * SLOW)
-        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))
+        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))   # its area leaves out the tip below the falcon
         vm.screenshot("0-start-menu")
         click(160, 190, "right")   # an app of the first row
         time.sleep(3 * SLOW)
@@ -528,7 +528,7 @@ def main():
         time.sleep(2)
         if a.graphics:
             vm.run(f"echo VALCON_GRAPHICS={a.graphics} | sudo tee -a /etc/environment; sudo systemctl restart sddm; sleep 5")
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"

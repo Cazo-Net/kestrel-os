@@ -85,7 +85,7 @@ def main():
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
-        check("Desktop starts", wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * slow))
+        check("Desktop starts", wait_for(desktop.DESKTOP_READY, 300 * slow))
         time.sleep(10 * slow)
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
         rc, out = vm.run("systemctl is-enabled tor nftables; pgrep -x tor; sudo ss -tulnH; sudo nft list tables; systemctl --failed --no-legend --plain")
@@ -161,7 +161,7 @@ def main():
         for k in (*"valcon", "ret"):
             vm.key(k)
             time.sleep(0.3)
-        wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 120 * slow)
+        wait_for(desktop.DESKTOP_READY, 120 * slow)
         time.sleep(10 * slow)
         rc, out = as_desktop("valcon-privacy import /home/valcon/Home.conf Second")
         time.sleep(5 * slow)

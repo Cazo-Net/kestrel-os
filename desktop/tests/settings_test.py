@@ -9,7 +9,7 @@ Results go to tests/results/settings/.
 """
 import argparse, json, pathlib, socket, time
 
-from desktop_test import KVM, TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW, serve
 
 HELPER = "/usr/lib/valcon-settings/admin"
@@ -101,7 +101,7 @@ def main():
         vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         vm.run(SESSION)
         vm.run("export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY|VALCON_GRAPHICS)=')")
         vm.run(f"curl -sf http://10.0.2.2:{serve(AWAKE)}/ > /tmp/awake.py; systemd-run --user --quiet --unit=awake python3 /tmp/awake.py")
@@ -183,6 +183,7 @@ def main():
         time.sleep(6 * SLOW)
         vm.settle(20 * SLOW)
         for page in ("overview", "look", "network", "sound", "display", "energy", "security", "about"):
+            vm.key("shift")   # the screen locks after five idle minutes
             vm.run(f"timeout 20 valcon-settings {page}")
             time.sleep(2 * SLOW)
             vm.settle(15 * SLOW)
