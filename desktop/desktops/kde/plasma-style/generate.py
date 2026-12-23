@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the Valcon Plasma style: square panels, menus and controls with thin lines.
+"""Write the Valcon Plasma style: bars, pop-ups and controls with thin lines and the shapes of desktop/STYLE.md.
 
 usage: generate.py OUTPUT_DIR
 
@@ -61,8 +61,13 @@ class Drawing:
         self.hint(f"{prefix}hint-left-margin", left, 8)
         self.hint(f"{prefix}hint-right-margin", right, 8)
 
-    def frame(self, prefix, fill, opacity, line=None, strength=0, width=1, sides="tblr", inset=0):
-        """A box in the nine parts that Plasma stretches, with a line on the given sides."""
+    def frame(self, prefix, fill, opacity, line=None, strength=0, width=1, sides="tblr", inset=0, round=0, cut=0):
+        """A box in the nine parts that Plasma stretches, with a line on the given sides.
+
+        round is the radius of its corners, and cut how much the lower right one loses instead.
+        """
+        if round:
+            return self.round_frame(prefix, fill, opacity, line, strength, width, round, cut)
         e, mid = 4 + inset, 20      # size of the outer parts and of the one in the middle
         columns = {"left": (0, e), "": (e, mid), "right": (e + mid, e)}
         rows = {"top": (0, e), "": (e, mid), "bottom": (e + mid, e)}
@@ -88,10 +93,39 @@ class Drawing:
                 self.parts.append(f'<g id="{prefix}{(row + column) or "center"}" transform="translate(0 {self.y})">{body}</g>')
         self.y += 2 * e + mid + 4
 
+    def round_frame(self, prefix, fill, opacity, line, strength, w, r, cut):
+        e, mid = max(4, r, cut), 20
+        t, i = e - r, r - w             # where the curve begins in a corner, and the radius of the line's inner side
+        out, back = f"A{r} {r} 0 0", f"A{i} {i} 0 0"
+        k = e - cut - w * .4142         # the inner side of the line at the cut
+        # What is filled, then the line on it. The line is a filled shape too: half of a stroke would reach
+        # over the edge of its part, and Plasma would then shrink the part and leave a gap.
+        parts = {
+            "topleft": (0, 0, e, e, f"M0 {e} V{r} {out} 1 {r} 0 H{e} V{e} Z", f"M0 {e} V{r} {out} 1 {r} 0 H{e} V{w} H{r} {back} 0 {w} {r} V{e} Z"),
+            "top": (e, 0, mid, e, f"M0 0 H{mid} V{e} H0 Z", f"M0 0 H{mid} V{w} H0 Z"),
+            "topright": (e + mid, 0, e, e, f"M0 0 H{t} {out} 1 {e} {r} V{e} H0 Z",
+                         f"M0 0 H{t} {out} 1 {e} {r} V{e} H{e - w} V{r} {back} 0 {t} {w} H0 Z"),
+            "left": (0, e, e, mid, f"M0 0 H{e} V{mid} H0 Z", f"M0 0 H{w} V{mid} H0 Z"),
+            "center": (e, e, mid, mid, f"M0 0 H{mid} V{mid} H0 Z", ""),
+            "right": (e + mid, e, e, mid, f"M0 0 H{e} V{mid} H0 Z", f"M{e - w} 0 H{e} V{mid} H{e - w} Z"),
+            "bottomleft": (0, e + mid, e, e, f"M0 0 V{t} {out} 0 {r} {e} H{e} V0 Z",
+                           f"M0 0 V{t} {out} 0 {r} {e} H{e} V{e - w} H{r} {back} 1 {w} {t} V0 Z"),
+            "bottom": (e, e + mid, mid, e, f"M0 0 H{mid} V{e} H0 Z", f"M0 {e - w} H{mid} V{e} H0 Z"),
+            "bottomright": (e + mid, e + mid, e, e, *(
+                (f"M0 0 H{e} V{e - cut} L{e - cut} {e} H0 Z", f"M{e} 0 V{e - cut} L{e - cut} {e} H0 V{e - w} H{k} L{e - w} {k} V0 Z") if cut else
+                (f"M0 0 H{e} V{t} {out} 1 {t} {e} H0 Z", f"M{e} 0 V{t} {out} 1 {t} {e} H0 V{e - w} H{t} {back} 0 {e - w} {t} V0 Z"))),
+        }
+        for name, (x, y, width, height, area, edge) in parts.items():
+            body = f'<path d="M0 0 H{width} V{height} H0 Z" fill="none"/>' + ink(area, fill, opacity)
+            if line and strength and edge:
+                body += ink(edge, line, strength)
+            self.parts.append(f'<g id="{prefix}{name}" transform="translate({x} {self.y + y})">{body}</g>')
+        self.y += 2 * e + mid + 4
 
-def background(margins, thick=None, gap=None, line=.14):
+
+def background(margins, thick=None, gap=None, line=.14, **shape):
     d = Drawing()
-    d.frame("", "Background", 1, "Text", line)
+    d.frame("", "Background", 1, "Text", line, **shape)
     d.margins("", *margins)
     if thick:
         d.hint("thick-center", 8, 8)
@@ -105,9 +139,9 @@ def background(margins, thick=None, gap=None, line=.14):
 
 for folder in ("", "translucent/", "solid/", "opaque/"):
     background((0, 0, 0, 0), (4, 4, 4, 4), (12, 12, 12, 12), line=.11).save(f"{folder}widgets/panel-background.svg")
-    background((8, 8, 8, 8), line=.2).save(f"{folder}dialogs/background.svg")
-background((6, 9, 6, 9), line=.2).save("widgets/tooltip.svg")
-background((8, 8, 8, 8)).save("widgets/background.svg", "widgets/translucentbackground.svg")
+    background((8, 8, 8, 8), line=.2, round=14, cut=20).save(f"{folder}dialogs/background.svg")
+background((6, 9, 6, 9), line=.2, round=9).save("widgets/tooltip.svg")
+background((8, 8, 8, 8), round=14, cut=20).save("widgets/background.svg", "widgets/translucentbackground.svg")
 
 # The strips at the top and the bottom of a pop-up.
 heading = Drawing()
@@ -133,21 +167,21 @@ tasks.save("widgets/tasks.svg")
 buttons = Drawing()
 for state, fill, line, margin in (("normal", .06, .2, 6), ("pressed", .18, .3, 6), ("hover", .06, .16, 0),
                                   ("toolbutton-hover", .09, 0, 4), ("toolbutton-pressed", .17, 0, 4)):
-    buttons.frame(f"{state}-", "Text", fill, "Text", line)
+    buttons.frame(f"{state}-", "Text", fill, "Text", line, round=8)
     buttons.margins(f"{state}-", *[margin] * 4)
 for state in ("focus", "toolbutton-focus"):
-    buttons.frame(f"{state}-", "Highlight", 0, "Highlight", 1)
+    buttons.frame(f"{state}-", "Highlight", 0, "Highlight", 1, round=8)
     buttons.margins(f"{state}-", 0, 0, 0, 0)
 buttons.frame("shadow-", "Background", 0)
 buttons.margins("shadow-", 0, 0, 0, 0)
-buttons.frame("mask-normal-", "Background", 1)
+buttons.frame("mask-normal-", "Background", 1, round=8)
 buttons.save("widgets/button.svg")
 
 field = Drawing()
-field.frame("base-", "Text", .03, "Text", .2)
+field.frame("base-", "Text", .03, "Text", .2, round=8)
 field.margins("base-", 6, 6, 6, 6)
 for state, *line in (("hover", "Text", .16), ("focus", "Highlight", 1)):
-    field.frame(f"{state}-", "Text", 0, *line)
+    field.frame(f"{state}-", "Text", 0, *line, round=8)
     field.margins(f"{state}-", 0, 0, 0, 0)
 field.frame("focusframe-", "Text", 0)
 field.margins("focusframe-", 0, 0, 0, 0)
@@ -157,15 +191,15 @@ field.save("widgets/lineedit.svg")
 
 rows = Drawing()
 rows.frame("normal-", "Text", 0)
-rows.frame("hover-", "Text", .08)
-for state, strength in (("selected", .10), ("selected+hover", .14)):
-    rows.frame(f"{state}-", "Text", strength, "Highlight", 1, 3, "l")
+rows.frame("hover-", "Text", .08, round=8)
+for state, strength in (("selected", .16), ("selected+hover", .22)):
+    rows.frame(f"{state}-", "Highlight", strength, "Highlight", .6, round=8)
 rows.hint("hint-tile-center", 4, 4)
 rows.save("widgets/viewitem.svg")
 
 tabs = Drawing()
-for side, edge in (("north", "b"), ("south", "t"), ("west", "r"), ("east", "l")):
-    tabs.frame(f"{side}-active-tab-", "Text", .08, "Highlight", 1, 2, edge)
+for side in ("north", "south", "west", "east"):
+    tabs.frame(f"{side}-active-tab-", "Highlight", .16, "Highlight", .6, round=8)
     tabs.margins(f"{side}-active-tab-", 8, 6, 8, 6)
 tabs.hint("hint-tile-center", 4, 4)
 tabs.save("widgets/tabbar.svg")
@@ -179,14 +213,15 @@ for way in ("horizontal", "vertical"):
     meter.save(f"widgets/bar_meter_{way}.svg")
 
 
-def square(size, color, opacity=1, inset=0):
-    return ink(f"M{inset} {inset} H{size - inset} V{size - inset} H{inset} Z", color, opacity)
+def square(size, color, opacity=1, inset=0, round=5):
+    side = size - 2 * inset
+    return (f'<rect x="{inset}" y="{inset}" width="{side}" height="{side}" rx="{round}" class="ColorScheme-{color}" fill="currentColor"'
+            f' fill-opacity="{opacity}"/>')
 
 
-def ring(size, color, width):
-    half = width / 2
-    return (f'<path d="M{half} {half} H{size - half} V{size - half} H{half} Z" class="ColorScheme-{color}" fill="none" '
-            f'stroke="currentColor" stroke-width="{width}"/>')
+def ring(size, color, width, round=8):
+    return (f'<rect x="{width / 2}" y="{width / 2}" width="{size - width}" height="{size - width}" rx="{round}" class="ColorScheme-{color}"'
+            f' fill="none" stroke="currentColor" stroke-width="{width}"/>')
 
 
 slider = Drawing()
@@ -202,8 +237,8 @@ slider.hint("hint-tile-center", 4, 4)
 slider.save("widgets/slider.svg")
 
 switch = Drawing()
-switch.frame("inactive-", "Text", .2)
-switch.frame("active-", "Highlight", 1)
+switch.frame("inactive-", "Text", .2, round=8)
+switch.frame("active-", "Highlight", 1, round=8)
 for state in ("handle", "handle-hover", "handle-pressed"):
     switch.part(state, 20, 20, square(20, "Background", inset=3))
 switch.part("handle-focus", 24, 24, ring(24, "Text", 1.5))
@@ -220,7 +255,7 @@ for path in sorted((pathlib.Path(__file__).resolve().parents[1] / "themes").glob
     style = OUT.with_name(f"valcon-{path.stem}")
     style.mkdir(exist_ok=True)
     (style / "metadata.json").write_text(json.dumps({"KPlugin": {
-        "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Square panels, menus and controls",
+        "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Category": "", "Description": "Bars, pop-ups and controls",
         "Id": style.name, "Name": f"Valcon {tomllib.loads(path.read_text())['name']}", "Version": "0.1.0"}, "X-Plasma-API": "5.0"}, indent=4) + "\n")
     for part in parts:
         (style / part).unlink(missing_ok=True)

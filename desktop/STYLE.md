@@ -60,7 +60,7 @@ because not everyone can tell the colors apart.
   | Switch, slider's handle, check box | 5 to 8 px | 5 to 8 px |
 - Light comes from above: a card and a button are a little brighter at their top, and so is
   their border. Keep it that quiet. No shadows, no blur.
-- Windows and the bar at the edge of the display are square.
+- Windows and the bar at the edge of the display are square. The bar's pop-ups are cards.
 - Spacing in steps of 4 px: 8 between related controls, 12 between tiles, 18 inside a card and
   between cards, 36 inside the large card.
 - A page is at most 1000 px wide and stays in the middle of a wide window. Longer rows are hard
