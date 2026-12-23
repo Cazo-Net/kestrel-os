@@ -297,7 +297,7 @@ def windows_disk(a):
 def answer_setup(vm, zone="", ask=True):
     """Go through the live system's setup: "Next", then "Try", unless the boot menu chose to install."""
     vm.wait_text("Welcome to Valcon", timeout=200)
-    vm.button_area = 0, .7, .5, .9  # the setup's button, left of its falcon
+    vm.button_area = .5, .7, .77, .9  # the setup's button, in its window
     if zone:
         time.sleep(2 * SLOW)
         vm.key("tab")

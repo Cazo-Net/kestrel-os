@@ -19,10 +19,10 @@ import disk
 import rules
 import surface
 
-from PySide6.QtCore import QLocale, QProcess, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QProcess, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
 
 HERE = Path(__file__).resolve().parent
 APPLY = ["sudo", "-n", str(HERE / "apply")]
@@ -33,8 +33,7 @@ LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", 
 ALIGN = Qt.AlignmentFlag
 # The colors and shapes of desktop/STYLE.md
 STYLE = f"""
-* {{ font-family: "Saira Valcon", Inter; font-size: 16px; color: {TEXT}; }}
-#title {{ font-size: 32px; font-weight: 500; }}
+* {{ color: {TEXT}; }}
 #quiet, #label {{ color: {QUIET}; }}
 #label {{ font-size: 14px; }}
 #error {{ color: #FF8A7A; }}
@@ -49,16 +48,6 @@ QAbstractItemView, QListWidget {{ background: {FIELD}; border: 1px solid {STRONG
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
 QAbstractItemView::item, QListWidget::item {{ min-height: 36px; padding: 0 12px; border-radius: 6px; }}
 QListWidget::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}
-QPushButton {{ background: {FIELD}; border: 1px solid {STRONG}; border-radius: 10px; min-height: 44px; padding: 0 26px; }}
-QPushButton:hover, QPushButton:focus {{ border-color: {ACCENT}; }}
-#main {{ background: {ACCENT}; border: 1px solid {ACCENT}; color: {ON_ACCENT}; font-weight: 600; }}
-#main:hover, #main:focus {{ background: #FFB453; border-color: #FFFFFF; }}
-QPushButton:disabled {{ color: #5A626B; }}
-#main:disabled {{ background: #6B4a1c; border-color: #6B4a1c; color: {ON_ACCENT}; }}
-QCheckBox {{ spacing: 14px; font-weight: 500; min-height: 30px; }}
-QCheckBox::indicator {{ width: 20px; height: 20px; border: 1px solid {STRONG}; border-radius: 5px; background: {FIELD}; }}
-QCheckBox::indicator:checked {{ width: 10px; height: 10px; background: {ACCENT}; border: 6px solid {STRONG}; }}
-QCheckBox:focus {{ color: {ACCENT}; }}
 QProgressBar {{ background: {LINE}; border: 0; border-radius: 3px; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
 QScrollBar:vertical {{ background: {FIELD}; width: 10px; }}
@@ -84,60 +73,151 @@ def nmcli(*args):
         return ""
 
 
-class Panel(QWidget):
-    def paintEvent(self, _event):
-        surface.sheet(QPainter(self), self.rect(), surface.Tones(self), 18, 32)
+class Choice(surface.Reached, QAbstractButton):
+    """A large answer with a drawing, a title and a sentence."""
 
-
-class Choice(QAbstractButton):
-    """A large answer with a title and a sentence."""
-
-    def __init__(self, title, note):
+    def __init__(self, icon, title, note):
         super().__init__(checkable=True, autoExclusive=True)
         self.setText(title)
-        self.note = note
+        self.icon_name, self.note = icon, note
         self.setAccessibleDescription(note)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedHeight(92)
 
     def paintEvent(self, _event):
-        p = QPainter(self)
-        chosen = self.isChecked()
-        surface.sheet(p, self.rect(), surface.Tones(self), lift=.05 if self.underMouse() else .02, warm=.2 if chosen else 0,
-                      focus=self.hasFocus())
-        font = QFont(self.font())
-        inside = self.rect().adjusted(24, 14, -20, -12)
-        p.setPen(QColor(QUIET))
-        p.setFont(font)
-        p.drawText(inside, ALIGN.AlignBottom | Qt.TextFlag.TextWordWrap, self.note)
-        font.setPixelSize(19)
-        font.setWeight(QFont.Weight.Medium)
-        p.setFont(font)
-        p.setPen(QColor(TEXT))
-        p.drawText(inside, ALIGN.AlignTop, self.text())
+        p, tones, chosen, box = QPainter(self), surface.Tones(self), self.isChecked(), QRectF(self.rect())
+        surface.sheet(p, box, tones, lift=.035 if self.underMouse() else 0, warm=.16 if chosen else 0, focus=self.reached())
+        surface.badge(p, QRectF(20, box.center().y() - 21, 42, 42), self.icon_name, tones, chosen, 23)
+        inside = self.rect().adjusted(82, 0, -20, 0)
+        p.setFont(surface.sized(1.1, 600))
+        p.setPen(tones.loud)
+        p.drawText(inside.adjusted(0, 0, 0, -46), ALIGN.AlignBottom, self.text())
+        p.setFont(surface.sized(.92))
+        p.setPen(tones.soft)
+        p.drawText(inside.adjusted(0, 48, 0, 0), ALIGN.AlignTop | Qt.TextFlag.TextWordWrap, self.note)
 
 
-class Steps(QWidget):
-    """Which question this is."""
+class Knob(surface.Switch):
+    def keyPressEvent(self, event):
+        """The space bar switches. Enter doesn't: people press it to go on, and it would turn encryption off."""
+        self.keyboard = True
+        self.update()
+        QAbstractButton.keyPressEvent(self, event)
+
+
+class Option(surface.Row):
+    """Something to switch on or off. A click anywhere in its row does it."""
+
+    def __init__(self, icon, title, note=""):
+        self.knob = Knob()
+        super().__init__(title, note, self.knob, icon)
+        self.knob.setAccessibleDescription(note)
+        self.line.setContentsMargins(18, 9, 18, 9)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.isChecked, self.setChecked, self.toggled = self.knob.isChecked, self.knob.setChecked, self.knob.toggled
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.knob.click()
+
+
+class Header(QWidget):
+    """What is asked now, beside a picture of light."""
 
     def __init__(self):
         super().__init__()
-        self.count, self.here = 1, 0
-        self.setFixedHeight(4)
+        self.picture = "strike"
+        self.title, self.lead = surface.words(factor=2.1, weight=600, tone="loud"), surface.words(tone="soft")
+        box = QVBoxLayout(self)
+        box.setContentsMargins(36, 0, 36, 0)
+        box.setSpacing(4)
+        box.addStretch(1)
+        box.addWidget(self.title)
+        box.addWidget(self.lead)
+        box.addStretch(1)
+
+    def show_page(self, page):
+        self.picture = page.picture
+        self.title.setText(page.title)
+        self.lead.setText(page.lead)
+        self.lead.setVisible(bool(page.lead))
+        self.update()
 
     def paintEvent(self, _event):
-        p, gap = QPainter(self), 6
+        p, tones, box = QPainter(self), surface.Tones(self), QRectF(self.rect())
+        p.setClipPath(surface.outline(box.adjusted(1, 1, -1, 40), 17, 0))
+        picture = surface.light(self.picture, tones, self.height(), self.devicePixelRatioF())
+        if not picture.isNull():
+            p.setOpacity(1 if box.width() > 760 else .45)
+            p.drawPixmap(QPointF(box.right() - picture.width() / picture.devicePixelRatio(), 0), picture)
+            p.setOpacity(1)
+        p.fillRect(QRectF(1, box.bottom() - 1, box.width() - 2, 1), tones.edge)
+
+
+class Steps(QWidget):
+    """The questions, as a list at the left: those that are answered, this one, and those that follow."""
+    ROW = 52
+
+    def __init__(self):
+        super().__init__()
+        self.pages, self.here = [], 0
+        self.setFixedWidth(232)
+
+    def paintEvent(self, _event):
+        p, tones, box = QPainter(self), surface.Tones(self), QRectF(self.rect())
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        width = (self.width() + gap) // self.count - gap
-        for i in range(self.count):
-            p.setBrush(QColor(ACCENT if i <= self.here else LINE))
-            p.drawRoundedRect(i * (width + gap), 0, width, 4, 2, 2)
+        p.fillRect(QRectF(1, 0, box.width() - 1, box.height()), surface.mix(tones.window, QColor(DESK), .55))
+        p.fillRect(QRectF(box.right() - 1, 0, 1, box.height()), tones.edge)
+        for i, page in enumerate(self.pages):
+            row = QRectF(14, 18 + i * self.ROW, box.width() - 29, 44)
+            badge = QRectF(row.left() + 7, row.top() + 7, 30, 30)
+            if i == self.here:
+                surface.sheet(p, row, tones, 10, 11, warm=.16)
+            if i < self.here:
+                p.setPen(QPen(tones.accent, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                middle = badge.center()
+                p.drawPolyline([middle + QPointF(-5.5, .5), middle + QPointF(-1.5, 4.5), middle + QPointF(6, -4.5)])
+            else:
+                surface.line_icon(p, page.icon, badge.adjusted(5, 5, -5, -5), tones.accent if i == self.here else tones.quiet)
+            if i:  # the way from the one before
+                p.fillRect(QRectF(badge.center().x() - .5, row.top() - 14, 1, 12), tones.accent if i <= self.here else tones.edge)
+            p.setPen(tones.loud if i == self.here else tones.soft if i < self.here else tones.quiet)
+            p.setFont(surface.sized(1, 600 if i == self.here else 500))
+            p.drawText(row.adjusted(48, 0, -6, 0), ALIGN.AlignVCenter, page.entry)
+
+
+class Panel(QWidget):
+    """The window: the header, the list of questions, the question, and the buttons below it."""
+
+    def __init__(self, header, steps):
+        super().__init__()
+        self.header, self.steps = header, steps
+        header.setParent(self)
+        steps.setParent(self)
+        self.question = QWidget(self)
+
+    def resizeEvent(self, _event):
+        wide, high = self.width() >= 820, max(96, min(168, self.height() - 512))
+        self.header.setGeometry(0, 0, self.width(), high)
+        self.steps.setVisible(wide)
+        left, below = self.steps.width() if wide else 0, self.height() - high
+        self.steps.setGeometry(0, high, self.steps.width(), below - 18)
+        self.question.setGeometry(left, high, self.width() - left, below)
+
+    def paintEvent(self, _event):
+        p, tones, box = QPainter(self), surface.Tones(self), QRectF(self.rect())
+        surface.sheet(p, box, tones, 18, 32)
+        if not self.steps.isHidden():  # the list reaches down to the round corner
+            p.setClipRect(QRectF(0, box.height() - 18, self.steps.width(), 18))
+            p.fillPath(surface.outline(box.adjusted(1, 1, -1, -1), 17, 32), surface.mix(tones.window, QColor(DESK), .55))
+            p.fillRect(QRectF(self.steps.width() - 1, box.height() - 18, 1, 17), tones.edge)
 
 
 class Page(QWidget):
     """One question. next_problem() returns (text, field) when an answer is missing."""
-    title = lead = ""
+    title = lead = entry = icon = ""
+    picture = "strike"
     button = "Next"
 
     def __init__(self, setup):
@@ -146,10 +226,6 @@ class Page(QWidget):
         self.box = QVBoxLayout(self)
         self.box.setContentsMargins(0, 0, 0, 0)
         self.box.setSpacing(6)
-        self.box.addWidget(text(self.title, "title"))
-        if self.lead:
-            self.box.addWidget(text(self.lead, "quiet"))
-        self.box.addSpacing(8)
         self.first = None
         self.build()
         self.box.addStretch(1)
@@ -182,6 +258,7 @@ class Page(QWidget):
 
 class Region(Page):
     title = "Welcome to Valcon"
+    entry, icon, picture = "Language", "language", "strike"
     lead = "A few questions, and it is yours."
 
     def build(self):
@@ -238,6 +315,7 @@ class Region(Page):
 
 class Network(Page):
     title = "Connect to Wi-Fi"
+    entry, icon, picture = "Network", "wifi", "tunnel"
     lead = "You can also do this later, from the desktop."
 
     def build(self):
@@ -289,6 +367,7 @@ class Network(Page):
 
 class Account(Page):
     title = "Make your account"
+    entry, icon, picture = "Account", "user", "shield"
     lead = "You log in, unlock the screen and change the system with this password."
 
     def build(self):
@@ -317,15 +396,17 @@ class Account(Page):
 
 class Protect(Page):
     title = "Last choices"
+    entry, icon, picture = "Protection", "shield-lock", "vault"
     button = "Set up Valcon"
 
     def build(self):
-        self.encrypt = QCheckBox("Encrypt the disk (recommended)")
+        self.encrypt = Option("lock", "Encrypt the disk (recommended)",
+                              "Without your password, nobody can read your files. If you forget it, they are lost.")
         self.encrypt.setChecked(True)
-        self.other = QCheckBox("Use a different password for the disk")
+        self.other = Option("key", "Use a different password for the disk")
         self.disk_fields = QWidget()
         fields = QHBoxLayout(self.disk_fields)
-        fields.setContentsMargins(34, 0, 0, 6)
+        fields.setContentsMargins(68, 0, 18, 12)
         self.password, self.again = secret(), secret()
         for field, name in ((self.password, "At least 12 characters"), (self.again, "Disk password again")):
             field.setPlaceholderText(name)
@@ -333,36 +414,28 @@ class Protect(Page):
             field.textEdited.connect(self.setup.clear_error)
             field.returnPressed.connect(self.setup.forward)
             fields.addWidget(field)
-        self.backup = QCheckBox("Set up encrypted backup after I log in")
+        self.backup = Option("device-floppy", "Set up encrypted backup after I log in",
+                             "Copies go to a USB disk or your own server. You choose at the desktop.")
         self.backup.setChecked(True)
+        self.games = Option("device-gamepad-2", "Play games on this computer",
+                            "Adds Steam and the driver for your graphics card. You see it all before anything is installed.")
+        parts = []
         if disk.available():
-            self.add(self.encrypt, "Without your password, nobody can read your files, even with a copy of this machine. "
-                                   "If you forget the password, the files are lost.")
-            self.box.addWidget(self.other)
-            self.box.addWidget(self.disk_fields)
-            self.box.addSpacing(10)
-            self.first = self.encrypt
+            parts += [self.encrypt, self.other, self.disk_fields]
         else:
             self.encrypt.setChecked(False)
         if shutil.which("valcon-backup"):
-            self.add(self.backup, "Copies go to a USB disk or your own server. You choose which one at the desktop.")
-            self.first = self.first or self.backup
+            parts.append(self.backup)
         else:
             self.backup.setChecked(False)
-        self.games = QCheckBox("Play games on this computer")
         if shutil.which("valcon-gaming"):
-            self.add(self.games, "Adds Steam and the driver for your graphics card. You see what it adds before anything "
-                                 "is installed.")
-            self.first = self.first or self.games
+            parts.append(self.games)
+        if parts:
+            self.first = parts[0].knob
+            self.box.addWidget(surface.Rows(*parts))
         self.encrypt.toggled.connect(self.show_fields)
         self.other.toggled.connect(self.show_fields)
         self.show_fields()
-
-    def add(self, box, note):
-        self.box.addWidget(box)
-        line = text(note, "quiet")
-        line.setContentsMargins(34, 0, 0, 6)
-        self.box.addWidget(line)
 
     def show_fields(self):
         self.setup.clear_error()
@@ -393,21 +466,21 @@ class Protect(Page):
 
 class WhatNext(Page):
     title = "Install it, or try it first?"
+    entry, icon, picture = "Install or try", "download", "chip"
     button = "Continue"
 
     def build(self):
-        self.install = Choice("Install Valcon on this computer", "Next you choose the disk, encryption, your user name and password.")
-        self.trial = Choice("Try Valcon without installing", "Nothing changes on this computer, and nothing is kept at shutdown.")
+        self.install = Choice("download", "Install Valcon on this computer", "Next you choose the disk, encryption, your user name and password.")
+        self.trial = Choice("player-play", "Try Valcon without installing", "Nothing changes on this computer, and nothing is kept at shutdown.")
         self.install.setChecked(True)
         for choice in (self.install, self.trial):
             self.box.addWidget(choice)
             self.box.addSpacing(6)
             choice.toggled.connect(self.show_fields)
-        self.lock = QCheckBox("Lock this session with a password")
-        self.box.addWidget(self.lock)
+        self.lock = Option("lock", "Lock this session with a password")
         self.fields = QWidget()
         fields = QHBoxLayout(self.fields)
-        fields.setContentsMargins(34, 0, 0, 0)
+        fields.setContentsMargins(68, 0, 18, 12)
         self.password, self.again = secret(), secret()
         for field, name in ((self.password, "Password"), (self.again, "Password again")):
             field.setPlaceholderText(name)
@@ -415,14 +488,15 @@ class WhatNext(Page):
             field.textEdited.connect(self.setup.clear_error)
             field.returnPressed.connect(self.setup.forward)
             fields.addWidget(field)
-        self.box.addWidget(self.fields)
+        self.extra = surface.Rows(self.lock, self.fields)
+        self.box.addWidget(self.extra)
         self.lock.toggled.connect(self.show_fields)
         self.first = self.install
         self.show_fields()
 
     def show_fields(self):
         self.setup.clear_error()
-        self.lock.setVisible(self.trial.isChecked())
+        self.extra.setVisible(self.trial.isChecked())
         self.fields.setVisible(self.trial.isChecked() and self.lock.isChecked())
 
     def needed(self):
@@ -450,7 +524,8 @@ class WhatNext(Page):
 
 class Resume(Page):
     title = "Finish protecting the disk"
-    lead = "Valcon was switched off before the disk was encrypted. Nothing is lost. Type the disk password to go on."
+    entry, icon, picture = "Protection", "shield-lock", "vault"
+    lead = "Valcon was switched off in the middle of it. Nothing is lost. Type the disk password to go on."
     button = "Continue"
 
     def build(self):
@@ -466,6 +541,7 @@ class Resume(Page):
 
 class Working(Page):
     title = "Setting up Valcon"
+    picture = "chip"
 
     def build(self):
         self.step = text("", "quiet")
@@ -490,6 +566,7 @@ class Working(Page):
 
 class Ready(Page):
     title = "Valcon is yours"
+    picture = "strike"
     button = "Log in"
 
     def build(self):
@@ -501,6 +578,11 @@ class Ready(Page):
         self.line.setText((f"Your user name is {user}. " if user else "") + "Log in with your password." +
                           (" From the next start, Valcon first asks for the disk password."
                            if self.setup.answers.get("disk_password") else ""))
+
+
+class Push(surface.Button):
+    def sizeHint(self):
+        return QSize(max(124, super().sizeHint().width() + 14), 44)
 
 
 def shown_languages():
@@ -519,10 +601,9 @@ class Setup(QWidget):
         self.picture, self.background = QPixmap(str(PICTURE)), None
         self.error = text("", "error")
         self.steps = Steps()
-        self.back = QPushButton("Back", clicked=self.backward)
-        self.next = QPushButton("Next", objectName="main", clicked=self.forward)
-        self.next.setAutoDefault(True)
-        self.back.setAutoDefault(True)
+        self.header = Header()
+        self.back = Push("Back", self.backward)
+        self.next = Push("Next", self.forward, main=True)
         self.stack = QStackedWidget()
         if resume:
             self.pages = [Resume(self)]
@@ -535,28 +616,26 @@ class Setup(QWidget):
         for page in [*self.pages, self.working, self.ready]:
             self.stack.addWidget(page)
         self.pages = [p for p in self.pages if p.needed()]
-        self.steps.count = len(self.pages)
+        self.steps.pages = self.pages
 
-        self.panel = Panel()
+        self.panel = Panel(self.header, self.steps)
         foot = QHBoxLayout()
         foot.addWidget(self.back)
         foot.addStretch(1)
         foot.addWidget(self.next)
-        box = QVBoxLayout(self.panel)
-        box.setContentsMargins(40, 34, 40, 34)
-        box.setSpacing(12)
-        box.addWidget(self.steps)
-        box.addSpacing(8)
+        box = QVBoxLayout(self.panel.question)
+        box.setContentsMargins(36, 20, 36, 26)
+        box.setSpacing(10)
         box.addWidget(self.stack, 1)
         box.addWidget(self.error)
         box.addLayout(foot)
         self.panel.setParent(self)
         self.show_page(self.pages[0])
 
-    # The picture behind the panel
+    # The window in the middle, and the picture behind it
     def resizeEvent(self, _event):
-        width, height = min(620, self.width() - 32), min(680, self.height() - 32)
-        self.panel.setGeometry(max(16, self.width() // 16), (self.height() - height) // 2, width, height)
+        width, height = min(980, self.width() - 32), min(700, self.height() - 32)
+        self.panel.setGeometry((self.width() - width) // 2, (self.height() - height) // 2, width, height)
         self.background = None
 
     def paintEvent(self, _event):
@@ -567,7 +646,7 @@ class Setup(QWidget):
             if not self.picture.isNull():
                 p = QPainter(self.background)
                 shown = self.picture.scaled(size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-                p.drawPixmap(size.width() - shown.width(), (size.height() - shown.height()) // 2, shown)
+                p.drawPixmap((size.width() - shown.width()) // 2, (size.height() - shown.height()) // 2, shown)
                 p.end()
         QPainter(self).drawPixmap(self.rect(), self.background)
 
@@ -577,10 +656,11 @@ class Setup(QWidget):
     # Moving through the questions
     def show_page(self, page):
         self.stack.setCurrentWidget(page)
+        self.header.show_page(page)
         asking = page in self.pages
-        number = self.pages.index(page) if asking else len(self.pages) - 1
+        number = self.pages.index(page) if asking else len(self.pages)
         self.steps.here = number
-        self.steps.setAccessibleName(f"Step {number + 1} of {len(self.pages)}")
+        self.steps.setAccessibleName(f"Step {number + 1} of {len(self.pages)}" if asking else "All questions are answered")
         self.steps.update()
         self.back.setVisible(asking and number > 0)
         self.next.setVisible(asking or page is self.ready)
@@ -664,16 +744,24 @@ def wait_for_display(name):
     os.environ |= {"WAYLAND_DISPLAY": name, "QT_QPA_PLATFORM": "wayland"}
 
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        wait_for_display(sys.argv[1])
-    app = QApplication(sys.argv)
+def prepare(arguments):
+    app = QApplication(arguments)
     colors = QPalette()
     for role, color in ((QPalette.ColorRole.Window, PANEL), (QPalette.ColorRole.WindowText, TEXT), (QPalette.ColorRole.Text, TEXT),
                         (QPalette.ColorRole.Base, FIELD), (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.HighlightedText, ON_ACCENT)):
         colors.setColor(role, QColor(color))
     app.setPalette(colors)
+    font = QFont(["Saira Valcon", "Inter"])
+    font.setPointSizeF(12)
+    app.setFont(font)
     app.setStyleSheet(STYLE)
+    return app
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        wait_for_display(sys.argv[1])
+    app = prepare(sys.argv)
     window = Setup(Path("/run/live/medium").is_dir(), disk.STATE.exists())
     window.showFullScreen()
     sys.exit(app.exec())

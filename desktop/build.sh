@@ -245,8 +245,8 @@ cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 
 # The picture behind the first-start setup.
-cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
-in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
+cp -r "$here/setup/background.py" "$here/desktops/kde/themes" "$work/"
+in_builder "python3 background.py themes > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.

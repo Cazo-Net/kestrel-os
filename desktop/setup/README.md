@@ -16,7 +16,7 @@ session with a password.
 
 | File | Purpose |
 | --- | --- |
-| `background.py` | Draws the picture behind the questions |
+| `background.py` | Draws the picture behind the window: the desktop's landscape at dusk |
 | `includes/usr/lib/valcon-setup/window` | The questions. Runs without rights of its own |
 | `.../apply` | Checks the answers again and saves them, as root |
 | `.../disk.py` | Encrypts and grows the disk of a ready-made machine |
@@ -24,6 +24,11 @@ session with a password.
 | `.../enable` | Puts the setup in front of the desktop. The machine's build and the live system's start call it |
 | `.../session`, `.../after-login` | Run the window, and open the installer, the backup or the games window at the first login. In Chinese, Japanese, Korean and Vietnamese it also opens the keyboard settings once, to install what typing needs |
 | `includes/usr/lib/live/config/9994-valcon-setup` | Turns it on in the live system |
+
+The window follows `../STYLE.md` and draws with `surface.py`. Its header shows a picture of light for
+each question, and the list at the left shows how far one is. Below a width of 820 px the list goes
+away. In the list of choices Enter switches nothing, or people who press it to go on would turn
+encryption off.
 
 `session` starts the window first and KWin when the window has loaded, because KWin shows black
 until its first window is there.
