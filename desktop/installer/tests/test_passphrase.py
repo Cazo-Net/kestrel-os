@@ -4,12 +4,13 @@ Run: python3 -m unittest discover -s desktop/installer/tests"""
 import importlib.util
 import pathlib
 import sys
+import tempfile
 import types
 import unittest
 
 HERE = pathlib.Path(__file__).resolve()
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(HERE.parents[2] / "apps/includes/usr/lib/valcon-apps"))
+sys.path[:0] = str(HERE.parents[2] / "apps/includes/usr/lib/valcon-apps"), str(HERE.parents[1] / "includes/usr/share/valcon")
 storage = {}
 sys.modules["libcalamares"] = types.SimpleNamespace(
     globalstorage=types.SimpleNamespace(value=storage.get),
@@ -31,6 +32,9 @@ def module(name):
 class Passphrase(unittest.TestCase):
     def setUp(self):
         storage.clear()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        storage["rootMountPoint"] = folder.name
 
     def test_disk_page(self):
         run = module("valcon-passphrase").run
@@ -54,6 +58,17 @@ class Passphrase(unittest.TestCase):
         root = {"mountPoint": "/", "claimed": True, "luksMapperName": "luks-1", "luksPassphrase": STRONG}
         storage["partitions"] = [root]
         self.assertIn("could not start", run()[0])
+
+    def test_beside_debian(self):
+        run = module("valcon-check").run
+        storage["partitions"] = [{"mountPoint": "/", "claimed": True}]
+        settings = pathlib.Path(storage["rootMountPoint"], "boot/efi/EFI/debian/grub.cfg")
+        settings.parent.mkdir(parents=True)
+        self.assertIsNone(run())
+        settings.write_text("# Written by Valcon's installer\nconfigfile $prefix/grub.cfg\n")
+        self.assertIsNone(run())
+        settings.write_text("configfile $prefix/grub.cfg\n")
+        self.assertIn("Debian", run()[1])
 
 
 if __name__ == "__main__":

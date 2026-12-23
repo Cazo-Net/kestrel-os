@@ -6,7 +6,7 @@ import state
 from PySide6.QtCore import QObject, QProcess, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
     QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 TOOL = "/usr/bin/valcon-privacy"
@@ -40,6 +40,7 @@ class Window(QWidget):
         self.setWindowTitle("Valcon Privacy")
         self.resize(700, 800)
         self.job = None
+        self.next = None  # what to run when the job has worked
         self.switch = None
         inner = QWidget()
         box = QVBoxLayout(inner)
@@ -95,7 +96,8 @@ class Window(QWidget):
     def vpn_card(self):
         frame, box = card()
         box.addWidget(text("VPN", 1.2, True))
-        box.addWidget(text("Use the WireGuard or OpenVPN file that your provider or your client gave you."))
+        box.addWidget(text("Use the WireGuard or OpenVPN file that your provider or your client gave you. If you have none, "
+                           "get a free one."))
         row = QHBoxLayout()
         self.choice = QComboBox()
         self.choice.activated.connect(self.chosen)
@@ -106,6 +108,9 @@ class Window(QWidget):
         row.addWidget(self.add)
         row.addWidget(self.remove)
         box.addLayout(row)
+        self.free = QPushButton("Get a free VPN…")
+        self.free.clicked.connect(self.get_free)
+        box.addWidget(self.free, alignment=Qt.AlignmentFlag.AlignLeft)
         self.block = QCheckBox("Block everything outside the VPN")
         self.block.clicked.connect(lambda on: self.run("block", "on" if on else "off"))
         box.addWidget(self.block)
@@ -158,6 +163,7 @@ class Window(QWidget):
         self.choice.setEnabled(not busy and bool(names))
         self.block.setEnabled(not busy and (bool(names) or self.block.isChecked()))
         self.add.setEnabled(not busy)
+        self.free.setEnabled(not busy)
         self.remove.setEnabled(not busy and bool(names) and not now["vpn"])
 
     def toggle(self):
@@ -175,6 +181,22 @@ class Window(QWidget):
         if path:
             self.run("import", path)
 
+    def get_free(self):
+        from free import NAME, FreeVpn
+        steps = FreeVpn(self, text)
+        if steps.exec() == QDialog.DialogCode.Accepted and not self.job:
+            known = {c.get_uuid() for c in self.switch.all()} if self.switch else set()
+            self.next = lambda: self.turn_on_new(known)
+            self.run("import", str(steps.path), NAME)
+        steps.deleteLater()
+
+    def turn_on_new(self, known):
+        for i in range(self.choice.count()):
+            if self.choice.itemData(i) not in known:
+                self.choice.setCurrentIndex(i)
+                self.run("on", self.choice.itemData(i))
+                return
+
     def remove_vpn(self):
         name = self.choice.currentText()
         if QMessageBox.question(self, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
@@ -190,7 +212,10 @@ class Window(QWidget):
     def finished(self, code, _status):
         error = bytes(self.job.readAllStandardError()).decode(errors="replace").strip()
         self.job = None
+        then, self.next = self.next, None
         self.refresh()
+        if then and not code:
+            then()
         if code:
             box = QMessageBox(QMessageBox.Icon.Warning, "Valcon Privacy", "That did not work.", parent=self)
             box.setTextFormat(Qt.TextFormat.PlainText)

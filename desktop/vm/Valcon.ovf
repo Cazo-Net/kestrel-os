@@ -25,7 +25,7 @@
     </ProductSection>
     <AnnotationSection>
       <Info>A human-readable annotation</Info>
-      <Annotation>Valcon OS @VERSION@. The user name is valcon. You choose the password at the first start.</Annotation>
+      <Annotation>Valcon OS @VERSION@. You make your own account at the first start.</Annotation>
     </AnnotationSection>
     <OperatingSystemSection ovf:id="96">
       <Info>The kind of installed guest operating system</Info>

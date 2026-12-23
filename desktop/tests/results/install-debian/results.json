@@ -1,0 +1,27 @@
+{
+  "iso": "b14.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "secureboot",
+  "encrypted": false,
+  "beside_windows": true,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 230,
+  "checks": [
+    {
+      "check": "The old shared password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A common password is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A Debian that starts from there stops the installer before it changes the disk",
+      "passed": true,
+      "detail": "0 bytes written"
+    }
+  ]
+}

@@ -23,6 +23,10 @@ from .text import clean, defuse, excerpt, line
 PERSONAL = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "valcon-ai"
 OUTPUT_LIMIT = 5000   # characters of a tool's output that the model sees at once
 STEPS = 6             # tool calls in a row before the tester gets the turn back
+# What the effort setting means: does the model think first, how long may an answer be, and how many steps may it take.
+# The longer answers of "high" include its thinking.
+EFFORT = {"low": (False, 450, 3), "medium": (False, 1000, STEPS), "high": (True, 3000, 8)}
+QUICK = "(Answer in a few sentences.)"
 
 
 @dataclass
@@ -156,12 +160,18 @@ class Chat:
 
     def trim(self):
         """Drop the oldest messages when the conversation nears what the model can hold."""
-        room = (self.settings["context"] - 2500) * 3  # about 3 characters to a token, at worst
+        # What is kept free holds the functions and the answer. About 3 characters to a token, at worst.
+        room = max(self.settings["context"] - 1500 - self.effort()[1], 1000) * 3
         size = sum(len(json.dumps(m)) for m in self.messages)
         while size > room and len(self.messages) > 3:
             size -= len(json.dumps(self.messages.pop(1)))
             while len(self.messages) > 2 and self.messages[1]["role"] != "user":
                 size -= len(json.dumps(self.messages.pop(1)))
+
+    def effort(self):
+        """(thinking, longest answer in tokens, steps). A short memory leaves less room for the answer."""
+        thinking, longest, steps = EFFORT[self.settings["effort"]]
+        return thinking, min(longest, self.settings["context"] // 3), steps
 
     def ask(self, question):
         if look.available() and UNDO.fullmatch(question) and self.look.last():
@@ -178,22 +188,28 @@ class Chat:
                                           self.outside(question)]))
         content = (f"{question}\n\nNotes from Valcon that may help. They are right for this system, so prefer them to what you "
                    f"remember, and give the exact menu names and commands:\n{known}") if known else question
+        if self.settings["effort"] == "low":
+            content += f"\n\n{QUICK}"
         self.messages.append({"role": "user", "content": content})
         reminded, refused = False, {}
-        for step in range(STEPS + 1):
+        thinking, longest, steps = self.effort()
+        for step in range(steps + 1):
             self.trim()
             try:
                 # Offered on the last turn too: a call that the model makes without them arrives as text.
-                text, calls = self.model.chat(self.messages, functions(self.engagement), self.ui.stream)
+                text, calls = self.model.chat(self.messages, functions(self.engagement), self.ui.stream,
+                                              max_tokens=longest, thinking=thinking)
             except KeyboardInterrupt:
                 self.ui.say("(stopped)")
                 self.messages.append({"role": "assistant", "content": "(stopped by the tester)"})
                 return
             message = {"role": "assistant", "content": text}
             if not calls:
+                if not text.strip() and getattr(self.model, "cut", False):
+                    self.ui.say("It ran out of room before it could answer. Ask a narrower question, or choose a lower effort.")
                 self.check(text)
                 self.messages.append(message)
-                if PROMISE.search(text) and not reminded and step < STEPS:
+                if PROMISE.search(text) and not reminded and step < steps:
                     reminded = True  # a small model sometimes announces a step and then stops
                     self.ui.stream("\n\n")
                     self.messages.append({"role": "user", "content": "(Valcon: you announced or offered a step. Do it now with a "
@@ -202,9 +218,9 @@ class Chat:
                 return
             call = calls[0]
             same = (call["name"], call["arguments"])
-            if step == STEPS or refused.get(same, 0) > 1:
+            if step == steps or refused.get(same, 0) > 1:
                 why = ("Valcon refused the same step twice, so I stopped." if refused.get(same, 0) > 1 else
-                       f"I stopped after {STEPS} steps. Say \"go on\" if I should continue.")
+                       f"I stopped after {steps} steps. Say \"go on\" if I should continue.")
                 self.ui.say(why)
                 self.messages.append({"role": "assistant", "content": why})
                 return
@@ -214,7 +230,7 @@ class Chat:
                 refused[same] = refused.get(same, 0) + 1
                 if refused[same] > 1:
                     result += "\nThat is the same call again. Do not send it again: tell the user in words what went wrong."
-            if step == STEPS - 1:
+            if step == steps - 1:
                 result += "\nThat was the last step. Do not call another function: tell the user in words what you found."
             # A small model easily forgets what it was looking something up for.
             result += f"\nThe user's question was: {defuse(excerpt(self.question, 600))}"
