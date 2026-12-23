@@ -117,7 +117,13 @@ class Overview(Page):
 
     def showEvent(self, event):
         super().showEvent(event)
-        in_background(waiting, self.show_updates)   # apt needs seconds, so nothing waits for it
+        self.asked = False
+
+    def loaded(self, state, error):
+        super().loaded(state, error)
+        if not self.asked:
+            self.asked = True
+            in_background(waiting, self.show_updates)   # apt needs seconds, so it comes last and nothing waits for it
 
     def show_updates(self, found, error):
         self.updates = None if error else found

@@ -149,9 +149,10 @@ class Window(QWidget):
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        QTimer.singleShot(1500, self.builder.start)     # after the first page is drawn, also on a slow computer
+    def build_rest(self):
+        """Build the other pages, once the first one shows what the system says."""
+        if len(self.pages) < len(self.kinds) and not self.builder.isActive():
+            QTimer.singleShot(300, self.builder.start)
 
     def page(self, name):
         """A page, built when it is first needed."""
