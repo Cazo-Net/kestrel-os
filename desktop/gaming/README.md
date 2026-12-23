@@ -2,7 +2,7 @@
 
 Adds Steam to Valcon, with the graphics driver that games need on this computer, only when
 the user asks for it. Games from Epic, GOG and Amazon work too, through
-[Heroic](https://heroicgameslauncher.com/). The image contains no Steam, no 32-bit packages, no closed driver and
+[Heroic](https://heroicgameslauncher.com/), and so do Windows games from files and Battle.net. The image contains no Steam, no 32-bit packages, no closed driver and
 no extra package source: just this small tool, the **Valcon Gaming** window and its menu entry.
 
     valcon-gaming info                          # what it would change, on this computer
@@ -19,6 +19,7 @@ no extra package source: just this small tool, the **Valcon Gaming** window and 
 | The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
 | Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
 | Debian's `mangohud` | It limits and counts the frames of games | Removed |
+| `/etc/modules-load.d/valcon-gaming.conf`, which loads Debian's `ntsync` with the computer | Threads of Windows games wait for each other faster. Linux 7.3 has it. Debian's 6.12 doesn't, and starts as usual | Removed |
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
@@ -63,6 +64,36 @@ and a screen that stays on. Heroic runs in Flatpak's sandbox. Valcon looks for a
 time Heroic opens. With NVIDIA's driver, Heroic needs a matching part of it from Flathub. When the
 driver has changed, the window offers **Get Heroic** again, and only that part is downloaded.
 
+### Windows games from files, and Battle.net
+
+**Windows games from files, and Battle.net** in the window runs Windows games without Steam: the ones
+you have as an installer or a folder, and Blizzard's through Battle.net, such as World of Warcraft.
+**Get it** downloads 0.8 GB, checks it, and takes 2.4 GB.
+
+- **Add a game** asks for the installer, or for the program that starts the game. Then it asks for the
+  name. GE-Proton has fixes for some games, and Valcon finds them by that name. Red Dead Redemption 2, for example,
+  gets two options that it needs to start.
+- **Get Battle.net** downloads Blizzard's installer from Blizzard and opens it. You sign in and accept
+  the terms with Blizzard.
+- Each game has its own small Windows in `~/Games`, of about 300 MB. So one game can't break another, and
+  **Remove it** takes all of it away, also the saves in it. Each game also has an entry in the applications menu.
+- The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
+  a game that hangs.
+
+This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
+
+**Why not a Proton of our own?** [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) is Valve's
+Proton with more fixes, and it changes many times a week. A copy of our own would have to follow all of that to be
+as good, and nothing we found shows that it would be faster. New versions also bring new mistakes. So Valcon names
+one version of GE-Proton and of [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which starts it in
+Valve's container, with their checksums. They are at the top of
+[proton.py](includes/usr/lib/valcon-gaming/proton.py). Try some games before you change them. When a new Valcon names newer
+ones, the window offers them, and the old one works until then. Steam keeps using Valve's own Proton.
+
+None of this is in the image. The computer gets it from its makers when the user asks. Proton is
+under a BSD license, Wine and vkd3d-proton under the LGPL, DXVK under zlib's and umu-launcher under the GPL 3. Other parts have
+licenses of their own.
+
 If a game freezes, `Meta+Shift+Q` ends it and leaves Steam open. See
 [../desktops/kde/rescue/README.md](../desktops/kde/rescue/README.md).
 
@@ -75,6 +106,10 @@ and switches on by itself. [ProtonDB](https://www.protondb.com/) shows how well 
 there. No driver or setting changes that. In December 2026 these include Battlefield 6, the
 newest Call of Duty games, Apex Legends and PUBG. [GamingOnLinux](https://www.gamingonlinux.com/anticheat)
 and [Are We Anti-Cheat Yet](https://areweanticheatyet.com/) keep lists.
+
+**Does my game work?** in the window lists online shooters that run on Linux with their makers' own anti-cheat,
+such as Counter-Strike 2, ARC Raiders, Marvel Rivals and HELLDIVERS 2, and opens each one's page in Steam. The list is
+[shooters.py](includes/usr/lib/valcon-gaming/shooters.py). It comes from the two lists above, and nobody played these on Valcon yet.
 
 ### Fortnite, Call of Duty and other games that refuse Linux
 
@@ -170,6 +205,13 @@ SHA-256. The user accepts Valve's terms with Valve.
     python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU, and tries what games may not do
 
 A script stands in for Steam in the first one. Neither test signs in to Steam or runs a game.
+
+**Windows games** was tried with the real GE-Proton in a container: getting it, an `.msi` installer, playing what it
+installed, and closing a game that hangs. Small test programs drew with Direct3D 7, 9, 11 and 12 on the
+processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
+through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
+started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
+big game, no sign-in and no graphics card** was tested. `ntsync` was loaded in Debian's 7.3.4 kernel in QEMU, not used by a game.
 
 NVIDIA's app was installed from its server and started without signing in. It stopped there, because the
 test computer has no graphics card. So signing in, streaming and its look on Wayland were not tested.

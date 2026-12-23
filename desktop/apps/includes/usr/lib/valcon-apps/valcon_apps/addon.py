@@ -120,7 +120,7 @@ def put(source, target):
 
 
 def download(url, checksum, target):
-    """Get a file and make sure that it is the one with this SHA-256 checksum."""
+    """Get a file and make sure that it is the one with this SHA-256 checksum. That is None if its maker changes it at any time."""
     digest, done, told = hashlib.sha256(), 0, 0
     try:
         with urllib.request.urlopen(url, timeout=60) as source, open(target, "wb") as file:
@@ -135,7 +135,9 @@ def download(url, checksum, target):
                     say(f"{told * 10}% of {size // 10**6} MB")
     except (OSError, ValueError, TypeError) as error:
         raise Problem(f"The download was cut off: {error}") from None
-    if digest.hexdigest() != checksum:
+    if done != size:
+        raise Problem("The download was cut off. Check your connection and try again.")
+    if checksum and digest.hexdigest() != checksum:
         raise Problem(f"The download does not match its checksum: {url}")
 
 
