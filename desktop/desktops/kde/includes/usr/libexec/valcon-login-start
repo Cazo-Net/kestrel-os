@@ -5,6 +5,5 @@
 /usr/share/sddm/scripts/Xsetup
 theme=$(readlink /usr/share/sddm/themes/valcon/theme.conf.user)
 theme=${theme##*/}
-/usr/libexec/valcon-startup-pictures /run/valcon-login "${theme%.conf}" &&
-	/usr/libexec/valcon-boot-end --login >/dev/null 2>&1 ||
+/usr/libexec/valcon-boot-end --login "${theme%.conf}" >/dev/null 2>&1 ||
 	systemctl start --no-block valcon-drawing.service valcon-background.target

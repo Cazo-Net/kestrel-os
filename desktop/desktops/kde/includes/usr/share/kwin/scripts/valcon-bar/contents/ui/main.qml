@@ -15,6 +15,7 @@ Item {
 
     function watch(window) {
         if (window.dock) {
+            loading.call();
             window.hiddenChanged.connect(() => {
                 if (window.hidden) {
                     shown.delete(window);
@@ -65,6 +66,17 @@ Item {
             }
             root.shown.clear();
         }
+    }
+
+    // The loading screen after login stays until all bars are there, see startup/loading.c.
+    // Nobody has this name later.
+    DBusCall {
+        id: loading
+        service: "com.cazonet.valcon.Loading"
+        path: "/KSplash"
+        dbusInterface: "org.kde.KSplash"
+        method: "setStage"
+        arguments: ["bar"]
     }
 
     // Plasma decides again whether a bar hides when its way of hiding changes.

@@ -1,4 +1,5 @@
 """Valcon Settings: one window for everything on the computer that can be set."""
+import functools
 import os
 import sys
 
@@ -34,7 +35,6 @@ class Window(QWidget):
         self.resize(1160, 780)
         self.setMinimumSize(600, 420)   # two windows fit side by side on a small screen
         self.saved = QSettings("valcon", "settings")
-        self.modules = system.modules()
 
         self.narrow = False
         self.search = QLineEdit()
@@ -112,6 +112,11 @@ class Window(QWidget):
         QShortcut(QKeySequence.StandardKey.Find, self, self.search.setFocus)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.leave_search)
 
+    @functools.cached_property
+    def modules(self):
+        """KDE's own pages, read when the first of Valcon's pages names one: the window opens without them."""
+        return system.modules()
+
     def add_area(self, page):
         area = Scroll(page)
         self.areas[page] = area
@@ -144,9 +149,10 @@ class Window(QWidget):
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        QTimer.singleShot(300, self.builder.start)
+    def build_rest(self):
+        """Build the other pages, once the first one shows what the system says."""
+        if len(self.pages) < len(self.kinds) and not self.builder.isActive():
+            QTimer.singleShot(300, self.builder.start)
 
     def page(self, name):
         """A page, built when it is first needed."""

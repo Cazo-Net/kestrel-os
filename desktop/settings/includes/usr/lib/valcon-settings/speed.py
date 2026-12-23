@@ -4,7 +4,6 @@ The way is computer, router, internet. The router is asked with ping, and the se
 that it takes to open a connection, because many networks drop pings. Both are measured twice: at
 rest, and while a download fills the line.
 """
-import http.client
 import json
 import pathlib
 import re
@@ -75,6 +74,7 @@ class Download:
             thread.start()
 
     def fetch(self):
+        import http.client     # only here, because it takes a while to load
         while not self.stop.is_set():
             try:
                 line = http.client.HTTPConnection(self.address, timeout=5)

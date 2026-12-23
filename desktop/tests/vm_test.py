@@ -177,7 +177,7 @@ def main():
         asked = time.time()
         vm.press("Set up Valcon")
         if a.encrypt:
-            vm.wait_text("Encrypting the disk", timeout=120)
+            vm.wait_text("Encrypting the disk", timeout=300)  # makes the start files of both Linux versions first
             vm.screenshot("5-encrypting")
         if a.power_cut:
             time.sleep(30 * SLOW)
