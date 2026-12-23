@@ -19,6 +19,7 @@ from pages.users import Users
 from pages.printers import Printers
 from pages.storage import Storage
 from pages.security import Security
+from pages.permissions import Permissions
 from pages.updates import Updates
 from pages.about import About
 
@@ -28,6 +29,6 @@ GROUPS = (("Home", (Overview,)),
           ("Network", (Network, Bluetooth, Phone)),
           ("Sound", (Sound, Notifications)),
           ("Power", (Power, Energy)),
-          ("Security", (Security, Updates, Users)),
+          ("Security", (Security, Permissions, Updates, Users)),
           ("Devices", (Keyboard, Pointer, Printers, Storage)),
           ("System", (About, Apps, Region, Accessibility, Everything)))

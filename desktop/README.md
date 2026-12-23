@@ -391,6 +391,13 @@ which accepts a fixed list of requests and asks for the password.
 
 The firewall refuses every connection from outside. Ports are opened in Security, Protection.
 
+### App permissions
+
+Security, App permissions shows what each app from Flathub can reach, with a switch for the internet,
+files, devices, sound and a few more, and only for what the app's maker asked for. The switches are
+flatpak's own overrides (`flatpak override --user`), so KDE's page and other tools show the same, and
+Reset removes them. `settings/tests/test_permissions.py` tries them with small apps that it builds.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
