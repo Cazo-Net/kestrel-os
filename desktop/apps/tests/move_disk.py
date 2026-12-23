@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory(dir=HOME) as folder:
         anna = disk.people(disk.mount(loop))[0]
         got = files.copy([pair for pairs in files.sources(anna).values() for pair in pairs])
         marks = worker.read_bookmarks(anna)
-        # ntfs-3g makes two of the links in a way that Linux itself reads as small files, so they count as copied.
+        # Five files are real and two are only in the cloud. Linux 6.12 reads two links of ntfs-3g as small files, so there it is 7 and 1.
         print(json.dumps([anna.name, got["copied"], got["linked"], got["failed"], firefox.put(marks), firefox.put(marks)]))
         disk.close(loop)
     finally:
