@@ -668,7 +668,12 @@ def main():
         check("Identity and network", f"Valcon OS {VERSION}" in out and ":connected" in out, out.replace("\n", "; "))
 
         rc, out = vm.sh("unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'; systemctl is-enabled apt-daily-upgrade.timer; apt-config dump APT::Periodic::Unattended-Upgrade")
-        check("Security updates install by themselves", "codename=trixie-security" in out and "enabled" in out and '"1"' in out, out.replace("\n", "; "))
+        check("Security updates install by themselves", "codename=trixie-security" in out and "codename=trixie-backports" in out and "enabled" in out and '"1"' in out, out.replace("\n", "; "))
+
+        rc, out = vm.sh("uname -r; linux-version list; apt-cache policy linux-image-amd64 mesa-libgallium | grep Installed; "
+                        "grep -A20 \"^menuentry 'Valcon OS with the older Linux'\" /boot/grub/grub.cfg | grep -o 'vmlinuz-6[^ ]*' | head -1; apt-get -s autoremove | grep -c ^Remv")
+        check("The newest Linux runs, and the start menu offers the older one",
+              out.split()[0].startswith("7.") and out.count("~bpo13") == 2 and "vmlinuz-6.12." in out and out.endswith("\n0"), out.replace("\n", "; "))
 
         # Updates: install a package, rebuild what kernel and GRUB updates rebuild, restart.
         proxy = f"-o Acquire::http::Proxy={a.apt_proxy}" if a.apt_proxy else ""
