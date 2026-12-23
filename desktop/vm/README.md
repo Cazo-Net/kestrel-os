@@ -34,6 +34,7 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 | Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
 | File system | Btrfs with the installer's subvolumes, compressed | [Undo for updates](../undo/README.md) works, and the unpacked machine is about 30% smaller |
 | Network | NAT | The machine is not reachable from the network |
+| USB | USB 3 | Webcams and fast USB disks fit through. With the older USB 1.1 a webcam shows no usable picture |
 
 `Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
@@ -53,6 +54,14 @@ In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then s
 [7.1.4](https://docs.oracle.com/en/virtualization/virtualbox/7.1/relnotes/ChangeLog.html) fixed
 that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
 still draws with the processor.
+
+## A webcam in the machine
+
+The webcam belongs to Windows until it is handed over. Close the programs there that use it, then:
+
+- VMware: **VM**, **Removable Devices**, the camera, **Connect**.
+- VirtualBox: **Devices**, **USB**, the camera. For the microphone, turn on **Devices**, **Audio**,
+  **Audio Input**. It is off at first, so that the machine can't listen without being asked to.
 
 ## An external SSD
 
