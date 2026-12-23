@@ -1,4 +1,4 @@
-"""What the installer needs to know about Windows on the disks of this computer."""
+"""What the installer needs to know about Windows and Debian on the disks of this computer."""
 import json
 import os
 import subprocess
@@ -23,6 +23,13 @@ FULL_TABLE = (
     "The disk {disk} uses the old MBR layout, which holds four main partitions, and Valcon needs two "
     "of its own. There is no room for them beside Windows. Use another disk for Valcon."
 )
+DEBIAN = (
+    "Debian, or a system made from it, starts from the EFI partition that Valcon would use, and Valcon "
+    "can't start beside it yet: Debian's start program reads its settings from one fixed place there.\n\n"
+    "To keep that system, don't install Valcon on this computer yet. \"Erase disk\" works, on a disk "
+    "without files you need."
+)
+EFI_PARTITION = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "0xef"
 
 
 def output(*command):
@@ -74,3 +81,26 @@ def problem(partitions, choice, disk=None):
                 and primaries(part["disk"]) > 2:
             return FULL_TABLE.format(**part)
     return None
+
+
+def is_debian(settings):
+    """Whether this text of EFI/debian/grub.cfg starts another system than Valcon."""
+    return "# Written by Valcon" not in settings
+
+
+def debian_problem(choice):
+    """Why Valcon could not start from any EFI partition that is there, or None.
+
+    With manual partitioning, or when only some of them have a Debian, valcon-check looks at the
+    chosen one once it is mounted.
+    """
+    if choice not in ("alongside", "replace"):
+        return None
+    # Mounted where no other program sees it. The desktop looks at new mounts, and then they can't be removed.
+    read = "mount -o ro \"$0\" /mnt && cat /mnt/EFI/debian/grub.cfg"
+    found = []
+    for part in json.loads(output("lsblk", "--json", "--paths", "--list", "-o", "NAME,PARTTYPE"))["blockdevices"]:
+        if (part["parttype"] or "").lower() in EFI_PARTITION:
+            result = subprocess.run(["unshare", "--mount", "sh", "-c", read, part["name"]], capture_output=True, text=True, errors="replace")
+            found.append(result.returncode == 0 and is_debian(result.stdout))
+    return DEBIAN if found and all(found) else None

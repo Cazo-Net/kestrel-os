@@ -135,12 +135,12 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 
 ## In a virtual machine
 
-Without 3D acceleration, OpenGL runs on the processor. Valcon checks this at login
-(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`) and then draws
-the desktop in a lighter way: no window shadows, animations or blur, and a fraction of the
-processor time. `Meta+W` then lists the open windows in the search, because KWin cannot draw
-its overview. To choose yourself, put `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in
-`/etc/environment` and log in again.
+Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while the login
+screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
+(`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
+animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
+in the search, because KWin cannot draw its overview. To choose yourself, put
+`VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
@@ -233,9 +233,29 @@ start is set up again at every start. The hooks `0900-valcon-fast-boot` and
 back, or if a new service runs in the background without being on its list. Security
 tools and applications must start when they are opened.
 
+`9900-valcon-updated` also compiles the Python files in `/usr/lib/valcon*`. Python never
+compares them with their source, so an update that changes the source must delete `__pycache__`
+there.
+
+The login screen draws without OpenGL, and its user starts no sound system or other helpers
+(`0670-valcon-start`). After the password, the bars start first. Everything else waits until
+the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
+by themselves, and a user service needs
+`After=plasma-workspace.target plasma-ksplash.service`, as in the files `50-valcon-start.conf`.
+
 Memory: `zram-generator.conf` adds compressed memory, as large as the computer's own up to
 8 GB. It stays in memory and is never written to a disk. With a program filling 3.4 GB of a
 4 GB test machine, the desktop answered within 0.6 s; without it the machine hung for minutes.
+
+Programs also hold less than they would on plain Debian. `valcon-memory.conf` gives memory in
+blocks of 2 MB only to programs that ask for them, as Ubuntu and Fedora do. `kdeglobals` names
+OpenGL for drawing, so that KDE does not load the whole 3D library into each program to test
+it: that also opens a terminal about a fifth sooner. Without 3D acceleration, the bars leave
+that library out as well (`valcon-graphics.sh`).
+
+KDE's library KSvg draws the shapes of the bars and menus. `desktops/kde/ksvg/` builds it with
+two fixes. At a start, the bars now draw 13 pictures instead of 323 and take the rest from the
+store on disk, and they never show a picture in the colors of the previous theme.
 
 ## Change it
 
@@ -250,6 +270,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
+| `desktops/kde/ksvg/` | Builds KDE's KSvg library with two fixes, see [Keep it fast](#keep-it-fast) |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
@@ -355,13 +376,13 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
-  them locked with BitLocker's marks (before the Btrfs layout), but not with a real Windows. Replacing
-  a partition that has files and manual partitioning are untested.
+  them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
+  and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
-- Don't install Valcon beside another Debian on a UEFI computer yet. The "valcon" start entry
-  would open Debian's boot menu, which doesn't find Valcon on Btrfs. Debian's signed GRUB has
-  one fixed place for its settings, and Valcon leaves that file alone.
+- Valcon can't be installed beside another Debian on a UEFI computer yet, and the installer says so
+  before it changes the disk. The "valcon" start entry would open Debian's boot menu, which doesn't
+  find Valcon on Btrfs: Debian's signed GRUB has one fixed place for its settings.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.
 - On a slow computer the display is black for some seconds after the password, until the desktop's window

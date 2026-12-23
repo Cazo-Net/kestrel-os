@@ -1,0 +1,225 @@
+Description: Keep the pictures of frames apart by their colors
+ The bars, menus and pop-ups are frames. Each can have colors of its own, which come from
+ the item that shows it. KSvg stored and shared the finished pictures by file, size and
+ prefix only. After a change of the colors, a frame could therefore get the picture in the
+ old colors: with the light theme, the dock then stayed dark.
+ .
+ This is what newer versions of KSvg do. The difference is that no function is added to
+ the public headers.
+Origin: backport, KSvg 6.32.0 (src/ksvg/framesvg.cpp, src/ksvg/svg.cpp)
+Author: CAZO NET
+Last-Update: 2026-12-22
+---
+diff -ruN a/autotests/data/colors.svg b/autotests/data/colors.svg
+--- a/autotests/data/colors.svg	1970-01-01 00:00:00.000000000 +0000
++++ b/autotests/data/colors.svg	2026-12-22 23:11:21.192481936 +0000
+@@ -0,0 +1,12 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" version="1.1">
++<style id="current-color-scheme" type="text/css">.ColorScheme-Background { color:#ffffff; }</style>
++<rect id="topleft" class="ColorScheme-Background" fill="currentColor" x="0" y="0" width="4" height="4"/>
++<rect id="top" class="ColorScheme-Background" fill="currentColor" x="4" y="0" width="8" height="4"/>
++<rect id="topright" class="ColorScheme-Background" fill="currentColor" x="12" y="0" width="4" height="4"/>
++<rect id="left" class="ColorScheme-Background" fill="currentColor" x="0" y="4" width="4" height="8"/>
++<rect id="center" class="ColorScheme-Background" fill="currentColor" x="4" y="4" width="8" height="8"/>
++<rect id="right" class="ColorScheme-Background" fill="currentColor" x="12" y="4" width="4" height="8"/>
++<rect id="bottomleft" class="ColorScheme-Background" fill="currentColor" x="0" y="12" width="4" height="4"/>
++<rect id="bottom" class="ColorScheme-Background" fill="currentColor" x="4" y="12" width="8" height="4"/>
++<rect id="bottomright" class="ColorScheme-Background" fill="currentColor" x="12" y="12" width="4" height="4"/>
++</svg>
+diff -ruN a/autotests/framesvgtest.cpp b/autotests/framesvgtest.cpp
+--- a/autotests/framesvgtest.cpp	2026-12-22 23:11:21.185062152 +0000
++++ b/autotests/framesvgtest.cpp	2026-12-22 23:11:21.191915704 +0000
+@@ -126,6 +126,37 @@
+     delete frameSvg;
+ }
+ 
++void FrameSvgTest::colorOverrides()
++{
++    // Two frames with the same file, size and prefix, but with other colors
++    const auto image = [](KSvg::FrameSvg *svg) {
++        return svg->framePixmap().toImage().convertToFormat(QImage::Format_ARGB32);
++    };
++    KSvg::ImageSet imageSet("breeze-light", {});
++    const auto create = [&imageSet](const QColor &color) {
++        auto svg = new KSvg::FrameSvg;
++        svg->setImageSet(&imageSet);
++        svg->setImagePath(QFINDTESTDATA("data/colors.svg"));
++        svg->setColor(KSvg::Svg::Background, color);
++        svg->resizeFrame(QSize(64, 64));
++        return svg;
++    };
++    std::unique_ptr<KSvg::FrameSvg> first(create(Qt::red));
++    std::unique_ptr<KSvg::FrameSvg> second(create(Qt::blue));
++    QCOMPARE(image(first.get()).pixelColor(32, 32), QColor(Qt::red));
++    QCOMPARE(image(second.get()).pixelColor(32, 32), QColor(Qt::blue));
++    QCOMPARE(image(first.get()).pixelColor(32, 32), QColor(Qt::red));
++
++    // Other colors, and back to colors that are in the cache
++    first->setColor(KSvg::Svg::Background, Qt::green);
++    QCOMPARE(image(first.get()).pixelColor(32, 32), QColor(Qt::green));
++    first->setColor(KSvg::Svg::Background, Qt::blue);
++    QCOMPARE(image(first.get()).pixelColor(32, 32), QColor(Qt::blue));
++    first->setColor(KSvg::Svg::Background, Qt::red);
++    QCOMPARE(image(first.get()).pixelColor(32, 32), QColor(Qt::red));
++    QCOMPARE(image(second.get()).pixelColor(32, 32), QColor(Qt::blue));
++}
++
+ QTEST_MAIN(FrameSvgTest)
+ 
+ #include "moc_framesvgtest.cpp"
+diff -ruN a/autotests/framesvgtest.h b/autotests/framesvgtest.h
+--- a/autotests/framesvgtest.h	2026-12-22 23:11:21.185077317 +0000
++++ b/autotests/framesvgtest.h	2026-12-22 23:11:21.191966387 +0000
+@@ -25,6 +25,7 @@
+     void repaintBlocked();
+     void resizeMask();
+     void loadQrc();
++    void colorOverrides();
+ 
+ private:
+     KSvg::FrameSvg *m_frameSvg;
+diff -ruN a/src/ksvg/framesvg.cpp b/src/ksvg/framesvg.cpp
+--- a/src/ksvg/framesvg.cpp	2026-12-22 23:11:21.188336450 +0000
++++ b/src/ksvg/framesvg.cpp	2026-12-22 23:11:21.194581767 +0000
+@@ -44,6 +44,7 @@
+     : Svg(parent)
+     , d(new FrameSvgPrivate(this))
+ {
++    connect(this, &FrameSvg::colorSetChanged, this, &FrameSvg::colorOverridesChange);
+     connect(this, &FrameSvg::repaintNeeded, this, std::bind(&FrameSvgPrivate::updateNeeded, d));
+ }
+ 
+@@ -672,10 +673,14 @@
+         const QString oldPath = fd->imagePath;
+         const FrameSvg::EnabledBorders oldBorders = fd->enabledBorders;
+         const QSizeF currentSize = fd->frameSize;
++        const int oldColorSet = fd->colorSet;
++        const auto oldColors = fd->colorOverrides;
+ 
+         fd->enabledBorders = enabledBorders;
+         fd->frameSize = pendingFrameSize;
+         fd->imagePath = q->imagePath();
++        fd->colorSet = q->colorSet();
++        fd->colorOverrides = q->Svg::d->colorOverrides;
+ 
+         newKey = qHash(cacheId(fd.data(), prefix));
+ 
+@@ -683,6 +688,8 @@
+         fd->enabledBorders = oldBorders;
+         fd->frameSize = currentSize;
+         fd->imagePath = oldPath;
++        fd->colorSet = oldColorSet;
++        fd->colorOverrides = oldColors;
+ 
+         // FIXME: something more efficient than string comparison?
+         if (oldKey == newKey) {
+@@ -711,6 +718,8 @@
+     fd->enabledBorders = enabledBorders;
+     fd->frameSize = pendingFrameSize;
+     fd->imagePath = q->imagePath();
++    fd->colorSet = q->colorSet();
++    fd->colorOverrides = q->Svg::d->colorOverrides;
+     fd->lastModified = lastModified;
+     // was fd just created empty now?
+     if (newKey == 0) {
+@@ -816,6 +825,13 @@
+ 
+ SvgPrivate::CacheId FrameSvgPrivate::cacheId(FrameData *frame, const QString &prefixToSave) const
+ {
++    std::vector<size_t> parts;
++    for (const auto &[name, color] : frame->colorOverrides.asKeyValueRange()) {
++        parts.push_back(::qHash(int(name)));
++        parts.push_back(::qHash(color.rgba()));
++    }
++    const size_t colorsHash = qHashRange(parts.begin(), parts.end(), SvgRectsCache::s_seed);
++
+     const QSize size = frameSize(frame).toSize();
+     return SvgPrivate::CacheId{double(size.width()),
+                                double(size.height()),
+@@ -823,9 +839,9 @@
+                                prefixToSave,
+                                q->status(),
+                                q->devicePixelRatio(),
+-                               q->colorSet(),
++                               frame->colorSet,
++                               colorsHash,
+                                (uint)frame->enabledBorders,
+-                               0,
+                                q->Svg::d->lastModified};
+ }
+ 
+@@ -1038,6 +1054,14 @@
+     }
+ }
+ 
++void FrameSvg::colorOverridesChange()
++{
++    if (!d->repaintBlocked) {
++        // The margins stay the same, and repaintNeeded() follows
++        d->updateFrameData(Svg::d->lastModified, FrameSvgPrivate::UpdateFrame);
++    }
++}
++
+ } // KSvg namespace
+ 
+ #include "moc_framesvg.cpp"
+diff -ruN a/src/ksvg/framesvg.h b/src/ksvg/framesvg.h
+--- a/src/ksvg/framesvg.h	2026-12-22 23:11:21.188362288 +0000
++++ b/src/ksvg/framesvg.h	2026-12-22 23:11:21.194603772 +0000
+@@ -409,8 +409,12 @@
+     Q_INVOKABLE int minimumDrawingWidth();
+ 
+ private:
++    // Never call this from an inline function
++    void colorOverridesChange();
++
+     FrameSvgPrivate *const d;
+     friend class FrameData;
++    friend class Svg;
+ };
+ 
+ Q_DECLARE_OPERATORS_FOR_FLAGS(FrameSvg::EnabledBorders)
+diff -ruN a/src/ksvg/private/framesvg_p.h b/src/ksvg/private/framesvg_p.h
+--- a/src/ksvg/private/framesvg_p.h	2026-12-22 23:11:21.188488209 +0000
++++ b/src/ksvg/private/framesvg_p.h	2026-12-22 23:11:21.194808134 +0000
+@@ -72,6 +72,8 @@
+     QString imagePath;
+     QString prefix;
+     QString requestedPrefix;
++    int colorSet = 0;
++    QMap<Svg::StyleSheetColor, QColor> colorOverrides;
+     FrameSvg::EnabledBorders enabledBorders;
+     QPixmap cachedBackground;
+     QCache<uint, QRegion> cachedMasks;
+diff -ruN a/src/ksvg/svg.cpp b/src/ksvg/svg.cpp
+--- a/src/ksvg/svg.cpp	2026-12-22 23:11:21.188604412 +0000
++++ b/src/ksvg/svg.cpp	2026-12-22 23:11:21.194945674 +0000
+@@ -847,6 +847,8 @@
+ 
+     QString currentPath = themed ? themePath : path;
+     themePath.clear();
++    // It also holds the colors that are not overridden, and those come from the image set
++    stylesheetOverride.clear();
+     eraseRenderer();
+     setImagePath(currentPath);
+     q->resize();
+@@ -1156,6 +1158,9 @@
+     d->stylesheetOverride.clear();
+ 
+     d->eraseRenderer();
++    if (auto frameSvg = qobject_cast<FrameSvg *>(this)) {
++        frameSvg->colorOverridesChange();
++    }
+     Q_EMIT repaintNeeded();
+ }
+ 
+@@ -1164,6 +1169,9 @@
+     d->colorOverrides.clear();
+     d->stylesheetOverride.clear();
+     d->eraseRenderer();
++    if (auto frameSvg = qobject_cast<FrameSvg *>(this)) {
++        frameSvg->colorOverridesChange();
++    }
+     Q_EMIT repaintNeeded();
+ }
+ 

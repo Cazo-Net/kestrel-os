@@ -1,9 +1,11 @@
-"""The checks that protect Windows, on small NTFS files. Needs ntfs-3g; run as python3 test_windows.py"""
+"""The checks that protect Windows and notice Debian, on small NTFS files. Needs ntfs-3g; run as python3 test_windows.py"""
+import json
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "includes/usr/share/valcon"))
 import windows_disks as w
@@ -55,6 +57,27 @@ class Problems(unittest.TestCase):
 
     def test_erasing_the_disk_needs_no_check(self):
         self.assertIsNone(problem(w.HIBERNATED, "erase"))
+
+
+class Debian(unittest.TestCase):
+    def test_stops_only_when_every_efi_partition_has_one(self):
+        settings = {"debian": "configfile $prefix/grub.cfg\n", "valcon": "# Written by Valcon's installer\n"}
+
+        def run(command, **more):
+            name = command[-1]
+            return subprocess.CompletedProcess(command, name not in settings, settings.get(name, ""))
+
+        def found(*names, choice="alongside"):
+            listed = [{"name": n, "parttype": w.EFI_PARTITION[0]} for n in names] + [{"name": "debian", "parttype": None}]
+            with mock.patch.object(w, "output", lambda *c: json.dumps({"blockdevices": listed})), mock.patch.object(w.subprocess, "run", run):
+                return w.debian_problem(choice)
+
+        self.assertEqual(found("debian"), w.DEBIAN)
+        self.assertEqual(found("debian", "debian", choice="replace"), w.DEBIAN)
+        for names in ((), ("valcon",), ("windows",), ("debian", "valcon"), ("debian", "windows")):
+            self.assertIsNone(found(*names))
+        for choice in ("erase", "manual"):
+            self.assertIsNone(found("debian", choice=choice))
 
 
 unittest.main()
