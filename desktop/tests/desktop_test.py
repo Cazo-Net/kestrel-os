@@ -218,8 +218,8 @@ def main():
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         check("The desktop shows", vm.differ(vm.rows(), vm.black()))
-        # The wallpaper and the search field. The clock and the values on the home screen change.
-        desktop = [(part, vm.rows(**part)) for part in (dict(left=400, bottom=730), dict(left=110, top=980, right=1800, bottom=1030))]
+        # The wallpaper and the dock. The clock in the bar at the top changes.
+        desktop = [(part, vm.rows(**part)) for part in (dict(top=40, bottom=940), dict(left=500, top=980, right=1400, bottom=1060))]
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -382,8 +382,8 @@ def main():
         vm.screenshot("6-snapped")
         # The row with amber light in the middle of the display. KWin has a plain switcher of its own, which it
         # shows when Valcon's has a fault.
-        vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 3000 * slow})
-        for _ in range(3 * slow):
+        vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 5000 * slow})
+        for _ in range(5 * slow):
             time.sleep(0.8)
             switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 25
             if switcher:

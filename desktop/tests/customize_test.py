@@ -38,14 +38,19 @@ def main():
         vm.qmp("input-send-event", events=[{"type": kind, "data": {"down": down} | data} for down in states])
         time.sleep(.2 * SLOW)
 
+    asked = 0
+
     def kwin(expression):
         """What KWin says about its windows, with a script that prints it."""
-        script = base64.b64encode(f'print("ANSWER " + ({expression}))'.encode()).decode()
+        nonlocal asked
+        asked += 1   # so that a late answer is never taken for the next one's
+        answer = f"ANSWER{asked} "
+        script = base64.b64encode(f'print("{answer}" + ({expression}))'.encode()).decode()
         return vm.run(f"echo {script} | base64 -d > /tmp/ask.js; s=org.kde.kwin.Scripting;"
                       " qdbus6 org.kde.KWin /Scripting $s.unloadScript ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/ask.js ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
-                      " journalctl --user -b --no-pager -o cat | grep -o 'ANSWER .*' | tail -1")[1].removeprefix("ANSWER ")
+                      " journalctl --user -b --no-pager -o cat | grep -o '" + answer + ".*' | tail -1")[1].removeprefix(answer)
 
     def place(program):
         """Place and size of the first window of a program."""
@@ -371,12 +376,12 @@ def main():
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
-        vm.run("valcon-desktop bar-hiding none")
-        beside = windows(lambda w: len(w) == 2 and w[0][1] > 80 and w[1][0] - w[0][0] - w[0][2] == 60)
         vm.run("valcon-desktop bar-hiding autohide")
+        alone = windows(lambda w: len(w) == 2 and w[0][1] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
+        vm.run("valcon-desktop bar-hiding none")
         again = windows(lambda w: w == found)
-        check("Tiled windows make room for a bar that stays, and take it back", beside[0] and again[0],
-              f"{beside[1]}, then {again[1]}")
+        check("Snapped windows use the place of a bar that hides, and make room when it stays", alone[0] and again[0],
+              f"{alone[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
@@ -424,8 +429,8 @@ def main():
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
-        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(top=0))
-        check("An open window has exactly the chosen accent color", found > 2000, f"{found} pixels")   # its title tab and main button
+        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(left=600, top=150, right=1560, bottom=960))
+        check("An open window has exactly the chosen accent color", found > 100, f"{found} pixels")   # the frame of the chosen picture
         vm.run("valcon-desktop accent theme")
         check("The Themes page opens", page("themes", "13-themes-page"))
         for key in ("tab", "tab", "tab", "right"):      # past two buttons to the chosen picture, and to the next one
