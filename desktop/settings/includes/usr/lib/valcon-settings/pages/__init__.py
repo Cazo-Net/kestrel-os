@@ -2,6 +2,7 @@
 from pages.overview import Overview
 from pages.network import Network
 from pages.bluetooth import Bluetooth
+from pages.phone import Phone
 from pages.sound import Sound
 from pages.display import Display
 from pages.power import Power
@@ -24,7 +25,7 @@ from pages.about import About
 # Each group is one entry in the list. Its pages are the tabs at the top.
 GROUPS = (("Home", (Overview,)),
           ("Desktop and screen", (Appearance, Display)),
-          ("Network", (Network, Bluetooth)),
+          ("Network", (Network, Bluetooth, Phone)),
           ("Sound", (Sound, Notifications)),
           ("Power", (Power, Energy)),
           ("Security", (Security, Updates, Users)),

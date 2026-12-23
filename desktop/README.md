@@ -304,7 +304,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
+| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules, the [phone link](#phone-link) and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the move from Windows, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
@@ -391,6 +391,20 @@ which accepts a fixed list of requests and asks for the password.
 
 The firewall refuses every connection from outside. Ports are opened in Security, Protection.
 
+### Phone link
+
+Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
+its text messages. It is off until the user turns it on, and then runs only in the networks chosen there:
+
+- A chosen network is in the firewall zone `valcon-phone`, which opens KDE Connect's ports on that
+  connection alone. In every other network, and in security mode, KDE Connect does not run
+  (`settings/includes/usr/lib/valcon-settings/phone-link`).
+- Shared clipboard, touchpad, contacts, commands and unlocking are off for each new phone. The first
+  two have a switch, the others are in KDE's own page.
+- `settings/kdeconnect/` builds Debian's KDE Connect with fixes. Without them pairing often hangs.
+
+`settings/tests/test_phone.py` tries it with a second KDE Connect in the place of a phone.
+
 ## Known gaps
 
 - Konsole drops the logo from its greeting when the window is resized.
@@ -410,4 +424,5 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.
 - On a slow computer the display is black for some seconds after the password, until the desktop's window
   manager draws its first picture.
+- The phone link has only met another KDE Connect, never a real phone.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

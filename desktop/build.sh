@@ -144,20 +144,21 @@ fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
-# KDE's library for the shapes of the bars, with two fixes, see desktops/kde/ksvg/build.sh. It is
-# kept in output-desktop/ksvg/, and built again when the fixes change.
-ksvg=$here/desktops/$desktop/ksvg
-if [ -d "$ksvg" ]; then
-	if ! (cd "$ksvg" && sha256sum *) | cmp -s - "$out/ksvg/built-from"; then
-		rm -rf "$out/ksvg" "$work/ksvg"
-		cp -r "$ksvg" "$work/ksvg"
-		in_builder "sh ksvg/build.sh /work/ksvg/debs"
-		mv "$work/ksvg/debs" "$out/ksvg"
-		(cd "$ksvg" && sha256sum *) > "$out/ksvg/built-from"
-		rm -rf "$work/ksvg"
+# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, and the phone
+# link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
+for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
+	[ -d "$part" ] || continue
+	name=$(basename "$part")
+	if ! (cd "$part" && sha256sum *) | cmp -s - "$out/$name/built-from"; then
+		rm -rf "$out/$name" "$work/$name"
+		cp -r "$part" "$work/$name"
+		in_builder "sh $name/build.sh /work/$name/debs"
+		mv "$work/$name/debs" "$out/$name"
+		(cd "$part" && sha256sum *) > "$out/$name/built-from"
+		rm -rf "$work/$name"
 	fi
-	cp "$out"/ksvg/*.deb "$c/packages.chroot/"
-fi
+	cp "$out/$name"/*.deb "$c/packages.chroot/"
+done
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
