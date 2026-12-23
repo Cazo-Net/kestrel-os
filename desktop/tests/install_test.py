@@ -504,6 +504,7 @@ def log_in(vm, a, number, check):
     end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
     while not (home := vm.find("Open an app")) and time.time() < end:
         time.sleep(3)
+        vm.key("shift")  # the screen turns itself off after five minutes without a key
     check("The desktop shows its home screen", home)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
