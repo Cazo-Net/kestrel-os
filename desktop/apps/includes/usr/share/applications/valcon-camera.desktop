@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Valcon Camera
+GenericName=Camera
+Comment=See your webcam's picture, take photos and record videos
+Exec=/usr/bin/valcon-camera
+Icon=valcon-camera
+Categories=Qt;AudioVideo;Video;
+Keywords=camera;webcam;photo;picture;video;record;selfie;cheese;

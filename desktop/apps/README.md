@@ -14,6 +14,7 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 | Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
+| Valcon Camera | `valcon-camera` | Your webcam's picture, photos and videos |
 | Valcon Editor | `valcon-editor` | Texts and code, with a search in all files of a folder |
 
 ## Valcon Vault
@@ -300,6 +301,26 @@ checks each of its results against the scope and shows them as plain text. The m
 the IEEE's list in Debian's `ieee-data`.
 
 It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
+
+## Valcon Camera
+
+Shows the picture of your webcam, takes photos and records videos.
+
+- Photos go to `Pictures/Camera` as JPEG, videos to `Videos/Camera` as MP4 (H.264).
+- A video has sound when the computer has a microphone. Without one, it is recorded without sound.
+- The picture on the screen is mirrored, as in most video call programs. The files are not. The button with the round arrow turns the mirror off.
+- The camera is on only while the window can be seen, or while it records. When the window is minimized, the camera and its light go off.
+- If the camera is unplugged during a recording, or the window is closed, the video up to that moment is kept.
+
+| Key | Action |
+| --- | --- |
+| `Space` | Take a photo, or start and stop a video |
+
+In a virtual machine, the webcam belongs to the other system first. VMware: VM, Removable Devices, your camera, Connect. VirtualBox: Devices, USB, your camera. The
+window says so when it finds no camera.
+
+It uses the largest picture up to 1920x1080 that the camera delivers with at least 14 pictures a second. The picture is drawn without 3D graphics, so it also works
+where there is none.
 
 ## Valcon Monitor
 

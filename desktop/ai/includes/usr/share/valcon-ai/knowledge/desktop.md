@@ -8,6 +8,7 @@ Valcon Settings (Meta+Shift+X) holds every setting; Meta+X opens the quick panel
 - Windows snap side by side. Meta+T turns that off, Meta+Shift+F lets one window float.
 - Welcome tour: `valcon-welcome`.
 - Phone: Valcon Settings, Network, Phone (off by default). On the phone, install KDE Connect and join the same network.
+- Webcam, photos, videos: Valcon Camera. In VMware, first connect it under VM, Removable Devices.
 - What a Flathub app can reach (files, camera): Valcon Settings, Security, App permissions. Debian's apps reach all that you can.
 - What changed: Valcon Settings, Security, Timeline.
 - No sound, Bluetooth or internet: "Fix it" at the end of its page in Valcon Settings.

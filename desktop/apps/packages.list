@@ -17,6 +17,7 @@ python3-location
 python3-nacl
 python3-psutil
 python3-pyside6.qtdbus
+python3-pyside6.qtmultimedia
 python3-pyside6.qtwidgets
 python3-yaml
 qt6-svg-plugins
