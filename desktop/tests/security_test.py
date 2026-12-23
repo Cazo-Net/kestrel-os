@@ -62,7 +62,8 @@ def make_disk(iso, folder):
     root = folder / "root"
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso, "-extract", "/live", folder / "live"],
                    check=True, capture_output=True)
-    subprocess.run(["unsquashfs", "-q", "-n", "-d", root, folder / "live/filesystem.squashfs"], check=True)
+    for layer in sorted((folder / "live").glob("*.squashfs")):   # a second one lies over the first, as in a live start
+        subprocess.run(["unsquashfs", "-q", "-n", "-f", "-d", root, layer], check=True)
     for name in ("vmlinuz", "initrd.img"):
         shutil.copy(next((folder / "live").glob(name + "-*")), folder / name)
     (root / "etc/fstab").write_text("/dev/vda / ext4 defaults 0 1\n")
