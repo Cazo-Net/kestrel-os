@@ -477,6 +477,21 @@ class TestWindow(unittest.TestCase):
             last = list(self.cards().values())[-1]
             self.assertLessEqual(last.geometry().bottom(), last.parent().height())
 
+    def test_a_file_that_needs_an_app(self):
+        """A Word file and the like: the store shows what opens it."""
+        page = self.w.stack.currentWidget
+        with mock.patch.dict(self.w.picks, opens=[{"types": ["application/msword"], "use": ["org.gimp.gimp"]}, {"types": ["model/stl"], "use": ["not.there"]}]):
+            self.w.come("open=/nowhere/letter.doc")
+            pause(500)
+            self.assertEqual([c.item.key for c in page().findChildren(look.Card)], ["org.gimp.gimp"])
+            self.assertEqual(page().words, "Files like this need this app. Install it, then open the file again.")
+            for fetching, says in ((True, "Still fetching"), (False, "Connect to the internet")):
+                with mock.patch.object(self.w, "fetching", fetching):
+                    self.w.come("open=/nowhere/part.stl")
+                    self.assertIn(says, page().words)
+            self.w.come("open=/nowhere/letter.exe")
+            self.assertIn("for Windows", page().words)
+
     def test_windows_installer(self):
         """Opening an installer for Windows shows the app for Valcon, never runs the file, and gives way to a search."""
         said = lambda: self.w.stack.currentWidget().words

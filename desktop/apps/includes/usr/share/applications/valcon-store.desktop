@@ -4,7 +4,10 @@ Name=Valcon Store
 GenericName=App Store
 Comment=Find, install and remove apps
 Exec=/usr/bin/valcon-store %f
-MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msdos-program;application/x-ms-dos-executable;application/x-msi;
+# Installers for Windows, and files that nothing in Valcon opens yet: the store offers an app for them. An app that
+# opens them comes before the store once it is there, because of the preference.
+MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msdos-program;application/x-ms-dos-executable;application/x-msi;application/msword;application/msword-template;application/rtf;application/vnd.ms-word.document.macroEnabled.12;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/vnd.ms-excel;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel.sheet.binary.macroEnabled.12;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.spreadsheetml.template;application/vnd.ms-powerpoint;application/vnd.ms-powerpoint.presentation.macroEnabled.12;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.oasis.opendocument.text;application/vnd.oasis.opendocument.spreadsheet;application/vnd.oasis.opendocument.presentation;application/vnd.ms-works;application/vnd.visio;application/vnd.ms-visio.drawing.main+xml;application/vnd.ms-publisher;application/vnd.apple.pages;application/vnd.apple.numbers;application/vnd.apple.keynote;application/epub+zip;application/x-bittorrent;model/stl;model/3mf;application/x-blender;application/vnd.tcpdump.pcap;application/x-pcapng;
+InitialPreference=0
 Icon=valcon-store
 Categories=Qt;System;PackageManager;
 Keywords=app;apps;store;shop;install;remove;uninstall;download;software;program;package;update;flathub;flatpak;debian;

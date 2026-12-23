@@ -32,6 +32,8 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
 
 from valcon_store import catalog, debian, flathub, ratings, windows
 
+ENTRY = LIB.parents[1] / "share/applications/valcon-store.desktop"
+
 DEBIAN = """---
 File: DEP-11
 Origin: debian-trixie-main
@@ -208,6 +210,11 @@ class TestWindows(unittest.TestCase):
             for n in e["names"]:
                 self.assertIs(seen.get(windows.flat(n), e), e, n)
                 seen[windows.flat(n)] = e
+        # The store's menu entry names the same kinds of files, or a double-click would not come here.
+        entry = next(line for line in ENTRY.read_text().splitlines() if line.startswith("MimeType="))
+        kinds = [t for e in picks["opens"] for t in e["types"]]
+        self.assertEqual(entry.rstrip(";").split(";")[-len(kinds):], kinds)
+        self.assertTrue(all(e["use"] for e in picks["opens"]))
         for e in picks["instead"]:
             self.assertIn("title", e)
             self.assertIn(e.get("own"), (None, *(o["key"] for o in picks["own"])))

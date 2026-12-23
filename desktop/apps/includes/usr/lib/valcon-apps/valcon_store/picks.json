@@ -37,6 +37,22 @@
     "org.inkscape.inkscape": "Vector graphics editor and illustration suite",
     "org.keepassxc.keepassxc": "Open-source password manager that works offline"
   },
+  "opens": [
+    {"types": ["application/msword", "application/msword-template", "application/rtf", "application/vnd.ms-word.document.macroEnabled.12", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.wordprocessingml.template", "application/vnd.ms-excel", "application/vnd.ms-excel.sheet.macroEnabled.12", "application/vnd.ms-excel.sheet.binary.macroEnabled.12", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "application/vnd.ms-powerpoint", "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.openxmlformats-officedocument.presentationml.slideshow", "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.presentation"],
+     "use": ["org.libreoffice.libreoffice", "org.onlyoffice.desktopeditors"]},
+    {"types": ["application/vnd.ms-works", "application/vnd.visio", "application/vnd.ms-visio.drawing.main+xml", "application/vnd.ms-publisher", "application/vnd.apple.pages", "application/vnd.apple.numbers", "application/vnd.apple.keynote"],
+     "use": ["org.libreoffice.libreoffice"]},
+    {"types": ["application/epub+zip"],
+     "use": ["com.github.johnfactotum.foliate"]},
+    {"types": ["application/x-bittorrent"],
+     "use": ["org.qbittorrent.qbittorrent"]},
+    {"types": ["model/stl", "model/3mf"],
+     "use": ["com.prusa3d.prusaslicer", "org.freecad.freecad"]},
+    {"types": ["application/x-blender"],
+     "use": ["org.blender.blender"]},
+    {"types": ["application/vnd.tcpdump.pcap", "application/x-pcapng"],
+     "use": ["org.wireshark.wireshark"]}
+  ],
   "instead": [
     {"names": ["photoshop", "adobe photoshop"], "title": "Adobe Photoshop", "use": ["org.gimp.gimp", "org.kde.krita"]},
     {"names": ["illustrator", "adobe illustrator"], "title": "Adobe Illustrator", "use": ["org.inkscape.inkscape"]},

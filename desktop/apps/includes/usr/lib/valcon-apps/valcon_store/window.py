@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeDatabase, QProcess, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
@@ -448,14 +448,23 @@ class Window(QMainWindow):
         lead = {0: "", 1: " This is the closest."}.get(len(apps), " These are the closest.")
         return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
 
+    def openers(self, path):
+        """The apps for a kind of file that nothing in Valcon opens."""
+        kind = QMimeDatabase().mimeTypeForFile(path)
+        return next((e["use"] for e in self.picks["opens"] if any(kind.inherits(t) for t in e["types"])), [])
+
     def open_installer(self, path):
-        """Someone opened an installer for Windows: offer the app for Valcon. The file is only read."""
-        kind, name, found = windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
+        """Someone opened an installer for Windows, or a file that needs another app: offer it. The file is only read."""
+        needs = self.openers(path)
+        kind, name, found = ("opens", "", needs) if needs else windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
         apps = self.own(entry["own"], key=True) if "own" in entry else []
         apps += self.catalog.by_keys(entry.get("use", []) if entry else found)
         if entry:
             note = self.instead(entry, apps)
+        elif needs:
+            note = f"Files like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the file again." if apps else \
+                FETCHING if self.fetching else "This kind of file needs an app that isn't in the list yet. Connect to the internet and open the file again."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
         elif kind == "same":
