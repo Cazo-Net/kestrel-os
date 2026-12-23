@@ -39,6 +39,9 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
 - While a game runs, the screen stays on and the computer does not go to sleep, also when you
   play with a controller. It runs at full power, unless it is on battery, and file indexing and
   backups wait. All of that ends with the game.
+- While Steam downloads a game, the computer stays awake too, but the screen goes dark as
+  usual. Steam itself [lets it go to sleep](https://github.com/ValveSoftware/steam-for-linux/issues/13803)
+  in the middle.
 - **Monitor** shows how many frames a second the display runs at. KDE starts every display at
   its highest speed. If yours can wait for each frame of a game (variable refresh, FreeSync,
   G-Sync Compatible), that is switched on once, for full-screen games.

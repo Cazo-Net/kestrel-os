@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start a session inside X.Org, for a graphics card without a driver. See basic-picture.
+# usage: basic-session COMMAND [ARGUMENTS]
+export VALCON_OUTER_DISPLAY="$DISPLAY" VALCON_OUTER_XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+export VALCON_GRAPHICS=software PATH="/usr/lib/valcon-graphics/basic:$PATH"
+exec "$@"
