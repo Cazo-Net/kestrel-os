@@ -52,11 +52,14 @@ class Window(Stage):
             text = "The processor draws 3D here, so games and 3D programs are slow. " + drivers.too_slow(self.found)
         else:
             text = drivers.advice(card) if card else "No graphics card was found."
+        restart = not drivers.waiting() and drivers.other_core()
+        if restart:
+            text = f"Restart the computer to change to Linux {drivers.next_core().partition('+')[0]}."
         wanted = [driver for driver in drivers.for_games() if not (card and card.virtual)]
         if drivers.waiting():
             button = (Main("Let Secure Boot accept it", self.approve) if drivers.blocked() else
                       Main("Restart", partial(leave, "Reboot")))
-        elif drivers.other_core():
+        elif restart:
             button = Main("Restart", partial(leave, "Reboot"))
         elif any(drivers.too_new(card) for card in self.found):
             button = Main(f"Get {HARDWARE.short}", partial(self.offer, HARDWARE))

@@ -396,6 +396,7 @@ class Window(WindowCase):
         self.enterContext(mock.patch.multiple(window, TOOL=str(self.tool), AS_ROOT="env"))
         self.enterContext(mock.patch.multiple(window.cards, cards=lambda: [*found], renderer=lambda: drawn_by))
         self.version = self.enterContext(mock.patch.object(window.blender, "version", return_value=version))
+        self.enterContext(mock.patch.object(drivers, "other_core", return_value=False))  # a container runs its host's core
         self.window = window.Window()
         self.window.show()
         self.addCleanup(self.window.deleteLater)
@@ -433,8 +434,9 @@ class Window(WindowCase):
         self.press("Get newer Linux")
         self.assertIn("newer than Valcon", self.reads())
         self.press("Get it")
-        with mock.patch.object(drivers, "other_core", return_value=True):
+        with mock.patch.multiple(drivers, other_core=lambda: True, next_core=lambda: "7.3.4+deb13-amd64"):
             self.until("Done.")
+            self.assertIn("Restart the computer to change to Linux 7.3.4.", self.reads())
             self.button("Restart")
         self.assertEqual(self.called()[0], "--progress install hardware")
 
