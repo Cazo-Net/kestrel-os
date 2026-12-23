@@ -49,7 +49,11 @@ What is left on 22 December 2026, without a fixed version from the makers:
     ../tests/tools_test.py                       # boots the image in QEMU and runs it there
 
 It runs each tool against a small weak web site on the same machine, so it needs no network.
-Amass and Subfinder only query public sources, so the test only shows that they start.
+Amass and Subfinder only query public sources, and BloodHound needs data to analyse, so this
+test only shows that they start. The next one gives them a made-up company, in Docker
+containers without a network, and checks the names and the attack path that they find:
+
+    tests/sealed_test.sh ../../output-desktop/tools
 
 Without KVM, the QEMU test takes about 45 minutes. In that slow, emulated machine Java has
 crashed in some runs, so ZAP can fail there and then pass when you run the test again.
@@ -59,6 +63,10 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 - **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. To find
   hidden callbacks, Nuclei can use public servers (`oast.*`), which then see your client's host
   names. That is off here; `NUCLEI_CALLBACKS=1 nuclei ...` turns it on.
+- **Amass** can leave a name out of a scan. In 18 runs against a small made-up company, 4 missed
+  one of the names, and a second scan found it in 2 of the 3 cases where we tried that. Use
+  Subfinder as well. `amass enum` prints only the domain; `amass subs -names -ip -d DOMAIN`
+  lists what it found. It needs a network to start and otherwise gives up after a minute.
 - **Naabu** needs `sudo` for its faster SYN scan. Without it, it uses normal connections.
 - **BloodHound** starts with `bloodhound`, and `bloodhound stop` stops it. It listens on this
   machine only. It analyses data that SharpHound collects on a Windows computer in the

@@ -88,6 +88,7 @@ def tests(d):
     msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
     return {
         # These two only query public sources, so without a network they can only be started.
+        # sealed_test.sh gives them a made-up internet and checks what they find.
         "amass": ("amass -version 2>&1; amass subs -h 2>&1", r"(?s)v5\.\d+\.\d+.*-names"),
         "subfinder": ("subfinder -version -duc 2>&1; subfinder -ls -duc 2>&1", r"(?s)v2\.\d+\.\d+.*crtsh"),
         "dnsx": (f"echo www.valcon.internal | dnsx -duc -silent -a -resp -r 127.0.0.1:{DNS}", r"www\.valcon\.internal.*127\.0\.0\.1"),
@@ -106,7 +107,10 @@ def tests(d):
         "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}", r"\[git-config\].*\.git/config"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
         "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),
-        "msfconsole": (f"msfconsole -q -n -x '{msf}' 2>&1", r"127\.0\.0\.1:8000 Apache/2\.4\.49"),
+        # From a folder with a planted "lib", whose code must not run (see build-packages.sh).
+        "msfconsole": (f"mkdir -p {d}/planted/lib/digest && cd {d}/planted && echo 'puts :PLANTED_CODE; exit!' > lib/digest/sha2.rb && "
+                       f"msfconsole -q -n -x '{msf}' 2>&1", r"127\.0\.0\.1:8000 Apache/2\.4\.49"),
+        # sealed_test.sh loads a made-up company into it.
         "bloodhound": ("test -s /usr/lib/bloodhound/config.json && /usr/lib/bloodhound/bhapi -version 2>&1", r"9\.\d+\.\d+"),
     }
 
