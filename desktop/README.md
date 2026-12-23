@@ -457,6 +457,15 @@ forget their settings without power, so `valcon-razer.service` gives them back w
 
 For the lights of mice, keyboards and headsets, both pages lead to OpenRGB in the store.
 
+### Controllers
+
+Devices, Controllers shows every game controller, wheel and flight stick with its battery. The drawing
+lights up what is pressed, so a broken button or a drifting stick is seen at once, and a button makes it
+vibrate. The page also says why a controller does nothing: it is connected over Bluetooth but sends
+nothing, mostly because its own software is too old; it needs Microsoft's own wireless adapter, for which
+Linux has no driver of its own; or security mode keeps it off. Copies of a controller that Steam makes are left out.
+`settings/tests/uhid_pad.py` connects pretended controllers to a test machine.
+
 ### Graphics card power
 
 Settings, Power limits how many watts a graphics card may take: cooler and quieter, or the most that
@@ -503,5 +512,6 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
 - The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

@@ -32,7 +32,7 @@ class Pointer(Page):
     note = "Speed, scrolling and taps."
     words = "mouse touchpad trackpad cursor click scroll tap gesture"
     more = (("kcm_mouse", "Mouse buttons and each mouse by itself"), ("kcm_touchpad", "Gestures and each touchpad by itself"),
-            ("kcm_tablet", "Drawing tablet"), ("kcm_wacomtablet", "Wacom tablet"), ("kcm_gamecontroller", "Game controller"),
+            ("kcm_tablet", "Drawing tablet"), ("kcm_wacomtablet", "Wacom tablet"),
             ("kcm_cursortheme", "Look of the pointer"))
 
     def build(self):

@@ -64,6 +64,8 @@ network-manager-openvpn
 network-manager-openconnect
 # What gaming mice keep in their own memory: sensitivity, reports per second, lights, buttons
 ratbagd
+# Reads the buttons of game controllers
+python3-evdev
 # On-screen keyboard
 maliit-keyboard
 # Info Center: the programs that its pages read the hardware with
