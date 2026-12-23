@@ -255,9 +255,12 @@ class Desk:
         if desktop:
             self.bus("set-property", *self.KWIN, "current", "s", desktop)
 
+    def in_front(self):
+        return bool(self.id) and self.read("current") == self.id
+
     def close(self):
         if self.id:
-            if self.read("current") == self.id:
+            if self.in_front():
                 self.go(self.before)
             self.call("removeDesktop", "s", self.id)
             self.id = None
