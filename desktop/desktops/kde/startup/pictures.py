@@ -51,13 +51,6 @@ def png(picture):
     return file[:8] + chunk(b"IHDR", file[16:25] + b"\3" + file[26:29]), file[33:]  # 3: with a palette
 
 
-def cropped(light):
-    """The part of a picture that isn't black, and its place."""
-    picture = levels(light)
-    rows, columns = picture.any(1).nonzero()[0], picture.any(0).nonzero()[0]
-    return picture[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1], columns[0], rows[0]
-
-
 def font(size, weight, width=100):
     """Saira, drawn four times as large as needed."""
     f = ImageFont.truetype(SAIRA, 4 * size)

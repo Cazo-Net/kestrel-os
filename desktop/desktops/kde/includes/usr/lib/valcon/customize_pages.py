@@ -404,7 +404,7 @@ class Startup(Page):
     def build(self):
         self.part("While the desktop opens")
         self.splash = Choices(230, 2)
-        self.splash.fill([Picture("on", "The falcon", self.falcon, "Still, with a thin line"),
+        self.splash.fill([Picture("on", "The falcon", self.falcon, "It draws itself in light"),
                           Picture("off", "Only the desktop", self.empty, "It appears part by part")])
         self.splash.chosen.connect(lambda value: self.main.set("splash", value))
         self.column.addWidget(self.splash)

@@ -396,10 +396,11 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 ## Startup
 
-One still picture carries the whole start: the Valcon mark, flat and sharp, in the middle of a
+One picture carries the whole start: the Valcon mark, small, flat and sharp, in the middle of a
 black screen. It stands in the same place in the start menu's first picture, in the boot screen,
 above the question for a disk's passphrase, on the login screen and until the desktop is ready.
-Below it a short light runs along a thin line while the computer works. Nothing else moves.
+While the computer works, bright points draw the falcon's outline, and light fills it. Wherever the
+computer waits for the user, the falcon stands still in full light. Nothing else moves.
 
 | Step | Program | Files |
 | --- | --- | --- |
@@ -419,21 +420,21 @@ Below it a short light runs along a thin line while the computer works. Nothing 
   They also go to the first serial port, with a console there.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
-- **The pictures are drawn once.** `scene.py` draws the mark and every step of the line while the
+- **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
   image is built. The boot screen puts the colors on when it starts, so six themes need the space
   of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
-  time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the line in the
-  kernel's own picture, which needs no such right. The light keeps its place on the line at each of
-  these changes; `/run/valcon-line` says where it is.
+  time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the light in the
+  kernel's own picture, which needs no such right. `/run/valcon-light` says how far it was, for the
+  start of the login screen.
 - **The light moves in even steps,** 50 pictures per second. A computer that needs longer for a
   picture takes longer steps, and after a delay the light goes on from where it is. It never
   jumps ahead to catch up, because the eye sees that as a stutter.
-- **The boot screen leaves the processor to the starting system.** Only the line is drawn again,
-  160 by 2 pixels, and its pictures are solid: Plymouth takes several times as long for
+- **The boot screen leaves the processor to the starting system.** Only the falcon is drawn again,
+  132 pixels wide, and its pictures are solid: Plymouth takes several times as long for
   transparent ones.
-- **A question for a passphrase changes only what is below the mark.** The line gives way to the
-  field, and comes back when the disk is open.
+- **A question for a passphrase stands below the mark.** The falcon waits in full light
+  meanwhile. The animation goes on when the disk is open.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.

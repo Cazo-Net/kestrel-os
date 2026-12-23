@@ -1,7 +1,7 @@
 /* The loading screen between login and desktop, in place of KDE's own program for it.
  *
- * It begins with the picture that the login screen ends with, so that both are one: the mark stays
- * where it is, and the light runs along the line below it, in the boot screen's own pictures.
+ * It begins with the picture that the login screen ends with, the falcon in full light, so that both
+ * are one. The animation then goes on, in the boot screen's own pictures.
  *
  * KDE's ksplashqml loads all of Qt Quick for that, exactly when the desktop needs the processor. The
  * screen stays black meanwhile. It still runs, with Splash.qml, when somebody has chosen another
@@ -30,10 +30,8 @@
 #include "picture.h"
 #include "scene.h"
 
-#define PLACE "/run/valcon-line" /* Where the light was last, from boot-end.c. */
-#define PATIENCE 120 /* Seconds. After a longer pause the light begins anew. */
 #define SILENCE 180 /* Seconds without news from Plasma, after which it has failed. */
-#define SHARE .25 /* of one processor for the line, with the window manager's work for it */
+#define SHARE .25 /* of one processor for the light, with the window manager's work for it */
 #define REFRESH (1. / 60)
 
 struct buffer {
@@ -146,8 +144,8 @@ static int prepare(struct display *display)
 	uint8_t *pixels = mmap(NULL, 2 * size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
 	if (pixels == MAP_FAILED || !load_pieces(&part, "mark", theme))
 		return 0;
-	part.x = wide / 2 - WIDTH / 2 + mark_place[0];
-	part.y = high / 2 - HEIGHT / 2 + mark_place[1];
+	part.x = wide / 2 - WIDTH / 2 + MARK_X;
+	part.y = high / 2 - HEIGHT / 2 + MARK_Y;
 	struct wl_shm_pool *pool = wl_shm_create_pool(shared, file, 2 * size);
 	for (int i = 0; i < 2; i++) {
 		struct buffer *buffer = &display->buffers[i];
@@ -346,24 +344,24 @@ static const sd_bus_vtable methods[] = {
 	SD_BUS_VTABLE_END,
 };
 
-/* Draw one of the pictures of the line. They stay in memory, because they come again. */
+/* Draw one of the pictures of the light. They stay in memory, because they come again. */
 static void draw(int number)
 {
 	static struct picture pictures[ROUND];
-	struct picture *line = &pictures[number];
+	struct picture *light = &pictures[number];
 	char file[16];
 
 	snprintf(file, sizeof file, "%d", number);
-	if (!line->pixels && !load_pieces(line, file, theme))
+	if (!light->pixels && !load_pieces(light, file, theme))
 		return;
 	for (struct display *display = displays; display; display = display->next) {
 		struct buffer *buffer = &display->buffers[display->buffers[0].busy];
 		if (!display->prepared || buffer->busy)
 			continue;
-		line->x = display->wide / 2 - WIDTH / 2 + line_place[0];
-		line->y = display->high / 2 - HEIGHT / 2 + line_place[1];
-		lay(line, buffer->pixels, display->wide, display->high, 4 * display->wide);
-		show(display, buffer, line->x, line->y, line->width, line->height);
+		light->x = display->wide / 2 - WIDTH / 2 + MARK_X;
+		light->y = display->high / 2 - HEIGHT / 2 + MARK_Y;
+		lay(light, buffer->pixels, display->wide, display->high, 4 * display->wide);
+		show(display, buffer, light->x, light->y, light->width, light->height);
 	}
 }
 
@@ -374,24 +372,6 @@ static int all_shown(void)
 		if (display->frame)
 			return 0;
 	return 1;
-}
-
-/* Where the light is, if it has run on since the login screen. */
-static int place_before(void)
-{
-	double when;
-	int number;
-	FILE *file = fopen(PLACE, "r");
-
-	if (!file)
-		return 0;
-	if (fscanf(file, "%d %lf", &number, &when) != 2 || number < 0 || number >= ROUND || now() < when
-	    || now() > when + PATIENCE)
-		number = 0;
-	else
-		number = (number + (int)((now() - when) * PER_SECOND)) % ROUND;
-	fclose(file);
-	return number;
 }
 
 /* Whether the loading screen is one of Valcon's, so that this program knows its picture. */
@@ -492,7 +472,7 @@ int main(void)
 
 	const double tick = 1. / PER_SECOND;
 	double due = now();
-	int number = place_before(), step = 1;
+	int number = AWAKE, step = 1;
 	expected = count_bars();
 	while (!ready(bus) && !hopeless()) {
 		int done;
@@ -506,7 +486,7 @@ int main(void)
 			drawn = begin;
 			draw(number);
 			/* All steps are alike, because the eye sees an uneven one as a stutter. The desktop goes
-			   first: a slow computer takes longer steps, so that the line keeps to its share. */
+			   first: a slow computer takes longer steps, so that the light keeps to its share. */
 			double needed = cost / (SHARE * tick);
 			if (needed > step || needed < .8 * (step - 1))
 				step = needed + 1;

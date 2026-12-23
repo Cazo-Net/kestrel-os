@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw Valcon's startup: the boot and shutdown screen (a Plymouth theme), the loading screen between
 login and desktop, and the pictures of the login screen and of the question before leaving. scene.py
-draws the mark and the line below it.
+draws the mark and the light that draws it.
 
 The pictures are the same in every theme, only their palette differs. So the system holds each of
 them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
@@ -18,11 +18,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import scene
-from pictures import FAINT, INK, PALETTE_SIZE, cropped, font, levels, palette, png, ramp, text
+from pictures import FAINT, INK, PALETTE_SIZE, font, levels, palette, png, ramp, text
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
-MARK = scene.mark(sys.argv[2])
+SCENE = scene.Scene(sys.argv[2])
+MARK = SCENE.mark
+ROUND = [SCENE.light(number) for number in range(scene.ROUND)]
 
 
 def entry(name, size):
@@ -33,15 +35,22 @@ def entry(name, size):
     return start + bytes(-len(start) % 4)
 
 
+def box():
+    """The part of the scene where the falcon is, and its place. All its pictures have this size."""
+    picture = levels(np.maximum.reduce([MARK, *ROUND]))
+    rows, columns = picture.any(1).nonzero()[0], picture.any(0).nonzero()[0]
+    return (slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)), (columns[0], rows[0])
+
+
+FALCON, PLACE = box()
+
+
 def cut(folder, name, light):
-    """Write a picture as a file of a cpio archive, in two pieces with room for the palette in between.
-    Returns its place."""
-    picture, x, y = cropped(light)
-    header, rest = png(picture)
+    """Write a picture as a file of a cpio archive, in two pieces with room for the palette in between."""
+    header, rest = png(levels(light))
     size = len(header) + PALETTE_SIZE + len(rest)
     (folder / f"{name}.1").write_bytes(entry(f"{name}.png", size) + header)
     (folder / f"{name}.2").write_bytes(rest + bytes(-size % 4))
-    return x, y
 
 
 def field():
@@ -52,11 +61,10 @@ def field():
     return np.asarray(big.resize((w, h), Image.LANCZOS), np.float32) / 255
 
 
-def filled(file, places):
+def filled(file):
     """One of the files beside this one, with its @values@ filled in."""
     values = {"WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "NAME_Y": scene.NAME_Y, "PER_SECOND": scene.PER_SECOND,
-              "ROUND": scene.ROUND, "MARK_X": places["mark"][0], "MARK_Y": places["mark"][1],
-              "LINE_X": places["line"][0], "LINE_Y": places["line"][1]}
+              "ROUND": scene.ROUND, "AWAKE": scene.AWAKE, "MARK_X": PLACE[0], "MARK_Y": PLACE[1]}
     content = (HERE / file).read_text()
     for key, value in values.items():
         content = content.replace(f"@{key}@", str(value))
@@ -64,14 +72,14 @@ def filled(file, places):
 
 
 def boot_screen(themes):
-    """Write the Plymouth theme and the pieces of its pictures. Returns the pictures' places."""
+    """Write the Plymouth theme and the pieces of its pictures."""
     pieces, theme = OUT / "valcon/startup", OUT / "plymouth/themes/valcon"
     for folder in (pieces, theme):
         folder.mkdir(parents=True, exist_ok=True)
-    places = {"mark": cut(pieces, "mark", MARK)}
+    cut(pieces, "mark", MARK[FALCON])
     cut(pieces, "entry", field())
-    for number in range(scene.ROUND):
-        places["line"] = cut(pieces, number, scene.line(number))  # the same for all of them
+    for number, light in enumerate(ROUND):
+        cut(pieces, number, light[FALCON])
     (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
     for slug, t in themes.items():
         (pieces / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
@@ -89,42 +97,40 @@ def boot_screen(themes):
     picture.putalpha(dot.resize((10, 10), Image.LANCZOS))
     picture.save(theme / "dot.png")
 
-    (theme / "valcon.script").write_text(filled("valcon.script", places))
+    (theme / "valcon.script").write_text(filled("valcon.script"))
     where = "/usr/share/plymouth/themes/valcon"
     (theme / "valcon.plymouth").write_text(
         "[Plymouth Theme]\nName=Valcon\nDescription=The boot screen of Valcon OS\nModuleName=script\n\n"
         f"[script]\nImageDir={where}\nScriptFile={where}/valcon.script\n")
-    return places
 
 
-def header(places):
-    """The places of the pictures for boot-end.c and loading.c."""
-    lines = [f"#define {key} {getattr(scene, key)}" for key in ("WIDTH", "HEIGHT", "PER_SECOND", "ROUND")]
-    lines += [f"static const short {name}_place[] = {{{x}, {y}}};" for name, (x, y) in places.items()]
+def header():
+    """What boot-end.c and loading.c need to know of the pictures."""
+    lines = [f"#define {key} {getattr(scene, key)}" for key in ("WIDTH", "HEIGHT", "PER_SECOND", "ROUND", "AWAKE")]
+    lines += [f"#define MARK_X {PLACE[0]}", f"#define MARK_Y {PLACE[1]}"]
     return "\n".join(lines) + "\n"
 
 
-def loading_screen(slug, accent, places):
+def loading_screen(slug, accent):
     """The splash after login and the question before leaving, inside the global theme that
     themes/generate.py wrote. Both show the still picture."""
     out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
     (out / "splash/images").mkdir(parents=True, exist_ok=True)
     (out / "previews").mkdir(exist_ok=True)
-    start, rest = png(cropped(MARK)[0])
+    start, rest = png(levels(MARK[FALCON]))
     (out / "splash/images/still.png").write_bytes(start + palette(accent) + rest)
-    (out / "splash/Splash.qml").write_text(filled("Splash.qml", places))
+    (out / "splash/Splash.qml").write_text(filled("Splash.qml"))
     (out / "logout").mkdir(exist_ok=True)
-    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml", places))
+    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml"))
     shutil.copy(HERE.parent / "shell/countdown.js", out / "logout")
 
     # A small picture of it for KDE's settings and Valcon Customize.
-    light = np.maximum(MARK, scene.line(scene.ROUND // 2))
     picture = Image.new("RGB", (640, 360), "black")
-    picture.paste(Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8)), (120, 0))
+    picture.paste(Image.fromarray((ramp(accent)[levels(MARK)] * 255).round().astype(np.uint8)), (120, 0))
     picture.quantize(255).save(out / "previews/splash.png", optimize=True)
 
 
-def login_screen(slug, t, place):
+def login_screen(slug, t):
     """The colors of the login screen, which shows the loading screen's picture at the same place."""
     out = OUT / "sddm/themes/valcon"
     (out / "palettes").mkdir(parents=True, exist_ok=True)
@@ -132,8 +138,8 @@ def login_screen(slug, t, place):
         f"/usr/share/plasma/look-and-feel/com.cazonet.valcon.{slug}/contents/splash/images/still.png")
     (out / f"palettes/{slug}.conf").write_text(f"""[General]
 picture=palettes/{slug}.png
-pictureX={place[0]}
-pictureY={place[1]}
+pictureX={PLACE[0]}
+pictureY={PLACE[1]}
 accent={t["ui"]["accent"]}
 onAccent={t["ui"]["on_accent"]}
 """)
@@ -141,11 +147,11 @@ onAccent={t["ui"]["on_accent"]}
 
 def main():
     themes = {path.stem: tomllib.loads(path.read_text()) for path in sorted((HERE.parent / "themes").glob("*.toml"))}
-    places = boot_screen(themes)
-    pathlib.Path(sys.argv[3]).write_text(header(places))
+    boot_screen(themes)
+    pathlib.Path(sys.argv[3]).write_text(header())
     for slug, t in themes.items():
-        loading_screen(slug, t["ui"]["accent"], places)
-        login_screen(slug, t, places["mark"])
+        loading_screen(slug, t["ui"]["accent"])
+        login_screen(slug, t)
     # Without a chosen theme, as in the live system
     (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")
 

@@ -4,32 +4,18 @@ import QtQuick.Window
 
 // The loading screen for KDE's own program. Valcon starts loading.c instead, which shows the same
 // without loading Qt Quick. This one is left for KDE's settings, and for a session where loading.c
-// can't work. It begins with the picture that the boot screen ends with, so that both are one: the
-// mark stays where it is, and the light runs along the line below it until the desktop is there, in
-// the boot screen's own pictures. generate.py draws the pictures and fills in the @values@.
+// can't work. It begins with the picture that the boot screen ends with, the falcon in full light, so
+// that both are one. The animation then goes on until the desktop is there, in the boot screen's own
+// pictures. generate.py draws the pictures and fills in the @values@.
 Rectangle {
     id: splash
     property int stage              // set by Plasma
-    property int number: goneOn() % @ROUND@   // of the line's picture
+    property int number: @AWAKE@    // of the picture
     property real pace: 1           // time between two pictures on average, in pictures
     property int step: 1            // how many pictures the light moves on at once
     property real shown: 0          // when the last picture was on the display
     property bool drawing: false
     color: "black"
-
-    // How many pictures of the round have passed since boot-end.c, which wrote this file, left one.
-    function goneOn() {
-        const file = new XMLHttpRequest();
-        try {
-            file.open("GET", "file:///run/valcon-line", false);
-            file.send();
-            const [picture, , time] = file.responseText.trim().split(/ +/).map(Number);
-            const passed = Math.round((Date.now() / 1000 - time) * @PER_SECOND@);
-            return passed >= 0 && picture >= 0 ? picture + passed : 0;
-        } catch (error) {
-            return 0;
-        }
-    }
 
     Connections {
         target: splash.Window.window
@@ -69,8 +55,8 @@ Rectangle {
 
         Image { x: @MARK_X@; y: @MARK_Y@; source: "images/still.png" }
         Image {
-            x: @LINE_X@
-            y: @LINE_Y@
+            x: @MARK_X@
+            y: @MARK_Y@
             cache: false
             onStatusChanged: if (status === Image.Error) clock.stop()  // the mark remains
             source: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/valcon-startup/" + splash.number + ".png"

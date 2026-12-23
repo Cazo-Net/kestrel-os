@@ -26,7 +26,7 @@ from pictures import HERE, INK, SAIRA, font, levels, ramp
 
 THEMES = {path.stem: tomllib.loads(path.read_text())["ui"]["accent"] for path in sorted((HERE.parent / "themes").glob("*.toml"))}
 ACCENT = THEMES["dark"]
-MARK = scene.mark(sys.argv[1])
+SCENE = scene.Scene(sys.argv[1])
 QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
 ROW, WIDTH, GAP, ROWS = 62, 556, 4, 8
 EDGE, CORNER = 6, 16          # what GRUB does not stretch of the chosen row
@@ -130,16 +130,16 @@ def colored(light, accent):
 
 
 def first_picture(size, accent):
-    """The mark, where the boot screen shows it."""
+    """The falcon at rest, where the boot screen shows it."""
     picture = Image.new("RGB", size)
     x, y = (size[0] - scene.WIDTH) // 2, (size[1] - scene.HEIGHT) // 2
-    picture.paste(colored(MARK, accent), (x, y))
+    picture.paste(colored(SCENE.light(0), accent), (x, y))
     return picture.quantize(255)
 
 
 def falcon():
     """The mark, beside the menu."""
-    picture, mark = Image.new("RGB", (576, 429), "black"), colored(MARK, ACCENT)
+    picture, mark = Image.new("RGB", (576, 429), "black"), colored(SCENE.mark, ACCENT)
     x, y = (picture.width - mark.width) // 2, picture.height // 2 - scene.MARK_Y
     picture.paste(mark, (x, y))
     return picture
