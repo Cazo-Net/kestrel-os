@@ -467,6 +467,7 @@ class Page(QWidget):
     also = ()           # other names that open this page
     words = ""          # other words people search for
     more = ()           # KDE pages for the fine details: (id, words)
+    fix = None          # what the "Fix it" button at the end does: (title, words to search for, function in fixes.py)
     only_advanced = False   # the tab shows only in the advanced view
     again = 5           # seconds between looks at the system while the page is open; 0 for never
 
@@ -486,6 +487,10 @@ class Page(QWidget):
         self.build()
         for card in self.cards:
             card.body.setEnabled(False)   # until the first look at the system, nothing here is true
+        if self.fix:   # after the loop above: it has to work when the page can't be read
+            title, words, repair = self.fix
+            self.fixer = self.card().row(title, "Looks for the cause, repairs it, and tells you what it was.",
+                            button("Fix it", lambda: self.mend(repair)), words=words + " fix repair troubleshoot broken not working help restart")
         links = [(module, words) for module, words in self.more if module in window.modules]
         if links:
             card = self.card("More options")
@@ -584,6 +589,17 @@ class Page(QWidget):
             if not self.jobs:
                 self.refresh()
         in_background(change, finished)
+
+    def mend(self, repair):
+        def finished(said, error):
+            self.jobs -= 1
+            self.fixer.control.setEnabled(True)
+            self.fixer.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
+            self.refresh()
+        self.jobs += 1
+        self.fixer.control.setEnabled(False)
+        self.fixer.set_note("Looking for the cause. This can take a minute.")
+        in_background(repair, finished)
 
     def sure(self, question, effect, yes):
         box = QMessageBox(QMessageBox.Icon.Warning, "Valcon Settings", question, parent=self)

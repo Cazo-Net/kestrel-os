@@ -4,6 +4,7 @@ import re
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
 
+import fixes
 from system import Failed, has, open_app, open_module, run
 from widgets import Choice, Page, Row, Switch, button, text
 
@@ -155,6 +156,7 @@ class Network(Page):
     also = ("wifi", "wi-fi", "internet", "hotspot", "vpn", "ethernet")
     note = "Wi-Fi, cable, VPN and sharing your connection."
     words = "internet wifi wi-fi wireless ethernet lan cable online connection"
+    fix = ("No internet?", "wifi wi-fi offline slow connection lost", fixes.network)
     more = (("kcm_networkmanagement", "All details of every connection"), ("kcm_proxy", "Proxy"),
             ("kcm_netpref", "Connection timeouts"), ("kcm_webshortcuts", "Web search keywords"))
 

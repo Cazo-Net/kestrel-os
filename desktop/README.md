@@ -414,6 +414,17 @@ record of its own. Programs come from apt's record, the rest from the system's j
 `settings/includes/usr/lib/valcon-settings/history` reads for an administrator without a password.
 Of a command it shows only the name and the first word, because the rest can hold a password.
 
+### Fix it
+
+Sound, Internet and Bluetooth end with a button for when they don't work, which happens on Linux above
+all after sleep. `settings/includes/usr/lib/valcon-settings/fixes.py` looks for the cause and says in
+plain words what it was: muted sound, an output with nothing plugged in, a network that wants a sign-in,
+a DNS server set by hand, a router without internet. Only when none of that explains it, it starts the
+service or the adapter again. For the adapters, `repair` does that as root, for an administrator at the
+computer without a password. It takes no input but the kind of adapter, and leaves alone what security
+mode or a USB rule turned off. To see whether the internet works, it asks Debian's download server.
+`settings/tests/test_fixes.py` checks the decisions.
+
 ### Hibernate
 
 Power, Hibernate (advanced) saves the memory to the disk and turns the computer off. It is off until
