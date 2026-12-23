@@ -807,6 +807,9 @@ class Proton(ContainerCase):
         for name in ("bin\\Game.exe", "C:\\windows\\system32\\msiexec.exe"):
             with self.subTest(name):
                 start(name, self.proton.GAMES / "one")
+                end = time.time() + 5  # a busy computer shows its name a moment later
+                while not self.proton.showing() and time.time() < end:
+                    time.sleep(.05)
                 self.assertTrue(self.proton.showing())
 
     def test_a_hanging_game_is_closed_with_all_it_started(self):
