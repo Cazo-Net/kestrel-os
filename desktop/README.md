@@ -342,8 +342,8 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
-  them locked with BitLocker's marks (before the Btrfs layout), but not with a real Windows. Replacing
-  a partition that has files and manual partitioning are untested.
+  them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
+  and manual partitioning are untested.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - Valcon Storage has not been tried on a physical USB stick.
 - Valcon can't be installed beside another Debian on a UEFI computer yet, and the installer says so
