@@ -116,7 +116,7 @@ class Installed(desktop.VM):
         self.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         self.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
-        if not self.wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 100 * SLOW):
+        if not self.wait_for(desktop.DESKTOP_READY, 100 * SLOW):
             raise RuntimeError("the desktop did not start")
 
     def wait_for(self, command, seconds):

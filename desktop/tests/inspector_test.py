@@ -7,7 +7,7 @@ tests/results/inspector/. The samples are harmless and are made by inspector/tes
 """
 import argparse, http.server, io, json, pathlib, tarfile, threading, time
 
-from desktop_test import KVM, TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, KVM, TOP, VERSION, VM, HERE
 
 SLOW = 1 if KVM else 6
 SESSION = ("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE "
@@ -64,7 +64,7 @@ def main():
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         end = time.time() + 300 * SLOW
-        while time.time() < end and vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0]:
+        while time.time() < end and vm.run(DESKTOP_READY)[0]:
             time.sleep(5)
 
         # The tests use the installed copy, through the path they would use in the source.

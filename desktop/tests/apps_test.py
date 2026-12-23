@@ -6,7 +6,7 @@ with a keyboard and takes a screenshot. Results go to tests/results/apps/.
 """
 import argparse, csv, http.server, io, json, pathlib, re, subprocess, tarfile, tempfile, threading, time
 
-from desktop_test import KVM, TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, serve
 
 SLOW = 1 if KVM else 6
@@ -457,7 +457,7 @@ def main():
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         end = time.time() + 300 * SLOW
-        while time.time() < end and vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0]:
+        while time.time() < end and vm.run(DESKTOP_READY)[0]:
             time.sleep(5)
         time.sleep(10 * SLOW)
         rc, out = vm.run(f"cd && curl -sf http://10.0.2.2:{port}/ | tar xz")

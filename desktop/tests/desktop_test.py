@@ -12,6 +12,9 @@ TOP = HERE.parent.parent
 VERSION = (TOP / "VERSION").read_text().strip()
 KVM = os.access("/dev/kvm", os.W_OK)
 
+# Plasma runs and its loading screen is over. That starts a moment after Plasma, so look twice.
+DESKTOP_READY = "pgrep -x plasmashell && ! pgrep -x ksplashqml && sleep 10 && ! pgrep -x ksplashqml"
+
 
 class VM:
     def __init__(self, iso, results, uefi, memory="4G", extra=()):

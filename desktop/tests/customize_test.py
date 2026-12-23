@@ -8,7 +8,7 @@ without writing results.json.
 """
 import argparse, base64, json, pathlib, re, time
 
-from desktop_test import TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
 
 
@@ -528,7 +528,7 @@ def main():
         time.sleep(2)
         if a.graphics:
             vm.run(f"echo VALCON_GRAPHICS={a.graphics} | sudo tee -a /etc/environment; sudo systemctl restart sddm; sleep 5")
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
