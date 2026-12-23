@@ -144,7 +144,8 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 ## In a virtual machine
 
 Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while the login
-screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
+screen waits (`valcon-drawing.service`, never earlier, because the check would take the graphics
+card away from the login screen) and then draws the desktop in a lighter way
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
 animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
 in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` and `+`) is off,
