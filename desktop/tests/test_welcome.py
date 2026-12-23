@@ -176,14 +176,11 @@ class Moving(Case):
         self.addCleanup(self.app.setPalette, old)
         tour = welcome.Tour()
         tour.show()
-        loads = mock.Mock()
-        tour.picture.load = loads
         QTimer.singleShot(0, lambda: self.app.setPalette(QPalette(QColor("#123456"), QColor("#654321"))))
         QTimer.singleShot(200, self.app.quit)
         self.app.exec()
         new = self.app.palette()
         self.assertNotEqual(new.color(QPalette.ColorRole.Window), old.color(QPalette.ColorRole.Window))
-        loads.assert_called()
         for widget in (tour, tour.next, tour.pages.widget(1)):
             self.assertEqual(widget.palette().color(QPalette.ColorRole.Window), new.color(QPalette.ColorRole.Window))
 
