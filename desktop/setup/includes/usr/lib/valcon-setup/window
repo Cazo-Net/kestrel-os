@@ -119,6 +119,7 @@ class Option(surface.Row):
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.knob.setFocus(Qt.FocusReason.MouseFocusReason)  # so that Tab goes on from here
             self.knob.click()
 
 
