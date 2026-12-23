@@ -18,6 +18,8 @@ packages=/usr/share/valcon/grub-packages
 		Options=${XKBOPTIONS:-}
 	EOF
 )
+# The console keeps its own copy. Without this the first start makes it, and the login screen waits.
+setupcon --save-only >/dev/null 2>&1 || true
 
 # Let the login screen offer the new user the first time too.
 install -d -o sddm -g sddm -m 750 /var/lib/sddm
