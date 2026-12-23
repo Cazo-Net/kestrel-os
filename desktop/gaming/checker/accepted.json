@@ -1,0 +1,15 @@
+{
+  "keys": {
+    "076f1fea90ac29155ebf77c17682f75f1fdd1be196da302dc8461e350a9ae330": "Windows_UEFI_CA_2023",
+    "079646974bce09b1f04da67bd722d1fb0947ae4c4010bccdbba52d5b23cbf1a2": "Debian_Secure_Boot_CA",
+    "48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507": "Microsoft_Corporation_UEFI_CA_2011",
+    "e5be3e64c6e66a281457ecdece0d6d0787577aad2a3a0144262c10c14ba8d8f1": "Microsoft_Option_ROM_UEFI_CA_2023",
+    "e8e95f0733a55e8bad7be0a1413ee23c51fcea64b3c8fa6a786935fddcc71961": "Microsoft_Windows_Production_PCA_2011",
+    "f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901": "Microsoft_UEFI_CA_2023"
+  },
+  "programs": {
+    "4723da70afd558617a87dadf9087ca335822c60e5f2aec0135fcc0122d3b96ff": "grub 1+2.12+9+deb13u4",
+    "f4166948f7adafa71e45c7ca5d30d97f78f382ecf1e3c8e4767b1ec1770cd52f": "shim 1.51~1+deb13u1+16.1-2~deb13u1",
+    "f429f66753caf7324a9bfb6a9c3f66f91ce7439f25b6ec3a885fb0424550a501": "linux 6.12.122-1"
+  }
+}

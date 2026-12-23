@@ -6,6 +6,7 @@ is made, so that `remove` can undo a finished install or one that was cut short.
 """
 import argparse
 import getpass
+import json
 import os
 import pathlib
 import platform
@@ -20,6 +21,7 @@ sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
 
 import anticheat
 import frames
+import proof
 import steam
 import windows
 from flatpaks import GEFORCENOW, HEROIC
@@ -428,9 +430,11 @@ def main():
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
     commands.add_parser("anticheat", help="make the next restart one for games with strict anti-cheat (needs an administrator)")
     commands.add_parser("windows", help="make the next restart one into Windows (needs an administrator)")
+    prove = commands.add_parser("proof", help="show a game studio how this computer was started (needs an administrator)")
+    prove.add_argument("--answer", metavar="FILE", type=pathlib.Path, help="answer the question that the studio sent back")
     commands.add_parser("window", help="open the window")
     args = parser.parse_args()
-    if args.command in ("install", "remove", "anticheat", "windows") and os.geteuid():
+    if args.command in ("install", "remove", "anticheat", "windows", "proof") and os.geteuid():
         raise Problem(f"This needs an administrator. Run: sudo valcon-gaming {args.command}")
     if args.command in ("fetch", "prepare-home") and not playing():
         raise Problem("This is only for the gaming account.")
@@ -455,6 +459,8 @@ def main():
     elif args.command == "windows":
         windows.choose()
         say("The next restart starts Windows. After that, the computer starts as usual.")
+    elif args.command == "proof":
+        say(json.dumps(proof.answer(args.answer) if args.answer else proof.hello()))
     elif args.command == "play":
         play(args.links)
     elif args.command == "fetch":
