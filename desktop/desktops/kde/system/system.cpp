@@ -7,10 +7,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
+#include <QIcon>
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
+#include <QPointer>
 #include <QProcess>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
@@ -156,7 +158,8 @@ private:
     int m_progress = -1;
 };
 
-// One object for all widgets: the bar tells the home screen here where it hides.
+// One object for all widgets: the bar tells the home screen here where it hides. KWin has one too,
+// and hears over D-Bus from the dock which application is opening.
 class Shell : public QObject
 {
     Q_OBJECT
@@ -164,8 +167,30 @@ class Shell : public QObject
     Q_PROPERTY(QObject *kept MEMBER m_kept NOTIFY changed)       // the settings of the widget with the applications
     Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
 
+    Q_PROPERTY(QString opening MEMBER m_opening NOTIFY openingChanged)      // the icon of the application that is opening
+    Q_PROPERTY(bool plain READ plain CONSTANT)      // drawing without 3D, where KWin has no effects
+
 public:
     using QObject::QObject;
+
+    static bool plain()
+    {
+        return qEnvironmentVariable("QT_QUICK_BACKEND") == QLatin1String("software");
+    }
+
+    /** Tell KWin which application is opening. An empty icon: it is there. */
+    Q_INVOKABLE void tellOpening(const QVariant &icon) const
+    {
+        QDBusMessage message = QDBusMessage::createSignal(QStringLiteral("/com/cazonet/valcon/Opening"), QStringLiteral("com.cazonet.valcon.Opening"), QStringLiteral("changed"));
+        message << (icon.isNull() ? QString() : icon.value<QIcon>().name());
+        QDBusConnection::sessionBus().send(message);
+    }
+
+    Q_INVOKABLE void hearOpening()
+    {
+        QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/com/cazonet/valcon/Opening"), QStringLiteral("com.cazonet.valcon.Opening"),
+                                              QStringLiteral("changed"), this, SLOT(setOpening(QString)));
+    }
 
     Q_INVOKABLE void openLauncher() const
     {
@@ -181,8 +206,17 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void openingChanged();
+
+private Q_SLOTS:
+    void setOpening(const QString &icon)
+    {
+        m_opening = icon;
+        Q_EMIT openingChanged();
+    }
 
 private:
+    QString m_opening;
     int m_hiddenBar = 0, m_barScreen = -1;
     QPointer<QObject> m_kept;
 };

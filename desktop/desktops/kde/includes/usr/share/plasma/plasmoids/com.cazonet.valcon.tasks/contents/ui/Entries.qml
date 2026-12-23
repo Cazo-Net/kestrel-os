@@ -96,6 +96,11 @@ ListView {
         open: !model.IsLauncher
         calling: model.IsDemandingAttention
         opacity: model.IsStartup ? 0.6 : 1
+        // Its icon hops beside the pointer meanwhile, see the KWin script valcon-opening.
+        readonly property bool opening: model.IsStartup === true
+        onOpeningChanged: System.Shell.tellOpening(opening ? model.decoration : undefined)
+        Component.onCompleted: if (opening) System.Shell.tellOpening(model.decoration)
+        Component.onDestruction: if (opening) System.Shell.tellOpening(undefined)
         Accessible.description: model.IsLauncher ? "" : model.display
 
         onChosen: {
