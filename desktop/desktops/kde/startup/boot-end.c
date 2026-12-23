@@ -20,7 +20,6 @@
 #include <linux/kd.h>
 #include <linux/vt.h>
 #include <poll.h>
-#include <png.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +30,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "picture.h"
 #include "scene.h"
 
 #define BOOT "/run/valcon-startup"
@@ -38,9 +38,6 @@
 #define PLACE "/run/valcon-falcon" /* Where the falcon is, so that --login and Splash.qml go on from there. */
 #define PICTURES (FIRST + ROUND)
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
-
-/* A picture with a palette: one byte for each pixel, and the colors of these. */
-struct picture { int x, y, width, height; uint8_t *pixels; uint32_t colors[256]; };
 
 static int login; /* Whether this is the flight before the login screen. */
 static int framebuffer = -1;
@@ -108,44 +105,6 @@ static int count(const char *pattern, const char *start)
 	}
 	globfree(&files);
 	return found;
-}
-
-static int load(struct picture *picture, const char *path)
-{
-	png_image png = {.version = PNG_IMAGE_VERSION};
-
-	picture->pixels = NULL;
-	if (!png_image_begin_read_from_file(&png, path))
-		return 0;
-	png.format = PNG_FORMAT_BGRA_COLORMAP;
-	picture->width = png.width;
-	picture->height = png.height;
-	picture->pixels = malloc(PNG_IMAGE_SIZE(png));
-	if (picture->pixels && png_image_finish_read(&png, NULL, picture->pixels, 0, picture->colors))
-		return 1;
-	png_image_free(&png);
-	free(picture->pixels);
-	picture->pixels = NULL;
-	return 0;
-}
-
-/* Lay a picture over what is in the given memory. Parts outside the display are left out. */
-static void lay(const struct picture *picture, uint8_t *onto)
-{
-	for (int row = 0; row < picture->height; row++) {
-		int y = picture->y + row;
-		if (y < 0 || y >= (int)mode.yres)
-			continue;
-		uint8_t *line = onto + (size_t)y * memory.line_length;
-		for (int column = 0; column < picture->width; column++) {
-			int x = picture->x + column;
-			const uint8_t *from = (const uint8_t *)&picture->colors[picture->pixels[(size_t)row * picture->width + column]];
-			if (x < 0 || x >= (int)mode.xres || !from[3])
-				continue;
-			for (int c = 0; c < 3; c++)
-				line[4 * x + c] = (from[c] * from[3] + line[4 * x + c] * (255 - from[3]) + 127) / 255;
-		}
-	}
 }
 
 /* Copy rows of the screen to the display. One write is one change, so nothing flickers. An X server
@@ -252,7 +211,7 @@ static int prepare(int *left, int *top)
 		part.y = *top + places[i][1];
 		if (places[i] == name && part.y > (int)mode.yres - NAME_SPACE)
 			part.y = mode.yres - NAME_SPACE;
-		lay(&part, still);
+		lay(&part, still, mode.xres, mode.yres, memory.line_length);
 		free(part.pixels);
 	}
 	memcpy(screen, still, size);
@@ -337,7 +296,7 @@ static void show(int number, int left, int top)
 	int upper = to > from && from < first ? from : first, lower = to > end ? to : end;
 	memcpy(screen + (size_t)upper * memory.line_length, still + (size_t)upper * memory.line_length,
 	       (size_t)(lower - upper) * memory.line_length);
-	lay(falcon, screen);
+	lay(falcon, screen, mode.xres, mode.yres, memory.line_length);
 	put(upper, lower);
 	from = first;
 	to = end;
