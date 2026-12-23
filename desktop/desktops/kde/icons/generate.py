@@ -20,6 +20,7 @@ from glyphs import GLYPHS
 from lines import FOLDER, LINES
 from messages import EMBLEMS, MESSAGES
 from settings import SETTINGS
+from tools import tools
 
 THEME = pathlib.Path(sys.argv[1]) / "usr/share/icons/ValconDark"
 FALCON = "".join(re.findall(r"<path[^>]*/>", pathlib.Path(sys.argv[2]).read_text()))
@@ -69,7 +70,7 @@ def symbolic(names):
     return " ".join(names + [f"{name}-symbolic" for name in names])
 
 
-for names, body in apps(FALCON).items():
+for names, body in (apps(FALCON) | tools()).items():
     write("apps", names, 64, body)
 write("apps", "start-here start-here-kde start-here-kde-plasma plasma plasmashell org.kde.plasmashell", 64,
       f'<g transform="translate(5 8.5) scale(.06)">{FALCON}</g>')

@@ -100,5 +100,6 @@ def apps(falcon):
         "valcon-welcome": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0")
                                + f'<path d="M41 23 L35.4 35.4 L28.6 28.6 Z" fill="{AMBER}" stroke="{AMBER}" stroke-width="1.5" stroke-linejoin="round"/>'
                                '<path d="M23 41 L28.6 28.6 L35.4 35.4 Z" fill="#F2F4F7" stroke="#F2F4F7" stroke-width="1.5" stroke-linejoin="round"/>'),
+        "valcon-rescue": tile(line("M46.5 27 A15.5 15.5 0 0 0 18.5 24 M17.5 37 A15.5 15.5 0 0 0 45.5 40") + line("M18 15.5 V24.5 H27 M46 48.5 V39.5 H37", AMBER)),
         "kmenuedit": tile("".join(bar(17 + 11 * (i % 3), 17 + 11 * (i // 3), 8, 8, AMBER if i == 4 else WHITE, 2) for i in range(9))),
     }
