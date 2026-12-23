@@ -387,7 +387,8 @@ devices on the network.
 
 The numbers come from a small program inside the kernel, `traffic/traffic.bpf.c`, that adds up
 the bytes of each network socket and lets every packet pass. `traffic/traffic.c` loads it and
-tells the monitor the numbers once a second.
+tells the monitor the numbers once a second. It tells of a new socket at once, so that the monitor
+can look at the program behind it before a short one ends.
 
 - systemd starts it when the page opens and stops it with the last monitor, so nothing is
   counted while nobody looks.
