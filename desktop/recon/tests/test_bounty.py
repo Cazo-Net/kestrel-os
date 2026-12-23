@@ -263,6 +263,9 @@ class Keeping(Home):
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
             self.assertEqual(argv[argv.index("-rl") + 1], "5")
+        self.assertEqual(argv[argv.index("-ept") + 1], "tcp,javascript,websocket")   # Nuclei can't put the header in these
+        r.program["header"] = ""
+        self.assertNotIn("-ept", r.command(core.SECOND[-1])[0])
 
     def test_reading_again_updates_the_scope_and_keeps_the_old_one(self):
         folder = self.begin()

@@ -19,6 +19,8 @@ SEVERITIES = ["critical", "high", "medium", "low", "info"]
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
+# Nuclei adds a program's header only to its plain web checks. These kinds, and web checks with a digest login, would go out without it.
+NO_HEADER = ["-ept", "tcp,javascript,websocket", "-eid", "CVE-2017-5689,wildfly-default-login"]
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,7 @@ class Recon:
             return ["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet], web
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", "-rl", rate, "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *quiet], web + rest)
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(NO_HEADER if header else []), *quiet], web + rest)
 
     # CAZO EASM
 
