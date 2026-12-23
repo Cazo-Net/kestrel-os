@@ -126,4 +126,4 @@ def model_path(name):
     for folder in MODEL_DIRS:
         if (folder / known[name]["file"]).is_file():
             return folder / known[name]["file"]
-    raise ConfigError(f"The {name} model is not on this system. Run: valcon-ai model get {name}")
+    raise ConfigError(f"The {name} model is not on this system. Get it in Settings, or run: valcon-ai model get {name}")

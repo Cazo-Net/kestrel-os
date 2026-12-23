@@ -5,7 +5,8 @@
 name = "Valcon AI"
 
 # A model name from "valcon-ai model", or the full path of a .gguf file.
-# Settings can also be changed with "valcon-ai set", and models with "valcon-ai model".
+# Settings and models can also be changed in the Valcon AI window, or with "valcon-ai set"
+# and "valcon-ai model".
 model = "standard"
 
 # How much text the model can keep in mind, in tokens. More needs more memory.
