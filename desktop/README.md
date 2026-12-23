@@ -191,6 +191,14 @@ in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` a
 because it would stop the whole picture (`usr/share/valcon/without-3d/kwinrc`). To choose yourself, put
 `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
+The lighter drawing has two limits with the screen's scale:
+
+- It leaves old pixels at the right and bottom edges when the screen size divided by the
+  scale is not a whole number, such as 105 % on 1920x1080. At each login
+  `valcon-screen-scale` moves such a scale to the nearest clean one.
+- After you change the scale in Settings, the background can keep the wrong size until you
+  log out and in again.
+
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
