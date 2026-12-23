@@ -340,9 +340,10 @@ class Hero(QWidget):
             paint.translate(-box.width(), 0)
         room = min(1., max(0., (box.width() - 520) / 260))      # in a narrow window the words stand on the picture
         paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
-        paint.drawPixmap(QPointF(box.right() - picture.width() / picture.devicePixelRatio(), 0), picture)
+        wide = picture.width() / picture.devicePixelRatio()
+        paint.drawPixmap(QPointF(box.right() - wide, 0), picture)
         paint.setOpacity(1)
-        if room and box.width() < 960:      # the light ends where the words begin
+        if room and wide > box.width() * .6:      # it reaches the words, so its light ends where they begin
             shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), tones.over(.045)
             shade.setColorAt(0, faint(ground, .9))
             shade.setColorAt(1, faint(ground, 0))
