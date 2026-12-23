@@ -27,8 +27,7 @@ session with a password.
 
 The window follows `../STYLE.md` and draws with `surface.py`. Its header shows a picture of light for
 each question, and the list at the left shows how far one is. Below a width of 820 px the list goes
-away. In the list of choices Enter switches nothing, or people who press it to go on would turn
-encryption off.
+away. In the list of choices Enter switches nothing, because people press it to go on.
 
 `session` starts the window first and KWin when the window has loaded, because KWin shows black
 until its first window is there.
@@ -55,14 +54,15 @@ encrypted data would double the download. Instead:
 If the power goes off during step 3, the password opens the disk and the setup goes on where
 it stopped. `/boot` stays readable, as on an installed system.
 
-An owner who turns encryption off gets a disk that opens by itself. Encrypting it later is not
+Encryption is a choice, and off unless the owner turns it on. Without it the disk opens by itself. Encrypting it later is not
 offered: it would write the whole disk, and the virtual disk's file would grow to its full 64 GB.
 Whoever adds it must also delete the saved systems of `valcon-undo`, because their start files
 still expect the old key.
 
-Whoever has a copy of the disk can guess its password without end. So that password needs 12
-characters and about 40 bits by zxcvbn's estimate, also when it is the login password too. A
-password that only logs in needs 8 characters. Each guess at the disk takes 1 GB of memory, a fixed
+The owner chooses any password, for the login and for the disk. The setup only refuses an empty one
+and, for the disk, letters outside ASCII, because the boot screen may not be able to type them.
+Whoever has a copy of the disk can guess its password without end, so a short one protects little.
+Each guess at the disk takes 1 GB of memory, a fixed
 amount, because cryptsetup would measure less on a machine that is busy with its first start.
 
 While encryption is off, `/etc/valcon-disk/key` stays on the disk. `lsblk` calls such a disk

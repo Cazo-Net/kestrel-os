@@ -70,7 +70,7 @@ def reached(port):
     """Whether a program in the virtual machine answers. QEMU itself accepts the connection in any case."""
     try:
         with socket.create_connection(("127.0.0.1", port), 5) as s:
-            s.settimeout(8)
+            s.settimeout(8 if SLOW == 1 else 40)
             s.sendall(b"GET / HTTP/1.0\r\n\r\n")
             return s.recv(20).startswith(b"HTTP")
     except OSError:
@@ -109,6 +109,8 @@ def main():
 
         # Firewall: a program listens, another computer tries to reach it.
         vm.run("(cd /tmp && python3 -m http.server 4444 >/dev/null 2>&1 &)")
+        rc, out = vm.wait("systemctl is-active firewalld", 60 * SLOW)
+        check("The firewall runs", rc == 0, out if rc == 0 else vm.run("sudo -n journalctl -b -u firewalld -o short-monotonic --no-pager | tail -15")[1])
         rc, out = vm.wait("ss -tlnH | grep 4444", 20 * SLOW)
         check("Firewall refuses a connection from outside", rc == 0 and not reached(outside))
         rc, out = vm.run(f"sudo -n {HELPER} port allow 4444/tcp")

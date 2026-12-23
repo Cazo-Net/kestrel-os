@@ -10,7 +10,7 @@ import argparse, json, os, pathlib, subprocess, sys, time
 from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, VM, wait_desktop
 
-PASSWORD = "Kestrel-flies-42"
+PASSWORD = "zy-1"  # short: the owner may choose any
 
 
 class SetupVM(VM):

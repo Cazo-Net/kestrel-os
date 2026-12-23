@@ -1,4 +1,4 @@
-"""The installer must refuse weak disk passphrases. Needs python3-nacl and libzxcvbn0, as in the image.
+"""The installer must refuse partitions that could not start, and take any disk passphrase.
 
 Run: python3 -m unittest discover -s desktop/installer/tests"""
 import importlib.util
@@ -10,15 +10,10 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve()
 sys.dont_write_bytecode = True
-sys.path[:0] = str(HERE.parents[2] / "apps/includes/usr/lib/valcon-apps"), str(HERE.parents[1] / "includes/usr/share/valcon")
+sys.path.insert(0, str(HERE.parents[1] / "includes/usr/share/valcon"))
 storage = {}
 sys.modules["libcalamares"] = types.SimpleNamespace(
-    globalstorage=types.SimpleNamespace(value=storage.get),
-    utils=types.SimpleNamespace(obscure=lambda text: "".join(chr(0x1001F - ord(c)) for c in text)))  # as Calamares does it
-import libcalamares
-
-WEAK = ("a", "Summer2026", "password1234", "aaaaaaaaaaaaaaaa", "qwertyuiop12")
-STRONG = "lamp river nine clouds"
+    globalstorage=types.SimpleNamespace(value=storage.get))
 
 
 def module(name):
@@ -29,33 +24,23 @@ def module(name):
     return loaded
 
 
-class Passphrase(unittest.TestCase):
+class Partitions(unittest.TestCase):
     def setUp(self):
         storage.clear()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         storage["rootMountPoint"] = folder.name
 
-    def test_disk_page(self):
-        run = module("valcon-passphrase").run
-        self.assertIsNone(run())
-        for text in (*WEAK, STRONG):
-            storage["luksPassphrase"] = libcalamares.utils.obscure(text)
-            self.assertEqual(run() is None, text == STRONG, text)
-
-    def test_manual_partitioning(self):
+    def test_any_passphrase(self):
         run = module("valcon-check").run
-        boot = {"mountPoint": "/boot", "claimed": True}
-        root = {"mountPoint": "/", "claimed": True, "luksMapperName": "luks-1"}
-        for text in (*WEAK, STRONG):
-            storage["partitions"] = [boot, {**root, "luksPassphrase": text}]
-            self.assertEqual(run() is None, text == STRONG, text)
-        storage["partitions"] = [boot, {"mountPoint": "/", "claimed": True}, {"mountPoint": "", "claimed": False, "luksPassphrase": "a"}]
-        self.assertIsNone(run())
+        for text in ("a", "Summer2026", "lamp river nine clouds"):
+            storage["partitions"] = [{"mountPoint": "/boot", "claimed": True}, {
+                "mountPoint": "/", "claimed": True, "luksMapperName": "luks-1", "luksPassphrase": text}]
+            self.assertIsNone(run(), text)
 
     def test_encrypted_boot(self):
         run = module("valcon-check").run
-        root = {"mountPoint": "/", "claimed": True, "luksMapperName": "luks-1", "luksPassphrase": STRONG}
+        root = {"mountPoint": "/", "claimed": True, "luksMapperName": "luks-1"}
         storage["partitions"] = [root]
         self.assertIn("could not start", run()[0])
 

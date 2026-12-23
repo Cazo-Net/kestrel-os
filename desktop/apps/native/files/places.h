@@ -1,8 +1,16 @@
 /* The list of places on the left: the user's folders, disks and servers. */
 #pragma once
+#include <KFilePlacesModel>
 #include <KFilePlacesView>
 
-class KFilePlacesModel;
+/** KDE's list of places, in words that everyone knows. */
+class PlacesModel : public KFilePlacesModel
+{
+	Q_OBJECT
+public:
+	using KFilePlacesModel::KFilePlacesModel;
+	QVariant data(const QModelIndex &index, int role) const override;
+};
 
 class Places : public KFilePlacesView
 {

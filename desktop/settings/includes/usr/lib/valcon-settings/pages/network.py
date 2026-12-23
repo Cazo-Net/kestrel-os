@@ -5,6 +5,7 @@ import re
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
 
 import fixes
+import speed
 from system import Failed, has, open_app, open_module, run
 from widgets import Choice, Page, Row, Switch, button, text
 
@@ -198,6 +199,11 @@ class Network(Page):
         self.share = share
         self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=True)
         self.hotspot.control.chosen.connect(self.turn_hotspot)
+        self.slow = self.card().row(
+            "Slow internet?", "Measures the way to your router, to the internet and back, and says which part is slow. "
+            "It takes about 15 seconds and downloads up to 100 MB.",
+            button("Test", lambda: self.mend(speed.test, self.slow, "Measuring. This takes about 15 seconds.")),
+            words="speed test speedtest latency ping lag bandwidth bufferbloat wifi slow connection")
         self.uuid = self.device = None
         self.scans = 0
         self.shown = None
