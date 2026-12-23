@@ -126,6 +126,14 @@ after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type 
 applications, files and settings, or right-click an application to pin it. The dock below
 hides when a window needs the space.
 
+### Unlock with a finger
+
+With a fingerprint reader, the lock screen takes a finger beside the password. Add yours in
+Valcon Settings, under **Security, Users, Fingerprint**, which shows only when there is a
+reader. After five wrong fingers only the password opens the screen. Logging in, `sudo` and
+changes to the system still ask for the password. It works with the readers that
+[libfprint](https://fprint.freedesktop.org/supported-devices.html) knows.
+
 ### Performance mode
 
 One switch, on the **Performance** page of Valcon Customize, for older computers. It turns
@@ -201,6 +209,7 @@ look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration
 Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` goes through
 Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
+`tests/fake_reader.py` stands in for a fingerprint reader.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
