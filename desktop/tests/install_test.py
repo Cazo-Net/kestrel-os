@@ -519,6 +519,7 @@ def log_in(vm, a, number, check):
 
 def go_back_in_settings(vm, title):
     """Plan the way back as the owner does it: in Valcon Settings, on the page Updates."""
+    vm.key("shift")  # the updates took longer than the screen stays on
     vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
     vm.wait_text("Undo an update", timeout=60)
     time.sleep(1 * SLOW)
