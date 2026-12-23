@@ -191,7 +191,10 @@ class Life(Base):
         with mock.patch.object(sealed, "LIB", fake):
             self.open(self.space)
         find = ["pgrep", "-f", "sleep 471[23]"]
-        self.assertEqual(len(subprocess.run(find, capture_output=True, text=True).stdout.split()), 2)
+        until = time.monotonic() + 10   # they start beside the workspace, on a busy computer a little later
+        while len(found := subprocess.run(find, capture_output=True, text=True).stdout.split()) < 2 and time.monotonic() < until:
+            time.sleep(.1)
+        self.assertEqual(len(found), 2)
         runtime = self.space.runtime
         self.space.close()
         self.assertEqual(subprocess.run(find, capture_output=True, text=True).stdout, "")

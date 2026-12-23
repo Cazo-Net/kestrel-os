@@ -227,8 +227,8 @@ class TestReading(unittest.TestCase):
         self.assertEqual([(main.pid, len(all_)) for _, main, all_ in programs.groups(True)], [(60, 2)])
 
     def test_parts_of_the_desktop(self):
-        self.process(70, "kwin_wayland", exe="/usr/bin/kwin_wayland")
-        self.process(71, "kwin_wayland", exe="/tmp/kwin_wayland")
+        self.process(70, "dbus-daemon", exe="/usr/bin/dbus-daemon")   # one that is there also without a desktop
+        self.process(71, "dbus-daemon", exe="/tmp/dbus-daemon")
         self.process(72, "kwin_wayland")
         (self.root / "72/exe").unlink()
         found = model.Programs(self.root).look()
