@@ -11,7 +11,10 @@ ListView {
     property bool complete     // the search for the current text is done
     property bool chosen       // the user picked a result, so a later one does not take its place
     // Without any result KDE offers to search the web. Enter alone must not send the words there.
-    property bool offered
+    // The first search after the login can end before its results come, so what comes is looked at.
+    property bool ended        // the search ended without a result
+    property bool web: true    // the first one leads to no app, file or setting
+    readonly property bool offered: ended && web && count < 2
 
     function move(step) {
         sheet.pointing = false;
@@ -47,12 +50,13 @@ ListView {
         target: launcher.runnerModel
         function onQueryChanged() {
             early.stop();
-            list.complete = list.chosen = list.offered = sheet.pointing = false;
+            list.complete = list.chosen = list.ended = sheet.pointing = false;
+            list.web = true;
             list.selectBest();
         }
         function onQueryFinished() {
             list.complete = true;
-            list.offered = list.count === 0;     // what comes now is the offer
+            list.ended = list.count === 0;
             list.selectBest();
             if (early.running) {
                 early.stop();
@@ -66,6 +70,8 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     highlightMoveDuration: 0
     onCurrentIndexChanged: Qt.callLater(selectBest)
+    onCountChanged: Qt.callLater(selectBest)
+    onOfferedChanged: Qt.callLater(selectBest)
     PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
     header: Item {
@@ -87,6 +93,7 @@ ListView {
         id: result
         required property int index
         required property var model
+        Component.onCompleted: if (index === 0) list.web = !model.url && !model.description
         readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
         readonly property bool current: ListView.isCurrentItem
         readonly property color ink: current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
