@@ -17,6 +17,9 @@ TEXTS = (("summary", "What is wrong", "One or two sentences: which part is weak,
          ("evidence", "Evidence", "Requests, answers or code. Leave out passwords, cookies and other people's data.", 112))
 
 
+PICTURES = 8        # that are offered, the newest ones
+
+
 def pays(program, severity):
     """What the program's table says for a severity, over all its groups, or an empty text."""
     found = [(low, high) for _, amounts in program["rewards"] for s, low, high in amounts if s == severity]
@@ -148,11 +151,34 @@ class Editor(QWidget):
             w.textChanged.connect(self.changed)
             self.name(words, w)
             add(w)
+        self.show_pictures()
         self.answers = {q["id"]: self.question(q) for q in p["questions"]}
-        for w in (*self.inputs.values(), self.severity, self.weakness, *self.answers.values()):
+        for w in (*self.pictures.values(), *self.inputs.values(), self.severity, self.weakness, *self.answers.values()):
             if w is not None:
                 w.setEnabled(fresh)
         self.changed(keep=False)
+
+    def show_pictures(self):
+        """Pictures that prove it. The platforms take files only on their own pages, so the hunter adds them there."""
+        self.pictures, there = {}, drafts.pictures(self.folder)
+        shown = [n for n in self.draft.pictures if n in there]
+        shown += [n for n in there if n not in shown][:max(0, PICTURES - len(shown))]
+        if not shown:
+            return
+        self.name("Pictures and recordings")
+        for n in shown:
+            self.pictures[n] = w = QCheckBox(line(n, 80).replace("&", "&&"))
+            w.setChecked(n in self.draft.pictures)
+            w.toggled.connect(self.changed)
+            self.form.addWidget(w)
+        self.form.addWidget(label("Tick what belongs to this report. You add the files on the platform's page, and Valcon reminds you of them.", "small"))
+
+    def reminder(self):
+        """The files that still have to be added by hand, as parts of a card."""
+        if not self.draft.pictures:
+            return []
+        return [label("Add these files on its page: " + ", ".join(line(n, 80) for n in self.draft.pictures)),
+                ui.box(surface.Button("Show the files", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder / drafts.PICTURES))), "folder"), 1, across=True)]
 
     def name(self, words, widget=None):
         self.form.addSpacing(6)
@@ -194,6 +220,8 @@ class Editor(QWidget):
             self.sub.setText("Sent")
             words = f"Sent on {d.day}" + (f", report {d.sent} on {name}" if d.sent else "")
             self.note.addWidget(ui.Card(label(words, "strong"), 1, *([see] if self.address() else []), across=True, gap=12))
+            if self.draft.pictures:
+                self.note.addWidget(ui.Card(*self.reminder(), gap=10))
         elif d.state == "sending":
             self.sub.setText("Nobody knows yet whether it arrived")
             self.note.addWidget(ui.Card(
@@ -215,6 +243,7 @@ class Editor(QWidget):
         if self.weakness is not None:
             at = self.weakness.findText(self.weakness.currentText(), Qt.MatchFlag.MatchFixedString)
             d.weakness = self.weakness.itemData(at) if at > 0 else ""
+        d.pictures = [n for n, w in self.pictures.items() if w.isChecked()]
         for number, w in self.answers.items():
             value = ("true" if w.isChecked() else "") if isinstance(w, QCheckBox) else w.currentText() if isinstance(w, QComboBox) else clean(w.text())
             if value:
@@ -315,7 +344,7 @@ class Editor(QWidget):
         ui.clear(self.note)
         self.note.addWidget(ui.Card(
             label("The text is copied", "heading"),
-            label(f"Paste it into the report form of {self.program['platform'] or 'the program'}. Its first line is the title. Add your pictures there.", "muted"),
+            label(f"Paste it into the report form of {self.program['platform'] or 'the program'}. Its first line is the title. Add your pictures there.", "muted"), *self.reminder(),
             ui.box(surface.Button("I sent it", lambda: self.settle(True)), 1, across=True, margins=(0, 6, 0, 0)), warm=.10))
         self.view.verticalScrollBar().setValue(0)
 

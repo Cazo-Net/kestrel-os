@@ -16,7 +16,7 @@ from .bounty import OTHERS, ascii_name, split
 from .platforms import PlatformError, Unsure
 from .space import hold
 
-FOLDER = "reports"
+FOLDER, PICTURES = "reports", "screenshots"
 SEVERITIES = ["critical", "high", "medium", "low"]
 LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the platform's form takes
 # What must not go to anyone: keys and sessions, which a copied request often holds. (what it is, how it looks)
@@ -45,6 +45,7 @@ class Draft:
     sent: str = ""              # its number on the platform, if Valcon knows it
     day: str = ""               # on which it was sent
     changed: str = ""
+    pictures: list = field(default_factory=list)    # names in the workspace's screenshots, which the hunter adds on the platform's page
 
 
 def now():
@@ -67,9 +68,9 @@ def load(folder, number):
     try:
         saved = json.loads((folder / FOLDER / f"{number:03d}.json").read_text())
         d = Draft(**{k: saved[k] for k in Draft.__dataclass_fields__ if k in saved})
-        if not all(isinstance(getattr(d, k), str) for k in Draft.__dataclass_fields__ if k not in ("number", "answers")) or not isinstance(d.answers, dict):
+        if not all(isinstance(getattr(d, k), str) for k in Draft.__dataclass_fields__ if k not in ("number", "answers", "pictures")) or not isinstance(d.answers, dict) or not isinstance(d.pictures, list):
             raise ValueError("it is not a report")
-        d.number, d.answers = number, {str(k): str(v) for k, v in d.answers.items()}
+        d.number, d.answers, d.pictures = number, {str(k): str(v) for k, v in d.answers.items()}, [str(n) for n in d.pictures]
         return d
     except (OSError, ValueError, TypeError, KeyError) as e:
         raise ScopeError(f"This report can't be read: {line(e)}") from None
@@ -97,6 +98,15 @@ def from_issue(i):
     shown = "\n".join(i["shown"])
     return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
+
+
+def pictures(folder):
+    """The pictures and recordings that were taken on this workspace's desktop, the newest first."""
+    try:
+        found = [(p.stat().st_mtime, p.name) for p in (folder / PICTURES).iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    return [name for _, name in sorted(found, reverse=True)]
 
 
 def host_of(target):

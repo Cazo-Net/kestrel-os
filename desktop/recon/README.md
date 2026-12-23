@@ -95,6 +95,7 @@ said. The steps and the impact are yours to write. While you write, it shows:
 that Valcon changes on a platform, and it never happens without that click. A report can't be sent twice by mistake: if the connection breaks
 on the way, Valcon says that it doesn't know whether the report arrived, and asks you to look. Bugcrowd's API takes no reports yet. There, and
 without a key, Valcon copies the text and opens the program's page. Pictures and videos are added on the platform's page.
+The ones that you took in the program's sealed workspace can be ticked in the report, and Valcon then names them when it is time to add them.
 
 **Reports** lists your drafts, and with a key what you have sent: its state, what waits for you, and what was paid.
 
