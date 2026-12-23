@@ -2,7 +2,7 @@
 """Tests of Move from Windows, on made-up folders and disks: python3 test_move.py
 
 Needs PySide6. Nothing outside a folder of its own is read or changed. The bookmarks are read
-in the sandbox only when the app is installed, because the sandbox shows /usr alone. Firefox itself is tested by ../../tests/apps_test.py.
+in the sandbox only when the app is installed, because the sandbox shows /usr alone. Firefox itself runs only there too.
 """
 import json
 import os
@@ -74,6 +74,19 @@ def a_windows(root):
     write(root / "Users/Public/Documents/shared.txt")
     write(root / "Users/desktop.ini")
     return anna
+
+
+class TestFirefox(unittest.TestCase):
+    def test_nothing_else_names_the_script(self):
+        """Firefox reads one start-up script. Move's own takes the place of the one that Valcon's settings name."""
+        settings = (LIB.parents[4] / "common/includes" if HERE else pathlib.Path("/")) / "etc/firefox-esr/valcon.js"
+        self.assertIn(f'pref("general.config.filename", "{firefox.START.name}");', settings.read_text())
+
+    @unittest.skipIf(HERE or subprocess.run(["bwrap", "--dev-bind", "/", "/", "--unshare-net", "true"], capture_output=True).returncode, "needs an installed Valcon")
+    def test_the_real_firefox(self):
+        group = [{"title": "From Edge", "children": [{"title": "Example", "url": "https://example.com/"}, {"title": "Broken", "url": "no address"}]}]
+        self.assertEqual(firefox.put(group), 1)
+        self.assertEqual(firefox.put(group), 0)  # it is there already
 
 
 class TestFiles(unittest.TestCase):

@@ -1,8 +1,8 @@
 """Puts bookmarks into the user's Firefox, through Firefox's own functions, while its window is closed.
 
 Firefox runs for a few seconds without a window and without a network. It reads what to do as its
-start-up configuration (AutoConfig), which only this one run can see: two files are laid over
-Firefox's own inside bubblewrap. Firefox's remote control (Marionette) is no way to do this. It
+start-up configuration (AutoConfig), which only this one run can see: it is laid over Valcon's own,
+valcon.cfg, inside bubblewrap. Firefox's remote control (Marionette) is no way to do this. It
 leaves settings for tests behind in the user's profile, such as no Safe Browsing.
 """
 import json
@@ -12,8 +12,7 @@ import tempfile
 from pathlib import Path
 
 BROWSER = Path("/usr/lib/firefox-esr")
-SETTINGS = BROWSER / "defaults/pref/channel-prefs.js"
-UNUSED = BROWSER / "pingsender"  # the configuration has to be a file in Firefox's folder, and this one isn't needed here
+START = BROWSER / "valcon.cfg"  # /etc/firefox-esr/valcon.js names it. A name set anywhere else loses against that one
 SCRIPT = """// the first line is never read
 {
   const folder = Services.env.get("VALCON_MOVE");
@@ -68,12 +67,7 @@ def put(groups):
         folder = Path(folder)
         (folder / "groups").write_text(json.dumps(groups))
         (folder / "config").write_text(SCRIPT)
-        (folder / "settings").write_text(SETTINGS.read_text() + f"""
-pref("general.config.filename", "{UNUSED.name}");
-pref("general.config.obscure_value", 0);
-pref("general.config.sandbox_enabled", false);
-""")
-        command = ["/usr/bin/bwrap", "--dev-bind", "/", "/", "--ro-bind", str(folder / "settings"), str(SETTINGS), "--ro-bind", str(folder / "config"), str(UNUSED),
+        command = ["/usr/bin/bwrap", "--dev-bind", "/", "/", "--ro-bind", str(folder / "config"), str(START),
                    "--unshare-net", "--die-with-parent", "--setenv", "VALCON_MOVE", str(folder), "--setenv", "MOZ_CRASHREPORTER_DISABLE", "1",
                    "--", str(BROWSER / "firefox-esr"), "--headless"]
         try:
