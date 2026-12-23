@@ -141,7 +141,7 @@ class App:
             m = re.search(r'"name"\s+"([^"]+)"', read(steam / f"steamapps/appmanifest_{number}.acf")) if number else None
             self.name = m[1] if m else "the game"
             if number:
-                self.again = ["steam", "-applaunch", number]
+                self.again = ["valcon-gaming", "steam" if "/.var/app/" in game.args[0] else "play", f"steam://rungameid/{number}"]
         elif p.terminal:
             # Started in a terminal: end the program, never the terminal or its shell.
             self.top = None

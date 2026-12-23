@@ -1,5 +1,5 @@
 """Get programs that come as a Flatpak, and run them. Heroic opens Epic's, GOG's and Amazon's games. GeForce NOW plays
-games that run on NVIDIA's computers, and sends the picture. This is for the gaming account."""
+games that run on NVIDIA's computers, and sends the picture. Both are for the gaming account."""
 import json
 import os
 import pathlib
@@ -21,6 +21,8 @@ def store(*job, **options):
 
 
 class Launcher:
+    OPEN = "play "  # the part of the command in front of the key
+
     def __init__(self, key, name, app, comment, wanted, window, source=()):
         self.KEY, self.NAME, self.app, self.comment = key, name, app, comment
         self.wanted = [*source, *wanted]
@@ -65,7 +67,7 @@ class Launcher:
         MENU.mkdir(parents=True, exist_ok=True)
         (MENU / f"{self.app}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName={self.NAME}\nComment={self.comment}\n"
-            f"Exec=valcon-gaming play {self.KEY} %U\nIcon={self.app}\nCategories=Game;\nMimeType=x-scheme-handler/{self.KEY};\n")
+            f"Exec=valcon-gaming {self.OPEN}{self.KEY} %U\nIcon={self.app}\nCategories=Game;\nMimeType=x-scheme-handler/{self.KEY};\n")
         say(f"\n{self.NAME} is ready.")
 
     def run(self, links):

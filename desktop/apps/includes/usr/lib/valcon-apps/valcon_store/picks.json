@@ -20,7 +20,7 @@
   "own": [
     {"key": "valcon-gaming", "name": "Valcon Gaming", "summary": "Steam and Windows games, with the graphics driver that fits this computer", "categories": "Game",
      "names": ["steam", "proton", "games", "gaming", "nvidia"], "apps": ["com.valvesoftware.steam"],
-     "origin": "Set up by Valcon Gaming, with the graphics driver that fits this computer. Games run in an account of their own, away from your files."},
+     "origin": "Set up by Valcon Gaming, with the graphics driver that fits this computer. Steam and its games can't open your files."},
     {"key": "valcon-graphics", "name": "Graphics", "summary": "Graphics drivers, and Blender with the driver that it renders fastest with", "categories": "System",
      "names": ["blender", "nvidia", "nvidia driver", "graphics driver", "gpu"], "apps": ["org.blender.blender"],
      "origin": "Set up by Graphics, a part of Valcon. It comes from blender.org, with the driver that it renders fastest with on this computer."},
