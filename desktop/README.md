@@ -457,6 +457,14 @@ forget their settings without power, so `valcon-razer.service` gives them back w
 
 For the lights of mice, keyboards and headsets, both pages lead to OpenRGB in the store.
 
+### Chinese, Japanese, Korean and Vietnamese
+
+These need more than a keyboard layout. One choice in Devices, Keyboard installs Fcitx 5 with the part
+for that language (9 to 48 MB from Debian) and turns it on at once. `Ctrl+Space` changes between it and the usual
+letters. KWin starts it and passes the keys through it, so apps need no setting. Fcitx's cloud
+suggestions stay off, because they would send what is typed to a server. The lock screen always takes
+the plain keys. The code is `lib/valcon-settings/scripts.py`.
+
 ### Controllers
 
 Devices, Controllers shows every game controller, wheel and flight stick with its battery. The drawing
@@ -512,6 +520,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
 - Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
 - The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

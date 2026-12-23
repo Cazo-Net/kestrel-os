@@ -3,7 +3,8 @@ import pathlib
 import re
 
 import mice
-from system import open_app, read, read_int, run, write
+import scripts
+from system import as_admin, open_app, read, read_int, run, write
 from widgets import Choice, Lights, Page, Row, Slider, button
 
 RULES = pathlib.Path("/usr/share/X11/xkb/rules/evdev.lst")
@@ -69,7 +70,7 @@ class Keyboard(Page):
     also = ("layout", "shortcuts")
     note = "Languages, typing and shortcuts."
     words = "keys typing layout language input shortcut"
-    more = (("kcm_keyboard", "All keyboard options"), ("kcm_keys", "Every shortcut"), ("kcm_virtualkeyboard", "On-screen keyboard"),
+    more = (("kcm_keyboard", "All keyboard options"), ("kcm_keys", "Every shortcut"), ("kcm_fcitx5", "More languages, and how each one works"), ("kcm_virtualkeyboard", "On-screen keyboard"),
             ("kcm_workspace", "Clicks and scrolling"))
 
     def build(self):
@@ -84,6 +85,9 @@ class Keyboard(Page):
         self.add.control.chosen.connect(self.add_layout)
         self.toggle = add.row("Switch layouts with", "", Choice(SWITCHES), words="shortcut language toggle")
         self.toggle.control.chosen.connect(lambda v: self.do(lambda: set_option("grp:", v)))
+        self.script = add.row("Chinese, Japanese, Korean, Vietnamese", "", Choice([("", "Off"), *scripts.KINDS.items()]),
+                              words="ime input method pinyin zhuyin bopomofo hanzi kanji kana hangul fcitx telex")
+        self.script.control.chosen.connect(self.set_script)
         card = self.card("Typing")
         self.delay = card.row("Delay before a key repeats", "", Slider(150, 1000, step=50, unit=" ms"), words="repeat hold", advanced=True)
         self.delay.control.chosen.connect(lambda n: self.do(lambda: write("kcminputrc", "Keyboard", "RepeatDelay", n)))
@@ -101,7 +105,8 @@ class Keyboard(Page):
     def load(self):
         return {"layouts": current(), "options": options(), "delay": read_int("kcminputrc", "Keyboard", "RepeatDelay", default=600),
                 "rate": read_int("kcminputrc", "Keyboard", "RepeatRate", default=25),
-                "numbers": read_int("kcminputrc", "Keyboard", "NumLock", default=2), "bright": mice.bright()}
+                "numbers": read_int("kcminputrc", "Keyboard", "NumLock", default=2), "bright": mice.bright(),
+                "script": scripts.current(read("kwinrc", "Wayland", "InputMethod"))}
 
     def show_state(self, state):
         chosen = self.chosen = state["layouts"]
@@ -109,6 +114,8 @@ class Keyboard(Page):
         self.add.control.setCurrentIndex(-1)
         self.toggle.set_available(len(chosen) > 1)
         self.toggle.control.show_value(next((o for o in state["options"] if o.startswith("grp:")), ""), "Another shortcut")
+        self.script.control.show_value(state["script"], "Set in Fcitx")
+        self.script.set_note("Ctrl+Space changes between it and the usual letters." if state["script"] else "Type them with the usual keys.")
         self.caps.control.show_value(next((o for o in state["options"] if o.startswith(("caps:", "ctrl:nocaps"))), ""), "Something else")
         self.delay.control.show_value(state["delay"])
         self.rate.control.show_value(state["rate"])
@@ -124,6 +131,15 @@ class Keyboard(Page):
         if rest:
             row.line.addWidget(button("Remove", lambda: self.do(lambda: set_layouts(rest))))
         return row
+
+    def set_script(self, kind):
+        def work():
+            if kind and not scripts.ready(kind):
+                as_admin("typing", kind)
+            scripts.choose(kind, "-".join(part for part in self.chosen[0] if part))
+        if kind and not scripts.ready(kind):
+            self.script.set_note("Installing it. This can take a minute.")
+        self.do(work)
 
     def add_layout(self, key):
         if len(self.chosen) >= 4:

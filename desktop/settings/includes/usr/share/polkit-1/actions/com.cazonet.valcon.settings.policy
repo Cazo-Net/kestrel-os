@@ -27,6 +27,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">port</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.typing">
+    <description>Install what typing in a language needs</description>
+    <message>Enter your password to install what typing in this language needs.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">typing</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.discovery">
     <description>Find printers and scanners on the network</description>
     <message>Enter your password to change whether Valcon looks for printers and scanners on the network. While it does, other devices can see this computer's name.</message>
