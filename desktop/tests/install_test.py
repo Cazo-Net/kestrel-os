@@ -697,6 +697,7 @@ def main():
         end = time.time() + 60 * SLOW
         while not (said := vm.find("Valcon went back")) and time.time() < end:
             time.sleep(3)
+            vm.key("shift")
         vm.screenshot("24-message-after-going-back")
         check("A message on the desktop says so", said, vm.sh(f"ls /run/user/$(id -u {USER})/valcon-undo-told")[1])
 
