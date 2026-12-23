@@ -398,6 +398,14 @@ files, devices, sound and a few more, and only for what the app's maker asked fo
 flatpak's own overrides (`flatpak override --user`), so KDE's page and other tools show the same, and
 Reset removes them. `settings/tests/test_permissions.py` tries them with small apps that it builds.
 
+### Timeline
+
+Security, Timeline lists what happened in the last 30 days: programs installed, updated and removed,
+USB devices, wrong passwords, new accounts, commands run as administrator, and starts. It keeps no
+record of its own. Programs come from apt's record, the rest from the system's journal, which
+`settings/includes/usr/lib/valcon-settings/history` reads for an administrator without a password.
+Of a command it shows only the name and the first word, because the rest can hold a password.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and

@@ -9,5 +9,6 @@ Valcon Settings (Meta+Shift+X, or `valcon-settings`) holds every setting, with a
 - Screen size and scale: Display & Monitor.
 - Panel: right-click it, then Show Panel Configuration.
 - Welcome tour (themes, shortcuts and Valcon's apps): type "tour" in the launcher, or run `valcon-welcome`.
-- Phone: Valcon Settings, Network, Phone turns on the phone link (off by default, works only in networks you allow). On the phone, install KDE Connect and join the same network. Then files, notifications and text messages.
+- Phone: Valcon Settings, Network, Phone turns on the phone link (off by default, works only in networks you allow). On the phone, install KDE Connect and join the same network.
 - What a Flathub app can reach (internet, files, camera, microphone): Valcon Settings, Security, App permissions. Debian's apps reach all that you can.
+- What changed lately: Valcon Settings, Security, Timeline.
