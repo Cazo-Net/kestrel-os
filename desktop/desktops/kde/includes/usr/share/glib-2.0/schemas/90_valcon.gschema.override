@@ -1,0 +1,4 @@
+# Firefox and other GTK programs ask here for their style. KDE writes it only when the theme changes,
+# and until then they would be gray. Breeze takes the colors of the chosen theme.
+[org.gnome.desktop.interface]
+gtk-theme='Breeze'

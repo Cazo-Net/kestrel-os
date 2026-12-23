@@ -358,6 +358,8 @@ def main():
         check("An AppImage can open a web page in the browser", rc == 0, out or vm.run("cat /tmp/open.log")[1][:300])
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
+        head = tuple(vm.rows(left=1400, top=60, right=1401, bottom=61)[0])
+        check("The browser has the colors of the theme from the start", max(head) < 30, str(head))
 
         # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")

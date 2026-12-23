@@ -1,0 +1,4 @@
+#!/bin/sh
+# Put Valcon's defaults for GTK programs (90_valcon.gschema.override) into the compiled settings.
+set -e
+"$(find /usr/lib -path '*/glib-2.0/glib-compile-schemas' -type f)" --strict /usr/share/glib-2.0/schemas
