@@ -172,6 +172,20 @@ def set_wallpaper(value):
     show_picture(path)
 
 
+def spread_wallpaper():
+    """A display that was just connected starts with the theme's picture. It gets that of the first one."""
+    plasma("""const image = d => {
+        d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
+        return d.readConfig("Image");
+    };
+    const all = desktops().filter(d => d.screen >= 0), first = all.find(d => d.screen === 0);
+    if (first && first.wallpaperPlugin === "org.kde.image" && image(first)) {
+        for (const d of all) {
+            if (d !== first && d.wallpaperPlugin === "org.kde.image" && !image(d)) d.writeConfig("Image", image(first));
+        }
+    }""")
+
+
 def keep_picture(path):
     """Copy a picture to the user's wallpapers, so that it stays when the original goes."""
     from PySide6.QtCore import QLoggingCategory, QSize, Qt   # only needed here, and slow to load
@@ -522,6 +536,8 @@ def main(args):
         reset()
     elif args == ["renew"]:
         renew()
+    elif args == ["new-display"]:   # from the home screen
+        spread_wallpaper()
     elif args == ["shortcuts"]:
         group = ""
         for title, text, keys in grouped_shortcuts():
