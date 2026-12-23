@@ -112,7 +112,7 @@
         </BIOS>
         <USB>
           <Controllers>
-            <Controller name="OHCI" type="OHCI"/>
+            <Controller name="xHCI" type="XHCI"/>
           </Controllers>
         </USB>
         <Network>
