@@ -10,8 +10,10 @@ Window {
 
     width: 32
     height: 44
-    x: Workspace.cursorPos.x + 14
-    y: Workspace.cursorPos.y + 6
+    // Below the pointer, or above it at the lower edge, where the dock is.
+    readonly property rect area: Workspace.activeScreen.geometry
+    x: Math.min(Workspace.cursorPos.x + 14, area.x + area.width - width)
+    y: Workspace.cursorPos.y + (Workspace.cursorPos.y + 6 + height > area.y + area.height ? -height - 2 : 6)
     visible: false
     color: "transparent"
     flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput

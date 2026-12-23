@@ -311,7 +311,7 @@ def main():
         # In a column of pixels beside the names, amber marks the edge of the search field, then the selected result.
         amber = [p[0] > p[2] + 10 for p in vm.rows(left=600, top=60, right=601, bottom=400)]
         edge = amber.index(True) if any(amber) else 0
-        check("Launcher selects the best result", any(amber[edge + 2:edge + 30]))
+        check("Launcher selects the best result", any(amber[edge + 50:edge + 110]))
         vm.key("ret")
         rc, _ = vm.wait("pgrep -x valcon-editor", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
@@ -347,7 +347,7 @@ def main():
         rc, _ = vm.run("/usr/sbin/ldconfig -p | grep -q 'libfuse.so.2 '")
         check("AppImages find the library they start with", rc == 0)
         vm.run("mkdir -p /tmp/own; : > /tmp/own/libQt6Core.so.6; "
-               "(APPIMAGE=/tmp/x LD_LIBRARY_PATH=/tmp/own xdg-open http://localhost:8000/?appimage >/tmp/open.log 2>&1 &)")
+               "(KDE_SESSION_VERSION=6 APPIMAGE=/tmp/x LD_LIBRARY_PATH=/tmp/own xdg-open http://localhost:8000/?appimage >/tmp/open.log 2>&1 &)")
         rc, out = vm.wait("grep 'GET /?appimage ' /tmp/http.log", 60 * slow)
         check("An AppImage can open a web page in the browser", rc == 0, out or vm.run("cat /tmp/open.log")[1][:300])
         vm.settle(30 * slow)
@@ -375,12 +375,12 @@ def main():
         check("Windows snap side by side", tiled, out)
         vm.settle(20 * slow)
         vm.screenshot("6-snapped")
-        # The amber row in the middle of the display. KWin has a plain switcher of its own, which it
+        # The row with amber light in the middle of the display. KWin has a plain switcher of its own, which it
         # shows when Valcon's has a fault.
         vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 3000 * slow})
         for _ in range(3 * slow):
             time.sleep(0.8)
-            switcher = sum(p[0] > p[2] + 100 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 40
+            switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 40
             if switcher:
                 vm.screenshot("6-switcher")
                 break

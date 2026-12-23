@@ -42,9 +42,9 @@ Window {
         flow.from = Qt.rect(from.x - left, from.y - top, from.width, from.height);
         flow.to = Qt.rect(to.x - left, to.y - top, to.width, to.height);
         source = window;
-        motion.from = window.minimized ? 0 : 1;
-        motion.to = 1 - motion.from;
-        flow.progress = motion.from;
+        motion.to = window.minimized ? 1 : 0;
+        motion.done = 0;
+        flow.progress = 1 - motion.to;
         if (!window.minimized) {
             window.opacity = 0;     // until it has arrived
         }
@@ -84,11 +84,18 @@ Window {
         anchors.fill: parent
         light: Kirigami.Theme.highlightColor
     }
-    NumberAnimation {
+    // At most an eighth of the way for each picture, so that a slow computer shows a motion too.
+    FrameAnimation {
         id: motion
-        target: flow
-        property: "progress"
-        duration: (to === 1 ? 760 : 620) * Kirigami.Units.longDuration / 150
-        onFinished: stage.finish()
+        property real to
+        property real done
+        readonly property real duration: (to === 1 ? 0.76 : 0.62) * Kirigami.Units.longDuration / 150
+        onTriggered: {
+            done = Math.min(1, done + Math.min(frameTime / duration, 0.125));
+            flow.progress = to === 1 ? done : 1 - done;
+            if (done === 1) {
+                stage.finish();
+            }
+        }
     }
 }
