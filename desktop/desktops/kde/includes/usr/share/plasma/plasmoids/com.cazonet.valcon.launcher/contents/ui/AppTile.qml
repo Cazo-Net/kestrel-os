@@ -9,8 +9,9 @@ MouseArea {
 
     required property int index
     required property var model
+    property var entry: model
     readonly property bool isEntry: true
-    readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
+    readonly property string app: String(entry.favoriteId ?? "").replace(/^applications:/, "")
     readonly property bool chosen: sheet.current === tile
 
     signal started()
@@ -28,7 +29,7 @@ MouseArea {
     onContainsMouseChanged: if (containsMouse && sheet.pointing) sheet.current = tile
     onClicked: mouse => mouse.button === Qt.RightButton ? sheet.menu(tile, mouse.x, mouse.y) : start()
     Accessible.role: Accessible.MenuItem
-    Accessible.name: model.display ?? ""
+    Accessible.name: entry.display ?? ""
 
     // It can be dragged to the desktop.
     property point from
@@ -39,7 +40,7 @@ MouseArea {
         }
         if (pressed && from.x >= 0 && sheet.drag.isDrag(from.x, from.y, mouse.x, mouse.y)) {
             from = Qt.point(-1, -1);
-            sheet.drag.startDrag(tile, model.url, model.decoration);
+            sheet.drag.startDrag(tile, entry.url, entry.decoration);
         }
     }
 
@@ -55,13 +56,13 @@ MouseArea {
         Behavior on y { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
         width: 48
         height: width
-        source: tile.model.decoration
+        source: tile.entry.decoration
         roundToIconSize: false
         animated: false
     }
     Text {
         anchors { top: parent.top; topMargin: 65; left: parent.left; right: parent.right; margins: 7 }
-        text: tile.model.display ?? ""
+        text: tile.entry.display ?? ""
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

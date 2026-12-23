@@ -106,11 +106,26 @@ def main():
         vm.settle(20 * SLOW)
         check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))   # its area leaves out the tip below the falcon
         vm.screenshot("0-start-menu")
-        click(160, 190, "right")   # an app of the first row
-        time.sleep(3 * SLOW)
+        check("A group shows its apps", shows(sheet, lambda: click(90, 529)))
+        vm.screenshot("0-start-menu-group")
+        shows(sheet, lambda: click(90, 133))
+
+        def choose(x, y, times):
+            """Open the menu of an app, and choose an entry of it."""
+            click(x, y, "right")
+            time.sleep(3 * SLOW)
+            vm.settle(20 * SLOW)
+            for _ in range(times):
+                vm.key("down")
+                time.sleep(.3 * SLOW)
+            vm.screenshot("0-start-menu-app")
+            vm.key("ret")
+
+        choose(688, 370, 1)     # the last pinned app
+        rc, _ = vm.wait("grep '^favorites=' ~/.config/plasma-org.kde.plasma.desktop-appletsrc | grep -v spectacle", 20 * SLOW)
+        check("Its menu unpins an app", rc == 0)
         vm.settle(20 * SLOW)
-        vm.screenshot("0-start-menu-app")
-        added = shows(corner, lambda: (vm.key("down"), vm.key("ret")))
+        added = shows(corner, lambda: choose(553, 370, 2))      # Valcon Monitor
         vm.key("esc")
         found = desktop()
         check("Its menu puts an app on the desktop", len(found) == 1 and found[0].endswith(".desktop"), " ".join(found))

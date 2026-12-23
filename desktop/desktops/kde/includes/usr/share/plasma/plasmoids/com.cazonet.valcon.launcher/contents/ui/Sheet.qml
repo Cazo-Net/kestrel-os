@@ -13,26 +13,64 @@ import org.kde.plasma.private.sessions as Sessions
 import com.cazonet.valcon as Valcon
 import com.cazonet.valcon.system as System
 
-// The launcher's sheet. Everything in it can be reached with the arrow keys while the search
-// field keeps the focus.
+// The Start menu: the search, below it the groups at the left and the applications of the chosen one in a
+// grid, and at the bottom the user and what ends the work. It opens with the pinned applications.
+// Everything can be reached with the arrow keys while the search field keeps the focus.
 FocusScope {
     id: sheet
 
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
-    readonly property int margin: 26
+    readonly property int margin: 22
+    readonly property int beside: 196      // for the groups
     readonly property int gap: 8           // around the card
-    readonly property int high: 24 + search.height + 16 + content.height + 14 + foot.height + 2 * gap
-    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin - 2 * gap + 16) / 116))
+    readonly property int high: 20 + search.height + 14 + Math.max(groups.contentHeight, 4 * 110) + 12 + foot.height + 2 * gap
+    readonly property int columns: Math.max(2, Math.floor(pages.width / 124))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
     // Where the bar is: the card comes from there.
     readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
     readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
     property Item current      // the entry that Enter starts
+    property int group: -1     // whose applications show, see Group.qml
+    property var pinned: []    // the pinned applications that are installed
+    property int turn          // counts up when applications came or went: the lists are new ones then
     property bool pointing     // the pointer moved since the last key: only then it selects
 
-    function appear() {
+    onGroupChanged: {
         pages.contentY = 0;
+        if (!current?.isGroup) current = null;
+    }
+
+    // What of the pinned applications is on this computer, in the user's order.
+    function pin() {
+        const known = {};
+        for (let i = 0; i < everything.count; i++) {
+            const tile = everything.itemAt(i);
+            if (tile) known[tile.app] = tile;
+        }
+        pinned = Plasmoid.configuration.favorites.filter(app => app in known).map(app => {
+            const { favoriteId, display, decoration, url } = known[app].entry;
+            return { favoriteId, display, decoration, url };
+        });
+    }
+    Connections {
+        target: Plasmoid.configuration
+        function onValueChanged(key) {
+            if (key === "favorites") sheet.pin();
+        }
+    }
+    Component.onCompleted: pin()
+    Connections {
+        target: launcher.rootModel
+        function onRefreshed() {
+            sheet.turn++;
+            if (sheet.group >= names.count) sheet.group = -1;
+        }
+    }
+
+    function appear() {
+        group = -1;
+        pages.contentY = groups.contentY = 0;
         pointing = pointer.known = false;
         current = null;
         search.forceActiveFocus();
@@ -42,7 +80,16 @@ FocusScope {
     // The entry that lies next to the current one in the direction of a key.
     function move(dx, dy) {
         pointing = false;
-        const from = current?.visible ? current.mapToItem(sheet, current.width / 2, current.height / 2) : null;
+        const inGroups = Boolean(current?.visible && current.isGroup);
+        if (inGroups && dx <= 0) {     // Up and down open the groups on the way.
+            const next = Math.max(-1, Math.min(names.count - 1, group + dy));
+            current = groups.item(next);
+            group = next;
+            groups.show(current);
+            return;
+        }
+        // Without a place to start from, it goes to the first application.
+        const from = current?.visible && !inGroups ? current.mapToItem(sheet, current.width / 2, current.height / 2) : null;
         let best = null, least = Infinity;
         const look = item => {
             if (!item.visible) {
@@ -66,6 +113,8 @@ FocusScope {
         if (best) {
             current = best;
             pages.show(best);
+        } else if (dx < 0 && from) {
+            current = groups.item(group);
         }
     }
 
@@ -114,16 +163,13 @@ FocusScope {
 
         PC3.TextField {
             id: search
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 }
-            // It opens up like the menu, and again when something is typed.
-            width: Math.round((sheet.searching ? 440 : 340) - 120 * body.shift)
-            Behavior on width { enabled: slide.running === false; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
-            height: 44
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 20; leftMargin: sheet.margin; rightMargin: sheet.margin }
+            height: 42
             focus: true
             leftPadding: 46
             rightPadding: 14
             font { pointSize: sheet.size * 1.1; weight: Font.Normal }
-            placeholderText: i18n("Type to search everything")
+            placeholderText: i18n("Search apps, files and settings")
             text: launcher.query
             onTextEdited: launcher.query = text
             Accessible.name: placeholderText
@@ -133,7 +179,7 @@ FocusScope {
             Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
             onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
             background: Rectangle {
-                radius: height / 2
+                radius: 12
                 color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
                 border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
                 Valcon.LineIcon {
@@ -158,15 +204,73 @@ FocusScope {
             Behavior on opacity { enabled: sheet.searching; NumberAnimation { duration: Kirigami.Units.longDuration } }
         }
 
+        // The groups
+        Flickable {
+            id: groups
+            anchors { top: search.bottom; topMargin: 14; bottom: foot.top; bottomMargin: 12; left: parent.left; leftMargin: sheet.margin - 6 }
+            width: sheet.beside - sheet.margin
+            visible: !sheet.searching
+            clip: interactive
+            contentHeight: list.height
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+
+            function item(number) {
+                return number < 0 ? first : names.itemAt(number);
+            }
+            function show(item) {
+                contentY = Math.max(0, Math.min(contentHeight - height, Math.min(item.y, Math.max(contentY, item.y + item.height - height))));
+            }
+
+            Column {
+                id: list
+                width: groups.width
+                Group {
+                    id: first
+                    width: list.width
+                    number: -1
+                    text: i18n("Pinned")
+                    line: "pin"
+                }
+                Repeater {
+                    id: names
+                    model: launcher.rootModel
+                    delegate: Group {
+                        required property int index
+                        required property var model
+                        // By the icon that the group has in the menu file
+                        readonly property var lines: ({
+                            "security-high": "shield-check", "utilities-terminal": "radar-2", "applications-games": "device-gamepad-2",
+                            "applications-internet": "world", "applications-office": "briefcase", "applications-graphics": "palette",
+                            "applications-multimedia": "movie", "applications-development": "code", "applications-education": "book",
+                            "applications-utilities": "calculator", "applications-system": "settings"
+                        })
+                        width: list.width
+                        number: index
+                        text: index ? model.display ?? "" : i18n("All apps")
+                        line: index ? lines[String(model.decoration).replace("-symbolic", "")] ?? "folder" : "layout-grid"
+                    }
+                }
+            }
+        }
+        Rectangle {
+            anchors { top: groups.top; bottom: groups.bottom }
+            x: sheet.beside + 4
+            width: 1
+            visible: groups.visible
+            color: sheet.line
+        }
+
+        // The applications
         Flickable {
             id: pages
-            anchors { top: search.bottom; topMargin: 16; bottom: foot.top; bottomMargin: 14; left: parent.left; right: parent.right; leftMargin: sheet.margin - 8; rightMargin: sheet.margin - 8 }
+            anchors { top: groups.top; bottom: groups.bottom; left: parent.left; right: parent.right; leftMargin: sheet.beside + 12; rightMargin: sheet.margin - 8 }
             visible: !sheet.searching
-            clip: contentHeight > height
+            clip: interactive
             contentHeight: content.height
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            // Beside the apps, in the menu's edge: over them it would cross the names in the last column.
+            // Beside the applications, in the menu's edge: over them it would cross the names in the last column.
             PC3.ScrollBar.vertical: PC3.ScrollBar {
                 parent: pages.parent
                 x: pages.x + pages.width - 2
@@ -177,7 +281,7 @@ FocusScope {
 
             function show(item) {
                 const top = item.mapToItem(content, 0, 0).y;
-                contentY = Math.max(0, Math.min(contentHeight - height, Math.min(top - 40, Math.max(contentY, top + item.height + 12 - height))));
+                contentY = Math.max(0, Math.min(contentHeight - height, Math.min(top, Math.max(contentY, top + item.height - height))));
             }
 
             Column {
@@ -185,24 +289,45 @@ FocusScope {
                 width: pages.width
 
                 Grid {
+                    visible: sheet.group < 0
                     columns: sheet.columns
-                    KItemModels.KSortFilterProxyModel {
-                        id: byName
-                        sourceModel: launcher.rootModel.modelForRow(0)
-                        sortRoleName: "display"
-                        sortCaseSensitivity: Qt.CaseInsensitive
-                    }
                     Repeater {
-                        model: byName
+                        model: sheet.pinned
                         delegate: AppTile {
-                            function act(name) {
-                                byName.sourceModel.trigger(byName.mapToSource(byName.index(index, 0)).row, name, null);
-                            }
+                            required property var modelData
+                            entry: modelData
                             width: Math.floor(content.width / sheet.columns)
-                            onStarted: act("")
-                            onToDesktop: act("addToDesktop")
+                            onStarted: everything.act(app, "")
+                            onToDesktop: everything.act(app, "addToDesktop")
                         }
                     }
+                }
+                Apps {
+                    id: everything
+                    visible: sheet.group === 0
+                    sourceModel: sheet.turn >= 0 ? launcher.rootModel.modelForRow(0) : null
+                    // Until all tiles of a new list are there
+                    onChanged: Qt.callLater(sheet.pin)
+                    // Do something with an application of this list, which has all of them.
+                    function act(app, name) {
+                        for (let i = 0; i < count; i++) {
+                            if (itemAt(i)?.app === app) return itemAt(i).act(name);
+                        }
+                    }
+                }
+                Apps {
+                    visible: sheet.group > 0
+                    sourceModel: visible && sheet.turn >= 0 ? launcher.rootModel.modelForRow(sheet.group) : null
+                }
+                Text {
+                    visible: sheet.group < 0 && sheet.pinned.length === 0
+                    width: parent.width
+                    topPadding: 190
+                    horizontalAlignment: Text.AlignHCenter
+                    text: i18n("Right-click an app to pin it here")
+                    color: Kirigami.Theme.disabledTextColor
+                    renderType: Text.NativeRendering
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.08 }
                 }
             }
         }
@@ -272,6 +397,15 @@ FocusScope {
     PlasmaExtras.Menu {
         id: appMenu
         PlasmaExtras.MenuItem {
+            readonly property var favorites: Plasmoid.configuration.favorites
+            readonly property string app: sheet.asked?.app ?? ""
+            readonly property bool pinned: favorites.includes(app)
+            visible: Boolean(app)
+            text: pinned ? i18n("Remove from Pinned") : i18n("Pin to the Start menu")
+            icon: pinned ? "window-unpin" : "window-pin"
+            onClicked: Plasmoid.configuration.favorites = pinned ? favorites.filter(known => known !== app) : [...favorites, app]
+        }
+        PlasmaExtras.MenuItem {
             visible: Boolean(sheet.asked?.app)
             text: i18n("Add to the desktop")
             icon: "user-desktop"
@@ -291,6 +425,38 @@ FocusScope {
     }
 
     KCoreAddons.KUser { id: user }
+
+    // All applications of a list, by name
+    component Apps: Grid {
+        id: apps
+        property alias sourceModel: byName.sourceModel
+        readonly property alias count: tiles.count
+        signal changed()
+        function itemAt(index) {
+            return tiles.itemAt(index);
+        }
+
+        columns: sheet.columns
+        KItemModels.KSortFilterProxyModel {
+            id: byName
+            sortRoleName: "display"
+            sortCaseSensitivity: Qt.CaseInsensitive
+        }
+        Repeater {
+            id: tiles
+            model: byName
+            onItemAdded: apps.changed()
+            onItemRemoved: apps.changed()
+            delegate: AppTile {
+                function act(name) {
+                    byName.sourceModel.trigger(byName.mapToSource(byName.index(index, 0)).row, name, null);
+                }
+                width: Math.floor(content.width / sheet.columns)
+                onStarted: act("")
+                onToDesktop: act("addToDesktop")
+            }
+        }
+    }
 
     component PowerButton: PC3.AbstractButton {
         id: button

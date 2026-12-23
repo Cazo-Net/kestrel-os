@@ -139,9 +139,10 @@ The dock at the bottom holds your applications and makes room when a window need
 minimized window flows into its icon there. The thin bar at the top has the clock, the status
 icons and the power button.
 
-The falcon button at the top left, or the Meta key, opens the Start menu. It shows
-every application at once, and typing searches applications, files and settings. Right-click an
-application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
+The falcon button at the top left, or the Meta key, opens the Start menu with the applications you
+pinned. The groups at the left hold all the others, and typing searches applications, files and
+settings. Right-click an application to pin it, to keep it in the dock or to add it to the desktop,
+or drag it there. With the keyboard, the arrow keys move and Enter opens. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 `Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
