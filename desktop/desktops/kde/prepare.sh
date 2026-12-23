@@ -29,7 +29,7 @@ mkdir -p "$out/usr/share/valcon/home"
 cp "$part"/home/*.qml "$out/usr/share/valcon/home/"
 # These take the place of Plasma's with the hook 0640-valcon-shell.
 mkdir -p "$out/usr/share/valcon/shell"
-cp "$part/shell/WidgetExplorer.qml" "$part/shell/LockScreen.qml" "$part/shell/OsdItem.qml" "$out/usr/share/valcon/shell/"
+cp "$part/shell/WidgetExplorer.qml" "$part/shell/LockScreen.qml" "$part/shell/OsdItem.qml" "$part/shell/DelegatePopup.qml" "$out/usr/share/valcon/shell/"
 
 # The window decoration, the widget style and what the home screen reads are compiled plugins.
 for plugin in decoration style system files minimize; do
