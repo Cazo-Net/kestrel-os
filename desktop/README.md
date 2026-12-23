@@ -448,7 +448,7 @@ lights. `ratbagd` talks to the mouse. It starts when the page opens and ends whe
 anything. Only an administrator's account may use it, because such a mouse can type commands with
 one button, and the account for games must not be able to change that.
 
-Razer's mice are not in `ratbagd`, so `lib/valcon-settings/razer` talks to 82 of them. OpenRazer, the
+Razer's mice are not in `ratbagd`, so `lib/valcon-settings/razer` talks to 67 of their models. OpenRazer, the
 usual driver, needs a compiler and a module for the kernel, and lets every program of the user read
 the keys of Razer's keyboards. Valcon's tool only sends the few messages about sensitivity, reports
 and battery, and `settings/tests/test_razer.py` compares each with what OpenRazer sends. Some mice
