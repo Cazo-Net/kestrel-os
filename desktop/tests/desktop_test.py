@@ -259,7 +259,7 @@ def main():
                          " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|udisks|unattended'")
         check("Services that can wait start after the login screen", out.split() == ["active", "active", "6"], " ".join(out.split()))
         rc, out = vm.run("journalctl --user -b -o cat -u plasma-ksplash.service")
-        check("The loading screen stays until a bar is there", rc == 0 and "Finished" in out and "No bar" not in out, out[-200:])
+        check("The loading screen stays until the bars are there", rc == 0 and "Finished" in out and "bars came in time" not in out, out[-200:])
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
         ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
         for _ in range(12):

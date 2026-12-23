@@ -68,7 +68,7 @@ Item {
         }
     }
 
-    // The loading screen after login stays until the first bar is there, see startup/loading.c.
+    // The loading screen after login stays until all bars are there, see startup/loading.c.
     // Nobody has this name later.
     DBusCall {
         id: loading
