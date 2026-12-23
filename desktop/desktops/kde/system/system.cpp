@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include <KGlobalAccel>
+#include <KPluginMetaData>
 #include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -177,6 +178,7 @@ class Shell : public QObject
     Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
 
     Q_PROPERTY(QString opening MEMBER m_opening NOTIFY openingChanged)      // the icon of the application that is opening
+    Q_PROPERTY(QString webSearch READ webSearch CONSTANT)    // what KRunner calls its web search, in the user's language
     Q_PROPERTY(bool plain READ plain CONSTANT)      // drawing without 3D, where KWin has no effects
 
 public:
@@ -185,6 +187,12 @@ public:
     static bool plain()
     {
         return qEnvironmentVariable("QT_QUICK_BACKEND") == QLatin1String("software");
+    }
+
+    QString webSearch() const
+    {
+        static const QString name = KPluginMetaData(QStringLiteral("kf6/krunner/krunner_webshortcuts")).name();
+        return name;
     }
 
     /** Tell KWin which application is opening. An empty icon: it is there. */

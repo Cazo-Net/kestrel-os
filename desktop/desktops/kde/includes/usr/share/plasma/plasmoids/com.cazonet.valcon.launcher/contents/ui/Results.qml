@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 // What the search found, the best result first.
 ListView {
@@ -10,11 +11,10 @@ ListView {
     readonly property var found: launcher.runnerModel.count > 0 ? launcher.runnerModel.modelForRow(0) : null
     property bool complete     // the search for the current text is done
     property bool chosen       // the user picked a result, so a later one does not take its place
-    // Without any result KDE offers to search the web. Enter alone must not send the words there.
-    // The first search after the login can end before its results come, so what comes is looked at.
-    property bool ended        // the search ended without a result
-    property bool web: true    // the first one leads to no app, file or setting
-    readonly property bool offered: ended && web && count < 2
+    // Without any result KDE offers to search the web. Enter alone must not send the words there,
+    // unless they begin with the name of a search engine, such as "gg:".
+    property bool web          // the first result searches the web
+    readonly property bool offered: count > 0 && web && !/^\S+:/.test(launcher.runnerModel.query)
 
     function move(step) {
         sheet.pointing = false;
@@ -50,13 +50,11 @@ ListView {
         target: launcher.runnerModel
         function onQueryChanged() {
             early.stop();
-            list.complete = list.chosen = list.ended = sheet.pointing = false;
-            list.web = true;
+            list.complete = list.chosen = sheet.pointing = false;
             list.selectBest();
         }
         function onQueryFinished() {
             list.complete = true;
-            list.ended = list.count === 0;
             list.selectBest();
             if (early.running) {
                 early.stop();
@@ -93,7 +91,10 @@ ListView {
         id: result
         required property int index
         required property var model
-        Component.onCompleted: if (index === 0) list.web = !model.url && !model.description
+        readonly property bool web: index === 0 && model.group === System.Shell.webSearch
+        onWebChanged: if (index === 0) list.web = web
+        onIndexChanged: if (index === 0) list.web = web
+        Component.onCompleted: if (index === 0) list.web = web
         readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
         readonly property bool current: ListView.isCurrentItem
         readonly property color ink: Kirigami.Theme.textColor
