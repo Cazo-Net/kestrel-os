@@ -25,6 +25,9 @@ session with a password.
 | `.../session`, `.../after-login` | Run the window, and open the installer, the backup or the games window at the first login |
 | `includes/usr/lib/live/config/9994-valcon-setup` | Turns it on in the live system |
 
+`session` starts the window first and KWin when the window has loaded, because KWin shows black
+until its first window is there.
+
 `apply` takes no arguments, and the account that runs the window may start nothing else as
 root. In a ready-made machine that account, `valcon-setup`, has no password and is deleted at
 the end, together with its right.

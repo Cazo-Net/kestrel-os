@@ -32,7 +32,7 @@ class Region(Page):
         self.zone.control.chosen.connect(lambda v: self.do(lambda: run("timedatectl", "set-timezone", v, timeout=120)))
         self.auto = card.row("Set the clock from the internet", "", Switch(), words="ntp synchronize automatic")
         self.auto.control.chosen.connect(lambda on: self.do(lambda: run("timedatectl", "set-ntp", str(on).lower(), timeout=120)))
-        self.style = card.row("Clock in the top bar", "", Choice(((1, "As usual in my language"), (2, "24 hours"), (0, "12 hours"))), words="am pm 24h format")
+        self.style = card.row("Clock in the bar", "", Choice(((1, "As usual in my language"), (2, "24 hours"), (0, "12 hours"))), words="am pm 24h format")
         self.style.control.chosen.connect(lambda v: self.do(lambda: plasma(CLOCK % f'w.writeConfig("use24hFormat", {v}); w.reloadConfig();')))
         self.seconds = card.row("Show seconds", "", Switch(), advanced=True)
         self.seconds.control.chosen.connect(lambda on: self.do(lambda: plasma(CLOCK % f'w.writeConfig("showSeconds", {2 if on else 1}); w.reloadConfig();')))

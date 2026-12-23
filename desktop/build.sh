@@ -238,11 +238,6 @@ in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png &&
 mkdir -p "$branding/lang"
 cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
-# A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
-cp "$here/art/greeting.py" "$work/"
-in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
-	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
-	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
 
 # The picture behind the first-start setup.
 cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"

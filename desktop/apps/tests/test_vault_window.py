@@ -15,6 +15,7 @@ home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = home.name
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
+sys.path.append(str(LIB.parents[4] / "desktops/kde/includes/usr/lib/valcon"))     # what all of Valcon's windows are made of
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtCore import QBuffer, QMimeData, QTimer
@@ -229,6 +230,21 @@ class TestWindow(unittest.TestCase):
         self.unlock()
         self.assertEqual(w.vault.entries()[0]["files"], [])
         self.assertEqual(w.vault.check(), [])
+
+    def test_a_low_window_scrolls(self):
+        """Windows that share the screen get low. Fields keep their height, and the one to type in stays in sight."""
+        w = self.w
+        w.on_signal(True)
+        w.show_start()
+        w.show_form()
+        w.resize(660, 366)
+        self.wait(.1)
+        self.assertEqual(w.height(), 366)
+        for field in (w.name, w.first, w.second):
+            self.assertGreaterEqual(field.height(), field.minimumSizeHint().height())
+        view = w.pages.currentWidget().viewport()
+        self.assertTrue(view.rect().contains(w.name.mapTo(view, w.name.rect().bottomRight())))
+        self.shot("vault-low")
 
     def test_idle(self):
         self.w.check_idle()

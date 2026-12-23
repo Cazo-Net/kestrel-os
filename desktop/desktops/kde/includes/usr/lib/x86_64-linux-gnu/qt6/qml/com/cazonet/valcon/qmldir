@@ -1,2 +1,6 @@
 module com.cazonet.valcon
+BarEntry 1.0 BarEntry.qml
+Card 1.0 Card.qml
 Cut 1.0 Cut.qml
+LineIcon 1.0 LineIcon.qml
+Apps 1.0 apps.js

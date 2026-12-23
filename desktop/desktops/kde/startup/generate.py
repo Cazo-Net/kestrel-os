@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Draw Valcon's startup: the boot and shutdown screen (a Plymouth theme), the loading screen between login and
-desktop, and the colors of the login screen. scene.py holds the animation.
+"""Draw Valcon's startup: the boot and shutdown screen (a Plymouth theme), the loading screen between
+login and desktop, and the pictures of the login screen and of the question before leaving. scene.py
+holds the animation.
 
 The pictures of light are the same in every theme, only their palette differs. So the system holds
 each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
@@ -13,6 +14,7 @@ How it does that is in includes/usr/share/initramfs-tools/scripts/init-top/valco
 usage: generate.py OUTPUT_DIR LOGO_SVG HEADER, where HEADER is a file that boot-end.c includes
 """
 import pathlib
+import shutil
 import sys
 import tomllib
 from multiprocessing import Pool
@@ -145,7 +147,8 @@ def header(places):
 
 
 def loading_screen(slug, accent, places):
-    """The splash after login, inside the global theme that themes/generate.py wrote."""
+    """The splash after login and the question before leaving, inside the global theme that
+    themes/generate.py wrote. Returns the place of the still picture, which both show."""
     out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
     (out / "splash/images").mkdir(parents=True, exist_ok=True)
     (out / "previews").mkdir(exist_ok=True)
@@ -155,6 +158,9 @@ def loading_screen(slug, accent, places):
     name().save(out / "splash/images/name.png")
     qml = filled("Splash.qml", STILL_X=x, STILL_Y=y, PLACES=", ".join(f"[{x}, {y}]" for n, x, y in places if isinstance(n, int)))
     (out / "splash/Splash.qml").write_text(qml)
+    (out / "logout").mkdir(exist_ok=True)
+    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml", STILL_X=x, STILL_Y=y))
+    shutil.copy(HERE.parent / "shell/countdown.js", out / "logout")
 
     # A small picture of it for KDE's settings.
     light = together(scene.moving(scene.LOOP * .9, SHAPE), MARK)

@@ -20,9 +20,10 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = pathlib.Path(__file__).resolve().parent
 DESKTOP = HERE.parents[1]
-for part in ("ai", "recon"):
+for part in ("ai", "recon", "apps"):
     tree = DESKTOP / part / f"includes/usr/lib/valcon-{part}"
     sys.path.insert(0, str(tree) if tree.is_dir() else f"/usr/lib/valcon-{part}")
+sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPlainTextEdit, QPushButton  # noqa: E402
@@ -364,11 +365,14 @@ class Window(Base):
 
     def test_it_asks_before_it_connects(self):
         self.scan({"www.example.com": ["93.184.216.34"], "b.example.com": ["192.168.1.1"]})
-        w = self.open(None)
+        with mock.patch.object(window.QTimer, "singleShot") as later:   # a slow computer would be too late to look
+            w = self.open(None)
         self.assertIn("Test these hosts?", self.texts(w))
         self.assertIn("private address", self.texts(w))
         self.assertNotIn("b.example.com", self.texts(w, QCheckBox))
         self.assertFalse(w.yes.isEnabled())       # a stray click cannot approve
+        for call in later.call_args_list:
+            call.args[-1]()
         self.spin(w.yes.isEnabled, 3)
         w.boxes["www.example.com"].setChecked(False)
         self.assertIn("host", w.yes.text())
@@ -456,7 +460,7 @@ class Window(Base):
         w = self.open(None)
         started = time.time()
         for i in range(3):
-            w.views.button(i).click()
+            w.views.choose(i)
             self.assertFalse(w.grab().isNull())
         self.assertLess(time.time() - started, 5)
 

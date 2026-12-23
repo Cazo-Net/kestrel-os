@@ -3,8 +3,9 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
+import com.cazonet.valcon as Valcon
 
-Rectangle {
+Item {
     id: tile
 
     required property string icon
@@ -16,9 +17,9 @@ Rectangle {
     signal toggled
     signal more
 
-    // What is on but needs a look must not pass for something that works: it stays dark, with a coloured edge.
+    // What is on but needs a look must not pass for something that works: it stays dark, with an edge of its own.
     readonly property bool lit: on && !warn
-    readonly property color ink: lit ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+    readonly property color ink: Kirigami.Theme.textColor
 
     Layout.fillWidth: true
     Layout.preferredWidth: 1
@@ -33,10 +34,14 @@ Rectangle {
     Keys.onReturnPressed: toggled()
     Keys.onRightPressed: if (arrow) more()
 
-    color: lit ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, hover.hovered ? 0.12 : 0.07)
-    border.width: activeFocus || warn ? 2 : 0
-    border.color: warn ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
-
+    Valcon.Card {
+        anchors.fill: parent
+        radius: 11
+        cut: 16
+        warm: tile.lit ? hover.hovered ? 0.44 : 0.36 : 0
+        edge: tile.warn ? Kirigami.Theme.neutralTextColor : tile.activeFocus ? Kirigami.Theme.textColor
+              : tile.lit ? Kirigami.Theme.highlightColor : over(hover.hovered ? 0.3 : 0.17)
+    }
     HoverHandler { id: hover }
     TapHandler { onTapped: tile.toggled() }
 
@@ -47,7 +52,7 @@ Rectangle {
         Kirigami.Icon {
             source: tile.icon
             isMask: true
-            color: tile.warn ? Kirigami.Theme.neutralTextColor : tile.ink
+            color: tile.warn ? Kirigami.Theme.neutralTextColor : tile.lit ? Kirigami.Theme.highlightColor : tile.ink
             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
         }

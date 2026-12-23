@@ -1,0 +1,29 @@
+# A picture-in-picture video stays in front. On Wayland a browser cannot ask for that itself.
+[1]
+Description=Picture-in-picture videos stay in front
+above=true
+aboverule=3
+title=^Picture.in.[Pp]icture$
+titlematch=3
+
+# KDE's single settings pages open either too small for their content or as large as the screen.
+[2]
+Description=Settings pages open large enough
+minsize=880,680
+minsizerule=2
+size=1000,740
+sizerule=3
+wmclass=^kcm
+wmclassmatch=3
+
+# Gwenview starts smaller than most pictures. After that it keeps the size that the user gives it.
+[3]
+Description=Pictures open in a large window
+size=1200,820
+sizerule=4
+wmclass=org.kde.gwenview
+wmclassmatch=1
+
+[General]
+count=3
+rules=1,2,3

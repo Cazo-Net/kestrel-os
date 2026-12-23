@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFormLayout, 
                                QMainWindow, QMenu, QPlainTextEdit, QProgressBar, QScrollArea, QSplitter, QStackedWidget)
 
 from valcon_apps import ui
-from valcon_apps.ui import box, button, label
+from valcon_apps.ui import box, button, label, surface
 
 from . import picture, store
 from .store import Vault, VaultError
@@ -116,7 +116,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The list of vaults, and a new one
 
     def make_start(self):
-        self.vaults = ui.rows()
+        self.vaults = ui.rows(large=True)
         self.vaults.itemActivated.connect(lambda i: self.ask_password(i.data(Qt.ItemDataRole.UserRole)))
         self.vaults.itemClicked.connect(lambda i: self.ask_password(i.data(Qt.ItemDataRole.UserRole)))
         self.name, self.first, self.second = QLineEdit(), QLineEdit(), QLineEdit()
@@ -132,21 +132,23 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.form_error.hide()
         self.create_button = button("Create vault", self.create, main=True)
         self.second.returnPressed.connect(self.create)
-        self.form = ui.Card(label("New vault", "heading"),
-                            label("Only this password opens the vault. If you forget it, nobody can recover what is inside, and neither can CAZO.",
-                                  muted=True), form, self.form_error, box(1, self.create_button, across=True))
+        self.form = ui.Sides(
+            ui.Card(label("New vault", "heading"), form, self.form_error, 1, box(1, self.create_button, across=True), gap=12),
+            ui.points(("lock", "Only your password opens it", "If you forget it, nobody can recover what is inside, and neither can CAZO."),
+                      ("clock", "It locks itself", f"After {IDLE // 60} minutes without you, and when the screen locks."),
+                      ("clipboard", "Copied text stays secret", "The clipboard's history leaves it out.")))
         self.temporary = ui.Card(label("This system runs from the installation medium", "strong"),
                                  label("Vaults in your home folder can disappear when you shut down. Copy the vault's folder to another disk first.",
                                        muted=True))
         self.temporary.setVisible(QStorageInfo(str(Path.home())).fileSystemType().data() in (b"overlay", b"tmpfs"))
-        self.new_button = button("New vault", self.show_form, "list-add")
-        elsewhere = button("Open another folder", self.browse, "folder-open")
+        self.new_button = surface.Button("New vault", self.show_form, "plus")
+        elsewhere = surface.Button("Open another folder", self.browse, "folder")
         if self.only:
             elsewhere.hide()
-        return ui.page(1, box(1, ui.page(label(self.client or "Valcon Vault", "title"),
-                                         label("Encrypted notes, screenshots and files" + (" for this client." if self.only else ", with one vault for each client."),
-                                               muted=True), self.temporary, self.vaults, box(self.new_button, elsewhere, 1, across=True), self.form,
-                                         gap=12), 1, across=True), 2, margins=24)
+        self.known = ui.Card(self.vaults, margins=6)
+        return ui.Opening("vault", self.client or "Locked away, and yours alone",
+                          "Encrypted notes, screenshots and files" + (" for this client." if self.only else ", with one vault for each client."),
+                          self.temporary, self.known, self.form, actions=[self.new_button, elsewhere])
 
     def name_window(self, vault=""):
         self.setWindowTitle(" – ".join(filter(None, (vault, self.client, "Valcon Vault" if not vault else ""))))
@@ -174,14 +176,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.vaults.clear()
         found = self.find_vaults()
         for folder in found:
-            item = QListWidgetItem(QIcon.fromTheme("object-locked"), ui.plain(folder.name))
-            item.setData(Qt.ItemDataRole.UserRole, str(folder))
             changed = (folder / "index").stat().st_mtime if (folder / "index").exists() else folder.stat().st_mtime
-            item.setData(ui.Rows.NOTE, "Last changed " + date(datetime.datetime.fromtimestamp(changed).isoformat()))
-            self.vaults.addItem(item)
-        self.vaults.setVisible(bool(found))
-        self.vaults.setMinimumSize(520, min(6, len(found)) * (self.vaults.sizeHintForRow(0) + 2))
-        self.vaults.setMaximumHeight(max(1, self.vaults.minimumHeight()))
+            self.vaults.addItem(ui.row(folder.name, "Last changed " + date(datetime.datetime.fromtimestamp(changed).isoformat()), "lock", str(folder)))
+        self.known.setVisible(bool(found))
+        self.vaults.setFixedHeight(min(6, len(found)) * (self.vaults.sizeHintForRow(0) + 2) + 2 if found else 1)
         self.form.setVisible(not found)
         self.new_button.setVisible(bool(found))
         self.pages.setCurrentIndex(0)
@@ -229,18 +227,18 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Unlocking
 
     def make_unlock(self):
-        self.unlock_name = label("", "title")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setPlaceholderText("Password")
         self.password.returnPressed.connect(self.unlock)
-        self.unlock_note = label("", muted=True)
-        self.unlock_button = button("Unlock", self.unlock, main=True)
-        inside = ui.Card(self.unlock_name, self.unlock_note, self.password,
-                         box(button("Back", self.show_start), 1, self.unlock_button, across=True), margins=24, gap=12)
-        inside.setFixedWidth(440)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), inside, self.show_start, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        return ui.page(1, box(1, inside, 1, across=True), 2, margins=24)
+        self.unlock_button = surface.Button("Unlock", self.unlock, main=True)
+        self.password.setMaximumWidth(360)
+        page = ui.Opening("vault", "", "", actions=[self.unlock_button, surface.Button("Back", self.show_start)], least=300, most=400)
+        self.unlock_name, self.unlock_note = page.title, page.note
+        page.speech.layout().insertWidget(3, self.password)
+        page.setTabOrder(self.password, self.unlock_button)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), page, self.show_start, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        return page
 
     def ask_password(self, folder, note="This vault is locked."):
         self.folder = Path(folder)

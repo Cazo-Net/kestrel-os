@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB04A"/><stop offset="1" stop-color="#F07E12"/></linearGradient></defs>
-<rect x="4" y="4" width="56" height="56" rx="14" fill="url(#g)"/>
-<path fill="none" stroke="#14100A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M32 14 V35 M22.5 26.5 L32 36 L41.5 26.5"/>
-<path fill="none" stroke="#14100A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M15 40 V45 a4 4 0 0 0 4 4 H45 a4 4 0 0 0 4 -4 V40"/>
+<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A404B"/><stop offset="1" stop-color="#262B34"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
+<path d="M32 16 V37 M23 28.5 L32 37.5 L41 28.5" fill="none" stroke="#F2F4F7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41" fill="none" stroke="#F7931E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

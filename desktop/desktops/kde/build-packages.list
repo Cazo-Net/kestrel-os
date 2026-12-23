@@ -1,12 +1,17 @@
 # Only for the build, not installed in the image.
-# Needed to compile decoration/.
+# Needed to compile decoration/, files/, style/ and system/.
 cmake
 g++
 make
 extra-cmake-modules
 libkdecorations3-dev
+libkf6colorscheme-dev
+libkf6config-dev
 libkf6coreaddons-dev
+libkf6kio-dev
+libkf6runner-dev
 qt6-base-dev
+qt6-declarative-dev
 # Needed to compile startup/boot-end.c.
 libpng-dev
 libx11-dev
@@ -20,6 +25,8 @@ python3-fonttools
 python3-numpy
 python3-pil
 vorbis-tools
+# Needed to cut the falcon into characters for the terminal.
+python3-pyclipper
 # For krohnkite.patch.
 patch
 # Needed to compile rescue/, screenshot/ and screencast/
@@ -38,4 +45,3 @@ libxcb-sync-dev
 libxcb-xfixes0-dev
 libxkbcommon-dev
 pkgconf
-qt6-declarative-dev

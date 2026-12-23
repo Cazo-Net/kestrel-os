@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Description": "The open windows as a list with their whole titles",
+        "Icon": "preferences-system-windows",
+        "Id": "com.cazonet.valcon.windows",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon"
+    },
+    "X-Plasma-API": "declarativeappletscript"
+}

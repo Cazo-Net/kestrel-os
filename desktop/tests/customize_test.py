@@ -2,13 +2,13 @@
 """Boot the desktop ISO in QEMU and check what the user can change about its look.
 
 Changes the terminal, the wallpaper and the accent color with their commands, looks at the real
-display, presses the shortcuts and moves the pointer to the bar. Results go to
-tests/results/customize/. It takes about 40 minutes without KVM; --only repeats single parts,
+display, presses the shortcuts and uses the Start menu and the bar with the pointer. Results go to
+tests/results/customize/. It takes about 45 minutes without KVM; --only repeats single parts,
 without writing results.json.
 """
 import argparse, base64, json, pathlib, re, time
 
-from desktop_test import TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
 
 
@@ -16,7 +16,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/customize")
-    p.add_argument("--only", nargs="+", choices=("bar", "terminal", "tiling", "pictures", "shortcuts"))
+    p.add_argument("--only", nargs="+", choices=("start", "bar", "terminal", "tiling", "pictures", "shortcuts"))
     p.add_argument("--graphics", choices=("gpu", "software"), help="how the desktop draws, instead of what the login finds out")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
@@ -32,26 +32,30 @@ def main():
         """The color of one pixel on the display, as #RRGGBB."""
         return "#" + bytes(vm.rows(top=0)[y][3 * x:3 * x + 3]).hex().upper()
 
-    def pointer(x, y):
-        """Put the pointer somewhere at once. The virtual tablet reports places, like VMware's pointer."""
-        vm.qmp("input-send-event", events=[
-            {"type": "abs", "data": {"axis": axis, "value": round(at * 32767 / size)}}
-            for axis, at, size in (("x", x, 1919), ("y", y, 1079))])
-
     def send(kind, what, *states):
         """Press (True) and release (False) a mouse button or a key."""
         data = {"button": what} if kind == "btn" else {"key": {"type": "qcode", "data": what}}
         vm.qmp("input-send-event", events=[{"type": kind, "data": {"down": down} | data} for down in states])
         time.sleep(.2 * SLOW)
 
+    asked = 0
+
     def kwin(expression):
         """What KWin says about its windows, with a script that prints it."""
-        script = base64.b64encode(f'print("ANSWER " + ({expression}))'.encode()).decode()
+        nonlocal asked
+        asked += 1   # so that a late answer is never taken for the next one's
+        answer = f"ANSWER{asked} "
+        script = base64.b64encode(f'print("{answer}" + ({expression}))'.encode()).decode()
         return vm.run(f"echo {script} | base64 -d > /tmp/ask.js; s=org.kde.kwin.Scripting;"
                       " qdbus6 org.kde.KWin /Scripting $s.unloadScript ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/ask.js ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
-                      " journalctl --user -b --no-pager -o cat | grep -o 'ANSWER .*' | tail -1")[1].removeprefix("ANSWER ")
+                      " journalctl --user -b --no-pager -o cat | grep -o '" + answer + ".*' | tail -1")[1].removeprefix(answer)
+
+    def place(program):
+        """Place and size of the first window of a program."""
+        return map(int, kwin(f'workspace.windowList().filter(w => w.resourceClass == "{program}")'
+                             '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
 
     def page(name, screenshot):
         """Open a page of Valcon Customize."""
@@ -73,93 +77,170 @@ def main():
     def konsole(what):
         return vm.run(f"s=$(qdbus6 | grep -o 'org.kde.konsole-[0-9]*' | tail -1); qdbus6 $s {what}")[1]
 
+    def start():
+        """The Start menu and apps on the desktop, all with the mouse, as on Windows."""
+        def click(x, y, button="left", times=1):
+            vm.point(x, y)
+            time.sleep(.3 * SLOW)   # the first movement only shows the name of what is there
+            vm.point(x + 1, y)
+            for _ in range(times):
+                for down in (True, False):
+                    vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": down}}])
+                    time.sleep(.1)   # a hand is not faster, and clicks in the same moment are lost
+
+        def shows(area, act):
+            """Whether something new comes up in a part of the display."""
+            before = vm.rows(**area)
+            act()
+            shown = vm.wait_for_change(before, 20 * SLOW, **area)
+            vm.settle(20 * SLOW)
+            return shown
+
+        def desktop():
+            return vm.run("ls ~/Desktop")[1].split("\n")
+
+        sheet, free = dict(left=420, top=200, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
+        corner = dict(left=1780, top=0, right=1910, bottom=120)
+        vm.run("rm -f ~/Desktop/*; pkill -x konsole")
+        vm.point(960, 1000)
+        vm.settle(20 * SLOW)
+        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))   # its area leaves out the tip below the falcon
+        vm.screenshot("0-start-menu")
+        click(160, 190, "right")   # an app of the first row
+        time.sleep(3 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-start-menu-app")
+        added = shows(corner, lambda: (vm.key("down"), vm.key("ret")))
+        vm.key("esc")
+        found = desktop()
+        check("Its menu puts an app on the desktop", len(found) == 1 and found[0].endswith(".desktop"), " ".join(found))
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon")
+
+        def drag():
+            vm.point(1850, 80)
+            send("btn", "left", True)
+            for step in range(1, 9):
+                vm.point(1850 - 500 * step // 8, 80 + 320 * step // 8)
+                time.sleep(.2 * SLOW)
+            send("btn", "left", False)
+
+        moved = shows(free, drag)
+        vm.point(960, 1000)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon-moved")
+        check("The icon shows there and can be moved", added and moved and desktop() == found)
+        program = vm.run("grep -m1 -o '^Exec=[^ ]*' ~/Desktop/*.desktop")[1].removeprefix("Exec=")
+        click(1430, 400, times=2)
+        rc, out = vm.wait(f"pgrep -af '{program}'", 30 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("0-desktop-icon-opened")
+        check("A double click opens the app", rc == 0 and program, f"{program}: {out}")
+        vm.run(f"pkill -f '{program}'")
+        vm.settle(20 * SLOW)
+        click(1430, 400)
+        vm.key("delete")
+        rc, _ = vm.wait("test -z \"$(ls ~/Desktop)\"", 20 * SLOW)
+        check("The Delete key takes it off the desktop, and the app stays", rc == 0 and vm.run(f"command -v {program}")[0] == 0)
+
     def bar():
-        """All of its height is compared, so that a notification does not count."""
-        pointer(960, 500)
+        """The bar at the top where it hides, and the dock that makes room for windows, also where it was moved to."""
+        hiding = vm.run("valcon-desktop bar-hiding; valcon-desktop bar-hiding autohide")[1]
+        vm.point(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("1-desktop")
-        rest = vm.rows(top=0, bottom=30)
+        rest = vm.rows(top=0, bottom=30, right=600)   # beside the clock, which changes
 
         def becomes(shown, seconds):
             """Wait until the bar is there, or gone."""
             end = time.time() + seconds
-            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, bottom=30))) > 25) != shown:
+            while (sum(x != y for x, y in zip(rest, vm.rows(top=0, bottom=30, right=600))) > 20) != shown:
                 if time.time() > end:
                     return False
                 time.sleep(.5)
             return True
 
-        hiding = vm.run("valcon-desktop bar-hiding")[1]
-        pointer(960, 0)
+        vm.point(960, 0)
         shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
-        pointer(960, 500)
-        check("The bar shows when the pointer touches the edge, and hides again",
-              hiding == "autohide" and shown and becomes(False, 5 * SLOW), hiding)
+        vm.point(960, 500)
+        check("The bar at the top always shows, and where it is set to hide, the pointer brings it out at the edge",
+              hiding == "none" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
         for _ in range(5):
-            pointer(960, 0)
-            pointer(960, 500)
+            vm.point(960, 0)
+            vm.point(960, 500)
             time.sleep(2 * SLOW)
             quick.append(becomes(False, 5 * SLOW))
         check("It also hides after a very quick touch", all(quick), str(quick))
+        vm.run("valcon-desktop bar-hiding none")
 
-        # The dock hides while a window covers it. It must still come up at its own edge, also after a
-        # move and after the screen got another size, as it does with the window of a virtual machine.
+        # The dock must come up at its own edge below a window, after a move, and after the screen
+        # got another size, as it does with the window of a virtual machine.
         open_terminal("2-terminal")
         kwin("workspace.activeWindow.setMaximize(true, true)")
 
         def comes(x, y, **strip):
             """Whether something comes up in this part of the display when the pointer touches the edge."""
-            pointer(960, 500)
+            vm.point(960, 500)
             time.sleep(3 * SLOW)
             vm.settle(10 * SLOW)
             before, end = vm.rows(**strip), time.time() + 5 * SLOW
-            pointer(x, y)
+            vm.point(x, y)
             while time.time() < end:
                 if sum(a != b for a, b in zip(before, vm.rows(**strip))) > 25:
                     return True
                 time.sleep(.5)
             return False
 
+        vm.run("valcon-desktop dock right")
+        right = comes(1919, 540, left=1870, top=400, bottom=680)
+        vm.screenshot("2-dock-right")
         vm.run("valcon-desktop dock left")
-        left = comes(0, 540, right=40, top=400, bottom=680)
+        left = comes(0, 540, right=50, top=400, bottom=680)
         vm.screenshot("2-dock-left")
         vm.run("valcon-desktop dock bottom")
-        bottom = comes(960, 1079, left=900, right=1020, top=1000)
-        check("A dock that a window covers comes up where it was moved to", left and bottom, f"left {left}, bottom {bottom}")
+        bottom = comes(960, 1079, left=700, right=1220, top=1000)
+        vm.screenshot("2-dock-bottom")
+        check("A dock that a window covers comes up where it was moved to", right and bottom and left,
+              f"right {right}, bottom {bottom}, left {left}")
         rc, out = vm.run("m=$(kscreen-doctor -o | sed 's/\\x1b\\[[0-9;]*m//g' | grep -o '1280x[0-9]*@[0-9.]*' | head -1);"
                          " kscreen-doctor output.1.mode.$m >/dev/null 2>&1; echo $m")
         time.sleep(3 * SLOW)
-        height = int(re.match(r"1280x(\d+)", out)[1])
-        bottom = comes(960, 1079, left=580, right=700, top=height - 80)
+        height = int(out.split("@")[0].split("x")[1]) if "x" in out else 0
+        low = height and comes(960, 1079, left=400, right=880, top=height - 70)
         vm.screenshot("2-small-screen")
-        top = comes(960, 0, left=0, right=1270, top=0, bottom=30)
-        check("With another size of the screen the dock and the bar come up at its edges", bottom and top,
-              f"{out}: bottom {bottom}, top {top}")
-        vm.run("pkill -x konsole; sleep 2; rm -f ~/.local/state/konsolestaterc;"   # or the next terminal opens maximized
+        check("With another size of the screen the dock comes up at its edge", rc == 0 and low, out)
+        # The new state, or the next terminal opens maximized.
+        vm.run("pkill -x konsole; sleep 2; cp /etc/skel/.local/state/konsolestaterc ~/.local/state/;"
                " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
-        pointer(960, 500)
+        vm.point(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
 
     def terminal():
         """Its settings, its keys and its prompt."""
+        vm.run("valcon-desktop tiling off")   # so that the window has a size of its own
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
+        lines, size = map(int, vm.run("valcon-info --greeting | wc -lc")[1].split())
+        check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
         # The waits are for Bash to start and to load what completes each command.
         rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
-                         f" printf '\\necho documents/tab\\t'; sleep {SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
+                         f" printf '\\n'; sleep {SLOW}; printf 'echo documents/tab\\t'; sleep {2 * SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
                          " | sed 's/\\x1b[^a-zA-Z]*[a-zA-Z]//g'; rm ~/Documents/Tab-1.txt")
+        out = out.replace("\r", "\n")
         check("Terminal: Tab finds files and folders also in the wrong case",
               re.search(r"^Documents/\s*$", out, re.M) and re.search(r"^/.*/Documents/Tab-1.txt\s*$", out, re.M), out[-300:])
         open_terminal("3-terminal")
-        before = vm.rows()
+        x, y, width, height = place("org.kde.konsole")
+        title = {"left": x + 16, "right": x + width - 16, "top": y, "bottom": y + 36}   # not the corners, where the wallpaper shows
+        before = vm.rows(**title)
         vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
         time.sleep(2 * SLOW)
         vm.settle(10 * SLOW)
-        moved = sum(x != y for x, y in zip(before, vm.rows()))
+        moved = sum(x != y for x, y in zip(before, vm.rows(**title)))
         check("The title bar stays as it is when a setting changes", moved < 5, f"{moved} rows differ")
         for _ in range(3):   # after two, each part is higher than wide at the latest
             vm.key("alt", "s")
@@ -178,8 +259,9 @@ def main():
 
         # A change must reach the terminal that is already open.
         def orange():
-            """Pixels in the color of the falcon."""
-            return sum(row.count(bytes.fromhex("F7931E")) for row in vm.rows(left=370, right=520, top=300, bottom=470))
+            """Pixels in the color of the falcon, in the upper left part of the terminal."""
+            x, y, width, height = place("org.kde.konsole")
+            return sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=x + 8, right=x + width // 3, top=y + 50, bottom=y + height // 2))
 
         open_terminal("5-terminal-again")
         before = orange()
@@ -220,9 +302,8 @@ def main():
         vm.run("pkill -x konsole")
         check("The Terminal page opens", page("terminal", "9-terminal-page"))
         before = vm.run("valcon-terminal")[1]
-        x, y, width, height = map(int, kwin('workspace.windowList().filter(w => w.resourceClass == "valcon-customize")'
-                                            '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
-        pointer(x + .6 * width, y + .72 * height)   # the settings pass below it while the page scrolls
+        x, y, width, height = place("valcon-customize")
+        vm.point(x + .75 * width, y + .72 * height)   # the font list and the sliders pass below it while the page scrolls
         for _ in range(15):
             send("btn", "wheel-down", True, False)
         time.sleep(3 * SLOW)
@@ -233,58 +314,89 @@ def main():
                          " kreadconfig6 --file konsolerc --group 'Desktop Entry' --key DefaultProfile;"
                          " kreadconfig6 --file konsolerc --group TabBar --key TabBarVisibility;"
                          " valcon-terminal | grep '^\\* [a-z]'")
-        check("Terminal reset leaves nothing behind", out == "ValconDark.profile", out)
+        check("Terminal reset leaves nothing behind", out.split() == ["ValconDark.profile", "AlwaysShowTabBar"], out)
 
         # A folder from a client can hold a branch name with codes for the terminal, or a pipe.
         rc, out = vm.run("mkdir -p /tmp/client/.git /tmp/pipe/.git; mkfifo /tmp/pipe/.git/HEAD;"
                          " printf 'ref: refs/heads/a\\033]0;pwned\\007b\\n' > /tmp/client/.git/HEAD;"
-                         " timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
+                         " TERM=xterm timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
                          " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
         check("A client's folder can neither send codes through the prompt nor block it",
-              "(a??0?pwned?b)" in out and out.endswith("not blocked"), out.replace("\n", " "))
+              "a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
 
     def tiling():
-        """On, other gaps while it runs, and off again."""
+        """Off, on, other gaps while it runs, and off again."""
         places = ('workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
-                  '.map(w => [w.x, w.y, w.width, w.height, w.keepBelow ? 1 : 0].map(Math.round).join(",")).join(" ")')
+                  '.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(",")).join(" ")')
+
+        vm.run("valcon-desktop bar-hiding autohide")   # the places below are counted from the edge of the display
 
         def windows(expected, seconds=20 * SLOW):
-            """Place, size and "below others" of each terminal window, once they are as expected."""
+            """Place and size of each terminal window, once they are as expected."""
             end = time.time() + seconds
             while True:
-                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+,\d", kwin(places))]
+                found = [tuple(map(int, g.split(","))) for g in re.findall(r"-?\d+,-?\d+,\d+,\d+", kwin(places))]
                 if expected(found) or time.time() > end:
                     return expected(found), found
 
+        vm.run("valcon-desktop tiling off; pkill -f valcon-customize; pkill -x konsole; sleep 2")
         for n in (1, 2):
             vm.key("meta_l", "ret")
             vm.wait(f"[ $(pgrep -xc konsole) = {n} ]", 20 * SLOW)
         ok, free = windows(lambda w: len(w) == 2)
         vm.run("valcon-desktop tiling on")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
-        check("Tiling puts windows side by side", ok, str(found))
+        check("Snapping puts windows side by side", ok, str(found))
+        vm.run("for n in 3 4 5; do (konsole --separate >/dev/null 2>&1 &); done")
+        ok, many = windows(lambda w: len(w) == 5 and sorted(x < w[-1][0] for x, *_ in w) == [False] * 3 + [True] * 2, 60 * SLOW)
+        check("Five windows share both halves, two and three", ok, str(many))
+        vm.run("pgrep -x konsole | tail -n 3 | xargs kill")
+        ok, found = windows(lambda w: w == found)
+        check("With the last two they are side by side again", ok, str(found))
+        first = 'workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[0]'
+        kwin(f"[workspace.activeWindow = {first}, {first}.fullScreen = true].length")
+        time.sleep(SLOW)
+        top = "(() => { const w = workspace.stackingOrder.filter(w => w.normalWindow).pop(); return w.fullScreen + ' ' + w.active; })()"
+        full = kwin(top)
+        kwin('(workspace.activeWindow = workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")[1]).caption')
+        time.sleep(SLOW)
+        chosen = kwin(top)
+        check("The window that the user goes to shows in front of one in full screen",
+              full == "true true" and chosen == "false true", f"{full}, then {chosen}")
+        kwin(f"[{first}.fullScreen = false].length")
+        ok, found = windows(lambda w: len(w) == 2 and w[0][0] + w[0][2] <= w[1][0])
+        vm.run("(python3 -c \"import sys; from PySide6.QtWidgets import QApplication, QLabel;"
+               " app = QApplication(sys.argv); app.setDesktopFileName('steam_app_1'); w = QLabel('Game'); w.resize(800, 500);"
+               " w.show(); app.exec()\" >/dev/null 2>&1 & echo $! > /tmp/game)")
+        game = ""
+        for _ in range(10):
+            game = kwin('workspace.windowList().filter(w => w.resourceClass == "steam_app_1").map(w => w.clientGeometry.width + " " + w.clientGeometry.height).join()')
+            if game[:1].isdigit():
+                break
+        check("A game keeps its own size, and the snapped windows stay", ok and game == "800 500" and windows(lambda w: w == found)[0], game)
+        vm.run("kill $(cat /tmp/game)")
         vm.run("valcon-desktop gaps 60")
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
         vm.run("valcon-desktop bar-hiding none")
-        lower = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[0][1] == w[1][1] > 60)
+        room = windows(lambda w: len(w) == 2 and w[0][1] > 85 and w[1][1] == w[0][1] and w[0][1] + w[0][3] == found[0][1] + found[0][3])
         vm.run("valcon-desktop bar-hiding autohide")
         again = windows(lambda w: w == found)
-        check("Tiled windows make room for a bar that stays, and take it back", lower[0] and again[0],
-              f"{lower[1]}, then {again[1]}")
+        check("Snapped windows make room for a bar that stays, and use its place when it hides", room[0] and again[0],
+              f"{room[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
-        check("Without tiling the windows get their own places and sizes back", ok, f"{free}, then {found}")
+        check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
-        check("A new window is no longer tiled", ok and found[:2] == free and not found[2][4], str(found))
-        vm.run("pkill -x konsole")
+        check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
+        vm.run("pkill -x konsole; valcon-desktop bar-hiding none")
 
     def pictures():
         """Wallpapers and the accent color."""
         vm.run("pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
-        check("Lists 15 wallpapers beside the theme's", out.split() == ["16", "theme"], out.replace("\n", " "))
+        check("Lists 21 wallpapers beside the theme's", out.split() == ["22", "theme"], out.replace("\n", " "))
         for name in ("radar", "paper"):
             before = vm.rows()
             vm.run(f"valcon-desktop wallpaper {name}")
@@ -319,13 +431,22 @@ def main():
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
-        # The selected page in the list has KDE's shade of the accent color.
-        shade = vm.run("kreadconfig6 --file kdeglobals --group Colors:Selection --key BackgroundNormal")[1]
-        found = sum(row.count(bytes(map(int, shade.split(",")))) for row in vm.rows())
-        check("An open window follows the accent color", found > 2000, f"{found} pixels of {shade}")
+        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(left=600, top=150, right=1560, bottom=960))
+        check("An open window has exactly the chosen accent color", found > 100, f"{found} pixels")   # the frame of the chosen picture
+        vm.run("valcon-desktop accent theme")
+        check("The Themes page opens", page("themes", "13-themes-page"))
+        for key in ("tab", "tab", "tab", "right"):      # past two buttons to the chosen picture, and to the next one
+            vm.key(key)
+            time.sleep(.3 * SLOW)
+        early = vm.run("valcon-desktop theme | grep '^\\*'")[1]
+        vm.key("ret")
+        rc, out = vm.wait("valcon-desktop theme | grep '^\\* arctic'", 20 * SLOW)
+        vm.settle(20 * SLOW)
+        vm.screenshot("13-themes-page-arctic")
+        check("A theme can be chosen with the keyboard, and only Enter chooses", early.startswith("* dark") and rc == 0, f"{early}, then {out}")
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop bar-hiding; ls ~/.local/share/wallpapers | wc -l")
-        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "autohide", "1"], out.replace("\n", " "))
+        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "none", "1"], out.replace("\n", " "))
 
     def shortcuts():
         """The keys that desktop_test.py does not press."""
@@ -408,13 +529,13 @@ def main():
         time.sleep(2)
         if a.graphics:
             vm.run(f"echo VALCON_GRAPHICS={a.graphics} | sudo tee -a /etc/environment; sudo systemctl restart sddm; sleep 5")
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"
                " qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure")   # the test takes long
 
-        for run_part in (bar, terminal, tiling, pictures, shortcuts):
+        for run_part in (start, bar, terminal, tiling, pictures, shortcuts):
             if not a.only or run_part.__name__ in a.only:
                 run_part()
         vm.serial.sendall(b"sudo systemctl poweroff\n")

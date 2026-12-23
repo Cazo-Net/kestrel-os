@@ -44,7 +44,7 @@ def ridge(hill, offset=0.0):
     return points
 
 
-def scene(w, sun_up=True, falcon=True):
+def scene(w):
     """The wallpaper drawing in the given colors, without the surrounding svg element."""
     sky, sun = w["sky"], w["sun"]
     clouds = random.Random(7)
@@ -71,8 +71,8 @@ def scene(w, sun_up=True, falcon=True):
                 hills += (f'<path d="{smooth(line)}" fill="none" stroke="{w["lines"]}" '
                           f'stroke-width="{2.6 - n * .3:.1f}" opacity="{(.62, .5, .44, .34)[n] * (1 - depth) ** 1.3 + .03:.2f}"/>\n')
         hills += "</g>\n"
-    day = f'<g fill="{sun[0]}">{streaks}</g>\n<circle cx="1864" cy="928" r="290" fill="url(#d)"/>\n' if sun_up else ""
-    bird = f'<g transform="{FALCON_PLACE}"><path fill="{w["falcon"]}" d="{FALCON}"/></g>\n' if falcon else ""
+    day = f'<g fill="{sun[0]}">{streaks}</g>\n<circle cx="1864" cy="928" r="290" fill="url(#d)"/>\n'
+    bird = f'<g transform="{FALCON_PLACE}"><path fill="{w["falcon"]}" d="{FALCON}"/></g>\n'
     return f'''<defs>
 <linearGradient id="s" x1="0" y1="0" x2="0" y2="960" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{sky[0]}"/><stop offset=".5" stop-color="{sky[1]}"/><stop offset="1" stop-color="{sky[2]}"/></linearGradient>
 <linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{sun[0]}"/><stop offset=".62" stop-color="{sun[1]}"/></linearGradient>

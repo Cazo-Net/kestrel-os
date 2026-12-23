@@ -130,7 +130,7 @@ class Security(Page):
             self.shown = state["ports"], self.held, unknown
             note = "Closed while security mode is on" if self.held else "" if unknown else "Open to other computers"
             self.open_ports.replace_rows([Row(f"Port {port.replace('/', ', ').upper()}", note, button(
-                "Close", lambda p=port: self.do(lambda: as_admin("port", "remove", p)))) for port in state["ports"]])
+                "Close", lambda p=port: self.do(lambda: as_admin("port", "remove", p))), icon="network") for port in state["ports"]])
         self.lock.control.show_value(state["lock"], f"{state['lock']} minutes")
         self.lock.control.setEnabled(not self.held)
         self.lock.set_note("Set by security mode" if self.held else "")

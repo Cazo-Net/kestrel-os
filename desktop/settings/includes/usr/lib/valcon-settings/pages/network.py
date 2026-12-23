@@ -292,7 +292,7 @@ class Network(Page):
             switch = Switch("VPN")
             switch.show_value(status.get("vpn") or status.get("state") == "unknown")
             switch.chosen.connect(lambda on: self.do(lambda: run("valcon-privacy", "on" if on else "off")))
-            rows.append(Row(status.get("title", "VPN"), status.get("detail") or "", switch))
+            rows.append(Row(status.get("title", "VPN"), status.get("detail") or "", switch, icon="shield-lock"))
             rows.append(Row("Privacy settings", "Add a VPN, block traffic outside it, and private browsing.",
                             button("Open", lambda: self.do(lambda: open_app("valcon-privacy", "window")))))
         else:
@@ -301,7 +301,7 @@ class Network(Page):
                     switch = Switch(row["name"])
                     switch.show_value(row["active"] == "yes")
                     switch.chosen.connect(lambda on, r=row: self.do(lambda: turn_vpn(r["name"], r["uuid"], on)))
-                    rows.append(Row(row["name"], "WireGuard" if row["kind"] == "wireguard" else "VPN", switch))
+                    rows.append(Row(row["name"], "WireGuard" if row["kind"] == "wireguard" else "VPN", switch, icon="shield-lock"))
             rows.append(Row("Add a VPN" if not rows else "Add another VPN", "WireGuard, OpenVPN or OpenConnect. Choose + in the window that opens.",
                             button("Add", lambda: self.do(lambda: open_module("kcm_networkmanagement"))), words="wireguard openvpn import"))
         look = [(row.title_text, row.note.text(), isinstance(row.control, Switch) and row.control.value()) for row in rows]

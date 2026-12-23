@@ -1,0 +1,282 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Shapes
+import org.kde.coreaddons as KCoreAddons
+import org.kde.kirigami as Kirigami
+import org.kde.kitemmodels as KItemModels
+import org.kde.plasma.components as PC3
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasmoid
+import org.kde.plasma.private.sessions as Sessions
+import com.cazonet.valcon as Valcon
+
+// The launcher's sheet. Everything in it can be reached with the arrow keys while the search
+// field keeps the focus.
+FocusScope {
+    id: sheet
+
+    readonly property bool searching: launcher.query.trim().length > 0
+    readonly property real size: Kirigami.Theme.defaultFont.pointSize
+    readonly property int margin: 26
+    readonly property int gap: 8           // around the card
+    readonly property int high: 24 + search.height + 16 + content.height + 14 + foot.height + 2 * gap
+    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin - 2 * gap + 16) / 116))
+    readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
+    // Where the bar is: the card comes from there.
+    readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
+    readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
+    property Item current      // the entry that Enter starts
+    property bool pointing     // the pointer moved since the last key: only then it selects
+
+    function appear() {
+        pages.contentY = 0;
+        pointing = pointer.known = false;
+        current = null;
+        search.forceActiveFocus();
+        slide.restart();
+    }
+
+    // The entry that lies next to the current one in the direction of a key.
+    function move(dx, dy) {
+        pointing = false;
+        const from = current?.visible ? current.mapToItem(sheet, current.width / 2, current.height / 2) : null;
+        let best = null, least = Infinity;
+        const look = item => {
+            if (!item.visible) {
+                return;
+            }
+            if (item.isEntry) {
+                const at = item.mapToItem(sheet, item.width / 2, item.height / 2);
+                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x;
+                const aside = from ? Math.abs((at.x - from.x) * dy) + Math.abs((at.y - from.y) * dx) : 0;
+                if ((ahead > 1 || !from) && ahead + aside * 3 < least) {
+                    least = ahead + aside * 3;
+                    best = item;
+                }
+                return;
+            }
+            for (const child of item.children) {
+                look(child);
+            }
+        };
+        look(content);
+        if (best) {
+            current = best;
+            pages.show(best);
+        }
+    }
+
+    NumberAnimation {
+        id: slide
+        target: body
+        property: "shift"
+        from: 1
+        to: 0
+        duration: Kirigami.Units.longDuration
+        easing.type: Easing.OutCubic
+    }
+
+    Sessions.SessionManagement { id: session }
+
+    HoverHandler {
+        id: pointer
+        property bool known
+        property point last
+        onPointChanged: {
+            const at = point.scenePosition;
+            if (known && (at.x !== last.x || at.y !== last.y)) {
+                sheet.pointing = true;
+            }
+            known = true;
+            last = at;
+        }
+    }
+
+    Keys.onEscapePressed: sheet.searching ? launcher.query = "" : launcher.close()
+
+    Item {
+        id: body
+        property real shift
+        x: sheet.gap + Math.round(24 * sheet.fromX * shift)
+        y: sheet.gap + Math.round(24 * sheet.fromY * shift)
+        width: parent.width - 2 * sheet.gap
+        height: parent.height - 2 * sheet.gap
+        opacity: 1 - shift
+
+        Valcon.Card {
+            anchors.fill: parent
+            radius: 18
+            cut: 0
+        }
+
+        PC3.TextField {
+            id: search
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 }
+            // It opens up like the menu, and again when something is typed.
+            width: Math.round((sheet.searching ? 440 : 340) - 120 * body.shift)
+            Behavior on width { enabled: slide.running === false; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+            height: 44
+            focus: true
+            leftPadding: 46
+            rightPadding: 14
+            font { pointSize: sheet.size * 1.1; weight: Font.Normal }
+            placeholderText: i18n("Type to search everything")
+            text: launcher.query
+            onTextEdited: launcher.query = text
+            Accessible.name: placeholderText
+            Keys.onDownPressed: sheet.searching ? results.move(1) : sheet.move(0, 1)
+            Keys.onUpPressed: sheet.searching ? results.move(-1) : sheet.move(0, -1)
+            Keys.onLeftPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(-1, 0)
+            Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
+            onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
+            background: Rectangle {
+                radius: height / 2
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
+                border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
+                Valcon.LineIcon {
+                    x: 15
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 20
+                    height: 20
+                    line: "search"
+                    color: Kirigami.Theme.highlightColor
+                }
+            }
+        }
+
+        Results {
+            id: results
+            anchors { top: search.bottom; topMargin: 14 + come; bottom: foot.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
+            visible: sheet.searching
+            // The results rise into their place when the search begins.
+            property int come: sheet.searching ? 0 : 24
+            opacity: sheet.searching ? 1 : 0
+            Behavior on come { enabled: sheet.searching; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+            Behavior on opacity { enabled: sheet.searching; NumberAnimation { duration: Kirigami.Units.longDuration } }
+        }
+
+        Flickable {
+            id: pages
+            anchors { top: search.bottom; topMargin: 16; bottom: foot.top; bottomMargin: 14; left: parent.left; right: parent.right; leftMargin: sheet.margin - 8; rightMargin: sheet.margin - 8 }
+            visible: !sheet.searching
+            clip: contentHeight > height
+            contentHeight: content.height
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            PC3.ScrollBar.vertical: PC3.ScrollBar {}
+
+            function show(item) {
+                const top = item.mapToItem(content, 0, 0).y;
+                contentY = Math.max(0, Math.min(contentHeight - height, Math.min(top - 40, Math.max(contentY, top + item.height + 12 - height))));
+            }
+
+            Column {
+                id: content
+                width: pages.width
+
+                Grid {
+                    columns: sheet.columns
+                    KItemModels.KSortFilterProxyModel {
+                        id: byName
+                        sourceModel: launcher.rootModel.modelForRow(0)
+                        sortRoleName: "display"
+                        sortCaseSensitivity: Qt.CaseInsensitive
+                    }
+                    Repeater {
+                        model: byName
+                        delegate: AppTile {
+                            function act(name) {
+                                byName.sourceModel.trigger(byName.mapToSource(byName.index(index, 0)).row, name, null);
+                            }
+                            width: Math.floor(content.width / sheet.columns)
+                            onStarted: act("")
+                            onToDesktop: act("addToDesktop")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Who works here, and what ends the work
+        Item {
+            id: foot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 60
+            Rectangle {
+                x: 1
+                width: parent.width - 2
+                height: parent.height - 1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.035)
+                bottomLeftRadius: 17
+                bottomRightRadius: 17
+                Rectangle { width: parent.width; height: 1; color: sheet.line }
+            }
+            Rectangle {
+                id: face
+                anchors { left: parent.left; leftMargin: sheet.margin; verticalCenter: parent.verticalCenter }
+                width: 34
+                height: 34
+                radius: 17
+                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.14)
+                border { width: 1; color: Kirigami.Theme.highlightColor }
+                Text {
+                    anchors.centerIn: parent
+                    text: name.text.charAt(0).toUpperCase()
+                    textFormat: Text.PlainText
+                    color: Kirigami.Theme.highlightColor
+                    renderType: Text.NativeRendering
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.1; weight: Font.DemiBold }
+                }
+            }
+            Text {
+                id: name
+                anchors { left: face.right; leftMargin: 12; right: power.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: user.fullName || user.loginName
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Kirigami.Theme.textColor
+                renderType: Text.NativeRendering
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.08; weight: Font.Medium }
+            }
+            Row {
+                id: power
+                anchors { right: parent.right; rightMargin: sheet.margin - 10; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
+                PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }
+                PowerButton { line: "moon"; text: i18n("Sleep"); visible: session.canSuspend; onClicked: act(() => session.suspend()) }
+                PowerButton { line: "refresh"; text: i18n("Restart"); visible: session.canReboot; onClicked: act(() => session.requestReboot()) }
+                PowerButton { line: "power"; text: i18n("Shut down"); visible: session.canShutdown; onClicked: act(() => session.requestShutdown()) }
+            }
+        }
+    }
+
+    KCoreAddons.KUser { id: user }
+
+    component PowerButton: PC3.AbstractButton {
+        id: button
+        property string line
+        function act(action) {
+            launcher.close();
+            action();
+        }
+        width: 42
+        height: 42
+        hoverEnabled: true
+        Accessible.name: text
+        contentItem: Item {
+            Valcon.LineIcon {
+                anchors.centerIn: parent
+                width: 21
+                height: 21
+                line: button.line
+                color: Qt.alpha(Kirigami.Theme.textColor, button.hovered || button.visualFocus ? 1 : 0.8)
+            }
+        }
+        background: Rectangle {
+            radius: width / 2
+            color: Qt.alpha(Kirigami.Theme.textColor, button.hovered || button.visualFocus ? 0.1 : 0)
+        }
+        PC3.ToolTip { text: button.text }
+    }
+}

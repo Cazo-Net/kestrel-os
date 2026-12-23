@@ -38,7 +38,7 @@ public:
 			return;
 		painter->save();
 		painter->setFont(Look::font(Look::Note));
-		painter->setPen(o.palette.color(o.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::PlaceholderText));
+		painter->setPen(o.palette.color(QPalette::PlaceholderText));
 		painter->drawText(rest, Qt::AlignVCenter | Qt::AlignLeft, painter->fontMetrics().elidedText(index.data(FolderRole).toString(), Qt::ElideMiddle, rest.width()));
 		painter->restore();
 	}

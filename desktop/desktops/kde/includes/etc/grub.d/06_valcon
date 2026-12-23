@@ -7,6 +7,8 @@ case $GRUB_GFXMODE in 1280x800*) size=virtual ;; *) size=screen ;; esac
 cat <<END
 if [ -z "\$valcon_theme" ] ; then set valcon_theme=dark ; fi
 export valcon_theme
+set valcon_letters=\$theme
+export valcon_letters
 insmod gfxterm_background
 insmod png
 set color_normal=black/black

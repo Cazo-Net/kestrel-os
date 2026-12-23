@@ -1,2 +1,11 @@
 [Desktop Entry]
 DefaultProfile=ValconDark.profile
+
+[MainWindow]
+MenuBar=Disabled
+
+[TabBar]
+CloseTabOnMiddleMouseButton=true
+SearchTabsButton=HideSearchTabsButton
+TabBarVisibility=AlwaysShowTabBar
+

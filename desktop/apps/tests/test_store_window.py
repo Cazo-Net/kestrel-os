@@ -19,6 +19,7 @@ for name in ("XDG_CACHE_HOME", "XDG_DATA_HOME"):
     os.environ.pop(name, None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
+sys.path.append(str(LIB.parents[4] / "desktops/kde/includes/usr/lib/valcon"))     # what all of Valcon's windows are made of
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtCore import QEvent, Qt
@@ -111,7 +112,7 @@ class TestWindow(unittest.TestCase):
     def wait(self, limit=30):
         self.until(lambda: not self.w.job and not self.w.queue, limit)
 
-    def until(self, true, limit=30):
+    def until(self, true, limit=90):
         """Wait for an answer. A slow computer needs seconds only to start Python."""
         end = time.time() + limit
         while not true() and time.time() < end:
@@ -247,7 +248,7 @@ class TestWindow(unittest.TestCase):
         self.until(lambda: len(self.w.shots.full) == 2)
         self.shot("app")
         self.w.resize(look.px(640), look.px(700))
-        pause(50)
+        self.until(lambda: self.w.shots.long > 0)    # the window is smaller now, and there is more to see
         self.w.shots.turn(1)
         self.until(lambda: self.w.shots.at.value > 0)
         self.pictures = False
