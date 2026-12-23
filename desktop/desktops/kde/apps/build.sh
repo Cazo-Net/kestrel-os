@@ -13,6 +13,8 @@ snapshot=20261220T000000Z
 program=$1
 out=$2
 case $program in
+	ark) source=4:25.04.3-1+deb13u1 ;;
+	gwenview) source=4:25.04.3-1 ;;
 	kcalc) source=4:25.04.0-1 ;;
 	kde-spectacle) source=4:6.3.5-2 ;;
 	*) echo "No such program: $program" >&2; exit 1 ;;
