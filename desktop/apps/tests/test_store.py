@@ -123,6 +123,8 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual([s[0][-5:] for s in json.loads(gimp["shots"])], ["a.png", "b.png"])
         self.assertEqual(catalog.best(c.offers(gimp["id"]), "Graphics")["source"], "flathub")
         self.assertEqual(catalog.best(c.offers(gimp["id"]), "Network Security")["source"], "debian")
+        both = [{"source": "debian", "ref": "piper", "verified": None}, {"source": "flathub", "ref": "app/org.freedesktop.Piper/x86_64/stable", "verified": 1}]
+        self.assertEqual(catalog.best(both, "Settings")["source"], "debian")
         spotify = c.search("MUSIC")[0]
         o = c.offers(spotify["id"])[0]
         self.assertEqual((spotify["name"], o["verified"], o["free"]), ("Spotify", 0, 0))

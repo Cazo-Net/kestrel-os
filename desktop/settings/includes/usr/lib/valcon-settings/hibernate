@@ -1,0 +1,99 @@
+#!/usr/bin/python3 -I
+"""Turn hibernation on or off. Started by pkexec, which asks for the password.
+
+  hibernate on       make room for the memory on the disk, and wake up from there at the next start
+  hibernate off      undo all of it
+
+The memory goes to a swap file of its own, on the Btrfs subvolume that the installer made for swap
+files, so going back to an earlier system leaves it alone. If the system's disk is encrypted, the file is too.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+
+os.environ.clear()
+os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
+FILE = pathlib.Path("/swap/hibernate")
+UNIT = pathlib.Path("/etc/systemd/system/swap-hibernate.swap")
+MENU = pathlib.Path("/etc/default/grub.d/valcon-hibernate.cfg")
+ALLOW = pathlib.Path("/etc/systemd/sleep.conf.d/valcon-hibernate.conf")
+GIB = 1 << 30
+SPARE = 10 * GIB  # stays free for everything else
+
+
+def run(*command, check=True):
+    done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if check and done.returncode:
+        raise RuntimeError((done.stderr.strip() or done.stdout.strip() or f"{command[0]} failed").splitlines()[-1])
+    return done.stdout.strip()
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_name(f".{path.name}.new")
+    new.write_text(text)
+    new.replace(path)
+
+
+def clear():
+    for path in ALLOW, MENU:
+        path.unlink(missing_ok=True)
+    if FILE.exists():
+        # Nothing may look for a sleeping system there any more.
+        pathlib.Path("/sys/power/resume_offset").write_text("0")
+        run("swapoff", FILE, check=False)
+    UNIT.unlink(missing_ok=True)
+    pathlib.Path("/etc/systemd/system/swap.target.wants", UNIT.name).unlink(missing_ok=True)
+    run("systemctl", "daemon-reload")
+    FILE.unlink(missing_ok=True)
+
+
+def off():
+    clear()
+    run("update-grub")
+
+
+def on():
+    if "disk" not in pathlib.Path("/sys/power/state").read_text().split():
+        sys.exit("The system doesn't allow it on this computer. While Secure Boot is on, it never does.")
+    if run("findmnt", "-no", "FSTYPE", "/swap", check=False) != "btrfs" or not pathlib.Path("/boot/grub/grub.cfg").exists():
+        sys.exit("The disk of this system wasn't set up for it.")
+    clear()
+    memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    # All of the memory, and some room for what a graphics card moves there.
+    size = (memory // GIB + 3) * GIB
+    room = os.statvfs("/swap")
+    if room.f_bavail * room.f_frsize < size + SPARE:
+        sys.exit(f"This needs {(size + SPARE) // GIB} GB of free space on the disk.")
+    try:
+        run("btrfs", "filesystem", "mkswapfile", "--size", str(size), FILE)
+        offset = run("btrfs", "inspect-internal", "map-swapfile", "-r", FILE)
+        disk, uuid = run("findmnt", "-nvo", "SOURCE", "/swap"), run("findmnt", "-nvo", "UUID", "/swap")
+        # Btrfs gives its mounts numbers of their own; the kernel wants those of the disk.
+        numbers = run("lsblk", "-dno", "MAJ:MIN", disk)
+        write(UNIT, "# Written by Valcon Settings\n[Unit]\nDescription=Room for hibernation\n\n[Swap]\n"
+                    f"What={FILE}\n\n[Install]\nWantedBy=swap.target\n")
+        run("systemctl", "daemon-reload")
+        run("systemctl", "enable", "--now", UNIT.name)
+        write(MENU, "# Written by Valcon Settings: where a hibernated system is, also in the recovery entries\n"
+                    f'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX resume=UUID={uuid} resume_offset={offset}"\n')
+        run("update-grub")
+        # The same for the system that runs now, so it needs no restart. The offset has to come first.
+        pathlib.Path("/sys/power/resume_offset").write_text(offset)
+        pathlib.Path("/sys/power/resume").write_text(numbers)
+        write(ALLOW, "# Written by Valcon Settings\n[Sleep]\nAllowHibernation=yes\n")
+    except (OSError, RuntimeError) as why:
+        off()
+        sys.exit(f"Hibernation could not be set up: {why}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["on"], ["off"]):
+        sys.exit(__doc__)
+    if os.geteuid():
+        sys.exit("This needs administrator rights.")
+    try:
+        {"on": on, "off": off}[sys.argv[1]]()
+    except (OSError, RuntimeError) as why:
+        sys.exit(str(why))

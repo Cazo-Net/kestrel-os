@@ -294,14 +294,18 @@ class Catalog:
         return [found[k] for k in keys if k in found]
 
 
+# Apps for mice and keyboards that find nothing without a part in the system, which only Debian's version brings.
+WITH_SYSTEM = {"piper", "solaar"}
+
+
 def best(offers, categories):
     """Which offer to use when the user doesn't choose. The first that fits:
 
     Security and system tools from Debian, because a sandbox keeps them from the hardware and files
-    they work on. Then what the maker publishes, which is newest and needs no password. Then Debian.
+    they work on. The same for a few apps that need a part in the system. Then what the maker publishes, which is newest and needs no password. Then Debian.
     """
     debian_ = next((o for o in offers if o["source"] == "debian"), None)
-    if debian_ and set(categories.split()) & {"Security", "System", "Monitor"}:
+    if debian_ and (debian_["ref"] in WITH_SYSTEM or set(categories.split()) & {"Security", "System", "Monitor"}):
         return debian_
     return next((o for o in offers if o["verified"]), None) or debian_ or offers[0]
 
