@@ -326,6 +326,13 @@ def main():
         vm.run("(kstart -- firefox-esr http://localhost:8000/ >/dev/null 2>&1 &)")
         rc, out = vm.wait("grep 'GET / ' /tmp/http.log", 60 * slow)
         check("Browser opens and loads a page", rc == 0, out)
+        # A downloaded AppImage hands its own libraries on. Here they are broken, as an older Qt is for KDE.
+        rc, _ = vm.run("/usr/sbin/ldconfig -p | grep -q 'libfuse.so.2 '")
+        check("AppImages find the library they start with", rc == 0)
+        vm.run("mkdir -p /tmp/own; : > /tmp/own/libQt6Core.so.6; "
+               "(APPIMAGE=/tmp/x LD_LIBRARY_PATH=/tmp/own xdg-open http://localhost:8000/?appimage >/tmp/open.log 2>&1 &)")
+        rc, out = vm.wait("grep 'GET /?appimage ' /tmp/http.log", 60 * slow)
+        check("An AppImage can open a web page in the browser", rc == 0, out or vm.run("cat /tmp/open.log")[1][:300])
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
 
