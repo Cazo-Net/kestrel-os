@@ -231,7 +231,8 @@ about 5,000 together.
 ### Limits
 
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
-  an app that can reach all your files protects little.
+  an app that can reach all your files protects little. Settings, Security, App permissions
+  takes that away from an app, or gives it one folder more.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 
