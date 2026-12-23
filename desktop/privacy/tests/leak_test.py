@@ -251,12 +251,11 @@ def test_off_again():
           and lab.sh("systemctl is-active valcon-privacy-watch", False) == "inactive", now["title"])
 
 
-def main():
+def finish(prepare, tests):
     started = time.time()
-    setup()
+    prepare()
     print(f"lab ready after {time.time() - started:.0f} s", flush=True)
-    for test in (test_off, test_vpn_without_block, test_block_wireguard, test_provider_file, test_other_account, test_block_openvpn, test_wireguard_server_dies,
-                 test_new_device, test_fails_closed, test_off_again):
+    for test in tests:
         if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
             continue
         try:
@@ -264,10 +263,11 @@ def main():
         except Exception as e:  # noqa: BLE001 - the other tests still say something
             check(f"{test.__name__} ran to its end", False, repr(e))
     failed = [c for c in checks if not c["passed"]]
-    print(f"{len(checks) - len(failed)} of {len(checks)} leak checks passed in {time.time() - started:.0f} s", flush=True)
+    print(f"{len(checks) - len(failed)} of {len(checks)} checks passed in {time.time() - started:.0f} s", flush=True)
     pathlib.Path("/run/leak-results.json").write_text(json.dumps(checks, indent=2) + "\n")
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(finish(setup, (test_off, test_vpn_without_block, test_block_wireguard, test_provider_file, test_other_account, test_block_openvpn,
+                            test_wireguard_server_dies, test_new_device, test_fails_closed, test_off_again)))

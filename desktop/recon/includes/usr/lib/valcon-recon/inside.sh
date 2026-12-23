@@ -21,6 +21,7 @@ while read -r app; do
 	browser) firefox-esr & ;;
 	zap) zaproxy & ;;
 	burp) "$BURP_JAVA" -jar "$BURP_JAR" & ;;
+	caido) WEBKIT_DISABLE_DMABUF_RENDERER=1 caido & ;;
 	files) valcon-files --new-window "$HOME" & ;;
 	esac
 done

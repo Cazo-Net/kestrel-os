@@ -146,6 +146,8 @@ Several clients can be open at once. Each has its own window.
 - `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
 - Valcon does not bring Burp Suite, its licence does not allow that. Its button appears once it is installed, from Valcon Store or with its maker's
   installer in your home folder or `/opt`. Its settings belong to one client, so Burp Suite Professional asks for its licence once for each.
+- Caido, like Burp Suite, is not shipped with Valcon (its licence does not allow it). Its button appears once it is installed, from
+  "Get Caido" in the tools menu. It runs natively on the workspace's own Wayland display, so it needs no X server.
 - ZAP and Burp Suite listen on `127.0.0.1`, which the workspaces share. With two open, give the second one another port.
 - There is no sound, and no notifications outside the browser's window.
 - Until the workspace closes, a link to each of its screenshots stays in your Pictures folder, because Spectacle's message points there.

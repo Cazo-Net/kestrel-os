@@ -1,0 +1,124 @@
+#!/usr/bin/python3 -I
+"""The part of private name lookups that needs root.
+
+usage: valcon-privacy-names quad9 | cloudflare | off
+
+Every name that this computer looks up goes encrypted to the chosen service, and never to the
+network's own server. Unbound does that, and answers only programs on this computer.
+NetworkManager learns of it through a connection on the loopback device, whose priority is above
+every network's and below that of a Valcon VPN. So a VPN keeps using its own server.
+"""
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import time
+
+ADDRESS = "127.0.0.54"
+UNIT = "valcon-names.service"
+CONNECTION = "7d1fbd3c-6a0e-4d0c-9a57-0c8f3b1f5e54"
+SETTINGS = pathlib.Path("/etc/unbound/valcon-names.conf")   # the unit starts only when this exists
+SERVICES = {
+    "quad9": ("dns.quad9.net", "9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"),
+    "cloudflare": ("cloudflare-dns.com", "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"),
+}
+# Names that only mean something inside a network. Nobody outside needs to hear them.
+INSIDE = ("local", "lan", "internal", "intranet", "corp", "home", "private")
+
+
+def run(*command):
+    return subprocess.run(command, text=True, capture_output=True, stdin=subprocess.DEVNULL)
+
+
+def settings(service):
+    name, *addresses = SERVICES[service]
+    return "\n".join((
+        f"# {service}: written by valcon-privacy-names",
+        "server:",
+        f"  interface: {ADDRESS}", "  access-control: 127.0.0.0/8 allow",
+        '  username: "unbound"', '  chroot: ""', '  directory: "/etc/unbound"', "  use-syslog: no", "  verbosity: 0",
+        '  module-config: "iterator"',   # the service checks DNSSEC
+        '  tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"',
+        "  num-threads: 1", "  msg-cache-size: 4m", "  rrset-cache-size: 8m",
+        "  outgoing-num-tcp: 40", "  incoming-num-tcp: 20", "  hide-identity: yes", "  hide-version: yes",
+        *(f'  local-zone: "{name}." always_nxdomain' for name in INSIDE),
+        "remote-control:", "  control-enable: no",
+        "forward-zone:", '  name: "."', "  forward-tls-upstream: yes",
+        *(f"  forward-addr: {address}@853#{name}" for address in addresses), ""))
+
+
+def answers(seconds):
+    """Whether a name can be looked up this way. Asks for the name servers of debian.org."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(3)
+                s.connect((ADDRESS, 53))
+                s.send(os.urandom(2) + bytes.fromhex("01000001000000000000") + b"\x06debian\x03org\0" + bytes.fromhex("00020001"))
+                said = s.recv(4096)
+                if not said[3] & 15 and said[6:8] != b"\0\0":
+                    return True
+        except OSError:
+            pass
+        time.sleep(0.3)
+    return False
+
+
+def write(data):
+    temporary = SETTINGS.with_suffix(".new")
+    temporary.write_bytes(data)
+    temporary.chmod(0o644)
+    temporary.rename(SETTINGS)
+
+
+def turn_on(service):
+    before = SETTINGS.read_bytes() if SETTINGS.exists() else None
+    write(settings(service).encode())
+    said = run("systemctl", "restart", UNIT)
+    if said.returncode or not answers(8):
+        if before is None:
+            stop()
+        else:
+            write(before)
+            run("systemctl", "restart", UNIT)
+        raise SystemExit("Private lookups did not get through, so nothing was changed. Either there is no internet, "
+                         "or this network lets only its own server answer.")
+    run("systemctl", "enable", UNIT)
+    if run("nmcli", "connection", "show", CONNECTION).returncode:
+        said = run("nmcli", "connection", "add", "type", "loopback", "ifname", "lo", "con-name", "Private name lookups",
+                   "connection.uuid", CONNECTION, "ipv4.method", "manual", "ipv4.addresses", "127.0.0.1/8",
+                   "ipv4.dns", ADDRESS, "ipv4.dns-priority", "-40")
+        said = said if said.returncode else run("nmcli", "--wait", "15", "connection", "up", CONNECTION)
+        if said.returncode:
+            turn_off()
+            raise SystemExit(f"NetworkManager did not accept it: {(said.stderr or said.stdout).strip()}")
+
+
+def stop():
+    run("systemctl", "disable", "--now", UNIT)
+    SETTINGS.unlink(missing_ok=True)
+
+
+def turn_off():
+    run("nmcli", "connection", "delete", CONNECTION)   # first, so that names can be looked up all the time
+    if not run("nmcli", "connection", "show", CONNECTION).returncode:
+        raise SystemExit("NetworkManager did not go back to the network's own server.")
+    stop()
+
+
+def main():
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
+    os.umask(0o022)
+    match sys.argv[1:]:
+        case ["off"]:
+            turn_off()
+        case [service] if service in SERVICES:
+            turn_on(service)
+        case _:
+            raise SystemExit(__doc__)
+
+
+main()

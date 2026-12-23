@@ -1,7 +1,7 @@
 // Administrators at the computer need no password for the switch. Others, such as the
 // "gaming" account, must not be able to lift the block.
 polkit.addRule(function(action, subject) {
-    if (action.id === "com.cazonet.valcon.privacy" && subject.local && subject.active && subject.isInGroup("sudo"))
+    if ((action.id === "com.cazonet.valcon.privacy" || action.id === "com.cazonet.valcon.privacy.names") && subject.local && subject.active && subject.isInGroup("sudo"))
         return polkit.Result.YES;
     return polkit.Result.NOT_HANDLED;
 });

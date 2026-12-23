@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -261,7 +262,7 @@ class Gaming(AddonCase):
             sh("userdel gaming")
 
     def test_refusals_change_nothing(self):
-        self.assertIn("at least 8", tool("install", secret="short\n").stderr)
+        self.assertIn("needs a password", tool("install", secret="\n").stderr)
         self.assertIn("not installed", tool("remove").stderr)
         sh("useradd --create-home gaming")
         try:
@@ -281,10 +282,17 @@ class Play(ContainerCase):
         place = self.folder()
         script(place / "reaper", "sleep 7")  # stands in for what Steam starts for a game
         script(place / "steam", f"{place}/reaper SteamLaunch AppId=10 -- a & {place}/reaper SteamLaunch AppId=20 -- b & wait; exit 3")
-        with mock.patch.object(steam, "COMMAND", str(place / "steam")), mock.patch("steam.start_unit") as start:
+        with mock.patch.object(steam, "COMMAND", str(place / "steam")), mock.patch("games.start_unit") as start:
             self.assertEqual(steam.run([]), 3)
         self.assertEqual([call.args[0] for call in start.mock_calls], ["valcon-game"] * 2)
         self.assertEqual(len({call.args[1] for call in start.mock_calls}), 2)
+
+        import games
+        with mock.patch.object(games, "OFF", place / "settings/off"), mock.patch.object(steam, "COMMAND", str(place / "steam")), \
+                mock.patch("games.start_unit") as start:
+            games.set_game_mode(False)
+            steam.run([])
+        start.assert_not_called()
 
     def test_the_computer_stays_awake_while_steam_downloads(self):
         load()
@@ -334,8 +342,7 @@ class Download(ContainerCase):
         import steam
         self.steam, self.home = steam, self.folder()
         place = self.home / ".steam/debian-installation"
-        self.enterContext(mock.patch.multiple(steam, HOME=self.home, STEAM=place, LOG=place / "logs/bootstrap_log.txt",
-                                              READY=self.home / "ready", COMMAND=str(self.home / "steam")))
+        self.enterContext(mock.patch.multiple(steam, HOME=self.home, STEAM=place, READY=self.home / "ready", COMMAND=str(self.home / "steam")))
 
     def fetch(self, *texts, then=""):
         """Get Steam from the stand-in, and return what the window would be told."""
@@ -458,6 +465,98 @@ class Flatpaks(ContainerCase):
             self.assertEqual(self.heroic.running(), 991)
             run.return_value.stdout = "812\torg.gimp.GIMP\n"
             self.assertIsNone(self.heroic.running())
+
+
+class Sandboxed(ContainerCase):
+    """Steam on the user's own desktop. Scripts stand in for Flatpak and for Valcon Store's part that installs."""
+
+    def setUp(self):
+        load()
+        import flatpaks
+        import sandboxed
+        import steam
+        self.code, self.home = sandboxed, self.folder()
+        self.folders = self.home / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
+        flatpak, menu = self.home / "installed", self.home / "applications"
+        self.enterContext(mock.patch.multiple(steam, HOME=self.home, READY=self.home / "ready"))
+        self.enterContext(mock.patch.multiple(flatpaks, FLATPAK=flatpak, MENU=menu, STORE=[str(self.home / "store")]))
+        self.enterContext(mock.patch.multiple(sandboxed, FOLDER=self.folders, MENU=menu, SETTINGS=flatpak / "overrides/steam",
+                                              ASKED=self.home / "asked-before/it"))
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
+        script(self.home / "store", f"mkdir -p {flatpak}/app/com.valvesoftware.Steam/current/active; echo '{{\"done\": true}}'")
+        # Without a screen, Steam's first start only unpacks. Then its own program updates it, and says so in its log.
+        script(self.home / "flatpak", f"""echo "$@" >> {self.home}/called
+            case "$*" in
+            "override "*) mkdir -p {flatpak}/overrides; touch {flatpak}/overrides/steam ;;
+            *--command=*) mkdir -p {self.folders}/logs; touch {self.folders}/steam.sh
+                printf '%s' "{Download.NOTHING_NEW}" >> {self.folders}/logs/bootstrap_log.txt ;;
+            "run "*) mkdir -p {self.folders}/ubuntu12_32; touch {self.folders}/ubuntu12_32/steam; exit 71 ;;
+            esac""")
+
+    def called(self):
+        text = (self.home / "called").read_text().splitlines()
+        (self.home / "called").unlink()
+        return [line for line in text if line != "--gl-drivers"]
+
+    def fetch(self):
+        with mock.patch("valcon_apps.addon._told", ()), redirect_stdout(io.StringIO()):
+            self.code.STEAM.fetch()
+
+    def test_it_comes_without_the_user_s_files_and_goes_again(self):
+        self.assertFalse(self.code.STEAM.ready())
+        self.fetch()
+        self.assertTrue(self.code.STEAM.ready())
+        closed, first, update = self.called()
+        for place in ("/mnt", "/media", "/run/media", "xdg-music", "xdg-pictures"):
+            self.assertIn(f"--nofilesystem={place} ", closed)
+        self.assertIn("--system-no-talk-name=org.freedesktop.UDisks2", closed)
+        for start in (first, update):  # nothing of it can open a window
+            self.assertTrue(start.startswith("run --user --nosocket=x11 --nosocket=wayland "), start)
+        self.assertTrue(self.code.ASKED.exists())
+        entry = self.home / "applications/com.valvesoftware.Steam.desktop"
+        self.assertIn("Exec=valcon-gaming steam %U", entry.read_text())
+        self.fetch()
+        self.assertFalse([line for line in self.called() if line.startswith("override")])  # the user may have changed them
+
+        self.code.STEAM.remove()
+        self.assertFalse(self.code.STEAM.ready())
+        self.assertFalse(entry.exists() or self.code.SETTINGS.exists() or self.folders.exists())
+        self.assertIn("uninstall --user --noninteractive --delete-data com.valvesoftware.Steam", self.called())
+
+    def test_a_full_disk_is_said_first(self):
+        with mock.patch.object(self.code, "FREE_GB", 10**6), self.assertRaisesRegex(load().Problem, "1000000 GB of free disk space"):
+            self.fetch()
+        self.assertFalse((self.home / "called").exists())
+
+
+class Frozen(ContainerCase):
+    """Meta+Shift+Q on a window of the Steam that runs in the sandbox."""
+    BOX = "app-flatpak-com.valvesoftware.Steam-"
+
+    def setUp(self):
+        sys.path.insert(0, "/desktop/desktops/kde/includes/usr/lib/valcon-rescue")
+        import apps
+        self.apps, self.all = apps, {}
+        self.enterContext(mock.patch.object(apps, "processes", lambda: self.all))
+        for number, name, parent, unit, *words in (
+                (11, "steam", 0, 1, "steam"), (12, "steamwebhelper", 0, 2, "steamwebhelper"),
+                (13, "reaper", 11, 1, "/home/w/.var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32/reaper", "SteamLaunch", "AppId=5"),
+                (14, "flatpak-spawn", 13, 1, "flatpak-spawn"), (15, "wineserver", 0, 3, "wineserver"), (16, "game.exe", 15, 3, "Z:\\game.exe")):
+            self.all[number] = types.SimpleNamespace(pid=number, name=name, parent=parent, unit=f"{self.BOX}{unit}.scope", args=words, slice="app.slice",
+                                                     started=number, terminal=0)
+
+    def members(self, number):
+        app = self.apps.App(number)
+        return app, {p.pid for p in app.members()}
+
+    def test_a_windows_game_goes_with_its_own_sandbox_and_steam_stays(self):
+        app, members = self.members(16)
+        self.assertEqual(members, {13, 14, 15, 16})
+        self.assertEqual(app.again, ["valcon-gaming", "steam", "steam://rungameid/5"])
+
+    def test_steam_goes_with_all_its_sandboxes(self):
+        app, members = self.members(12)
+        self.assertEqual((app.name, members), ("Steam", {11, 12, 13, 14, 15, 16}))
 
 
 class Proton(ContainerCase):
@@ -710,7 +809,7 @@ class Window(WindowCase):
 
     def choose_a_password(self):
         self.press("Add gaming")
-        self.write("At least 8 characters", self.PASSWORD)
+        self.write("Password", self.PASSWORD)
         self.write("The same again", self.PASSWORD)
         self.press("Add gaming")
 
@@ -757,9 +856,9 @@ class Window(WindowCase):
         self.press("Back")
 
         self.press("Add gaming")
-        for first, second, right in (("short", "short", False), (self.PASSWORD, "corr", False), (self.PASSWORD, "correct cow", False),
+        for first, second, right in (("", "", False), (self.PASSWORD, "corr", False), (self.PASSWORD, "correct cow", False),
                                      (self.PASSWORD, self.PASSWORD, True)):
-            self.write("At least 8 characters", first)
+            self.write("Password", first)
             self.write("The same again", second)
             self.assertEqual(self.button("Add gaming").isEnabled(), right, second)
             self.assertEqual("The two are not the same." in self.reads(), second == "correct cow")
@@ -1054,6 +1153,67 @@ class Window(WindowCase):
         self.assertTrue(self.button("75 frames a second").isChecked())
         self.press("No limit")
         self.assertEqual(frames.hud(), (0, True))
+
+
+class Desktop(WindowCase):
+    """Valcon Gaming on the user's own desktop."""
+
+    def setUp(self):
+        super().setUp()
+        import steam_window
+        self.code = steam_window
+        self.enterContext(mock.patch.object(steam_window, "TOOL", str(self.tool)))
+        self.enterContext(mock.patch.object(steam_window.frames, "HUD", self.place / "MangoHud.conf"))
+        self.enterContext(mock.patch.object(steam_window.games, "OFF", self.place / "settings/game-mode-off"))
+        self.enterContext(mock.patch.multiple(steam_window.STEAM, ready=lambda: (self.place / "ready").exists(), running=lambda: None))
+        self.window = steam_window.Window()
+        self.window.looking.setInterval(5)
+        self.window.show()
+        self.addCleanup(self.window.deleteLater)
+
+    def test_steam_comes_opens_and_goes(self):
+        self.answers("Valve's download did not arrive.", code=1)
+        self.press("Get Steam")
+        self.until("Valve's download did not arrive.")
+        self.answers("== Getting Steam", "%% 0.3 Downloading, 250 of 504 MB", then=f"touch {self.place}/ready")
+        self.called()
+        self.press("Try again")
+        self.until("Opening Steam")
+        self.until(lambda: (self.place / "called").read_text().endswith("steam\nsteam\n"))
+        self.assertEqual(self.called()[0], "--progress fetch steam\nsteam")
+        self.until("Steam did not open.")
+        self.press("Open Steam")
+        with mock.patch.object(self.code.STEAM, "showing", return_value=True):  # its window has come
+            self.until(lambda: not self.window.isVisible())
+        self.until(lambda: (self.place / "called").exists())
+
+        self.window.show()
+        self.window.show_state()
+        self.called()
+        self.answers(then=f"rm {self.place}/ready")
+        with mock.patch.object(self.code.ui, "ask", return_value=False):
+            self.press("Remove Steam")
+        self.assertEqual(self.called()[0], "")
+        with mock.patch.object(self.code.ui, "ask", return_value=True):
+            self.press("Remove Steam")
+        self.until("Get Steam")
+        self.assertEqual(self.called()[0], "steam --remove")
+        self.assertNotIn("Remove Steam", self.reads())
+
+    def test_closing_it_stops_the_download(self):
+        self.answers("%% 0.3 Downloading, 250 of 504 MB", then="exec sleep 1000")
+        self.press("Get Steam")
+        self.until("Downloading, 250 of 504 MB")
+        number = self.window.job.processId()
+        self.window.close()
+        self.assertFalse(pathlib.Path(f"/proc/{number}").exists())
+
+    def test_game_mode_is_on_until_it_is_switched_off(self):
+        self.assertTrue(self.code.games.game_mode())
+        self.press("Game mode")
+        self.assertFalse(self.code.games.game_mode())
+        self.press("Game mode")
+        self.assertTrue(self.code.games.game_mode())
 
 
 class Proof(ContainerCase):

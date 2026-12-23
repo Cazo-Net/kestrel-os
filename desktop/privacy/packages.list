@@ -7,3 +7,6 @@ gir1.2-nm-1.0
 python3-gi
 bubblewrap
 tor
+# Private name lookups
+unbound
+ca-certificates

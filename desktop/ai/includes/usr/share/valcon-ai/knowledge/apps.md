@@ -1,7 +1,7 @@
 # Valcon's apps
 Keywords: app vault password note screenshot evidence secret keep folder editor text code scan network device port monitor memory processor slow traffic connection program store game steam driver windows move bookmark
 These come with Valcon. To open one, press the Meta key and type its name, or press the keys shown.
-- Steam and games: open Valcon Gaming, which installs Steam and what games need, then start Steam from the launcher. Do not use the Store for Steam.
+- Steam and games: choose Steam in the launcher. The first time, a window gets it. Valcon Gaming has game mode, frame limit and frame counter.
 - Graphics drivers: open Graphics.
 - Valcon Vault (Meta+N): encrypted notes, screenshots and files, a vault per client. The place for a client's passwords. A forgotten vault password cannot be recovered.
 - Valcon Network Scanner: lists devices and open ports on a network you may scan. Approve the network in it first. It does not test for weaknesses: for that, open a client folder and ask here.

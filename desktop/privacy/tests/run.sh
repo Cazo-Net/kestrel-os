@@ -2,7 +2,7 @@
 # Test the privacy switch in throwaway virtual machines. Needs root, to make their disk, and
 # debootstrap, debian-archive-keyring and qemu-system-x86. The tests see no real network.
 #
-#   sudo tests/run.sh [leak|tor|restart]...
+#   sudo tests/run.sh [leak|signin|names|tor|restart]...
 #
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # APT_PROXY  optional HTTP proxy for package downloads
@@ -113,12 +113,12 @@ restart() {
 
 failed=0
 pids=
-for t in ${*:-leak tor restart}; do
+for t in ${*:-leak signin names tor restart}; do
 	if [ "$t" = restart ]; then restart > "$work/restart.log" & else machine "$t" "$t" $cable & fi
 	pids="$pids $!"
 done
 for p in $pids; do wait "$p" || failed=1; done
-for t in ${*:-leak tor restart}; do
+for t in ${*:-leak signin names tor restart}; do
 	echo "== $t"
 	grep -aE '^(PASS|FAIL|     |[0-9]+ of )' "$work/$t.log" | tr -d '\r' || true
 	[ "$t" = restart ] || grep -aq '@@end0' "$work/$t.log" || failed=1

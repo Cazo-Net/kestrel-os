@@ -75,6 +75,7 @@ const lines = {
     "com.obsproject.Studio": "video",
     "audacity": "wave-sine",
     "steam": "device-gamepad-2",
+    "com.valvesoftware.Steam": "device-gamepad-2",
     "virt-manager": "server-2",
     "org.wireshark.Wireshark": "wave-square",
 };

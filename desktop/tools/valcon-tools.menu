@@ -7,4 +7,8 @@
     <Include><Category>X-Valcon-Scan</Category></Include></Menu>
   <Menu><Name>valcon-Validate</Name><Directory>valcon-Validate.directory</Directory>
     <Include><Category>X-Valcon-Validate</Category></Include></Menu>
+  <Menu><Name>valcon-Capture</Name><Directory>valcon-Capture.directory</Directory>
+    <Include><Category>X-Valcon-Capture</Category></Include></Menu>
+  <Menu><Name>valcon-Crack</Name><Directory>valcon-Crack.directory</Directory>
+    <Include><Category>X-Valcon-Crack</Category></Include></Menu>
 </Menu>

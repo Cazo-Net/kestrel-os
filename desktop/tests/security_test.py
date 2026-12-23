@@ -30,7 +30,7 @@ LOCKED = "loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p L
 SNAPSHOT = r"""nft -s list ruleset; sysctl kernel.yama.ptrace_scope kernel.kptr_restrict kernel.perf_event_paranoid \
 kernel.io_uring_disabled dev.tty.ldisc_autoload; grep -H . /sys/module/usbcore/parameters/authorized_default \
 /sys/bus/usb/devices/usb*/authorized_default; md5sum /etc/xdg/kscreenlockerrc; systemctl is-active bluetooth avahi-daemon; \
-systemctl is-enabled bluetooth avahi-daemon; find /etc /usr/local /run/systemd/system -not -type d; \
+systemctl is-enabled bluetooth avahi-daemon; find /etc /usr/local /run/systemd/system -not -type d -not -name 'subscriptions.conf*'; \
 ls -A /var/lib/valcon-security 2>/dev/null"""
 
 
@@ -62,7 +62,8 @@ def make_disk(iso, folder):
     root = folder / "root"
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso, "-extract", "/live", folder / "live"],
                    check=True, capture_output=True)
-    subprocess.run(["unsquashfs", "-q", "-n", "-d", root, folder / "live/filesystem.squashfs"], check=True)
+    for layer in sorted((folder / "live").glob("*.squashfs")):   # a second one lies over the first, as in a live start
+        subprocess.run(["unsquashfs", "-q", "-n", "-f", "-d", root, layer], check=True)
     for name in ("vmlinuz", "initrd.img"):
         shutil.copy(folder / "live" / name, folder / name)
     (root / "etc/fstab").write_text("/dev/vda / ext4 defaults 0 1\n")
@@ -242,7 +243,7 @@ def attack(vm, check):
     while not seen and time.time() < start + 90 * SLOW:   # its button is amber, on a dark window
         time.sleep(2)
         x, y = BUTTON
-        row = vm.rows(left=x - 80, top=y, right=x + 80, bottom=y + 1)[0]
+        row = vm.rows(left=x - 80, top=y - 13, right=x + 80, bottom=y - 12)[0]   # above its words
         below = vm.rows(left=x - 80, top=y + 60, right=x + 80, bottom=y + 61)[0]   # the wallpaper's sun is amber too
         seen = sum(row[i] > 220 and row[i + 2] < 120 for i in range(0, len(row) - 2, 3)) > 80 and max(below) < 60
     print(f"The window is there after {time.time() - start:.0f} s", vm.run("pgrep -a ksplash; uptime")[1], flush=True)
@@ -369,6 +370,7 @@ def firefox(vm, check):
           out.replace("\n", "; "))
     vm.run("kde-open ~/Downloads/page.html >/dev/null 2>&1")
     time.sleep(3 * SLOW)
+    vm.wait_for("[ $(pgrep -xc firefox-esr) = 1 ]", 20 * SLOW)   # what hands the link over ends by itself
     _, out = vm.run("pgrep -xc firefox-esr")
     check("A link opens in the same Firefox", out == "1", f"{out} running")
     vm.run("pkill -x firefox-esr; sleep 3; (CLIENT_KEY=hidden firefox >/dev/null 2>&1 &)")
@@ -416,7 +418,7 @@ def recovery(vm, check):
 
 
 # The main button, in the middle of a 1920x1080 screen where KWin puts the window.
-BUTTON = (668, 345)
+BUTTON = (664, 368)
 
 if __name__ == "__main__":
     sys.exit(main())

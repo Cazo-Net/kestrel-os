@@ -24,7 +24,7 @@ STORAGE = Path("/run/live/persistence/valcon-storage")
 OPEN = Path("/etc/sudoers.d/valcon-setup")     # there until the setup is finished
 CLEANUP = Path("/etc/systemd/system/valcon-setup-cleanup.service")
 LIVE_ANSWERS = Path("/run/valcon-setup/answers.json")
-GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth".split()
+GROUPS = "sudo users audio video cdrom dip plugdev netdev bluetooth wireshark".split()
 
 
 def run(*command, **how):
@@ -99,7 +99,7 @@ def machine(answers):
     user, name, password = answers["user"], " ".join(answers["name"].split()), answers["password"]
     secret = answers.get("disk_password", "")
     stop_if(rules.region_problem(answers) or rules.name_problem(name) or rules.user_problem(user, rules.taken_names())
-            or rules.password_problem(password, user) or (rules.disk_password_problem(secret, user) if secret else ""))
+            or rules.password_problem(password) or (rules.disk_password_problem(secret) if secret else ""))
 
     tell(step="Saving your language and keyboard")
     save_region(answers)
@@ -159,7 +159,7 @@ def live(answers):
     password = answers.get("password", "")
     if password:
         # With Valcon Storage open, its passphrase is the password already.
-        stop_if("Valcon Storage already set a password." if kept else rules.password_problem(password, "valcon"))
+        stop_if("Valcon Storage already set a password." if kept else rules.password_problem(password))
     tell(step="Saving your language and keyboard")
     save_region(answers)
     if password:

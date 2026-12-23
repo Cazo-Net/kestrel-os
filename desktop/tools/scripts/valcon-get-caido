@@ -1,0 +1,36 @@
+#!/bin/sh
+# Install Caido, a web security proxy. Caido is not free software, so Valcon cannot include
+# it in the image; its licence allows this download from Caido's own server. Needs the internet.
+set -eu
+case $(uname -m) in
+	x86_64) arch=x86_64 ;;
+	aarch64) arch=aarch64 ;;
+	*) echo "Caido has no build for $(uname -m)." >&2; exit 1 ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+echo "Looking up the latest Caido release..."
+curl -fsSL https://api.caido.io/releases/latest -o "$tmp/latest.json"
+pick() {
+	python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+for l in d["links"]:
+    if l.get("kind")=="desktop" and l.get("os")=="linux" and l.get("arch")==sys.argv[2] and l.get("format")=="deb":
+        print(l[sys.argv[3]]); break
+else:
+    sys.exit("no Linux desktop .deb in Caido\x27s release list")' "$tmp/latest.json" "$arch" "$1"
+}
+link=$(pick link)
+hash=$(pick hash)
+echo "Downloading $link"
+curl -fsSL "$link" -o "$tmp/caido.deb"
+# Caido publishes a base64-encoded SHA-512 of each file.
+printf '%s' "$hash" | base64 -d > "$tmp/want" 2>/dev/null
+openssl dgst -sha512 -binary "$tmp/caido.deb" > "$tmp/got"
+if ! cmp -s "$tmp/want" "$tmp/got"; then
+	echo "The download did not match Caido's published checksum. Nothing was installed." >&2
+	exit 1
+fi
+echo "Checksum verified. Installing (asks for your password)..."
+pkexec apt-get install -y "$tmp/caido.deb"
+echo "Caido is installed. Open it from the menu; in Client mode it appears per client."

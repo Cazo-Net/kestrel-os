@@ -29,13 +29,13 @@ location, a keyboard layout, a disk, and your name and password.
 
 - **Erase disk** deletes everything on the disk you select. **Manual partitioning** and,
   when there is room, installing beside another system are the alternatives.
-- **Encrypt system** is on unless you turn it off. It protects everything except `/boot` with
-  LUKS2. The boot screen asks for the passphrase. It can't be recovered. It needs at least 12
-  characters and must be hard to guess: four unrelated words work well. With manual
+- **Encrypt system** is your choice, and off unless you turn it on. It protects everything except `/boot` with
+  LUKS2. The boot screen asks for the passphrase. It can't be recovered. Any
+  passphrase is accepted, but one that is easy to guess protects little. With manual
   partitioning, add an unencrypted `/boot` of 2 GiB, or the installer stops.
   [Undo](undo/README.md) also needs that partition, with ext4, and Btrfs for the system.
-- The password you choose is the only one on the system. It needs at least 8 characters and
-  can't be a common word. The root account has none; use `sudo`.
+- The password you choose is the only one on the system. Any password is
+  accepted. The root account has none; use `sudo`.
 
 Before the installer, a window tells what works on this computer, what doesn't, and what it
 can't tell. It only reads, and nothing leaves the computer. "Works" means that a driver is in use
@@ -227,8 +227,8 @@ closed when you choose the installer in the start menu. To turn it off, add
 Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
 removed again:
 
-- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
-  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Steam** opens like any app, in a sandbox that keeps your files away from games. **Valcon Gaming** gets it with
+  one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
 
@@ -267,8 +267,7 @@ to before the update, breaks the system, and repairs it from the boot menu. It n
 `tests/results/install-<name>/`. With `--windows`, the disk already holds the partitions of a
 Windows computer, with a stand-in for Microsoft's boot file; it also needs `ntfs-3g`, `gdisk`,
 `mtools` and `dosfstools`. `--bitlocker` locks that Windows, and Valcon goes into the free space.
-With `--encrypt --weak` the test only checks that the installer refuses a weak passphrase.
-`installer/tests/` has tests of that and of the hardware check that need no virtual machine.
+`installer/tests/` has tests of the partition check and of the hardware check that need no virtual machine.
 `tests/undo_test.py` tries many more ways to break and undo an update, on a small system.
 
     python3 tests/storage_test.py --work /tmp/vm --newer another-build.iso
@@ -350,7 +349,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
 | `undo/` | [Going back](undo/README.md) to how the system was before an update |
-| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `gaming/` | [Valcon Gaming](gaming/README.md), Steam, and the optional account for games |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `sandbox/` | [Valcon Sandbox](sandbox/README.md), a throwaway virtual machine for files and web pages you don't trust |

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Steam
+Comment=Play your games
+Exec=valcon-gaming steam %U
+Icon=input-gaming
+Categories=Game;
+Keywords=games;gaming;play;proton;
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;
+StartupWMClass=steam

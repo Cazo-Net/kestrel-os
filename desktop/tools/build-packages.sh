@@ -288,6 +288,10 @@ build_msfconsole() {
 			die "the Ruby libraries of Metasploit do not match metasploit-gems.sha256 (got $sums)"
 		bundle install --local --quiet --jobs "$(nproc)"
 	)
+	# Rails takes the folder with this file as Metasploit's own. Without it, that is the folder
+	# where the user starts it: Metasploit then runs Ruby code from a "lib" folder there, such
+	# as one in a downloaded archive, and crashes in "/".
+	touch "$app/config.ru"
 	# Leave out compiler output and downloaded archives, which are not used at run time.
 	rm -rf "$app/vendor/cache" "$app"/vendor/bundle/ruby/*/cache
 	find "$app/vendor/bundle" \( -name '*.o' -o -name gem_make.out -o -name mkmf.log \) -delete
@@ -376,16 +380,61 @@ build_meta() {
 			zaproxy) run=zaproxy ;;
 			bloodhound) run="konsole -e bloodhound" ;;
 			msfconsole) run="konsole -e msfconsole" ;;
+			wireshark) continue ;;   # Debian ships its own GUI launcher, org.wireshark.Wireshark.desktop
+			hashcat) run="konsole --hold -e valcon-hashcat --version" ;;
+			john) run="konsole --hold -e john" ;;
 			*) run="konsole --hold -e $name --help" ;;
 		esac
 		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=utilities-terminal\nCategories=X-Valcon-%s;\n' \
 			"$name" "$purpose" "$run" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
 	done < "$here/tools.list"
+	# Helper and one-click-install scripts.
+	for s in valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
+		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
+	done
 	# Maltego's licence does not allow others to distribute it.
 	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
 		"Download Maltego from its maker and install it under your own account" \
 		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
-	for stage in Discover Scan Validate; do
+	# Caido is not free software: Valcon cannot ship it, but its licence allows this download.
+	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=internet-web-browser\nCategories=X-Valcon-Validate;\n' \
+		"Install Caido, a web security proxy, from its maker" \
+		> "$root/usr/share/applications/valcon-get-caido.desktop"
+	# NetExec is free and open, but bundles Windows helpers Valcon may not redistribute.
+	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=utilities-terminal\nCategories=X-Valcon-Crack;\n' \
+		"Install NetExec (network execution, nxc) from its own source" \
+		> "$root/usr/share/applications/valcon-get-netexec.desktop"
+	# A placeholder that provides opencl-icd, so Hashcat installs without pulling pocl, its
+	# large (about 600 MB) processor backend. valcon-hashcat-backend installs pocl on demand;
+	# a graphics card driver brings its own backend.
+	local oroot=$work/root-opencl
+	mkdir -p "$oroot/DEBIAN" "$oroot/usr/share/doc/valcon-opencl-icd"
+	cat > "$oroot/usr/share/doc/valcon-opencl-icd/README" <<-'END'
+		This package installs nothing but the OpenCL loader. It exists so Hashcat can be
+		installed without pocl, its large processor backend. Install that backend with
+		valcon-hashcat-backend, or use a graphics card driver, which brings its own.
+	END
+	cat > "$oroot/DEBIAN/control" <<-END
+		Package: valcon-opencl-icd
+		Version: 1.0
+		Architecture: amd64
+		Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>
+		Provides: opencl-icd
+		Depends: ocl-icd-libopencl1
+		Section: libs
+		Priority: optional
+		Description: Lets Hashcat install without its large processor backend
+		 Hashcat needs an OpenCL backend. This satisfies that dependency without installing
+		 pocl (about 600 MB). Install the backend with valcon-hashcat-backend, or use a
+		 graphics card driver, which brings its own.
+	END
+	rm -f "$out/valcon-opencl-icd_"*.deb
+	dpkg-deb --root-owner-group -Zxz --build "$oroot" "$out" >/dev/null
+	say "built valcon-opencl-icd 1.0"
+	# tshark for Wireshark on the command line; the opencl placeholder for Hashcat; pipx and
+	# curl/openssl for the one-click installers above.
+	depends="$depends, tshark, valcon-opencl-icd, pipx, curl, openssl"
+	for stage in Discover Scan Validate Capture Crack; do
 		printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=folder\n' "$stage" \
 			> "$root/usr/share/desktop-directories/valcon-$stage.directory"
 	done
