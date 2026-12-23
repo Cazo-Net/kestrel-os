@@ -85,7 +85,7 @@ QStringList oddities(const QString &name, const QByteArray &head)
 	return odd;
 }
 
-static QString beginning(const QByteArray &head)
+static QString beginning(const QByteArray &head, int most = 40, int longest = 200)
 {
 	QStringDecoder utf8(QStringDecoder::Utf8);
 	const QString text = utf8.decode(head);
@@ -94,8 +94,8 @@ static QString beginning(const QByteArray &head)
 	QString out;
 	int lines = 0;
 	for (const QStringView line : QStringTokenizer(text, u'\n')) {
-		out += ::Look::shown(line.left(200).toString().replace(QLatin1Char('\t'), QLatin1String("    ")).remove(QLatin1Char('\r'))) + QLatin1Char('\n');
-		if (++lines == 40)
+		out += ::Look::shown(line.left(longest).toString().replace(QLatin1Char('\t'), QLatin1String("    ")).remove(QLatin1Char('\r'))) + QLatin1Char('\n');
+		if (++lines == most)
 			break;
 	}
 	return out.trimmed().isEmpty() ? QString() : out;
@@ -131,6 +131,23 @@ Look look(const QString &path)
 			found.text = beginning(head);
 	}
 	return found;
+}
+
+QString text(const QString &path)
+{
+	const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+	QFile file;
+	struct stat s;
+	if (fd < 0 || fstat(fd, &s) || !S_ISREG(s.st_mode) || !file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+		if (fd >= 0)
+			close(fd);
+		return {};
+	}
+	const QByteArray head = file.read(512 * 1024);
+	QString text = beginning(head, 20000, 2000);
+	if (!text.isEmpty() && (s.st_size > head.size() || head.count('\n') > 20000))
+		text += QStringLiteral("\n… The file goes on. Open it to see the rest.");
+	return text;
 }
 
 void hash(QPromise<QString> &promise, const QString &path)

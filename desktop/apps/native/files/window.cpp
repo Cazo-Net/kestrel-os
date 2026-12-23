@@ -4,6 +4,7 @@
 #include "facts.h"
 #include "look.h"
 #include "places.h"
+#include "quick.h"
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
@@ -212,6 +213,11 @@ Terminal *Window::terminal() const
 Places *Window::places() const
 {
 	return m_places;
+}
+
+Quick *Window::quickLook() const
+{
+	return m_quick;
 }
 
 QAction *Window::action(const QString &name) const
@@ -481,6 +487,9 @@ void Window::buildActions()
 	add(s("open"), s("Open"), s("document-open"), none, [this] {
 		open(pane()->view()->chosen());
 	});
+	add(s("quick"), s("Quick look"), s("view-preview"), {key("Space")}, [this] {
+		quick();
+	}, true);
 	add(s("open-tab"), s("Open in a new tab"), s("tab-new"), {key("Ctrl+Return")}, [this] {
 		for (const KFileItem &item : pane()->view()->chosen()) {
 			if (item.isDir())
@@ -1069,6 +1078,13 @@ void Window::count()
 	const bool unknown = items.isEmpty() && p->model()->folder().isNull(), busy = p->model()->isBusy();
 	if (!m_details->isHidden() && !(unknown && busy))	// more is known in a moment
 		m_details->show(items, folderItem(), !text.isEmpty() ? text : busy ? QStringLiteral("…") : unknown && !p->isSearch() ? QString() : QStringLiteral("nothing"));
+	if (m_quick && m_quick->isVisible()) {
+		const KFileItem current = items.contains(p->view()->current()) || items.isEmpty() ? p->view()->current() : items.first();
+		if (current.isNull())
+			m_quick->hide();
+		else
+			m_quick->look(current);
+	}
 
 	const auto enable = [this](const char *name, bool on) {
 		action(QString::fromLatin1(name))->setEnabled(on);
@@ -1086,6 +1102,7 @@ void Window::count()
 	enable("reopen-tab", !m_closed.isEmpty());
 	enable("cut", any && can.supportsMoving());
 	enable("copy", any);
+	enable("quick", any);
 	enable("rename", any && !trash && can.supportsMoving());
 	enable("trash", any && (hasTrash(p, can) ? can.supportsMoving() : can.supportsDeleting()));
 	enable("delete", any && can.supportsDeleting());
@@ -1271,6 +1288,31 @@ void Window::go(const QUrl &url)
 	pane()->go(url);
 }
 
+/** Show what is in the chosen file, without another program. */
+void Window::quick()
+{
+	const KFileItemList items = pane()->view()->chosen();
+	if (items.isEmpty())
+		return;
+	if (!m_quick) {
+		m_quick = new Quick(this);
+		connect(m_quick, &Quick::opened, this, [this](const KFileItem &item) {
+			open({item});
+		});
+		connect(m_quick, &Quick::moved, this, [this](QKeyEvent *event) {
+			if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right) {
+				pane()->view()->step((event->key() == Qt::Key_Right) == isLeftToRight() ? 1 : -1);
+				return;
+			}
+			QKeyEvent same(event->type(), event->key(), event->modifiers(), event->text(), event->isAutoRepeat());
+			QCoreApplication::sendEvent(pane()->view()->view(), &same);
+		});
+	}
+	const KFileItem current = pane()->view()->current();
+	m_quick->look(items.contains(current) ? current : items.first());
+	m_quick->activateWindow();
+}
+
 void Window::open(const KFileItemList &items)
 {
 	if (items.isEmpty())
@@ -1402,6 +1444,8 @@ QMenu *Window::menu(bool onFile)
 	}
 	if (items.size() == 1 && (p->isSearch() || !p->url().matches(KIO::upUrl(items.first().url()), QUrl::StripTrailingSlash)))
 		menu->addAction(act("show-folder"));
+	if (!can.isDirectory())
+		menu->addAction(act("quick"));
 	m_with->insertOpenWithActionsTo(nullptr, menu, {DESKTOP_FILE});
 	menu->addSeparator();
 	menu->addAction(act("cut"));

@@ -14,6 +14,7 @@ class KFilePlacesModel;
 class KNewFileMenu;
 class KUrlNavigator;
 class Places;
+class Quick;
 class QActionGroup;
 class QDropEvent;
 class QLabel;
@@ -58,6 +59,8 @@ public:
 	Terminal *terminal() const;
 	Places *places() const;
 	QAction *action(const QString &name) const;
+	/** The window that the space bar opens, or null as long as nobody asked for it. */
+	Quick *quickLook() const;
 
 	Tab *openTab(const QUrl &url, bool show = true);
 	void closeTab(int index);
@@ -101,6 +104,7 @@ private:
 	void undo();
 	void toOther(bool move);
 	void properties();
+	void quick();
 	void analyze(const QStringList &paths);
 	void split();
 	void showTerminal(bool show);
@@ -123,6 +127,7 @@ private:
 	QSlider *m_zoom;
 	Places *m_places;
 	Details *m_details;
+	QPointer<Quick> m_quick;
 	QTabBar *m_bar;
 	QStackedWidget *m_tabs;
 	QSplitter *m_across, *m_down;

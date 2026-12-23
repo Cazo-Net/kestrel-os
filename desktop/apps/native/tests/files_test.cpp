@@ -7,6 +7,7 @@
 #include "pane.h"
 #include "places.h"
 #include "previews.h"
+#include "quick.h"
 #include "service.h"
 #include "settings.h"
 #include "start.h"
@@ -37,10 +38,12 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -927,6 +930,94 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			QVERIFY2(l->textFormat() == Qt::PlainText || l->text().isEmpty() || !w->details()->isAncestorOf(l), qPrintable(l->text()));
 		const QString tip = w->pane()->view()->selection()->currentIndex().data(Qt::ToolTipRole).toString();
 		QVERIFY2(tip.contains("&lt;b&gt;bold"), qPrintable(tip));
+	}
+
+	void theQuickLook()
+	{
+		Folder f;
+		write(f("a notes.txt"), "First line\n\u202Ehidden\n");
+		write(f("b nothing.bin"), QByteArray("\0\1\2", 3));
+		QImage red(400, 200, QImage::Format_RGB32);
+		red.fill(Qt::red);
+		red.save(f("c red.png"));
+		{
+			QPdfWriter pdf(f("d two pages.pdf"));
+			QPainter p(&pdf);
+			p.drawPoint(0, 0);
+			pdf.newPage();
+			p.fillRect(0, 0, 90000, 90000, Qt::blue);
+		}
+		QDir(f("")).mkdir("e folder");
+		Shown w(url(f("")));
+		w.choose({"a notes.txt"});
+		w->pane()->setFocus();
+		w.key(Qt::Key_Space);
+		Quick *q = w->quickLook();
+		QVERIFY(q && q->isVisible());
+		QVERIFY(waitForKeys(q));
+		auto *text = q->findChild<QPlainTextEdit *>();
+		QTRY_VERIFY(text->isVisible());
+		QVERIFY2(text->toPlainText().startsWith("First line\n\uFFFDhidden"), qPrintable(text->toPlainText()));
+		const auto inside = [q] {
+			auto *what = q->findChild<QStackedWidget *>();
+			return what->grab().toImage().pixelColor(what->rect().center());
+		};
+		const auto press = [q](Qt::Key key) {
+			QTest::keyClick(q, key);
+			QTest::qWait(80);
+		};
+
+		// The arrows go to the next file in the folder, and the window stays
+		press(Qt::Key_Right);
+		QCOMPARE(q->item().text(), QString("b nothing.bin"));
+		QTest::qWait(200);
+		QVERIFY(!text->isVisible());
+		press(Qt::Key_Left);
+		QCOMPARE(q->item().text(), QString("a notes.txt"));
+		QTRY_VERIFY(text->isVisible());
+		w->pane()->view()->setMode(FileView::Details);
+		press(Qt::Key_Down);
+		QCOMPARE(q->item().text(), QString("b nothing.bin"));
+		w->pane()->view()->setMode(FileView::Tiles);
+		if (!Previews::sandbox(Previews::program).isEmpty()) {
+			w.choose({"c red.png"});
+			QCOMPARE(q->item().text(), QString("c red.png"));
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::red), 20000);
+			w.choose({"d two pages.pdf"});
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
+			press(Qt::Key_PageDown);
+			QCOMPARE(q->page(), 1);
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::blue), 20000);
+			press(Qt::Key_PageDown);
+			QCOMPARE(q->page(), 1);	// it was the last one
+			press(Qt::Key_PageUp);
+			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
+		}
+		w.choose({"e folder"});
+		QCOMPARE(q->item().text(), QString("e folder"));
+		press(Qt::Key_Return);	// opens it
+		QVERIFY(!q->isVisible());
+		w.wait();
+		QCOMPARE(w->pane()->url().fileName(), QString("e folder"));
+
+		w->pane()->back();
+		w.wait();
+		w->activateWindow();
+		QVERIFY(waitForKeys(w.w));
+		w.choose({"a notes.txt"});
+		w.run("quick");
+		QVERIFY(waitForKeys(q));
+		press(Qt::Key_Space);
+		QVERIFY(!q->isVisible());
+
+		// A space in a name is a space
+		w->activateWindow();
+		QVERIFY(waitForKeys(w.w));
+		w.run("rename");
+		QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
+		w.key(Qt::Key_Space);
+		QVERIFY(!q->isVisible());
+		w.key(Qt::Key_Escape);
 	}
 
 	void theTerminal()

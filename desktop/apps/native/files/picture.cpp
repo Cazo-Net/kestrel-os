@@ -14,13 +14,15 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static QImage document(QFile &file, int size, PictureReply &reply)
+#include <climits>
+
+static QImage document(QFile &file, int size, int number, PictureReply &reply)
 {
 	const std::unique_ptr<Poppler::Document> d = Poppler::Document::load(&file);
 	if (!d || d->isLocked())
 		return {};
 	reply.pages = d->numPages();
-	const std::unique_ptr<Poppler::Page> page = d->page(0);
+	const std::unique_ptr<Poppler::Page> page = number < reply.pages ? d->page(number) : nullptr;
 	if (!page)
 		return {};
 	d->setRenderHint(Poppler::Document::Antialiasing);
@@ -130,7 +132,7 @@ int main(int argc, char **argv)
 		{
 			QFile file;
 			if (file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
-				image = file.peek(1024).contains("%PDF-") ? document(file, size, reply) : picture(file, size, reply);
+				image = file.peek(1024).contains("%PDF-") ? document(file, size, int(std::min<std::uint32_t>(wish.page, INT_MAX)), reply) : picture(file, size, reply);
 			}
 		}
 		if (!image.isNull())

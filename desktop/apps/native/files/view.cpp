@@ -555,6 +555,15 @@ void FileView::choose(const QList<QUrl> &urls)
 	view()->scrollTo(first);
 }
 
+void FileView::step(int by)
+{
+	const QModelIndex next = m_model->index(selection()->currentIndex().row() + by, FolderModel::Name);
+	if (!next.isValid())
+		return;
+	selection()->setCurrentIndex(next, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+	view()->scrollTo(next);
+}
+
 void FileView::chooseAll()
 {
 	view()->selectAll();

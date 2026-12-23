@@ -25,10 +25,10 @@ public:
 	/** Whether there can be a picture of such a file. */
 	static bool can(const KFileItem &item);
 	/** The picture, if it is there. If not, ready() follows once it is. */
-	QPixmap get(const KFileItem &item, int size);
-	const Picture *find(const KFileItem &item, int size) const;
+	QPixmap get(const KFileItem &item, int size, int page = 0);
+	const Picture *find(const KFileItem &item, int size, int page = 0) const;
 	/** Whether the file was tried, and has no picture. */
-	bool failed(const KFileItem &item, int size) const;
+	bool failed(const KFileItem &item, int size, int page = 0) const;
 	/** Drop all wishes that nobody has begun with. */
 	void forget();
 
@@ -46,11 +46,11 @@ private:
 	struct Wish {
 		QUrl url;
 		QString key, path;
-		int size;
+		int size, page;
 	};
 
 	Previews();
-	static QString key(const KFileItem &item, int size);
+	static QString key(const KFileItem &item, int size, int page);
 	void next();
 	void take(Helper *helper, const Wish &wish, const Picture &picture);
 	void lost(Helper *helper);
