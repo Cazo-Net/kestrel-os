@@ -73,7 +73,8 @@ def main():
         return vm.run(f"s=$(qdbus6 | grep -o 'org.kde.konsole-[0-9]*' | tail -1); qdbus6 $s {what}")[1]
 
     def bar():
-        """The side bar: its edge brings it up, also where it was moved to and on a smaller screen."""
+        """The side bar where it hides: its edge brings it up, also where it was moved to and on a smaller screen."""
+        hiding = vm.run("valcon-desktop bar-hiding; valcon-desktop bar-hiding autohide")[1]
         vm.point(960, 500)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
@@ -89,13 +90,12 @@ def main():
                 time.sleep(.5)
             return True
 
-        hiding = vm.run("valcon-desktop bar-hiding")[1]
         vm.point(0, 540)
         shown = becomes(True, 5 * SLOW)
         vm.screenshot("2-bar")
         vm.point(960, 500)
-        check("The bar shows when the pointer touches the edge, and hides again",
-              hiding == "autohide" and shown and becomes(False, 5 * SLOW), hiding)
+        check("The bar always shows, and where it is set to hide, the pointer brings it out at the edge",
+              hiding == "none" and shown and becomes(False, 5 * SLOW), hiding)
         quick = []
         for _ in range(5):
             vm.point(0, 540)
@@ -363,7 +363,7 @@ def main():
         check("A theme can be chosen with the keyboard, and only Enter chooses", early.startswith("* dark") and rc == 0, f"{early}, then {out}")
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop bar-hiding; ls ~/.local/share/wallpapers | wc -l")
-        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "autohide", "1"], out.replace("\n", " "))
+        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "none", "1"], out.replace("\n", " "))
 
     def shortcuts():
         """The keys that desktop_test.py does not press."""

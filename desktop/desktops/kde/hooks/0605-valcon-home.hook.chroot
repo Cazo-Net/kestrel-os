@@ -40,15 +40,21 @@ change(home / "contents/ui/main.qml",
        (r"(?<=onDrop: event => \{\n)", """            const app = String(event.mimeData.url);
             if (event.mimeData.urls.length === 1 && /^(file:\\/\\/\\/usr\\/share\\/applications\\/[^\\/]+|applications:[^\\/]+)\\.desktop$/.test(app)) {
                 handleDragEnd(folderViewLayer.view);
-                folderViewLayer.view.dropApp(app, mapToItem(folderViewLayer.view, event.x, event.y));
+                folderViewLayer.view.dropApp(app, event.x, event.y);
                 return;
             }
 """))
 # An application that is dropped becomes an icon at that place, without the question "Copy or link?".
-change(home / "contents/ui/FolderView.qml", (r"(?=    function linkHere\()", """    property var dropped
-    function dropApp(url, pos) {
-        dropped = {x: pos.x, y: pos.y, name: url.replace(/.*[:\\/]/, "")};
-        dir.linkHere(url);
+change(home / "contents/ui/FolderView.qml", (r"(?<=function linkHere\(sourceUrl\) \{\n)", """        if (positioner.indexForUrl(iconOf(sourceUrl)) !== -1) {
+            return;     // it has its icon already
+        }
+"""), (r"(?=    function linkHere\()", """    property var dropped
+    function iconOf(app) {
+        return Folder.DesktopSchemeHelper.getFileUrl(`desktop:/${String(app).replace(/.*[:\\/]/, "")}`);
+    }
+    function dropApp(url, x, y) {
+        dropped = {x, y, icon: iconOf(url)};
+        positioner.indexForUrl(dropped.icon) === -1 ? dir.linkHere(url) : place();
     }
     Connections {
         target: dir
@@ -58,12 +64,14 @@ change(home / "contents/ui/FolderView.qml", (r"(?=    function linkHere\()", """
     }
     function place() {
         if (dropped) {
-            dir.move(dropped.x, dropped.y, [`${dir.resolvedUrl}/${dropped.name}`]);
+            dir.move(dropped.x, dropped.y, [dropped.icon]);
             dropped = null;
         }
     }
 
-"""))
+"""),
+       # The place of a drop counts from the whole desktop, and the icons use only a part of it.
+       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"))
 # An application's icon is a link to its .desktop file. It needs no arrow and no slanted name.
 change(home / "contents/ui/FolderItemDelegate.qml", ("font.italic: model.isLink", "font.italic: model.isLink && !String(model.linkDestinationUrl).endsWith('.desktop')"))
 shutil.move(ours / "Home.qml", home / "contents/ui/Home.qml")
