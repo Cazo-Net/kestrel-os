@@ -288,6 +288,10 @@ build_msfconsole() {
 			die "the Ruby libraries of Metasploit do not match metasploit-gems.sha256 (got $sums)"
 		bundle install --local --quiet --jobs "$(nproc)"
 	)
+	# Rails takes the folder with this file as Metasploit's own. Without it, that is the folder
+	# where the user starts it: Metasploit then runs Ruby code from a "lib" folder there, such
+	# as one in a downloaded archive, and crashes in "/".
+	touch "$app/config.ru"
 	# Leave out compiler output and downloaded archives, which are not used at run time.
 	rm -rf "$app/vendor/cache" "$app"/vendor/bundle/ruby/*/cache
 	find "$app/vendor/bundle" \( -name '*.o' -o -name gem_make.out -o -name mkmf.log \) -delete
