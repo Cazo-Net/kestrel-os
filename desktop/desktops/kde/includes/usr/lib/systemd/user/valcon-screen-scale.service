@@ -10,5 +10,5 @@ Type=oneshot
 # KWin has not saved any yet.
 ExecCondition=/bin/sh -c "[ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json"
 ExecStart=/usr/libexec/valcon-screen-scale
-TimeoutStartSec=20
+TimeoutStartSec=45
 Slice=background.slice
