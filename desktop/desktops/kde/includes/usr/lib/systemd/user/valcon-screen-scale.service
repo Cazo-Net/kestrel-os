@@ -11,5 +11,5 @@ Type=oneshot
 ExecCondition=/bin/sh -c "[ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json"
 # "-": when KWin is too busy to answer, its own scale stays, and the login goes on.
 ExecStart=-/usr/libexec/valcon-screen-scale
-TimeoutStartSec=65
+TimeoutStartSec=90
 Slice=background.slice

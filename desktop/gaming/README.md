@@ -20,7 +20,7 @@ account of its own for games. The image contains no part of Steam.
 
 ### How Valcon notices a game
 
-All of this can be changed under **Games** in Valcon Settings: game mode, its message, the frame limit and the frame
+All of this can be changed under **System**, **Games** in Valcon Settings: game mode, its message, the frame limit and the frame
 counter. The page also lists all games with a **Play** button, and adds others: an app that is installed, or a file.
 
 - **Games in Steam.** Steam starts each game through a helper of its own, which Valcon looks for every second while no

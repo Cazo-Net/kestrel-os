@@ -25,7 +25,7 @@ for what in $next; do
 	backup) valcon-backup ;;
 	games) # A small message, not a window. It goes away by itself.
 		[ "$(notify-send -a "Valcon Gaming" -i valcon-gaming -t 12000 --action=open="Open Games" "Ready for your games" \
-			"Get Steam and the driver for your graphics card in Settings, under Games.")" != open ] || valcon-settings games
+			"Get Steam and the driver for your graphics card in Settings, under System, Games.")" != open ] || valcon-settings games
 		;;
 	esac
 done

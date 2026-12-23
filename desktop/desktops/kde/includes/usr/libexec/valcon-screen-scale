@@ -25,7 +25,7 @@ def screens(*changes):
     """Run kscreen-doctor. It can wait for ever when KWin is too busy to answer, as at login."""
     for _ in range(3):
         try:
-            return subprocess.run(["kscreen-doctor", *changes], check=True, stdout=subprocess.PIPE, text=True, timeout=10).stdout
+            return subprocess.run(["kscreen-doctor", *changes], check=True, stdout=subprocess.PIPE, text=True, timeout=20).stdout
         except subprocess.TimeoutExpired:
             pass
     raise SystemExit("KWin does not answer")
