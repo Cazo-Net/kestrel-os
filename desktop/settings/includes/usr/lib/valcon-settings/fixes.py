@@ -3,7 +3,6 @@
 Each function returns one or two sentences for the user. It changes as little as it can: starting
 a service or an adapter again comes last, because programs notice that.
 """
-import http.client
 import json
 import re
 import time
@@ -144,6 +143,7 @@ def bluetooth():
 
 def answer():
     """What a web server says: "yes", "portal" for a network that wants a sign-in first, or ""."""
+    import http.client     # only here, because it takes a while to load
     try:
         found = run("getent", "ahosts", SERVER, timeout=8).split()
     except Failed:
