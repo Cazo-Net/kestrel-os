@@ -6,7 +6,7 @@
  * and which nobody has to give up first. It takes over in the middle of the falcon's flight and
  * returns as soon as the display is free. Its child flies the falcon.
  *
- * --login does the same on the root window of the login screen's X server, until the login screen has
+ * --login THEME does the same on the root window of the login screen's X server, until the login screen has
  * loaded. valcon-login-start runs it.
  *
  * scene.h comes from generate.py: the names and places of the pictures in a folder.
@@ -34,13 +34,13 @@
 #include "scene.h"
 
 #define BOOT "/run/valcon-startup"
-#define LOGIN "/run/valcon-login"
 #define PLACE "/run/valcon-falcon" /* Where the falcon is, so that --login and Splash.qml go on from there. */
 #define PICTURES (FIRST + ROUND)
 #define WAITING "valcon-drawing.service valcon-background.target"
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
 
 static int login; /* Whether this is the flight before the login screen. */
+static const char *theme = "dark"; /* The colors of that one. The boot screen's pictures have theirs already. */
 static int framebuffer = -1;
 static Display *server; /* The login screen's X server. */
 static XImage *image;   /* "screen" in the words of that server. */
@@ -182,12 +182,21 @@ static int ignore(Display *from, XErrorEvent *error)
 	return 0;
 }
 
+static int picture(struct picture *picture, const char *name)
+{
+	char path[64];
+
+	if (login)
+		return load_pieces(picture, name, theme);
+	snprintf(path, sizeof path, BOOT "/%s.png", name);
+	return load(picture, path);
+}
+
 /* Draw the scene without the falcon, as Plymouth shows it. Returns whether the falcon can fly here. */
 static int prepare(int *left, int *top)
 {
 	const char *files[] = {"mark", "name"};
 	const short *places[] = {mark, name};
-	char path[64];
 
 	/* With several displays the kernel shows one picture on all of them, at the size of the smallest. */
 	if (count("/sys/class/drm/*/status", "connected") > 1)
@@ -205,8 +214,7 @@ static int prepare(int *left, int *top)
 	*top = (int)mode.yres / 2 - HEIGHT / 2;
 	for (int i = 0; i < 2; i++) {
 		struct picture part;
-		snprintf(path, sizeof path, "%s/%s.png", i == 1 ? "/usr/share/valcon/startup" : login ? LOGIN : BOOT, files[i]);
-		if (!load(&part, path))
+		if (!(i == 1 ? load(&part, PIECES "/name.png") : picture(&part, files[i])))
 			return 0;
 		part.x = *left + places[i][0];
 		part.y = *top + places[i][1];
@@ -285,10 +293,10 @@ static void show(int number, int left, int top)
 	static struct picture pictures[PICTURES];
 	static int from, to; /* The rows with the picture before this one. */
 	struct picture *falcon = &pictures[number];
-	char path[64];
+	char file[16];
 
-	snprintf(path, sizeof path, "%s/%d.png", login ? LOGIN : BOOT, number);
-	if (!falcon->pixels && !load(falcon, path))
+	snprintf(file, sizeof file, "%d", number);
+	if (!falcon->pixels && !picture(falcon, file))
 		return;
 	falcon->x = left + place[number][0];
 	falcon->y = top + place[number][1];
@@ -338,7 +346,9 @@ int main(int arguments, char **argument)
 	char before[1024] = "";
 	int left = 0, top = 0, number, step = 1, ended = 0;
 
-	login = arguments == 2 && !strcmp(argument[1], "--login");
+	login = arguments > 1 && !strcmp(argument[1], "--login");
+	if (arguments > 2)
+		theme = argument[2];
 	/* It needs little time, but at the right moment, while everything else starts too. */
 	setpriority(PRIO_PROCESS, 0, -10);
 	int flying = prepare(&left, &top);
@@ -414,7 +424,7 @@ int main(int arguments, char **argument)
 		XSetWindowBackgroundPixmap(server, root, background);
 		XCloseDisplay(server);
 		/* Now that the login screen shows, everything can start that had to wait for it. */
-		return execl("/bin/sh", "sh", "-c", "rm -rf " LOGIN "; exec systemctl start --no-block " WAITING, NULL);
+		return execl("/bin/sh", "sh", "-c", "exec systemctl start --no-block " WAITING, NULL);
 	}
 	/* The kernel shows this framebuffer again when a display server has ended. */
 	if (flying)

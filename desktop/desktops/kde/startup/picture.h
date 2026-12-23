@@ -1,18 +1,18 @@
-/* The startup's pictures: read one from a file, and lay one over another. */
+/* The startup's pictures: read one from a file or from its pieces, and lay one over another. */
 #include <png.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
+
+#define PIECES "/usr/share/valcon/startup"
 
 /* A picture with a palette: one byte for each pixel, and the colors of these. */
 struct picture { int x, y, width, height; uint8_t *pixels; uint32_t colors[256]; };
 
-static int load(struct picture *picture, const char *path)
+/* Read the rest of a picture after its beginning has been read. */
+static int finish(struct picture *picture, png_image png)
 {
-	png_image png = {.version = PNG_IMAGE_VERSION};
-
-	picture->pixels = NULL;
-	if (!png_image_begin_read_from_file(&png, path))
-		return 0;
 	png.format = PNG_FORMAT_BGRA_COLORMAP;
 	picture->width = png.width;
 	picture->height = png.height;
@@ -23,6 +23,49 @@ static int load(struct picture *picture, const char *path)
 	free(picture->pixels);
 	picture->pixels = NULL;
 	return 0;
+}
+
+static int load(struct picture *picture, const char *path)
+{
+	png_image png = {.version = PNG_IMAGE_VERSION};
+
+	picture->pixels = NULL;
+	return png_image_begin_read_from_file(&png, path) && finish(picture, png);
+}
+
+/* Read a picture in the colors of a theme from the pieces that generate.py cut. valcon-startup-pictures
+   puts all of them together at once, which takes a slow computer some seconds. */
+static int load_pieces(struct picture *picture, const char *name, const char *theme)
+{
+	enum { ENTRY = 110, SPACE = 1 << 21 }; /* cpio's description of a file, before the file's name */
+	static char *bytes;
+	png_image png = {.version = PNG_IMAGE_VERSION};
+	char path[3][300];
+	size_t length = 0;
+	unsigned name_length;
+
+	picture->pixels = NULL;
+	if (!bytes && !(bytes = malloc(SPACE)))
+		return 0;
+	/* Pictures called "solid" have a palette without transparency. */
+	snprintf(path[0], sizeof *path, PIECES "/%s.solid.1", name);
+	const char *solid = access(path[0], R_OK) ? "" : ".solid";
+	snprintf(path[0], sizeof *path, PIECES "/%s%s.1", name, solid);
+	snprintf(path[1], sizeof *path, PIECES "/%s%s.palette", theme, solid);
+	snprintf(path[2], sizeof *path, PIECES "/%s%s.2", name, solid);
+	if (access(path[1], R_OK))
+		snprintf(path[1], sizeof *path, PIECES "/dark%s.palette", solid);
+	for (int i = 0; i < 3; i++) {
+		FILE *file = fopen(path[i], "r");
+		if (!file)
+			return 0;
+		length += fread(bytes + length, 1, SPACE - length, file);
+		fclose(file);
+	}
+	if (length <= ENTRY || length == SPACE || sscanf(bytes + ENTRY - 16, "%8x", &name_length) != 1)
+		return 0;
+	size_t begin = (ENTRY + (size_t)name_length + 3) & ~(size_t)3;
+	return begin < length && png_image_begin_read_from_memory(&png, bytes + begin, length - begin) && finish(picture, png);
 }
 
 /* Lay a picture over what is in the memory of a display. Parts outside the display are left out. Solid
