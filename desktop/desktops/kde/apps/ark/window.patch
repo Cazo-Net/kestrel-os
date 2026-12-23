@@ -1,0 +1,768 @@
+diff --git a/app/CMakeLists.txt b/app/CMakeLists.txt
+index d049ed2..cbe6561 100644
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -13,8 +13,10 @@ target_sources(ark PRIVATE
+     batchextract.h
+     mainwindow.cpp
+     mainwindow.h
+-    welcomeview/welcomeview.cpp
+-    welcomeview/welcomeview.h
++    ../valcon/startpage.cpp
++    ../valcon/startpage.h
++    ../valcon/look.cpp
++    ../valcon/look.h
+     welcomeview/recentfilesmodel.cpp
+     welcomeview/recentfilesmodel.h
+     ark.qrc
+@@ -26,7 +28,7 @@ ecm_qt_declare_logging_category(ark
+     CATEGORY_NAME ark.main DESCRIPTION "Ark Main" EXPORT ARK)
+ 
+ 
+-ki18n_wrap_ui(ark welcomeview/welcomeview.ui)
++target_include_directories(ark PRIVATE ../valcon ${CMAKE_CURRENT_SOURCE_DIR})
+ 
+ # For Mac and Windows.
+ file(GLOB ICONS_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/icons/*-apps-ark.png")
+diff --git a/app/main.cpp b/app/main.cpp
+index 5027d84..ae943f7 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -73,7 +73,7 @@ int main(int argc, char **argv)
+     KLocalizedString::setApplicationDomain(QByteArrayLiteral("ark"));
+ 
+     KAboutData aboutData(QStringLiteral("ark"),
+-                         i18n("Ark"),
++                         i18n("Archive Manager"),
+                          QStringLiteral(ARK_VERSION_STRING),
+                          i18n("KDE Archiving tool"),
+                          KAboutLicense::GPL,
+diff --git a/app/mainwindow.cpp b/app/mainwindow.cpp
+index 11f85cc..d9c4e19 100644
+--- a/app/mainwindow.cpp
++++ b/app/mainwindow.cpp
+@@ -15,6 +15,7 @@
+ #include "pluginmanager.h"
+ #include "settingsdialog.h"
+ #include "settingspage.h"
++#include "startpage.h"
+ 
+ #include <KActionCollection>
+ #include <KConfigDialog>
+@@ -39,6 +40,7 @@
+ #include <QMimeData>
+ #include <QPointer>
+ #include <QStatusBar>
++#include <QToolButton>
+ 
+ static constexpr char SIDEBAR_LOCKED_KEY[] = "LockSidebar";
+ static constexpr char SIDEBAR_VISIBLE_KEY[] = "ShowSidebar";
+@@ -164,7 +166,7 @@ bool MainWindow::loadPart()
+     m_part = KPluginFactory::instantiatePlugin<KParts::ReadWritePart>(KPluginMetaData(QStringLiteral("kf6/parts/arkpart"))).plugin;
+ 
+     if (!m_part) {
+-        KMessageBox::error(this, i18n("Unable to find Ark's KPart component, please check your installation."));
++        KMessageBox::error(this, i18n("Unable to find the part of this program that shows archives, please check your installation."));
+         qCWarning(ARK_LOG) << "Error loading Ark KPart.";
+         return false;
+     }
+@@ -191,7 +193,7 @@ bool MainWindow::loadPart()
+ 
+     setupActions();
+ 
+-    m_welcomeView = new WelcomeView(this);
++    m_welcomeView = new StartPage(this);
+     m_windowContents->addWidget(m_welcomeView);
+ 
+     QWidget *partwidget = m_part->widget();
+@@ -217,6 +219,11 @@ bool MainWindow::loadPart()
+ 
+     createGUI(m_part);
+ 
++    // the command that is used most stands out as a button
++    if (auto *button = qobject_cast<QToolButton *>(toolBar()->widgetForAction(m_part->actionCollection()->action(QStringLiteral("extract"))))) {
++        button->setAutoRaise(false);
++    }
++
+     // FIXME: workaround for BUG 171080
+     showMenuBarAction->setChecked(!menuBar()->isHidden());
+ 
+@@ -264,6 +271,9 @@ void MainWindow::hideWelcomeScreen()
+     Q_ASSERT(m_part->widget());
+     m_sidebar->setVisible(m_showSidebarAction->isChecked());
+     m_windowContents->setCurrentWidget(m_part->widget());
++    if (!focusWidget() || !m_part->widget()->isAncestorOf(focusWidget())) {
++        m_part->widget()->setFocus();
++    }
+     m_showSidebarAction->setEnabled(true);
+ }
+ 
+@@ -305,7 +315,7 @@ void MainWindow::setupActions()
+         Qt::QueuedConnection);
+ 
+     m_showSidebarAction = m_part->actionCollection()->action(QStringLiteral("show-infopanel"));
+-    m_showSidebarAction->setIcon(QIcon::fromTheme(QStringLiteral("sidebar-show-symbolic")));
++    m_showSidebarAction->setIcon(QIcon::fromTheme(QStringLiteral("documentinfo")));
+     m_showSidebarAction->disconnect();
+     connect(m_showSidebarAction, &QAction::triggered, m_sidebar, &Sidebar::setVisible);
+ 
+@@ -426,7 +436,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
+ // Set a sane default window size
+ QSize MainWindow::sizeHint() const
+ {
+-    return QSize(950, 600);
++    return QSize(1120, 720);
+ }
+ 
+ void MainWindow::quit()
+diff --git a/app/mainwindow.h b/app/mainwindow.h
+index b81a9d0..191f408 100644
+--- a/app/mainwindow.h
++++ b/app/mainwindow.h
+@@ -12,8 +12,6 @@
+ #include <KParts/OpenUrlArguments>
+ #include <QStackedWidget>
+ 
+-#include "welcomeview/welcomeview.h"
+-
+ namespace KParts
+ {
+ class ReadWritePart;
+@@ -21,6 +19,7 @@ class ReadWritePart;
+ 
+ class KRecentFilesMenu;
+ class Sidebar;
++class StartPage;
+ 
+ class MainWindow : public KParts::MainWindow
+ {
+@@ -65,7 +64,7 @@ private:
+     QAction *m_openAction;
+     QAction *m_newAction;
+     KParts::OpenUrlArguments m_openArgs;
+-    WelcomeView *m_welcomeView;
++    StartPage *m_welcomeView;
+     QStackedWidget *m_windowContents;
+     Sidebar *m_sidebar = nullptr;
+     QAction *m_showSidebarAction = nullptr;
+diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
+index f477472..d931ae8 100644
+--- a/autotests/CMakeLists.txt
++++ b/autotests/CMakeLists.txt
+@@ -4,3 +4,4 @@ add_subdirectory(app)
+ add_subdirectory(testhelper)
+ add_subdirectory(kerfuffle)
+ add_subdirectory(plugins)
++add_subdirectory(valcon)
+diff --git a/kerfuffle/ark.kcfg b/kerfuffle/ark.kcfg
+index 4777bfb..6c6a2af 100644
+--- a/kerfuffle/ark.kcfg
++++ b/kerfuffle/ark.kcfg
+@@ -24,7 +24,7 @@
+ 			<default>false</default>
+ 		</entry>
+ 		<entry name="closeAfterExtraction" type="Bool">
+-			<label>Close Ark after extraction.</label>
++			<label>Close this program after extraction.</label>
+ 			<default>false</default>
+ 		</entry>
+ 		<entry name="preservePaths" type="Bool">
+diff --git a/kerfuffle/cliinterface.cpp b/kerfuffle/cliinterface.cpp
+index 8658aad..9ac91d3 100644
+--- a/kerfuffle/cliinterface.cpp
++++ b/kerfuffle/cliinterface.cpp
+@@ -893,7 +893,7 @@ bool CliInterface::handleLine(const QString &line)
+         if (isPasswordPrompt(line)) {
+             qCDebug(ARK_LOG) << "Found a password prompt";
+ 
+-            Q_EMIT error(i18n("Ark does not currently support testing this archive."));
++            Q_EMIT error(i18n("There is no support yet for testing this archive."));
+             return false;
+         }
+ 
+diff --git a/kerfuffle/extractiondialog.ui b/kerfuffle/extractiondialog.ui
+index 714f3d0..f8695df 100644
+--- a/kerfuffle/extractiondialog.ui
++++ b/kerfuffle/extractiondialog.ui
+@@ -129,7 +129,7 @@
+       <item row="3" column="0">
+        <widget class="QCheckBox" name="closeAfterExtraction">
+         <property name="text">
+-         <string>Close &amp;Ark after extraction</string>
++         <string>Close &amp;Ark afteramp;Close this program after extraction</string>
+         </property>
+        </widget>
+       </item>
+diff --git a/kerfuffle/extractionsettingspage.ui b/kerfuffle/extractionsettingspage.ui
+index 53c68f2..273c4c3 100644
+--- a/kerfuffle/extractionsettingspage.ui
++++ b/kerfuffle/extractionsettingspage.ui
+@@ -21,7 +21,7 @@
+    <item>
+     <widget class="QCheckBox" name="kcfg_closeAfterExtraction">
+      <property name="text">
+-      <string>Close Ark after extraction</string>
++      <string>Close this program after extraction</string>
+      </property>
+     </widget>
+    </item>
+diff --git a/kerfuffle/jobs.cpp b/kerfuffle/jobs.cpp
+index 3a2f40f..53b0551 100644
+--- a/kerfuffle/jobs.cpp
++++ b/kerfuffle/jobs.cpp
+@@ -97,7 +97,7 @@ QString Job::errorString() const
+ 
+     if (archive()) {
+         if (archive()->error() == NoPlugin) {
+-            return i18n("No suitable plugin found. Ark does not seem to support this file type.");
++            return i18n("No suitable plugin found. This file type does not seem to be supported.");
+         }
+ 
+         if (archive()->error() == FailedPlugin) {
+diff --git a/kerfuffle/propertiesdialog.cpp b/kerfuffle/propertiesdialog.cpp
+index 3755820..c2919e9 100644
+--- a/kerfuffle/propertiesdialog.cpp
++++ b/kerfuffle/propertiesdialog.cpp
+@@ -16,7 +16,7 @@
+ #include <QIcon>
+ #include <QtConcurrentRun>
+ 
+-#include <KIO/Global>
++#include <KFormat>
+ 
+ namespace Kerfuffle
+ {
+@@ -32,6 +32,12 @@ public:
+     }
+ };
+ 
++/** As the window shows it. */
++static QString shownSize(qulonglong size)
++{
++    return KFormat().formatByteSize(size, 1, KFormat::MetricBinaryDialect);
++}
++
+ PropertiesDialog::PropertiesDialog(QWidget *parent, Archive *archive, qulonglong numberOfFiles, qulonglong numberOfFolders, qulonglong size)
+     : QDialog(parent, Qt::Dialog)
+ {
+@@ -50,8 +56,8 @@ PropertiesDialog::PropertiesDialog(QWidget *parent, Archive *archive, qulonglong
+     m_ui->lblMultiVolume->setText(archive->isMultiVolume() ? i18n("yes (%1 volumes)", archive->numberOfVolumes()) : i18n("no"));
+     m_ui->lblHasComment->setText(archive->hasComment() ? i18n("yes") : i18n("no"));
+     m_ui->lblNumberOfEntries->setText(i18np("%1 file", "%1 files", numberOfFiles) + i18np(", %1 folder", ", %1 folders", numberOfFolders));
+-    m_ui->lblUnpackedSize->setText(KIO::convertSize(size));
+-    m_ui->lblPackedSize->setText(KIO::convertSize(archive->packedSize()));
++    m_ui->lblUnpackedSize->setText(shownSize(size));
++    m_ui->lblPackedSize->setText(shownSize(archive->packedSize()));
+     m_ui->lblCompressionRatio->setText(QString::number(float(archive->unpackedSize()) / float(archive->packedSize()), 'f', 1));
+     m_ui->lblLastModified->setText(fi.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+     m_ui->lblMD5->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+diff --git a/part/CMakeLists.txt b/part/CMakeLists.txt
+index 6e9a2de..39bb84d 100644
+--- a/part/CMakeLists.txt
++++ b/part/CMakeLists.txt
+@@ -3,7 +3,8 @@ add_library(arkpart MODULE)
+ target_sources(arkpart PRIVATE
+     factory.cpp
+     part.cpp
+-    infopanel.cpp
++    ../valcon/infocard.cpp
++    ../valcon/look.cpp
+     arkviewer.cpp
+     archivemodel.cpp
+     archivesortfiltermodel.cpp
+@@ -13,7 +14,8 @@ target_sources(arkpart PRIVATE
+ 
+     factory.h
+     part.h
+-    infopanel.h
++    ../valcon/infocard.h
++    ../valcon/look.h
+     arkviewer.h
+     archivemodel.h
+     archivesortfiltermodel.h
+@@ -31,9 +33,9 @@ ecm_qt_declare_logging_category(arkpart
+ set(ark_adaptor_SRCS)
+ qt_add_dbus_adaptor(ark_adaptor_SRCS dnddbusinterface.xml part.h Ark::Part)
+ target_sources(arkpart PRIVATE ${ark_adaptor_SRCS})
++target_include_directories(arkpart PRIVATE ../valcon ${CMAKE_CURRENT_SOURCE_DIR})
+ ki18n_wrap_ui(arkpart
+     arkviewer.ui
+-    infopanel.ui
+     jobtracker.ui)
+ 
+ 
+diff --git a/part/archivemodel.cpp b/part/archivemodel.cpp
+index e569393..30610e9 100644
+--- a/part/archivemodel.cpp
++++ b/part/archivemodel.cpp
+@@ -8,6 +8,7 @@
+ */
+ 
+ #include "archivemodel.h"
++#include "look.h"
+ #include "ark_debug.h"
+ #include "jobs.h"
+ #include "qstringtokenizer.h"
+@@ -74,7 +75,7 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const
+                 if (!entry->property("link").toString().isEmpty()) {
+                     return QVariant();
+                 } else {
+-                    return KIO::convertSize(entry->property("size").toULongLong());
++                    return Look::size(entry->property("size").toULongLong());
+                 }
+             case CompressedSize:
+                 if (entry->isDir() || !entry->property("link").toString().isEmpty()) {
+@@ -82,7 +83,7 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const
+                 } else {
+                     qulonglong compressedSize = entry->property("compressedSize").toULongLong();
+                     if (compressedSize != 0) {
+-                        return KIO::convertSize(compressedSize);
++                        return Look::size(compressedSize);
+                     } else {
+                         return QVariant();
+                     }
+@@ -114,7 +115,7 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const
+             if (index.column() == 0) {
+                 Archive::Entry *e = static_cast<Archive::Entry *>(index.internalPointer());
+                 QIcon::Mode mode = (filesToMove.contains(e->fullPath())) ? QIcon::Disabled : QIcon::Normal;
+-                return e->icon().pixmap(QApplication::style()->pixelMetric(QStyle::PM_SmallIconSize), mode);
++                return mode == QIcon::Normal ? e->icon() : QIcon(e->icon().pixmap(QSize(22, 22), qApp->devicePixelRatio(), mode));
+             }
+             return QVariant();
+         case Qt::FontRole: {
+@@ -153,9 +154,9 @@ QVariant ArchiveModel::headerData(int section, Qt::Orientation, int role) const
+         case DisplayName:
+             return i18nc("Name of a file inside an archive", "Name");
+         case Size:
+-            return i18nc("Uncompressed size of a file inside an archive", "Original Size");
++            return i18nc("Uncompressed size of a file inside an archive", "Size");
+         case CompressedSize:
+-            return i18nc("Compressed size of a file inside an archive", "Compressed Size");
++            return i18nc("Compressed size of a file inside an archive", "Packed");
+         case Ratio:
+             return i18nc("Compression rate of file", "Rate");
+         case Owner:
+@@ -165,7 +166,7 @@ QVariant ArchiveModel::headerData(int section, Qt::Orientation, int role) const
+         case Permissions:
+             return i18nc("File permissions", "Mode");
+         case CRC:
+-            return i18nc("CRC hash code", "CRC checksum");
++            return i18nc("CRC hash code", "Checksum");
+         case BLAKE2:
+             return i18nc("BLAKE2 hash code", "BLAKE2 checksum");
+         case Method:
+diff --git a/part/archiveview.cpp b/part/archiveview.cpp
+index ccac675..cb9af1f 100644
+--- a/part/archiveview.cpp
++++ b/part/archiveview.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "archiveview.h"
+ #include "ark_debug.h"
++#include "look.h"
+ 
+ #include <QDragEnterEvent>
+ #include <QDragMoveEvent>
+@@ -14,13 +15,16 @@
+ #include <QLineEdit>
+ #include <QMimeData>
+ #include <QMouseEvent>
++#include <QPainter>
+ 
+ ArchiveView::ArchiveView(QWidget *parent)
+     : QTreeView(parent)
+ {
+     setSelectionMode(QAbstractItemView::ExtendedSelection);
+     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+-    setAlternatingRowColors(true);
++    setFrameShape(NoFrame);
++    setIconSize({22, 22});
++    viewport()->setAutoFillBackground(false);
+     setAnimated(true);
+     setAllColumnsShowFocus(true);
+     setSortingEnabled(true);
+@@ -32,6 +36,25 @@ ArchiveView::ArchiveView(QWidget *parent)
+     header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+ }
+ 
++int ArchiveView::sizeHintForColumn(int column) const
++{
++    const int hint = QTreeView::sizeHintForColumn(column);
++    return column == 0 ? std::max(hint + 12, 240) : hint + 12;
++}
++
++void ArchiveView::drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const
++{
++    // only the arrow of a folder, without lines
++    if (!model()->hasChildren(index)) {
++        return;
++    }
++    QStyleOptionViewItem option;
++    initViewItemOption(&option);
++    option.rect = QRect(rect.right() - indentation() + 1, rect.top(), indentation(), rect.height());
++    const auto closed = isRightToLeft() ? QStyle::PE_IndicatorArrowLeft : QStyle::PE_IndicatorArrowRight;
++    style()->drawPrimitive(isExpanded(index) ? QStyle::PE_IndicatorArrowDown : closed, &option, painter, this);
++}
++
+ void ArchiveView::startDrag(Qt::DropActions supportedActions)
+ {
+     // only start the drag if it's over the filename column. this allows dragging selection in
+@@ -162,16 +185,19 @@ void ArchiveView::closeEntryEditor()
+     m_editorIndex = QModelIndex();
+ }
+ 
+-void NoHighlightSelectionDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
++QSize ArchiveDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
+ {
+-    if (index.column() && option.state.testFlag(QStyle::State_Selected)) {
+-        QStyleOptionViewItem myOption = option;
+-        myOption.state |= QStyle::State_MouseOver;
+-        myOption.state &= ~QStyle::State_Selected;
++    return QStyledItemDelegate::sizeHint(option, index).expandedTo(QSize(0, 34));
++}
+ 
+-        QStyledItemDelegate::paint(painter, myOption, index);
+-    } else {
+-        QStyledItemDelegate::paint(painter, option, index);
++void ArchiveDelegate::initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const
++{
++    QStyledItemDelegate::initStyleOption(option, index);
++    option->text = Look::plain(option->text);
++    // what is chosen gets light in the accent color, and its words keep theirs
++    const QColor words = index.column() == 0 ? option->palette.color(QPalette::Active, QPalette::Text) : Look::over(.72);
++    for (const QPalette::ColorRole role : {QPalette::Text, QPalette::HighlightedText}) {
++        option->palette.setColor(role, words);
+     }
+ }
+ 
+diff --git a/part/archiveview.h b/part/archiveview.h
+index 4677c79..07599f8 100644
+--- a/part/archiveview.h
++++ b/part/archiveview.h
+@@ -40,6 +40,8 @@ public Q_SLOTS:
+ 
+ protected:
+     bool eventFilter(QObject *object, QEvent *event) override;
++    int sizeHintForColumn(int column) const override;
++    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override;
+     void mouseReleaseEvent(QMouseEvent *event) override;
+     void keyPressEvent(QKeyEvent *event) override;
+ 
+@@ -53,16 +55,17 @@ private:
+     QLineEdit *m_entryEditor = nullptr;
+ };
+ 
+-class NoHighlightSelectionDelegate : public QStyledItemDelegate
++/** A row of the list, lit over its whole width when it is chosen. */
++class ArchiveDelegate : public QStyledItemDelegate
+ {
+     Q_OBJECT
+ 
+ public:
+-    explicit NoHighlightSelectionDelegate(QObject *parent)
+-        : QStyledItemDelegate(parent)
+-    {
+-    }
+-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
++    using QStyledItemDelegate::QStyledItemDelegate;
++    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
++
++protected:
++    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override;
+ };
+ 
+ #endif /* ARCHIVEVIEW_H */
+diff --git a/part/ark_part.rc b/part/ark_part.rc
+index 820035a..94b1448 100644
+--- a/part/ark_part.rc
++++ b/part/ark_part.rc
+@@ -1,5 +1,5 @@
+ <!DOCTYPE gui SYSTEM "kpartgui.dtd">
+-<gui name="ark_part" version="25" translationDomain="ark">
++<gui name="ark_part" version="26" translationDomain="ark">
+ <MenuBar>
+ 	<Menu name="archive">
+ 		<text>&amp;Archive</text>
+@@ -40,6 +40,7 @@
+ 	<Action name="openfile"/>
+ 	<Action name="deletefile"/>
+         <Spacer/>
++        <Action name="show-infopanel" />
+         <Action name="hamburger_menu" />
+ </ToolBar>
+ <Menu name="context_menu">
+diff --git a/part/arkviewer.cpp b/part/arkviewer.cpp
+index 706dbbc..41c4386 100644
+--- a/part/arkviewer.cpp
++++ b/part/arkviewer.cpp
+@@ -42,7 +42,7 @@ ArkViewer::ArkViewer()
+     closeAction->setShortcut(Qt::Key_Escape);
+ 
+     setXMLFile(QStringLiteral("ark_viewer.rc"));
+-    setupGUI(ToolBar);
++    setupGUI({900, 680}, ToolBar);
+ }
+ 
+ ArkViewer::~ArkViewer()
+diff --git a/part/part.cpp b/part/part.cpp
+index 30d6636..028154d 100644
+--- a/part/part.cpp
++++ b/part/part.cpp
+@@ -19,9 +19,10 @@
+ #include "extractiondialog.h"
+ #include "extractionsettingspage.h"
+ #include "generalsettingspage.h"
+-#include "infopanel.h"
++#include "infocard.h"
+ #include "jobs.h"
+ #include "jobtracker.h"
++#include "look.h"
+ #include "overwritedialog.h"
+ #include "pluginmanager.h"
+ #include "pluginsettingspage.h"
+@@ -53,7 +54,6 @@
+ #include <QCursor>
+ #include <QFileDialog>
+ #include <QFileSystemWatcher>
+-#include <QGroupBox>
+ #include <QHeaderView>
+ #include <QIcon>
+ #include <QLineEdit>
+@@ -63,6 +63,7 @@
+ #include <QPushButton>
+ #include <QSplitter>
+ #include <QStatusBar>
++#include <QTextDocumentFragment>
+ 
+ using namespace Kerfuffle;
+ 
+@@ -103,38 +104,34 @@ Part::Part(QWidget *parentWidget, QObject *parent, const KPluginMetaData &metaDa
+     m_filterModel = new ArchiveSortFilterModel(this);
+     m_splitter = new QSplitter(Qt::Horizontal, parentWidget);
+     m_view = new ArchiveView;
+-    m_infoPanel = new InfoPanel(m_model);
++    m_infoPanel = new InfoCard(m_model);
+ 
+     // Add widgets for the comment field.
+     m_commentView = new QPlainTextEdit();
+     m_commentView->setReadOnly(true);
+     m_commentView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+-    m_commentBox = new QGroupBox(i18n("Comment"));
+-    m_commentBox->setFlat(true);
++    m_commentView->setFrameShape(QFrame::NoFrame);
++    m_commentView->viewport()->setAutoFillBackground(false);
++    m_commentBox = new QWidget;
++    auto *commentCard = new Card;
+     m_commentBox->hide();
+     QVBoxLayout *vbox = new QVBoxLayout;
++    vbox->setContentsMargins(16, 12, 16, 12);
++    vbox->addWidget(Look::label(i18n("Comment"), Look::Strong));
+     vbox->addWidget(m_commentView);
+-    m_commentBox->setLayout(vbox);
++    commentCard->setLayout(vbox);
++    auto *aroundComment = new QVBoxLayout;
++    aroundComment->setContentsMargins(12, 6, 12, 12);
++    aroundComment->addWidget(commentCard);
++    m_commentBox->setLayout(aroundComment);
+ 
+-    m_messageWidget = new KMessageWidget(parentWidget);
+-    m_messageWidget->setWordWrap(true);
+-    m_messageWidget->setPosition(KMessageWidget::Header);
+-    m_messageWidget->hide();
+-
+-    m_commentMsgWidget = new KMessageWidget();
+-    m_commentMsgWidget->setText(i18n("Comment has been modified."));
+-    m_commentMsgWidget->setMessageType(KMessageWidget::Information);
+-    m_commentMsgWidget->setCloseButtonVisible(false);
+-    m_commentMsgWidget->hide();
+-
+-    QAction *saveAction = new QAction(i18n("Save"), m_commentMsgWidget);
+-    m_commentMsgWidget->addAction(saveAction);
+-    connect(saveAction, &QAction::triggered, this, &Part::slotAddComment);
+-
+-    m_commentBox->layout()->addWidget(m_commentMsgWidget);
++    m_messageWidget = new Notice(parentWidget);
++    m_commentMsgWidget = new Notice;
++    vbox->addWidget(m_commentMsgWidget);
+ 
+     connect(m_commentView, &QPlainTextEdit::textChanged, this, &Part::slotCommentChanged);
+ 
++    mainWidget->setFocusProxy(m_view);
+     setWidget(mainWidget);
+     mainWidget->setLayout(m_vlayout);
+ 
+@@ -143,7 +140,7 @@ Part::Part(QWidget *parentWidget, QObject *parent, const KPluginMetaData &metaDa
+     m_searchWidget->setVisible(false);
+     m_searchWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+     QHBoxLayout *searchLayout = new QHBoxLayout;
+-    searchLayout->setContentsMargins(2, 2, 2, 2);
++    searchLayout->setContentsMargins(12, 8, 12, 8);
+     m_vlayout->addWidget(m_searchWidget);
+     m_searchWidget->setLayout(searchLayout);
+     m_searchCloseButton = new QPushButton(QIcon::fromTheme(QStringLiteral("dialog-close")), QString(), m_searchWidget);
+@@ -242,7 +239,9 @@ void Part::slotCommentChanged()
+     }
+ 
+     if (m_commentMsgWidget->isHidden() && m_commentView->toPlainText() != m_model->archive()->comment()) {
+-        m_commentMsgWidget->animatedShow();
++        m_commentMsgWidget->offer(i18n("Comment has been modified."), i18n("Save"), [this]() {
++            slotAddComment();
++        });
+     } else if (m_commentMsgWidget->isVisible() && m_commentView->toPlainText() == m_model->archive()->comment()) {
+         m_commentMsgWidget->hide();
+     }
+@@ -300,7 +299,7 @@ void Part::extractSelectedFilesTo(const QString &localPath)
+             const QString udsLocalPath = statJob->statResult().stringValue(KIO::UDSEntry::UDS_LOCAL_PATH);
+             if (udsLocalPath.isEmpty()) { // The URL could not be resolved to a local path
+                 qCWarning(ARK_LOG) << "Ark cannot extract to non-local destination:" << localPath;
+-                KMessageBox::error(widget(), xi18nc("@info", "Ark can extract archives to local destinations only."));
++                KMessageBox::error(widget(), xi18nc("@info", "Archives can be extracted to folders on this computer only."));
+                 return;
+             }
+ 
+@@ -326,7 +325,7 @@ void Part::setupView()
+     m_filterModel->setSourceModel(m_model);
+     m_view->setModel(m_filterModel);
+ 
+-    m_view->setItemDelegate(new NoHighlightSelectionDelegate(this));
++    m_view->setItemDelegate(new ArchiveDelegate(this));
+ 
+     m_filterModel->setFilterKeyColumn(0);
+     m_filterModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+@@ -378,7 +377,7 @@ void Part::setupActions()
+ 
+     m_previewAction = actionCollection()->addAction(QStringLiteral("preview"));
+     m_previewAction->setText(i18nc("to preview a file inside an archive", "Pre&view"));
+-    m_previewAction->setIcon(QIcon::fromTheme(QStringLiteral("document-preview-archive")));
++    m_previewAction->setIcon(QIcon::fromTheme(QStringLiteral("view-preview")));
+     m_previewAction->setToolTip(i18nc("@info:tooltip", "Click to preview the selected file"));
+     actionCollection()->setDefaultShortcut(m_previewAction, Qt::CTRL | Qt::Key_P);
+     connect(m_previewAction, &QAction::triggered, this, [this]() {
+@@ -772,10 +771,10 @@ KConfigSkeleton *Part::config() const
+ QList<Kerfuffle::SettingsPage *> Part::settingsPages(QWidget *parent) const
+ {
+     QList<SettingsPage *> pages;
+-    pages.append(new GeneralSettingsPage(parent, i18nc("@title:tab", "General"), QStringLiteral("utilities-file-archiver")));
+-    pages.append(new ExtractionSettingsPage(parent, i18nc("@title:tab", "Extraction"), QStringLiteral("preferences-desktop-icons")));
+-    pages.append(new PluginSettingsPage(parent, i18nc("@title:tab", "Plugins"), QStringLiteral("preferences-plugin")));
+-    pages.append(new PreviewSettingsPage(parent, i18nc("@title:tab", "Previews"), QStringLiteral("image-jpeg")));
++    pages.append(new GeneralSettingsPage(parent, i18nc("@title:tab", "General"), QStringLiteral("configure")));
++    pages.append(new ExtractionSettingsPage(parent, i18nc("@title:tab", "Extraction"), QStringLiteral("archive-extract")));
++    pages.append(new PluginSettingsPage(parent, i18nc("@title:tab", "Plugins"), QStringLiteral("plugins")));
++    pages.append(new PreviewSettingsPage(parent, i18nc("@title:tab", "Previews"), QStringLiteral("view-preview")));
+ 
+     return pages;
+ }
+@@ -865,16 +864,17 @@ void Part::slotCompleted()
+ 
+     if (m_model->rowCount() == 0) {
+         qCWarning(ARK_LOG) << "No entry listed by the plugin";
+-        displayMsgWidget(KMessageWidget::Warning, xi18nc("@info", "The archive is empty or Ark could not open its content."));
++        displayMsgWidget(KMessageWidget::Warning, xi18nc("@info", "The archive is empty, or its content could not be read."));
+     } else if (m_model->rowCount() == 1 &&
+                // TODO: drop application/x-cd-image once all distributions ship shared-mime-info >= 2.3
+                (m_model->archive()->mimeType().inherits(QStringLiteral("application/x-cd-image"))
+                 || m_model->archive()->mimeType().inherits(QStringLiteral("application/vnd.efi.img")))
+                && m_model->entryForIndex(m_model->index(0, 0))->fullPath() == QLatin1String("README.TXT")) {
+         qCWarning(ARK_LOG) << "Detected ISO image with UDF filesystem";
+-        displayMsgWidget(KMessageWidget::Warning, xi18nc("@info", "Ark does not currently support ISO files with UDF filesystem."));
++        displayMsgWidget(KMessageWidget::Warning, xi18nc("@info", "There is no support yet for ISO files with UDF filesystem."));
+     } else {
+         m_model->countEntriesAndSize();
++        selectionChanged(); // the panel shows these numbers
+     }
+ 
+     if (arguments().metaData()[QStringLiteral("showExtractDialog")] == QLatin1String("true")) {
+@@ -964,7 +964,7 @@ void Part::slotOpenEntry(int mode)
+ 
+     // We don't support opening symlinks.
+     if (!entry->property("link").toString().isEmpty()) {
+-        displayMsgWidget(KMessageWidget::Information, i18n("Ark cannot open symlinks."));
++        displayMsgWidget(KMessageWidget::Information, i18n("Links in an archive cannot be opened."));
+         return;
+     }
+ 
+@@ -1567,6 +1567,7 @@ void Part::slotAddFilesDone(KJob *job)
+             openUrl(QUrl::fromLocalFile(m_model->archive()->multiVolumeName()));
+         } else {
+             m_model->countEntriesAndSize();
++            selectionChanged(); // the panel shows these numbers
+         }
+     }
+     m_cutIndexes.clear();
+@@ -1580,6 +1581,7 @@ void Part::slotPasteFilesDone(KJob *job)
+         KMessageBox::error(widget(), job->errorString());
+     } else {
+         m_model->countEntriesAndSize();
++        selectionChanged(); // the panel shows these numbers
+     }
+     m_cutIndexes.clear();
+     m_model->filesToMove.clear();
+@@ -1592,6 +1594,7 @@ void Part::slotDeleteFilesDone(KJob *job)
+         KMessageBox::error(widget(), job->errorString());
+     } else {
+         m_model->countEntriesAndSize();
++        selectionChanged(); // the panel shows these numbers
+     }
+     m_cutIndexes.clear();
+     m_model->filesToMove.clear();
+@@ -1730,11 +1733,9 @@ void Part::searchEdited(const QString &text)
+ 
+ void Part::displayMsgWidget(KMessageWidget::MessageType type, const QString &msg)
+ {
+-    // The widget could be already visible, so hide it.
+-    m_messageWidget->hide();
+-    m_messageWidget->setText(msg);
+-    m_messageWidget->setMessageType(type);
+-    m_messageWidget->animatedShow();
++    // it shows plain text only, because the names of files are part of some messages
++    m_messageWidget->say(Qt::mightBeRichText(msg) ? QTextDocumentFragment::fromHtml(msg).toPlainText() : msg,
++                         type == KMessageWidget::Error || type == KMessageWidget::Warning);
+ }
+ 
+ } // namespace Ark
+diff --git a/part/part.h b/part/part.h
+index 2e21205..0c5762f 100644
+--- a/part/part.h
++++ b/part/part.h
+@@ -23,7 +23,8 @@
+ class ArchiveModel;
+ class ArchiveSortFilterModel;
+ class ArchiveView;
+-class InfoPanel;
++class InfoCard;
++class Notice;
+ 
+ class KAbstractWidgetJobTracker;
+ class KJob;
+@@ -35,7 +36,6 @@ class QSplitter;
+ class QTemporaryDir;
+ class QVBoxLayout;
+ class QFileSystemWatcher;
+-class QGroupBox;
+ class QPlainTextEdit;
+ class QPushButton;
+ 
+@@ -214,7 +214,7 @@ private:
+     QAction *m_testArchiveAction;
+     QAction *m_searchAction;
+     KToggleAction *m_showInfoPanelAction;
+-    InfoPanel *m_infoPanel;
++    InfoCard *m_infoPanel;
+     QSplitter *m_splitter;
+     QList<QTemporaryDir *> m_tmpExtractDirList;
+     bool m_busy;
+@@ -233,10 +233,10 @@ private:
+     QVBoxLayout *m_vlayout;
+     std::unique_ptr<QFileSystemWatcher> m_fileWatcher;
+     QSplitter *m_commentSplitter;
+-    QGroupBox *m_commentBox;
++    QWidget *m_commentBox;
+     QPlainTextEdit *m_commentView;
+-    KMessageWidget *m_commentMsgWidget;
+-    KMessageWidget *m_messageWidget;
++    Notice *m_commentMsgWidget;
++    Notice *m_messageWidget;
+     Kerfuffle::CompressionOptions m_compressionOptions;
+     ArchiveSortFilterModel *m_filterModel;
+     QWidget *m_searchWidget;
