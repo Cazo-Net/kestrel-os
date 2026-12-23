@@ -245,6 +245,7 @@ class Gaming(AddonCase):
             result = sh(f"runuser -u worker -- env PATH={fakes}:$PATH SESSION={session} LOCKS_AT={locks_at} {TOOL} play")
             return result, sh(f"cat {fakes}/calls").stdout.splitlines()
 
+        sh("useradd gaming")
         STATE.mkdir()
         (STATE / "state.json").write_text(json.dumps({"finished": True}))
         try:
@@ -257,6 +258,7 @@ class Gaming(AddonCase):
                 self.assertEqual(calls, expected)
         finally:
             shutil.rmtree(STATE)
+            sh("userdel gaming")
 
     def test_refusals_change_nothing(self):
         self.assertIn("at least 8", tool("install", secret="short\n").stderr)
