@@ -7,8 +7,11 @@
  * screen stays black meanwhile. It still runs, with Splash.qml, when somebody has chosen another
  * loading screen than one of Valcon's.
  *
- * Plasma reports its steps over D-Bus. The desktop is complete with the seventh, see
- * ksplash/ksplashqml/splashapp.cpp in plasma-workspace.
+ * Plasma reports its steps over D-Bus. The last is the seventh, see ksplash/ksplashqml/splashapp.cpp
+ * in plasma-workspace. But then Plasma has only loaded the background, and a slow computer draws it
+ * much later, together with the bars. So the KWin script valcon-bar reports when a bar appears, and
+ * the loading screen stays until then. Everything that waits for its end leaves the processor to the
+ * desktop for as long.
  */
 #define _GNU_SOURCE
 #include <poll.h>
@@ -63,9 +66,11 @@ static struct wl_seat *seat;
 static struct zwlr_layer_shell_v1 *shell;
 static struct wp_viewporter *viewporter;
 static struct display *displays;
-static char folder[256];
+static const char *theme; /* whose colors the pictures have */
 static char seen[STEPS][64] = {"initial", "wm"}; /* These two are over when this program can show something. */
 static int steps = 2;
+static int bar; /* whether a bar is there */
+static double begun, loaded; /* when this program began, and when Plasma's last step was done */
 static double drawn, cost; /* when the last picture was begun, and what one costs */
 
 static double now(void)
@@ -140,7 +145,6 @@ static int prepare(struct display *display)
 	const short *places[] = {mark, name};
 	int wide = display->wide, high = display->high, line = 4 * wide;
 	size_t size = (size_t)line * high;
-	char path[300];
 
 	int file = memfd_create("valcon-loading", MFD_CLOEXEC);
 	if (file < 0 || ftruncate(file, 2 * size))
@@ -151,8 +155,7 @@ static int prepare(struct display *display)
 		return 0;
 	for (int i = 0; i < 2; i++) {
 		struct picture part;
-		snprintf(path, sizeof path, "%s/%s.png", i == 1 ? "/usr/share/valcon/startup" : folder, files[i]);
-		if (!load(&part, path))
+		if (!(i == 1 ? load(&part, PIECES "/name.png") : load_pieces(&part, files[i], theme)))
 			continue;
 		part.x = wide / 2 - WIDTH / 2 + places[i][0];
 		part.y = high / 2 - HEIGHT / 2 + places[i][1];
@@ -342,11 +345,17 @@ static int step(sd_bus_message *message, void *data, sd_bus_error *error)
 	(void)data;
 	if (sd_bus_message_read(message, "s", &what) < 0)
 		return sd_bus_error_set_const(error, SD_BUS_ERROR_INVALID_ARGS, "A text was expected.");
+	if (!strcmp(what, "bar")) {
+		bar = 1;
+		return sd_bus_reply_method_return(message, "");
+	}
 	for (int i = 0; i < steps; i++)
 		if (!strcmp(seen[i], what))
 			return sd_bus_reply_method_return(message, "");
 	if (steps < STEPS)
 		snprintf(seen[steps++], sizeof *seen, "%s", what);
+	if (steps == STEPS && !loaded)
+		loaded = now();
 	return sd_bus_reply_method_return(message, "");
 }
 
@@ -361,10 +370,10 @@ static void fly(int number)
 {
 	static struct picture pictures[FIRST + ROUND];
 	struct picture *falcon = &pictures[number];
-	char path[300];
+	char file[16];
 
-	snprintf(path, sizeof path, "%s/%d.png", folder, number);
-	if (!falcon->pixels && !load(falcon, path))
+	snprintf(file, sizeof file, "%d", number);
+	if (!falcon->pixels && !load_pieces(falcon, file, theme))
 		return;
 	for (struct display *display = displays; display; display = display->next) {
 		int wide = display->wide, high = display->high, line = 4 * wide;
@@ -435,12 +444,18 @@ static int flight_before(void)
 /* Whether the loading screen is one of Valcon's, so that this program knows its picture. */
 static int ours(void)
 {
-	const char *runtime = getenv("XDG_RUNTIME_DIR");
-	char theme[128];
+	static char name[128];
 
-	setting("Theme", theme, sizeof theme);
-	snprintf(folder, sizeof folder, "%s/valcon-startup", runtime ? runtime : "");
-	return !strncmp(theme, "com.cazonet.valcon.", 19) && !access(folder, R_OK);
+	setting("Theme", name, sizeof name);
+	theme = name + 19;
+	return !strncmp(name, "com.cazonet.valcon.", 19);
+}
+
+/* Whether the desktop is on the screen. Somebody may have removed all bars, and then nothing tells.
+   How long the desktop took to load shows how long this computer may need for drawing it. */
+static int ready(void)
+{
+	return steps == STEPS && (bar || now() > loaded + 1.5 * (loaded - begun));
 }
 
 int main(void)
@@ -448,29 +463,34 @@ int main(void)
 	char engine[32];
 	sd_bus *bus = NULL;
 
+	begun = now();
 	setting("Engine", engine, sizeof engine);
 	if (*engine && strcmp(engine, "KSplashQML"))
 		return 0; /* turned off */
 
 	/* Other parts wait for the end of the loading screen by the name of KDE's program. */
 	prctl(PR_SET_NAME, "ksplashqml");
-	struct wl_display *server = ours() ? wl_display_connect(NULL) : NULL;
+	int known = ours();
+	struct wl_display *server = known ? wl_display_connect(NULL) : NULL;
 	if (server) {
 		wl_registry_add_listener(wl_display_get_registry(server), &registry_listener, NULL);
 		wl_display_roundtrip(server);
 	}
 	if (!server || !compositor || !shared || !shell || !viewporter) {
+		/* Splash.qml needs the pictures as files. */
+		if (known && system("/usr/libexec/valcon-startup-pictures \"$XDG_RUNTIME_DIR/valcon-startup\""))
+			fprintf(stderr, "The pictures can't be put together.\n");
 		execl("/usr/bin/ksplashqml", "ksplashqml", NULL);
 		return 1;
 	}
 	if (sd_bus_open_user(&bus) < 0 || sd_bus_add_object_vtable(bus, NULL, "/KSplash", "org.kde.KSplash", methods, NULL) < 0
-	    || sd_bus_request_name(bus, "org.kde.KSplash", 0) < 0)
+	    || sd_bus_request_name(bus, "com.cazonet.valcon.Loading", 0) < 0 || sd_bus_request_name(bus, "org.kde.KSplash", 0) < 0)
 		return 1;
 
 	const double tick = 1. / PER_SECOND;
 	double due = now();
 	int number = flight_before(), step = 1;
-	while (steps < STEPS) {
+	while (!ready()) {
 		int done;
 		while ((done = sd_bus_process(bus, NULL)) > 0)
 			;
@@ -501,5 +521,7 @@ int main(void)
 		if (poll(files, 2, wait > 0 ? wait * 1000 + 1 : 100) > 0 && files[0].revents && wl_display_dispatch(server) < 0)
 			return 1;
 	}
+	if (!bar)
+		fprintf(stderr, "No bar has appeared.\n");
 	return 0;
 }

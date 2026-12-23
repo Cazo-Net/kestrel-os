@@ -406,8 +406,9 @@ until the desktop is ready.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
 - **The pictures are drawn once.** `falcon.py` and `scene.py` draw every step of the
-  animation while the image is built. The boot screen and the loading screen put the
-  colors on when they start, so six themes need the space of one.
+  animation while the image is built. The boot screen puts the colors on when it starts, so
+  six themes need the space of one. The login screen and the loading screen do so for each
+  picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
   in the kernel's own picture, which needs no such right. The falcon keeps its place in the
@@ -422,6 +423,10 @@ until the desktop is ready.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
+- **The loading screen stays until the first bar is on the screen.** Plasma reports itself ready
+  earlier, and a slow computer would show a black screen for a while. The KWin script
+  `valcon-bar` reports the bar. Without any bar, the loading screen ends some time after Plasma's
+  own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.
