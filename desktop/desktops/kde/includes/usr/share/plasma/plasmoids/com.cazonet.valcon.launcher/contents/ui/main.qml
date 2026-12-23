@@ -13,6 +13,34 @@ import com.cazonet.valcon.system as System
 PlasmoidItem {
     id: launcher
 
+    // The menu is made in advance, so that it opens at once, also the first time. It takes as long as
+    // the rest of the bars, so it waits until they have been drawn and idle for a second.
+    Connections {
+        target: launcher.Window.window
+        enabled: !content.active
+        function onFrameSwapped() { prepare.start(); }
+    }
+    Timer {
+        id: prepare
+
+        property double last: 0
+        property int onTime: 0
+
+        interval: 200
+        repeat: true
+        onTriggered: {
+            const now = Date.now();
+            onTime = now - last < 300 ? onTime + 1 : 0;   // late when the bars are at work
+            last = now;
+            if (onTime === 5) {
+                stop();
+                content.active = true;
+                // A bar without the open apps is from before the side bar.
+                if (!Plasmoid.containment.applets.some(a => a.pluginName === "com.cazonet.valcon.tasks")) System.Shell.renew();
+            }
+        }
+    }
+
     property string query
     readonly property alias rootModel: rootModel
     readonly property alias runnerModel: runnerModel
@@ -166,16 +194,6 @@ PlasmoidItem {
                 }
             }
             sourceComponent: Sheet {}
-        }
-    }
-    // The sheet is ready before it is needed, but it does not hold up the start of the desktop.
-    Timer {
-        interval: 5000
-        running: !content.active
-        onTriggered: {
-            content.active = true;
-            // A bar without the open apps is from before the side bar.
-            if (!Plasmoid.containment.applets.some(a => a.pluginName === "com.cazonet.valcon.tasks")) System.Shell.renew();
         }
     }
 }

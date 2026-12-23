@@ -266,6 +266,9 @@ def windows_disk(a):
                 subprocess.run(["mcopy", "-i", str(part), str(boot), f"::/EFI/{place}"], check=True)
             # os-prober takes this for Windows only with its boot settings beside the boot file.
             subprocess.run(["mcopy", "-i", str(part), "-", "::/EFI/Microsoft/Boot/BCD"], input=b"regf", check=True)
+            if a.debian:
+                subprocess.run(["mmd", "-i", str(part), "::/EFI/debian"], check=True)
+                subprocess.run(["mcopy", "-i", str(part), "-", "::/EFI/debian/grub.cfg"], input=b"configfile $prefix/grub.cfg\n", check=True)
         elif n == 3 and a.bitlocker:  # looks locked to every tool: BitLocker's marks, then noise
             head = bytearray(noise)
             head[:11] = b"\xeb\x58\x90-FVE-FS-"
@@ -378,7 +381,8 @@ def install(vm, a, check):
             check("The installer doesn't offer to shrink a locked Windows", vm.find("Install beside Windows") is None)
             vm.press("Select a partition to install", dx=WIDTH * 0.3, dy=34)  # the free space
         else:
-            vm.press("After", dx=WIDTH / 6, dy=-77)  # the Windows partition in the bar "Current"
+            x, y = vm.find("After", whole=True)  # the label, not the hint that names it
+            vm.click(x + WIDTH / 6, y - 77)  # the Windows partition in the bar "Current"
     else:
         vm.press("Erase disk")
     time.sleep(2 * SLOW)
@@ -438,6 +442,12 @@ def install(vm, a, check):
         vm.screenshot("10-hibernated")
         written = next(d["stats"]["wr_bytes"] for d in vm.qmp("query-blockstats") if d["device"] == "d")
         check("A hibernated Windows stops the installer before it changes the disk", written == 0, f"{written} bytes written")
+        return
+    if a.debian:
+        vm.wait_text("start beside it yet", timeout=300)
+        vm.screenshot("10-debian")
+        written = next(d["stats"]["wr_bytes"] for d in vm.qmp("query-blockstats") if d["device"] == "d")
+        check("A Debian that starts from there stops the installer before it changes the disk", written == 0, f"{written} bytes written")
         return
     started = time.time()
     time.sleep(20 * SLOW)
@@ -548,6 +558,7 @@ def main():
     p.add_argument("--windows", action="store_true", help="install beside a disk laid out like Windows; needs UEFI firmware")
     p.add_argument("--bitlocker", action="store_true", help="Windows is locked and has made room itself; use with --windows")
     p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
+    p.add_argument("--debian", action="store_true", help="only check that Valcon isn't installed where a Debian starts; use with --windows")
     p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
@@ -579,7 +590,7 @@ def main():
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
-        if a.weak or a.hibernated:
+        if a.weak or a.hibernated or a.debian:
             raise Finished
 
         # First start from the disk, without the ISO.

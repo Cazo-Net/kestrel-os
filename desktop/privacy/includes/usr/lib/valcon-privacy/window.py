@@ -7,7 +7,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QComboBox, QFileDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
 
 sys.path.append("/usr/lib/valcon-apps")
 from valcon_apps import ui  # noqa: E402
@@ -22,6 +22,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.setWindowTitle("Valcon Privacy")
         self.resize(820, 860)
         self.job = None
+        self.next = None  # what to run when the job has worked
         self.switch = None
         self.button = ui.button("Turn on", self.toggle, main=True)
         self.button.setMinimumWidth(120)
@@ -56,10 +57,11 @@ class Window(ui.ThemeWatch, QWidget):
         self.choice.activated.connect(self.chosen)
         self.choice.setAccessibleName("VPN")
         self.add, self.remove = ui.button("Add a VPN…", self.add_file), ui.button("Remove", self.remove_vpn)
+        self.free = ui.button("Get a free VPN…", self.get_free)
         self.block = surface.Switch("Block everything outside the VPN")
         self.block.chosen.connect(lambda on: self.run("block", "on" if on else "off"))
-        file = surface.Row("Your VPN", "Use the WireGuard or OpenVPN file that your provider or your client gave you.", icon="key")
-        file.lines.insertLayout(3, ui.box(self.choice, self.add, self.remove, 1, across=True, margins=(0, 10, 0, 0)))
+        file = surface.Row("Your VPN", "Use the WireGuard or OpenVPN file that your provider or your client gave you. If you have none, get a free one.", icon="key")
+        file.lines.insertLayout(3, ui.box(self.choice, self.add, self.free, self.remove, 1, across=True, margins=(0, 10, 0, 0)))
         return surface.Rows(file, surface.Row("Block everything outside the VPN", "If the VPN drops, you have no internet until it is back. Printers "
                                               "and other devices on your network are blocked too.", self.block, "hand-stop"),
                             surface.Row("Scans use the VPN as well", "Tell your client the VPN's address before you test through it.", icon="radar-2"))
@@ -101,6 +103,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.choice.setEnabled(not busy and bool(names))
         self.block.setEnabled(not busy and (bool(names) or self.block.isChecked()))
         self.add.setEnabled(not busy)
+        self.free.setEnabled(not busy)
         self.remove.setEnabled(not busy and bool(names) and not now["vpn"])
 
     def toggle(self):
@@ -118,6 +121,22 @@ class Window(ui.ThemeWatch, QWidget):
         if path:
             self.run("import", path)
 
+    def get_free(self):
+        from free import NAME, FreeVpn
+        steps = FreeVpn(self)
+        if steps.exec() == QDialog.DialogCode.Accepted and not self.job:
+            known = {c.get_uuid() for c in self.switch.all()} if self.switch else set()
+            self.next = lambda: self.turn_on_new(known)
+            self.run("import", str(steps.path), NAME)
+        steps.deleteLater()
+
+    def turn_on_new(self, known):
+        for i in range(self.choice.count()):
+            if self.choice.itemData(i) not in known:
+                self.choice.setCurrentIndex(i)
+                self.run("on", self.choice.itemData(i))
+                return
+
     def remove_vpn(self):
         name = self.choice.currentText()
         if QMessageBox.question(self, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
@@ -133,7 +152,10 @@ class Window(ui.ThemeWatch, QWidget):
     def finished(self, code, _status):
         error = bytes(self.job.readAllStandardError()).decode(errors="replace").strip()
         self.job = None
+        then, self.next = self.next, None
         self.refresh()
+        if then and not code:
+            then()
         if code:
             box = QMessageBox(QMessageBox.Icon.Warning, "Valcon Privacy", "That did not work.", parent=self)
             box.setTextFormat(Qt.TextFormat.PlainText)

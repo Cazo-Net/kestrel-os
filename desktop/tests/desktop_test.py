@@ -237,6 +237,9 @@ def main():
         check("Startup repeats no setup work", out.split()[:3] == ["no", "no", "disabled"] and rc == 0, " ".join(out.split()))
         rc, out = vm.run("diff /etc/skel/.config/kconf_updaterc ~/.config/kconf_updaterc")
         check("Login repeats no conversion of old settings", rc == 0, out[:200])
+        # Everything that starts by itself after the password has to wait for the bars, or they come later.
+        rc, out = vm.run("systemctl --user show -P After 'app-valcon\\x2dwelcome@autostart.service' plasma-powerdevil.service")
+        check("Other programs start after the desktop is drawn", out.count("plasma-ksplash.service") == 2, out[:300])
         # Applications and security tools must start when they are opened, not with the system.
         expected = {"accounts-daemon", "bluetooth", "cron", "dbus", "NetworkManager", "polkit", "rtkit-daemon", "sddm", "switcheroo-control",
                     "serial-getty@ttyS0", "systemd-journald", "systemd-logind", "systemd-udevd", "udisks2", "upower",
@@ -272,6 +275,14 @@ def main():
         check("sudo and Python work", rc == 0 and "42" in out)
         rc, out = vm.run("free -m | awk '/Mem:/{print $3\" MiB used of \"$2\" MiB\"}'")
         check("Memory in use on the idle desktop", rc == 0, out)
+        # KDE's programs load the whole 3D library to test it, unless a setting says that it works. A Debian or KDE
+        # update can bring that back, or the large memory blocks that Debian gives to every program.
+        rc, out = vm.run("cat /sys/kernel/mm/transparent_hugepage/enabled /run/valcon-drawing; for p in $(pgrep -u 1000);"
+                         " do ! grep -q libLLVM /proc/$p/maps 2>/dev/null || cat /proc/$p/comm; done")
+        blocks, drawing, *holders = out.splitlines() + [""]
+        extra = set(filter(None, holders)) - {"kwin_wayland", "Xwayland"}
+        check("Programs hold no memory that they don't need", "[madvise]" in blocks and (drawing != "software" or not extra),
+              " ".join(sorted(extra)) or blocks)
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
         # Applications: start each in the session, then look at it. The home screen's values change
@@ -435,10 +446,15 @@ def main():
         check("Security updates give way, and still run", sorted(out.split()) == ["19", "20", "enabled"], out.replace("\n", "; "))
 
         # Turn automatic login off and log in at the login screen. The live user has no password.
+        pictures = "stat -c '%i %n' ~/.cache/plasma_theme_*.kcache"
+        _, stored = vm.run(pictures)
         vm.run("pkill konsole; sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm")
         vm.wait("pgrep sddm-greeter", 60 * slow)
         time.sleep(5 * slow)
         vm.settle(30 * slow)
+        _, out = vm.run("ps -u sddm -o comm= | sort -u")
+        helpers = set(out.split()) - {"(sd-pam)", "dbus-daemon", "sddm-greeter-qt", "systemd"}
+        check("The login screen starts no other programs", "sddm-greeter-qt" in out and not helpers, " ".join(sorted(helpers)))
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
         vm.key("ret")
@@ -450,6 +466,8 @@ def main():
             time.sleep(2)
         vm.screenshot("9-after-login")
         check("The desktop looks the same after login", same)
+        rc, out = vm.run(pictures)
+        check("The bars use their stored pictures again", rc == 0 and out == stored, out)
 
         asked = time.time()
         vm.serial.sendall(b"sudo systemctl poweroff\n")

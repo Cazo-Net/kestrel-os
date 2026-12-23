@@ -144,6 +144,21 @@ fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
+# KDE's library for the shapes of the bars, with two fixes, see desktops/kde/ksvg/build.sh. It is
+# kept in output-desktop/ksvg/, and built again when the fixes change.
+ksvg=$here/desktops/$desktop/ksvg
+if [ -d "$ksvg" ]; then
+	if ! (cd "$ksvg" && sha256sum *) | cmp -s - "$out/ksvg/built-from"; then
+		rm -rf "$out/ksvg" "$work/ksvg"
+		cp -r "$ksvg" "$work/ksvg"
+		in_builder "sh ksvg/build.sh /work/ksvg/debs"
+		mv "$work/ksvg/debs" "$out/ksvg"
+		(cd "$ksvg" && sha256sum *) > "$out/ksvg/built-from"
+		rm -rf "$work/ksvg"
+	fi
+	cp "$out"/ksvg/*.deb "$c/packages.chroot/"
+fi
+
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
 if [ "${TOOLS:-0}" = 1 ]; then
