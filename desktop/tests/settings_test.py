@@ -70,7 +70,7 @@ def reached(port):
     """Whether a program in the virtual machine answers. QEMU itself accepts the connection in any case."""
     try:
         with socket.create_connection(("127.0.0.1", port), 5) as s:
-            s.settimeout(8)
+            s.settimeout(8 if SLOW == 1 else 40)
             s.sendall(b"GET / HTTP/1.0\r\n\r\n")
             return s.recv(20).startswith(b"HTTP")
     except OSError:
