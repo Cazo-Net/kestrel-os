@@ -358,6 +358,13 @@ until the desktop is ready.
 - **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
   picture takes longer steps, and after a delay the falcon goes on from where it is. It never
   jumps ahead to catch up, because the eye sees that as a stutter.
+- **The boot screen leaves the processor to the starting system.** Once the falcon circles the
+  mark, its pictures are solid, with the mark behind it drawn in: Plymouth takes several times
+  as long for transparent ones. A computer that can't draw 25 of them per second rests after
+  each one for as long as it took.
+- **Some services start only when the login screen shows,** such as the disk manager and the
+  modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
+  gets it at once. Without a login screen they start 45 seconds after the system.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.

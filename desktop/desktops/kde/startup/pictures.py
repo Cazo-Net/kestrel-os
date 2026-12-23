@@ -42,10 +42,11 @@ def chunk(name, data):
     return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
 
-def palette(accent):
-    """The palette of a PNG file. A color is as transparent as it is dark, so that light adds up."""
+def palette(accent, solid=False):
+    """The palette of a PNG file. A color is as transparent as it is dark, so that light adds up. Solid
+    colors are for pictures that hold everything there is to see at their place."""
     color = ramp(accent)
-    strength = color.max(1)
+    strength = np.ones(256) if solid else color.max(1)
     color = color / np.maximum(strength, 1e-6)[:, None]
     color, strength = ((v * 255).round().astype(np.uint8) for v in (color, strength))
     return chunk(b"PLTE", color.tobytes()) + chunk(b"tRNS", strength.tobytes())
@@ -62,10 +63,12 @@ def png(picture):
     return file[:8] + chunk(b"IHDR", file[16:25] + b"\3" + file[26:29]), file[33:]  # 3: with a palette
 
 
-def cropped(light):
-    """The part of a picture that isn't black, and its place."""
+def cropped(light, still=None):
+    """The part of a picture that isn't black, and its place. With the still picture behind it, if there is one."""
     picture = levels(light)
     rows, columns = picture.any(1).nonzero()[0], picture.any(0).nonzero()[0]
+    if still is not None:
+        picture = levels(together(light, still))
     return picture[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1], columns[0], rows[0]
 
 

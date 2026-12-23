@@ -37,6 +37,7 @@
 #define LOGIN "/run/valcon-login"
 #define PLACE "/run/valcon-falcon" /* Where the falcon is, so that --login and Splash.qml go on from there. */
 #define PICTURES (FIRST + ROUND)
+#define WAITING "valcon-drawing.service valcon-background.target"
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
 
 static int login; /* Whether this is the flight before the login screen. */
@@ -184,8 +185,8 @@ static int ignore(Display *from, XErrorEvent *error)
 /* Draw the scene without the falcon, as Plymouth shows it. Returns whether the falcon can fly here. */
 static int prepare(int *left, int *top)
 {
-	const char *files[] = {"radar", "lit", "name"};
-	const short *places[] = {radar, lit, name};
+	const char *files[] = {"mark", "name"};
+	const short *places[] = {mark, name};
 	char path[64];
 
 	/* With several displays the kernel shows one picture on all of them, at the size of the smallest. */
@@ -202,9 +203,9 @@ static int prepare(int *left, int *top)
 		image->data = (char *)screen;
 	*left = (int)mode.xres / 2 - WIDTH / 2;
 	*top = (int)mode.yres / 2 - HEIGHT / 2;
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 2; i++) {
 		struct picture part;
-		snprintf(path, sizeof path, "%s/%s.png", i == 2 ? "/usr/share/valcon/startup" : login ? LOGIN : BOOT, files[i]);
+		snprintf(path, sizeof path, "%s/%s.png", i == 1 ? "/usr/share/valcon/startup" : login ? LOGIN : BOOT, files[i]);
 		if (!load(&part, path))
 			return 0;
 		part.x = *left + places[i][0];
@@ -412,7 +413,8 @@ int main(int arguments, char **argument)
 		XPutImage(server, background, pen, image, 0, 0, 0, 0, mode.xres, mode.yres);
 		XSetWindowBackgroundPixmap(server, root, background);
 		XCloseDisplay(server);
-		return execl("/usr/bin/rm", "rm", "-rf", LOGIN, NULL);
+		/* Now that the login screen shows, everything can start that had to wait for it. */
+		return execl("/bin/sh", "sh", "-c", "rm -rf " LOGIN "; exec systemctl start --no-block " WAITING, NULL);
 	}
 	/* The kernel shows this framebuffer again when a display server has ended. */
 	if (flying)
