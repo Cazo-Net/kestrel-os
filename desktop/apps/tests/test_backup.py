@@ -185,9 +185,9 @@ class TestBackup(Case):
         self.assertEqual(b.read_text(), "b")
 
     def test_files_that_change_or_vanish_meanwhile(self):
-        big = HOME / "big.bin"
+        # Borg reads a folder in the order of the inodes, so the first one is the big file
+        big, *small = sorted((write(f"{n}.txt", "x") for n in range(6)), key=lambda f: f.stat().st_ino)
         big.write_bytes(os.urandom(40 << 20))
-        small = [write(f"{n}.txt", "x") for n in range(5)]
         repo, c = self.repo(), settings.new_config(TARGET, "day")
         repo.create_repository()
         real, seen = repo.create, []
@@ -810,6 +810,21 @@ class TestPlaces(Case):
                 (HOME / "a.txt").unlink()
                 self.restored(repo)
         self.assertEqual((HOME / "a.txt").read_text(), "over ssh")
+
+    def test_changed_key_that_borg_heard_only_in_part(self):
+        """Borg stops listening when the connection ends, so the command that accepts the new key can be missing."""
+        ssh, asked = HOME / "ssh", HOME / "asked"
+        ssh.write_text(f"""#!/bin/sh
+echo "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @" >&2
+[ ! -e {asked} ] || echo "  ssh-keygen -f '/known' -R '[server]:22'" >&2
+touch {asked}
+sleep .2
+exit 255
+""")
+        ssh.chmod(0o755)
+        with mock.patch.object(places, "ssh", lambda _t: str(ssh)), places.ready(places.server_target("me@server", 22, "/backup")) as address, \
+                self.assertRaisesRegex(borg.BorgError, "ssh-keygen -f '/known' -R"):
+            self.repo("", address).exists()
 
 
 class TestWindow(Case):
