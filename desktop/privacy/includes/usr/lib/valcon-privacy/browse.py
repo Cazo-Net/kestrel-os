@@ -45,6 +45,8 @@ PREFERENCES = {
     "browser.startup.page": 1,
     "browser.newtabpage.enabled": False,
     "browser.aboutwelcome.enabled": False,
+    "browser.toolbars.bookmarks.visibility": "never",
+    "distribution.valcon.bookmarksProcessed": True,  # leave out Valcon's bookmarks
     "browser.shell.checkDefaultBrowser": False,
     "browser.search.suggest.enabled": False,
     "browser.urlbar.suggest.searches": False,
