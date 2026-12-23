@@ -79,9 +79,11 @@ class Recon:
             saved = json.loads(self.path.read_text())
             self.started, self.hosts, self.issues = saved["started"], saved["hosts"], saved["issues"]
             self.done, self.left_out = saved["done"], saved["left_out"]
+            self.asked = saved.get("asked")
 
     def clear(self):
         self.started = None
+        self.asked = None     # the ports and checks of the approved half
         self.hosts = {}       # name -> state, addresses, ports
         self.issues = []      # what the checks reported; not confirmed by anyone
         self.done = {}        # stage -> result
@@ -93,7 +95,7 @@ class Recon:
     def save(self):
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
-                                   "done": self.done, "left_out": self.left_out}, indent=1, ensure_ascii=False))
+                                   "done": self.done, "left_out": self.left_out, "asked": self.asked}, indent=1, ensure_ascii=False))
         tmp.replace(self.path)
 
     # Starting
@@ -229,6 +231,7 @@ class Recon:
         for name, h in self.hosts.items():
             h["chosen"] = name in names and h["state"] == "live"
         self.depth, self.ports, self.answered = depth, ports, set()
+        self.asked = [ports, depth]
         self.space.log("approved", scan="active", targets=[n for n in self.hosts if self.testable(n)], depth=depth,
                        ports=f"top {ports}", rate=self.rate)
 
@@ -369,6 +372,44 @@ class Recon:
         self.save()
 
     # Looking at the result
+
+    def news(self):
+        """What this scan found that the one before it did not: {host: [what is new]}, and the day of that one.
+
+        Only what both scans looked for in the same way is compared. Otherwise everything that the earlier scan
+        didn't look for would seem to be new.
+        """
+        old = None
+        for path in sorted(self.space.folder.glob("recon-2*.json"), reverse=True):
+            try:
+                saved = json.loads(path.read_text())
+                hosts, done, asked = dict(saved["hosts"]), dict(saved["done"]), saved.get("asked")
+                if done.get("dns") == "done":
+                    old = saved
+                    break
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        if not old or self.done.get("dns") != "done":
+            return {}, ""
+        found = {}
+        names = done.get("names") == self.done.get("names")
+        same = {k: done.get(k) == "done" == self.done.get(k) and asked is not None and asked == self.asked for k in ("ports", "web", "checks")}
+        issues = {(i["check"], i["title"], i["at"]) for i in old["issues"]}
+        for name, h in self.hosts.items():
+            before, new = hosts.get(name), []
+            if h["state"] == "live" and names and not is_net(parse_host(name)) and (before is None or before["state"] == "gone"):
+                new.append("New host" if before is None else "Has an address again")
+            elif before and before["state"] == h["state"] == "live" and before["chosen"] and h["chosen"]:
+                if same["ports"] and not h.get("many") and not before.get("many"):
+                    new += [f"Port {p} is open now" for p in sorted(h["ports"], key=int) if p not in before["ports"]]
+                if same["web"]:
+                    new += [f"New title: {p['title']}" for n, p in h["ports"].items()
+                            if p.get("title") and "title" in before["ports"].get(n, {}) and before["ports"][n]["title"] != p["title"]]
+                if same["checks"]:
+                    new += [f"New: {i['title']}" for i in self.issues if i["host"] == name and i["check"] != "CAZO EASM" and (i["check"], i["title"], i["at"]) not in issues]
+            if new:
+                found[name] = new
+        return found, str(old["started"])[:10]
 
     def severity(self, name):
         """The most serious severity reported for a host, or None."""

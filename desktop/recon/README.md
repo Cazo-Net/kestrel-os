@@ -14,7 +14,7 @@ Use it only on systems that you have written permission to test.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, fingerprintx names the services, httpx describes the web servers, and Nuclei
    checks for known weaknesses.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
-5. **Report.** Press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
+5. **Report.** For a client, press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
    You can then change the summary, or add your name and logo, and create it again. Read it before you send it.
 
 ## What the code enforces
@@ -38,12 +38,14 @@ The scope, action log and findings are the ones that [Valcon AI](../ai/README.md
 only the domain's name. It is offered only when the client approved the domain with all its subdomains and excluded none,
 because the server cannot be given exceptions. Nothing found on this computer is uploaded.
 
-## Start a bug bounty
+## Bug bounties
 
-Open **Start a bug bounty** from the launcher, or run `valcon-recon --bounty`. Choose a program in one of three ways:
+Open **Start a bug bounty** from the launcher, or run `valcon-recon --bounty`. It has three tabs: **Programs**, **My bounties**
+and **Reports**. Choose a program in one of three ways:
 
-- **Pick one of your programs.** Enter your API key for HackerOne or Bugcrowd once. Valcon lists your programs, and reads the
-  scope and the rules of the one you choose.
+- **Pick one of your programs.** Enter your API key for HackerOne or Bugcrowd once. Valcon lists your programs. You can search them, or
+  show only those that pay, that you starred, that you reported to, or that are new. For the one you choose, it reads the scope,
+  the rules, the rewards for each severity, the news and what the program doesn't reward.
 - **Open the CSV file** that HackerOne offers on a program's scope page. This needs no key.
 - **Paste the targets** of any other program, in scope and out of scope.
 
@@ -65,10 +67,39 @@ you must confirm that the rules allow automated scans. If you enter a header tha
 it. The number of requests a second that you enter is the most that you can set for a scan. It starts at
 10, or lower if the rules name a lower number of requests per second or minute.
 
-Read the program again at any time to update the scope. The findings and the earlier scope are kept.
-
 An API key is saved in `~/.config/valcon-recon/`, in a file that only your account can read. It is sent only to its own platform,
 and scans and client workspaces can't see it.
+
+### What is new
+
+**My bounties** shows each program that you started, with its hosts, leads and drafts. **Look for changes** reads their scopes
+again and says what was added or taken out. Nothing changes in your workspace until you take the new scope over. The findings
+and the earlier scope are kept, and so is each target that you left out.
+
+After a second scan, Recon shows what the one before it did not have: hosts, open ports, titles and leads. It compares only what
+both scans looked for in the same way.
+
+### Write and send the report
+
+Open a lead and press **Write a report**, or start an empty one for a bug that you found by hand. Valcon fills in only what the scan
+said. The steps and the impact are yours to write. While you write, it shows:
+
+- what is still missing, including the questions that the program itself asks
+- whether the target is in scope, and what the program pays for this severity
+- what may get the report closed: a kind of bug that the program doesn't reward, a severity above its limit, or a report of yours
+  that is much like this one
+- cookies, tokens and keys in the text, which should be replaced with stars
+- the report as the program will read it
+
+**Send to HackerOne** submits it through your API key, after you have confirmed that you repeated the steps yourself. This is the only thing
+that Valcon changes on a platform, and it never happens without that click. A report can't be sent twice by mistake: if the connection breaks
+on the way, Valcon says that it doesn't know whether the report arrived, and asks you to look. Bugcrowd's API takes no reports yet. There, and
+without a key, Valcon copies the text and opens the program's page. Pictures and videos are added on the platform's page.
+The ones that you took in the program's sealed workspace can be ticked in the report, and Valcon then names them when it is time to add them.
+
+**Reports** lists your drafts, and with a key what you have sent: its state, what waits for you, and what was paid.
+
+Drafts are files in the program's workspace, in `reports/`. They stay on this computer until you send them.
 
 ## Client mode
 
@@ -160,5 +191,5 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - Names are looked up again when you approve, not before each tool. One that starts to point elsewhere during the test
   is not noticed.
 - CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
-- The API keys for HackerOne and Bugcrowd are tested with a local server that answers as their references say, not with real accounts.
+- Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
 - fingerprintx, which names the services, can't send a program's header or limit its speed. The assistant doesn't send the header either.

@@ -15,12 +15,13 @@ from unittest import mock
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import test_recon as base  # noqa: E402  (sets the paths and the offscreen screen)
-from fake_platforms import BUGCROWD, ENGAGEMENT, HACKERONE, Fake  # noqa: E402
+from fake_platforms import BUGCROWD, ENGAGEMENT, HACKERONE, Fake, scope  # noqa: E402
 
-from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton  # noqa: E402
+from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit, QMessageBox  # noqa: E402
 
 from valcon_ai.scope import Scope, ScopeError  # noqa: E402
-from valcon_recon import bounty, bounty_page, platforms, recon as core, settings, space as spaces, window  # noqa: E402
+from valcon_recon import bounty, bounty_page, drafts, hunt_look, platforms, recon as core, settings, space as spaces, window  # noqa: E402
 
 HEAD = "identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,availability_requirement,confidentiality_requirement,integrity_requirement,max_severity,system_tags,created_at,updated_at\n"
 
@@ -304,7 +305,7 @@ class Keeping(Home):
         spaces.Space(folder).close()        # and it isn't held
 
 
-class Asking(Home):
+class Served(Home):
     def setUp(self):
         super().setUp()
         self.server = Fake()
@@ -321,6 +322,8 @@ class Asking(Home):
         self.one.save(*HACKERONE.split(":"))
         self.crowd.save(BUGCROWD)
 
+
+class Asking(Served):
     def test_the_real_addresses(self):
         mock.patch.stopall()
         for p in platforms.ALL:
@@ -344,14 +347,40 @@ class Asking(Home):
 
     def test_hackerone(self):
         self.keys()
+        self.server.more["acme"] = {"bookmarked": True, "number_of_reports_for_user": 3, "started_accepting_at": "2026-11-01T00:00:00Z", "fast_payments": True, "offers_bounties": None}
         found = self.one.programs()
-        self.assertEqual((len(found), found[0], found[1][2]), (150, ("acme", "Acme", "Pays bounties"), "Takes no reports now"))
+        self.assertEqual((len(found), [p.open for p in found[:3]], found[1].pays), (150, [True, False, True], True))
+        self.assertEqual(found[0], platforms.Listed("acme", "Acme", "https://hackerone.com/acme", True, None, True, "2026-11-01", 3, "", ["Pays fast"]))
         p = self.one.program("acme")
+        self.assertEqual((p.key, p.number, p.currency, p.needs), ("hackerone", "acme", "USD", []))
+        self.assertEqual(p.rewards, [["Core", [["critical", 7500, 15000], ["high", 2500, 5000], ["medium", 500, 1500], ["low", 100, 250]]]])
+        self.assertEqual((p.unwanted[0], p.news), (["Rate limiting", "Missing limits on pages without a login"], [["New assets", "We added api.acme.test.", "2026-12-01"]]))
+        self.assertEqual((p.weaknesses[1], p.questions[0]["label"], p.questions[0]["required"]), (["67", "SQL Injection"], "Test account", True))
+        self.assertEqual((p.entries[0].number, p.entries[0].pays, p.entries[0].most, p.entries[1].pays), ("1", True, "critical", False))
         plan = bounty.sort_out(p.entries)
         self.assertEqual((len(plan.targets), plan.exclude, len(plan.others)), (121, ["blog.acme.test"], 1))      # both pages were read
         self.assertIn("X-Bug-Bounty", p.rules)
         self.assertEqual((p.link, p.alerts), ("https://hackerone.com/acme", []))
         self.assertEqual({h["Host"] for _, _, h in self.server.requests}, {self.server.url[7:]})
+
+    def test_a_program_may_have_no_table_and_no_lists(self):
+        self.keys()
+        self.server.table = None
+        self.server.lists = {k: [] for k in self.server.lists}
+        p = self.one.program("acme")
+        self.assertEqual((p.rewards, p.unwanted, p.news, p.weaknesses, p.questions), ([], [], [], [], []))
+
+    def test_reports_that_were_sent(self):
+        self.keys()
+        one, two, three = self.one.reports()
+        self.assertEqual((one.title, one.state, one.severity, one.program, one.waits), ("Stored XSS in comments", "triaged", "high", "acme", False))
+        self.assertTrue(two.waits)
+        self.assertEqual((three.paid, three.link), ([(8000, "USD")], "https://hackerone.com/reports/13"))
+        a = self.server.reports[2]["relationships"]["bounties"]["data"][0]["attributes"]
+        a |= {"awarded_amount": "7000.00", "awarded_bonus_amount": None, "awarded_currency": "EUR"}
+        self.assertEqual(self.one.reports()[2].paid, [(7000, "EUR")])
+        crowd, = self.crowd.reports()
+        self.assertEqual((crowd.state, crowd.severity, crowd.day, crowd.link), ("not-applicable", "medium", "2026-11-02", "https://bugcrowd.com/submissions"))
 
     def test_a_gateway_or_a_pause_is_said(self):
         self.keys()
@@ -360,12 +389,15 @@ class Asking(Home):
 
     def test_bugcrowd(self):
         self.keys()
-        self.assertEqual(self.crowd.programs(), [(ENGAGEMENT, "Acme", "Hack us")])
+        found, = self.crowd.programs()
+        self.assertEqual((found.number, found.name, found.about, found.pays, found.tags), (ENGAGEMENT, "Acme", "Hack us", None, ["Bug bounty"]))
         p = self.crowd.program(ENGAGEMENT)
         plan = bounty.sort_out(p.entries)
         self.assertEqual((list(plan.targets), plan.exclude, [o.entry for o in plan.offers]), (["www.acme.test"], ["pay.acme.test"], ["*.acme-dev.test"]))
         self.assertEqual(p.link, "https://bugcrowd.com/engagements/acme-og")
         self.assertIn("No automated scanning", p.rules)
+        self.assertEqual((p.rewards, p.currency), ([["", [["critical", 2500, 5000], ["high", 1000, 1500]]]], ""))    # it doesn't say which currency
+        self.assertEqual((p.unwanted, p.news[0][0]), ([["server security misconfiguration: clickjacking", ""]], "New shop"))
 
     def test_a_paused_program_gives_nothing(self):
         self.keys()
@@ -389,7 +421,7 @@ class Asking(Home):
                              ((200, {}, {"data": None}), "doesn't know"), ((200, {}, {"data": {"attributes": {}}}), "doesn't know")):
             self.server.answer = answer
             for p in (self.one, self.crowd):
-                for ask in (p.programs, lambda: p.program("acme")):
+                for ask in (p.programs, p.reports, lambda: p.program("acme")):
                     with self.assertRaises(platforms.PlatformError) as e:
                         ask()
                     self.assertNotIn("secret", str(e.exception))
@@ -404,9 +436,171 @@ class Asking(Home):
             self.one.program("acme")
 
 
-class Pages(Asking):
+class Changes(Home):
+    program = Keeping.program
+    begin = Keeping.begin
+
+    def test_what_changed(self):
+        new = ins("*.example.com", "new.example.org") + outs("example.com", "blog.example.com")
+        self.assertEqual(bounty.changes(self.program.entries, new), [
+            ("New in scope", "new.example.org"), ("Now out of scope", "example.com"), ("Newly out of scope", "blog.example.com"), ("No longer listed as out of scope", "pay.example.com")])
+        self.assertEqual(bounty.changes(self.program.entries, list(reversed(self.program.entries))), [])
+
+    def test_a_program_keeps_what_was_chosen_for_it(self):
+        plan = bounty.sort_out(self.program.entries)
+        bounty.begin(self.home, self.program, plan, ["*.example.com"])
+        known = bounty.known(self.home, self.program)
+        self.assertEqual((known["left"], known["entries"]), (["example.com"], self.program.entries))
+        again = bounty.sort_out(self.program.entries + ins("new.example.org"))
+        self.assertEqual(bounty.picked(again, known), {"*.example.com", "new.example.org"})
+        self.assertEqual(bounty.picked(plan, None), {"*.example.com", "example.com"})
+
+    def test_a_program_is_known_by_its_number(self):
+        a = bounty.Program("HackerOne", "Acme", "https://hackerone.com/acme", ins("example.com"), key="hackerone", number="acme")
+        folder = bounty.begin(self.home, a, bounty.sort_out(a.entries), ["example.com"])
+        a.name = "Acme Payments"
+        self.assertEqual(bounty.place(self.home, bounty.Program(name="Acme", platform="HackerOne", key="hackerone", number="other"))[1], False)
+        self.assertEqual(folder.name, "acme")
+
+    def test_folders_from_the_first_version_still_open(self):
+        folder = self.begin()
+        old = json.loads((folder / bounty.FILE).read_text())
+        for k in ("key", "number", "currency", "rewards", "unwanted", "news", "weaknesses", "questions", "needs", "left", "entries"):
+            del old[k]
+        (folder / bounty.FILE).write_text(json.dumps(old))
+        p = bounty.load(folder)
+        self.assertEqual((p["entries"], p["rewards"], p["number"]), ([], [], ""))
+        self.assertEqual([m["name"] for m in bounty.mine(self.home)], ["Acme"])
+        self.assertEqual(drafts.check(drafts.Draft(target="www.example.com"), p, Scope.load(folder / "scope.toml"))[1], [])
+
+    def test_the_list_of_bounties(self):
+        self.assertEqual(bounty.mine(self.home / "none"), [])
+        folder = self.begin()
+        (self.home / "client").mkdir()
+        (self.home / "broken").mkdir()
+        (self.home / "broken" / bounty.FILE).write_text("{")
+        one, = bounty.mine(self.home)
+        self.assertEqual((one["folder"], one["hosts"]), (folder, None))
+        (folder / "recon.json").write_text(json.dumps({"started": "2026-12-20T10:00:00", "hosts": {"a": {"state": "live"}, "b": {"state": "gone"}}, "issues": [1, 2]}))
+        one, = bounty.mine(self.home)
+        self.assertEqual((one["hosts"], one["issues"], one["scanned"]), (1, 2, "2026-12-20"))
+
+
+GOOD = {"title": "Anyone can read invoices", "target": "https://www.acme.test/api/invoices?id=2", "severity": "high", "weakness": "67", "summary": "The number is not checked.",
+        "steps": "1. Open https://www.acme.test/api/invoices?id=2\n2. The invoice of another customer appears.", "impact": "All invoices of all customers can be read.",
+        "evidence": "HTTP/1.1 200 OK", "answers": {"4242": "hunter+test"}}
+
+
+class Reports(Served):
+    def setUp(self):
+        super().setUp()
+        self.keys()
+        self.server.scopes = self.server.scopes[:4]
+        p = self.one.program("acme")
+        self.folder = bounty.begin(self.home, p, bounty.sort_out(p.entries), ["*.acme.test"])
+        self.server.requests.clear()
+
+    def program(self):
+        return bounty.load(self.folder)
+
+    def draft(self, **more):
+        return drafts.save(self.folder, drafts.Draft(**GOOD | more))
+
+    def check(self, **more):
+        return drafts.check(drafts.Draft(**GOOD | more), self.program(), Scope.load(self.folder / "scope.toml"))
+
+    def test_drafts_are_kept(self):
+        a, b = self.draft(), self.draft(title="Another one")
+        self.assertEqual((a.number, b.number), (1, 2))
+        self.assertEqual(drafts.load(self.folder, 1), a)
+        self.assertEqual((self.folder / "reports").stat().st_mode & 0o077, 0)
+        (self.folder / "reports/003.json").write_text('{"title": 5}')
+        self.assertEqual({d.number for d in drafts.every(self.folder)}, {1, 2})
+        drafts.delete(self.folder, a)
+        self.assertEqual([d.number for d in drafts.every(self.folder)], [2])
+
+    def test_what_is_missing(self):
+        self.assertEqual(self.check(), ([], []))
+        missing, _ = drafts.check(drafts.Draft(), self.program(), Scope.load(self.folder / "scope.toml"))
+        self.assertEqual(len(missing), 6)
+        self.assertIn("An answer to: Test account", missing)
+
+    def test_what_to_think_about(self):
+        for more, said in (({"target": "https://blog.acme.test/"}, "can't confirm"), ({"target": "evil.test"}, "can't confirm"), ({"title": "Clickjacking on the login page"}, "doesn't reward"),
+                           ({"evidence": "Cookie: session=1"}, "a cookie"), ({"evidence": "Authorization: Bearer abcdefgh12345"}, "a login header"),
+                           ({"steps": GOOD["steps"] + "\nAKIAABCDEFGHIJKLMNOP"}, "an access key"), ({"summary": "-----BEGIN RSA PRIVATE KEY-----"}, "a private key"),
+                           ({"answers": {"4242": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0"}}, "a token")):
+            missing, hints = self.check(**more)
+            self.assertEqual((missing, len(hints)), ([], 1), more)
+            self.assertIn(said, hints[0])
+        self.assertIn("similar", drafts.check(drafts.Draft(**GOOD), self.program(), Scope.load(self.folder / "scope.toml"), ["Anyone can read the invoices"])[1][0])
+        e = self.program()["entries"]
+        e[0].most, e[0].pays = "medium", False
+        _, hints = drafts.check(drafts.Draft(**GOOD), self.program() | {"entries": e}, Scope.load(self.folder / "scope.toml"))
+        self.assertIn("at most medium", hints[0])
+        self.assertIn("pays no bounty", hints[1])
+
+    def test_a_scan_result_alone_is_no_report(self):
+        i = {"title": "Git Configuration", "host": "www.acme.test", "at": "https://www.acme.test/.git/config", "severity": "medium", "about": "A file is public.", "check": "git-config",
+             "shown": ["[core]"]}
+        d = drafts.from_issue(i)
+        missing, _ = drafts.check(d, self.program(), Scope.load(self.folder / "scope.toml"))
+        self.assertIn("The steps that show the bug, so that anyone can repeat them", missing)
+        self.assertIn("What an attacker gains from it", missing)
+
+    def test_text_from_a_target_stays_in_its_block(self):
+        text = drafts.whole(drafts.Draft(evidence="```\n# Not a title\n````", target="a`b"))
+        self.assertIn("`````\n```\n# Not a title\n````\n`````", text)
+        self.assertIn("`a%60b`", text)
+
+    def test_a_report_is_sent_once(self):
+        d = self.draft()
+        self.assertEqual(drafts.send(self.folder, d, self.program(), self.one), "1337")
+        a = self.server.posted[0]["data"]["attributes"]
+        self.assertEqual({k: a[k] for k in ("team_handle", "title", "severity_rating", "weakness_id", "structured_scope_id", "impact")},
+                         {"team_handle": "acme", "title": GOOD["title"], "severity_rating": "high", "weakness_id": 67, "structured_scope_id": 1, "impact": GOOD["impact"]})
+        self.assertEqual(a["custom_field_values"], [{"custom_field_attribute_id": 4242, "value": "hunter+test"}])
+        self.assertNotIn(GOOD["impact"], a["vulnerability_information"])
+        self.assertNotIn("secret", json.dumps(self.server.posted))
+        self.assertEqual((drafts.load(self.folder, 1).state, drafts.load(self.folder, 1).sent), ("sent", "1337"))
+        d.state = "draft"       # another window with an old copy
+        with self.assertRaises(ScopeError):
+            drafts.send(self.folder, d, self.program(), self.one)
+        self.assertEqual(len(self.server.posted), 1)
+
+    def test_a_refused_report_stays_a_draft(self):
+        self.server.posting = 422, {"errors": [{"detail": "title is too short"}]}
+        with self.assertRaisesRegex(platforms.PlatformError, "too short"):
+            drafts.send(self.folder, self.draft(), self.program(), self.one)
+        self.assertEqual((drafts.load(self.folder, 1).state, drafts.load(self.folder, 1).day), ("draft", ""))
+
+    def test_nobody_knows_whether_it_arrived(self):
+        for posting in ("hang up", (502, {}), (201, b"<html>"), (201, {"data": {}})):
+            self.server.posting = posting
+            d = self.draft()
+            with self.assertRaises(platforms.Unsure):
+                drafts.send(self.folder, d, self.program(), self.one)
+            self.assertEqual(drafts.load(self.folder, d.number).state, "sending", posting)
+            sent = len(self.server.posted)
+            with self.assertRaises(ScopeError):
+                drafts.send(self.folder, d, self.program(), self.one)
+            self.assertEqual(len(self.server.posted), sent)
+        drafts.settle(self.folder, d, False)
+        self.assertEqual(drafts.load(self.folder, d.number).state, "draft")
+        drafts.settle(self.folder, d, True)
+        self.assertEqual(drafts.load(self.folder, d.number).state, "sent")
+
+    def test_without_a_connection_nothing_was_sent(self):
+        with mock.patch.object(type(self.one), "base", "http://127.0.0.1:1/h1"), self.assertRaises(platforms.PlatformError) as e:
+            drafts.send(self.folder, self.draft(), self.program(), self.one)
+        self.assertNotIsInstance(e.exception, platforms.Unsure)
+        self.assertEqual(drafts.load(self.folder, 1).state, "draft")
+
+
+class Pages(Served):
     def window(self, **more):
         w = window.Window(**more)
+        w.resize(1100, 700)
         w.show()
         self.addCleanup(w.close)
         return w
@@ -420,28 +614,44 @@ class Pages(Asking):
 
     @staticmethod
     def button(page, text):
-        return next(b for b in page.findChildren(QPushButton) if b.text() == text and not b.isHidden())
+        base.app.processEvents()        # new controls appear with the next turn of the loop
+        return next(b for b in page.findChildren(QAbstractButton) if b.text() == text and not b.isHidden())
 
     @staticmethod
     def texts(page):
         return "\n".join(x.text() for x in page.findChildren(QLabel) if not x.isHidden())
+
+    def small(self):
+        """A program whose scope is short."""
+        self.server.scopes = self.server.scopes[:4]
+
+    def bounty(self):
+        """A bounty that was started with a key."""
+        self.keys()
+        self.small()
+        p = self.one.program("acme")
+        return bounty.begin(self.home, p, bounty.sort_out(p.entries), ["*.acme.test"])
+
+    def check_page(self, w):
+        return w.bounty.stack.widget(bounty_page.CHECK)
 
     def test_from_a_program_to_the_approval(self):
         self.keys()
         w = self.window(bounty=True)
         b = w.bounty
         self.assertIs(w.pages.currentWidget(), b)
-        self.spin(lambda: b.programs.count() == 150)
+        self.spin(lambda: len(b.found) == 150)
+        self.assertEqual(len(b.cards), bounty_page.CARDS)
         b.search.setText("acme")
-        self.assertEqual(b.programs.count(), 1)
-        b.pick(b.programs.item(0))
-        self.spin(lambda: b.currentIndex() == 1)
-        said = self.texts(b.check)
-        for part in ("Send the header X-Bug-Bounty", "At most 5 requests per second", "blog.acme.test", "May be tested: 121", "Office network"):
+        self.assertEqual(list(b.cards), ["acme"])
+        b.cards["acme"].click()
+        self.spin(lambda: b.stack.currentIndex() == bounty_page.CHECK)
+        said = self.texts(self.check_page(w))
+        for part in ("Send the header X-Bug-Bounty", "At most 5 requests per second", "blog.acme.test", "May be tested: 121", "Office network", "Rate limiting", "We added api.acme.test"):
             self.assertIn(part, said)
         b.header.setText("X-Bug-Bounty: me")
         self.assertEqual(b.rate.value(), 5)     # from the rules
-        self.button(b.check, "Create and open in Recon").click()
+        self.button(self.check_page(w), "Start this bounty").click()
         self.assertEqual(w.pages.currentIndex(), 1)
         r = w.recon
         self.assertEqual(r.space.scope.exclude, ["blog.acme.test"])
@@ -458,6 +668,24 @@ class Pages(Asking):
         self.assertTrue(w.yes.isEnabled())
         w.show_rules()
         self.assertIn("Welcome.", self.texts(w.side))
+        w.go_back()
+        self.assertIs(w.pages.currentWidget(), b)
+        self.assertEqual(b.stack.currentIndex(), bounty_page.MINE)
+
+    def test_the_filters(self):
+        self.keys()
+        self.server.more = {"other3": {"bookmarked": True, "offers_bounties": False}, "other4": {"number_of_reports_for_user": 2}}
+        b = self.window(bounty=True).bounty
+        self.spin(lambda: len(b.found) == 150)
+        self.assertEqual([k[0] for k in b.kinds()], ["all", "pays", "starred", "known"])
+        for kind, numbers in (("starred", ["other3"]), ("known", ["other4"])):
+            b.kind = kind
+            b.fill_grid()
+            self.assertEqual(list(b.cards), numbers)
+        b.kind = "all"
+        b.fill_grid()
+        self.button(b.stack.widget(bounty_page.PROGRAMS), "Show more of 150").click()
+        self.assertEqual(len(b.cards), 2 * bounty_page.CARDS)
 
     def test_no_platform_is_asked_before_the_page_opens(self):
         self.keys()
@@ -468,32 +696,34 @@ class Pages(Asking):
     def test_a_key_is_asked_for_and_can_be_forgotten(self):
         w = self.window(bounty=True)
         b = w.bounty
-        self.assertTrue(b.list_box.isHidden())
-        from PySide6.QtWidgets import QLineEdit
-        name, token = b.key_box.findChildren(QLineEdit)
+        name, token = b.key_fields
         self.assertEqual(token.echoMode(), QLineEdit.EchoMode.Password)
         name.setText("hunter")
         token.setText("wrong-token")
-        self.button(b.key_box, "Show my programs").click()
+        b.save_key.click()
         self.spin(lambda: "didn't accept" in b.error.text())
         b.forget()
-        self.assertFalse(b.key_box.isHidden())
+        self.assertEqual(b.error.text(), "")
         self.assertIsNone(self.one.saved())
+        base.app.processEvents()
+        self.assertTrue(b.save_key.isVisible())
 
     def test_pasted_targets(self):
         w = self.window(bounty=True)
         b = w.bounty
+        self.button(b.stack.widget(bounty_page.PROGRAMS), "Start without a key").click()
+        self.assertEqual(b.stack.currentIndex(), bounty_page.PASTE)
         b.pasted.setPlainText("*.example.com\n<b>bold</b>.example.com")
         b.read_pasted()
         self.assertIn("page or name first", b.error.text())
         b.source.setText("https://hackerone.com/acme?type=team")
         b.pasted_out.setPlainText("pay.example.com")
         b.read_pasted()
-        self.assertEqual((b.currentIndex(), b.program.name, b.program.platform), (1, "acme", "HackerOne"))
-        for x in b.check.findChildren(QLabel):
-            self.assertEqual(x.textFormat(), window.Qt.TextFormat.PlainText)
+        self.assertEqual((b.stack.currentIndex(), b.program.name, b.program.platform), (bounty_page.CHECK, "acme", "HackerOne"))
+        for x in self.check_page(w).findChildren(QLabel):
+            self.assertEqual(x.textFormat(), window.Qt.TextFormat.PlainText, (type(x), x.text()))
         with mock.patch.object(window.subprocess, "Popen") as started:
-            self.button(b.check, "Create and open sealed workspace").click()
+            self.button(self.check_page(w), "Start in a sealed workspace").click()
         self.assertEqual(started.call_args[0][0], ["valcon-client", str(self.home / "acme")])
         self.assertEqual(w.pages.currentIndex(), 0)
 
@@ -503,7 +733,8 @@ class Pages(Asking):
         b.source.setText("Acme")
         b.pasted.setPlainText("example.com")
         b.read_pasted()
-        b.check.findChildren(QCheckBox)[0].setChecked(False)
+        self.assertTrue(b.go.isEnabled())
+        b.boxes["example.com"].setChecked(False)
         self.assertFalse(b.go.isEnabled() or b.seal.isEnabled())
 
     def test_closing_while_a_platform_is_asked(self):
@@ -511,6 +742,167 @@ class Pages(Asking):
         w = self.window(bounty=True)
         w.close()
         self.assertFalse(any(t.isRunning() for t in w.bounty.running))
+
+    def test_an_answer_for_another_page_is_dropped(self):
+        self.keys()
+        b = self.window(bounty=True).bounty
+        self.spin(lambda: b.found)
+        b.pick("acme")
+        b.show_tab(bounty_page.MINE)
+        self.spin(lambda: not b.running)
+        self.assertEqual(b.stack.currentIndex(), bounty_page.MINE)
+
+    def test_changes_since_the_last_visit(self):
+        folder = self.bounty()
+        self.server.scopes += [scope(99, "URL", "new.acme.example")]
+        w = self.window(bounty=True)
+        b = w.bounty
+        b.show_tab(bounty_page.MINE)
+        self.assertEqual(b.mine_cards[folder].alarm, "")
+        b.look.click()
+        self.spin(lambda: b.fresh)
+        self.assertEqual(b.mine_cards[folder].alarm, "1 change in its scope")
+        self.button(b.mine_cards[folder], "See it").click()
+        self.assertIn("New in scope:  new.acme.example", self.texts(self.check_page(w)))
+        self.assertTrue(b.boxes["new.acme.example"].isChecked())
+        self.assertEqual(Scope.load(folder / "scope.toml").targets, ["*.acme.test"])     # until the hunter takes it over
+        self.button(self.check_page(w), "Use this scope and open").click()
+        self.assertEqual(Scope.load(folder / "scope.toml").targets, ["*.acme.test", "new.acme.example"])
+
+    def test_the_reports(self):
+        folder = self.bounty()
+        drafts.save(folder, drafts.Draft(title="Half written"))
+        b = self.window(bounty=True).bounty
+        b.show_tab(bounty_page.REPORTS)
+        self.spin(lambda: b.sent)
+        self.assertEqual({r.title for r in b.report_rows}, {"Half written", "Stored XSS in comments", "Open redirect after login", "Other people's invoices", "Reset link works twice"})
+        self.assertEqual(next(r.title for r in b.report_rows[1:]), "Open redirect after login")       # it waits for the hunter
+        b.search.setText("invoices")
+        self.assertEqual([r.title for r in b.report_rows], ["Other people's invoices"])
+
+    def editor(self, **draft):
+        folder = self.bounty()
+        w = self.window(bounty=True)
+        self.assertTrue(w.bounty.write(folder, drafts.Draft(**draft)))
+        self.server.requests.clear()
+        return w, w.bounty.editor, folder
+
+    def test_writing_a_report(self):
+        w, e, folder = self.editor()
+        self.assertFalse(e.go.isEnabled())
+        self.assertEqual(drafts.every(folder), [])      # an empty one isn't kept
+        for key in ("title", "target"):
+            e.inputs[key].setText(GOOD[key])
+        for key in ("summary", "steps", "impact", "evidence"):
+            e.inputs[key].setPlainText(GOOD[key])
+        e.severity.choose(drafts.SEVERITIES.index("high"))
+        self.assertIn("$2,500", e.worth.text())
+        self.assertFalse(e.go.isEnabled())
+        e.answers["4242"].setText("hunter+test")
+        self.assertEqual((e.missing, e.go.isEnabled(), e.go.text()), ([], True, "Send to HackerOne"))
+        e.close_it()
+        self.assertEqual(drafts.load(folder, 1).title, GOOD["title"])
+        self.assertEqual(w.bounty.stack.currentIndex(), bounty_page.REPORTS)
+        self.assertEqual(self.server.posted, [])
+
+    def test_nothing_is_sent_without_the_tick(self):
+        _, e, folder = self.editor(**GOOD)
+        seen = []
+
+        def answer(m):
+            go = next(b for b in m.buttons() if b.text() == "Send")
+            seen.append(go.isEnabled())
+            if tick:
+                m.checkBox().setChecked(True)
+            seen.append(go.isEnabled())
+            go.click()
+            if not tick:
+                m.reject()
+        for tick in (False, True):
+            with mock.patch.object(QMessageBox, "exec", answer):
+                e.go.click()
+            if not tick:
+                self.assertFalse(e.sending)
+                self.assertEqual(self.server.posted, [])
+        self.assertEqual(seen, [False, False, False, True])
+        self.assertTrue(e.sending)
+        self.spin(lambda: not e.sending)
+        self.assertEqual((len(self.server.posted), drafts.load(folder, 1).sent), (1, "1337"))
+        self.assertFalse(e.go.isVisible())
+        self.assertFalse(e.inputs["title"].isEnabled())
+        self.assertIn("report 1337 on HackerOne", self.texts(e))
+
+    def test_pictures_that_belong_to_a_report(self):
+        _, e, folder = self.editor(**GOOD)
+        self.assertEqual(e.pictures, {})
+        (folder / "screenshots").mkdir()
+        for n in ("a.png", "b.webm", ".hidden"):
+            (folder / "screenshots" / n).write_bytes(b"x")
+        (folder / "screenshots/link.png").symlink_to("/etc/hostname")
+        e.fill()
+        self.assertEqual(set(e.pictures), {"a.png", "b.webm"})
+        e.pictures["a.png"].setChecked(True)
+        with mock.patch.object(e, "agreed", return_value=True):
+            e.go.click()
+        self.spin(lambda: not e.sending)
+        self.assertEqual(drafts.load(folder, 1).pictures, ["a.png"])
+        self.assertIn("Add these files on its page: a.png", self.texts(e))
+        self.assertNotIn("a.png", json.dumps(self.server.posted))
+
+    def test_a_broken_connection_is_said(self):
+        _, e, folder = self.editor(**GOOD)
+        self.server.posting = "hang up"
+        with mock.patch.object(e, "agreed", return_value=True):
+            e.go.click()
+        self.spin(lambda: not e.sending)
+        self.assertIn("Did HackerOne get this report?", self.texts(e))
+        self.assertFalse(e.go.isVisible())
+        self.button(e, "It is not there").click()
+        self.assertTrue(e.go.isVisible() and e.go.isEnabled())
+
+    def test_without_a_key_the_text_is_copied(self):
+        _, e, _ = self.editor(**GOOD)
+        self.one.forget()
+        e.fill()
+        self.assertEqual(e.go.text(), "Copy and open the page")
+        with mock.patch("valcon_recon.report_page.QDesktopServices.openUrl") as opened:
+            e.go.click()
+        self.assertEqual(opened.call_args[0][0].toString(), "https://hackerone.com/acme")
+        self.assertIn("## Steps to reproduce", base.app.clipboard().text())
+        self.assertIn("## Impact", base.app.clipboard().text())
+        self.assertEqual(self.server.posted, [])
+
+    def test_words_survive_closing_the_window(self):
+        w, e, folder = self.editor()
+        e.inputs["title"].setText("Written just before closing")
+        w.close()
+        self.assertEqual(drafts.load(folder, 1).title, "Written just before closing")
+
+    def test_the_preview_loads_nothing(self):
+        p = hunt_look.Preview()
+        with mock.patch.object(hunt_look.Preview, "isVisible", return_value=True):
+            p.show_text("# T\n\n![x](/etc/hostname) <img src='file:///etc/hostname'> [link](file:///etc/passwd)")
+        self.assertFalse(p.openLinks() or p.openExternalLinks())
+        for name in ("/etc/hostname", "file:///etc/hostname", "https://example.com/x.png"):
+            self.assertIsNone(p.loadResource(2, QUrl(name)))
+
+    def test_from_a_lead_to_a_report_and_back(self):
+        folder = self.bounty()
+        w = self.window()
+        w.open(folder)
+        i = {"id": 1, "title": "Git Configuration", "host": "www.acme.test", "at": "https://www.acme.test/.git/config", "severity": "medium", "about": "A file is public.",
+             "check": "git-config", "shown": ["[core]"]}
+        w.write_about(i)
+        e = w.bounty.editor
+        self.assertIs(w.pages.currentWidget(), w.bounty)
+        self.assertIn("It began with a scan's result", self.texts(e))
+        self.assertTrue(e.missing)
+        e.inputs["impact"].setPlainText("The source code can be downloaded.")
+        e.close_it()
+        self.assertEqual(w.pages.currentIndex(), 1)
+        w.write_about(i)        # the same one again
+        self.assertEqual(e.draft.number, 1)
+        self.assertEqual(len(drafts.every(folder)), 1)
 
 
 if __name__ == "__main__":
