@@ -3,6 +3,7 @@
 #include "model.h"
 #include "view.h"
 
+#include <QPointer>
 #include <QWidget>
 
 class KJob;
@@ -10,16 +11,23 @@ class Notice;
 class QLabel;
 class QLineEdit;
 class QToolButton;
+class Start;
+class KFilePlacesModel;
 
 class Pane : public QWidget
 {
 	Q_OBJECT
 public:
-	explicit Pane(QWidget *parent = nullptr);
+	explicit Pane(KFilePlacesModel *places, QWidget *parent = nullptr);
+	~Pane() override;
 
 	FolderModel *model() const;
 	FileView *view() const;
 	Notice *notice() const;
+	/** The first page, once it was shown. */
+	Start *start() const;
+	/** Where the user types what to look for. The window has it in its bar. */
+	QLineEdit *field() const;
 
 	QUrl url() const;
 	/** The folder that new files go to. During a search, that is the one where it began. */
@@ -29,6 +37,8 @@ public:
 	static QString titleOf(const QUrl &url);
 	bool isSearch() const;
 	bool isTrash() const;
+	/** Whether it shows the first page, and no folder. */
+	bool isStart() const;
 
 	void go(const QUrl &url, const QList<QUrl> &choose = {});
 	bool canGoBack() const;
@@ -56,6 +66,9 @@ Q_SIGNALS:
 	/** Other files are there or chosen. */
 	void changed();
 	void busy(bool now);
+	/** The first page wants this. */
+	void fileAsked(const KFileItem &item);
+	void tabAsked(const QUrl &url);
 	/** Someone works in here. */
 	void touched();
 
@@ -77,13 +90,16 @@ private:
 	void searchBelow();
 	void say();
 	void lookFurther();
+	void name();
 
 	FolderModel *const m_model;
 	FileView *const m_view;
 	Notice *const m_notice;
 	QLabel *const m_empty;
+	KFilePlacesModel *const m_places;
+	Start *m_start = nullptr;
 	QWidget *m_mark, *m_searching;
-	QLineEdit *m_field;
+	QPointer<QLineEdit> m_field;
 	QToolButton *m_contents;
 	QLabel *m_hint;
 	QList<Stop> m_stops;

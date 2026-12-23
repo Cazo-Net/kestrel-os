@@ -20,7 +20,7 @@ static void describe(QCommandLineParser &parser)
 	parser.addOption({SELECT, QStringLiteral("Show the files in their folders, and choose them there.")});
 	parser.addOption({NEW, QStringLiteral("Open a new window. This is what it always does.")});
 	parser.addOption({DAEMON, QStringLiteral("Open no window, and wait for another program to ask for one.")});
-	parser.addPositionalArgument(QStringLiteral("folder"), QStringLiteral("A folder, a file or an address. Without one, your home folder opens."), QStringLiteral("[folder …]"));
+	parser.addPositionalArgument(QStringLiteral("folder"), QStringLiteral("A folder, a file or an address. Without one, the first page opens, with your folders and disks."), QStringLiteral("[folder …]"));
 }
 
 static void act(const QCommandLineParser &parser, const QString &here)

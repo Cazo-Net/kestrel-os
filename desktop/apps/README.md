@@ -373,12 +373,19 @@ those. Some do that on purpose, such as those with an icon in the panel.
 Press `Meta+E`, or click **Files** in the dock. It replaces KDE's Dolphin, and opens
 folders for all other programs.
 
+- **This computer** is the first page: how much space is free, your folders with what they
+  hold, all disks with how full they are, and the files that you opened not long ago. A click
+  on a disk that is not connected yet connects it.
+- **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
+  Delete, Order and View. A narrow window shows them without words, and what has no room left is
+  in the menu of the right mouse button.
 - **Details** on the right say what a file is, whether its name fits what is inside, where a
   download came from, and how it begins. **SHA-256** compares it with a checksum that you
   copied, and **Analyze** opens Valcon Inspector.
 - **A program that pretends:** if a file is named like a document but is a program, opening it
   asks first. The same goes for names with invisible characters that hide the real ending.
-- **Search** finds names below the folder, and with **In contents** also what is inside files.
+- **Search** is always in the top right corner. It finds names below the folder, or in your
+  whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
@@ -388,6 +395,7 @@ folders for all other programs.
 | `Ctrl+F`, `Ctrl+L` | Search, or type an address such as `sftp://server/folder` |
 | `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | New tab, close it, open it again |
 | `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, the folder above |
+| `Alt+Shift+Home` | This computer |
 | `F2`, `Delete`, `Ctrl+Z` | Rename, move to the trash, undo |
 | `F3`, `Shift+F5`, `Shift+F6` | Two folders side by side, copy or move to the other side |
 | `F4`, `Shift+F4` | Terminal below, or in a window of its own |
@@ -402,6 +410,8 @@ files goes through [KIO](https://api.kde.org/kio-index.html), the library that D
 listing, copying, moving, the trash, undo and network folders. The window, the list, the
 details and the search are Valcon's own.
 
+- **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
+  knows. The items are counted beside the window, so a slow disk doesn't hold it up.
 - **Small pictures** of photos and PDFs are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network

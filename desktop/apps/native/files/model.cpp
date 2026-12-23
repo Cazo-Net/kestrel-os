@@ -134,6 +134,8 @@ void FolderModel::open(const QUrl &url, bool again)
 void FolderModel::stop()
 {
 	m_lister->stop();
+	unwatch();
+	clear();
 }
 
 QUrl FolderModel::url() const

@@ -1,5 +1,6 @@
 add_library(shared STATIC look.cpp terminal.cpp)
-target_include_directories(shared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# shape.h, the outline of cards, is shared with the desktop. build.sh puts a copy of it here.
+target_include_directories(shared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/../../desktops/kde/frame)
 target_link_libraries(shared PUBLIC Qt6::Widgets PRIVATE KF6::CoreAddons)
 set_target_properties(shared PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

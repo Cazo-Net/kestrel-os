@@ -449,7 +449,9 @@ void FileView::layOut()
 		return;
 	}
 	const int least = std::max(delegate->picture + 40, m_tiles->fontMetrics().averageCharWidth() * 12) + 2 * (EDGE + INSIDE);
-	const int room = std::max(least, m_tiles->viewport()->width() - 1);
+	// The list keeps the room for its scroll bar free, also while it has none
+	const int bar = m_tiles->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, m_tiles);
+	const int room = std::max(least, std::min(m_tiles->viewport()->width(), m_tiles->maximumViewportSize().width() - bar) - 1);
 	const QSize tile(room / (room / least), delegate->picture + LINES * m_tiles->fontMetrics().lineSpacing() + 2 * (EDGE + INSIDE) + 8);
 	if (tile != delegate->tile) {
 		delegate->tile = tile;
@@ -462,11 +464,26 @@ void FileView::resizeEvent(QResizeEvent *event)
 	QStackedWidget::resizeEvent(event);
 }
 
+/** Where it is narrow, the names need the room more than the other columns do. */
+void FileView::fitColumns()
+{
+	const int letter = fontMetrics().averageCharWidth(), room = m_table->viewport()->width();
+	const struct {
+		int column, least;
+	} last[] = {{FolderModel::Kind, 95}, {FolderModel::Modified, 62}, {FolderModel::Size, 38}};
+	for (const auto &c : last) {
+		if (const bool hide = room < letter * c.least; hide != m_table->isColumnHidden(c.column))
+			m_table->setColumnHidden(c.column, hide);
+	}
+}
+
 bool FileView::eventFilter(QObject *watched, QEvent *event)
 {
 	// Only now is it certain whether there is a scroll bar
 	if (event->type() == QEvent::Resize && watched == m_tiles->viewport() && mode() == Tiles)
 		layOut();
+	if (event->type() == QEvent::Resize && watched == m_table->viewport())
+		fitColumns();
 	return QStackedWidget::eventFilter(watched, event);
 }
 
