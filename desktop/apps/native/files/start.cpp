@@ -437,9 +437,8 @@ void Start::build()
 				m_model->requestSetup(place);
 			});
 		} else if (url.isLocalFile()) {
-			const bool root = url.path() == QLatin1String("/");
-			system = system || root;
-			disk(m_model->icon(index), root ? QStringLiteral("System disk") : Look::plain(m_model->text(index), 60), QDir::cleanPath(url.toLocalFile()));
+			system = system || url.path() == QLatin1String("/");
+			disk(m_model->icon(index), Look::plain(m_model->text(index), 60), QDir::cleanPath(url.toLocalFile()));
 		}
 	}
 	if (!system) {

@@ -135,7 +135,7 @@ void Tab::removeOther()
 // The window
 
 Window::Window(const QUrl &url, const QList<QUrl> &choose)
-	: m_model(new KFilePlacesModel(this))
+	: m_model(new PlacesModel(this))
 	, m_with(new KFileItemActions(this))
 	, m_new(new KNewFileMenu(this))
 {

@@ -11,15 +11,19 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "includes"
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai") if ROOT.is_dir() else "/usr/lib/valcon-ai")
+for part in ("apps/includes/usr/lib/valcon-apps", "desktops/kde/includes/usr/lib/valcon"):  # what every window of Valcon is made of
+    sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / part))
 
 try:
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton
-    from valcon_ai import config, look, window
+    from valcon_ai import config, library, look, window
     from valcon_ai.model import ModelError
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
 
 import json  # noqa: E402
+
+PATH_OF = config.model_path  # the real one, for a test that looks at files
 
 
 class Scripted:
@@ -61,8 +65,8 @@ class WindowTest(unittest.TestCase):
     def start(self, *answers, slow=0):
         Scripted.answers, Scripted.slow = list(answers), slow
         settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
-                    "rate_limit": 50, "tool_timeout": 60}
-        for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: "x"),
+                    "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+        for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: pathlib.Path("x")),
                   mock.patch.object(config, "template_path", lambda n: None),
                   mock.patch.object(config, "model_title", lambda n, key="title": "Qwen3 4B")):
             p.start()
@@ -72,6 +76,12 @@ class WindowTest(unittest.TestCase):
         home = mock.patch.dict(os.environ, HOME=tmp.name)
         home.start()
         self.addCleanup(home.stop)
+        root = pathlib.Path(tmp.name).resolve()
+        for name, value in (("USER", root / "config.toml"), ("MODEL_DIRS", [root / "system", root / "mine"]),
+                            ("MODELS", ROOT / "usr/share/valcon-ai/models.toml" if ROOT.is_dir() else config.MODELS)):
+            p = mock.patch.object(config, name, value)
+            p.start()
+            self.addCleanup(p.stop)
         w = window.Window(settings)
         w.show()
         self.addCleanup(w.close)
@@ -158,6 +168,65 @@ class WindowTest(unittest.TestCase):
         undo.click()
         self.until(lambda: not w.busy)
         self.assertEqual((desktop.state["LookAndFeelPackage"], undo.text()), ("com.cazonet.valcon.dark", "Undone"))
+
+    def settings_button(self, w, model, text):
+        return w.settings_page.buttons[model, text]
+
+    def test_effort_is_chosen_beside_the_question_box(self):
+        w = self.start((None, "Fine."))
+        high = next(a for a in w.effort_button.menu().actions() if a.text().startswith("High"))
+        high.trigger()
+        self.assertEqual((w.settings["effort"], w.effort_button.text().split()[0]), ("high", "High"))
+        self.assertEqual(config.load([config.USER])["effort"], "high")
+
+    def test_a_model_is_downloaded_chosen_and_removed(self):
+        def download(name, progress, cancelled):
+            progress(50, 100)
+            config.MODEL_DIRS[-1].mkdir(exist_ok=True)
+            (config.MODEL_DIRS[-1] / config.models()[name]["file"]).write_bytes(b"GGUF")
+        w = self.start((None, "One."))
+        self.ask(w, "First")
+        self.until(lambda: not w.busy)
+        first = w.worker
+        with mock.patch.object(window.SettingsPage, "failed") as failed, mock.patch.object(library, "download", download), \
+                mock.patch.object(config, "model_path", PATH_OF):
+            w.open_settings()
+            self.settings_button(w, "light", "Download").click()
+            self.until(lambda: w.settings_page.job is None)
+            self.settings_button(w, "light", "Use").click()
+            failed.assert_not_called()
+        self.assertEqual(w.settings["model"], "light")
+        self.assertIs(w.worker, first)          # not before the page is left
+        w.close_settings()
+        self.assertIsNot(w.worker, first)
+        self.until(lambda: "Local" in w.status.text())
+        self.assertIn("loading", self.words(w))
+        self.assertIn("One.", self.words(w))    # what was on the screen stays
+
+    def test_a_model_that_does_not_start_is_given_up(self):
+        w = self.start()
+        self.until(lambda: "Local" in w.status.text())
+        w.open_settings()
+        w.settings["model"] = "light"
+        config.save("model", "light")
+        with mock.patch.object(Scripted, "wait", side_effect=[ModelError("Not enough memory."), Scripted()]):
+            w.close_settings()
+            self.until(lambda: "Going back" in self.words(w))
+            self.until(lambda: "Local" in w.status.text())
+        self.assertEqual((w.settings["model"], config.load([config.USER])["model"]), ("standard", "standard"))
+        self.assertTrue(w.input.isEnabled())
+
+    def test_settings_from_the_start_page_and_back(self):
+        w = self.start()
+        self.assertIs(w.pages.currentWidget(), w.start_page)
+        w.toggle_settings()
+        self.assertFalse(w.ask_box.isVisible())
+        w.settings_page.numbers["rate_limit"].setValue(5)
+        self.assertEqual(config.load([config.USER])["rate_limit"], 5)
+        first = w.worker
+        w.toggle_settings()
+        self.assertIs(w.pages.currentWidget(), w.start_page)
+        self.assertIs(w.worker, first)          # nothing that needs the model to load again
 
     def test_clear(self):
         w = self.start((None, "One."))
