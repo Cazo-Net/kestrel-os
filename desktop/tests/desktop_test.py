@@ -382,8 +382,9 @@ def main():
         vm.screenshot("5-browser")
         head = tuple(vm.rows(left=1400, top=60, right=1401, bottom=61)[0])
         check("The browser has the colors of the theme from the start", max(head) < 30, str(head))
-        tab = tuple(vm.rows(left=700, top=54, right=701, bottom=55)[0])   # above the open tab's name
-        check("The browser wears Valcon's look", tab[0] > tab[2] + 15, str(tab))
+        row = vm.rows(left=100, top=58, right=1200, bottom=59)[0]   # through the tabs, above their names
+        warm = sum(row[i] > row[i + 2] + 15 for i in range(0, len(row) - 2, 3))
+        check("The browser wears Valcon's look", warm > 100, f"the open tab is lit over {warm} pixels")
 
         # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")
