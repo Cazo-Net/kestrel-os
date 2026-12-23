@@ -18,6 +18,7 @@ FILE = pathlib.Path("/swap/hibernate")
 UNIT = pathlib.Path("/etc/systemd/system/swap-hibernate.swap")
 MENU = pathlib.Path("/etc/default/grub.d/valcon-hibernate.cfg")
 ALLOW = pathlib.Path("/etc/systemd/sleep.conf.d/valcon-hibernate.conf")
+NO_SLEEP = pathlib.Path("/run/systemd/sleep.conf.d/valcon-no-sleep.conf")  # see 72-valcon-sleep.rules
 GIB = 1 << 30
 SPARE = 10 * GIB  # stays free for everything else
 
@@ -55,6 +56,8 @@ def off():
 
 
 def on():
+    if NO_SLEEP.exists():
+        sys.exit("Not possible with this virtual machine's kind of disk. Use VMware's own Suspend.")
     if "disk" not in pathlib.Path("/sys/power/state").read_text().split():
         sys.exit("The system doesn't allow it on this computer. While Secure Boot is on, it never does.")
     if run("findmnt", "-no", "FSTYPE", "/swap", check=False) != "btrfs" or not pathlib.Path("/boot/grub/grub.cfg").exists():

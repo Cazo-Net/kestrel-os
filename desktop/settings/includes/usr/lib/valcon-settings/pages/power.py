@@ -30,6 +30,8 @@ def can(what):
 
 HIBERNATE_TOOL = "/usr/lib/valcon-settings/hibernate"
 HIBERNATE_ON = pathlib.Path("/etc/systemd/sleep.conf.d/valcon-hibernate.conf")
+# Written at the start in a virtual machine whose disk can't sleep.
+NO_SLEEP = pathlib.Path("/run/systemd/sleep.conf.d/valcon-no-sleep.conf")
 # How Plasma puts the computer to sleep: only sleep, or sleep and hibernate before the battery is empty.
 ONLY_SLEEP, THEN_HIBERNATE = 1, 3
 
@@ -40,6 +42,8 @@ def hibernation():
     if not disk:
         return None
     why = "" if "disk" in pathlib.Path("/sys/power/state").read_text().split() else "Not possible while Secure Boot is on."
+    if NO_SLEEP.exists():
+        why = "Not possible with this virtual machine's kind of disk. Use VMware's own Suspend."
     return HIBERNATE_ON.exists(), why, "crypt" in run("lsblk", "-snro", "TYPE", disk).split()
 
 
