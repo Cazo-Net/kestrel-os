@@ -297,6 +297,70 @@ class Window(Base):
         self.assertEqual({p.name for p in mine.iterdir()}, {"old.png", "private.png", "notes.txt"})
         self.assertEqual(self.told, [])
 
+    def test_find_text_in_screenshots(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QFont, QImage, QPainter
+        shots, kept = self.root / "acme/screenshots", self.root / "acme/.screenshots"
+        shots.mkdir()
+
+        def draw(name, text):
+            image = QImage(700, 120, QImage.Format.Format_RGB32)
+            image.fill(Qt.GlobalColor.black)
+            p = QPainter(image)
+            p.setPen(Qt.GlobalColor.white)
+            p.setFont(QFont("DejaVu Sans", 14))
+            p.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, text)
+            p.end()
+            image.save(str(shots / name))
+
+        draw("login.png", "Tomcat manager at 10.10.11.243:8080")
+        draw("shop.png", "Order number of another customer")
+        (shots / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\nnot really")
+        (shots / "film.webm").write_bytes(b"a recording")
+        (shots / "link.png").symlink_to("/etc/passwd")
+        w = self.window
+        w.open(self.root / "acme")
+        w.show_shots()
+        g = w.gallery
+
+        def shown():
+            return {n for n, item in g.items.items() if not item.isHidden()}
+
+        self.wait(lambda: len(w.reader.found) == 3 and not w.reader.now)
+        self.assertEqual(shown(), {"login.png", "shop.png", "broken.png", "film.webm"})
+        for words, names in (("10.10.11.243", {"login.png"}), ("TOMCAT  8080", {"login.png"}), ("another customer", {"shop.png"}), ("tomcat customer", set()),
+                             ("film", {"film.webm"}), ("", shown())):
+            g.field.setText(words)
+            self.assertEqual(shown(), names, words)
+        self.assertEqual({p.name for p in kept.iterdir()}, {"login.png", "shop.png"})
+        g.list.setCurrentItem(g.items["login.png"])
+        g.copy()
+        self.assertIn("Tomcat manager", self.app.clipboard().text())
+        # Read once: the next look takes what was kept. What is deleted is forgotten.
+        (shots / "shop.png").unlink()
+        w.reader.found.clear()
+        g.fill()
+        self.assertFalse(w.reader.now and w.reader.now.name == "login.png")
+        self.assertEqual((set(g.items), [p.name for p in kept.iterdir()]), ({"login.png", "broken.png", "film.webm"}, ["login.png"]))
+        w.close()
+        self.assertFalse(g.isVisible())
+        self.assertEqual(self.told, [])
+
+    def test_answers_of_a_taken_over_reader(self):
+        from valcon_recon import gallery
+        good = b"2 1\n" + bytes(6)
+        self.assertEqual(gallery.unpack(good + b"a\x1b[31mb\xff")[1], "ab\ufffd")
+        for bad in (b"", b"no", b"0 1\n", b"999 999\n" + bytes(99), b"2 1\n" + bytes(5), b"-2 1\n" + bytes(9)):
+            self.assertIsNone(gallery.unpack(bad), bad)
+        reader = gallery.Reader(self.root / "acme")
+        (self.root / "acme/screenshots").mkdir()
+        (self.root / "acme/screenshots/a.png").write_bytes(b"x")
+        with mock.patch.object(gallery.sandbox, "wrap", lambda argv: ["/usr/bin/yes"]):     # it never stops talking
+            reader.refresh()
+        self.wait(lambda: "a.png" in reader.found)
+        self.assertEqual(reader.found["a.png"][1:], (None, ""))
+        reader.close()
+
     def test_already_open(self):
         first = sealed.Sealed(self.root / "acme")
         self.addCleanup(first.close)
