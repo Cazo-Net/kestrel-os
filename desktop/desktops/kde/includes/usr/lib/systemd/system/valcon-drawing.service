@@ -1,8 +1,8 @@
 [Unit]
 Description=Find out how the desktop should draw
-# The answer takes a moment, and the desktop needs it first. So look for it while the login
-# screen waits for the password: the graphics driver is ready by then, and so is the processor.
-After=display-manager.service
+# The answer takes a moment, and the desktop needs it first. So valcon-boot-end starts this
+# while the login screen waits for the password. Never earlier: whoever opens a graphics card that
+# nobody uses becomes its owner, and then the login screen's display server can't start.
 
 [Service]
 Type=oneshot
@@ -11,6 +11,3 @@ SupplementaryGroups=render video
 CPUSchedulingPolicy=idle
 ExecStart=/usr/lib/valcon/graphics-check
 StandardOutput=truncate:/run/valcon-drawing
-
-[Install]
-WantedBy=graphical.target

@@ -1,0 +1,46 @@
+{
+  "kvm": false,
+  "seconds": 730,
+  "checks": [
+    {
+      "check": "The desktop comes back after the crash of QEMU",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Undo keeps the system as it is",
+      "passed": true,
+      "detail": "Saved as number 2.\nAt the next restart Valcon goes back to: test (23 December, 10:18).\nYour own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting."
+    },
+    {
+      "check": "It starts again, asks for the disk's password and then for the owner's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files are still there after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Undo took the system back",
+      "passed": true,
+      "detail": "{\"ok\": true, \"error\": \"\", \"problems\": [], \"interrupted\": false, \"title\": \"test (23 December, 10:18)\"}ls: cannot access '/etc/changed-later': No such file or directory"
+    },
+    {
+      "check": "The clock is still right after a restart",
+      "passed": true,
+      "detail": "2026-12-23 10:24:50"
+    },
+    {
+      "check": "The computer's boot list has nothing from Valcon",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The computer's own disk is the same as before, byte for byte",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

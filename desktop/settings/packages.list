@@ -14,6 +14,9 @@ rfkill
 bluez
 bluez-obexd
 libspa-0.2-bluetooth
+# Phone link, built with fixes in kdeconnect/, and browsing the files of an Android phone
+kdeconnect
+sshfs
 # Sound
 pulseaudio-utils
 wireplumber
@@ -27,8 +30,14 @@ cups-pk-helper
 ipp-usb
 print-manager
 system-config-printer
+# What apps from Flathub may reach, in every detail
+kde-config-flatpak
 # Users, storage, tablets, Thunderbolt, color profiles
 accountsservice
+# Fingerprints: the lock screen takes a finger beside the password, and the page for users adds one
+fprintd
+procps
+python3-gi
 udisks2
 smartmontools
 plasma-disks
@@ -53,6 +62,8 @@ skanpage
 # VPNs that companies use
 network-manager-openvpn
 network-manager-openconnect
+# What gaming mice keep in their own memory: sensitivity, reports per second, lights, buttons
+ratbagd
 # On-screen keyboard
 maliit-keyboard
 # Info Center: the programs that its pages read the hardware with

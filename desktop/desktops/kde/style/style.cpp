@@ -7,6 +7,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QEvent>
 #include <QItemDelegate>
 #include <QPainter>
 #include <QPainterPath>
@@ -110,6 +111,47 @@ bool marked(const QStyleOption *option, const QWidget *widget)
     return object && object->property("_kde_highlight_neutral").toBool();
 }
 
+// The chosen entry of a menu or an open list: lit, not filled, so its words keep their color.
+void chosenEntry(QPainter *painter, const QRectF &row, const QColor &accent)
+{
+    part(painter, row, Shape::lit(row, faded(accent, .26), faded(accent, .14)), Shape::lit(row, faded(accent, .6), faded(accent, .3)), ItemRound);
+}
+
+// KDE's dialogs with a list of pages write the open page's name in the color for words on the accent.
+// With the usual color the page is lit like any other row.
+class PageList : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit PageList(QWidget *list)
+        : QObject(list)
+    {
+        list->installEventFilter(this);
+        useUsualWords(list);
+    }
+
+    bool eventFilter(QObject *list, QEvent *event) override
+    {
+        if (event->type() == QEvent::PaletteChange) {
+            useUsualWords(static_cast<QWidget *>(list));
+        }
+        return false;
+    }
+
+private:
+    static void useUsualWords(QWidget *list)
+    {
+        QPalette palette = list->palette();
+        for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            palette.setBrush(group, QPalette::HighlightedText, palette.brush(group, QPalette::Text));
+        }
+        if (palette != list->palette()) {
+            list->setPalette(palette);
+        }
+    }
+};
+
 // The rows in the open list of a combo box.
 class ChoiceDelegate : public QItemDelegate
 {
@@ -121,8 +163,7 @@ public:
         QStyleOptionViewItem plain(option);
         plain.rect.adjust(4, 0, -4, 0);
         if (option.state & QStyle::State_Selected) {
-            part(painter, QRectF(option.rect).adjusted(3, 1, -3, -1), option.palette.color(QPalette::Active, QPalette::Highlight), Qt::NoBrush, ItemRound, ItemRound);
-            plain.palette.setColor(QPalette::Text, option.palette.color(QPalette::Active, QPalette::HighlightedText));
+            chosenEntry(painter, QRectF(option.rect).adjusted(3, 1, -3, -1), option.palette.color(QPalette::Active, QPalette::Highlight));
             plain.state &= ~QStyle::State_Selected;
         }
         if (index.data(Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator")) {
@@ -155,6 +196,21 @@ public:
     }
 
     using QProxyStyle::polish;
+    void polish(QPalette &palette) override
+    {
+        QProxyStyle::polish(palette);
+        // KDE makes these from the window's color. From one that is nearly black it makes a light blue.
+        if (palette.color(QPalette::Active, QPalette::Window).lightnessF() < .15) {
+            for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+                const QColor window = palette.color(group, QPalette::Window), text = palette.color(group, QPalette::WindowText);
+                palette.setColor(group, QPalette::Shadow, Qt::black);
+                palette.setColor(group, QPalette::Dark, mixed(window, Qt::black, .3));
+                palette.setColor(group, QPalette::Mid, mixed(window, text, .08));
+                palette.setColor(group, QPalette::Midlight, mixed(window, text, .13));
+            }
+        }
+    }
+
     void polish(QWidget *widget) override
     {
         // Applications can bring their own rows, but the usual ones get our highlight.
@@ -163,6 +219,13 @@ public:
         QProxyStyle::polish(widget);
         if (usual) {
             combo->view()->setItemDelegate(new ChoiceDelegate(combo->view()));
+        }
+        if (widget->inherits("KDEPrivate::KPageListView") && !widget->findChild<PageList *>(Qt::FindDirectChildrenOnly)) {
+            new PageList(widget);
+        }
+        // Gwenview brings a palette of its own, with KDE's light blue behind the folder's address.
+        if (widget->inherits("KUrlNavigator") && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
+            widget->parentWidget()->setBackgroundRole(QPalette::Window);
         }
         Terminal::adopt(widget);
     }
@@ -229,9 +292,9 @@ public:
             }
             break;
         case PE_PanelTipLabel:
-            return popup(option->rect, painter, widget, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2), ItemRound, Cut);
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2), ItemRound);
         case PE_PanelMenu:
-            return popup(option->rect, painter, widget, option->palette.color(QPalette::Window), look.layer(.2), MenuRound, MenuCut);
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::Window), look.layer(.2), MenuRound);
         case PE_Frame: {
             const auto frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
             const bool list = qobject_cast<const QAbstractItemView *>(widget);
@@ -486,12 +549,12 @@ private:
     }
 
     // A menu or tip. Its window is see-through where that is possible, so that its corners can be round.
-    static void popup(const QRectF &rect, QPainter *painter, const QWidget *widget, const QColor &fill, const QColor &line, qreal radius, qreal cut)
+    static void popup(const QRectF &rect, QPainter *painter, const QWidget *widget, const QColor &fill, const QColor &line, qreal radius)
     {
         if (widget && !widget->window()->testAttribute(Qt::WA_TranslucentBackground)) {
             return box(painter, rect, fill, line);
         }
-        part(painter, rect, fill, line, radius, cut);
+        part(painter, rect, fill, line, radius);
     }
 
     static void button(const QStyleOption *option, QPainter *painter, const Look &look)
@@ -572,14 +635,7 @@ private:
     void menuItem(QStyleOptionMenuItem item, QPainter *painter, Look look, const QWidget *widget) const
     {
         if (look.enabled && item.state & State_Selected) {
-            part(painter, QRectF(item.rect).adjusted(1, 0, -1, 0), look.accent, Qt::NoBrush, ItemRound, ItemRound + 1);
-            for (const auto role : {QPalette::WindowText, QPalette::ButtonText, QPalette::Text}) {
-                item.palette.setColor(role, look.onAccent);
-            }
-            // A mark has to stand out from the highlight.
-            std::swap(look.accent, look.onAccent);
-            look.field = Qt::transparent;
-            look.text = look.accent;
+            chosenEntry(painter, QRectF(item.rect).adjusted(1, 0, -1, 0), look.accent);
         }
         look.hover = false;
         look.on = item.checked;

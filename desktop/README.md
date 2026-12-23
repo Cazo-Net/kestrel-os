@@ -129,8 +129,11 @@ at once what fits if there is more than one. `Shift+Tab` goes through them.
 `Meta+Shift+S` takes a screenshot of an area: draw around it and let go. `Print` takes the whole
 screen and `Meta+Print` the active window. Each picture is copied, and saved in
 `Pictures/Screenshots`. KWin can only do this with 3D graphics, so without them, as in a virtual
-machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it. Recording the screen
-still needs 3D graphics.
+machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
+
+`Meta+Shift+R` records an area as a video, and Spectacle, the screenshot tool, also the whole screen
+or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
+through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
 The dock at the bottom holds your applications and makes room when a window needs its place. A
 minimized window flows into its icon there. The thin bar at the top has the clock, the status
@@ -141,6 +144,9 @@ every application at once, and typing searches applications, files and settings.
 application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
+`Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
+calculates: type `12*7`.
+
 A home folder from an older Valcon still has the bar and the dock of that time. It gets the
 new ones, and the new look of its theme, a few seconds after the first login.
 
@@ -150,6 +156,14 @@ folder with 150,000 files that takes 0.15 seconds. Hidden folders, other disks a
 clients (`~/engagements` and `~/Vaults`) are left out, so that no client's name shows up while
 somebody looks at your screen. To search inside files as well, turn on **File Search** in System
 Settings, and then the result type of the same name under **Plasma Search**.
+
+### Unlock with a finger
+
+With a fingerprint reader, the lock screen takes a finger beside the password. Add yours in
+Valcon Settings, under **Security, Users, Fingerprint**, which shows only when there is a
+reader. After five wrong fingers only the password opens the screen. Logging in, `sudo` and
+changes to the system still ask for the password. It works with the readers that
+[libfprint](https://fprint.freedesktop.org/supported-devices.html) knows.
 
 ### Performance mode
 
@@ -169,10 +183,12 @@ only reports its start and end can start and stop the user unit `valcon-quiet@NA
 ## In a virtual machine
 
 Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while the login
-screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
+screen waits (`valcon-drawing.service`, never earlier, because the check would take the graphics
+card away from the login screen) and then draws the desktop in a lighter way
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
 animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
-in the search, because KWin cannot draw its overview. To choose yourself, put
+in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` and `+`) is off,
+because it would stop the whole picture (`usr/share/valcon/without-3d/kwinrc`). To choose yourself, put
 `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
@@ -225,6 +241,7 @@ look, and with `--graphics gpu` for the desktop as it looks with 3D acceleration
 Privacy, and `tests/welcome_test.py` for the welcome tour. `tests/apps_test.py` goes through
 Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
+`tests/fake_reader.py` stands in for a fingerprint reader.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_customize.py` opens every page of Valcon Customize in every size that snapping
 gives. It runs in a few seconds in the file system of a build.
@@ -322,7 +339,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
-| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
+| `sandbox/` | [Valcon Sandbox](sandbox/README.md), a throwaway virtual machine for files and web pages you don't trust |
+| `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules, the [phone link](#phone-link) and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
 | `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the move from Windows, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
@@ -352,9 +370,9 @@ until the desktop is ready.
 | --- | --- | --- |
 | Start menu | GRUB | `bootloader/` for the live image; `/etc/default/grub.d/z-valcon-startup.cfg`, `/etc/grub.d/06_valcon` and `45_valcon` for an installed system |
 | Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
-| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
+| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`, just before SDDM starts. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
-| Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
+| Loading screen after login | `valcon-loading` | `desktops/kde/startup/loading.c`. KDE's own program, with `Splash.qml`, still runs for loading screens that aren't Valcon's |
 | Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
@@ -371,8 +389,18 @@ until the desktop is ready.
   colors on when they start, so six themes need the space of one.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
-  in the kernel's own picture, which needs no such right. It uses at most a quarter of one
-  processor.
+  in the kernel's own picture, which needs no such right. The falcon keeps its place in the
+  circle at each of these changes; `/run/valcon-falcon` says where it is.
+- **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
+  picture takes longer steps, and after a delay the falcon goes on from where it is. It never
+  jumps ahead to catch up, because the eye sees that as a stutter.
+- **The boot screen leaves the processor to the starting system.** Once the falcon circles the
+  mark, its pictures are solid, with the mark behind it drawn in: Plymouth takes several times
+  as long for transparent ones. A computer that can't draw 25 of them per second rests after
+  each one for as long as it took.
+- **Some services start only when the login screen shows,** such as the disk manager and the
+  modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
+  gets it at once. Without a login screen they start 45 seconds after the system.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.
@@ -411,6 +439,66 @@ which accepts a fixed list of requests and asks for the password.
 
 The firewall refuses every connection from outside. Ports are opened in Security, Protection.
 
+### App permissions
+
+Security, App permissions shows what each app from Flathub can reach, with a switch for the internet,
+files, devices, sound and a few more, and only for what the app's maker asked for. The switches are
+flatpak's own overrides (`flatpak override --user`), so KDE's page and other tools show the same, and
+Reset removes them. `settings/tests/test_permissions.py` tries them with small apps that it builds.
+
+### Timeline
+
+Security, Timeline lists what happened in the last 30 days: programs installed, updated and removed,
+USB devices, wrong passwords, new accounts, commands run as administrator, and starts. It keeps no
+record of its own. Programs come from apt's record, the rest from the system's journal, which
+`settings/includes/usr/lib/valcon-settings/history` reads for an administrator without a password.
+Of a command it shows only the name and the first word, because the rest can hold a password.
+
+### Fix it
+
+Sound, Internet and Bluetooth end with a button for when they don't work, which happens on Linux above
+all after sleep. `settings/includes/usr/lib/valcon-settings/fixes.py` looks for the cause and says in
+plain words what it was: muted sound, an output with nothing plugged in, a network that wants a sign-in,
+a DNS server set by hand, a router without internet. Only when none of that explains it, it starts the
+service or the adapter again. For the adapters, `repair` does that as root, for an administrator at the
+computer without a password. It takes no input but the kind of adapter, and leaves alone what security
+mode or a USB rule turned off. To see whether the internet works, it asks Debian's download server.
+`settings/tests/test_fixes.py` checks the decisions.
+
+### Hibernate
+
+Power, Hibernate (advanced) saves the memory to the disk and turns the computer off. It is off until
+the user turns it on, and the system refuses to hibernate before that
+(`settings/includes/usr/lib/systemd/sleep.conf.d/50-valcon.conf`). Without that, a computer with UEFI
+would offer it, turn off and start afresh, and whatever was open would be lost: systemd notes in the
+firmware where the memory was saved, and Debian's initramfs doesn't read that note.
+
+`settings/includes/usr/lib/valcon-settings/hibernate` makes a swap file as large as the memory plus
+some room, on the disk part that undo leaves alone, and adds `resume=` to the start menu. The file is
+encrypted when the disk is. Before the computer turns off, `system-sleep/valcon-disks` puts away the
+partitions that another system could write to meanwhile. Linux forbids it while Secure Boot is on.
+
+### Gaming mice
+
+Devices, Mouse shows what a gaming mouse keeps in its own memory: sensitivity, reports per second and
+lights. `ratbagd` talks to the mouse. It starts when the page opens and ends when nobody asks it
+anything. Only an administrator's account may use it, because such a mouse can type commands with
+one button, and the account for games must not be able to change that.
+
+### Phone link
+
+Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
+its text messages. It is off until the user turns it on, and then runs only in the networks chosen there:
+
+- A chosen network is in the firewall zone `valcon-phone`, which opens KDE Connect's ports on that
+  connection alone. In every other network, and in security mode, KDE Connect does not run
+  (`settings/includes/usr/lib/valcon-settings/phone-link`).
+- Shared clipboard, touchpad, contacts, commands and unlocking are off for each new phone. The first
+  two have a switch, the others are in KDE's own page.
+- `settings/kdeconnect/` builds Debian's KDE Connect with fixes. Without them pairing often hangs.
+
+`settings/tests/test_phone.py` tries it with a second KDE Connect in the place of a phone.
+
 ## Known gaps
 
 - Versions are not pinned: each build takes the current Debian 13 packages.
@@ -428,4 +516,8 @@ The firewall refuses every connection from outside. Ports are opened in Security
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.
 - On a slow computer the display is black for some seconds after the password, until the desktop's window
   manager draws its first picture.
+- The phone link has only met another KDE Connect, never a real phone.
+- Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
+  there or on a real computer: QEMU's virtio graphics does.
+- Gaming mice were tried with ratbagd's own pretend mouse, never with a real one.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

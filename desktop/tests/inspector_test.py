@@ -5,9 +5,11 @@ Runs the Inspector's own tests inside the system, then opens the file manager, u
 right-click menu with a real pointer, and takes screenshots. Results go to
 tests/results/inspector/. The samples are harmless and are made by inspector/tests/samples.py.
 """
-import argparse, http.server, io, json, pathlib, tarfile, threading, time
+import argparse, http.server, io, json, os, pathlib, subprocess, tarfile, threading, time
 
-from desktop_test import KVM, TOP, VERSION, VM, HERE
+from PIL import Image
+
+from desktop_test import DESKTOP_READY, KVM, TOP, VERSION, VM, HERE
 
 SLOW = 1 if KVM else 6
 SESSION = ("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE "
@@ -25,6 +27,21 @@ def click(vm, x, y, button="left"):
         send({"type": "btn", "data": {"button": button, "down": down}})
 
 
+def find(picture, word):
+    """The middle of a word on the screen, read from its picture (needs tesseract)."""
+    data = io.BytesIO()
+    image = Image.open(picture)
+    image.resize((image.width * 2, image.height * 2)).save(data, "PNG", compress_level=1)
+    tsv = subprocess.run(["tesseract", "-", "-", "--psm", "11", "tsv"], input=data.getvalue(),
+                         capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout.decode()
+    for row in tsv.splitlines()[1:]:
+        f = row.split("\t")
+        if len(f) == 12 and f[11].strip(".,\"' ").startswith(word):
+            x, y, w, h = (int(v) // 2 for v in f[6:10])
+            return x + w // 2, y + h // 2
+    raise SystemExit(f"'{word}' is not in {picture}")
+
+
 def serve(directory):
     """Offer the test files to the virtual machine, which reaches this port at 10.0.2.2."""
     quiet = type("Quiet", (http.server.BaseHTTPRequestHandler,), {
@@ -39,8 +56,6 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--iso", type=pathlib.Path, default=TOP / f"output-desktop/valcon-desktop-{VERSION}-amd64.iso")
     p.add_argument("--results", type=pathlib.Path, default=HERE / "results/inspector")
-    p.add_argument("--file-at", default="660,330", help="where the file's icon is on the screen")
-    p.add_argument("--entry-at", default="767,497", help="where the Inspector's menu entry is")
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -64,7 +79,7 @@ def main():
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         end = time.time() + 300 * SLOW
-        while time.time() < end and vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0]:
+        while time.time() < end and vm.run(DESKTOP_READY)[0]:
             time.sleep(5)
 
         # The tests use the installed copy, through the path they would use in the source.
@@ -85,10 +100,11 @@ def main():
         vm.run("(valcon-files --select ~/Suspicious/Invoice.docm >/dev/null 2>&1 &)")
         time.sleep(12 * SLOW)
         vm.screenshot("1-file-manager")
-        click(vm, *map(int, a.file_at.split(",")), "right")
+        x, y = find(a.results / "1-file-manager.png", "Invoice")
+        click(vm, x, y - 40, "right")   # the icon above its name
         time.sleep(5 * SLOW)
         vm.screenshot("2-right-click-menu")
-        click(vm, *map(int, a.entry_at.split(",")))
+        click(vm, *find(a.results / "2-right-click-menu.png", "Inspect"))
         time.sleep(15 * SLOW)
         rc, out = vm.run("pgrep -af /usr/bin/valcon-inspector")
         check("The right-click entry opens the Inspector on the file", rc == 0 and "Invoice.docm" in out, out)

@@ -1,0 +1,134 @@
+#!/usr/bin/python3 -Is
+"""The sandbox's only way to the internet: a proxy that connects to public addresses only.
+
+The sandbox has no network of its own. It asks here for a name and a port, this program looks the
+name up and connects to the address it checked, so a name that points into the user's own network,
+at this computer or at a client's network over a VPN is refused.
+"""
+import asyncio
+import ipaddress
+import os
+import re
+import socket
+import sys
+
+SAFE_PORTS = {80, 443, 8080, 8443}
+LINE = re.compile(rb"([A-Z]{1,16}) (\S{1,16000}) HTTP/1\.[01]\r\n")
+PLACE = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[^\[\]:/@\s]+)(?::(\d{1,5}))?")
+
+
+class Refused(Exception):
+    pass
+
+
+def public(address):
+    """Whether an address is on the internet, also when it is an IPv4 address inside an IPv6 one."""
+    a = ipaddress.ip_address(address.split("%")[0])
+    if a.version == 6:
+        if a.ipv4_mapped or a.sixtofour or a.teredo or a in ipaddress.ip_network("64:ff9b::/96") or a in ipaddress.ip_network("::/96"):
+            return False
+    return a.is_global and not a.is_multicast and not a.is_reserved
+
+
+def near():
+    """The networks this computer has a route of its own to: the one it is in, with IPv6 also under public
+    addresses, and those behind a VPN. A route for a half of all addresses or more is the way to the internet."""
+    found = []
+    try:
+        with open("/proc/net/route") as f:
+            for line in f.readlines()[1:]:
+                part = line.split()
+                to, mask = (int.from_bytes(bytes.fromhex(part[n]), sys.byteorder) for n in (1, 7))
+                found.append(ipaddress.ip_network((to, mask.bit_count()), strict=False))
+        with open("/proc/net/ipv6_route") as f:
+            for line in f:
+                part = line.split()
+                found.append(ipaddress.ip_network((int(part[0], 16), int(part[1], 16)), strict=False))
+    except FileNotFoundError:    # a system without IPv6
+        pass
+    return [n for n in found if n.prefixlen > 1]
+
+
+def own(address):
+    """Whether it is one of this computer's own addresses: only those can be bound."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((address, 0))
+            return True
+    except OSError:
+        return False
+
+
+async def reach(host, port):
+    if port not in SAFE_PORTS:
+        raise Refused("The sandbox opens web pages only.")
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host.strip("[]"), port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        raise Refused("This address was not found.") from None
+    addresses = [a[4][0] for a in found]
+    networks = near()
+    if not addresses or not all(public(a) and not own(a) and not any(ipaddress.ip_address(a) in n for n in networks) for a in addresses):
+        raise Refused("This address is not on the internet but in a private network. The sandbox can't reach it.")
+    for address in addresses:
+        try:
+            return await asyncio.wait_for(asyncio.open_connection(address, port), 10)
+        except (OSError, asyncio.TimeoutError):
+            pass
+    raise Refused("This address does not answer.")
+
+
+async def pump(reader, writer):
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+        writer.write_eof()
+    except (OSError, RuntimeError):
+        writer.close()
+
+
+async def serve(reader, writer):
+    out = None
+    try:
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 60)
+        m = LINE.match(head)
+        if not m:
+            raise Refused("This is not a web request.")
+        method, target = m[1].decode(), m[2].decode("latin-1")
+        if method == "CONNECT":
+            place, path, rest = PLACE.fullmatch(target), "", b""
+        else:
+            scheme, _, after = target.partition("://")
+            place, slash, path = after.partition("/")
+            place = PLACE.fullmatch(place) if scheme == "http" else None
+            # One request for each connection, so that a later one can't name another address.
+            lines = [x for x in head[m.end():].split(b"\r\n") if x and not x.lower().startswith((b"connection:", b"proxy-"))]
+            rest = b"\r\n".join([f"{method} /{path} HTTP/1.1".encode("latin-1"), *lines, b"Connection: close", b"", b""])
+        if not place:
+            raise Refused("This is not a web address.")
+        back, out = await reach(place[1], int(place[2] or (443 if method == "CONNECT" else 80)))
+        if method == "CONNECT":
+            writer.write(b"HTTP/1.1 200 OK\r\n\r\n")
+        out.write(rest)
+        await asyncio.gather(pump(reader, out), pump(back, writer))
+    except Refused as e:
+        body = f"{e}\n".encode()
+        writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+    except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
+        pass
+    finally:
+        for w in (writer, out):
+            if w:
+                w.close()
+
+
+async def main(path):
+    server = await asyncio.start_unix_server(serve, path, limit=65536)
+    os.chmod(path, 0o600)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1]))

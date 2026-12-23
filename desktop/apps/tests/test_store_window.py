@@ -69,6 +69,7 @@ ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub
            entry("music", "Music", "flathub", "app/a.Music/x86_64/stable", False, False, ["Audio"], homepage="file:///etc/passwd", about="<b>bold</b> text"),
            entry("broken", "Broken"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
            entry("short", "Short", "flathub", "app/a.slowshort/x86_64/stable", True), entry("plain", "Plain"),
+           entry("org.openrgb.openrgb", "OpenRGB", "flathub", "app/org.openrgb.OpenRGB/x86_64/stable", True),
            *(entry(f"game{n}", f"Game {n:02}", categories=["Game"]) for n in range(25))]
 
 
@@ -79,7 +80,7 @@ class TestWindow(unittest.TestCase):
         (base / "log").unlink(missing_ok=True)
         fake = [sys.executable, str(FAKE)]
         self.launched = []
-        for target, name, to in ((window, "WORKER", [*fake, "flathub"]), (window, "ROOT", ["/usr/bin/env", *fake, "root"]), (window.Window, "freshen", lambda w: None),
+        for target, name, to in ((window, "WORKER", [*fake, "flathub"]), (window, "ROOT", ["/usr/bin/env", *fake, "root"]), (window, "DEVICES", ["/usr/bin/env", *fake, "devices"]), (window.Window, "freshen", lambda w: None),
                                  (window.Window, "launch", lambda w, item, o: self.launched.append(o["ref"])), (pictures, "fetch", lambda url: url),
                                  (pictures, "decode", self.decode), (window.Window, "ask_apt", lambda w, ref: w.got_facts(ref, {"version": "7.1", "download": 9e6, "installed": 2e7}))):
             p = mock.patch.object(target, name, to)
@@ -111,7 +112,7 @@ class TestWindow(unittest.TestCase):
     def wait(self, limit=30):
         self.until(lambda: not self.w.job and not self.w.queue, limit)
 
-    def until(self, true, limit=30):
+    def until(self, true, limit=90):
         """Wait for an answer. A slow computer needs seconds only to start Python."""
         end = time.time() + limit
         while not true() and time.time() < end:
@@ -494,6 +495,24 @@ class TestWindow(unittest.TestCase):
         for page in ("open=relative.exe", "open=", "other", ""):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
+
+    def test_lights_need_the_system_too(self):
+        """An app for lights gets its access with the install, and loses it when it goes."""
+        self.type("openrgb")
+        item = self.cards()["OpenRGB"].item
+        self.w.install(item, item.offers[0])
+        self.until(lambda: "ready" in self.w.notice.words)
+        self.w.start_removing(item, item.offers[0])
+        self.until(lambda: "removed" in self.w.notice.words)
+        self.assertEqual(self.log(), ["flathub install app/org.openrgb.OpenRGB/x86_64/stable", "devices allow org.openrgb.OpenRGB",
+                                      "flathub remove app/org.openrgb.OpenRGB/x86_64/stable", "devices forbid org.openrgb.OpenRGB"])
+
+    def test_lights_without_the_password(self):
+        with mock.patch.object(window, "DEVICES", ["/bin/false"]):
+            self.type("openrgb")
+            item = self.cards()["OpenRGB"].item
+            self.w.install(item, item.offers[0])
+            self.until(lambda: "can't reach your devices yet" in self.w.notice.words)
 
 
 class TestPictures(unittest.TestCase):

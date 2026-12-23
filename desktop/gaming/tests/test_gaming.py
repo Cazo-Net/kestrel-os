@@ -388,6 +388,110 @@ class Download(ContainerCase):
             sh("pkill -KILL -u gaming; userdel --remove gaming")
 
 
+class Flathub(ContainerCase):
+    """The gaming account gets Heroic. A script stands in for Valcon Store's part that installs from Flathub."""
+
+    def setUp(self):
+        load()
+        import heroic
+        self.heroic, self.home = heroic, self.folder()
+        self.enterContext(mock.patch.multiple(heroic, FLATPAK=self.home / "flatpak", ENTRY=self.home / "applications/heroic.desktop",
+                                              STORE=[str(self.home / "store")]))
+
+    def fetch(self, *lines):
+        script(self.home / "store", f"echo \"$@\" >> {self.home}/asked\n" + "".join(f"echo '{json.dumps(line)}'\n" for line in lines))
+        told = io.StringIO()
+        with mock.patch("valcon_apps.addon._told", ()), redirect_stdout(told):
+            self.heroic.fetch()
+        return told.getvalue()
+
+    def test_heroic_comes_with_its_frame_limit_and_menu_entry(self):
+        told = self.fetch({"percent": 50, "bytes": 900_000_000}, {"done": True})
+        self.assertIn("%% 0.5 Downloading, 450 of 900 MB", told)
+        install, update = (self.home / "asked").read_text().splitlines()
+        self.assertEqual(install.split()[0], "install")
+        self.assertIn("com.heroicgameslauncher.hgl", install)
+        self.assertIn("MangoHud", install)
+        self.assertEqual(update, "update")
+        self.assertIn("Exec=valcon-gaming play heroic %U", self.heroic.ENTRY.read_text())
+        from valcon_store import flathub
+        self.assertTrue(all(flathub.REF.fullmatch(ref) for ref in self.heroic.WANTED))
+
+    def test_heroic_says_why_it_did_not_come(self):
+        with self.assertRaisesRegex(load().Problem, "^No space left$"):
+            self.fetch({"percent": 50, "bytes": 900_000_000}, {"error": "No space left"})
+        with self.assertRaisesRegex(load().Problem, "did not arrive"):
+            self.fetch()
+        self.assertFalse(self.heroic.ENTRY.exists())
+
+    def test_heroic_waits_for_the_part_that_fits_a_new_graphics_driver(self):
+        with mock.patch.object(self.heroic.subprocess, "run") as run:
+            run.return_value.stdout = "nvidia-620-57-04\ndefault\nhost\n"
+            self.assertFalse(self.heroic.ready())
+            (self.home / "flatpak/app/com.heroicgameslauncher.hgl/current/active").mkdir(parents=True)
+            self.assertFalse(self.heroic.ready())
+            (self.home / "flatpak/runtime/org.freedesktop.Platform.GL.nvidia-620-57-04").mkdir(parents=True)
+            self.assertTrue(self.heroic.ready())
+
+    def test_heroic_runs_when_flatpak_says_so(self):
+        with mock.patch.object(self.heroic.subprocess, "run") as run:
+            run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
+            self.assertEqual(self.heroic.running(), 991)
+            run.return_value.stdout = "812\torg.gimp.GIMP\n"
+            self.assertIsNone(self.heroic.running())
+
+
+class AntiCheat(ContainerCase):
+    """A start for games with strict anti-cheat. Folders stand in for what the firmware and the core say."""
+
+    def setUp(self):
+        load()
+        import anticheat
+        self.anticheat, self.sys = anticheat, self.folder()
+        self.enterContext(mock.patch.multiple(anticheat, SYS=self.sys))
+        self.driver = self.enterContext(mock.patch.object(anticheat.drivers, "nvidia_here", return_value=None))
+
+    def qualify(self):
+        for name, text in ((self.anticheat.SECURE_BOOT, b"\x06\0\0\0\1"), ("class/tpm/tpm0/tpm_version_major", b"2\n"),
+                           ("class/iommu/dmar0/x", b"")):
+            place = self.sys / name
+            place.parent.mkdir(parents=True, exist_ok=True)
+            place.write_bytes(text)
+
+    def met(self):
+        return [good for _, good, _ in self.anticheat.checks()]
+
+    def test_each_condition_is_checked(self):
+        self.assertEqual(self.met(), [False, False, False, True])
+        self.qualify()
+        self.assertEqual(self.met(), [True] * 4)
+        (self.sys / self.anticheat.SECURE_BOOT).write_bytes(b"\x06\0\0\0\0")
+        (self.sys / "class/tpm/tpm0/tpm_version_major").write_bytes(b"1\n")
+        self.driver.return_value = "NVIDIA"
+        self.assertEqual(self.met(), [False, False, True, False])
+
+    def test_the_menu_entry_has_the_options(self):
+        """GRUB's own part writes the entry. It needs the disk that Valcon started from, so a script stands in for it."""
+        entry = (pathlib.Path("/usr/share/valcon-gaming/boot-menu-anticheat")).read_text()
+        self.assertIn(self.anticheat.OPTIONS, entry)
+        place = self.folder()
+        script(place / "10_linux", """cat <<X
+menuentry 'Valcon OS GNU/Linux' --class valcon \\$menuentry_id_option 'gnulinux-simple-1234' {
+	linux /vmlinuz root=UUID=1234 ro quiet $GRUB_CMDLINE_LINUX_DEFAULT
+}
+submenu 'Advanced options' {
+	menuentry 'Other' {
+	}
+}
+X""")
+        script(place / "entry", entry.replace("/etc/grub.d/10_linux", str(place / "10_linux")))
+        said = subprocess.run([place / "entry"], capture_output=True, text=True, env={**os.environ, "GRUB_CMDLINE_LINUX_DEFAULT": "splash"}).stdout
+        self.assertEqual(said, f"""menuentry 'Valcon OS for games with strict anti-cheat' --class valcon $menuentry_id_option 'valcon-anticheat' {{
+	linux /vmlinuz root=UUID=1234 ro quiet splash {self.anticheat.OPTIONS}
+}}
+""")
+
+
 class Window(WindowCase):
     PASSWORD = "correct horse"
 
@@ -408,6 +512,22 @@ class Window(WindowCase):
         self.write("At least 8 characters", self.PASSWORD)
         self.write("The same again", self.PASSWORD)
         self.press("Add gaming")
+
+    def test_the_window_offers_a_start_for_strict_anticheat(self):
+        checks = [("Secure Boot", True, "On"), ("TPM 2.0", False, "Turn it on in the BIOS.")]
+        told = self.enterContext(mock.patch.object(self.code.anticheat, "checks", return_value=checks))
+        self.open("installed")
+        self.press("Fortnite and other strict anti-cheat")
+        self.assertIn("Turn it on in the BIOS.", self.reads())
+        self.assertNotIn("Restart for them", self.reads())
+        told.return_value = checks[:1]
+        self.press("Back")
+        self.press("Fortnite and other strict anti-cheat")
+        self.answers("== Preparing the start")
+        self.press("Restart for them")
+        self.until("tap F4")
+        self.assertEqual(self.called()[0], "anticheat")
+        self.button("Restart")
 
     def test_the_window_adds_and_removes_gaming(self):
         asked = self.power_service()
@@ -505,11 +625,11 @@ class Window(WindowCase):
         self.press("Get Steam")
         self.until("Valve's download did not arrive")
         self.answers("== Getting Steam", "%% 0.3 Downloading, 250 of 504 MB", then=f"touch {self.place}/ready {self.place}/steam.sh")
-        self.assertEqual(self.called(), ["--progress fetch", ""])
+        self.assertEqual(self.called(), ["--progress fetch steam", ""])
         self.press("Try again")
         self.until("Opening Steam")
         self.until(lambda: (self.place / "called").exists() and "play" in (self.place / "called").read_text())
-        self.assertEqual(self.called()[0], "--progress fetch\nplay")
+        self.assertEqual(self.called()[0], "--progress fetch steam\nplay")
         self.assertFalse(self.button("Opening Steam").isEnabled())
         self.assertTrue(self.window.isVisible())
         with mock.patch.object(self.steam, "showing", return_value=True):  # its window has come
@@ -525,6 +645,21 @@ class Window(WindowCase):
         self.until("Steam stopped right after it started.")
         self.press("Open Steam")
         self.until(lambda: (self.place / "called").read_text().count("play") == 2)  # else it writes while the folder goes
+
+    def test_the_gaming_home_gets_heroic_for_other_stores(self):
+        import heroic
+        self.go_home()
+        self.enterContext(mock.patch.multiple(heroic, running=lambda: None, ready=lambda: (self.place / "ready-heroic").exists()))
+        self.press("Epic, GOG and Amazon games")
+        self.answers("== Getting Heroic", "%% 0.3 Downloading, 250 of 900 MB", then=f"touch {self.place}/ready-heroic")
+        self.press("Get Heroic")
+        self.until("Opening Heroic")
+        self.until(lambda: (self.place / "called").exists() and "play heroic" in (self.place / "called").read_text())
+        self.assertEqual(self.called()[0], "--progress fetch heroic\nplay heroic")
+        self.window.come("heroic-stopped")
+        self.until("Heroic stopped right after it started.")
+        self.press("Steam")
+        self.until("Get Steam")
 
     def test_the_gaming_home_says_what_security_mode_stops(self):
         usb = self.place / "authorized_default"

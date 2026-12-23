@@ -12,10 +12,7 @@ fun leave() {
         if (!ready) return;
         global.before = seconds;
     }
-    // Unlike the start this is short, so a computer that is busy closing everything may not skip
-    // ahead: it shows the whole flight, a little slower.
-    global.clock = clock + Math.Clamp(seconds - before, 0.02, 0.1);
-    global.before = seconds;
+    stride();
     now = clock;
     gone = LEAVING / PER_SECOND;
     if (now < gone + 1.5 || moved) {
@@ -37,17 +34,11 @@ fun leave() {
         if (now < gone) light.SetOpacity(here);
         else light.SetOpacity(0);
     }
-    if (now >= gone || clock < rest) return;
-    if (drawn) {                                // see refresh()
-        took = clock - drawn;
-        global.drawn = 0;
-        if (took > 0.1) { global.rest = clock + took; return; }
-    }
-    number = Math.Int(clock * PER_SECOND);
+    if (now >= gone) return;
+    number = Math.Int(clock * PER_SECOND + 0.5);
     if (number != shown) {
         show("leave" + number);
         global.shown = number;
-        global.drawn = clock;
     }
 }
 

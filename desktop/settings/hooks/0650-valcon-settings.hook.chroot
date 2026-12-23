@@ -16,6 +16,19 @@ systemctl disable smartmontools.service
 systemctl disable fwupd-refresh.timer
 systemctl enable firewalld.service
 
+# KDE Connect starts by itself with the desktop, and whenever a program asks for it. Here only the
+# phone link starts it, in the networks chosen for it (lib/valcon-settings/phone-link). Its menu
+# entries and its widget in the bar do nothing without it, and "Phone" in Settings takes their place.
+aside=/usr/share/valcon/kdeconnect
+mkdir -p $aside
+for file in /etc/xdg/autostart/org.kde.kdeconnect.daemon.desktop /usr/share/dbus-1/services/org.kde.kdeconnect.service \
+	/usr/share/plasma/plasmoids/org.kde.kdeconnect/metadata.json /usr/share/applications/org.kde.kdeconnect.app.desktop \
+	/usr/share/applications/org.kde.kdeconnect-settings.desktop /usr/share/applications/org.kde.kdeconnect.nonplasma.desktop \
+	/usr/share/applications/org.kde.kdeconnect.sms.desktop; do
+	[ -f $file ]
+	dpkg-divert --quiet --local --rename --divert $aside/$(basename $file) --add $file
+done
+
 # Two of Plasma's own windows cut off their content: the box About a mouse action,
 # which opens a finger wide, and the wallpaper page, whose buttons end outside the window.
 cd /usr/share/plasma/shells/org.kde.plasma.desktop/contents/configuration

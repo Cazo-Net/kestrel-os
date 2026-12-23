@@ -31,6 +31,12 @@ Item {
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
     anchors.fill: parent
 
+    Timer {     // a second display shows the same picture as the first
+        interval: 2000
+        running: Plasmoid.containment.screen > 0
+        onTriggered: System.Shell.start("valcon-desktop", ["new-display"])
+    }
+
     component Words: Text {
         color: home.ink
         textFormat: Text.PlainText
@@ -193,7 +199,7 @@ Item {
                         if (!task) {
                             files.trigger(0, "", null);
                         } else if (/^[\w.-]+$/.test(work.app)) {
-                            Qt.openUrlExternally(`applications:${work.app}.desktop`);
+                            System.Shell.start("kstart", ["--application", work.app]);
                         }
                     }
                     Column {

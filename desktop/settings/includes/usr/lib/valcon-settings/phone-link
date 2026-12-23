@@ -1,0 +1,142 @@
+#!/usr/bin/python3 -I
+"""Runs KDE Connect while this computer is in a network that its user chose for the phone link.
+
+Everywhere else nothing of it runs, so that the network of a client or a café sees neither its
+open ports nor the name that it announces. Valcon Settings puts a chosen network into the
+firewall zone "valcon-phone"; NetworkManager keeps that with the network, and the firewall opens
+KDE Connect's ports on that connection alone. Security mode stops the link too.
+"""
+import configparser
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+ZONE = "valcon-phone"
+NM = "org.freedesktop.NetworkManager"
+NM_PATH = "/org/freedesktop/NetworkManager"
+KDE = "org.kde.kdeconnect"
+KDE_PATH = "/modules/kdeconnect"
+STRICT = pathlib.Path("/run/valcon-security/firewall")
+CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "kdeconnect"
+# A phone gets these only when the user turns them on: with them, whoever holds the phone could use
+# or unlock this computer, and what is copied here, passwords too, would go to the phone.
+CAREFUL = ("clipboard", "contacts", "lockdevice", "mousepad", "presenter", "runcommand", "sendnotifications", "virtualmonitor")
+
+
+def call(bus, name, path, interface, method, args=None):
+    return bus.call_sync(name, path, interface, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None).unpack()
+
+
+def get(bus, name, path, interface, key):
+    return call(bus, name, path, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (interface, key)))[0]
+
+
+def in_chosen_network(bus):
+    for path in get(bus, NM, NM_PATH, NM, "ActiveConnections"):
+        try:
+            saved = get(bus, NM, path, NM + ".Connection.Active", "Connection")
+            settings = call(bus, NM, saved, NM + ".Settings.Connection", "GetSettings")[0]
+        except GLib.Error:
+            continue    # it ended in this moment
+        if settings["connection"].get("zone") == ZONE:
+            return True
+    return False
+
+
+def only_the_network():
+    """KDE Connect would also listen on Bluetooth, which no firewall covers."""
+    file = configparser.RawConfigParser(strict=False, interpolation=None, delimiters=("=",))
+    file.optionxform = str
+    path = CONFIG / "config"
+    file.read(path, encoding="utf-8")
+    if not file.has_section("General"):
+        file.add_section("General")
+    if file["General"].get("disabled_providers") != "BluetoothLinkProvider":
+        file["General"]["disabled_providers"] = "BluetoothLinkProvider"
+        CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            file.write(f, space_around_delimiters=False)
+
+
+class Link:
+    def __init__(self, allowed):
+        self.allowed, self.program, self.waiting = allowed, None, 0
+        self.loop = GLib.MainLoop()
+        self.session = Gio.bus_get_sync(Gio.BusType.SESSION)
+        for member in ("deviceAdded", "pairStateChanged"):
+            self.session.signal_subscribe(KDE, None, member, None, None, Gio.DBusSignalFlags.NONE, self.device_changed)
+
+    def look_soon(self, *_what):
+        """A change of network comes as many small ones."""
+        if not self.waiting:
+            self.waiting = GLib.timeout_add(500, self.look)
+
+    def look(self):
+        self.waiting = 0
+        try:
+            wanted = self.allowed()
+        except GLib.Error as e:
+            print(e.message, file=sys.stderr)
+            wanted = False
+        if wanted and not self.program:
+            only_the_network()
+            self.program = subprocess.Popen(["/usr/bin/kdeconnectd"])
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.program.pid, self.ended)
+        elif not wanted and self.program:
+            program, self.program = self.program, None
+            program.terminate()
+        return False
+
+    def ended(self, pid, _status):
+        if self.program and self.program.pid == pid:
+            sys.exit("KDE Connect ended by itself")     # systemd starts both again
+
+    def device_changed(self, _bus, _sender, path, _interface, member, args):
+        value = args.unpack()[0]
+        added = member == "deviceAdded"
+        try:
+            self.be_careful(f"{KDE_PATH}/devices/{value}" if added else path, removed=not added and value == 0)
+        except (GLib.Error, OSError) as e:
+            print(e, file=sys.stderr)
+
+    def be_careful(self, path, removed):
+        """Turn off what could do harm, before the user has chosen anything for a phone and when it is removed."""
+        device = KDE + ".device"
+        config = pathlib.Path(call(self.session, KDE, path, device, "pluginsConfigFile")[0])
+        if not removed and config.exists() and "[Plugins]" in config.read_text(errors="replace"):
+            return
+        for plugin in CAREFUL:
+            call(self.session, KDE, path, device, "setPluginEnabled", GLib.Variant("(sb)", (f"kdeconnect_{plugin}", False)))
+
+    def run(self):
+        for number in (signal.SIGTERM, signal.SIGINT):
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, self.loop.quit)
+        self.look()
+        self.loop.run()
+        if self.program:
+            program, self.program = self.program, None
+            program.terminate()
+            program.wait(5)
+
+
+def main():
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    link = Link(lambda: not STRICT.exists() and in_chosen_network(system))
+    # Another network, or the user chose this one or took it back.
+    system.signal_subscribe(NM, "org.freedesktop.DBus.Properties", "PropertiesChanged", NM_PATH, NM, Gio.DBusSignalFlags.NONE, link.look_soon)
+    system.signal_subscribe(NM, NM + ".Settings.Connection", "Updated", None, None, Gio.DBusSignalFlags.NONE, link.look_soon)
+    Gio.bus_watch_name_on_connection(system, NM, Gio.BusNameWatcherFlags.NONE, link.look_soon, link.look_soon)
+    strict = Gio.File.new_for_path(str(STRICT.parent)).monitor_directory(Gio.FileMonitorFlags.NONE)
+    strict.connect("changed", link.look_soon)
+    link.run()
+
+
+if __name__ == "__main__":
+    main()

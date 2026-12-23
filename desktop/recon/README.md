@@ -79,6 +79,9 @@ and files that you start there belong to this client only.
 - **Its own home folder.** Downloads, browser logins, history and settings stay in `~/engagements/NAME/home`.
 - **The client's records are at `~/client`.** They can only be read there, except `~/client/work`. **Add files** copies
   files of yours to `~/client/inbox`.
+- **Screenshots and recordings** that you take on the client's desktop go to `~/engagements/NAME/screenshots`, not to your
+  Pictures folder. In the workspace they are at `~/client/screenshots`. The log keeps the time and SHA-256 of each.
+  **Screenshots** shows them and finds the text in them, such as an address or an error message.
 - **Recon, the assistant and the vault** open for the same client, but outside the seal. They keep their own
   sandboxes, checks and approvals.
 - **Close workspace** ends every program in it, removes the virtual desktop and clears the clipboard and its history.
@@ -110,9 +113,13 @@ Several clients can be open at once. Each has its own window.
 ### Limits
 
 - `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
-- Programs that need X11, such as ZAP and Burp Suite, do not open in it.
+- Valcon does not bring Burp Suite, its licence does not allow that. Its button appears once it is installed, from Valcon Store or with its maker's
+  installer in your home folder or `/opt`. Its settings belong to one client, so Burp Suite Professional asks for its licence once for each.
+- ZAP and Burp Suite listen on `127.0.0.1`, which the workspaces share. With two open, give the second one another port.
 - There is no sound, and no notifications outside the browser's window.
-- Screenshots taken with the desktop's own tool are saved in your Pictures folder, not with the client.
+- Until the workspace closes, a link to each of its screenshots stays in your Pictures folder, because Spectacle's message points there.
+- The text in screenshots is read on this computer with Tesseract, in English. It reads other languages too once their package
+  is installed, such as `tesseract-ocr-ara`. Long random strings and handwriting are often read wrong, so copied text is no proof.
 
 ### How it is built
 
@@ -120,6 +127,13 @@ Several clients can be open at once. Each has its own window.
 temporary folder and D-Bus. Landlock closes a side door, sockets that have a name but no file. `screen.py`
 stands between the workspace and KWin and passes on only what a program needs to show windows, because KWin lets every
 program read the clipboard. If any of these cannot start, the workspace does not open.
+
+`x11.py` is for programs that need the older X11 display, such as ZAP and Burp Suite. When the first one starts, it starts an X server
+for this workspace alone, with [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite), which turns each of their windows into a normal one. `x11/` builds
+that with two fixes: Java's text fields did not get the keyboard, and text copied in some older programs could not be pasted.
+
+`shots.py` files the screenshots. `gallery.py` shows them: a sandbox of its own, without network, opens each picture and
+hands back a small one and the text. Both are kept in `~/engagements/NAME/.screenshots` until the picture is deleted.
 
 ## Build
 

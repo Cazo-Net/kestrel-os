@@ -365,11 +365,14 @@ class Window(Base):
 
     def test_it_asks_before_it_connects(self):
         self.scan({"www.example.com": ["93.184.216.34"], "b.example.com": ["192.168.1.1"]})
-        w = self.open(None)
+        with mock.patch.object(window.QTimer, "singleShot") as later:   # a slow computer would be too late to look
+            w = self.open(None)
         self.assertIn("Test these hosts?", self.texts(w))
         self.assertIn("private address", self.texts(w))
         self.assertNotIn("b.example.com", self.texts(w, QCheckBox))
         self.assertFalse(w.yes.isEnabled())       # a stray click cannot approve
+        for call in later.call_args_list:
+            call.args[-1]()
         self.spin(w.yes.isEnabled, 3)
         w.boxes["www.example.com"].setChecked(False)
         self.assertIn("host", w.yes.text())

@@ -1,5 +1,5 @@
 """The Valcon Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
-the place to start from: it gets Steam, opens it, and sets the frames. /usr/bin/valcon-gaming does the work."""
+the place to start from: it gets Steam and Heroic, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
 import importlib.machinery
 import importlib.util
 import os
@@ -18,7 +18,9 @@ gaming = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon
 _loader.exec_module(gaming)
 
 # The line above adds the folders that these are in.
+import anticheat
 import frames
+import heroic
 import steam
 from valcon_apps import addon, single, ui
 from valcon_apps.job import REFUSED
@@ -77,8 +79,8 @@ class Offer(Stage):
                            "at shutdown.", "lead", accent=True)
         else:
             button = Main("Add gaming", self.ask_password)
-        self.fill(Words("Gaming", "giant"), 10, Words("Adds Steam and the right driver for your graphics card. Games run in an "
-                  "account of their own, away from your client work.", "lead"), 26, button, 12,
+        self.fill(Words("Gaming", "giant"), 10, Words("Adds Steam and the right driver for your graphics card. Epic, GOG and "
+                  "Amazon games work too. All run in an account of their own, away from your client work.", "lead"), 26, button, 12,
                   Link("What it changes", self.show_changes), 2, Words(note, "note", accent=True),
                   strip=Strip(card_fact(lambda card: next((f"Gets {d.short}" for d in drivers.for_games() if d.nvidia == card.nvidia
                                                            and not card.virtual), None)),
@@ -129,7 +131,8 @@ class Offer(Stage):
         else:
             text = "Your screen locks, and the login screen opens. Log in there as gaming, with the password you chose for it."
             button = Main("Go to the gaming account", lambda: QProcess.startDetached(TOOL, ["play"]))
-        self.fill(Words("Ready", "giant"), 10, Words(text, "lead"), 26, button, 12, Link("Good to know", self.show_warnings),
+        self.fill(Words("Ready", "giant"), 10, Words(text, "lead"), 26, button, 12,
+                  Link("Fortnite and other strict anti-cheat", self.show_anticheat), Link("Good to know", self.show_warnings),
                   Link("Remove gaming", self.ask_removal),
                   strip=Strip(card_fact(), fact("Account", "gaming", "It can't open your home folder"),
                               fact("Client work", "Close it first", "Games can see which programs run"),
@@ -137,6 +140,35 @@ class Offer(Stage):
 
     def show_warnings(self):
         self.open_sheet("Good to know", [("", text) for text in gaming.WARNINGS] + [Link("Read Valve's terms", partial(browse, gaming.TERMS))])
+
+    def show_anticheat(self, problem=""):
+        found = anticheat.checks()
+        missing = [(name, text) for name, good, text in found if not good]
+        if anticheat.strict():
+            text, button = "This start is made for them. Go to the gaming account and play.", None
+        elif missing:
+            text, button = missing[0][1], None
+        else:
+            text = "Some games only run when they can check the whole start of the computer. Yours qualifies."
+            button = Main("Restart for them", self.start_strict)
+        self.fill(Words("Strict anti-cheat", "title"), 12, Words(problem or text, "lead", accent=bool(problem or missing)),
+                  *([26, button] if button else []), 12, Link("Epic's conditions", partial(browse, anticheat.EPIC)),
+                  Link("Back", self.show_state),
+                  strip=Strip(*(fact(name, "Yes" if good else "Not yet", "" if good and text in ("On", "Found") else text)
+                                for name, good, text in found)))
+
+    def start_strict(self):
+        self.work([AS_ROOT, TOOL, "anticheat"], [("Preparing the start", "Start menu", 1)], self.strict_ready)
+
+    def strict_ready(self, code, text):
+        if code in REFUSED:
+            self.show_anticheat("Nothing was changed, because the password was not given.")
+        elif code:
+            self.failed(text, self.show_anticheat)
+        else:
+            self.fill(Words("Restart", "giant"), 10, Words("The next start is made for games with strict anti-cheat. Later, choose it "
+                      "in the start menu: tap F4 when you switch the computer on.", "lead"), 26, Main("Restart", partial(leave, "Reboot")), 12,
+                      Link("Back", self.show_state), strip=self.strip)
 
     def ask_removal(self):
         delete, driver = Switch("Delete the games and saves too"), Switch("Remove its graphics driver too")
@@ -159,7 +191,7 @@ class Home(Stage):
     def __init__(self):
         super().__init__()
         self.setWindowState(Qt.WindowState.WindowFullScreen)
-        self.monitor, self.opening, self.watch = None, False, None
+        self.monitor, self.opening, self.watch, self.launcher = None, False, None, steam
         self.head.addWidget(Words("Valcon Gaming", "plain"))
         self.head.addStretch(1)
         self.head.addWidget(Link("Show the desktop", lambda: self.showMinimized() if self.job else self.close()))
@@ -169,7 +201,7 @@ class Home(Stage):
         self.asking = QTimer(self, singleShot=True, interval=15000)
         self.asking.timeout.connect(self.screens.kill)
         self.looking = QTimer(self, interval=1000)
-        self.looking.timeout.connect(self.look_for_steam)
+        self.looking.timeout.connect(self.look_for_window)
         self.ask_monitor()
         self.come_to(single.page())
 
@@ -179,7 +211,8 @@ class Home(Stage):
 
     def come_to(self, page):
         if not self.job:
-            self.show_state("Steam stopped right after it started." if page == "steam-stopped" else "")
+            self.launcher = heroic if page.startswith("heroic") else steam
+            self.show_state(f"{self.launcher.NAME} stopped right after it started." if page.endswith("-stopped") else "")
 
     def ask_monitor(self):
         self.asking.start()
@@ -193,56 +226,74 @@ class Home(Stage):
     def show_state(self, problem=""):
         self.opening = False
         self.looking.stop()
-        if number := steam.running():
-            text, button = "Steam is open. What you change below works in a running game at once.", Main("Go to Steam", self.play)
+        name = self.launcher.NAME
+        if number := self.launcher.running():
+            text, button = f"{name} is open. What you change below works in a running game at once.", Main(f"Go to {name}", self.play)
             if not self.watch:
                 self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
-                self.watch.activated.connect(self.steam_ended)
-        elif steam.ready():
-            text, button = "Your games are in Steam. Most Windows games start there too.", Main("Open Steam", self.play)
+                self.watch.activated.connect(self.launcher_ended)
+        elif self.launcher.ready():
+            text = "Your games are in Steam. Most Windows games start there too." if self.launcher is steam else \
+                   "Your games from Epic, GOG and Amazon are in Heroic."
+            button = Main(f"Open {name}", self.play)
         else:
-            text = "Steam comes straight from Valve and keeps itself up to date. The first time, it is a 1 GB download."
-            button = Main("Try again" if problem else "Get Steam", self.fetch)
+            text = "Steam comes straight from Valve and keeps itself up to date. The first time, it is a 1 GB download." \
+                   if self.launcher is steam else "Heroic opens your games from Epic, GOG and Amazon. It is free and open " \
+                   "source, and its makers publish it on Flathub. The first time, it is a 1.6 GB download."
+            button = Main("Try again" if problem else f"Get {name}", self.fetch)
         self.button = button
-        links = (("Does my game work?", "https://www.protondb.com/"), ("Valve's terms", gaming.TERMS))
+        if self.launcher is steam:
+            links = [Link("Epic, GOG and Amazon games", partial(self.turn_to, heroic)), Link("Valve's terms", partial(browse, gaming.TERMS))]
+        else:
+            links = [Link("Steam", partial(self.turn_to, steam)), Link("About Heroic", partial(browse, "https://heroicgameslauncher.com/"))]
         note = "Security mode is on. A controller that you plug in now stays off, and some games may not start. " \
                "You can turn it off in your work account." if security_mode() else ""
-        self.fill(Words("Play", "giant"), 10, Words(problem or text, "lead", accent=bool(problem)), 26, button, 12,
-                  *(Link(name, partial(browse, address)) for name, address in links), 2, Words(note, "note", accent=True),
+        self.fill(Words("Play", "giant"), 10, Words(problem or text, "lead", accent=bool(problem)), 26, button, 12, links[0],
+                  Link("Does my game work?", partial(browse, "https://www.protondb.com/")), links[1], 2, Words(note, "note", accent=True),
                   strip=self.controls())
 
+    def turn_to(self, launcher):
+        self.forget()
+        self.launcher = launcher
+        self.show_state()
+
     def fetch(self):
-        self.work([TOOL, "--progress", "fetch"], [("Getting Steam", "Steam", 1)], self.fetched, note="Starting", strip=self.strip)
+        name = self.launcher.NAME
+        self.work([TOOL, "--progress", "fetch", name.lower()], [(f"Getting {name}", name, 1)], self.fetched, note="Starting", strip=self.strip)
 
     def fetched(self, code, text):
         if code:
-            self.show_state(text.strip().rpartition("\n")[2] or "Steam could not be downloaded.")
+            self.show_state(text.strip().rpartition("\n")[2] or f"{self.launcher.NAME} could not be downloaded.")
         else:
             self.show_state()
             self.play()
 
     def play(self):
-        """Open Steam. This window goes when Steam's one has come, and comes back when Steam ends."""
-        QProcess.startDetached(TOOL, ["play"])
+        """Open the launcher. This window goes when the launcher's one has come, and comes back when it ends."""
+        QProcess.startDetached(TOOL, ["play", *["heroic"] * (self.launcher is heroic)])
         self.opening, self.shown, self.waited = True, 0, 0
         self.looking.start()
         self.setFocus()
-        self.button.setText("Opening Steam")
+        self.button.setText(f"Opening {self.launcher.NAME}")
         self.button.setEnabled(False)
 
-    def steam_ended(self):
-        self.watch.setEnabled(False)
-        os.close(self.watch.socket())
-        self.watch = None
+    def forget(self):
+        if self.watch:
+            self.watch.setEnabled(False)
+            os.close(self.watch.socket())
+            self.watch = None
+
+    def launcher_ended(self):
+        self.forget()
         self.show_state()
 
-    def look_for_steam(self):
+    def look_for_window(self):
         self.waited += 1
-        self.shown += steam.showing()
+        self.shown += self.launcher.showing()
         if self.shown > 6:
-            self.close()  # KDE did not give the keyboard to Steam's window, so it may be behind this one
+            self.close()  # KDE did not give the keyboard to the new window, so it may be behind this one
         elif self.waited > 90:
-            self.show_state("" if steam.running() else "Steam did not open.")
+            self.show_state("" if self.launcher.running() else f"{self.launcher.NAME} did not open.")
 
     def controls(self):
         """The strip. Every change in it works at once."""

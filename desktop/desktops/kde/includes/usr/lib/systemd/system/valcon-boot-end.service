@@ -1,9 +1,11 @@
 [Unit]
-Description=End the boot screen when the login screen or the desktop has appeared
-After=sddm.service
+Description=Fly the falcon on from the boot screen to the login screen or the desktop
+After=plymouth-start.service systemd-user-sessions.service valcon-basic-picture.service
+Before=sddm.service
 OnFailure=plymouth-quit.service
 
 [Service]
-Type=oneshot
+# It has started once the display is free. The falcon flies on in a child, which ends Plymouth.
+Type=forking
 RemainAfterExit=yes
 ExecStart=/usr/libexec/valcon-boot-end

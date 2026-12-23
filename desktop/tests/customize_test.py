@@ -8,7 +8,7 @@ without writing results.json.
 """
 import argparse, base64, json, pathlib, re, time
 
-from desktop_test import TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW
 
 
@@ -38,14 +38,19 @@ def main():
         vm.qmp("input-send-event", events=[{"type": kind, "data": {"down": down} | data} for down in states])
         time.sleep(.2 * SLOW)
 
+    asked = 0
+
     def kwin(expression):
         """What KWin says about its windows, with a script that prints it."""
-        script = base64.b64encode(f'print("ANSWER " + ({expression}))'.encode()).decode()
+        nonlocal asked
+        asked += 1   # so that a late answer is never taken for the next one's
+        answer = f"ANSWER{asked} "
+        script = base64.b64encode(f'print("{answer}" + ({expression}))'.encode()).decode()
         return vm.run(f"echo {script} | base64 -d > /tmp/ask.js; s=org.kde.kwin.Scripting;"
                       " qdbus6 org.kde.KWin /Scripting $s.unloadScript ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.loadScript /tmp/ask.js ask >/dev/null;"
                       " qdbus6 org.kde.KWin /Scripting $s.start; sleep 3;"
-                      " journalctl --user -b --no-pager -o cat | grep -o 'ANSWER .*' | tail -1")[1].removeprefix("ANSWER ")
+                      " journalctl --user -b --no-pager -o cat | grep -o '" + answer + ".*' | tail -1")[1].removeprefix(answer)
 
     def place(program):
         """Place and size of the first window of a program."""
@@ -79,8 +84,9 @@ def main():
             time.sleep(.3 * SLOW)   # the first movement only shows the name of what is there
             vm.point(x + 1, y)
             for _ in range(times):
-                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": True}}])
-                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": False}}])
+                for down in (True, False):
+                    vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": down}}])
+                    time.sleep(.1)   # a hand is not faster, and clicks in the same moment are lost
 
         def shows(area, act):
             """Whether something new comes up in a part of the display."""
@@ -93,12 +99,12 @@ def main():
         def desktop():
             return vm.run("ls ~/Desktop")[1].split("\n")
 
-        sheet, free = dict(left=20, top=60, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
+        sheet, free = dict(left=420, top=200, right=850, bottom=700), dict(left=1250, top=300, right=1450, bottom=500)
         corner = dict(left=1780, top=0, right=1910, bottom=120)
         vm.run("rm -f ~/Desktop/*; pkill -x konsole")
         vm.point(960, 1000)
         vm.settle(20 * SLOW)
-        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))
+        check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))   # its area leaves out the tip below the falcon
         vm.screenshot("0-start-menu")
         click(160, 190, "right")   # an app of the first row
         time.sleep(3 * SLOW)
@@ -125,14 +131,14 @@ def main():
         vm.screenshot("0-desktop-icon-moved")
         check("The icon shows there and can be moved", added and moved and desktop() == found)
         program = vm.run("grep -m1 -o '^Exec=[^ ]*' ~/Desktop/*.desktop")[1].removeprefix("Exec=")
-        click(1350, 400, times=2)
+        click(1430, 400, times=2)
         rc, out = vm.wait(f"pgrep -af '{program}'", 30 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("0-desktop-icon-opened")
         check("A double click opens the app", rc == 0 and program, f"{program}: {out}")
         vm.run(f"pkill -f '{program}'")
         vm.settle(20 * SLOW)
-        click(1350, 400)
+        click(1430, 400)
         vm.key("delete")
         rc, _ = vm.wait("test -z \"$(ls ~/Desktop)\"", 20 * SLOW)
         check("The Delete key takes it off the desktop, and the app stays", rc == 0 and vm.run(f"command -v {program}")[0] == 0)
@@ -203,7 +209,7 @@ def main():
                          " kscreen-doctor output.1.mode.$m >/dev/null 2>&1; echo $m")
         time.sleep(3 * SLOW)
         height = int(out.split("@")[0].split("x")[1]) if "x" in out else 0
-        low = height and comes(640, height - 1, left=400, right=880, top=height - 70)
+        low = height and comes(960, 1079, left=400, right=880, top=height - 70)
         vm.screenshot("2-small-screen")
         check("With another size of the screen the dock comes up at its edge", rc == 0 and low, out)
         # The new state, or the next terminal opens maximized.
@@ -222,13 +228,14 @@ def main():
         check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
         # The waits are for Bash to start and to load what completes each command.
         rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
-                         f" printf '\\necho documents/tab\\t'; sleep {SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
+                         f" printf '\\n'; sleep {SLOW}; printf 'echo documents/tab\\t'; sleep {2 * SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
                          " | sed 's/\\x1b[^a-zA-Z]*[a-zA-Z]//g'; rm ~/Documents/Tab-1.txt")
+        out = out.replace("\r", "\n")
         check("Terminal: Tab finds files and folders also in the wrong case",
               re.search(r"^Documents/\s*$", out, re.M) and re.search(r"^/.*/Documents/Tab-1.txt\s*$", out, re.M), out[-300:])
         open_terminal("3-terminal")
         x, y, width, height = place("org.kde.konsole")
-        title = {"left": x, "right": x + width, "top": y, "bottom": y + 36}
+        title = {"left": x + 16, "right": x + width - 16, "top": y, "bottom": y + 36}   # not the corners, where the wallpaper shows
         before = vm.rows(**title)
         vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
         time.sleep(2 * SLOW)
@@ -372,18 +379,18 @@ def main():
         ok, found = windows(lambda w: len(w) == 2 and w[0][0] == 60 and w[1][0] - w[0][0] - w[0][2] == 60)
         check("Other gaps apply at once", ok, str(found))
         vm.run("valcon-desktop bar-hiding none")
-        beside = windows(lambda w: len(w) == 2 and w[0][1] > 80 and w[1][0] - w[0][0] - w[0][2] == 60)
+        room = windows(lambda w: len(w) == 2 and w[0][1] > 85 and w[1][1] == w[0][1] and w[0][1] + w[0][3] == found[0][1] + found[0][3])
         vm.run("valcon-desktop bar-hiding autohide")
         again = windows(lambda w: w == found)
-        check("Tiled windows make room for a bar that stays, and take it back", beside[0] and again[0],
-              f"{beside[1]}, then {again[1]}")
+        check("Snapped windows make room for a bar that stays, and use its place when it hides", room[0] and again[0],
+              f"{room[1]}, then {again[1]}")
         vm.run("valcon-desktop tiling off")
         ok, found = windows(lambda w: w == free)
         check("Without snapping the windows get their own places and sizes back", ok, f"{free}, then {found}")
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
         check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
-        vm.run("pkill -x konsole")
+        vm.run("pkill -x konsole; valcon-desktop bar-hiding none")
 
     def pictures():
         """Wallpapers and the accent color."""
@@ -424,8 +431,8 @@ def main():
         vm.run("valcon-desktop theme dark; valcon-desktop accent '#22CC88'")
         vm.settle(20 * SLOW)
         vm.screenshot("13-accent")
-        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(top=0))
-        check("An open window has exactly the chosen accent color", found > 2000, f"{found} pixels")   # its title tab and main button
+        found = sum(row.count(bytes.fromhex("22CC88")) for row in vm.rows(left=600, top=150, right=1560, bottom=960))
+        check("An open window has exactly the chosen accent color", found > 100, f"{found} pixels")   # the frame of the chosen picture
         vm.run("valcon-desktop accent theme")
         check("The Themes page opens", page("themes", "13-themes-page"))
         for key in ("tab", "tab", "tab", "right"):      # past two buttons to the chosen picture, and to the next one
@@ -522,7 +529,7 @@ def main():
         time.sleep(2)
         if a.graphics:
             vm.run(f"echo VALCON_GRAPHICS={a.graphics} | sudo tee -a /etc/environment; sudo systemctl restart sddm; sleep 5")
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         time.sleep(10 * SLOW)
         vm.run(SESSION)
         vm.run("kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false;"

@@ -23,12 +23,13 @@ oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part
 install -D -m 644 art/logo.svg "$out/usr/share/valcon/lines/falcon.line.svg"
 # The face of the clock goes into a copy of Plasma's clock with the hook 0600-valcon-clock.
 install -D -m 644 "$part/shell/Clock.qml" "$out/usr/share/valcon/clock/DigitalClock.qml"
+install -D -m 644 "$part/shell/Calendar.qml" "$out/usr/share/valcon/clock/CalendarView.qml"
 # The home screen goes into a copy of Plasma's desktop with the hook 0605-valcon-home.
 mkdir -p "$out/usr/share/valcon/home"
 cp "$part"/home/*.qml "$out/usr/share/valcon/home/"
 # These take the place of Plasma's with the hook 0640-valcon-shell.
 mkdir -p "$out/usr/share/valcon/shell"
-cp "$part/shell/WidgetExplorer.qml" "$part/shell/LockScreen.qml" "$part/shell/OsdItem.qml" "$out/usr/share/valcon/shell/"
+cp "$part/shell/WidgetExplorer.qml" "$part/shell/LockScreen.qml" "$part/shell/OsdItem.qml" "$part/shell/DelegatePopup.qml" "$out/usr/share/valcon/shell/"
 
 # The window decoration, the widget style and what the home screen reads are compiled plugins.
 for plugin in decoration style system files minimize; do
@@ -37,14 +38,29 @@ for plugin in decoration style system files minimize; do
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
-# So are the part of crash recovery that lives in the window manager, and screenshots without 3D.
-for plugin in rescue screenshot; do
+# So are the part of crash recovery that lives in the window manager, and what shows the screen to
+# other programs without 3D.
+for plugin in rescue screenshot screencast; do
 	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$part/$plugin/build" --parallel
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
 done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
+
+# The loading screen speaks Wayland. Its protocols' licence goes with every copy.
+protocols="$part/startup/protocols"
+mkdir -p "$protocols" "$out/usr/share/doc/valcon-loading"
+for file in "$part/startup/wlr-layer-shell-unstable-v1.xml" /usr/share/wayland-protocols/stable/*/viewporter.xml \
+	/usr/share/wayland-protocols/stable/*/xdg-shell.xml; do
+	protocol=$(basename "$file" .xml)
+	wayland-scanner client-header "$file" "$protocols/$protocol.h"
+	wayland-scanner private-code "$file" "$protocols/$protocol.c"
+	echo "$protocol:"
+	sed -n '/<copyright>/,/<\/copyright>/{/copyright>/d;p}' "$file"
+done > "$out/usr/share/doc/valcon-loading/copyright"
+cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$part/startup/loading.c" \
+	"$protocols"/*.c -lpng -lwayland-client -lsystemd
 
 # The desktop and the startup write in Saira. Its licence goes with every copy.
 mkdir -p "$out/usr/share/doc/saira"

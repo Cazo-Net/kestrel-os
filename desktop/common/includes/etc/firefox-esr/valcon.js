@@ -2,3 +2,9 @@
 // privacy page before it is ready to use.
 pref("browser.aboutwelcome.enabled", false);
 pref("datareporting.policy.firstRunURL", "");
+
+// Valcon's look: the desktop's own colors, and a style sheet that valcon.cfg loads.
+pref("browser.theme.native-theme", true);
+pref("general.config.filename", "valcon.cfg");
+pref("general.config.obscure_value", 0);
+pref("general.config.sandbox_enabled", false); // or valcon.cfg can't load the sheet

@@ -1,0 +1,3 @@
+# Valcon has no sign-in with a smart card. Without this file the lock screen can offer
+# one: KDE's own file asks for a module that isn't there, and then for a password.
+auth    requisite   pam_debug.so auth=authinfo_unavail

@@ -10,7 +10,7 @@ from valcon_apps import addon
 from valcon_apps.job import REFUSED
 from valcon_apps.scene import AS_ROOT, HEIGHT, WIDTH, Link, Main, Stage, Strip, Words
 from valcon_graphics import blender, cards, drivers
-from valcon_graphics.drivers import AMD, MESA
+from valcon_graphics.drivers import AMD, HARDWARE
 
 TOOL = "/usr/bin/valcon-graphics"
 
@@ -52,10 +52,17 @@ class Window(Stage):
             text = "The processor draws 3D here, so games and 3D programs are slow. " + drivers.too_slow(self.found)
         else:
             text = drivers.advice(card) if card else "No graphics card was found."
+        restart = not drivers.waiting() and drivers.other_core()
+        if restart:
+            text = f"Restart the computer to change to Linux {drivers.next_core().partition('+')[0]}."
         wanted = [driver for driver in drivers.for_games() if not (card and card.virtual)]
         if drivers.waiting():
             button = (Main("Let Secure Boot accept it", self.approve) if drivers.blocked() else
                       Main("Restart", partial(leave, "Reboot")))
+        elif restart:
+            button = Main("Restart", partial(leave, "Reboot"))
+        elif any(drivers.too_new(card) for card in self.found):
+            button = Main(f"Get {HARDWARE.short}", partial(self.offer, HARDWARE))
         elif wanted and not (nvidia and wanted[-1].nvidia):
             button = Main(f"Get {wanted[-1].short}", partial(self.offer, wanted[-1]))
         elif blender.version():
@@ -69,7 +76,7 @@ class Window(Stage):
         """The strip: the card that games use, each driver that is added or that this computer can use, and Blender."""
         if card := cards.fastest():
             yield "Graphics card", Words(card.model, "value"), Words(drivers.brief(card), "note")
-        useful = drivers.for_games() + [AMD] * cards.amd_renders()
+        useful = drivers.for_games() + [AMD] * cards.amd_renders() + [HARDWARE]
         for driver in drivers.DRIVERS.values():
             if state := driver.record():
                 yield (name_of(driver), Words("Installed" if state["finished"] else "Not finished", "value"),

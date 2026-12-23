@@ -1,10 +1,12 @@
 # Backup, privacy and security
-Keywords: backup back copies restore lost recover undo update broke broken rollback usb stick vpn privacy private tor anonymous hide browser shield security harden protect firewall suspicious malware virus inspect freeze frozen crash hang
+Keywords: backup back copies restore lost recover undo update broke broken rollback usb stick vpn privacy private tor anonymous hide browser shield security harden protect firewall malware virus inspect freeze frozen crash hang fingerprint sandbox
 - To open an app below, press the Meta key and type its name.
-- Valcon Backup: encrypted backups of your files to a USB disk or your own server. Choose the disk and a passphrase, then it backs up every day. Restore files there too. Without the passphrase a backup cannot be opened.
-- Valcon Storage: on the live USB stick, keeps files and settings, encrypted. Set it up once from the launcher.
-- VPN: click the shield icon in the bar. It turns your own WireGuard or OpenVPN connection on and off, and can block everything outside it. Without one, open Valcon Privacy and choose Get a free VPN, or add a file with `valcon-privacy import FILE`. Private Browser uses Tor. Neither makes you anonymous.
-- Valcon Security: security mode, one switch for a stricter firewall, new USB devices blocked and a quicker screen lock.
-- Valcon Inspector: right-click a suspicious file, then Inspect with Valcon. It cannot prove that a file is safe.
+- Valcon Backup: encrypted backups to a USB disk or your own server, every day. It needs its passphrase to restore.
+- Valcon Storage: keeps files on the live USB stick, encrypted.
+- VPN: click the shield icon in the bar. It turns your WireGuard or OpenVPN connection on and off, and can block everything outside it. Your address in the VPN is beside it. No VPN yet: Valcon Privacy, Get a free VPN. Private Browser uses Tor. Neither is anonymous.
+- Valcon Security: one switch for a stricter firewall, new USB devices blocked and a quicker screen lock.
+- Unlock with a finger: Valcon Settings, Security, Users, Fingerprint (shows only with a reader). Login and `sudo` need the password.
+- Valcon Inspector: right-click a suspicious file, then Inspect with Valcon. It cannot prove a file safe.
+- Valcon Sandbox: opens a file or link you don't trust in a throwaway virtual machine. Right-click the file, or start it and paste the link.
 - A frozen app: Meta+Shift+Q closes it.
-- An update broke something (installed Valcon): Valcon Settings, Security, Updates, then Go back, or `sudo valcon-undo back` and restart. If Valcon no longer starts, the boot menu offers "Valcon did not start? Undo an update".
+- An update broke something: Valcon Settings, Security, Updates, then Go back, or `sudo valcon-undo back` and restart. If Valcon no longer starts, the boot menu offers the same.

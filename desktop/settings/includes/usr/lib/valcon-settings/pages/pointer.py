@@ -1,6 +1,10 @@
 """Mouse and touchpad. KWin applies every change at once and remembers it for the device."""
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QColorDialog
+
+import mice
 from system import get, get_all, kde_changed, put, read_bool, read_int, set_effect, write
-from widgets import Choice, Page, Slider, Switch
+from widgets import Choice, Page, Row, Slider, Switch, button
 
 KWIN, PATH, DEVICE = "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDevice"
 
@@ -56,11 +60,39 @@ class Pointer(Page):
                 else:
                     row.control.chosen.connect(lambda on, k=kind, p=key: self.change(k, p, on))
             self.parts[kind] = card, rows
+        self.gaming, self.kept = self.card("Kept in the mouse"), None
         card = self.card("Pointer")
         self.size = card.row("Pointer size", "", Choice(((24, "Normal"), (36, "Large"), (48, "Very large"), (72, "Huge"))), words="cursor big")
         self.size.control.chosen.connect(lambda v: self.do(lambda: self.set_size(v)))
         self.shake = card.row("Shake to find the pointer", "Shaking the mouse makes the pointer large for a moment.", Switch(), words="lost locate", advanced=True)
         self.shake.control.chosen.connect(lambda on: self.do(lambda: self.set_shake(on)))
+
+    def gaming_rows(self, found):
+        """The settings that a gaming mouse keeps itself, so they stay with it on another computer."""
+        for mouse in found:
+            of = mouse["name"] if len(found) > 1 else ""
+            if len(mouse["can"]) > 1:
+                steps = Choice((n, f"{n} DPI") for n in mouse["can"])
+                steps.show_value(mouse["dots"], f"{mouse['dots']} DPI")
+                steps.chosen.connect(lambda n, m=mouse: self.do(lambda: mice.set_dots(m, n)))
+                yield Row("Sensitivity", of or "How far the pointer goes for each inch of the mouse.", steps, words="dpi speed gaming")
+            if len(mouse["rates"]) > 1:
+                rate = Choice((n, f"{n} times") for n in mouse["rates"])
+                rate.show_value(mouse["rate"], f"{mouse['rate']} times")
+                rate.chosen.connect(lambda n, m=mouse: self.do(lambda: mice.set_rate(m, n)))
+                yield Row("Reports per second", of or "More is smoother in games, and uses more battery.", rate, words="polling report rate hz")
+            if len(mouse["modes"]) > 1:
+                light = Choice((n, mice.LIGHTS[n]) for n in mouse["modes"])
+                light.show_value(mouse["light"], "Another effect")
+                light.chosen.connect(lambda n, m=mouse: self.do(lambda: mice.set_light(m, n)))
+                yield Row("Lights", of, light, words="rgb led color")
+            if mouse["colorful"] and mouse["light"] in mice.COLORED:
+                yield Row("Color of the lights", of, button("Choose", lambda m=mouse: self.pick_color(m)), words="rgb led")
+
+    def pick_color(self, mouse):
+        color = QColorDialog.getColor(QColor(*mouse["color"]), self, "Color of the lights")
+        if color.isValid():
+            self.do(lambda: mice.set_light(mouse, mouse["light"], color.getRgb()[:3]))
 
     def set_size(self, pixels):
         write("kcminputrc", "Mouse", "cursorSize", pixels)
@@ -83,7 +115,8 @@ class Pointer(Page):
         self.do(work)
 
     def load(self):
-        return {**pointers(), "size": read_int("kcminputrc", "Mouse", "cursorSize", default=24),
+        found = pointers()
+        return {**found, "own": mice.mice() if found["mouse"] else [], "size": read_int("kcminputrc", "Mouse", "cursorSize", default=24),
                 "shake": read_bool("kwinrc", "Plugins", "shakecursorEnabled", default=True)}
 
     def show_state(self, state):
@@ -101,6 +134,9 @@ class Pointer(Page):
                 if able:
                     value = able[0][key]
                     row.control.show_value(round(value * 10) if key == "pointerAcceleration" else value)
+        if state["own"] != self.kept and not any(row.busy() for row in self.gaming.rows):
+            self.kept = state["own"]
+            self.gaming.replace_rows(self.gaming_rows(self.kept))
         self.missing.set_available(not state["mouse"] and not state["touchpad"])
         self.size.control.show_value(state["size"], f"{state['size']} pixels")
         self.shake.control.show_value(state["shake"])

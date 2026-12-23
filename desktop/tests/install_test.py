@@ -95,7 +95,7 @@ class VM(LiveVM):
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
-            box = (across + box[0] - 8, above + box[1] - 8, across + box[2] + 8, above + box[3] + 8)
+            box = (across + box[0], above + box[1], across + box[2], above + box[3])   # without its round edge
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
@@ -217,7 +217,8 @@ class Finished(Exception):
 def wait_desktop(vm, user, timeout=300):
     end = time.time() + timeout * SLOW
     while time.time() < end:
-        if vm.sh(f"pgrep -u {user} -x plasmashell && pgrep -u {user} -x kwin_wayland && ! pgrep -x ksplashqml")[0] == 0:
+        # The bars start before the loading screen, so its end only counts once the desktop is complete.
+        if vm.sh(f"systemctl --user -M {user}@ is-active plasma-workspace.target && ! pgrep -x ksplashqml")[0] == 0:
             return True
         time.sleep(3)
     return False

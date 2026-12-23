@@ -236,7 +236,8 @@ class Opening(Scroll):
         self.least, self.most, self.wide = least, most, wide
         self.title, self.note = surface.words(title, 1.9, 600, "loud"), surface.words(note, 1.04, tone="soft")
         self.hero = surface.Hero(picture, least)
-        self.speech = page(1, self.title, self.note, *([box(*actions, 1, across=True, margins=(0, 12, 0, 0), gap=10)] if actions else []), 1, gap=8)
+        self.actions = box(*actions, 1, across=True, margins=(0, 12, 0, 0), gap=10) if actions else None
+        self.speech = page(1, self.title, self.note, *([self.actions] if actions else []), 1, gap=8)
         self.hero.setLayout(box(self.speech, 1, across=True, margins=(34, 24, 34, 24)))
         column = page(self.hero, *parts, gap=16)
         column.setMaximumWidth(wide)
@@ -250,7 +251,8 @@ class Opening(Scroll):
         self.hero.setMinimumHeight(min(self.most, max(self.least, round(self.height() * .34))))
         width = min(self.wide, self.viewport().width() - 56)
         self.title.setFont(surface.sized(2.35 if width > 760 else 1.75, 600))
-        self.speech.setFixedWidth(max(240, min(500, round(width * .54)) if width > 620 else width - 68))      # beside the picture, where there is room
+        beside = max(min(500, round(width * .54)), self.actions.sizeHint().width() if self.actions else 0)       # its buttons keep their size
+        self.speech.setFixedWidth(max(240, min(beside, width - 68) if width > 620 else width - 68))      # beside the picture, where there is room
         super().resizeEvent(event)
 
 

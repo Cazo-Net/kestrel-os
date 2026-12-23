@@ -1,0 +1,144 @@
+#!/usr/bin/python3 -I
+"""Start the Bluetooth or network adapter of this computer again, as if it was plugged in once more.
+
+    repair bluetooth | network
+
+pkexec starts it without a password for an administrator who sits at the computer (50-valcon-settings.rules).
+It takes no other input, and turns nothing on that security mode or a USB rule turned off.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+SYS = pathlib.Path("/sys")
+# The PCI numbers for these kinds of device
+BLUETOOTH, NETWORK = "0x0d11", "0x02"
+
+
+def run(*command, timeout=30):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return ""
+    return done.stdout.strip()
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def usb_of(device):
+    """The USB device that this belongs to, or None."""
+    for folder in (device, *device.parents):
+        if (folder / "authorized").exists() and (folder / "idVendor").exists():
+            return folder
+    return None
+
+
+def restart(device):
+    """Take a device from its driver and give it back."""
+    usb = usb_of(device)
+    if usb:
+        if read(usb / "authorized") == "1":   # 0: a USB rule keeps it out
+            (usb / "authorized").write_text("0")
+            time.sleep(1)
+            (usb / "authorized").write_text("1")
+        return
+    driver = device / "driver"
+    if driver.exists():
+        driver = driver.resolve()
+        (driver / "unbind").write_text(device.name)
+        time.sleep(1)
+        (driver / "bind").write_text(device.name)
+    elif (device / "remove").exists():   # a PCI device whose driver gave up
+        (device / "remove").write_text("1")
+        time.sleep(1)
+        (SYS / "bus/pci/rescan").write_text("1")
+
+
+def restart_all(devices):
+    """In a program of its own each: a driver that hangs can't be stopped, only left alone."""
+    children = []
+    for device in devices:
+        child = os.fork()
+        if not child:
+            try:
+                restart(device)
+            except OSError as why:
+                print(f"{device.name}: {why}", file=sys.stderr)
+                os._exit(1)
+            os._exit(0)
+        children.append(child)
+    end = time.monotonic() + 15
+    while children and time.monotonic() < end:
+        children = [child for child in children if not os.waitpid(child, os.WNOHANG)[0]]
+        time.sleep(0.2)
+    if children:
+        sys.exit("The adapter does not react any more. Turn the computer off and on again.")
+
+
+def switched_off(kind):
+    """A key or switch on the computer that software can't change."""
+    return any(read(radio / "type") == kind and read(radio / "hard") == "1" for radio in (SYS / "class/rfkill").glob("*"))
+
+
+def adapters(kind, number):
+    """The devices behind the interfaces in /sys/class/KIND, and those that show no interface, as their driver gave up."""
+    found = {(entry / "device").resolve() for entry in (SYS / "class" / kind).glob("*") if (entry / "device").exists()}
+    for device in (SYS / "bus/pci/devices").glob("*"):
+        if read(device / "class").startswith(number) and not [*device.glob(f"{kind}/*"), *device.glob(f"virtio*/{kind}/*")]:
+            found.add(device.resolve())
+    # One USB device can have several interfaces: restart it once.
+    return sorted({usb_of(device) or device for device in found})
+
+
+def bluetooth():
+    if run("systemctl", "is-enabled", "bluetooth.service") in ("masked", "masked-runtime"):
+        sys.exit("Security mode keeps Bluetooth off.")
+    if switched_off("bluetooth"):
+        sys.exit("A key or switch on this computer turns Bluetooth off.")
+    run("rfkill", "unblock", "bluetooth")
+    found = set(adapters("bluetooth", BLUETOOTH))
+    for part in (SYS / "bus/usb/devices").glob("*:*"):
+        if [read(part / name) for name in ("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol")] == ["e0", "01", "01"]:
+            found.add(usb_of(part.resolve()))
+    if not found and not any((SYS / "class/bluetooth").glob("hci*")):
+        sys.exit("This computer shows no Bluetooth adapter. If it has one, turn the computer off and on again.")
+    run("systemctl", "kill", "--signal=KILL", "bluetooth.service")   # a stuck one doesn't end when asked to
+    run("systemctl", "stop", "bluetooth.service")
+    restart_all(sorted(found))
+    for _ in range(20):
+        if any((SYS / "class/bluetooth").glob("hci*")):
+            break
+        time.sleep(0.5)
+    run("systemctl", "restart", "bluetooth.service")
+
+
+def network():
+    if switched_off("wlan"):
+        sys.exit("A key or switch on this computer turns Wi-Fi off.")
+    run("rfkill", "unblock", "wlan")
+    if run("nmcli", "-t", "-f", "RUNNING", "general", timeout=5) != "running":
+        run("systemctl", "kill", "--signal=KILL", "NetworkManager.service")
+        run("systemctl", "restart", "NetworkManager.service")
+    found = adapters("net", NETWORK)
+    if not found:
+        sys.exit("This computer shows no network adapter. If it has one, turn the computer off and on again.")
+    restart_all(found)
+    run("udevadm", "settle", "--timeout=10")
+    run("nmcli", "radio", "wifi", "on", timeout=5)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["bluetooth"], ["network"]):
+        sys.exit(__doc__)
+    if os.geteuid():
+        sys.exit("This needs administrator rights.")
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin", LC_ALL="C.UTF-8")
+    {"bluetooth": bluetooth, "network": network}[sys.argv[1]]()

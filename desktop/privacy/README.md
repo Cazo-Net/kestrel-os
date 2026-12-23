@@ -16,6 +16,11 @@ clicked last: a check mark when all traffic goes through the VPN, an empty shiel
 and a filled shield with an exclamation mark for everything else. While nothing is on, it asks
 again only when a connection or the watching service changes.
 
+While a VPN is on, your own address in it stands beside the shield, and a click copies it. That is the
+address that a target sends an answer to. It also shows for a VPN that you started in a terminal, such as
+`openvpn lab.ovpn`. A bar at the side has no room for it, so there it is in the panel. In a terminal:
+`valcon-privacy address`.
+
 A hidden bar comes out for a moment whenever the shield changes, for example when the VPN drops,
 and stays as long as the block has failed.
 
@@ -101,6 +106,7 @@ Where a network blocks Tor, put `UseBridges 1` and `Bridge` lines in `/etc/valco
     sudo tests/run.sh                    # leaks, Tor and a restart, in small virtual machines
     python3 ../tests/privacy_test.py     # the windows, on the desktop image
     QT_QPA_PLATFORM=offscreen python3 tests/test_free.py   # the steps to a free VPN
+    sudo unshare -n python3 tests/test_address.py          # your own address in a VPN
 
 The first makes its own small internet with a router, DNS, a web site, VPN servers and a Tor
 network, and records what crosses the cable. It first checks that each way to leak is seen with

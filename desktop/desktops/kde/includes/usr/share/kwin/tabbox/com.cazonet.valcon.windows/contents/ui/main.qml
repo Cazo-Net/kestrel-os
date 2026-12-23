@@ -87,7 +87,7 @@ KWin.TabBoxSwitcher {
                     Text {
                         id: app
                         anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
-                        text: entry.words[2]
+                        text: entry.words[2] === "Konsole" ? "Terminal" : entry.words[2]
                         textFormat: Text.PlainText
                         color: Qt.alpha(sheet.ink, 0.7)
                         font: Kirigami.Theme.defaultFont

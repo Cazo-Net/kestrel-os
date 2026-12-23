@@ -25,6 +25,14 @@ replace(shell / "defaults", lambda text: text.replace("Containment=org.kde.plasm
 ours = pathlib.Path("/usr/share/valcon/shell")
 for name in ("explorer/WidgetExplorer.qml", "lockscreen/LockScreen.qml", "osd/OsdItem.qml"):
     replace(shell / name, lambda _: (ours / pathlib.Path(name).name).read_text())
+
+# So are the notifications: one drawing for those on the desktop and those behind the bell.
+notices = plasma / "plasmoids/org.kde.plasma.notifications/contents/ui"
+replace(notices / "delegates/DelegatePopup.qml", lambda _: (ours / "DelegatePopup.qml").read_text())
+replace(notices / "delegates/DelegateHistory.qml", lambda _: "DelegatePopup {}\n")
+replace(notices / "components/ActionContainer.qml", lambda text: text.replace(
+    "                flat: false\n", "                flat: false\n                leftPadding: Kirigami.Units.largeSpacing\n                rightPadding: leftPadding\n"))
+replace(notices / "global/Globals.qml", lambda text: text.replace("gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21"))
 shutil.rmtree(ours)
 
 # While widgets are being added, Plasma shows a picture of the desktop that only a graphics card can
@@ -35,9 +43,18 @@ replace(shell / "views/Desktop.qml", lambda text: text.replace(
 # Meanwhile the empty part of the bar is marked, but not as loud as an open application.
 replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
 
+# Everything that opens from a bar stands a little away from it, with four round corners.
+# Plasma does that only for a bar that itself floats.
+FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
+replace(shell / "applet/CompactApplet.qml", lambda text: text.replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
 # In a bar at the bottom the status icons stand in one row, like everything else there.
 replace(plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui/main.qml", lambda text: text.replace(
-    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :"))
+    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
+# No news is a quiet bell, not a large green tick.
+replace(notices / "FullRepresentation.qml", lambda text: text.replace(
+    'iconName: "checkmark"', 'iconName: "notifications-symbolic"'))
 
 # "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
 for name in ("appmenubar", "defaultPanel", "emptyPanel"):

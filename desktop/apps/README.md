@@ -224,14 +224,19 @@ about 5,000 together.
   see which app you look at. The featured app's size is fetched when the store opens. Pictures are decoded in a sandbox and kept for two weeks.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
-- Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
-  package. It refuses to install an app that would remove others, and to remove one when other
-  parts of Valcon would go with it.
+- Two small programs run as root, through pkexec. `valcon_store/debian.py` installs or removes one
+  Debian package. It refuses to install an app that would remove others, and to remove one when
+  other parts of Valcon would go with it. `valcon_store/devices.py` lets OpenRGB and Boatswain, and
+  no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
+  removed. The part of a keyboard that sends the keys stays closed to them.
 
 ### Limits
 
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
-  an app that can reach all your files protects little.
+  an app that can reach all your files protects little. Settings, Security, App permissions
+  takes that away from an app, or gives it one folder more.
+- OpenRGB can set lights that are connected over USB. Those of memory modules and most main boards need
+  access to parts where a mistake can break hardware, so Valcon leaves that out.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 

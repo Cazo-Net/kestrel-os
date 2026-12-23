@@ -1,12 +1,20 @@
 // What the desktop needs from the system: how busy the computer is, what the user worked on last,
 // the launcher, and line icons that are drawn at once. Reading three small files costs far less than
 // a service that watches the computer all the time.
+#include <algorithm>
+
+#include <KGlobalAccel>
+#include <KPluginMetaData>
+#include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
-#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QImageReader>
 #include <QJsonDocument>
@@ -18,10 +26,12 @@
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSGImageNode>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
+#include <QUrl>
 
 class Load : public QObject
 {
@@ -168,6 +178,7 @@ class Shell : public QObject
     Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
 
     Q_PROPERTY(QString opening MEMBER m_opening NOTIFY openingChanged)      // the icon of the application that is opening
+    Q_PROPERTY(QString webSearch READ webSearch CONSTANT)    // what KRunner calls its web search, in the user's language
     Q_PROPERTY(bool plain READ plain CONSTANT)      // drawing without 3D, where KWin has no effects
 
 public:
@@ -176,6 +187,12 @@ public:
     static bool plain()
     {
         return qEnvironmentVariable("QT_QUICK_BACKEND") == QLatin1String("software");
+    }
+
+    QString webSearch() const
+    {
+        static const QString name = KPluginMetaData(QStringLiteral("kf6/krunner/krunner_webshortcuts")).name();
+        return name;
     }
 
     /** Tell KWin which application is opening. An empty icon: it is there. */
@@ -192,10 +209,68 @@ public:
                                               QStringLiteral("changed"), this, SLOT(setOpening(QString)));
     }
 
+    /** The icon of an installed application, for its link on the desktop. Anything else has none here. */
+    Q_INVOKABLE QString applicationIcon(const QUrl &entry) const
+    {
+        const QString path = QFileInfo(entry.toLocalFile()).canonicalFilePath();   // where the link leads
+        const QStringList places = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+        const bool installed = std::any_of(places.begin(), places.end(), [&path](const QString &place) { return path.startsWith(place + QLatin1Char('/')); });
+        QFile file(path);
+        if (!installed || !path.endsWith(QLatin1String(".desktop")) || !file.open(QIODevice::ReadOnly)) {
+            return {};
+        }
+        while (!file.atEnd()) {
+            const QByteArray line = file.readLine(4096);
+            if (line.startsWith("Icon=")) {
+                return QString::fromUtf8(line.mid(5)).trimmed();
+            }
+        }
+        return {};
+    }
+
     Q_INVOKABLE void openLauncher() const
     {
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
                                                                                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("activateLauncherMenu")));
+    }
+
+    /** From now on Meta+Space asks for the search window. Plasma keeps the keys, and the user can change them. */
+    Q_INVOKABLE void listenForSearch(const QString &name)
+    {
+        if (m_search) {
+            return;
+        }
+        m_search = new QAction(name, this);
+        m_search->setObjectName(QStringLiteral("search"));
+        m_search->setProperty("componentName", QStringLiteral("valcon"));
+        m_search->setProperty("componentDisplayName", QStringLiteral("Valcon"));
+        connect(m_search, &QAction::triggered, this, [this] {
+            // On the display that the user works on, and only KWin knows which one that is.
+            auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                                                       QStringLiteral("org.kde.KWin"), QStringLiteral("activeOutputName"));
+            auto watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 1000), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+                call->deleteLater();
+                const QDBusPendingReply<QString> name = *call;
+                const QScreen *screen = QGuiApplication::primaryScreen();
+                for (const QScreen *known : QGuiApplication::screens()) {
+                    if (name.isValid() && known->name() == name.value()) {
+                        screen = known;
+                    }
+                }
+                if (screen) {
+                    Q_EMIT searchAsked(screen->geometry());
+                }
+            });
+        });
+        const QList<QKeySequence> keys{Qt::META | Qt::Key_Space, Qt::ALT | Qt::Key_Space};
+        KGlobalAccel::self()->setDefaultShortcut(m_search, keys);
+        KGlobalAccel::self()->setShortcut(m_search, keys);
+    }
+
+    Q_INVOKABLE void start(const QString &program, const QStringList &arguments = {}) const
+    {
+        QProcess::startDetached(program, arguments, QDir::homePath());
     }
 
     /** A home folder can be older than these bars. */
@@ -207,6 +282,7 @@ public:
 Q_SIGNALS:
     void changed();
     void openingChanged();
+    void searchAsked(const QRect &screen);
 
 private Q_SLOTS:
     void setOpening(const QString &icon)
@@ -217,6 +293,7 @@ private Q_SLOTS:
 
 private:
     QString m_opening;
+    QAction *m_search = nullptr;
     int m_hiddenBar = 0, m_barScreen = -1;
     QPointer<QObject> m_kept;
 };

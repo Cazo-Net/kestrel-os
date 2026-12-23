@@ -4,6 +4,7 @@
 Most of them attack a real workspace from the inside. They open no windows. The checks with a screen
 run only where WAYLAND_DISPLAY names a KWin session.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 from unittest import mock
@@ -245,7 +247,7 @@ class Window(Base):
         self.window.show()
 
     def wait(self, what):
-        end = time.monotonic() + 10
+        end = time.monotonic() + 90     # the slowest is reading pictures, on a computer without virtualization
         while not what() and time.monotonic() < end:
             self.app.processEvents()
             time.sleep(.01)
@@ -271,6 +273,96 @@ class Window(Base):
             self.assertEqual(w.pages.currentIndex(), 0)
         self.assertEqual(self.told, ["The workspace has ended"] * 2)
 
+    def test_screenshots_go_to_the_client(self):
+        w, mine = self.window, self.root / "Pictures"
+        mine.mkdir()
+        (mine / "old.png").write_bytes(b"old")
+        with mock.patch.object(self.client.Shots.__init__, "__defaults__", (None, [mine])):
+            w.open(self.root / "acme")
+        w.shots.here = lambda: False
+        (mine / "private.png").write_bytes(b"on another desktop")
+        self.wait(lambda: mine / "private.png" in w.shots.known[mine])
+        w.shots.here = lambda: True
+        shots = self.root / "acme/screenshots"
+        for content in (b"one", b"two"):    # two of the same name must both survive, as after Annotate
+            (mine / "Screenshot.png").unlink(missing_ok=True)
+            (mine / "Screenshot.png").write_bytes(content)
+            self.wait(lambda: (mine / "Screenshot.png").is_symlink() and not w.shots.growing)
+            self.assertEqual((mine / "Screenshot.png").read_bytes(), content)
+        (mine / "notes.txt").write_text("not a picture")
+        self.assertEqual({p.name: p.read_bytes() for p in shots.iterdir()}, {"Screenshot.png": b"one", "Screenshot-2.png": b"two"})
+        self.assertIn(hashlib.sha256(b"two").hexdigest(), (self.root / "acme/log.jsonl").read_text())
+        (mine / "last.png").write_bytes(b"just before closing")
+        self.wait(lambda: w.shots.growing)
+        w.close()
+        self.assertTrue((shots / "last.png").exists())
+        self.assertEqual({p.name for p in mine.iterdir()}, {"old.png", "private.png", "notes.txt"})
+        self.assertEqual(self.told, [])
+
+    def test_find_text_in_screenshots(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QFont, QImage, QPainter
+        shots, kept = self.root / "acme/screenshots", self.root / "acme/.screenshots"
+        shots.mkdir()
+
+        def draw(name, text):
+            image = QImage(700, 120, QImage.Format.Format_RGB32)
+            image.fill(Qt.GlobalColor.black)
+            p = QPainter(image)
+            p.setPen(Qt.GlobalColor.white)
+            p.setFont(QFont("DejaVu Sans", 14))
+            p.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, text)
+            p.end()
+            image.save(str(shots / name))
+
+        draw("login.png", "Tomcat manager at 10.10.11.243:8080")
+        draw("shop.png", "Order number of another customer")
+        (shots / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\nnot really")
+        (shots / "film.webm").write_bytes(b"a recording")
+        (shots / "link.png").symlink_to("/etc/passwd")
+        w = self.window
+        w.open(self.root / "acme")
+        w.show_shots()
+        g = w.gallery
+
+        def shown():
+            return {n for n, item in g.items.items() if not item.isHidden()}
+
+        self.wait(lambda: len(w.reader.found) == 3 and not w.reader.now)
+        self.assertEqual(shown(), {"login.png", "shop.png", "broken.png", "film.webm"})
+        for words, names in (("10.10.11.243", {"login.png"}), ("TOMCAT  8080", {"login.png"}), ("another customer", {"shop.png"}), ("tomcat customer", set()),
+                             ("film", {"film.webm"}), ("", shown())):
+            g.field.setText(words)
+            self.assertEqual(shown(), names, words)
+        self.assertEqual({p.name for p in kept.iterdir()}, {"login.png", "shop.png"})
+        g.list.setCurrentItem(g.items["login.png"])
+        g.copy()
+        self.assertIn("Tomcat manager", self.app.clipboard().text())
+        # Read once: the next look takes what was kept. What is deleted is forgotten.
+        (shots / "shop.png").unlink()
+        w.reader.found.clear()
+        g.fill()
+        self.assertFalse(w.reader.now and w.reader.now.name == "login.png")
+        self.assertEqual((set(g.items), [p.name for p in kept.iterdir()]), ({"login.png", "broken.png", "film.webm"}, ["login.png"]))
+        w.close()
+        self.assertFalse(g.isVisible())
+        self.assertEqual(self.told, [])
+
+    def test_answers_of_a_taken_over_reader(self):
+        from valcon_recon import gallery
+        good = b"2 1\n" + bytes(6)
+        self.assertEqual(gallery.unpack(good + b"a\x1b[31mb\xff")[1], "ab\ufffd")
+        for bad in (b"", b"no", b"0 1\n", b"999 999\n" + bytes(99), b"2 1\n" + bytes(5), b"-2 1\n" + bytes(9)):
+            self.assertIsNone(gallery.unpack(bad), bad)
+        reader = gallery.Reader(self.root / "acme")
+        (self.root / "acme/screenshots").mkdir()
+        (self.root / "acme/screenshots/a.png").write_bytes(b"x")
+        with mock.patch.object(gallery.sandbox, "wrap", lambda argv: ["/usr/bin/yes"]):     # it never stops talking
+            reader.refresh()
+        self.wait(lambda: "a.png" in reader.found)
+        self.assertEqual(reader.found["a.png"][1:], (None, ""))
+        reader.close()
+
     def test_already_open(self):
         first = sealed.Sealed(self.root / "acme")
         self.addCleanup(first.close)
@@ -294,6 +386,32 @@ class Window(Base):
             for text, there in (("[Desktop Entry]\n", False), ("[Desktop Entry]\nX-Valcon-Folder=true\n", True)):
                 desktop.write_text(text)
                 self.assertEqual("Vault" in [name for name, *_ in self.client.outside(space)], there)
+
+
+class Burp(unittest.TestCase):
+    """Where Burp Suite is looked for."""
+
+    def test_find(self):
+        with tempfile.TemporaryDirectory() as d:
+            home, system = pathlib.Path(d, "home"), pathlib.Path(d, "system")
+
+            def add(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                return path
+
+            self.assertIsNone(sealed.burp(home, system))
+            own = home / "BurpSuiteCommunity"
+            jar = add(own / "burpsuite_community.jar")
+            self.assertIsNone(sealed.burp(home, system))   # there is no Java for it
+            java = add(own / "jre/bin/java")
+            self.assertEqual(sealed.burp(home, system), (jar, java, None))
+            store = home / ".local/share/flatpak/app/net.portswigger.BurpSuite-Community/current/active/files"
+            jar = add(store / "extra/BurpSuiteCommunity/burpsuite.jar")
+            java, icon = add(store / "jre/bin/java"), add(store / "share/icons/hicolor/128x128/apps/burp.png")
+            self.assertEqual(sealed.burp(home, system), (jar, java, icon))
+            java = add(system / "usr/bin/java")
+            self.assertEqual(sealed.burp(home, system), (jar, java, icon))
 
 
 class Look(Base):
@@ -349,6 +467,34 @@ class OnScreen(Base):
         self.assertIn("xdg_wm_base", shielded)
         self.assertIn("zwlr_data_control_manager_v1", normal - shielded)   # reads the clipboard in the background
         self.assertLessEqual(shielded, {name.decode() for name in filter.ALLOWED})
+
+    @unittest.skipUnless(os.access("/usr/lib/valcon-recon/xwayland-satellite", os.X_OK), "needs valcon-xwayland-satellite")
+    def test_older_programs(self):
+        """A stand-in for Burp Suite reaches an X server, which belongs to this workspace alone."""
+        java = self.root / "BurpSuite/jre/bin/java"
+        java.parent.mkdir(parents=True)
+        java.write_text("#!/usr/bin/python3\n" + textwrap.dedent("""
+            import os, pathlib, socket, struct, sys, time
+            with socket.socket(socket.AF_UNIX) as s:
+                s.connect("/tmp/.X11-unix/X" + os.environ["DISPLAY"][1:])
+                s.sendall(struct.pack("<cxHHHHxx", b"l", 11, 0, 0, 0))
+                answer = s.recv(1)      # 1: welcome
+                pathlib.Path("/client/work/x11").write_text(f"{answer[0]} {sys.argv[2]}")
+                time.sleep(30)
+            """))
+        java.chmod(0o755)
+        jar = self.root / "BurpSuite/burpsuite.jar"
+        jar.touch()
+        with mock.patch.object(sealed, "burp", lambda: (jar, java, None)):
+            self.space.open()
+        self.space.start("burp")
+        said, end = self.space.work / "x11", time.monotonic() + 15
+        while not (said.exists() and said.read_text()) and time.monotonic() < end:
+            time.sleep(.1)
+        self.assertEqual(said.read_text(), "1 /run/valcon-burp/burpsuite.jar")
+        sockets = pathlib.Path("/proc/net/unix").read_text()
+        self.assertIn(" /tmp/.X11-unix/X77", sockets)
+        self.assertNotIn("@/tmp/.X11-unix/X77", sockets)    # one without a file would be open to other accounts
 
     def test_unoffered_number(self):
         """A program guesses the number of something that it was not offered."""

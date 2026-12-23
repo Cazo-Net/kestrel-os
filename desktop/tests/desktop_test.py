@@ -12,6 +12,10 @@ TOP = HERE.parent.parent
 VERSION = (TOP / "VERSION").read_text().strip()
 KVM = os.access("/dev/kvm", os.W_OK)
 
+# Plasma runs and its loading screen is over. That starts a moment after Plasma, so look twice.
+# Plasma runs for a while before the loading screen opens. Its power service starts only after that has closed.
+DESKTOP_READY = "pgrep -x org_kde_powerde && pgrep -x plasmashell && ! pgrep -x ksplashqml && sleep 10 && ! pgrep -x ksplashqml"
+
 
 class VM:
     def __init__(self, iso, results, uefi, memory="4G", extra=()):
@@ -211,15 +215,15 @@ def main():
         check("Identifies as Valcon OS", f"Valcon OS {VERSION}" in out and "CAZO NET" in out, out.replace("\n", "; "))
 
         # Wait for the desktop: shell and compositor running, splash gone.
-        rc, _ = vm.wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
+        rc, _ = vm.wait("systemctl --user is-active plasma-workspace.target && pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300 * slow)
         check("Plasma session starts", rc == 0, f"{time.time() - started:.0f} s after power on")
         vm.wait_for_change(vm.black(), 60 * slow)   # until the wallpaper is drawn
         time.sleep(5 * slow)
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         check("The desktop shows", vm.differ(vm.rows(), vm.black()))
-        # The wallpaper and the search field. The clock and the values on the home screen change.
-        desktop = [(part, vm.rows(**part)) for part in (dict(left=400, bottom=730), dict(left=110, top=980, right=1800, bottom=1030))]
+        # The wallpaper and the dock. The clock in the bar at the top changes.
+        desktop = [(part, vm.rows(**part)) for part in (dict(top=40, bottom=940), dict(left=500, top=980, right=1400, bottom=1060))]
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -249,6 +253,11 @@ def main():
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
+        # These would take the processor away from the login screen. A Debian update can move them back.
+        rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
+                         "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
+                         " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|udisks|unattended'")
+        check("Services that can wait start after the login screen", out.split() == ["active", "active", "6"], " ".join(out.split()))
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
         ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
         for _ in range(12):
@@ -277,17 +286,23 @@ def main():
         check("Memory in use on the idle desktop", rc == 0, out)
         # KDE's programs load the whole 3D library to test it, unless a setting says that it works. A Debian or KDE
         # update can bring that back, or the large memory blocks that Debian gives to every program.
-        rc, out = vm.run("cat /sys/kernel/mm/transparent_hugepage/enabled /run/valcon-drawing; for p in $(pgrep -u 1000);"
+        rc, out = vm.run("cat /sys/kernel/mm/transparent_hugepage/enabled; tr '\\0' '\\n' </proc/$(pgrep -x plasmashell)/environ"
+                         " | sed -n 's/^VALCON_GRAPHICS=//p'; for p in $(pgrep -u 1000);"
                          " do ! grep -q libLLVM /proc/$p/maps 2>/dev/null || cat /proc/$p/comm; done")
         blocks, drawing, *holders = out.splitlines() + [""]
         extra = set(filter(None, holders)) - {"kwin_wayland", "Xwayland"}
         check("Programs hold no memory that they don't need", "[madvise]" in blocks and (drawing != "software" or not extra),
               " ".join(sorted(extra)) or blocks)
 
-        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it. The home screen's values change
-        # all the time, so only the middle of the display tells when a window is there.
+        vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6; systemctl --user import-environment WAYLAND_DISPLAY")
+        # Applications: start each in the session, then look at it. The dock shows at once that
+        # an application is starting, so only the middle of the display tells when its window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
+        # Without 3D, KWin's magnifier would stop the picture here, and nothing below could be seen.
+        vm.key("meta_l", "equal")
+        rc, out = vm.run("qdbus6 org.kde.KWin /Effects org.freedesktop.DBus.Properties.Get org.kde.kwin.Effects activeEffects")
+        check("The magnifier can't stop the picture", rc == 0 and (drawing != "software" or "zoom" not in out), out)
+        vm.key("meta_l", "0")
         before = vm.rows(**middle)
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
         rc, _ = vm.wait("pgrep -x konsole", 30 * slow)
@@ -333,6 +348,20 @@ def main():
         _, out = vm.run("pgrep -af 'notes.txt'")
         check("Launcher finds and opens a file, but none of a client", rc == 0 and "secretnotes" not in out, out)
         vm.run("pkill -x valcon-editor")
+        vm.settle(20 * slow)
+        middle_top = dict(left=660, top=200, right=1260, bottom=330)
+        before = vm.rows(**middle_top)
+        vm.key("meta_l", "spc")
+        opened = vm.wait_for_change(before, 30 * slow, **middle_top)
+        for k in "monitor":
+            vm.key(k)
+            time.sleep(0.3)
+        vm.settle(20 * slow)
+        vm.screenshot("4-search-window")
+        vm.key("ret")
+        rc, _ = vm.wait("pgrep -f valcon-monitor", 30 * slow)
+        check("Meta+Space searches in the middle of the display", opened and rc == 0)
+        vm.run("pkill -f valcon-monitor")
         rc, out = vm.run("qdbus6 org.kde.KWin /KWin supportInformation | grep -E '^Plugin: |^Compositing Type'")
         check("Windows use the Valcon decoration", "com.cazonet.valcon" in out, out.replace("\n", "; "))
         rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -E 'com.cazonet.valcon.*(Error|error|not a type|not installed)'")
@@ -352,6 +381,11 @@ def main():
         check("An AppImage can open a web page in the browser", rc == 0, out or vm.run("cat /tmp/open.log")[1][:300])
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
+        head = tuple(vm.rows(left=1400, top=60, right=1401, bottom=61)[0])
+        check("The browser has the colors of the theme from the start", max(head) < 30, str(head))
+        row = vm.rows(left=100, top=58, right=1200, bottom=59)[0]   # through the tabs, above their names
+        warm = sum(row[i] > row[i + 2] + 15 for i in range(0, len(row) - 2, 3))
+        check("The browser wears Valcon's look", warm > 100, f"the open tab is lit over {warm} pixels")
 
         # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")
@@ -377,18 +411,30 @@ def main():
         vm.screenshot("6-snapped")
         # The row with amber light in the middle of the display. KWin has a plain switcher of its own, which it
         # shows when Valcon's has a fault.
-        vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 3000 * slow})
-        for _ in range(3 * slow):
-            time.sleep(0.8)
-            switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 40
-            if switcher:
-                vm.screenshot("6-switcher")
-                break
+        # First Alt and then Tab, as fingers do: KWin drops the list when both come in the same moment.
+        def press(key, down):
+            vm.qmp("input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}])
+            time.sleep(0.5)
+        press("alt", True)
+        press("tab", True)
+        press("tab", False)
+        end, switcher = time.time() + 5 * slow, False
+        while time.time() < end and not switcher:
+            switcher = 25 < sum(p[0] > p[2] + 20 for p in vm.rows(left=1240, top=440, right=1241, bottom=640)) < 100
+            time.sleep(0.5)
+        vm.screenshot("6-switcher")
+        press("alt", False)
         check("Alt+Tab lists the open windows", switcher)
         time.sleep(3 * slow)
         vm.key("meta_l", "t")
         rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = false ]", 20 * slow)
         check("Meta+T stops the snapping", rc == 0)
+        vm.settle(20 * slow)
+        vm.run("qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut 'Window Minimize'")
+        end, seen = time.time() + 8 * slow, set()
+        while time.time() < end and len(seen) < 5:   # the window, the way into its icon, and what was below it
+            seen.add(b"".join(vm.rows(left=500, top=300, right=1400, bottom=900)))
+        check("A minimized window flows into its icon", len(seen) >= 5, f"{len(seen)} different pictures")
         workspace = "[ $(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop) = %d ]"
         vm.key("meta_l", "2")
         rc, _ = vm.wait(workspace % 2, 20 * slow)
@@ -462,10 +508,13 @@ def main():
         _, out = vm.run("ps -u sddm -o comm= | sort -u")
         helpers = set(out.split()) - {"(sd-pam)", "dbus-daemon", "sddm-greeter-qt", "systemd"}
         check("The login screen starts no other programs", "sddm-greeter-qt" in out and not helpers, " ".join(sorted(helpers)))
+        # Earlier, this check could hold the graphics card just when the display server needs it: no login screen.
+        rc, out = vm.wait("grep . /run/valcon-drawing && systemctl is-enabled valcon-drawing", 60 * slow)
+        check("The check for 3D graphics waits for the login screen", out.split() in (["gpu", "static"], ["software", "static"]), out)
         rc, _ = vm.run("pgrep plasmashell")
         vm.screenshot("8-login")
         vm.key("ret")
-        rc2, _ = vm.wait("pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
+        rc2, _ = vm.wait("systemctl --user is-active plasma-workspace.target && pgrep plasmashell && ! pgrep ksplashqml", 60 * slow)
         check("Login at the login screen", rc != 0 and rc2 == 0)
         vm.key("shift")  # the screen locks after five idle minutes
         end = time.time() + 60 * slow

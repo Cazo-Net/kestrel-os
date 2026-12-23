@@ -116,7 +116,7 @@ class Installed(desktop.VM):
         self.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         self.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
-        if not self.wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 100 * SLOW):
+        if not self.wait_for(desktop.DESKTOP_READY, 100 * SLOW):
             raise RuntimeError("the desktop did not start")
 
     def wait_for(self, command, seconds):
@@ -238,7 +238,15 @@ def attack(vm, check):
 
     # The way a person does it: open the window and click once.
     vm.run("(kstart -- valcon-security window >/dev/null 2>&1 &)")
-    time.sleep(8 * SLOW)
+    start, seen = time.time(), False
+    while not seen and time.time() < start + 90 * SLOW:   # its button is amber, on a dark window
+        time.sleep(2)
+        x, y = BUTTON
+        row = vm.rows(left=x - 80, top=y, right=x + 80, bottom=y + 1)[0]
+        below = vm.rows(left=x - 80, top=y + 60, right=x + 80, bottom=y + 61)[0]   # the wallpaper's sun is amber too
+        seen = sum(row[i] > 220 and row[i + 2] < 120 for i in range(0, len(row) - 2, 3)) > 80 and max(below) < 60
+    print(f"The window is there after {time.time() - start:.0f} s", vm.run("pgrep -a ksplash; uptime")[1], flush=True)
+    time.sleep(2 * SLOW)
     vm.screenshot("1-off")
     vm.click(*BUTTON)
     on = vm.wait_for("test -e /run/valcon-security/resumed", 15 * SLOW)

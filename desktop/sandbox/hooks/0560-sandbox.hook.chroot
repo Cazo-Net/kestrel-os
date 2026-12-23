@@ -1,0 +1,8 @@
+#!/bin/sh
+# Two packages are only used inside the sandbox's virtual machine. On the computer itself their
+# service stays off, and their desktop stays out of the list at the login.
+set -e
+ln -sf /dev/null /etc/systemd/system/seatd.service
+rm -f /etc/systemd/system/multi-user.target.wants/seatd.service
+mkdir -p /usr/share/valcon-sandbox
+dpkg-divert --quiet --local --rename --divert /usr/share/valcon-sandbox/labwc.desktop --add /usr/share/wayland-sessions/labwc.desktop

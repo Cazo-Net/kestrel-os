@@ -99,7 +99,7 @@ ListView {
         opacity: model.IsStartup ? 0.6 : 1
         // KWin wants to know where a window goes when it is minimized.
         function publish() {
-            if (open) {
+            if (open && tasks) {   // an entry can be gone when its turn comes
                 tasks.requestPublishDelegateGeometry(place, Qt.rect(Kirigami.ScenePosition.x, Kirigami.ScenePosition.y, width, height), entry);
             }
         }
