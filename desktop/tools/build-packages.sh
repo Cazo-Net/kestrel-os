@@ -385,23 +385,23 @@ build_meta() {
 			john) run="konsole --hold -e john" ;;
 			*) run="konsole --hold -e $name --help" ;;
 		esac
-		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=utilities-terminal\nCategories=X-Valcon-%s;\n' \
-			"$name" "$purpose" "$run" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
+		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=valcon-tool-%s\nCategories=X-Valcon-%s;\n' \
+			"$name" "$purpose" "$run" "$name" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
 	done < "$here/tools.list"
 	# Helper and one-click-install scripts.
 	for s in valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
 		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
 	done
 	# Maltego's licence does not allow others to distribute it.
-	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=valcon-tool-get\nCategories=X-Valcon-Discover;\n' \
 		"Download Maltego from its maker and install it under your own account" \
 		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
 	# Caido is not free software: Valcon cannot ship it, but its licence allows this download.
-	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=internet-web-browser\nCategories=X-Valcon-Validate;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=valcon-tool-get\nCategories=X-Valcon-Validate;\n' \
 		"Install Caido, a web security proxy, from its maker" \
 		> "$root/usr/share/applications/valcon-get-caido.desktop"
 	# NetExec is free and open, but bundles Windows helpers Valcon may not redistribute.
-	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=utilities-terminal\nCategories=X-Valcon-Crack;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=valcon-tool-get\nCategories=X-Valcon-Crack;\n' \
 		"Install NetExec (network execution, nxc) from its own source" \
 		> "$root/usr/share/applications/valcon-get-netexec.desktop"
 	# A placeholder that provides opencl-icd, so Hashcat installs without pulling pocl, its

@@ -4,5 +4,5 @@ Name=Restart the Bar and Desktop
 Comment=Open apps stay open
 Keywords=frozen;crash;freeze;panel;plasmashell;
 Exec=valcon-rescue desktop
-Icon=view-refresh
+Icon=valcon-rescue
 Categories=System;
