@@ -78,8 +78,10 @@ shutil.move(ours / "Home.qml", home / "contents/ui/Home.qml")
 shutil.move(ours / "ConfigHome.qml", home / "contents/ui/ConfigHome.qml")
 ours.rmdir()
 
-entries = "".join(f'    <entry name="{entry}" type="Bool"><default>true</default></entry>\n'
-                  for entry in ("homeClock", "homeStrip", "homeContinue", "homeFiles", "homeToday", "homeComputer", "homeSearch"))
+# The bar at the top has the clock, so the home screen starts with only the picture and the icons.
+parts = ("homeClock", "homeStrip", "homeSearch")
+entries = "".join(f'    <entry name="{entry}" type="Bool"><default>{str(entry not in parts).lower()}</default></entry>\n'
+                  for entry in (*parts, "homeContinue", "homeFiles", "homeToday", "homeComputer"))
 # Icons begin at the right and fill columns, away from the clock.
 change(home / "contents/config/main.xml", *((rf'(?<=<entry name="{entry}" type="Int">).*?</default>', f"<default>{value}</default>")
                                             for entry, value in (("arrangement", 1), ("alignment", 1), ("iconSize", 2))),

@@ -161,6 +161,7 @@ class Shell : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(int hiddenBar MEMBER m_hiddenBar NOTIFY changed)   // Plasma's number for the edge, 0 while the bar shows all the time
+    Q_PROPERTY(QObject *kept MEMBER m_kept NOTIFY changed)       // the settings of the widget with the applications
     Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
 
 public:
@@ -172,7 +173,7 @@ public:
                                                                                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("activateLauncherMenu")));
     }
 
-    /** A home folder can be older than the side bar. */
+    /** A home folder can be older than these bars. */
     Q_INVOKABLE void renew() const
     {
         QProcess::startDetached(QStringLiteral("valcon-desktop"), {QStringLiteral("renew")});
@@ -183,6 +184,7 @@ Q_SIGNALS:
 
 private:
     int m_hiddenBar = 0, m_barScreen = -1;
+    QPointer<QObject> m_kept;
 };
 
 // A drawing from /usr/share/valcon/lines in one color. Kirigami's Icon can show it too, but looks for

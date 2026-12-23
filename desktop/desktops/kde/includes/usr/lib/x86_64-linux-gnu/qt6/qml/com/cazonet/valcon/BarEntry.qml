@@ -1,22 +1,17 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 
-// One entry of the bar: an icon above a short name. The active one is a lit card with an amber drawing.
+// One entry of the dock: an icon. The active one stands on a lit card, and a mark shows an open window.
 MouseArea {
     id: entry
 
     property string name
-    property alias line: icon.line
     property alias picture: icon.picture
-    property bool pictured   // a large icon in color, and no name
     property bool active
     property bool open       // has a window
     property bool calling    // a window wants attention
     property int edge: Qt.LeftEdge     // the edge of the screen where the bar is
     readonly property bool upright: edge === Qt.LeftEdge || edge === Qt.RightEdge
-    readonly property bool named: !pictured && height > 48
-    readonly property color ink: calling && !active ? Kirigami.Theme.highlightColor
-                               : Qt.alpha(Kirigami.Theme.textColor, active || containsMouse || activeFocus ? 1 : 0.75)
 
     signal chosen()
     signal another()         // the middle button
@@ -48,13 +43,13 @@ MouseArea {
     }
 
     Loader {
-        anchors { fill: parent; margins: 2; leftMargin: entry.upright && !entry.pictured ? 6 : 2; rightMargin: anchors.leftMargin }
+        anchors { fill: parent; margins: 2 }
         active: entry.active
-        sourceComponent: Card { radius: 11; cut: 14; warm: 0.32 }
+        sourceComponent: Card { radius: 13; cut: 0; warm: 0.32 }
     }
     Rectangle {
-        anchors { fill: parent; margins: 2; leftMargin: entry.upright && !entry.pictured ? 6 : 2; rightMargin: anchors.leftMargin }
-        radius: 11
+        anchors { fill: parent; margins: 2 }
+        radius: 13
         visible: !entry.active && (entry.containsMouse || entry.activeFocus)
         color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
     }
@@ -69,26 +64,8 @@ MouseArea {
     }
     LineIcon {
         id: icon
-        width: entry.pictured ? Math.round(Math.min(entry.width, entry.height) * 0.66 / 2) * 2 : 20
+        width: Math.round(Math.min(entry.width, entry.height) * 0.74 / 2) * 2
         height: width
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round((parent.height - height - (entry.named ? 3 + label.height : 0)) / 2)
-        color: entry.active ? Kirigami.Theme.highlightColor : entry.ink
-    }
-    Text {
-        id: label
-        visible: entry.named
-        anchors { top: icon.bottom; topMargin: 3; left: parent.left; right: parent.right; margins: 1 }
-        horizontalAlignment: Text.AlignHCenter
-        text: entry.name
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        color: entry.ink
-        renderType: Text.NativeRendering
-        font {
-            family: Kirigami.Theme.defaultFont.family
-            pointSize: Kirigami.Theme.defaultFont.pointSize * 0.78
-            weight: entry.active ? Font.DemiBold : Font.Normal
-        }
+        anchors.centerIn: parent
     }
 }

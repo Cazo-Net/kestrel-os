@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
-import org.kde.plasma.private.showdesktop
 import org.kde.taskmanager as TaskManager
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 ListView {
     id: entries
@@ -13,20 +13,18 @@ ListView {
     readonly property int edge: Plasmoid.location === PlasmaCore.Types.RightEdge ? Qt.RightEdge
                               : Plasmoid.location === PlasmaCore.Types.BottomEdge ? Qt.BottomEdge
                               : Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.TopEdge : Qt.LeftEdge
-    readonly property bool pictures: Plasmoid.configuration.pictures
-    readonly property int extras: pictures ? 0 : 1      // Home
     readonly property int extent: vertical ? height : width
-    readonly property int full: pictures ? (vertical ? width : height) : vertical ? 54 : 72
+    readonly property int full: vertical ? width : height
     readonly property int least: 40
     // Entries get smaller when there are many, and below a point the list scrolls.
-    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / (count + extras)) - spacing))
+    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / Math.max(1, count)) - spacing))
 
     Layout.minimumHeight: vertical ? 4 * (least + spacing) : -1
-    Layout.preferredHeight: vertical ? (count + extras) * (full + spacing) - spacing : -1
+    Layout.preferredHeight: vertical ? Math.max(1, count) * (full + spacing) - spacing : -1
     Layout.maximumHeight: Layout.preferredHeight
     Layout.fillHeight: vertical
     Layout.minimumWidth: vertical ? -1 : 4 * (least + spacing)
-    Layout.preferredWidth: vertical ? -1 : (count + extras) * (full + spacing) - spacing
+    Layout.preferredWidth: vertical ? -1 : Math.max(1, count) * (full + spacing) - spacing
     Layout.maximumWidth: Layout.preferredWidth
     Layout.fillWidth: !vertical
 
@@ -47,7 +45,6 @@ ListView {
         }
     }
 
-    ShowDesktop { id: desktop }
     TaskManager.VirtualDesktopInfo { id: desks }
     TaskManager.ActivityInfo { id: activities }
     Actions { id: actions }
@@ -64,7 +61,10 @@ ListView {
         separateLaunchers: true
         hideActivatedLaunchers: true
         onLauncherListChanged: Plasmoid.configuration.launchers = launcherList
-        Component.onCompleted: launcherList = Plasmoid.configuration.launchers
+        Component.onCompleted: {
+            launcherList = Plasmoid.configuration.launchers;
+            System.Shell.kept = Plasmoid.configuration;     // the Start menu keeps applications here
+        }
     }
     Connections {
         target: Plasmoid.configuration
@@ -79,21 +79,6 @@ ListView {
         value: tasks.anyTaskDemandsAttention ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
     }
 
-    header: Item {
-        visible: !entries.pictures
-        width: entries.vertical ? entries.width : visible ? entries.step + entries.spacing : 0
-        height: !entries.vertical ? entries.height : visible ? entries.step + entries.spacing : 0
-        Valcon.BarEntry {
-            width: entries.vertical ? parent.width : entries.step
-            height: entries.vertical ? entries.step : parent.height
-            edge: entries.edge
-            name: i18n("Home")
-            line: "home"
-            active: !tasks.activeTask.valid || desktop.showingDesktop
-            onChosen: desktop.toggleDesktop()
-        }
-    }
-
     model: tasks
     delegate: Valcon.BarEntry {
         id: entry
@@ -105,11 +90,9 @@ ListView {
         width: entries.vertical ? entries.width : entries.step
         height: entries.vertical ? entries.step : entries.height
         edge: entries.edge
-        name: Valcon.Apps.name(app, model.AppName || model.display)
-        line: entries.pictures ? "" : Valcon.Apps.line(app)
-        pictured: entries.pictures
+        name: model.AppName || model.display
         picture: model.decoration
-        active: model.IsActive && !desktop.showingDesktop
+        active: model.IsActive
         open: !model.IsLauncher
         calling: model.IsDemandingAttention
         opacity: model.IsStartup ? 0.6 : 1
@@ -130,7 +113,6 @@ ListView {
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
             location: Plasmoid.location
-            active: entry.open || entry.pictured
             mainText: entry.name
             subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display
             textFormat: Text.PlainText

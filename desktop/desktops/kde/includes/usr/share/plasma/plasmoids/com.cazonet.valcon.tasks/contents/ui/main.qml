@@ -1,4 +1,4 @@
-// The applications of the bar: Home, the pinned ones and those with an open window.
+// The applications of the dock: the pinned ones and those with an open window.
 import QtQuick
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid

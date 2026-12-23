@@ -19,19 +19,19 @@ FocusScope {
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
     readonly property int margin: 26
     readonly property int gap: 8           // around the card
-    readonly property int high: 24 + search.height + 14 + groups.height + 12 + content.height + 10 + power.height + 14 + 2 * gap
+    readonly property int high: 24 + search.height + 16 + content.height + 14 + foot.height + 2 * gap
     readonly property int columns: Math.max(3, Math.floor((width - 2 * margin - 2 * gap + 16) / 116))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
-    readonly property bool mirrored: Plasmoid.location === PlasmaCore.Types.RightEdge
+    // Where the bar is: the card comes from there.
+    readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
+    readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
     property Item current      // the entry that Enter starts
-    property int group         // 0: all applications, then the groups of the menu
     property bool pointing     // the pointer moved since the last key: only then it selects
 
     function appear() {
         pages.contentY = 0;
         pointing = pointer.known = false;
         current = null;
-        group = 0;
         search.forceActiveFocus();
         slide.restart();
     }
@@ -47,8 +47,7 @@ FocusScope {
             }
             if (item.isEntry) {
                 const at = item.mapToItem(sheet, item.width / 2, item.height / 2);
-                // The first key goes to the applications, past the row with the groups.
-                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x + (item.isGroup ? 1e5 : 0);
+                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x;
                 const aside = from ? Math.abs((at.x - from.x) * dy) + Math.abs((at.y - from.y) * dx) : 0;
                 if ((ahead > 1 || !from) && ahead + aside * 3 < least) {
                     least = ahead + aside * 3;
@@ -60,13 +59,10 @@ FocusScope {
                 look(child);
             }
         };
-        look(groups);
         look(content);
         if (best) {
             current = best;
-            if (!best.isGroup) {
-                pages.show(best);
-            }
+            pages.show(best);
         }
     }
 
@@ -98,12 +94,11 @@ FocusScope {
 
     Keys.onEscapePressed: sheet.searching ? launcher.query = "" : launcher.close()
 
-    // The card comes from the side of the bar.
     Item {
         id: body
         property real shift
-        x: sheet.gap + Math.round((sheet.mirrored ? 28 : -28) * shift)
-        y: sheet.gap
+        x: sheet.gap + Math.round(24 * sheet.fromX * shift)
+        y: sheet.gap + Math.round(24 * sheet.fromY * shift)
         width: parent.width - 2 * sheet.gap
         height: parent.height - 2 * sheet.gap
         opacity: 1 - shift
@@ -111,12 +106,12 @@ FocusScope {
         Valcon.Card {
             anchors.fill: parent
             radius: 18
-            cut: 40
+            cut: 0
         }
 
         PC3.TextField {
             id: search
-            anchors { left: parent.left; top: parent.top; leftMargin: sheet.margin; topMargin: 24 }
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 }
             // It opens up like the menu, and again when something is typed.
             width: Math.round((sheet.searching ? 440 : 340) - 120 * body.shift)
             Behavior on width { enabled: slide.running === false; NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
@@ -135,7 +130,7 @@ FocusScope {
             Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
             onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
             background: Rectangle {
-                radius: 11
+                radius: height / 2
                 color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
                 border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
                 Valcon.LineIcon {
@@ -149,56 +144,9 @@ FocusScope {
             }
         }
 
-        // All applications, or one group of them
-        Row {
-            id: groups
-            anchors { left: parent.left; leftMargin: sheet.margin; top: search.bottom; topMargin: 14 }
-            spacing: 8
-            visible: !sheet.searching
-            Repeater {
-                model: launcher.rootModel.count
-                delegate: MouseArea {
-                    id: pill
-                    required property int index
-                    readonly property bool isEntry: true
-                    readonly property bool isGroup: true
-                    readonly property bool chosen: sheet.group === index
-                    function start() {
-                        sheet.group = index;
-                        pages.contentY = 0;
-                    }
-                    width: name.width + 32
-                    height: 32
-                    hoverEnabled: true
-                    onClicked: {
-                        sheet.current = null;
-                        start();
-                    }
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: name.text
-                    Accessible.checked: chosen
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: height / 2
-                        color: pill.chosen ? Qt.alpha(Kirigami.Theme.highlightColor, 0.2) : Qt.alpha(Kirigami.Theme.textColor, pill.containsMouse ? 0.09 : 0.045)
-                        border { width: 1; color: pill.chosen || sheet.current === pill ? Kirigami.Theme.highlightColor : "transparent" }
-                    }
-                    Text {
-                        id: name
-                        anchors.centerIn: parent
-                        text: pill.index === 0 ? i18n("All apps") : launcher.rootModel.data(launcher.rootModel.index(pill.index, 0), Qt.DisplayRole) ?? ""
-                        textFormat: Text.PlainText
-                        color: Kirigami.Theme.textColor
-                        renderType: Text.NativeRendering
-                        font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size; weight: pill.chosen ? Font.DemiBold : Font.Normal }
-                    }
-                }
-            }
-        }
-
         Results {
             id: results
-            anchors { top: search.bottom; topMargin: 14 + come; bottom: power.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
+            anchors { top: search.bottom; topMargin: 14 + come; bottom: foot.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
             visible: sheet.searching
             // The results rise into their place when the search begins.
             property int come: sheet.searching ? 0 : 24
@@ -209,7 +157,7 @@ FocusScope {
 
         Flickable {
             id: pages
-            anchors { top: groups.bottom; topMargin: 12; bottom: power.top; bottomMargin: 10; left: parent.left; right: parent.right; leftMargin: sheet.margin - 8; rightMargin: sheet.margin - 8 }
+            anchors { top: search.bottom; topMargin: 16; bottom: foot.top; bottomMargin: 14; left: parent.left; right: parent.right; leftMargin: sheet.margin - 8; rightMargin: sheet.margin - 8 }
             visible: !sheet.searching
             clip: contentHeight > height
             contentHeight: content.height
@@ -230,7 +178,7 @@ FocusScope {
                     columns: sheet.columns
                     KItemModels.KSortFilterProxyModel {
                         id: byName
-                        sourceModel: launcher.rootModel.modelForRow(sheet.group)
+                        sourceModel: launcher.rootModel.modelForRow(0)
                         sortRoleName: "display"
                         sortCaseSensitivity: Qt.CaseInsensitive
                     }
@@ -246,63 +194,64 @@ FocusScope {
                         }
                     }
                 }
-                Column {
-                    width: parent.width
-                    visible: files.count > 0 && sheet.group === 0
-                    Heading { text: i18n("Recent"); ruled: true }
-                    Row {
-                        x: 14
-                        spacing: 24
-                        Repeater {
-                            id: files
-                            model: launcher.files
-                            delegate: RecentFile {
-                                visible: index < 3
-                                width: (content.width - 28 - 24 * 2) / 3
-                            }
-                        }
-                    }
-                }
             }
         }
 
-        Row {
-            id: power
-            // On the side of the bar, away from the cut corner
-            x: sheet.mirrored ? parent.width - width - sheet.margin + 14 : sheet.margin - 14
-            anchors { bottom: parent.bottom; bottomMargin: 14 }
-            layoutDirection: Qt.LeftToRight
-            PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
-            PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }
-            PowerButton { line: "moon"; text: i18n("Sleep"); visible: session.canSuspend; onClicked: act(() => session.suspend()) }
-            PowerButton { line: "refresh"; text: i18n("Restart"); visible: session.canReboot; onClicked: act(() => session.requestReboot()) }
-            PowerButton { line: "power"; text: i18n("Shut down"); visible: session.canShutdown; onClicked: act(() => session.requestShutdown()) }
+        // Who works here, and what ends the work
+        Item {
+            id: foot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 60
+            Rectangle {
+                x: 1
+                width: parent.width - 2
+                height: parent.height - 1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.035)
+                bottomLeftRadius: 17
+                bottomRightRadius: 17
+                Rectangle { width: parent.width; height: 1; color: sheet.line }
+            }
+            Rectangle {
+                id: face
+                anchors { left: parent.left; leftMargin: sheet.margin; verticalCenter: parent.verticalCenter }
+                width: 34
+                height: 34
+                radius: 17
+                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.14)
+                border { width: 1; color: Kirigami.Theme.highlightColor }
+                Text {
+                    anchors.centerIn: parent
+                    text: name.text.charAt(0).toUpperCase()
+                    textFormat: Text.PlainText
+                    color: Kirigami.Theme.highlightColor
+                    renderType: Text.NativeRendering
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.1; weight: Font.DemiBold }
+                }
+            }
+            Text {
+                id: name
+                anchors { left: face.right; leftMargin: 12; right: power.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: user.fullName || user.loginName
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Kirigami.Theme.textColor
+                renderType: Text.NativeRendering
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.08; weight: Font.Medium }
+            }
+            Row {
+                id: power
+                anchors { right: parent.right; rightMargin: sheet.margin - 10; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
+                PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }
+                PowerButton { line: "moon"; text: i18n("Sleep"); visible: session.canSuspend; onClicked: act(() => session.suspend()) }
+                PowerButton { line: "refresh"; text: i18n("Restart"); visible: session.canReboot; onClicked: act(() => session.requestReboot()) }
+                PowerButton { line: "power"; text: i18n("Shut down"); visible: session.canShutdown; onClicked: act(() => session.requestShutdown()) }
+            }
         }
     }
 
-    component Heading: Item {
-        property alias text: words.text
-        property bool ruled
-        width: parent.width
-        height: words.height + (ruled ? 62 : 12)
-        Rectangle {
-            visible: parent.ruled
-            x: 14
-            y: 18
-            width: parent.width - 28
-            height: 1
-            color: sheet.line
-        }
-        Text {
-            id: words
-            x: 14
-            y: parent.ruled ? 50 : 0
-            color: Kirigami.Theme.highlightColor
-            textFormat: Text.PlainText
-            renderType: Text.NativeRendering
-            font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.16; weight: Font.Medium }
-        }
-    }
+    KCoreAddons.KUser { id: user }
 
     component PowerButton: PC3.AbstractButton {
         id: button
@@ -311,30 +260,23 @@ FocusScope {
             launcher.close();
             action();
         }
-        padding: 14
-        topPadding: 10
-        bottomPadding: 10
+        width: 42
+        height: 42
         hoverEnabled: true
-        contentItem: Row {
-            spacing: 10
+        Accessible.name: text
+        contentItem: Item {
             Valcon.LineIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 20
-                height: 20
+                anchors.centerIn: parent
+                width: 21
+                height: 21
                 line: button.line
-                color: label.color
-            }
-            Text {
-                id: label
-                anchors.verticalCenter: parent.verticalCenter
-                text: button.text
                 color: Qt.alpha(Kirigami.Theme.textColor, button.hovered || button.visualFocus ? 1 : 0.8)
-                renderType: Text.NativeRendering
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.02 }
             }
         }
         background: Rectangle {
-            color: Qt.alpha(Kirigami.Theme.textColor, button.hovered || button.visualFocus ? 0.08 : 0)
+            radius: width / 2
+            color: Qt.alpha(Kirigami.Theme.textColor, button.hovered || button.visualFocus ? 0.1 : 0)
         }
+        PC3.ToolTip { text: button.text }
     }
 }

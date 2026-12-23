@@ -7,9 +7,5 @@
     <entry name="launchers" type="StringList">
       <default>applications:org.kde.konsole.desktop,applications:firefox-esr.desktop,applications:valcon-files.desktop</default>
     </entry>
-    <entry name="pictures" type="Bool">
-      <label>Show the icons of the applications in color and without names, and no Home</label>
-      <default>true</default>
-    </entry>
   </group>
 </kcfg>

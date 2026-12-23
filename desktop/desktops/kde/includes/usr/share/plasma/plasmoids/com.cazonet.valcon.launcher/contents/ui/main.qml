@@ -1,6 +1,6 @@
-// Valcon launcher: the falcon at the start of the bar. It opens a sheet beside the bar with a
-// search, the applications in groups, the last files and the power row. The models for
-// applications, files and search are Plasma's own.
+// Valcon launcher: the falcon at the start of the bar. It opens a sheet below the bar with a
+// search, all applications and the power buttons. The models for
+// applications and search are Plasma's own.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -35,8 +35,8 @@ PlasmoidItem {
             if (onTime === 5) {
                 stop();
                 content.active = true;
-                // A bar without the open apps is from before the Start menu.
-                if (!Plasmoid.containment.applets.some(a => a.pluginName === "com.cazonet.valcon.tasks")) System.Shell.renew();
+                // Bars without Valcon's list of applications are from an older home folder.
+                if (!System.Shell.kept) System.Shell.renew();
             }
         }
     }
@@ -44,16 +44,10 @@ PlasmoidItem {
     property string query
     readonly property alias rootModel: rootModel
     readonly property alias runnerModel: runnerModel
-    readonly property alias files: files
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property rect screen: Plasmoid.containment.screenGeometry
 
-    property Item button
-
     function open() {
-        // Above the middle of a bar that is as short as its contents, else at the button
-        const bar = button?.Window.window;
-        window.visualParent = bar && !vertical && bar.width < screen.width * 0.9 ? bar.contentItem : button;
         content.active = true;
         window.visible = true;
         window.requestActivate();
@@ -85,11 +79,6 @@ PlasmoidItem {
         mergeResults: true
         query: launcher.query
         onRequestUpdateQuery: text => launcher.query = text
-    }
-    Kicker.RecentUsageModel {
-        id: files
-        shownItems: Kicker.RecentUsageModel.OnlyDocs
-        ordering: Kicker.RecentUsageModel.Recent
     }
     Kicker.ProcessRunner {
         id: processRunner
@@ -133,10 +122,10 @@ PlasmoidItem {
             value: Plasmoid.containment.screen
         }
 
-        Layout.minimumHeight: launcher.vertical ? 64 : -1
-        Layout.maximumHeight: launcher.vertical ? 64 : Infinity
-        Layout.minimumWidth: launcher.vertical ? -1 : 68
-        Layout.maximumWidth: launcher.vertical ? Infinity : 68
+        Layout.minimumHeight: launcher.vertical ? 48 : -1
+        Layout.maximumHeight: launcher.vertical ? 48 : Infinity
+        Layout.minimumWidth: launcher.vertical ? -1 : 48
+        Layout.maximumWidth: launcher.vertical ? Infinity : 48
         hoverEnabled: true
         activeFocusOnTab: true
         Accessible.name: Plasmoid.title
@@ -145,19 +134,25 @@ PlasmoidItem {
         // The press itself takes the focus from an open sheet and closes it.
         onPressed: wasOpen = window.visible || window.closedAt > Date.now() - 200
         onClicked: if (!wasOpen) launcher.open()
-        Component.onCompleted: launcher.button = compact
+        Component.onCompleted: window.visualParent = compact
 
-        // As easy to find as the start button of other systems: a lit tile with the falcon
-        Valcon.Card {
-            anchors { fill: parent; margins: 6 }
-            radius: 11
-            cut: 16
-            warm: compact.containsMouse || compact.activeFocus || window.visible ? 0.36 : 0.2
+        readonly property bool lit: containsMouse || activeFocus || window.visible
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.alpha(Kirigami.Theme.textColor, compact.lit ? 0.08 : 0)
+        }
+        Rectangle {     // on the side of the screen's middle
+            visible: window.visible
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Kirigami.Theme.highlightColor
         }
         Valcon.LineIcon {
             anchors.centerIn: parent
-            width: 38
-            height: 38
+            width: Math.min(28, Math.round(Math.min(parent.width, parent.height) * 0.8))
+            height: width
             line: "falcon"
             color: Kirigami.Theme.highlightColor
         }
@@ -186,18 +181,8 @@ PlasmoidItem {
         mainItem: Loader {
             id: content
             active: false
-            width: Math.min(880, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
-            // As high as all applications need, and not lower when a group or a search has less.
-            height: Math.min(launcher.screen.height - (launcher.vertical ? 0 : launcher.height), Math.max(560, tallest))
-            property int tallest
-            Connections {
-                target: content.item
-                function onHighChanged() {
-                    if (content.item.group === 0) {
-                        content.tallest = content.item.high;
-                    }
-                }
-            }
+            width: Math.min(860, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
+            height: Math.min(launcher.screen.height - (launcher.vertical ? 0 : launcher.height), item?.high ?? 560)
             sourceComponent: Sheet {}
         }
     }

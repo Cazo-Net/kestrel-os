@@ -1,5 +1,5 @@
-// The clock of the bar: the hours above the minutes, and the date below. It takes the place of
-// DigitalClock.qml in a copy of Plasma's clock, which brings the calendar and the time zones.
+// The clock of the bar: the date and the time in one line, or below each other on a bar at a side.
+// It takes the place of DigitalClock.qml in a copy of Plasma's clock, which brings the calendar and the time zones.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -55,45 +55,39 @@ MouseArea {
         anchors.fill: parent
         color: Qt.alpha(Kirigami.Theme.textColor, main.containsMouse || main.activeFocus || root.expanded ? 0.07 : 0)
     }
-    ColumnLayout {
+    Loader {
         id: content
-        anchors { centerIn: parent; verticalCenterOffset: main.vertical ? -6 : 0 }
-        spacing: 0
-        GridLayout {
-            Layout.alignment: Qt.AlignHCenter
-            flow: main.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-            rowSpacing: 0
-            columnSpacing: 0
-            Repeater {
-                model: main.vertical ? [main.twelve ? "h ap" : "HH", "mm"].concat(main.seconds ? ["ss"] : []) : [main.seconds ? main.timeFormatWithSeconds : main.timeFormat]
-                // As high as the digits and a small gap, without the font's own space around them
-                Item {
-                    id: part
-                    required property string modelData
-                    Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: digits.implicitWidth
-                    implicitHeight: Math.round(digits.font.pixelSize * 1.08)
-                    Line {
-                        id: digits
-                        y: -Math.round(font.pixelSize * 0.255)
-                        text: Qt.formatTime(main.now, part.modelData).replace(/\s*[^\d:]+$/, "")
-                        font {
-                            family: Kirigami.Theme.defaultFont.family
-                            pointSize: Kirigami.Theme.defaultFont.pointSize * (main.vertical ? 1.84 : 1.3)
-                            weight: Font.Medium
-                        }
-                    }
-                }
-            }
-        }
+        anchors.centerIn: parent
+        sourceComponent: main.vertical ? tall : wide
+    }
+    Component {
+        id: wide
         Line {
-            Layout.topMargin: main.vertical ? 7 : 0
-            text: (main.twelve ? Qt.formatTime(main.now, "AP") + (main.vertical ? "\n" : "  ") : "") + Qt.formatDate(main.now, "d MMM")
-            horizontalAlignment: Text.AlignHCenter
-            color: Kirigami.Theme.disabledTextColor
+            text: Qt.formatDate(main.now, "ddd, MMM d") + "   " + Qt.formatTime(main.now, main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
             font {
                 family: Kirigami.Theme.defaultFont.family
-                pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85
+                pointSize: Kirigami.Theme.defaultFont.pointSize
+                weight: Font.Medium
+            }
+        }
+    }
+    Component {
+        id: tall
+        ColumnLayout {
+            spacing: 0
+            Repeater {
+                model: [main.twelve ? "h ap" : "HH", "mm"].concat(main.seconds ? ["ss"] : [])
+                Line {
+                    required property string modelData
+                    text: Qt.formatTime(main.now, modelData).replace(/\s*[^\d:]+$/, "")
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.4; weight: Font.Medium }
+                }
+            }
+            Line {
+                text: (main.twelve ? Qt.formatTime(main.now, "AP") + "\n" : "") + Qt.formatDate(main.now, "d MMM")
+                horizontalAlignment: Text.AlignHCenter
+                color: Kirigami.Theme.disabledTextColor
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85 }
             }
         }
     }

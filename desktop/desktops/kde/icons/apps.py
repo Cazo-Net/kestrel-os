@@ -1,5 +1,4 @@
 """The icons of applications, on a grid of 64: a dark tile with one drawing in white and amber."""
-from files import folder
 from glyphs import mark
 
 AMBER, WHITE = "#F7931E", "#F2F4F7"
@@ -18,8 +17,9 @@ def bar(x, y, w, h, color=WHITE, r=1.5):
 
 
 def tile(glyph):
-    """The bottom right corner is cut, like the main button and the entry in the bar."""
-    return ('<path d="M6.75 6.75 H57.25 V45.5 L45.5 57.25 H6.75 Z" fill="#14181D" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="1.5"/>'
+    """A round tile, lit from above."""
+    return ('<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A404B"/><stop offset="1" stop-color="#262B34"/></linearGradient></defs>'
+            '<rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>'
             + glyph)
 
 
@@ -31,20 +31,21 @@ PAGE = ('<path d="M20 15 H37 L45 23 V46 a3 3 0 0 1 -3 3 H20 a3 3 0 0 1 -3 -3 V18
         '<path d="M37 15 V20 a3 3 0 0 0 3 3 H45 Z" fill="#B9C0CC"/>')
 
 
-# Eight teeth around a ring.
-GEAR = ('<g fill="#F2F4F7">' + "".join(f'<rect x="28.4" y="14" width="7.2" height="9" rx="2" transform="rotate({45 * i} 32 32)"/>' for i in range(8))
-        + '</g><circle cx="32" cy="32" r="10.5" fill="none" stroke="#F2F4F7" stroke-width="5.5"/>')
-
 
 def apps(falcon):
     """The first name is the file, the others are links to it."""
     return {
         "utilities-terminal org.kde.konsole konsole terminal": tile(line("M18 23 L27 32 L18 41") + line("M32 42 H46", AMBER)),
-        "system-file-manager valcon-files org.kde.dolphin file-manager": folder(color="#F08A24"),
+        "system-file-manager valcon-files org.kde.dolphin file-manager":
+            '<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F08A24"/><stop offset="1" stop-color="#D96F12"/></linearGradient>'
+            '<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBC07A"/><stop offset="1" stop-color="#EFA04C"/></linearGradient></defs>'
+            '<path d="M6 16 a5 5 0 0 1 5 -5 H23 a5 5 0 0 1 3.6 1.5 L30 16 H53 a5 5 0 0 1 5 5 V40 H6 Z" fill="url(#b)"/>' + bar(9, 20, 46, 14, "#FFFFFF", 2)
+            + '<path d="M6 29 a4 4 0 0 1 4 -4 H54 a4 4 0 0 1 4 4 V48 a5 5 0 0 1 -5 5 H11 a5 5 0 0 1 -5 -5 Z" fill="url(#f)"/>',
         "systemsettings preferences-system org.kde.systemsettings":
             tile(line("M16 25 H48") + line("M16 39 H48") + dot(40, 25, 5) + dot(25, 39, 5)),
         "valcon-ai":
-            tile(f'<g transform="translate(13 15.5) scale(.042)">{falcon}</g>'),
+            '<circle cx="32" cy="32" r="27.25" fill="#20242C" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="1.5"/>'
+            f'<g transform="translate(13 15.5) scale(.042)">{falcon}</g>',
         "valcon-install": tile(line("M32 16 V37 M23 28.5 L32 37.5 L41 28.5") + line("M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41", AMBER)),
         "accessories-text-editor valcon-editor org.kde.kate kate org.kde.kwrite kwrite":
             tile(PAGE + line("M23 28 H36", "#5A6474", 2) + line("M23 34 H32", "#5A6474", 2)
@@ -96,7 +97,6 @@ def apps(falcon):
                                + line("M26 45 H38", WHITE, 2.5)),
         "valcon-storage": tile(line("M25.5 25 V14.5 H38.5 V25") + '<path d="M19.5 25 H44.5 V46 a4 4 0 0 1 -4 4 H23.5 a4 4 0 0 1 -4 -4 Z" fill="#F2F4F7"/>'
                                + line("M28 36 V33.5 a4 4 0 0 1 8 0 V36", "#C96F08", 2.6) + bar(25, 35.5, 14, 10, AMBER, 2)),
-        "valcon-settings": tile(GEAR + dot(32, 32, 5.5, AMBER)),
         "valcon-welcome": tile(line("M32 32 m-17 0 a17 17 0 1 1 34 0 a17 17 0 1 1 -34 0")
                                + f'<path d="M41 23 L35.4 35.4 L28.6 28.6 Z" fill="{AMBER}" stroke="{AMBER}" stroke-width="1.5" stroke-linejoin="round"/>'
                                '<path d="M23 41 L28.6 28.6 L35.4 35.4 Z" fill="#F2F4F7" stroke="#F2F4F7" stroke-width="1.5" stroke-linejoin="round"/>'),
