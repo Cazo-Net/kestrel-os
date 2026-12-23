@@ -415,6 +415,9 @@ folders for all other programs.
 - **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
   Delete, Order and View. A narrow window shows them without words, and what has no room left is
   in the menu of the right mouse button.
+- **Space** shows what is in a file without opening it: a picture, the pages of a PDF, a picture from
+  a film, the cover of a song, or a text. The arrows go on to the next file, and Space or Esc
+  closes it. All but the text is drawn in the same sandbox as the small pictures.
 - **Details** on the right say what a file is, whether its name fits what is inside, where a
   download came from, and how it begins. **SHA-256** compares it with a checksum that you
   copied, and **Analyze** opens Valcon Inspector.
@@ -428,6 +431,7 @@ folders for all other programs.
 
 | Key | Action |
 | --- | --- |
+| `Space` | Look into the file. `Page Up` and `Page Down` turn the pages of a PDF, `Return` opens it |
 | `Ctrl+F`, `Ctrl+L` | Search, or type an address such as `sftp://server/folder` |
 | `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | New tab, close it, open it again |
 | `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, the folder above |
@@ -448,7 +452,7 @@ details and the search are Valcon's own.
 
 - **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
   knows. The items are counted beside the window, so a slow disk doesn't hold it up.
-- **Small pictures** of photos and PDFs are made by `valcon-picture`, a program that runs in
+- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.

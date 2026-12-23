@@ -41,6 +41,8 @@ public:
 	KFileItem current() const;
 	/** Choose these files, and show the first one. */
 	void choose(const QList<QUrl> &urls);
+	/** Choose the next file, or the one before. */
+	void step(int by);
 	void chooseAll();
 	void invert();
 	/** Change the current file's name in place. */

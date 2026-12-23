@@ -7,6 +7,8 @@ make
 cmake
 extra-cmake-modules
 g++
+libavcodec-dev
+libavformat-dev
 libkf6coreaddons-dev
 libkf6dbusaddons-dev
 libkf6guiaddons-dev
@@ -16,6 +18,7 @@ libkf6texteditor-dev
 libkf6windowsystem-dev
 libkf6xmlgui-dev
 libpoppler-qt6-dev
+libswscale-dev
 ninja-build
 pkgconf
 qt6-base-dev
