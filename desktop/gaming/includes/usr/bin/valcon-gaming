@@ -20,13 +20,15 @@ sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
 
 import anticheat
 import frames
-import heroic
 import steam
+import windows
+from flatpaks import GEFORCENOW, HEROIC
 from valcon_apps import addon
 from valcon_apps.addon import Problem, output, run, say
 from valcon_graphics import cards, drivers
 
 USER = "gaming"
+LAUNCHERS = {launcher.KEY: launcher for launcher in (steam, HEROIC, GEFORCENOW)}
 DATA = pathlib.Path("/usr/share/valcon-gaming")
 STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
 # Root's own note that this add-on made the account. It can't be kept in the account's home
@@ -69,6 +71,8 @@ CHANGES = [
      "your home folder is open to other accounts, it is made private."),
     ("Epic, GOG and Amazon games, if you want them", "In the gaming account, you can also get Heroic, which opens them. It is "
      "free and open source, and comes from Flathub. The stores and most of their games are closed source."),
+    ("GeForce NOW, if you want it", "Also in the gaming account, NVIDIA's own app for games that run on NVIDIA's computers, such "
+     "as Fortnite and Call of Duty. It is closed source, and comes from NVIDIA."),
     ("A frame limit and a frame counter", "Debian's MangoHud, which is loaded into the games of that account only."),
 ]
 WARNINGS = [
@@ -326,17 +330,17 @@ def playing():
 def play(links):
     if playing():
         launcher = steam
-        if links and (links[0] == "heroic" or links[0].startswith("heroic:")):
-            launcher, links = heroic, links[links[0] == "heroic":]
+        if links and (key := links[0].partition(":")[0]) in LAUNCHERS and key != steam.KEY:
+            launcher, links = LAUNCHERS[key], links[links[0] == key:]
         elif steam.running():
             sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
         if not launcher.ready():
-            window(*["--heroic"] * (launcher is heroic))  # it gets it first
+            window(f"--{launcher.KEY}")  # it gets it first
         frames.prepare()
         started = time.monotonic()
         code = launcher.run(links)
         stopped = bool(code and time.monotonic() - started < 20)
-        window(*[f"--{launcher.NAME.lower()}-stopped"] * stopped)
+        window(*[f"--{launcher.KEY}-stopped"] * stopped)
     if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
     if not account():
@@ -418,20 +422,21 @@ def main():
     drop = commands.add_parser("remove", help="remove it (needs an administrator)")
     drop.add_argument("--delete-games", action="store_true", help="also delete the gaming account and its files")
     drop.add_argument("--with-drivers", action="store_true", help="also remove the graphics drivers that came with it")
-    commands.add_parser("play", help="go to the gaming account; there, open Steam, or Heroic with: play heroic").add_argument("links", nargs="*")
-    get = commands.add_parser("fetch", help="in the gaming account: get Steam from Valve, or Heroic from Flathub")
-    get.add_argument("what", nargs="?", choices=["steam", "heroic"], default="steam")
+    commands.add_parser("play", help="go to the gaming account; there, open Steam, or: play heroic, play geforcenow").add_argument("links", nargs="*")
+    get = commands.add_parser("fetch", help="in the gaming account: get Steam, Heroic or GeForce NOW from its makers")
+    get.add_argument("what", nargs="?", choices=list(LAUNCHERS), default="steam")
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
     commands.add_parser("anticheat", help="make the next restart one for games with strict anti-cheat (needs an administrator)")
+    commands.add_parser("windows", help="make the next restart one into Windows (needs an administrator)")
     commands.add_parser("window", help="open the window")
     args = parser.parse_args()
-    if args.command in ("install", "remove", "anticheat") and os.geteuid():
+    if args.command in ("install", "remove", "anticheat", "windows") and os.geteuid():
         raise Problem(f"This needs an administrator. Run: sudo valcon-gaming {args.command}")
     if args.command in ("fetch", "prepare-home") and not playing():
         raise Problem("This is only for the gaming account.")
     if args.progress:
         addon.show_progress()
-    if args.command in ("install", "remove", "anticheat"):
+    if args.command in ("install", "remove", "anticheat", "windows"):
         addon.prepare_root()
     if args.command == "info":
         say(information())
@@ -447,11 +452,14 @@ def main():
         anticheat.offer(DATA)
         say("Restart the computer now. Only that start is meant for games with strict anti-cheat. After it, choose "
             "\"Valcon OS for games with strict anti-cheat\" in the start menu whenever you want one.")
+    elif args.command == "windows":
+        windows.choose()
+        say("The next restart starts Windows. After that, the computer starts as usual.")
     elif args.command == "play":
         play(args.links)
     elif args.command == "fetch":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the programs it started stop with it
-        (heroic if args.what == "heroic" else steam).fetch()
+        LAUNCHERS[args.what].fetch()
     elif args.command == "prepare-home":
         prepare_home()
     else:

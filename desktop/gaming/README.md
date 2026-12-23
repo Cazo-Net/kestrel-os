@@ -76,9 +76,33 @@ there. No driver or setting changes that. In December 2026 these include Battlef
 newest Call of Duty games, Apex Legends and PUBG. [GamingOnLinux](https://www.gamingonlinux.com/anticheat)
 and [Are We Anti-Cheat Yet](https://areweanticheatyet.com/) keep lists.
 
-**Fortnite** has a beta for Linux since December 2026, outside Steam. Its anti-cheat only runs on a
+### Fortnite, Call of Duty and other games that refuse Linux
+
+Valcon does not get around anti-cheat software. That breaks the games' rules and gets accounts banned.
+**Fortnite and Call of Duty** in the window shows the ways that their makers allow:
+
+**GeForce NOW** runs the game on NVIDIA's computers and shows it on yours. It has
+[Fortnite](https://www.fortnite.com/mobile/geforce-now) and
+[Call of Duty](https://blogs.nvidia.com/blog/geforce-now-thursday-call-of-duty-modern-warfare-4/), but not every game.
+
+- Get it in the gaming account, under **Fortnite and Call of Duty**. The app is NVIDIA's own, for Linux, and
+  comes from NVIDIA's server. It is a download of 1.1 GB and takes 2.5 GB.
+- NVIDIA asks for [a graphics card that decodes video with Vulkan](https://www.nvidia.com/en-us/geforce-now/system-reqs/),
+  such as a GeForce 10 or newer, and 25 Mbit/s for 1080p at 60 frames a second. It doesn't open in a virtual machine.
+- Games that cost money, you buy as usual. Plans and prices [differ by country](https://www.nvidia.com/en-us/geforce-now/partners/),
+  and not every country has a free one.
+- NVIDIA gives the app access to nearly everything in the account, and it stands on a base
+  (Freedesktop 24.08) that gets no more security updates. So Valcon offers it only in the gaming account.
+- NVIDIA supports Ubuntu, and recommends X11 for its own cards. Valcon's desktop uses Wayland.
+
+**Restart into Windows** is for a computer that has Windows beside Valcon, and for every game that runs
+there, also those that no service streams. The next start is Windows, and after that the computer starts as usual. It
+sets the firmware's own "next start", so nothing else about the start changes. It needs UEFI and an
+administrator's password, so it is in your work account. In a terminal: `sudo valcon-gaming windows`, then restart.
+
+**Fortnite's beta for Linux**, since December 2026, runs outside Steam. Its anti-cheat only runs on a
 computer whose [whole start it can check](https://www.easy.ac/support/articles#linux-setup). In your
-work account, **Fortnite and other strict anti-cheat** in this window says whether yours qualifies:
+work account, **Fortnite's beta for Linux** says whether yours qualifies:
 
 - Secure Boot, TPM 2.0 and IOMMU are on in the BIOS.
 - No driver is signed on the computer itself, so not with NVIDIA's driver. AMD and Intel cards are fine.
@@ -146,3 +170,7 @@ SHA-256. The user accepts Valve's terms with Valve.
     python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU, and tries what games may not do
 
 A script stands in for Steam in the first one. Neither test signs in to Steam or runs a game.
+
+NVIDIA's app was installed from its server and started without signing in. It stopped there, because the
+test computer has no graphics card. So signing in, streaming and its look on Wayland were not tested.
+**Restart into Windows** was tried in QEMU, with a stand-in for Windows.

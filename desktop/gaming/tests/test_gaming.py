@@ -4,6 +4,7 @@
 ../../tests/containers.py runs it in throwaway containers. Steam itself is not started: a script
 stands in for it, and says what Steam says while it updates itself.
 """
+import configparser
 import importlib.machinery
 import importlib.util
 import io
@@ -244,6 +245,7 @@ class Gaming(AddonCase):
             result = sh(f"runuser -u worker -- env PATH={fakes}:$PATH SESSION={session} LOCKS_AT={locks_at} {TOOL} play")
             return result, sh(f"cat {fakes}/calls").stdout.splitlines()
 
+        sh("useradd gaming")
         STATE.mkdir()
         (STATE / "state.json").write_text(json.dumps({"finished": True}))
         try:
@@ -256,6 +258,7 @@ class Gaming(AddonCase):
                 self.assertEqual(calls, expected)
         finally:
             shutil.rmtree(STATE)
+            sh("userdel gaming")
 
     def test_refusals_change_nothing(self):
         self.assertIn("at least 8", tool("install", secret="short\n").stderr)
@@ -388,21 +391,21 @@ class Download(ContainerCase):
             sh("pkill -KILL -u gaming; userdel --remove gaming")
 
 
-class Flathub(ContainerCase):
-    """The gaming account gets Heroic. A script stands in for Valcon Store's part that installs from Flathub."""
+class Flatpaks(ContainerCase):
+    """The gaming account gets Heroic and GeForce NOW. A script stands in for Valcon Store's part that installs them."""
 
     def setUp(self):
         load()
-        import heroic
-        self.heroic, self.home = heroic, self.folder()
-        self.enterContext(mock.patch.multiple(heroic, FLATPAK=self.home / "flatpak", ENTRY=self.home / "applications/heroic.desktop",
-                                              STORE=[str(self.home / "store")]))
+        import flatpaks
+        self.flatpaks, self.heroic, self.home = flatpaks, flatpaks.HEROIC, self.folder()
+        self.menu = self.home / "applications"
+        self.enterContext(mock.patch.multiple(flatpaks, FLATPAK=self.home / "flatpak", MENU=self.menu, STORE=[str(self.home / "store")]))
 
-    def fetch(self, *lines):
+    def fetch(self, *lines, launcher=None):
         script(self.home / "store", f"echo \"$@\" >> {self.home}/asked\n" + "".join(f"echo '{json.dumps(line)}'\n" for line in lines))
         told = io.StringIO()
         with mock.patch("valcon_apps.addon._told", ()), redirect_stdout(told):
-            self.heroic.fetch()
+            (launcher or self.heroic).fetch()
         return told.getvalue()
 
     def test_heroic_comes_with_its_frame_limit_and_menu_entry(self):
@@ -413,19 +416,35 @@ class Flathub(ContainerCase):
         self.assertIn("com.heroicgameslauncher.hgl", install)
         self.assertIn("MangoHud", install)
         self.assertEqual(update, "update")
-        self.assertIn("Exec=valcon-gaming play heroic %U", self.heroic.ENTRY.read_text())
+        self.assertIn("Exec=valcon-gaming play heroic %U", (self.menu / "com.heroicgameslauncher.hgl.desktop").read_text())
         from valcon_store import flathub
-        self.assertTrue(all(flathub.REF.fullmatch(ref) for ref in self.heroic.WANTED))
+        self.assertTrue(all(flathub.REF.fullmatch(ref) for ref in self.heroic.wanted))
+
+    def test_geforce_now_comes_from_nvidia(self):
+        self.fetch({"done": True}, launcher=self.flatpaks.GEFORCENOW)
+        self.assertEqual((self.home / "asked").read_text().splitlines()[0], "install --from "
+                         "/usr/share/valcon-gaming/geforcenow.flatpakrepo app/com.nvidia.geforcenow/x86_64/master")
+        self.assertIn("Exec=valcon-gaming play geforcenow %U", (self.menu / "com.nvidia.geforcenow.desktop").read_text())
+        source = configparser.ConfigParser(interpolation=None)
+        source.read(self.flatpaks.GEFORCENOW.wanted[1])
+        self.assertTrue(source["Flatpak Repo"]["Url"].startswith("https://international.download.nvidia.com/"))
+        self.assertTrue(source["Flatpak Repo"]["GPGKey"])
+
+    def test_nothing_disturbs_a_stream(self):
+        with mock.patch.object(self.flatpaks.GEFORCENOW, "running", return_value=991):
+            self.assertEqual(self.flatpaks.GEFORCENOW.games(), {"991"})
+        with mock.patch.object(self.flatpaks.GEFORCENOW, "running", return_value=None):
+            self.assertEqual(self.flatpaks.GEFORCENOW.games(), set())
 
     def test_heroic_says_why_it_did_not_come(self):
         with self.assertRaisesRegex(load().Problem, "^No space left$"):
             self.fetch({"percent": 50, "bytes": 900_000_000}, {"error": "No space left"})
         with self.assertRaisesRegex(load().Problem, "did not arrive"):
             self.fetch()
-        self.assertFalse(self.heroic.ENTRY.exists())
+        self.assertFalse(self.menu.exists())
 
     def test_heroic_waits_for_the_part_that_fits_a_new_graphics_driver(self):
-        with mock.patch.object(self.heroic.subprocess, "run") as run:
+        with mock.patch.object(self.flatpaks.subprocess, "run") as run:
             run.return_value.stdout = "nvidia-620-57-04\ndefault\nhost\n"
             self.assertFalse(self.heroic.ready())
             (self.home / "flatpak/app/com.heroicgameslauncher.hgl/current/active").mkdir(parents=True)
@@ -434,7 +453,7 @@ class Flathub(ContainerCase):
             self.assertTrue(self.heroic.ready())
 
     def test_heroic_runs_when_flatpak_says_so(self):
-        with mock.patch.object(self.heroic.subprocess, "run") as run:
+        with mock.patch.object(self.flatpaks.subprocess, "run") as run:
             run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
             self.assertEqual(self.heroic.running(), 991)
             run.return_value.stdout = "812\torg.gimp.GIMP\n"
@@ -492,6 +511,35 @@ X""")
 """)
 
 
+class Windows(ContainerCase):
+    """The next start goes to Windows. A script stands in for the tool that asks the computer's firmware."""
+    FIRMWARE = """BootCurrent: 0003
+BootOrder: 0003,0000,001A
+Boot0000* Windows Boot Manager\tHD(1,GPT,5d1b,0x800,0x32000)/File(\\EFI\\MICROSOFT\\BOOT\\BOOTMGFW.EFI)
+Boot0003* Valcon\tHD(1,GPT,5d1b,0x800,0x32000)/File(\\EFI\\VALCON\\SHIMX64.EFI)
+Boot001A* USB HDD\tPciRoot(0x0)"""
+
+    def setUp(self):
+        load()
+        import windows
+        self.windows, self.place = windows, self.folder()
+
+    def say(self, text):
+        return mock.patch.object(self.windows.subprocess, "run", return_value=mock.Mock(stdout=text))
+
+    def test_windows_is_found_and_started_once(self):
+        with self.say(self.FIRMWARE), mock.patch.object(self.windows, "run") as run:
+            self.windows.choose()
+        run.assert_called_once_with("efibootmgr", "--quiet", "--bootnext", "0000")
+
+    def test_a_computer_without_windows_is_left_alone(self):
+        for text in ("", "EFI variables are not supported on this system.", self.FIRMWARE.replace("BOOTMGFW", "GRUBX64")):
+            with self.say(text), mock.patch.object(self.windows, "run") as run:
+                with self.assertRaisesRegex(load().Problem, "no Windows"):
+                    self.windows.choose()
+                run.assert_not_called()
+
+
 class Window(WindowCase):
     PASSWORD = "correct horse"
 
@@ -516,18 +564,37 @@ class Window(WindowCase):
     def test_the_window_offers_a_start_for_strict_anticheat(self):
         checks = [("Secure Boot", True, "On"), ("TPM 2.0", False, "Turn it on in the BIOS.")]
         told = self.enterContext(mock.patch.object(self.code.anticheat, "checks", return_value=checks))
+        self.enterContext(mock.patch.object(self.code.windows, "entry", return_value=None))
         self.open("installed")
-        self.press("Fortnite and other strict anti-cheat")
+        self.press("Fortnite and Call of Duty")
+        self.assertIn("Go to the gaming account", self.reads())
+        self.press("Fortnite's beta for Linux")
         self.assertIn("Turn it on in the BIOS.", self.reads())
         self.assertNotIn("Restart for them", self.reads())
         told.return_value = checks[:1]
         self.press("Back")
-        self.press("Fortnite and other strict anti-cheat")
+        self.press("Fortnite's beta for Linux")
         self.answers("== Preparing the start")
         self.press("Restart for them")
         self.until("tap F4")
         self.assertEqual(self.called()[0], "anticheat")
         self.button("Restart")
+
+    def test_the_window_restarts_into_windows(self):
+        left = self.enterContext(mock.patch.object(self.code, "leave"))
+        self.enterContext(mock.patch.object(self.code.windows, "entry", return_value="0000"))
+        self.open()
+        self.press("Fortnite and Call of Duty")
+        self.assertIn("Add gaming first", self.reads())
+        self.answers("Error executing command", code=126)
+        self.press("Restart into Windows")
+        self.until("the password was not given")
+        left.assert_not_called()
+        self.answers("The next restart starts Windows.")
+        self.press("Restart into Windows")
+        self.until("The next start is Windows.")
+        self.assertEqual(self.called()[0], "windows\nwindows")
+        left.assert_called_once_with("Reboot")
 
     def test_the_window_adds_and_removes_gaming(self):
         asked = self.power_service()
@@ -647,9 +714,9 @@ class Window(WindowCase):
         self.until(lambda: (self.place / "called").read_text().count("play") == 2)  # else it writes while the folder goes
 
     def test_the_gaming_home_gets_heroic_for_other_stores(self):
-        import heroic
+        from flatpaks import HEROIC
         self.go_home()
-        self.enterContext(mock.patch.multiple(heroic, running=lambda: None, ready=lambda: (self.place / "ready-heroic").exists()))
+        self.enterContext(mock.patch.multiple(HEROIC, running=lambda: None, ready=lambda: (self.place / "ready-heroic").exists()))
         self.press("Epic, GOG and Amazon games")
         self.answers("== Getting Heroic", "%% 0.3 Downloading, 250 of 900 MB", then=f"touch {self.place}/ready-heroic")
         self.press("Get Heroic")
@@ -658,6 +725,28 @@ class Window(WindowCase):
         self.assertEqual(self.called()[0], "--progress fetch heroic\nplay heroic")
         self.window.come("heroic-stopped")
         self.until("Heroic stopped right after it started.")
+        self.press("Steam")
+        self.until("Get Steam")
+
+    def test_the_gaming_home_streams_fortnite_and_call_of_duty(self):
+        from flatpaks import GEFORCENOW
+        card = self.enterContext(mock.patch.object(self.code.cards, "fastest", return_value=None))
+        self.go_home()
+        self.enterContext(mock.patch.multiple(GEFORCENOW, running=lambda: None, ready=lambda: (self.place / "ready-now").exists()))
+        self.press("Fortnite and Call of Duty")
+        self.assertIn("25 Mbit/s", self.reads())
+        self.assertNotIn("Show it in games", self.reads())
+        self.answers("== Getting GeForce NOW", "%% 0.3 Downloading, 250 of 1145 MB", then=f"touch {self.place}/ready-now")
+        self.press("Get GeForce NOW")
+        self.until("Opening GeForce NOW")
+        self.until(lambda: (self.place / "called").exists() and "play geforcenow" in (self.place / "called").read_text())
+        self.assertEqual(self.called()[0], "--progress fetch geforcenow\nplay geforcenow")
+        self.window.come("geforcenow-stopped")
+        self.until("GeForce NOW stopped right after it started.")
+        card.return_value = mock.Mock(virtual=True, model="VMware")
+        self.window.come("geforcenow")
+        self.assertIn("doesn't open in a virtual machine", self.reads())
+        self.assertNotIn("Open GeForce NOW", self.reads())
         self.press("Steam")
         self.until("Get Steam")
 

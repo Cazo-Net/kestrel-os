@@ -1,4 +1,5 @@
 """Flathub apps, through flatpak's own library. Everything goes in the user's home, without a password.
+An app whose makers have a place of their own comes from there, with: install --from THEIR.flatpakrepo APP
 
 Runs as a separate program for each job, so that the window stays fast and a job can be stopped.
 Prints one JSON object per line: progress, then done or error.
@@ -7,6 +8,7 @@ import configparser
 import http.client
 import json
 import os
+import pathlib
 import re
 import signal
 import sys
@@ -27,11 +29,15 @@ def say(**what):
     print(json.dumps(what), flush=True)
 
 
-def connect():
+def connect(source=None):
+    """The user's own Flatpak folder, with Flathub and with this source, if one is given."""
     home = Flatpak.Installation.new_user(None)
-    if not any(r.get_name() == "flathub" for r in home.list_remotes(None)):
-        with open(os.environ.get("VALCON_STORE_REPO", REPO), "rb") as f:
-            home.add_remote(Flatpak.Remote.new_from_file("flathub", GLib.Bytes.new(f.read())), True, None)
+    known = {r.get_name() for r in home.list_remotes(None)}
+    for file in (os.environ.get("VALCON_STORE_REPO", REPO), *([source] if source else [])):
+        name = pathlib.Path(source).stem if file == source else "flathub"
+        if name not in known:
+            with open(file, "rb") as f:
+                home.add_remote(Flatpak.Remote.new_from_file(name, GLib.Bytes.new(f.read())), True, None)
     return home
 
 
@@ -114,11 +120,13 @@ def permissions(text):
 def main(argv):
     stop = Gio.Cancellable()
     signal.signal(signal.SIGTERM, lambda *_: stop.cancel())
-    job, refs = argv[0], argv[1:]
+    job, refs, source = argv[0], argv[1:], None
+    if refs[:1] == ["--from"]:  # Valcon's own file about another place, with that place's key
+        source, refs = refs[1], refs[2:]
     try:
         if any(not REF.fullmatch(r) for r in refs):
             raise ValueError("This is not the name of an app on Flathub")
-        home = connect()
+        home = connect(source)
         if job == "refresh":
             home.update_appstream_full_sync("flathub", "x86_64", None, stop)
             changed = catalog.refresh()
@@ -128,7 +136,8 @@ def main(argv):
                 pass  # the store works without them, and tries again tomorrow
             say(done=True, changed=changed)
         elif job == "install":
-            run(home, stop, lambda t: [t.add_install("flathub", r, None) for r in refs])
+            place = pathlib.Path(source).stem if source else "flathub"
+            run(home, stop, lambda t: [t.add_install(place, r, None) for r in refs])
             say(done=True)
         elif job == "remove":
             run(home, stop, lambda t: [t.add_uninstall(r) for r in refs])
