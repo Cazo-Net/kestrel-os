@@ -187,6 +187,8 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
   with the hint `desktop-entry`, or it doesn't stay in the list behind the bell.
 - A window's frame has the title in the middle, the app's icon at the left, and light at its top
   edge when it is active.
+- Firefox takes the theme's colors through `common/includes/usr/share/valcon/firefox/look.css`. It styles
+  Firefox's own window only, never a web page.
 - Motion belongs to something the user did: an icon hops at the pointer while its app opens, and
   a minimized window flows into its icon. Nothing moves by itself.
 - Apps on the desktop are links in `~/Desktop`. Don't put any there by yourself.
