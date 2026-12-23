@@ -3,15 +3,11 @@ import sys
 
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
 
-from system import Failed, open_app
+from system import Failed, later, open_app
 from widgets import Choice, Page, Row, Segments, Switch, button
 
 sys.path += [folder for folder in ("/usr/lib/valcon-apps", "/usr/lib/valcon-gaming") if folder not in sys.path]
-import frames
-import games
-import library
-from sandboxed import STEAM
-from valcon_apps.addon import Problem
+frames, games, library, sandboxed = map(later, ("frames", "games", "library", "sandboxed"))
 
 TOOL = "/usr/bin/valcon-gaming"
 LIMITS = (0, 30, 60, 120, 144)
@@ -20,7 +16,7 @@ LIMITS = (0, 30, 60, 120, 144)
 def added(path):
     try:
         library.add(path)
-    except Problem as problem:
+    except library.Problem as problem:
         raise Failed(str(problem)) from None
 
 
@@ -62,7 +58,7 @@ class Games(Page):
         mine, others = library.games()
         limit, counter = frames.hud()
         return {"mode": games.game_mode(), "message": games.message(), "active": games.active(), "limit": limit, "counter": counter,
-                "games": mine, "others": others, "steam": STEAM.ready()}
+                "games": mine, "others": others, "steam": sandboxed.STEAM.ready()}
 
     def row_of(self, game):
         where = {"steam": "In Steam", "own": "You added it", "menu": ""}[game.kind]

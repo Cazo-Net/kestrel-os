@@ -4,14 +4,29 @@ Nothing here keeps a copy of a setting. Every page reads the system's own value 
 it back in the place where Plasma, NetworkManager and the others keep it.
 """
 import configparser
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import sys
 
 HELPER = "/usr/lib/valcon-settings/admin"
+
+
+def later(name):
+    """A module that is read when something in it is first used. For large ones: the window opens without waiting for them."""
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.find_spec(name)
+    if spec is None:
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+    spec.loader = importlib.util.LazyLoader(spec.loader)
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class Failed(Exception):

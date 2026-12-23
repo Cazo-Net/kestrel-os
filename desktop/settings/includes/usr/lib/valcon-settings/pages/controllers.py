@@ -1,15 +1,15 @@
 """Game controllers: try every button, see the battery, and what to do when one does nothing."""
 import contextlib
 
-import evdev
-from evdev import ecodes
 from PySide6.QtCore import QPointF, QRectF, QSize, QSocketNotifier, Qt
 from PySide6.QtGui import QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QWidget
 
-import controllers
 from pages.bluetooth import look
+from system import later
 from widgets import Page, Row, button, over
+
+controllers = later("controllers")     # with evdev, which takes a while to load
 
 
 class Drawing(QWidget):
@@ -30,7 +30,7 @@ class Drawing(QWidget):
         if self.node:
             return
         with contextlib.suppress(OSError):   # just unplugged: the page notices by itself
-            self.node = evdev.InputDevice(self.controller.path)
+            self.node = controllers.evdev.InputDevice(self.controller.path)
             self.state = controllers.State(self.controller, self.node)
             self.listener = QSocketNotifier(self.node.fd, QSocketNotifier.Type.Read, self)
             self.listener.activated.connect(self.hear)
@@ -100,6 +100,7 @@ class Drawing(QWidget):
         body.cubicTo(88, 240, 80, 276, 45, 276)
         body.cubicTo(-20, 276, 15, 62, 130, 62)
         paint.fillPath(body, over(self, 0.05))
+        ecodes = controllers.ecodes
         for right, left_edge, shoulder in ((False, 40, ecodes.BTN_TL), (True, 310, ecodes.BTN_TR)):
             self.bar(paint, QRectF(left_edge, 6, 110, 18), state.trigger(right))
             self.shape(paint, QRectF(left_edge, 32, 110, 20), shoulder in down)
