@@ -245,6 +245,7 @@ controls of Valcon Settings and asks the system whether each one took effect.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
 `tests/test_customize.py` opens every page of Valcon Customize in every size that snapping
 gives. It runs in a few seconds in the file system of a build.
+`tests/test_firefox.py` checks Firefox's bookmarks bar. It needs firefox-esr.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
