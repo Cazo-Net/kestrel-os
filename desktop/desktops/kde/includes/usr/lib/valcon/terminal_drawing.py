@@ -153,7 +153,7 @@ def window(size, scale, v, shades, desktop, small=.74):
     paint.fillRect(QRectF(0, 0, box.width(), HEAD), mix(desktop.window, desktop.text, .05))
     in_head = v["tab-bar"] == "always" and v["tab-position"] == "top"   # the tabs are in the title bar
     _tab(paint, "~/Reports" if in_head else "~/Reports — Konsole", desktop)
-    for i, name in enumerate(("x", "square", "minus")):
+    for i, name in enumerate(("x", "chevron-up", "chevron-down")):
         icon(paint, name, QRectF(box.width() - 28 - i * 36, HEAD / 2 - 8, 16, 16), faint(desktop.text, .8))
     inside = box.adjusted(0, HEAD, 0, 0)
     if in_head:
