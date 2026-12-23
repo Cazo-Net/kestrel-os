@@ -23,7 +23,8 @@ _launch=Meta+T
 _launch=Meta+/
 
 [services][org.kde.spectacle.desktop]
-_launch=Print
+_launch=none
+FullScreenScreenShot=Print
 RectangularRegionScreenShot=Meta+S\tMeta+Shift+S
 ActiveWindowScreenShot=Meta+Print
 RecordRegion=Meta+Shift+R
