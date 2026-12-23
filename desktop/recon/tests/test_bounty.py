@@ -832,6 +832,23 @@ class Pages(Served):
         self.assertFalse(e.inputs["title"].isEnabled())
         self.assertIn("report 1337 on HackerOne", self.texts(e))
 
+    def test_pictures_that_belong_to_a_report(self):
+        _, e, folder = self.editor(**GOOD)
+        self.assertEqual(e.pictures, {})
+        (folder / "screenshots").mkdir()
+        for n in ("a.png", "b.webm", ".hidden"):
+            (folder / "screenshots" / n).write_bytes(b"x")
+        (folder / "screenshots/link.png").symlink_to("/etc/hostname")
+        e.fill()
+        self.assertEqual(set(e.pictures), {"a.png", "b.webm"})
+        e.pictures["a.png"].setChecked(True)
+        with mock.patch.object(e, "agreed", return_value=True):
+            e.go.click()
+        self.spin(lambda: not e.sending)
+        self.assertEqual(drafts.load(folder, 1).pictures, ["a.png"])
+        self.assertIn("Add these files on its page: a.png", self.texts(e))
+        self.assertNotIn("a.png", json.dumps(self.server.posted))
+
     def test_a_broken_connection_is_said(self):
         _, e, folder = self.editor(**GOOD)
         self.server.posting = "hang up"
