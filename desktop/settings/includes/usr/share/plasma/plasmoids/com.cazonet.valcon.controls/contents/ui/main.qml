@@ -177,6 +177,7 @@ PlasmoidItem {
 
         Rectangle {
             anchors.fill: parent
+            radius: 8
             color: Kirigami.Theme.textColor
             opacity: root.expanded ? 0.14 : icons.containsMouse ? 0.08 : 0
         }
