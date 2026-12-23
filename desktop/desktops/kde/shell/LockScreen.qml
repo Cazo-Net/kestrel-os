@@ -181,6 +181,7 @@ MouseArea {
         Keys.onReturnPressed: click()
         Keys.onEnterPressed: click()
         background: Rectangle {
+            radius: 9
             color: Qt.alpha(root.ink, button.down ? 0.2 : button.hovered ? 0.12 : 0)
             border.width: button.visualFocus ? 2 : 0
             border.color: root.accent
@@ -204,6 +205,7 @@ MouseArea {
                 font { family: root.font; pixelSize: 14 }
             }
             background: Rectangle {
+                radius: 8
                 color: root.panel
                 border.color: root.line
             }
@@ -282,10 +284,11 @@ MouseArea {
             NumberAnimation { target: strip; property: "slide"; to: 0; duration: 80; easing.type: Easing.OutCubic }
         }
 
-        Rectangle {
-            anchors { fill: parent; rightMargin: enter.width }
-            color: root.panel
-            border.color: root.line
+        Valcon.Card {
+            anchors.fill: parent
+            radius: 16
+            cut: 24
+            edge: password.activeFocus && root.awake ? root.accent : over(0.2)
         }
         Item {
             id: person
@@ -356,13 +359,7 @@ MouseArea {
                     width: 22
                     height: 22
                     line: "lock"
-                    color: root.faint
-                }
-                Rectangle {
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: 2
-                    color: root.accent
-                    visible: password.activeFocus
+                    color: password.activeFocus ? root.accent : root.faint
                 }
             }
             Keys.priority: Keys.BeforeItem
@@ -393,9 +390,14 @@ MouseArea {
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
             onClicked: root.passwordless ? Qt.quit() : root.unlock()
-            background: Valcon.Cut {
-                corner: 20
-                color: enter.down ? Qt.darker(root.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(root.accent, 1.15) : root.accent
+            background: Item {
+                Valcon.Card {
+                    anchors { fill: parent; margins: 6 }
+                    radius: 11
+                    cut: 21
+                    base: enter.down ? Qt.darker(root.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(root.accent, 1.15) : root.accent
+                    ink: "white"
+                }
             }
             contentItem: Item {
                 Valcon.LineIcon {

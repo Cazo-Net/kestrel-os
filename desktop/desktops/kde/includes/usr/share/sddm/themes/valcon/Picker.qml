@@ -34,6 +34,7 @@ Controls.AbstractButton {
         }
     }
     background: Rectangle {
+        radius: 9
         color: Qt.alpha(config.text, picker.down ? 0.16 : picker.hovered ? 0.09 : 0)
         border.width: picker.visualFocus ? 2 : 0
         border.color: config.accent
@@ -42,11 +43,12 @@ Controls.AbstractButton {
     Controls.Popup {
         id: popup
         y: -height - 6
-        padding: 1
+        padding: 5
         width: 260
         focus: true
         onOpened: choices.forceActiveFocus()
         background: Rectangle {
+            radius: 11
             color: config.sheet
             border.color: config.line
         }
@@ -70,6 +72,7 @@ Controls.AbstractButton {
                     font { family: config.font; pixelSize: 15 }
                 }
                 background: Rectangle {
+                    radius: 8
                     color: choice.highlighted ? config.accent : Qt.alpha(config.text, choice.hovered ? 0.09 : 0)
                 }
                 onClicked: { picker.picked(index); popup.close(); }

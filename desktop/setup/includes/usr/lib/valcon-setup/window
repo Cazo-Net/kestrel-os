@@ -10,15 +10,17 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), "/usr/lib/valcon"]
 sys.dont_write_bytecode = True
 import disk
 import rules
+import surface
 
-from PySide6.QtCore import QLocale, QPointF, QProcess, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter, QPixmap, QPolygonF
+from PySide6.QtCore import QLocale, QProcess, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -29,39 +31,38 @@ STORAGE = Path("/run/live/persistence/valcon-storage")  # open when the USB stic
 DESK, PANEL, FIELD = "#07080A", "#0C0E11", "#14171B"
 LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", "#8D969F", "#FF9A1F", "#0A0B0D"
 ALIGN = Qt.AlignmentFlag
-CUT = 26
-# The Talon look: black and amber, square, one cut corner.
+# The colors and shapes of desktop/STYLE.md
 STYLE = f"""
 * {{ font-family: "Saira Valcon", Inter; font-size: 16px; color: {TEXT}; }}
 #title {{ font-size: 32px; font-weight: 500; }}
 #quiet, #label {{ color: {QUIET}; }}
 #label {{ font-size: 14px; }}
 #error {{ color: #FF8A7A; }}
-QLineEdit, QComboBox {{ background: {FIELD}; border: 1px solid {STRONG}; padding: 0 14px; min-height: 42px;
+QLineEdit, QComboBox {{ background: {FIELD}; border: 1px solid {STRONG}; border-radius: 9px; padding: 0 14px; min-height: 42px;
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
 QLineEdit:focus, QComboBox:focus, QListWidget:focus {{ border-color: {ACCENT}; }}
 QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; min-height: 0; }}
 QComboBox {{ combobox-popup: 0; }}
 QComboBox::drop-down {{ width: 36px; border: 0; }}
 QComboBox::down-arrow {{ image: url(/usr/share/icons/breeze-dark/actions/16/arrow-down.svg); width: 16px; }}
-QAbstractItemView, QListWidget {{ background: {FIELD}; border: 1px solid {STRONG}; outline: 0;
+QAbstractItemView, QListWidget {{ background: {FIELD}; border: 1px solid {STRONG}; border-radius: 9px; outline: 0;
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
-QAbstractItemView::item, QListWidget::item {{ min-height: 36px; padding: 0 12px; }}
+QAbstractItemView::item, QListWidget::item {{ min-height: 36px; padding: 0 12px; border-radius: 6px; }}
 QListWidget::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}
-QPushButton {{ background: {FIELD}; border: 1px solid {STRONG}; min-height: 44px; padding: 0 26px; }}
+QPushButton {{ background: {FIELD}; border: 1px solid {STRONG}; border-radius: 10px; min-height: 44px; padding: 0 26px; }}
 QPushButton:hover, QPushButton:focus {{ border-color: {ACCENT}; }}
 #main {{ background: {ACCENT}; border: 1px solid {ACCENT}; color: {ON_ACCENT}; font-weight: 600; }}
 #main:hover, #main:focus {{ background: #FFB453; border-color: #FFFFFF; }}
 QPushButton:disabled {{ color: #5A626B; }}
 #main:disabled {{ background: #6B4a1c; border-color: #6B4a1c; color: {ON_ACCENT}; }}
 QCheckBox {{ spacing: 14px; font-weight: 500; min-height: 30px; }}
-QCheckBox::indicator {{ width: 20px; height: 20px; border: 1px solid {STRONG}; background: {FIELD}; }}
+QCheckBox::indicator {{ width: 20px; height: 20px; border: 1px solid {STRONG}; border-radius: 5px; background: {FIELD}; }}
 QCheckBox::indicator:checked {{ width: 10px; height: 10px; background: {ACCENT}; border: 6px solid {STRONG}; }}
 QCheckBox:focus {{ color: {ACCENT}; }}
-QProgressBar {{ background: {LINE}; border: 0; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {ACCENT}; }}
+QProgressBar {{ background: {LINE}; border: 0; border-radius: 3px; max-height: 6px; min-height: 6px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
 QScrollBar:vertical {{ background: {FIELD}; width: 10px; }}
-QScrollBar::handle:vertical {{ background: {STRONG}; min-height: 30px; }}
+QScrollBar::handle:vertical {{ background: {STRONG}; border-radius: 5px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 """
 
@@ -83,20 +84,9 @@ def nmcli(*args):
         return ""
 
 
-def cut_shape(rect, cut=CUT):
-    """A box whose lower right corner is cut off."""
-    r = rect
-    return QPolygonF([QPointF(r.left(), r.top()), QPointF(r.right(), r.top()), QPointF(r.right(), r.bottom() - cut),
-                      QPointF(r.right() - cut, r.bottom()), QPointF(r.left(), r.bottom())])
-
-
 class Panel(QWidget):
     def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QColor(STRONG))
-        p.setBrush(QColor(PANEL))
-        p.drawPolygon(cut_shape(self.rect().toRectF().adjusted(.5, .5, -.5, -.5)))
+        surface.sheet(QPainter(self), self.rect(), surface.Tones(self), 18, 32)
 
 
 class Choice(QAbstractButton):
@@ -112,13 +102,9 @@ class Choice(QAbstractButton):
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         chosen = self.isChecked()
-        p.setPen(QColor(ACCENT if chosen else QUIET if self.hasFocus() else STRONG))
-        p.setBrush(QColor("#1D1710" if chosen else FIELD))
-        p.drawPolygon(cut_shape(self.rect().toRectF().adjusted(.5, .5, -.5, -.5), 16))
-        if chosen:
-            p.fillRect(QRect(0, 0, 5, self.height()), QColor(ACCENT))
+        surface.sheet(p, self.rect(), surface.Tones(self), lift=.05 if self.underMouse() else .02, warm=.2 if chosen else 0,
+                      focus=self.hasFocus())
         font = QFont(self.font())
         inside = self.rect().adjusted(24, 14, -20, -12)
         p.setPen(QColor(QUIET))
@@ -141,9 +127,12 @@ class Steps(QWidget):
 
     def paintEvent(self, _event):
         p, gap = QPainter(self), 6
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
         width = (self.width() + gap) // self.count - gap
         for i in range(self.count):
-            p.fillRect(i * (width + gap), 0, width, 4, QColor(ACCENT if i <= self.here else LINE))
+            p.setBrush(QColor(ACCENT if i <= self.here else LINE))
+            p.drawRoundedRect(i * (width + gap), 0, width, 4, 2, 2)
 
 
 class Page(QWidget):
@@ -662,8 +651,28 @@ class Setup(QWidget):
         self.show_page(self.ready)
 
 
+def wait_for_display(name):
+    """Tell session that the slow part, loading Python and Qt, is over, and wait until KWin is there.
+
+    KWin shows black until its first window, so it starts only then, and the picture of the
+    startup stays that much longer.
+    """
+    here = Path(os.environ["XDG_RUNTIME_DIR"])
+    (here / f"{name}.loaded").touch()
+    while not (here / name).exists():
+        time.sleep(.02)
+    os.environ |= {"WAYLAND_DISPLAY": name, "QT_QPA_PLATFORM": "wayland"}
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        wait_for_display(sys.argv[1])
     app = QApplication(sys.argv)
+    colors = QPalette()
+    for role, color in ((QPalette.ColorRole.Window, PANEL), (QPalette.ColorRole.WindowText, TEXT), (QPalette.ColorRole.Text, TEXT),
+                        (QPalette.ColorRole.Base, FIELD), (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.HighlightedText, ON_ACCENT)):
+        colors.setColor(role, QColor(color))
+    app.setPalette(colors)
     app.setStyleSheet(STYLE)
     window = Setup(Path("/run/live/medium").is_dir(), disk.STATE.exists())
     window.showFullScreen()

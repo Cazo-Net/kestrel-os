@@ -11,10 +11,13 @@ Shape {
     property bool solid: true       // or only a veil over what lies below
     property color edge: warm > 0 ? Qt.alpha(accent, 0.25 + warm * 1.7) : over(0.17)
 
-    readonly property color accent: Kirigami.Theme.highlightColor
+    // The login screen has colors of its own
+    property color base: Kirigami.Theme.backgroundColor
+    property color ink: Kirigami.Theme.textColor
+    property color accent: Kirigami.Theme.highlightColor
     function over(part) {
-        return solid ? Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, part)
-                     : Qt.alpha(Kirigami.Theme.textColor, part);
+        return solid ? Kirigami.ColorUtils.linearInterpolation(base, ink, part)
+                     : Qt.alpha(ink, part);
     }
     function lit(part, share) {
         return warm > 0 && !solid ? Qt.alpha(accent, warm * share) : warm > 0 ? Qt.tint(over(part), Qt.alpha(accent, warm * share)) : over(part);
