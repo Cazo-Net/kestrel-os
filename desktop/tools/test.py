@@ -45,6 +45,8 @@ class Site(http.server.BaseHTTPRequestHandler):
                 body = "".join(f"<p>{html.escape(str(r[0]))}</p>" for r in rows) or "<p>No such item</p>"
             except sqlite3.Error as e:
                 status, body = 500, f"sqlite3.OperationalError: {html.escape(str(e))}"
+        elif url.path == "/echo":
+            body = f"<div>{query.get('q', '')}</div>"   # reflects its input raw: the flaw dalfox finds
         else:
             status, body = 404, "<h1>Not found</h1>"
         data = f"<html><body>{body}</body></html>".encode() if kind == "text/html" else body.encode()
@@ -117,6 +119,17 @@ def tests(d):
         # Hashcat needs a backend to crack (a one-click install, or a graphics card); without
         # one the test only checks that the binary runs.
         "hashcat": ("hashcat --version 2>&1", r"v?6\."),
+        # gau only queries public archives, so without a network it can only be started.
+        "gau": ("gau --version 2>&1; gau --help 2>&1", r"(?i)wayback|providers|v2\.\d"),
+        "gitleaks": (f"cd {d} && rm -rf gl && git -c init.defaultBranch=main init -q gl && cd gl && "
+                     f"printf 'aws_key = \"AKIAIOSFODNN7EXAMPLE\"\\n' > creds.txt && git add creds.txt && "
+                     f"git -c user.email=t@t -c user.name=t commit -q -m x && "
+                     f"gitleaks detect --no-banner -v 2>&1 || true", r"(?i)AKIA|secret|leak"),
+        "whatweb": (f"whatweb --color=never {URL} 2>&1", r"(?i)apache"),
+        # The test site has no web firewall, so wafw00f should report none.
+        "wafw00f": (f"wafw00f {URL} 2>&1", r"(?i)no waf|generic|does not seem"),
+        "arjun": (f"printf 'id\\nfoo\\nbar\\nbaz\\n' > {d}/pnames && arjun -q -m GET -u {URL}/item -w {d}/pnames 2>&1", r"(?i)\bid\b"),
+        "dalfox": (f"dalfox url {URL}/echo?q=1 --no-color --no-spinner 2>&1", r"(?i)\[POC\]|triggered|\[V\]"),
     }
 
 
