@@ -71,7 +71,7 @@ In Python `surface.py` in `/usr/lib/valcon/` draws all of it, with colors from t
 pages of settings are made of: `Rows` with a `Row` for each setting, `Group` for rows with a
 heading, `Columns` for such groups side by side, `Switch`, `Segments`, `Slider`, `IconButton`,
 `Flow` for tiles, `Scroll` for the page and `Entry` for the list of pages. In C++ it is
-`frame/shape.h`. The widget style gives the controls of every Qt app the same shapes.
+`frame/shape.h`, and `Look` and `Card` in `apps/native/shared/look.h`. The widget style gives the controls of every Qt app the same shapes.
 
 ## Pictures of light
 

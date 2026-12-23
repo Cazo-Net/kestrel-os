@@ -115,6 +115,7 @@ done
 # and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
 cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
+cp "$here/desktops/kde/frame/shape.h" "$work/native/shared/"	# the outline of cards, the same as the desktop's
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"

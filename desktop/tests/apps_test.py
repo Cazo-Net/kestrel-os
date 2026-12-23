@@ -368,7 +368,7 @@ def files(vm, check):
     wait_for_window(vm, "Valcon")
     rc, out = vm.run("pgrep -af valcon-files")
     check("Files: Meta+E opens it", "/usr/bin/valcon-files" in out, out)
-    vm.screenshot("files-1-home")
+    vm.screenshot("files-1-this-computer")
     vm.run("pkill -x valcon-files; sleep 1")
     vm.run("for v in $(systemctl --user show-environment | grep ^KDE_); do export $v; done; (xdg-open ~/Pictures/Site >/dev/null 2>&1 &)")
     time.sleep(8 * SLOW)

@@ -6,6 +6,7 @@
 #include <QPalette>
 
 class QBoxLayout;
+class QPainter;
 class QToolButton;
 
 namespace Look
@@ -24,6 +25,13 @@ QString moment(const QDateTime &when);
 QColor tint(qreal opacity, QPalette::ColorRole role = QPalette::WindowText);
 /** For a warning in the text, readable on dark and on light themes. */
 QColor warning();
+/** share of the text's color over the window's. */
+QColor over(qreal share);
+QColor mix(const QColor &a, const QColor &b, qreal share);
+/** A lit card with one cut corner. lift makes it brighter, as under the pointer. warm lights it in the accent color. */
+void card(QPainter *painter, const QRectF &box, qreal radius = 14, qreal cut = 22, qreal lift = 0, qreal warm = 0, bool focus = false);
+/** One of the desktop's pictures of light, in the accent color. Null if it is not installed. */
+QPixmap light(const QString &name, int height, qreal scale);
 QFont font(Kind kind);
 /** A label that shows text as it is, never as HTML. */
 QLabel *label(const QString &text = {}, Kind kind = Normal, bool muted = false);
@@ -38,6 +46,17 @@ class Line : public QFrame
 	Q_OBJECT
 public:
 	explicit Line(Qt::Orientation direction = Qt::Horizontal);
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+};
+
+/** A card around other widgets. */
+class Card : public QWidget
+{
+	Q_OBJECT
+public:
+	using QWidget::QWidget;
 
 protected:
 	void paintEvent(QPaintEvent *event) override;

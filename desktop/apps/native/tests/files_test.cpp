@@ -9,6 +9,7 @@
 #include "previews.h"
 #include "service.h"
 #include "settings.h"
+#include "start.h"
 #include "terminal.h"
 #include "view.h"
 #include "window.h"
@@ -1005,6 +1006,81 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY(w->action("reverse")->isChecked());
 	}
 
+	void theFirstPage()
+	{
+		Settings().setValue("details", true);
+		const QStringList mine = {"Documents", "Downloads"};
+		for (const QString &name : mine)
+			QDir().mkpath(s_home + '/' + name);
+		write(s_home + "/Documents/plan.txt", "a needle");
+		write(s_home + "/Documents/list.txt");
+		QString recent;	// KRecentDocument::add() leaves out what is in /tmp, as this home folder is
+		for (const char *name : {"gone", "plan"})
+			recent += QString("<bookmark href='%1' added='2026-01-02T03:04:05Z' modified='2026-01-02T03:04:05Z' visited='2026-01-02T03:04:05Z'><info><metadata owner='http://freedesktop.org'>"
+							  "<mime:mime-type type='text/plain'/><bookmark:applications><bookmark:application name='test' exec='test' modified='2026-01-02T03:04:05Z' count='1'/></bookmark:applications>"
+							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString());
+		write(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel",
+			  QString("<xbel version='1.0' xmlns:bookmark='http://www.freedesktop.org/standards/desktop-bookmarks' xmlns:mime='http://www.freedesktop.org/standards/shared-mime-info'>%1</xbel>").arg(recent).toUtf8());
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w->resize(1120, 680);
+		w->pane()->setFocus();
+		w.run("start");
+		QVERIFY(w->pane()->isStart());
+		QVERIFY(w->pane()->view()->isHidden() && w->pane()->start()->isVisible());
+		QVERIFY(w->pane()->start()->hasFocus());
+		QCOMPARE(w->windowTitle(), "This computer");
+		const auto words = [&] {
+			return w->pane()->start()->words();
+		};
+		QTRY_VERIFY2(words().contains("Documents: 2 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
+		QVERIFY2(words().contains("plan.txt") && !words().contains("gone.txt"), qPrintable(words().join('|')));
+		QVERIFY2(!words().filter("System disk: ").isEmpty() && words().first().endsWith(" free"), qPrintable(words().join('|')));
+		// What was chosen before is not chosen any more, and nothing here can be made or changed
+		QTest::qWait(60);
+		QVERIFY(w->pane()->view()->chosen().isEmpty());
+		for (const char *name : {"new-folder", "cut", "copy", "paste", "rename", "trash", "delete", "details", "up"})
+			QVERIFY2(!w->action(name)->isEnabled(), name);
+		QVERIFY(!w->details()->isVisible());
+
+		// Into a folder, and back
+		for (QAbstractButton *b : w->pane()->start()->findChildren<QAbstractButton *>()) {
+			if (b->text() == "Documents")
+				b->click();
+		}
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(s_home + "/Documents"));
+		QVERIFY(w->pane()->view()->isVisible() && w->details()->isVisible() && w->action("new-folder")->isEnabled());
+		QVERIFY(w->pane()->isAncestorOf(QApplication::focusWidget()));
+		w.key(Qt::Key_Left, Qt::AltModifier);
+		QVERIFY(w->pane()->isStart());
+		w->pane()->reload();
+		QVERIFY(w->pane()->isStart());
+
+		// The search looks through all files of the user, and leads back
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		QCOMPARE(QApplication::focusWidget(), w->pane()->field());
+		QTest::keyClicks(w->pane()->field(), "plan");
+		QTest::keyClick(w->pane()->field(), Qt::Key_Return);
+		QTRY_VERIFY_WITH_TIMEOUT(names(w->pane()->model()).contains("plan.txt"), 15000);
+		QTest::keyClick(w->pane()->field(), Qt::Key_Escape);
+		QVERIFY(w->pane()->isStart());
+
+		// Folders beside it and from it
+		w->openTab(Start::url());
+		QCOMPARE(w->tabs(), 2);
+		w.run("split");
+		w.wait();
+		QCOMPARE(w->pane()->url(), url(s_home));
+		QVERIFY(w->tab()->other()->isStart());
+		w->closeTab(1);
+		w->go(url(f()));
+		w.wait();
+		QCOMPARE(w->pane()->model()->rowCount(), 1);
+	}
+
 	void aNarrowWindow()
 	{
 		Folder f;
@@ -1017,6 +1093,11 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		w->resize(500, 400);
 		QTRY_VERIFY(!w->places()->isVisible());
 		QVERIFY2(w->width() == 500, qPrintable(QString::number(w->width())));
+		QVERIFY(!w->pane()->field()->isVisible());	// there is no room for it, until someone searches
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		QVERIFY(w->pane()->field()->isVisible() && w->pane()->field()->hasFocus());
+		QTest::keyClick(w->pane()->field(), Qt::Key_Escape);
+		QTRY_VERIFY(!w->pane()->field()->isVisible());
 		w.key(Qt::Key_F11);	// opens in a narrow window as well, if someone wants that
 		QTRY_VERIFY(w->details()->isVisible());
 		w->resize(1120, 680);

@@ -1,5 +1,6 @@
 #include "service.h"
 
+#include "start.h"
 #include "window.h"
 
 #include <KIO/Global>
@@ -18,7 +19,7 @@ namespace Files
 void open(const QList<QUrl> &urls)
 {
 	Window *window = nullptr;
-	for (const QUrl &url : urls.isEmpty() ? QList<QUrl>({QUrl::fromLocalFile(QDir::homePath())}) : urls.first(std::min<qsizetype>(urls.size(), MOST))) {
+	for (const QUrl &url : urls.isEmpty() ? QList<QUrl>({Start::url()}) : urls.first(std::min<qsizetype>(urls.size(), MOST))) {
 		QUrl folder = url;
 		QList<QUrl> choose;
 		if (url.isLocalFile()) {

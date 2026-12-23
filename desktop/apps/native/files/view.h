@@ -73,6 +73,7 @@ private:
 	template<class Base>
 	friend class Dropping;
 	void layOut();
+	void fitColumns();
 	void setTarget(const QModelIndex &index);
 	bool takes(const QDropEvent *event, const QModelIndex &index) const;
 	void press(QMouseEvent *event, const QModelIndex &index);

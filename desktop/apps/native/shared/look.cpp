@@ -1,4 +1,5 @@
 #include "look.h"
+#include "shape.h"
 
 #include <QApplication>
 #include <QBoxLayout>
@@ -6,9 +7,12 @@
 #include <QEvent>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QImage>
 #include <QLocale>
 #include <QPainter>
+#include <QPixmapCache>
 #include <QToolButton>
+#include <cmath>
 
 namespace Look
 {
@@ -66,6 +70,67 @@ QColor tint(qreal opacity, QPalette::ColorRole role)
 QColor warning()
 {
 	return QApplication::palette().color(QPalette::Window).lightness() < 128 ? QColor(0xF1, 0x8A, 0x59) : QColor(0xA8, 0x40, 0x0A);
+}
+
+// The same shares as in surface.py, so that windows in C++ and in Python look alike
+
+QColor mix(const QColor &a, const QColor &b, qreal share)
+{
+	return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * share), float(a.greenF() + (b.greenF() - a.greenF()) * share), float(a.blueF() + (b.blueF() - a.blueF()) * share));
+}
+
+QColor over(qreal share)
+{
+	const QPalette p = QApplication::palette();
+	return mix(p.color(QPalette::Active, QPalette::Window), p.color(QPalette::Active, QPalette::WindowText), share);
+}
+
+void card(QPainter *painter, const QRectF &room, qreal radius, qreal cut, qreal lift, qreal warm, bool focus)
+{
+	const QPalette p = QApplication::palette();
+	const QColor window = p.color(QPalette::Active, QPalette::Window), text = p.color(QPalette::Active, QPalette::WindowText);
+	const QColor accent = p.color(QPalette::Active, QPalette::Highlight), paper = p.color(QPalette::Active, QPalette::Base);
+	const bool dark = window.lightness() < 128;
+	const QColor top = dark ? over(.062) : paper, bottom = dark ? over(.026) : mix(paper, window, .3);
+	const QColor edge = over(dark ? .115 : .14), shine = dark ? over(.26) : paper;
+	const QRectF box = room.adjusted(.5, .5, -.5, -.5);
+	const QPainterPath path = Shape::outline(box, radius, cut);
+	QLinearGradient line = Shape::lit(box, mix(shine, accent, std::min(1., warm * 4)), mix(edge, accent, std::min(1., warm * 1.6)));
+	line.setColorAt(std::min(.99, 26 / std::max(box.height(), 1.)), mix(edge, accent, std::min(1., warm * 2.4)));
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing);
+	painter->fillPath(path, Shape::lit(box, mix(mix(top, text, lift), accent, warm), mix(mix(bottom, text, lift), accent, warm * .35)));
+	painter->strokePath(path, focus ? QPen(accent, 1) : QPen(line, 1));
+	painter->restore();
+}
+
+QPixmap light(const QString &name, int height, qreal scale)
+{
+	const QPalette p = QApplication::palette();
+	const QColor accent = p.color(QPalette::Active, QPalette::Highlight), text = p.color(QPalette::Active, QPalette::WindowText);
+	const bool dark = p.color(QPalette::Active, QPalette::Window).lightness() < 128;
+	const QString key = QStringLiteral("light %1 %2 %3 %4 %5").arg(name).arg(accent.rgb()).arg(dark).arg(height).arg(scale);
+	QPixmap ready;
+	if (QPixmapCache::find(key, &ready))
+		return ready;
+	// The file holds only how bright each point is
+	const QImage bright = QImage(QStringLiteral("/usr/share/valcon/light/%1.webp").arg(name)).convertToFormat(QImage::Format_Grayscale8);
+	if (bright.isNull())
+		return {};
+	QImage shades(bright.constBits(), bright.width(), bright.height(), bright.bytesPerLine(), QImage::Format_Indexed8);
+	const QColor hot = dark ? QColor(0xFF, 0xF4, 0xDC) : mix(accent, text, .35);
+	QList<QRgb> table;
+	for (int i = 0; i < 256; ++i) {
+		const qreal part = i / 255.;
+		QColor c = mix(accent, hot, std::pow(std::max(0., (part - .6) / .4), 1.3));
+		c.setAlphaF(float(std::min(1., part * 1.06)));
+		table += c.rgba();
+	}
+	shades.setColorTable(table);
+	ready = QPixmap::fromImage(shades.convertToFormat(QImage::Format_ARGB32_Premultiplied).scaledToHeight(qRound(height * scale), Qt::SmoothTransformation));
+	ready.setDevicePixelRatio(scale);
+	QPixmapCache::insert(key, ready);
+	return ready;
 }
 
 QFont font(Kind kind)
@@ -135,6 +200,12 @@ Line::Line(Qt::Orientation direction)
 void Line::paintEvent(QPaintEvent *)
 {
 	QPainter(this).fillRect(rect(), Look::tint(.14));
+}
+
+void Card::paintEvent(QPaintEvent *)
+{
+	QPainter p(this);
+	Look::card(&p, rect());
 }
 
 Notice::Notice(QWidget *parent)
