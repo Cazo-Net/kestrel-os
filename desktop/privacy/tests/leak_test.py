@@ -157,6 +157,18 @@ def test_block_wireguard():
     lab.sh("nft 'table ip box { chain post { type nat hook postrouting priority 100; ip saddr 172.30.0.0/24 oifname != br0 masquerade; }; }'")
 
 
+def test_provider_file():
+    """A file with the form and the name that a big provider gives it."""
+    rc, out = switch("import", str(FILES / "wg-US-FREE#12 (1).conf"))
+    check("A provider's file with an unusual name is added", rc == 0 and "wg-US-FREE#12 (1)" in out, out)
+    rc, _ = switch("on", "wg-US-FREE#12 (1)")
+    now = until("on")
+    check("... and all traffic goes through it", rc == 0 and now["state"] == "on" and web() and web(f"[{lab.WEB6}]"), now["title"])
+    no_leaks("... without leaks")
+    rc, _ = switch("on", "home")
+    until("on")
+
+
 def test_other_account():
     before = STATUS.read_text()
     rc, out = as_user("gaming", "sh", "-c", "pkexec /usr/libexec/valcon-privacy-block off; exit $?")
@@ -243,7 +255,7 @@ def main():
     started = time.time()
     setup()
     print(f"lab ready after {time.time() - started:.0f} s", flush=True)
-    for test in (test_off, test_vpn_without_block, test_block_wireguard, test_other_account, test_block_openvpn, test_wireguard_server_dies,
+    for test in (test_off, test_vpn_without_block, test_block_wireguard, test_provider_file, test_other_account, test_block_openvpn, test_wireguard_server_dies,
                  test_new_device, test_fails_closed, test_off_again):
         if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
             continue
