@@ -80,8 +80,8 @@ and files that you start there belong to this client only.
 - **The client's records are at `~/client`.** They can only be read there, except `~/client/work`. **Add files** copies
   files of yours to `~/client/inbox`.
 - **Screenshots and recordings** that you take on the client's desktop go to `~/engagements/NAME/screenshots`, not to your
-  Pictures folder. **Screenshots** opens it. In the workspace they are at `~/client/screenshots`. The log keeps the time
-  and SHA-256 of each.
+  Pictures folder. In the workspace they are at `~/client/screenshots`. The log keeps the time and SHA-256 of each.
+  **Screenshots** shows them and finds the text in them, such as an address or an error message.
 - **Recon, the assistant and the vault** open for the same client, but outside the seal. They keep their own
   sandboxes, checks and approvals.
 - **Close workspace** ends every program in it, removes the virtual desktop and clears the clipboard and its history.
@@ -116,6 +116,8 @@ Several clients can be open at once. Each has its own window.
 - Programs that need X11, such as ZAP and Burp Suite, do not open in it.
 - There is no sound, and no notifications outside the browser's window.
 - Until the workspace closes, a link to each of its screenshots stays in your Pictures folder, because Spectacle's message points there.
+- The text in screenshots is read on this computer with Tesseract, in English. It reads other languages too once their package
+  is installed, such as `tesseract-ocr-ara`. Long random strings and handwriting are often read wrong, so copied text is no proof.
 
 ### How it is built
 
@@ -123,6 +125,9 @@ Several clients can be open at once. Each has its own window.
 temporary folder and D-Bus. Landlock closes a side door, sockets that have a name but no file. `screen.py`
 stands between the workspace and KWin and passes on only what a program needs to show windows, because KWin lets every
 program read the clipboard. If any of these cannot start, the workspace does not open.
+
+`shots.py` files the screenshots. `gallery.py` shows them: a sandbox of its own, without network, opens each picture and
+hands back a small one and the text. Both are kept in `~/engagements/NAME/.screenshots` until the picture is deleted.
 
 ## Build
 
