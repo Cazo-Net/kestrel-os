@@ -165,6 +165,21 @@ for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
 	cp "$out/$name"/*.deb "$c/packages.chroot/"
 done
 
+# Valcon's update source and its public key, and the "valcon" command. Built whenever the
+# public key is in the repository (it may be public). The source ships switched off and turns
+# itself on once CAZO's server is open; see packaging/build-packages.sh.
+keyring="$top/packaging/valcon-archive-keyring.pgp"
+have_keyring=0
+if [ -f "$keyring" ]; then
+	have_keyring=1
+	rm -rf "$work/own-packages"
+	sh "$top/packaging/build-packages.sh" "$keyring" "$work/own-packages"
+	mkdir -p "$c/packages.chroot"
+	cp "$work"/own-packages/*.deb "$c/packages.chroot/"
+	echo "valcon-archive-keyring" > "$c/package-lists/valcon-keyring.list.chroot"
+	echo "valcon-cli" >> "$c/package-lists/valcon-keyring.list.chroot"
+fi
+
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
 if [ "${TOOLS:-0}" = 1 ]; then
@@ -210,7 +225,9 @@ if [ "${RECON:-0}" = 1 ]; then
 	mkdir -p "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps"
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
-	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
+	# The "valcon" command comes from the valcon-cli package when the keyring is in the repository;
+	# only without it does Recon bring its own copy, so it is never installed twice.
+	[ "$have_keyring" = 1 ] || install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
 	# What shows older programs in Client mode. It is kept in output-desktop/x11/, and built again when it changes.
 	if ! (cd "$here/recon/x11" && sha256sum *) | cmp -s - "$out/x11/built-from"; then
 		rm -rf "$out/x11" "$work/x11"
