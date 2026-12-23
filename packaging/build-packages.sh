@@ -3,7 +3,9 @@
 #
 #   build-packages.sh KEYRING OUTPUT_DIR
 #
-# valcon-archive-keyring   the update server's address and public key (KEYRING)
+# valcon-archive-keyring   the update server's address and public key (KEYRING). The source
+#                          ships switched off and turns itself on by itself only once the
+#                          server serves updates that the key verifies (tests/test_updates_auto.sh).
 # valcon-cli               the "valcon" command from ../cli
 #
 # VERSION_SUFFIX is added to the version, for example +1 for a fix between releases.
@@ -46,16 +48,57 @@ END
 d=$work/valcon-archive-keyring
 install -Dm644 "$keyring" "$d/usr/share/keyrings/valcon-archive-keyring.pgp"
 mkdir -p "$d/etc/apt/sources.list.d"
+# The source ships switched OFF. While CAZO's update server is closed, an "apt update" with it
+# on would fail with "no Release file" and take the Updates page and every later apt run down
+# with it. The hook below turns it on by itself, but only once the server really serves updates
+# that the keyring verifies: see updates-auto-enable.
 cat > "$d/etc/apt/sources.list.d/valcon.sources" <<END
 # Updates for Valcon's own packages. Debian's packages come from Debian.
+# Enabled by itself once the update server is open; see /usr/lib/valcon/updates-auto-enable.
 Types: deb
 URIs: $url
 Suites: trixie
 Components: main
 Architectures: amd64
 Signed-By: /usr/share/keyrings/valcon-archive-keyring.pgp
+Enabled: no
 END
-package valcon-archive-keyring "" "Valcon update server and its public key"
+# Runs at the start of every "apt update". While the source is off, it makes one short request
+# for the signed release list and turns the source on only if the keyring verifies it. A closed
+# server, a hotel sign-in page or no network changes nothing and prints nothing. Once the source
+# is on, or a person has turned it off by hand, it does nothing and makes no request.
+install -Dm755 /dev/stdin "$d/usr/lib/valcon/updates-auto-enable" <<'END'
+#!/bin/sh
+# Turn Valcon's update source on by itself, once the server verifiably serves updates.
+# The three paths can be overridden for a test; on a real system the defaults are used.
+src=${VALCON_SRC:-/etc/apt/sources.list.d/valcon.sources}
+keyring=${VALCON_KEYRING:-/usr/share/keyrings/valcon-archive-keyring.pgp}
+stamp=${VALCON_STAMP:-/var/lib/valcon/updates-auto-enabled}
+[ -f "$src" ] || exit 0
+# Already on: nothing to do, and no request.
+grep -qiE '^Enabled:[[:space:]]*yes' "$src" && exit 0
+# It was on once and is off now, so a person turned it off by hand. Leave it off.
+[ -e "$stamp" ] && exit 0
+uri=$(sed -n 's/^URIs:[[:space:]]*//p' "$src" | head -1)
+[ -n "$uri" ] || exit 0
+command -v gpgv >/dev/null 2>&1 || exit 0
+command -v curl >/dev/null 2>&1 || exit 0
+tmp=$(mktemp) || exit 0
+# One short request, no retry. Only a release list that the keyring verifies turns the source on.
+if curl -fsS --max-time 5 -o "$tmp" "$uri/dists/trixie/InRelease" 2>/dev/null &&
+   gpgv --keyring "$keyring" "$tmp" >/dev/null 2>&1; then
+	sed -i 's/^\(Enabled:[[:space:]]*\)no/\1yes/I' "$src"
+	mkdir -p "$(dirname "$stamp")" && : > "$stamp"
+fi
+rm -f "$tmp"
+exit 0
+END
+mkdir -p "$d/etc/apt/apt.conf.d"
+cat > "$d/etc/apt/apt.conf.d/50valcon-updates" <<END
+// Let Valcon's own update source turn itself on once the server is open. See updates-auto-enable.
+APT::Update::Pre-Invoke { "/usr/lib/valcon/updates-auto-enable 2>/dev/null || true"; };
+END
+package valcon-archive-keyring "gpgv, curl" "Valcon update server and its public key"
 
 install -Dm755 "$top/cli/valcon" "$work/valcon-cli/usr/bin/valcon"
 package valcon-cli "python3, ca-certificates" "Valcon command line: scan a domain through a CAZO server"
