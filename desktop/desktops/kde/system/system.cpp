@@ -7,11 +7,13 @@
 #include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
-#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QImageReader>
 #include <QJsonDocument>
@@ -23,6 +25,7 @@
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSGImageNode>
 #include <QStandardPaths>
 #include <QStorageInfo>
@@ -233,7 +236,25 @@ public:
         m_search->setObjectName(QStringLiteral("search"));
         m_search->setProperty("componentName", QStringLiteral("valcon"));
         m_search->setProperty("componentDisplayName", QStringLiteral("Valcon"));
-        connect(m_search, &QAction::triggered, this, &Shell::searchAsked);
+        connect(m_search, &QAction::triggered, this, [this] {
+            // On the display that the user works on, and only KWin knows which one that is.
+            auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                                                       QStringLiteral("org.kde.KWin"), QStringLiteral("activeOutputName"));
+            auto watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 1000), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+                call->deleteLater();
+                const QDBusPendingReply<QString> name = *call;
+                const QScreen *screen = QGuiApplication::primaryScreen();
+                for (const QScreen *known : QGuiApplication::screens()) {
+                    if (name.isValid() && known->name() == name.value()) {
+                        screen = known;
+                    }
+                }
+                if (screen) {
+                    Q_EMIT searchAsked(screen->geometry());
+                }
+            });
+        });
         const QList<QKeySequence> keys{Qt::META | Qt::Key_Space, Qt::ALT | Qt::Key_Space};
         KGlobalAccel::self()->setDefaultShortcut(m_search, keys);
         KGlobalAccel::self()->setShortcut(m_search, keys);
@@ -253,7 +274,7 @@ public:
 Q_SIGNALS:
     void changed();
     void openingChanged();
-    void searchAsked();
+    void searchAsked(const QRect &screen);
 
 private Q_SLOTS:
     void setOpening(const QString &icon)

@@ -62,15 +62,16 @@ PlasmoidItem {
     Component.onCompleted: System.Shell.listenForSearch(i18n("Search for anything"))
     Connections {
         target: System.Shell
-        function onSearchAsked() {
+        function onSearchAsked(screen) {
             if (finder.visible) {
                 launcher.close();
                 return;
             }
             window.visible = false;
             look.active = true;
-            finder.x = Math.round(launcher.screen.x + (launcher.screen.width - look.width) / 2);
-            finder.y = Math.round(launcher.screen.y + launcher.screen.height * 0.18);
+            finder.place = screen;
+            finder.x = Math.round(screen.x + (screen.width - look.width) / 2);
+            finder.y = Math.round(screen.y + screen.height * 0.18);
             finder.visible = true;
             finder.requestActivate();
         }
@@ -185,6 +186,7 @@ PlasmoidItem {
 
     PlasmaCore.Dialog {
         id: finder
+        property rect place: launcher.screen
         flags: Qt.WindowStaysOnTopHint
         location: PlasmaCore.Types.Floating
         backgroundHints: PlasmaCore.Dialog.NoBackground
@@ -193,8 +195,8 @@ PlasmoidItem {
         mainItem: Loader {
             id: look
             active: false
-            width: Math.min(720, launcher.screen.width - 40)
-            height: Math.min(item?.high ?? 480, Math.round(launcher.screen.height * 0.8))
+            width: Math.min(720, finder.place.width - 40)
+            height: Math.min(item?.high ?? 480, Math.round(finder.place.height * 0.8))
             sourceComponent: Finder {}
         }
     }
