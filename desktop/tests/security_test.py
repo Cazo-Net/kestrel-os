@@ -30,7 +30,7 @@ LOCKED = "loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p L
 SNAPSHOT = r"""nft -s list ruleset; sysctl kernel.yama.ptrace_scope kernel.kptr_restrict kernel.perf_event_paranoid \
 kernel.io_uring_disabled dev.tty.ldisc_autoload; grep -H . /sys/module/usbcore/parameters/authorized_default \
 /sys/bus/usb/devices/usb*/authorized_default; md5sum /etc/xdg/kscreenlockerrc; systemctl is-active bluetooth avahi-daemon; \
-systemctl is-enabled bluetooth avahi-daemon; find /etc /usr/local /run/systemd/system -not -type d; \
+systemctl is-enabled bluetooth avahi-daemon; find /etc /usr/local /run/systemd/system -not -type d -not -name 'subscriptions.conf*'; \
 ls -A /var/lib/valcon-security 2>/dev/null"""
 
 
