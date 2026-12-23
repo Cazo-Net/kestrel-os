@@ -12,7 +12,7 @@ import subprocess
 import time
 
 DIR = pathlib.Path("/run/lab")
-ISP, ISP6 = "192.0.2.1", "2001:db8:1::1"
+ISP, ISP6 = "10.44.0.1", "2001:db8:1::1"
 VPN, VPN6 = "198.51.100.10", "2001:db8:51::10"
 WEB, WEB6 = "203.0.113.80", "2001:db8:80::80"
 
@@ -29,7 +29,7 @@ address=/vpn.test/{VPN}
 address=/www.test/{WEB}
 address=/www.test/{WEB6}
 interface=eth1
-dhcp-range=192.0.2.50,192.0.2.99,1h
+dhcp-range=10.44.0.50,10.44.0.99,1h
 dhcp-option=option:dns-server,{ISP}
 dhcp-leasefile={DIR}/leases
 enable-ra
@@ -151,6 +151,23 @@ def start():
             return
         time.sleep(1)
     raise RuntimeError("eth0 got no addresses:\n" + sh("ip addr; nmcli device", False))
+
+
+def hostile(on):
+    """The provider's router tells computers to send one web site's traffic past any VPN, as in the attack called TunnelVision.
+
+    Over IPv4 it does so with DHCP option 121, over IPv6 with a route in a router advertisement (RFC 4191).
+    """
+    text = DNSMASQ_ISP + (f"dhcp-option=121,{WEB}/32,{ISP},0.0.0.0/0,{ISP}\n" if on else "")
+    (DIR / "dnsmasq-isp.conf").write_text(text)
+    sh(f"kill $(cat {DIR}/dnsmasq-isp.pid)")
+    time.sleep(1)
+    sh(f"ip netns exec isp dnsmasq --user=root -C {DIR}/dnsmasq-isp.conf")
+    sh("nmcli --wait 30 device disconnect eth0; nmcli --wait 60 device connect eth0")
+    if on:
+        time.sleep(3)
+        sh(f"ip netns exec isp python3 -B {pathlib.Path(__file__).with_name('raw.py')} route {WEB6}")
+        time.sleep(3)
 
 
 def openvpn(action):

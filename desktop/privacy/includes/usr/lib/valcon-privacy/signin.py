@@ -5,6 +5,7 @@ settings get in its way: a VPN, the block, private name lookups, and a browser t
 encryption. So its page opens in a browser of its own, which has none of these, sees none of the
 user's files and passwords, and forgets everything afterwards.
 """
+import html
 import http.client
 import json
 import os
@@ -105,6 +106,11 @@ class Folder:
         shutil.rmtree(self.path, ignore_errors=True)
 
 
+def plain(name):
+    """A network's name for a notification. A stranger chose it, and notifications show <a> and <b> as links and bold text."""
+    return html.escape("".join(c if c.isprintable() else " " for c in name))
+
+
 def look():
     """After joining a network: say so when it wants a sign-in. The user's service starts this whenever a network changes."""
     if TUNNEL.exists() or BLOCKED.exists():
@@ -128,7 +134,7 @@ def look():
     if said != "portal":
         return
     ask = subprocess.Popen(["notify-send", "--app-name=Internet", "--icon=network-wireless", "--expire-time=0", "--wait", "--action=open=Sign in", "--",
-                            "This network wants you to sign in", f"{here['name']} lets you onto the internet after that."],
+                            "This network wants you to sign in", f"{plain(here['name'])} lets you onto the internet after that."],
                            stdout=subprocess.PIPE, text=True)
     while ask.poll() is None:
         time.sleep(2)

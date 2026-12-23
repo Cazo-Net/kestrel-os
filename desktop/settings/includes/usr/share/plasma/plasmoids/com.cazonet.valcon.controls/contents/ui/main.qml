@@ -40,6 +40,7 @@ PlasmoidItem {
     readonly property alias enabled_: enabled_
 
     toolTipMainText: "Quick panel"
+    toolTipTextFormat: Text.PlainText   // strangers choose the names of networks
     toolTipSubText: [network.activeConnections, speaker ? (speaker.muted ? "Sound is muted" : `Volume ${percent(speaker)} %`) : "",
                      power.hasInternalBatteries ? `Battery ${power.percent} %` : ""].filter(line => line).join("\n")
     switchWidth: Kirigami.Units.gridUnit * 14
