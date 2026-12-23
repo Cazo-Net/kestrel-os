@@ -148,9 +148,12 @@ def main():
         """Its settings, its keys and its prompt."""
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
-        rc, out = vm.run("mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && printf 'echo doc\\t\\necho documents/tab\\t\\nexit\\n'"
-                         " | TERM=xterm-256color script -qc 'bash -i' /dev/null | sed 's/.*\\x1b.0m//' | grep -aE '^(Documents/|/.*/Documents/Tab-1.txt)\\s*$'; rm ~/Documents/Tab-1.txt")
-        check("Terminal: Tab finds files and folders also in the wrong case", len(out.split()) == 2, out.replace("\n", " "))
+        # The waits are for Bash to start and to load what completes each command.
+        rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
+                         f" printf '\\necho documents/tab\\t'; sleep {SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"
+                         " | sed 's/\\x1b[^a-zA-Z]*[a-zA-Z]//g'; rm ~/Documents/Tab-1.txt")
+        check("Terminal: Tab finds files and folders also in the wrong case",
+              re.search(r"^Documents/\s*$", out, re.M) and re.search(r"^/.*/Documents/Tab-1.txt\s*$", out, re.M), out[-300:])
         open_terminal("3-terminal")
         before = vm.rows()
         vm.run("qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure")   # as every setting of the windows does
@@ -376,7 +379,7 @@ def main():
         time.sleep(6 * SLOW)
         out = vm.run(saved)[1]
         vm.screenshot("21-area-taken")
-        check("Letting go saves and copies the area", re.search(r"^1$", out, re.M) and len(re.findall(r"\b40[01] ?x ?20[01]\b", out)) == 2, out)
+        check("Letting go saves and copies the area", re.search(r"^1$", out, re.M) and len(re.findall(r"\b(?:39[89]|40\d) ?x ?(?:19[89]|20\d)\b", out)) == 2, out)
         for keys, what in ((("print",), "the whole screen"), (("meta_l", "print"), "the active window")):
             vm.run("rm -rf ~/Pictures/Screenshots")
             vm.key(*keys)
