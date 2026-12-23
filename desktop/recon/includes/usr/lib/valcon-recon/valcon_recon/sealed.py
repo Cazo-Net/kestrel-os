@@ -53,6 +53,24 @@ def no_abstract_sockets():
 LIBC = ctypes.CDLL(None, use_errno=True)
 
 
+def burp(home=None, system=Path("/")):
+    """Burp Suite on this computer, from Valcon Store or its maker's installer: its jar, a Java for it, and its icon. Or None."""
+    home = home or Path.home()
+    java = system / "usr/bin/java"
+    found = []      # Professional sorts before Community
+    for base in (home / ".local/share/flatpak", system / "var/lib/flatpak"):
+        for files in sorted(base.glob("app/net.portswigger.BurpSuite-*/current/active/files"), reverse=True):
+            found.append((files.glob("extra/**/burpsuite*.jar"), (java, files / "jre/bin/java"), files.glob("share/icons/**/*.png")))
+    for base in (home, system / "opt"):
+        for folder in sorted(base.glob("BurpSuite*"), reverse=True):
+            found.append((folder.glob("burpsuite*.jar"), (folder / "jre/bin/java", java), folder.glob(".install4j/*.png")))
+    for jars, javas, icons in found:
+        jar, own = next(jars, None), next((j for j in javas if j.exists()), None)
+        if jar and own:
+            return jar, own, next(icons, None)
+    return None
+
+
 def copy_look(target, home=None):
     """Copy the user's theme and terminal settings to a new folder, laid out like a home folder."""
     home = home or Path.home()
@@ -126,6 +144,13 @@ class Sealed(Engagement):
             args += ["--ro-bind", str(self.runtime / "firefox.js"), str(FIREFOX)]
         if self.screen:
             args += ["--bind", str(self.runtime / "screen"), f"{run}/wayland-0"]
+        if found := burp():
+            jar, java, _ = (p and p.resolve() for p in found)
+            args += ["--ro-bind", str(jar.parent), "/run/valcon-burp", "--setenv", "BURP_JAR", f"/run/valcon-burp/{jar.name}"]
+            if java.is_relative_to("/usr"):
+                args += ["--setenv", "BURP_JAVA", "/usr/bin/java"]
+            else:
+                args += ["--ro-bind", str(java.parent.parent), "/run/valcon-java", "--setenv", "BURP_JAVA", "/run/valcon-java/bin/java"]
         # Nothing may come after the home folder: a link in it could send a later mount somewhere else.
         args += ["--ro-bind", str(self.folder), "/client", "--bind", str(self.work), "/client/work"]
         for name in ("home", "tool-home", "vaults"):
@@ -178,7 +203,7 @@ class Sealed(Engagement):
         return p
 
     def start(self, app):
-        """Open terminal, browser or files. Raises OSError if the workspace has ended."""
+        """Open terminal, browser, files, zap or burp. Raises OSError if the workspace has ended."""
         self.process.stdin.write(app.encode() + b"\n")
         self.process.stdin.flush()
 
