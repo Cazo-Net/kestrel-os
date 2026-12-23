@@ -14,6 +14,7 @@ program=$1
 out=$2
 case $program in
 	kcalc) source=4:25.04.0-1 ;;
+	kde-spectacle) source=4:6.3.5-2 ;;
 	*) echo "No such program: $program" >&2; exit 1 ;;
 esac
 # Higher than Debian's version, and lower than any that Debian can give to an update.

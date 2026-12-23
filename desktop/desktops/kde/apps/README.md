@@ -8,12 +8,14 @@ describes. The programs underneath stay KDE's, with all their functions, setting
 | Folder | Program | What is different |
 | --- | --- | --- |
 | `kcalc/` | Calculator | The four ways to calculate and the menu lie in one row at the top. A lit display shows the calculation and its result. The keys are cards, with the operators in the accent color |
+| `kde-spectacle/` | Screenshot | A start window with the ways to take a picture or a film as cards. The finished picture stands in a card of its own, and so do the tools for marking it, also while choosing an area on the screen |
 
 Each folder holds:
 
 - `window.patch`: the changes to the program's own files.
 - `new/`: files that are added to the program. Those under `valcon/` make the window, and the ones
   under `autotests/` test that everything in it still does its work.
+  `kde-spectacle/new/valcon/litcard.h` draws the cards in QML.
 
 `build.sh` takes the source of a program from Debian, applies this and builds the package. The
 tests of the program and Valcon's own run with it. `desktop/build.sh` calls it for each folder and
