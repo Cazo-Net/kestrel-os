@@ -163,7 +163,14 @@ FocusScope {
             contentHeight: content.height
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            PC3.ScrollBar.vertical: PC3.ScrollBar {}
+            // Beside the apps, in the menu's edge: over them it would cross the names in the last column.
+            PC3.ScrollBar.vertical: PC3.ScrollBar {
+                parent: pages.parent
+                x: pages.x + pages.width - 2
+                y: pages.y
+                height: pages.height
+                visible: pages.visible && pages.interactive
+            }
 
             function show(item) {
                 const top = item.mapToItem(content, 0, 0).y;

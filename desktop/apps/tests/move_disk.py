@@ -29,10 +29,7 @@ os.setxattr(sys.argv[1], "system.ntfs_attrib", flags)"""
 
 
 def sudo(*argv):
-    done = subprocess.run(["sudo", *argv], capture_output=True, text=True)
-    if done.returncode:
-        sys.exit(f"{' '.join(argv[:2])}: {done.stderr.strip()}")
-    return done.stdout.strip()
+    return subprocess.run(["sudo", *argv], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def sha256(path):
@@ -62,7 +59,8 @@ with tempfile.TemporaryDirectory(dir=HOME) as folder:
         anna = disk.people(disk.mount(loop))[0]
         got = files.copy([pair for pairs in files.sources(anna).values() for pair in pairs])
         marks = worker.read_bookmarks(anna)
-        # Five files are real and two are only in the cloud. Linux 6.12 reads two links of ntfs-3g as small files, so there it is 7 and 1.
+        # ntfs-3g makes the two links in a way of its own. With Linux 7 the disk is opened by ntfs-3g too, which knows them:
+        # 5 files copied, 2 only in OneDrive. Linux 6.12's ntfs3 reads them as small files: 7 copied, 1 only in OneDrive.
         print(json.dumps([anna.name, got["copied"], got["linked"], got["failed"], firefox.put(marks), firefox.put(marks)]))
         disk.close(loop)
     finally:
