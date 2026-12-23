@@ -308,9 +308,10 @@ class Graphics(AddonCase):
             self.assertEqual([driver.name for driver in drivers.for_games()], ["nvidia"])
         self.assertEqual(drivers.brief(rtx5070), "No driver yet")
         self.assertIn("NVIDIA's own driver can run it", drivers.advice(rtx5070))
-        self.assertIn("newer than this version of Valcon", drivers.advice(arc))
+        self.assertIn("A newer Linux can help", drivers.advice(arc))
         with mock.patch("pathlib.Path.read_text", return_value="quiet splash nomodeset"):
             for card in (arc, cards.Card("QEMU", 0x1234, 0x1111, "")):
+                self.assertFalse(drivers.too_new(card))
                 self.assertIn("You started Valcon without this card's driver", drivers.advice(card))
         self.assertEqual(cards.fastest([intel, radeon, rtx5070]), rtx5070)
         self.assertNotIn("too old", drivers.advice(gtx1080))
