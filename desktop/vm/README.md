@@ -1,7 +1,7 @@
 # Ready-made virtual machines
 
 `build-vm.sh` turns a Valcon image into two downloads: a zip with a machine for VMware
-Workstation, and an `.ova` file for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
+Workstation, and a zip with one for VirtualBox 7.1.4 or newer. Both hold the same installed system, so
 people keep their files and need no installer.
 
     sudo apt install xorriso squashfs-tools btrfs-progs qemu-utils zip
@@ -11,6 +11,24 @@ It takes about 8 minutes and needs about 12 GB of free disk, or 24 GB when the i
 security tools and the assistant. The image must contain the installer, because its last
 step, `finish-install`, also finishes these machines. The disk is a file. No physical disk
 is touched.
+
+## Opening a machine
+
+Unzip the download first, to a drive with enough free space. Then:
+
+- VMware: **File**, **Open**, and choose `Valcon.vmx` in the folder.
+- VirtualBox: **Machine**, **Add** (or the **Open** or **Add** button), and choose `Valcon.vbox` in the folder.
+  The machine runs from that folder, so keep it. Don't open the zip itself.
+
+Have 20 GB free to begin and 40 GB to use it for longer. With the security tools and the assistant,
+the zip is 6 GB, the unpacked folder 7 GB, and encrypting at the first start makes the folder grow to
+about 10 GB. The zip can go once it is unpacked. The folder grows with use, up to 64 GB.
+
+VirtualBox gets no `.ova` file, because its import copies the whole disk and then shows a
+progress bar that stands still for minutes while the disk is written. When the drive is full, that is
+where it fails (`VERR_DISK_FULL`). [Kali's machine for VirtualBox](https://www.kali.org/docs/virtualization/import-premade-virtualbox/)
+is a folder too. Every copy of one download has the same machine and disk ID, so
+VirtualBox takes only one of them into its list. For a second machine, clone the first one there.
 
 ## First start
 
@@ -36,7 +54,7 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 | Network | NAT | The machine is not reachable from the network |
 | USB | USB 3 | Webcams and fast USB disks fit through. With the older USB 1.1 a webcam shows no usable picture |
 
-`Valcon.vmx` holds the settings for VMware and `Valcon.ovf` those for VirtualBox.
+`Valcon.vmx` holds the settings for VMware and `Valcon.vbox` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
 package for VirtualBox, so there the screen size is set in Valcon Settings, under Screen.
 
@@ -111,5 +129,5 @@ on its own disk. At the end that disk must be the same as before, byte for byte.
 
 QEMU can't show that VMware and VirtualBox accept the settings, and it can't test their
 graphics: Linux's `vmwgfx` driver refuses QEMU's copy of that card. If `VBoxManage` is
-installed, the test imports the `.ova` with it. Starting the machines in VMware and
+installed, the test opens the machine with it, but doesn't start it. Starting the machines in VMware and
 VirtualBox themselves has to be done by hand before a release.
