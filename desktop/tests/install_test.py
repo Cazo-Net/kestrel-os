@@ -384,8 +384,12 @@ def install(vm, a, check):
             x, y = vm.find("After", whole=True)  # the label, not the hint that names it
             vm.click(x + WIDTH / 6, y - 77)  # the Windows partition in the bar "Current"
     else:
-        vm.press("Erase disk")
-    time.sleep(2 * SLOW)
+        # A slow guest can lose the first click, while the page still reads the disk.
+        for _ in range(3):
+            vm.press("Erase disk")
+            time.sleep(2 * SLOW)
+            if vm.find("Encrypt system"):
+                break
     if a.encrypt:
         vm.press("Encrypt system")  # it is off unless turned on
         time.sleep(2 * SLOW)
