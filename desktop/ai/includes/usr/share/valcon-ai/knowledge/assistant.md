@@ -7,6 +7,6 @@ The assistant runs on this computer. Its model has no network access, and conver
 - Models: valcon-ai model lists them; model get NAME downloads one; model use NAME switches; model remove NAME; model add FILE.gguf. Names: standard, light (small computers), large (16 GB).
 - Other settings: valcon-ai settings and valcon-ai set KEY VALUE.
 - In a chat: /open, /new, /effort, /model, /settings, /set, /scope, /runs, /findings, /report, /help, /quit. Ctrl-C stops an answer or a scan.
-- Every command needs the tester's yes. No setting turns that off.
+- Every command needs the tester's yes. No setting changes that.
 - Records are in the client's folder: log.jsonl, runs/ and findings.json.
-It is a small model and makes mistakes. Check what it says before relying on it, most of all version numbers, CVE numbers and severity.
+It is small and makes mistakes. Check what it says before relying on it, most of all version numbers, CVE numbers and severity.
