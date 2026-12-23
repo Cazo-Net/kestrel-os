@@ -1,0 +1,6 @@
+#!/bin/sh
+# How Valcon starts on a graphics card without a driver, see /usr/lib/valcon-graphics/basic-picture.
+set -e
+systemctl enable valcon-basic-picture.service
+ln -s /run/valcon-basic-picture/sddm.conf /etc/sddm.conf.d/20-valcon-basic-picture.conf
+ln -s /run/valcon-basic-picture/xorg.conf /etc/X11/xorg.conf.d/20-valcon-basic-picture.conf

@@ -150,14 +150,21 @@ def draws_in_software(c):
     return bool(re.search("llvmpipe|softpipe|Compositing Type: QPainter", told))
 
 
+OWN_DRIVER = " For fast games and 3D, add NVIDIA's own driver in the Graphics app after installing."
+
+
 def graphics(c):
     rows = []
     fast = set() if draws_in_software(c) else {p.resolve().name for p in c.list("sys/class/drm/renderD*/device")}
+    left_out = "nomodeset" in c.read("proc/cmdline").split()  # "if the screen stays black" in the boot menu
+    why = "you started without its driver" if left_out else "no driver fits this card"
     for card in c.kind("03"):
         if not card["driver"]:
-            state, text = PARTLY, "Only a basic picture, without 3D: no driver fits this card."
+            state, text = PARTLY, f"Only a basic picture, without 3D: {why}."
+            if card["name"].startswith("NVIDIA"):
+                text += OWN_DRIVER
         elif card["driver"] == "nouveau":
-            state, text = PARTLY, "The picture works. For fast games and 3D, add NVIDIA's own driver in the Graphics app after installing."
+            state, text = PARTLY, "The picture works." + OWN_DRIVER
         elif card["slot"] in fast or any(name.startswith("virtio") for name in fast):
             state, text = WORKS, "With 3D."
         else:

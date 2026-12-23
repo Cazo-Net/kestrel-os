@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Explain the basic picture
+Comment=Only on a computer whose graphics card has no driver, see /usr/lib/valcon-graphics/basic-picture
+TryExec=/run/valcon-basic-picture/explain
+Exec=valcon-graphics explain
+Icon=valcon-graphics
+NoDisplay=true
+OnlyShowIn=KDE;

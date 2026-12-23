@@ -1,0 +1,12 @@
+# Lets the desktop start on a graphics card without a driver, see /usr/lib/valcon-graphics/basic-picture.
+[Unit]
+Description=Look for a graphics card without a driver
+After=live-config.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/valcon-graphics/basic-picture
+
+[Install]
+WantedBy=graphical.target
