@@ -1,0 +1,42 @@
+# The tests that need no virtual machine, for every pull request and for main. What they do is in tests/checks/run.py.
+# The system itself is built and started by hand (docs/testing.md): that needs more disk and time than GitHub gives.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # Mondays, because Debian's packages change too
+  workflow_dispatch:
+
+permissions: {} # the repository is public, so the jobs need no rights at all
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tests and syntax
+            options: ""
+          - name: Files and Editor
+            options: --native
+    steps:
+      # By hand, so that no code of others runs here
+      - name: Get the code
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - name: Allow sandboxes for ordinary users, as Debian does
+        run: sudo sysctl --quiet --ignore --write kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run
+        run: python3 tests/checks/run.py ${{ matrix.options }}
