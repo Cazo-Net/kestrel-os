@@ -1,0 +1,11 @@
+#!/bin/sh
+# Added by Valcon Gaming: a start that games with a strict anti-cheat accept. It is the first entry
+# with the options that Epic asks for: https://www.easy.ac/support/articles#linux-setup
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1" \
+	/etc/grub.d/10_linux 2>/dev/null |
+	sed -n '/^menuentry /,/^}/ {
+		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS for games with strict anti-cheat'\''/
+		s/gnulinux-simple-[^'\'']*/valcon-anticheat/
+		p
+		/^}/q
+	}'
