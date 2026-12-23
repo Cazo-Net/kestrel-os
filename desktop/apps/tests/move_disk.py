@@ -59,7 +59,8 @@ with tempfile.TemporaryDirectory(dir=HOME) as folder:
         anna = disk.people(disk.mount(loop))[0]
         got = files.copy([pair for pairs in files.sources(anna).values() for pair in pairs])
         marks = worker.read_bookmarks(anna)
-        # ntfs-3g makes two of the links in a way that Linux itself reads as small files, so they count as copied.
+        # ntfs-3g makes the two links in a way of its own. With Linux 7 the disk is opened by ntfs-3g too, which knows them:
+        # 5 files copied, 2 only in OneDrive. Linux 6.12's ntfs3 reads them as small files: 7 copied, 1 only in OneDrive.
         print(json.dumps([anna.name, got["copied"], got["linked"], got["failed"], firefox.put(marks), firefox.put(marks)]))
         disk.close(loop)
     finally:
