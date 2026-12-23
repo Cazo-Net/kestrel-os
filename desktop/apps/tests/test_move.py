@@ -80,7 +80,7 @@ class TestFirefox(unittest.TestCase):
     def test_nothing_else_names_the_script(self):
         """Firefox reads one start-up script. Move's own takes the place of the one that Valcon's settings name."""
         settings = (LIB.parents[4] / "common/includes" if HERE else pathlib.Path("/")) / "etc/firefox-esr/valcon.js"
-        self.assertIn(f'pref("general.config.filename", "{firefox.START.name}");', settings.read_text())
+        self.assertIn(f'pref("general.config.filename", "{firefox.CONFIG.name}");', settings.read_text())
 
     @unittest.skipIf(HERE or subprocess.run(["bwrap", "--dev-bind", "/", "/", "--unshare-net", "true"], capture_output=True).returncode, "needs an installed Valcon")
     def test_the_real_firefox(self):
