@@ -185,9 +185,9 @@ class TestBackup(Case):
         self.assertEqual(b.read_text(), "b")
 
     def test_files_that_change_or_vanish_meanwhile(self):
-        big = HOME / "big.bin"
+        # Borg reads a folder in the order of the inodes, so the first one is the big file
+        big, *small = sorted((write(f"{n}.txt", "x") for n in range(6)), key=lambda f: f.stat().st_ino)
         big.write_bytes(os.urandom(40 << 20))
-        small = [write(f"{n}.txt", "x") for n in range(5)]
         repo, c = self.repo(), settings.new_config(TARGET, "day")
         repo.create_repository()
         real, seen = repo.create, []
