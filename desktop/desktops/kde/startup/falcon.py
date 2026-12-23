@@ -18,55 +18,59 @@ def curve(points, count):
             + u * u * (3 - 2 * u) * p[i + 1] + u * u * (u - 1) * length * slope[i + 1])
 
 
-LINE = 200
-FRONT = curve([(.17, .05), (.235, .20), (.30, .36), (.315, .48), (.25, .68), (.08, .92), (-.17, 1.16)], LINE)
-BACK = curve([(-.17, .05), (-.15, .20), (-.12, .36), (-.115, .50), (-.13, .66), (-.16, .90), (-.19, 1.16)], LINE)
-
-
-def wing(random):
+def wing(random, fine):
     """The spread wing as rows of x, y and brightness."""
-    rows = [np.column_stack([FRONT, np.linspace(1.5, 1, LINE)])]
+    line, points = 200 * fine, 2600 * fine * fine
+    front = curve([(.17, .05), (.235, .20), (.30, .36), (.315, .48), (.25, .68), (.08, .92), (-.17, 1.16)], line)
+    back = curve([(-.17, .05), (-.15, .20), (-.12, .36), (-.115, .50), (-.13, .66), (-.16, .90), (-.19, 1.16)], line)
+    rows = [np.column_stack([front, np.linspace(1.5, 1, line)])]
     for k in (1, 2, 3):  # The front edge is thick.
-        rows.append(np.column_stack([FRONT[:, 0] - .008 * k, FRONT[:, 1], np.linspace(.9, .4, LINE)]))
-    u = np.linspace(0, 1, 90)
+        rows.append(np.column_stack([front[:, 0] - .008 * k, front[:, 1], np.linspace(.9, .4, line)]))
+    u = np.linspace(0, 1, 90 * fine)
     for a in np.linspace(.03, .97, 24):  # Feathers, reaching outwards near the tip.
-        root = FRONT[int(a * (LINE - 1))]
-        end = BACK[int(min(1, a + .1 * max(0, a - .35)) * (LINE - 1))]
+        root = front[int(a * (line - 1))]
+        end = back[int(min(1, a + .1 * max(0, a - .35)) * (line - 1))]
         feather = root + (end - root) * u[:, None]
         feather[:, 1] += .035 * np.sin(np.pi * u) * (a - .2)
         rows.append(np.column_stack([feather, .3 + .5 * u ** 3]))
-    rows.append(np.column_stack([BACK, np.linspace(.45, .7, LINE)]))
-    rows.append(np.column_stack([FRONT + (BACK - FRONT) * .33, np.full(LINE, .4)]))
-    i, depth = random.integers(0, LINE, 2600), random.random(2600)[:, None] ** .8  # A faint surface.
-    rows.append(np.column_stack([FRONT[i] + (BACK[i] - FRONT[i]) * depth, np.full(2600, .16)]))
+    rows.append(np.column_stack([back, np.linspace(.45, .7, line)]))
+    rows.append(np.column_stack([front + (back - front) * .33, np.full(line, .4)]))
+    i, depth = random.integers(0, line, points), random.random(points)[:, None] ** .8  # A faint surface.
+    rows.append(np.column_stack([front[i] + (back[i] - front[i]) * depth, np.full(points, .16)]))
     return np.concatenate(rows)
 
 
-def body():
+def body(fine):
     """The body with head and tail as rows of x, y, z and brightness."""
     along = -np.array([.47, .455, .43, .40, .36, .31, .25, .17, .08, -.02, -.12, -.21, -.29])
     radius = [0, .010, .020, .040, .050, .046, .056, .076, .084, .078, .060, .040, .026]
     height = [-.018, -.006, .004, .008, .012, .010, .004, 0, -.004, -.004, 0, .004, .006]
     rows = []
-    x = np.linspace(.47, -.29, 170)
+    x = np.linspace(.47, -.29, 170 * fine)
     r, z = np.interp(-x, along, radius), np.interp(-x, along, height)
     for a in np.linspace(0, 2 * np.pi, 14, endpoint=False):
-        rows.append(np.column_stack([x, r * np.cos(a), r * np.sin(a) + z, np.full(170, .42)]))
-    a = np.linspace(0, 2 * np.pi, 60)
+        rows.append(np.column_stack([x, r * np.cos(a), r * np.sin(a) + z, np.full(170 * fine, .42)]))
+    a = np.linspace(0, 2 * np.pi, 60 * fine)
     for x in np.linspace(.42, -.27, 15):
         r, z = np.interp(-x, along, radius), np.interp(-x, along, height)
-        rows.append(np.column_stack([np.full(60, x), r * np.cos(a), r * np.sin(a) + z, np.full(60, .3)]))
+        rows.append(np.column_stack([np.full(60 * fine, x), r * np.cos(a), r * np.sin(a) + z, np.full(60 * fine, .3)]))
     rows.append(np.array([[.385, .04, .024, 27], [.385, -.04, .024, 27]]))  # Eyes.
-    u = np.linspace(0, 1, 70)
+    u = np.linspace(0, 1, 70 * fine)
     for a in np.linspace(-.24, .24, 11):  # The tail.
-        rows.append(np.column_stack([-.27 - .36 * u * np.cos(a), .36 * u * np.sin(a), np.full(70, .008), .35 + .5 * u ** 3]))
-    a = np.linspace(-.24, .24, 60)
-    rows.append(np.column_stack([-.27 - .36 * np.cos(a), .36 * np.sin(a), np.full(60, .008), np.full(60, .6)]))
+        rows.append(np.column_stack([-.27 - .36 * u * np.cos(a), .36 * u * np.sin(a), np.full(70 * fine, .008), .35 + .5 * u ** 3]))
+    a = np.linspace(-.24, .24, 60 * fine)
+    rows.append(np.column_stack([-.27 - .36 * np.cos(a), .36 * np.sin(a), np.full(60 * fine, .008), np.full(60 * fine, .6)]))
     return np.concatenate(rows)
 
 
-WING, BODY = wing(np.random.default_rng(7)), body()
-TIPS = [LINE - 1, len(WING) + LINE - 1]  # Rows of falcon() with the wing tips.
+def build(fine=1):
+    """Make the bird, with fine times as many points for a larger picture."""
+    global WING, BODY, TIPS
+    WING, BODY = wing(np.random.default_rng(7), fine), body(fine)
+    TIPS = [200 * fine - 1, len(WING) + 200 * fine - 1]  # Rows of falcon() with the wing tips.
+
+
+build()
 
 
 def falcon(beat, strength):

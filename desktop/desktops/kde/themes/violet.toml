@@ -1,5 +1,5 @@
 name = "Violet"
-description = "City glow after sunset"
+description = "Violet light late at night"
 dark = true
 
 [ui]
@@ -19,7 +19,8 @@ blue = "#88A8F8"
 magenta = "#B894F6"
 cyan = "#74CCE0"
 
-[wallpaper]
+[wallpaper]   # the picture that comes with the theme
+name = "Dusk"
 sky = ["#251A4A", "#7A3F86", "#FF93A8"]   # top, middle, horizon
 sun = ["#FFD9A0", "#FF6F91"]   # top, bottom
 hills = ["#8A4C86", "#3C2A66", "#231A42", "#130E26"]   # far to near

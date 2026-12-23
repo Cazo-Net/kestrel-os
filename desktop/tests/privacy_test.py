@@ -85,11 +85,11 @@ def main():
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
-        check("Desktop starts", wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * slow))
+        check("Desktop starts", wait_for(desktop.DESKTOP_READY, 300 * slow))
         time.sleep(10 * slow)
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")
         rc, out = vm.run("systemctl is-enabled tor nftables; pgrep -x tor; sudo ss -tulnH; sudo nft list tables; systemctl --failed --no-legend --plain")
-        check("Nothing runs before it is turned on", out.split() == ["disabled", "disabled"], out)
+        check("Nothing runs before it is turned on, only the everyday firewall", out.split("\n") == ["disabled", "disabled", "table inet firewalld"], out)
         check("Off after startup", state()["state"] == "off")
 
         vm.run(f"cat > /tmp/server.sh <<'EOF'\n{SERVER}\nEOF")
@@ -118,9 +118,7 @@ def main():
         vm.wait_for_change(before, 60 * slow)
         vm.settle(20 * slow)
         vm.screenshot("1-off")
-        vm.key("tab")
-        time.sleep(1)
-        vm.key("spc")
+        vm.key("spc")   # the window starts on its main button
         ok = wait_for(on, 30 * slow)
         time.sleep(slow)
         check("The button in the window turns the VPN on", ok, state()["title"])
@@ -136,7 +134,7 @@ def main():
         vm.screenshot("3-blocked")
         as_desktop("valcon-privacy off")
         rc, out = vm.run("ping -c1 -W5 10.0.2.2 >/dev/null && echo outside; sudo nft list tables")
-        check("Off again: the network works and the firewall is empty", out == "outside" and state()["state"] == "off", out)
+        check("Off again: the network works, and only the everyday firewall is left", out == "outside\ntable inet firewalld" and state()["state"] == "off", out)
         vm.run("pkill -f 'valcon-privacy window'")
 
         vm.key("shift")
@@ -161,7 +159,7 @@ def main():
         for k in (*"valcon", "ret"):
             vm.key(k)
             time.sleep(0.3)
-        wait_for("pgrep -x plasmashell && ! pgrep -x ksplashqml", 120 * slow)
+        wait_for(desktop.DESKTOP_READY, 120 * slow)
         time.sleep(10 * slow)
         rc, out = as_desktop("valcon-privacy import /home/valcon/Home.conf Second")
         time.sleep(5 * slow)

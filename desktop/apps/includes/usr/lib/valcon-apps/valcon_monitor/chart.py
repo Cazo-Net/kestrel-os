@@ -113,7 +113,7 @@ class Chart(QWidget):
         area = QRectF(max(1.0, left), 1, w, h)
         p.setPen(ui.tint(.16))
         p.setBrush(self.palette().color(Role.ToolTipBase))
-        p.drawRoundedRect(area, 6, 6)
+        p.drawRect(area)
         for row, (color, text) in enumerate(rows):
             y = area.top() + 6 + m.height() * row
             if color:
@@ -156,6 +156,6 @@ class Meter(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(ui.tint(.14))
-        p.drawRoundedRect(self.rect(), 3, 3)
+        p.drawRect(self.rect())
         p.setBrush(QColor(ui.SEVERITY["critical"][0]) if self.part > .95 else self.palette().color(Role.Highlight))
-        p.drawRoundedRect(QRectF(0, 0, max(6.0, self.width() * self.part), self.height()), 3, 3)
+        p.drawRect(QRectF(0, 0, max(6.0, self.width() * self.part), self.height()))

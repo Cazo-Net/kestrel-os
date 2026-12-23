@@ -3,7 +3,7 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, a wallpaper
+For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, two wallpapers
 (SVG) and a global theme that ties them together. To add a theme, add a .toml file.
 """
 import json
@@ -11,7 +11,7 @@ import pathlib
 import sys
 import tomllib
 
-from drawing import HEIGHT, WIDTH, mix, rgb, scene, svg
+from drawing import FALCON, HEIGHT, WIDTH, mix, rgb, scene, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -27,24 +27,51 @@ def write(path, text):
     path.write_text(text)
 
 
+def toward_text(t, share):
+    """The window color with a share of the text color: lines, headers and other quiet parts."""
+    return mix(t["ui"]["window"], t["ui"]["text"], share)
+
+
+def line_falcon(t):
+    """The wallpaper with the theme's name: a falcon of lines, without the surrounding svg element."""
+    u, accent = t["ui"], t["ui"]["accent"]
+    ground = mix(u["view"], "#000000", .4) if t["dark"] else mix(u["window"], u["text"], .04)
+    bright = mix(accent, "#FFFFFF", .38) if t["dark"] else mix(accent, "#000000", .12)
+    # One line for every 10 pixels of a full HD screen. Inside the falcon they are thicker, most of
+    # all at its body.
+    faint = "".join(f'<rect y="{y}" width="{WIDTH}" height="2"/>' for y in range(0, HEIGHT, 20))
+    thick = "".join(f'<rect y="{y}" width="{WIDTH}" height="{10.4 - 6.4 * abs(y - 800) / 1120:.1f}"/>'
+                    for y in range(0, HEIGHT, 20))
+    return f'''<defs>
+<linearGradient id="f" x1="1120" y1="0" x2="3500" y2="1520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{mix(accent, ground, .58)}"/><stop offset=".45" stop-color="{accent}"/><stop offset=".7" stop-color="{bright}"/><stop offset="1" stop-color="{mix(accent, ground, .46)}"/></linearGradient>
+<clipPath id="b"><path transform="translate(1120 -192) translate(0 1736) scale(1 -1)" d="{FALCON}"/></clipPath>
+</defs>
+<rect width="{WIDTH}" height="{HEIGHT}" fill="{ground}"/>
+<g fill="{mix(ground, u["text"], .06)}">{faint}</g>
+<g clip-path="url(#b)" fill="url(#f)">{thick}</g>
+'''
+
+
 def preview(t):
-    """The wallpaper with a simple drawing of the bar, dock and a window."""
+    """The theme's wallpaper with a simple drawing of the bar, the dock and a window."""
     u = t["ui"]
-    lines = "".join(f'<rect x="820" y="{800 + i * 110}" width="{w}" height="44" rx="22" fill="{c}"/>'
-                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    icons = "".join(f'<rect x="{1500 + i * 180}" y="1900" width="120" height="120" rx="28" fill="{c}"/>'
-                    for i, c in enumerate((u["accent"], *list(t["ansi"].values())[1:5])))
-    return svg(scene(t["wallpaper"]) + f'''<rect width="{WIDTH}" height="110" fill="{u["window"]}"/>
-<rect x="720" y="520" width="1700" height="900" rx="36" fill="{u["view"]}" stroke="{u["button"]}" stroke-width="8"/>
-<path d="M720 660 V556 a36 36 0 0 1 36 -36 H2384 a36 36 0 0 1 36 36 V660 Z" fill="{u["window"]}"/>
-{lines}<rect x="1440" y="1850" width="960" height="220" rx="48" fill="{u["window"]}"/>{icons}
-''', 960, 540)
+    apps = "".join(f'<rect x="{1465 + i * 160}" y="1945" width="110" height="110" rx="30" fill="{u["accent"] if i == 0 else u["muted"]}"/>' for i in range(6))
+    text = "".join(f'<rect x="1000" y="{900 + i * 150}" width="{w}" height="56" rx="16" fill="{c}"/>'
+                   for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
+    return svg(scene(t["wallpaper"]) + f'''<rect width="{WIDTH}" height="70" fill="{u["window"]}"/>
+<rect x="1800" y="24" width="240" height="22" rx="11" fill="{u["muted"]}"/>
+<rect x="1410" y="1895" width="1020" height="210" rx="60" fill="{u["window"]}"/>
+{apps}<rect x="860" y="480" width="1900" height="1060" rx="50" fill="{u["view"]}" stroke="{toward_text(t, .2)}" stroke-width="8"/>
+<path d="M864 630 V530 A46 46 0 0 1 910 484 H2710 A46 46 0 0 1 2756 530 V630 Z" fill="{u["button"]}"/>
+<rect x="1650" y="545" width="320" height="26" rx="13" fill="{u["text"]}"/>
+{text}''', 960, 540)
 
 
 def color_scheme(t, scheme):
     u, ansi = t["ui"], t["ansi"]
-    alternate = mix(u["window"], u["text"], .06)
-    header = mix(u["window"], "#FFFFFF", .025) if t["dark"] else mix(u["window"], "#000000", .05)
+    alternate = toward_text(t, .035)
+    header = toward_text(t, .016 if t["dark"] else .05)
+    quiet = mix(u["muted"], u["text"], .55)
 
     def group(name, background, alt, text=u["text"], muted=u["muted"], accent=u["accent"], link=ansi["blue"]):
         values = {"BackgroundNormal": background, "BackgroundAlternate": alt,
@@ -66,7 +93,7 @@ def color_scheme(t, scheme):
         + group("Window", u["window"], alternate)
         + f"[General]\nColorScheme={scheme}\nName=Valcon {t['name']}\n\n[KDE]\ncontrast=4\n\n"
         f"[WM]\nactiveBackground={kde(header)}\nactiveBlend={kde(u['text'])}\nactiveForeground={kde(u['text'])}\n"
-        f"inactiveBackground={kde(u['window'])}\ninactiveBlend={kde(u['muted'])}\ninactiveForeground={kde(u['muted'])}\n")
+        f"inactiveBackground={kde(header)}\ninactiveBlend={kde(quiet)}\ninactiveForeground={kde(quiet)}\n")
 
 
 def konsole(t, scheme):
@@ -77,14 +104,14 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        # Yellow stays the same because the prompt uses it in bold.
-        bright = c if name in ("Background", "Color3") else mix(c, u["muted"], .6) if name == "Color0" else mix(c, toward, .3)
+        # The prompt and the falcon are bright yellow, so that has the theme's accent color.
+        bright = {"Background": c, "Color0": mix(c, u["muted"], .6), "Color3": u["accent"]}.get(name) or mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
-          text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=0.94\nBlur=true\n")
+          text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=1\nBlur=false\n")
     write(f"konsole/{scheme}.profile",
-          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=3\n\n"
-          f"[General]\nName={scheme}\nParent=FALLBACK/\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=16\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
+          f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11.25,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=5\n\n"
+          f"[General]\nName={scheme}\nParent=FALLBACK/\nLocalTabTitleFormat=%d\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=18\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 
@@ -134,9 +161,12 @@ def main():
         write(f"color-schemes/{scheme}.colors", color_scheme(t, scheme))
         konsole(t, scheme)
         write(f"org.kde.syntax-highlighting/themes/{scheme}.theme", code(t))
-        write(f"wallpapers/{scheme}/contents/images/3840x2160.svg", svg(scene(t["wallpaper"])))
-        write(f"wallpapers/{scheme}/metadata.json", json.dumps({"KPlugin": {
-            "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": scheme, "Name": f"Valcon {t['name']}"}}, indent=4) + "\n")
+        light = t["wallpaper"]["name"]
+        for folder, title, drawing in ((scheme, f"Valcon {t['name']}", line_falcon(t)),
+                                       (f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"]))):
+            write(f"wallpapers/{folder}/contents/images/3840x2160.svg", svg(drawing))
+            write(f"wallpapers/{folder}/metadata.json", json.dumps({"KPlugin": {
+                "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": folder, "Name": title}}, indent=4) + "\n")
         package = f"plasma/look-and-feel/{ident}"
         write(f"{package}/metadata.json", json.dumps({
             "KPackageStructure": "Plasma/LookAndFeel",
@@ -145,7 +175,7 @@ def main():
             "X-Plasma-APIVersion": "2"}, indent=4) + "\n")
         icons = "ValconDark" if t["dark"] else "ValconLight"
         write(f"{package}/contents/defaults", f"""[kdeglobals][KDE]
-widgetStyle=Breeze
+widgetStyle=Valcon
 
 [kdeglobals][General]
 ColorScheme={scheme}
@@ -154,10 +184,10 @@ ColorScheme={scheme}
 Theme={icons}
 
 [plasmarc][Theme]
-name=valcon
+name=valcon-{slug}
 
 [Wallpaper]
-Image={scheme}
+Image=Valcon{light}
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
@@ -169,7 +199,7 @@ theme=Valcon
 [KSplash]
 Theme={ident}
 """)
-        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", scheme))
+        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", f"Valcon{light}"))
         write(f"{package}/contents/previews/preview.svg", preview(t))
 
 

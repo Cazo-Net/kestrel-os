@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QLocale, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMainWindow, QProgressBar, QScrollArea, QStackedWidget
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMainWindow, QProgressBar, QStackedWidget
 
 from valcon_apps import ui
 from valcon_apps.job import Job
@@ -50,7 +50,7 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Move from Windows")
-        self.resize(720, 620)
+        self.resize(860, 660)
         self.setMinimumSize(520, 440)
         self.job, self.opening, self.opened, self.user, self.seen, self.leaving = None, None, [], "", {}, False
         self.stack = QStackedWidget()
@@ -59,14 +59,15 @@ class Window(QMainWindow):
 
     # The pages.
 
-    def show_page(self, title, text, *parts, below=()):
-        inner = ui.page(label(title, "title"), label(text, muted=True), *parts, 1, margins=(28, 24, 28, 16), gap=12)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QScrollArea.Shape.NoFrame)
-        area.setWidget(inner)
-        area.viewport().setAutoFillBackground(False)
-        inner.setAutoFillBackground(False)
+    def show_page(self, title, text, *parts, below=(), picture=""):
+        """With a picture of light, the title and the text stand in a large card."""
+        if picture:
+            area = ui.Opening(picture, title, text, *parts, wide=860)
+        else:
+            inner = ui.page(label(title, "title"), label(text, muted=True), *parts, 1, margins=(28, 24, 28, 16), gap=12)
+            inner.setMaximumWidth(860)
+            area = ui.Scroll(ui.page(1, inner, 1, across=True))
+            area.widget().layout().setStretch(1, 1000)
         page = ui.page(area, box(*below, across=True, margins=(28, 0, 28, 20)) if below else 0, gap=0)
         old = self.stack.currentWidget()
         self.stack.addWidget(page)
@@ -81,13 +82,13 @@ class Window(QMainWindow):
             about = " · ".join(t for t in (ui.plain(d["model"], 60), size(d["size"]), "locked with BitLocker" if d["locked"] else "") if t)
             cards.append(ui.Card(box(label(ui.plain(d["name"], 60), "strong", wrap=False), label(about, "note", wrap=False), gap=2), 1,
                                  button("Open", lambda d=d: self.open(d), main=not cards), across=True))
-        text = "Bring your files and bookmarks to Valcon. They are copied: Windows and everything on its disk stay as they are."
+        text = "Your files and bookmarks from Windows are copied. Windows and everything on its disk stay as they are."
         if not cards:
             cards.append(ui.Card(label("No disk with Windows was found", "strong"),
                                  label("Connect the disk, or a USB disk with a copy of your files, and look again. You can also choose a folder, such as an old backup.")))
         if problem:
             cards.insert(0, self.warn(problem))
-        self.show_page("Move from Windows", text, *cards, below=(button("Look again", self.start, "view-refresh"), 1, button("Choose a folder…", self.choose, "folder-open")))
+        self.show_page("Bring your things along.", text, *cards, picture="glide", below=(button("Look again", self.start, "view-refresh"), 1, button("Choose a folder…", self.choose, "folder-open")))
 
     @staticmethod
     def warn(text):
@@ -234,7 +235,7 @@ class Window(QMainWindow):
         if lost := len(got["failed"]) + got["unreadable"]:
             names = ", ".join(ui.plain(n, 60) for n in got["failed"][:5] if n)
             parts.append(self.warn(many(lost, "file or folder", "files or folders") + " could not be read" + (f": {names}" if names else "") + ("…" if lost > 5 else ".")))
-        self.show_page("Your things are here", "Windows still has all of them.", ui.Card(*parts), below=(
+        self.show_page("Your things are here.", "Windows still has all of them.", ui.Card(*parts), picture="strike", below=(
             button("Bring more", self.start), 1, button("Open my files", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path.home())))), button("Done", self.close, main=True)))
 
     # The work.

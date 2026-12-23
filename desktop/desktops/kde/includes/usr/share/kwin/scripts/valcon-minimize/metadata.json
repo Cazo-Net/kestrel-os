@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "A minimized window flows into its icon in the dock",
+        "EnabledByDefault": true,
+        "Id": "valcon-minimize",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Minimize"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

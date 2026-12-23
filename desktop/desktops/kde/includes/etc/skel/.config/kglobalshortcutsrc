@@ -8,7 +8,10 @@ _launch=Meta+B
 _launch=Meta+E
 
 [services][org.kde.krunner.desktop]
-_launch=Meta+Space\tAlt+Space
+_launch=none
+
+[valcon]
+search=Meta+Space\tAlt+Space,Meta+Space\tAlt+Space,Search for anything
 
 [services][valcon-customize.desktop]
 _launch=Meta+C

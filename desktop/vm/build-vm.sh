@@ -5,7 +5,7 @@
 #
 # Both machines get the same disk: the system of the image, installed, without an account.
 # The first start makes the owner's account and encrypts the disk, see ../setup/README.md.
-# Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.ova to output-desktop/.
+# Writes valcon-VERSION-vmware.zip and valcon-VERSION-virtualbox.zip to output-desktop/.
 #
 # For a quick test, ISO may be a folder: the unpacked filesystem.squashfs of an image, with
 # changes in it. MACHINES=vmware makes only that machine.
@@ -42,7 +42,7 @@ trap 'exit 1' INT TERM
 
 cleanup
 rm -rf --one-file-system "$work"
-mkdir -p "$root" "$work/Valcon"
+mkdir -p "$root" "$work/vmware/Valcon" "$work/virtualbox/Valcon"
 
 if [ -d "$iso" ]; then
 	# A finished image build leaves its own package source in the folder it worked in.
@@ -124,30 +124,34 @@ fstrim "$root"
 fstrim "$root/boot"
 cleanup
 
-# VMware opens a folder with a settings file and a disk.
+# Both programs open a folder with a settings file and a disk. VirtualBox doesn't get an .ova file:
+# its import copies the whole disk, and its progress bar stands still for minutes at the end.
 disk_vmware() {
-	qemu-img convert -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$work/disk.raw" "$work/Valcon/Valcon.vmdk"
+	qemu-img convert -O vmdk -o subformat=monolithicSparse,adapter_type=lsilogic "$work/disk.raw" "$work/vmware/Valcon/Valcon.vmdk"
+}
+disk_virtualbox() {
+	qemu-img convert -O vdi "$work/disk.raw" "$work/virtualbox/Valcon/Valcon.vdi"
 }
 pack_vmware() {
-	sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/Valcon/Valcon.vmx"
-	cd "$work"
-	rm -f "$out/valcon-$version-vmware.zip"
-	chmod 644 Valcon/*  # Windows would keep them read-only
-	zip -qr "$out/valcon-$version-vmware.zip" Valcon
-	finished "valcon-$version-vmware.zip"
-}
-
-# VirtualBox imports one file: a tar archive with the settings first, then the packed disk.
-disk_virtualbox() {
-	qemu-img convert -O vmdk -o subformat=streamOptimized "$work/disk.raw" "$work/valcon-disk.vmdk"
+	sed "s/@VERSION@/$version/g" "$here/Valcon.vmx" > "$work/vmware/Valcon/Valcon.vmx"
+	pack vmware
 }
 pack_virtualbox() {
-	sed -e "s/@VERSION@/$version/g" -e "s/@DISK_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" \
-		-e "s/@MACHINE_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" "$here/Valcon.ovf" > "$work/valcon.ovf"
-	cd "$work"
-	sha256sum --tag valcon.ovf valcon-disk.vmdk > valcon.mf
-	tar --format=ustar --owner=0 --group=0 -cf "$out/valcon-$version-virtualbox.ova" valcon.ovf valcon-disk.vmdk valcon.mf
-	finished "valcon-$version-virtualbox.ova"
+	# VirtualBox opens the disk only if the settings name the UUID inside it. The first three
+	# groups of digits are stored back to front.
+	disk_uuid=$(od -An -tx1 -j 392 -N 16 "$work/virtualbox/Valcon/Valcon.vdi" | tr -d ' \n' |
+		sed -E 's/(..)(..)(..)(..)(..)(..)(..)(..)(.*)/\4\3\2\1-\6\5-\8\7-\9/; s/.{12}$/-&/')
+	sed -e "s/@VERSION@/$version/g" -e "s/@NOW@/$(date -u +%Y-%m-%dT%H:%M:%SZ)/g" -e "s/@DISK_UUID@/$disk_uuid/g" \
+		-e "s/@MACHINE_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" "$here/Valcon.vbox" > "$work/virtualbox/Valcon/Valcon.vbox"
+	pack virtualbox
+}
+
+pack() {
+	cd "$work/$1"
+	rm -f "$out/valcon-$version-$1.zip"
+	chmod 644 Valcon/*  # Windows would keep them read-only
+	zip -qr "$out/valcon-$version-$1.zip" Valcon
+	finished "valcon-$version-$1.zip"
 }
 
 finished() {

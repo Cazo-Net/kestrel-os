@@ -288,6 +288,10 @@ build_msfconsole() {
 			die "the Ruby libraries of Metasploit do not match metasploit-gems.sha256 (got $sums)"
 		bundle install --local --quiet --jobs "$(nproc)"
 	)
+	# Rails takes the folder with this file as Metasploit's own. Without it, that is the folder
+	# where the user starts it: Metasploit then runs Ruby code from a "lib" folder there, such
+	# as one in a downloaded archive, and crashes in "/".
+	touch "$app/config.ru"
 	# Leave out compiler output and downloaded archives, which are not used at run time.
 	rm -rf "$app/vendor/cache" "$app"/vendor/bundle/ruby/*/cache
 	find "$app/vendor/bundle" \( -name '*.o' -o -name gem_make.out -o -name mkmf.log \) -delete
@@ -378,11 +382,11 @@ build_meta() {
 			msfconsole) run="konsole -e msfconsole" ;;
 			*) run="konsole --hold -e $name --help" ;;
 		esac
-		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=utilities-terminal\nCategories=X-Valcon-%s;\n' \
-			"$name" "$purpose" "$run" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
+		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=valcon-tool-%s\nCategories=X-Valcon-%s;\n' \
+			"$name" "$purpose" "$run" "$name" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
 	done < "$here/tools.list"
 	# Maltego's licence does not allow others to distribute it.
-	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=valcon-tool-get\nCategories=X-Valcon-Discover;\n' \
 		"Download Maltego from its maker and install it under your own account" \
 		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
 	for stage in Discover Scan Validate; do

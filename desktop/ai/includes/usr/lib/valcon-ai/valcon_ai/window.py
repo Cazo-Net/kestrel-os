@@ -6,7 +6,8 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-                             QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
+                             QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea, QStackedWidget, QToolButton,
+                             QVBoxLayout, QWidget)
 
 from . import config
 from .chat import Chat
@@ -14,10 +15,10 @@ from .cli import HOME, create
 from .engagement import Engagement
 from .model import Model, ModelError
 from .scope import ScopeError
+from .settings_page import SettingsPage, surface, ui
 from .text import clean
 
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon.svg"  # for a desktop without an icon theme
-EDGE = 6  # width of the border that resizes the window
 
 
 def mix(a, b, part):
@@ -30,26 +31,25 @@ def style(palette):
     accent = palette.color(QPalette.ColorRole.Highlight)
     on_accent = palette.color(QPalette.ColorRole.HighlightedText)
     return f"""
-    #window {{ background: {back.name()}; border: 1px solid {mix(text, back, .22)}; border-radius: 10px; }}
-    #window[full="true"] {{ border-radius: 0; border: none; }}
-    #titlebar {{ border: none; border-bottom: 1px solid {mix(text, back, .16)}; }}
-    #title {{ font-weight: 600; font-size: 11pt; }}
-    #user, #answer, #proposal {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .12)}; border-radius: 10px; }}
+    #window {{ background: {back.name()}; }}
+    #user, #answer, #proposal {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .12)};
+                                border-radius: {surface.CARD}px; }}
     #user {{ background: {mix(text, back, .15)}; }}
     #proposal {{ border-color: {accent.name()}; }}
-    #badge {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .14)}; border-radius: 19px; }}
-    #pill {{ background: {mix(text, back, .13)}; border-radius: 10px; padding: 3px 10px; color: {mix(text, back, .8)}; font-size: 9pt; }}
-    #command {{ font-family: monospace; background: {mix(text, back, .12)}; border-radius: 6px; padding: 8px; }}
+    #badge {{ background: {mix(text, back, .07)}; border: 1px solid {mix(text, back, .14)}; border-radius: {surface.SMALL}px; }}
+    #pill, #command, QToolButton, QPushButton#yes, QPushButton#no {{ border-radius: {surface.SMALL}px; }}
+    #pill {{ background: {mix(text, back, .13)}; padding: 3px 10px; color: {mix(text, back, .8)}; font-size: 9pt; }}
+    #command {{ font-family: monospace; background: {mix(text, back, .12)}; padding: 8px; }}
     #note, #label {{ color: {mix(text, back, .65)}; font-size: 9pt; }}
-    #ask {{ background: {mix(text, back, .05)}; border: 1px solid {accent.name()}; border-radius: 8px; }}
-    #ask QLineEdit {{ background: transparent; border: none; padding: 10px 6px 10px 12px; font-size: 10.5pt; }}
-    QToolButton {{ background: transparent; border: none; border-radius: 6px; padding: 5px; }}
+    #ask {{ background: {mix(text, back, .05)}; border: 1px solid {accent.name()}; border-radius: {surface.CARD}px; }}
+    #ask QLineEdit {{ background: transparent; border: none; padding: 10px 6px 10px 12px; font-size: 10.5pt;
+                      placeholder-text-color: {mix(text, back, .6)}; }}
+    QToolButton {{ background: transparent; border: none; padding: 5px; }}
     QToolButton:hover, QToolButton:focus {{ background: {mix(text, back, .14)}; }}
     QToolButton::menu-indicator {{ image: none; }}
     QPushButton#yes {{ background: {accent.name()}; color: {on_accent.name()}; }}
-    QPushButton#yes, QPushButton#no {{ border: 1px solid {accent.name()}; border-radius: 6px; padding: 6px 16px; }}
+    QPushButton#yes, QPushButton#no {{ border: 1px solid {accent.name()}; padding: 6px 16px; }}
     QPushButton:disabled {{ color: {mix(text, back, .4)}; background: transparent; border-color: {mix(text, back, .2)}; }}
-    QScrollArea, #messages {{ background: transparent; border: none; }}
     """
 
 
@@ -63,19 +63,9 @@ def draw(kind, colour, size=18):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(size / 18, size / 18)
     p.setPen(QPen(colour, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-
-    def path(*points):
-        p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in points]))
-    if kind == "minimise":
-        path((4.5, 7), (9, 11.5), (13.5, 7))
-    elif kind == "maximise":
-        path((4.5, 11), (9, 6.5), (13.5, 11))
-    elif kind == "close":
-        path((4.5, 4.5), (13.5, 13.5))
-        path((13.5, 4.5), (4.5, 13.5))
-    elif kind == "stop":
+    if kind == "stop":
         p.setBrush(colour)
-        p.drawRoundedRect(QRectF(5, 5, 8, 8), 1.5, 1.5)
+        p.drawRect(QRectF(5, 5, 8, 8))
     elif kind == "send":
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(colour)
@@ -181,44 +171,56 @@ class Worker(QThread):
             self.wait(2000)
 
 
+WIDE = 760  # the conversation and the question box stay a column of this width, in the middle
+
+
 class Window(QWidget):
     def __init__(self, settings, engagement=None):
         super().__init__()
+        self.loaded, self.worked = {}, {}  # the settings the model was started with, and the last that worked
+        self.again = None                  # the "Try again" button, after a failed start
         self.settings, self.answer, self.pills, self.text, self.busy = settings, None, None, "", False
         self.undo_button = None
         self.setWindowTitle(settings["name"])
         self.setWindowIcon(QIcon.fromTheme("valcon", QIcon(LOGO)))
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(380, 320)
-        self.resize(546, 460)
-        self.setMouseTracking(True)
+        self.resize(760, 700)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self.frame = QFrame(objectName="window")
-        self.frame.setMouseTracking(True)
         outer.addWidget(self.frame)
         body = QVBoxLayout(self.frame)
-        body.setContentsMargins(1, 1, 1, 1)
+        body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-        body.addWidget(self.make_titlebar())
+        body.addLayout(self.make_head())
 
         self.messages = QWidget(objectName="messages")
         self.column = QVBoxLayout(self.messages)
         self.column.setContentsMargins(18, 18, 18, 8)
         self.column.setSpacing(14)
         self.column.addStretch()
+        self.messages.setMaximumWidth(WIDE + 36)  # and the margins
         self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.setWidget(self.messages)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        for part in (self.scroll.viewport(), self.messages):
+            part.setAutoFillBackground(False)       # not by a style sheet: that turns the scroll bar's ground black
         self.follow = True
         bar = self.scroll.verticalScrollBar()
         bar.valueChanged.connect(lambda v: setattr(self, "follow", v >= bar.maximum() - 30))
         bar.rangeChanged.connect(lambda _, top: self.follow and bar.setValue(top))
-        body.addWidget(self.scroll, 1)
+        self.settings_page = SettingsPage(settings, lambda: self.worker.model)
+        self.settings_page.effort_changed.connect(self.show_effort)
+        self.start_page = self.make_start()
+        self.pages = QStackedWidget()
+        for page in (self.start_page, self.scroll, self.settings_page):
+            self.pages.addWidget(page)
+        body.addWidget(self.pages, 1)
 
-        ask = QFrame(objectName="ask")
+        ask = self.ask_box = QFrame(objectName="ask")
         row = QHBoxLayout(ask)
         row.setContentsMargins(2, 2, 6, 2)
         self.input = QLineEdit(placeholderText=f"Ask {settings['name'].split()[0]}...")
@@ -227,18 +229,31 @@ class Window(QWidget):
         self.send_button = QToolButton()
         self.send_button.setIconSize(QSize(24, 24))
         self.send_button.clicked.connect(self.send_or_stop)
+        self.effort_button = QToolButton(toolTip="Effort: how hard it works on an answer")
+        self.effort_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self)
+        for level, about in config.EFFORTS.items():
+            menu.addAction(f"{level.capitalize()}: {about}", lambda level=level: self.settings_page.save("effort", level))
+        self.effort_button.setMenu(menu)
         row.addWidget(self.input)
+        row.addWidget(self.effort_button)
         row.addWidget(self.send_button)
         holder = QHBoxLayout()
         holder.setContentsMargins(18, 8, 18, 18)
-        holder.addWidget(ask)
+        ask.setMaximumWidth(WIDE)
+        holder.addStretch(1)
+        holder.addWidget(ask, 1000)  # as wide as it may be, before the space beside it gets any
+        holder.addStretch(1)
         body.addLayout(holder)
         self.restyle()
+        self.show_effort()
 
         self.start_worker(engagement)
         self.input.setFocus()
 
     def start_worker(self, engagement):
+        self.loaded = dict(self.settings)
+        self.model_tile.say(config.model_title(self.settings["model"], "short"))
         w = self.worker = Worker(self.settings, engagement)
         w.ready.connect(self.on_ready)
         w.loading.connect(lambda percent: self.set_status(f"Starting {percent}%", "#9aa3ad"))
@@ -254,29 +269,12 @@ class Window(QWidget):
         self.set_status("Starting", "#9aa3ad")
         w.start()
 
-    def retry(self, button):
-        button.setEnabled(False)
-        self.worker.wait(8000)
-        self.busy, self.answer = False, None
-        self.input.setEnabled(True)
-        self.show_send()
-        self.start_worker(self.worker.engagement)
+    # The line above the conversation: the client and the state of the model
 
-    # Title bar
-
-    def make_titlebar(self):
-        self.titlebar = QFrame(objectName="titlebar")
-        self.titlebar.setFixedHeight(43)
-        row = QHBoxLayout(self.titlebar)
-        row.setContentsMargins(24, 0, 10, 0)
-        row.setSpacing(4)
-        logo = QLabel()
-        logo.setPixmap(QIcon.fromTheme("valcon", QIcon(LOGO)).pixmap(28, 28))
-        row.addWidget(logo)
-        row.addSpacing(8)
-        row.addWidget(QLabel(self.settings["name"], objectName="title"))
+    def make_head(self):
+        row = QHBoxLayout()
+        row.setContentsMargins(18, 6, 12, 0)
         self.client = QLabel(objectName="note")
-        row.addSpacing(8)
         row.addWidget(self.client)
         row.addStretch()
         self.status = QToolButton()
@@ -284,27 +282,97 @@ class Window(QWidget):
         self.status.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.status.setMenu(self.make_menu())
         row.addWidget(self.status)
-        row.addSpacing(8)
-        self.window_buttons = []
-        for kind, name, action in (("minimise", "Minimise", self.showMinimized), ("maximise", "Maximise", self.toggle),
-                                   ("close", "Close", self.close)):
-            b = QToolButton(toolTip=name)
-            b.setAccessibleName(name)
-            b.clicked.connect(action)
-            row.addWidget(b)
-            self.window_buttons.append((kind, b))
-        return self.titlebar
+        self.settings_button = surface.IconButton("settings", "Settings and models", self.toggle_settings)
+        row.addWidget(self.settings_button)
+        return row
+
+    def make_start(self):
+        """What the window shows before the first question."""
+        tiles = surface.Flow(170, most=2)
+        for icon, title, words in (("activity", "Ask about this computer", "What uses my memory?"),
+                                   ("palette", "Change its look", "Make it white")):
+            tile = surface.Tile(icon, title, lambda words=words: self.suggest(words))
+            tile.say(words)
+            tiles.add(tile)
+        client = surface.Tile("briefcase", "Work for a client", self.new_client)
+        client.say("New client folder")
+        self.model_tile = surface.Tile("cpu", "Model", self.open_settings)
+        tiles.add(client)
+        tiles.add(self.model_tile)
+        return ui.Opening("mind", "Ask me anything", "I run on this computer only. Nothing you ask leaves it.", tiles,
+                          wide=WIDE, least=150, most=230)
+
+    def suggest(self, words):
+        self.input.setText(words)
+        self.send()
+
+    def show_effort(self):
+        level = self.settings["effort"].capitalize()
+        self.effort_button.setText(f"{level}  ⌄")
+        self.effort_button.setAccessibleName(f"Effort: {level}")
+
+    # Settings, and loading the model again after a change to it
+
+    def toggle_settings(self):
+        if self.pages.currentWidget() is self.settings_page:
+            self.close_settings()
+        else:
+            self.open_settings()
+
+    def open_settings(self):
+        self.settings_page.refresh()
+        self.pages.setCurrentWidget(self.settings_page)
+        self.ask_box.setVisible(False)
+        self.show_settings_button()
+        self.settings_page.effort.setFocus()
+
+    def close_settings(self):
+        self.pages.setCurrentWidget(self.scroll if self.column.count() > 1 else self.start_page)
+        self.ask_box.setVisible(True)
+        self.show_settings_button()
+        self.input.setFocus()
+        if any(self.settings[key] != self.loaded[key] for key in config.RESTART):
+            self.restart()
+
+    def show_settings_button(self):
+        back = self.pages.currentWidget() is self.settings_page
+        self.settings_button.icon_name = "arrow-left" if back else "settings"
+        self.settings_button.setToolTip("Back" if back else "Settings and models")
+        self.settings_button.setAccessibleName("Back" if back else "Settings and models")
+        self.settings_button.update()
+
+    def restart(self):
+        """Load the model again. The conversation starts over; what is on the screen stays."""
+        old = self.worker
+        if self.again:
+            self.again.setEnabled(False)
+            self.again = None
+        for signal in (old.ready, old.idle, old.warming, old.failed, old.streamed, old.said, old.ran_, old.opened,
+                       old.proposed, old.undoable, old.loading):
+            signal.disconnect()
+        for button in getattr(self, "open_buttons", []):
+            button.setEnabled(False)
+        engagement = old.chat.engagement if old.chat else old.engagement
+        old.finish()
+        self.busy, self.answer, self.undo_button = False, None, None
+        self.input.setEnabled(True)
+        self.show_send()
+        if self.column.count() > 1:
+            self.on_note(f"{config.model_title(self.settings['model'])} is loading. The conversation starts again.")
+        self.start_worker(engagement)
 
     def make_menu(self):
         m = QMenu(self)
-        about = m.addAction(f"{config.model_title(self.settings['model'])}, on this computer only")
+        about = m.addAction("")
         about.setEnabled(False)
+        m.aboutToShow.connect(lambda: about.setText(f"{config.model_title(self.settings['model'])}, on this computer only"))
         m.addSeparator()
         m.addAction("New client folder...", self.new_client)
         m.addAction("Open client folder...", self.open_client)
         self.report_action = m.addAction("Draft report", self.report)
         self.report_action.setEnabled(False)
         m.addSeparator()
+        m.addAction("Settings and models...", self.open_settings)
         m.addAction("Clear conversation", self.clear)
         return m
 
@@ -321,59 +389,23 @@ class Window(QWidget):
         self.status.setText(f"{text}  ⌄")
         self.status.setAccessibleName(f"{text}, menu")
 
-    def toggle(self):
-        self.showNormal() if self.isMaximized() else self.showMaximized()
-
-    def edges(self, pos):
-        e = Qt.Edge(0)
-        if not self.isMaximized():
-            e |= Qt.Edge.LeftEdge if pos.x() < EDGE else Qt.Edge(0)
-            e |= Qt.Edge.RightEdge if pos.x() >= self.width() - EDGE else Qt.Edge(0)
-            e |= Qt.Edge.TopEdge if pos.y() < EDGE else Qt.Edge(0)
-            e |= Qt.Edge.BottomEdge if pos.y() >= self.height() - EDGE else Qt.Edge(0)
-        return e
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            pos = event.position().toPoint()
-            if e := self.edges(pos):
-                self.windowHandle().startSystemResize(e)
-            elif pos.y() <= self.titlebar.height():
-                self.windowHandle().startSystemMove()
-
-    def mouseDoubleClickEvent(self, event):
-        if event.position().y() <= self.titlebar.height():
-            self.toggle()
-
-    def mouseMoveEvent(self, event):
-        e, E = self.edges(event.position().toPoint()), Qt.Edge
-        shape = Qt.CursorShape.ArrowCursor
-        if e in (E.LeftEdge | E.TopEdge, E.RightEdge | E.BottomEdge):
-            shape = Qt.CursorShape.SizeFDiagCursor
-        elif e in (E.RightEdge | E.TopEdge, E.LeftEdge | E.BottomEdge):
-            shape = Qt.CursorShape.SizeBDiagCursor
-        elif e & (E.LeftEdge | E.RightEdge):
-            shape = Qt.CursorShape.SizeHorCursor
-        elif e:
-            shape = Qt.CursorShape.SizeVerCursor
-        self.setCursor(shape)
-
     def changeEvent(self, event):
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self.restyle()
-        elif event.type() == QEvent.Type.WindowStateChange:
-            self.frame.setProperty("full", self.isMaximized())
-            self.restyle()
+        if event.type() == QEvent.Type.PaletteChange:  # another theme
+            QTimer.singleShot(0, self, self.restyle)  # only then do all parts have the new colors
         super().changeEvent(event)
 
     def restyle(self):
         palette = QApplication.palette()
         self.colour = palette.color(QPalette.ColorRole.WindowText)
         self.accent = palette.color(QPalette.ColorRole.Highlight)
+        self.frame.setStyleSheet("")  # with a style sheet, Qt keeps the colors that its parts had before
         self.frame.setStyleSheet(style(palette))
-        for kind, b in self.window_buttons:
-            b.setIcon(draw(kind, self.colour))
+        for icon in self.messages.findChildren(QLabel, "person"):
+            self.draw_person(icon)
         self.show_send()
+
+    def draw_person(self, icon):
+        icon.setPixmap(draw("person", self.colour, 26).pixmap(26, 26))
 
     def show_send(self):
         self.send_button.setIcon(draw("stop" if self.busy else "send", self.accent, 24))
@@ -383,6 +415,8 @@ class Window(QWidget):
     # Messages
 
     def add(self, widget, right=False, badge=False):
+        if self.pages.currentWidget() is self.start_page:
+            self.pages.setCurrentWidget(self.scroll)
         row = QHBoxLayout()
         row.setSpacing(12)
         if right:
@@ -413,8 +447,8 @@ class Window(QWidget):
         row = QHBoxLayout(box)
         row.setContentsMargins(12, 9, 16, 9)
         row.setSpacing(12)
-        icon = QLabel()
-        icon.setPixmap(draw("person", self.colour, 26).pixmap(26, 26))
+        icon = QLabel(objectName="person")
+        self.draw_person(icon)
         row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
         words = label(text)
         width = max(words.fontMetrics().horizontalAdvance(s) for s in text.splitlines()) + 8
@@ -531,15 +565,27 @@ class Window(QWidget):
             self.send()
 
     def on_ready(self):
+        self.worked = dict(self.loaded)
         self.set_status(f"Local • {config.model_title(self.settings['model'], 'short')}", "#35c759")
 
     def on_failed(self, text):
         self.set_status("Not running", "#e5484d")
-        self.on_note(text)
+        if self.worked and any(self.loaded[key] != self.worked[key] for key in config.RESTART):
+            self.on_note(text)
+            self.on_note("Going back to what worked before.")
+            for key in config.RESTART:
+                if self.settings[key] != self.worked[key]:
+                    self.settings_page.save(key, self.worked[key])
+            self.restart()
+            return
         self.input.setEnabled(False)
-        again = QPushButton("Try again", objectName="no")
-        again.clicked.connect(lambda: self.retry(again))
-        self.add(again)
+        card = self.bubble("answer")
+        title = label("The assistant is not running")
+        title.setStyleSheet("font-weight: 600;")
+        card.addWidget(title)
+        card.addWidget(label(text))
+        self.again = surface.Button("Try again", self.restart, main=True)
+        card.addLayout(ui.box(self.again, surface.Button("Settings and models", self.open_settings), 1, across=True))
 
     def on_idle(self):
         self.busy = False
@@ -605,6 +651,7 @@ class Window(QWidget):
             return
         self.do(lambda: self.worker.open(self.worker.chat.engagement))
         self.undo_button = None
+        self.pages.setCurrentWidget(self.start_page)
         while self.column.count() > 1:
             row = self.column.takeAt(0).layout()
             while row and row.count():
@@ -613,12 +660,14 @@ class Window(QWidget):
 
     def closeEvent(self, event):
         self.hide()
+        self.settings_page.stop()
         self.worker.finish()
         event.accept()
 
 
 def main(settings, engagement=None):
     app = QApplication(sys.argv[:1])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # the words are English
     app.setApplicationName("valcon-ai")
     app.setDesktopFileName("valcon-ai")
     w = Window(settings, engagement)

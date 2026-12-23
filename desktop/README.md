@@ -22,8 +22,8 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions of
-the live system, or in the start menu, which opens with F4 while the computer starts.
+Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions
+of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
 
@@ -83,20 +83,27 @@ grows from 1.1 GB to 2.0 GB, and the build needs about 25 GB of free disk in tot
 
 Open **Valcon Customize** (`Meta+C`; Meta is the Windows key) or use `valcon-desktop` in
 a terminal. Both change only your own settings, need no administrator rights, and can be
-undone with `valcon-desktop reset`.
+undone with `valcon-desktop reset`. The window shows each choice as a small picture of your
+desktop with it.
 
     valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 15 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
-    valcon-desktop tiling on         # arrange windows side by side (Meta+T)
-    valcon-desktop bar-hiding none   # always show the top bar
+    valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
+    valcon-desktop dock left         # bottom, left or right
+    valcon-desktop bar-hiding autohide   # show the bar at the top only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
 A theme changes the wallpaper, colors and terminal together, but keeps a wallpaper or accent
 color that you chose. To follow the theme again, use `theme` as the value. Your own pictures
 are copied to `~/.local/share/wallpapers`, so they stay when the original is gone.
+
+Windows snap side by side: each new one takes a part of the free space. `Meta` with an arrow
+key moves a window to that side, `Meta+Alt` with an arrow key goes to another one, and
+`Meta+Shift+F` lets a window float. Steam, games, System Settings and small windows with a few
+choices keep their own size.
 
 `Meta+/` shows every shortcut, with a search field. `Meta` keys control the desktop and
 `Ctrl+Shift` keys the terminal. You can change them all from there.
@@ -109,6 +116,10 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal font-size 15     # change one; "default" undoes it
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
+
+The prompt is the folder on the accent color, then the git branch and the Python environment.
+How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
+brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
 `Alt+S` splits the terminal in the direction that fits, and `Alt+Shift+S` puts the new part below.
 
@@ -124,10 +135,27 @@ machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
 or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
 through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
-The top bar appears when the pointer touches the top edge of the screen, and hides again
-after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
-applications, files and settings, or right-click an application to pin it. The dock below
-hides when a window needs the space.
+The dock at the bottom holds your applications and makes room when a window needs its place. A
+minimized window flows into its icon there. The thin bar at the top has the clock, the status
+icons and the power button.
+
+The falcon button at the top left, or the Meta key, opens the Start menu. It shows
+every application at once, and typing searches applications, files and settings. Right-click an
+application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
+desktop opens with a double-click, moves by dragging and goes away with the Delete key.
+
+`Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
+calculates: type `12*7`.
+
+A home folder from an older Valcon still has the bar and the dock of that time. It gets the
+new ones, and the new look of its theme, a few seconds after the first login.
+
+Files and folders are found by name, in your home folder. There is no index and nothing runs in
+the background: the names are read when you search and forgotten ten seconds later. In a home
+folder with 150,000 files that takes 0.15 seconds. Hidden folders, other disks and the folders of
+clients (`~/engagements` and `~/Vaults`) are left out, so that no client's name shows up while
+somebody looks at your screen. To search inside files as well, turn on **File Search** in System
+Settings, and then the result type of the same name under **Plasma Search**.
 
 ### Unlock with a finger
 
@@ -163,12 +191,20 @@ in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` a
 because it would stop the whole picture (`usr/share/valcon/without-3d/kwinrc`). To choose yourself, put
 `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
+The lighter drawing has two limits with the screen's scale:
+
+- It leaves old pixels at the right and bottom edges when the screen size divided by the
+  scale is not a whole number, such as 105 % on 1920x1080. At each login
+  `valcon-screen-scale` moves such a scale to the nearest clean one.
+- After you change the scale in Settings, the background can keep the wrong size until you
+  log out and in again.
+
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
 larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Use a VPN
 
-The shield in the top bar turns your own WireGuard or OpenVPN connection on and off, can block
+The shield in the bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
 all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
 comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
@@ -215,6 +251,9 @@ Valcon's own apps, or those that you name. `tests/settings_test.py` works the
 controls of Valcon Settings and asks the system whether each one took effect.
 `tests/fake_reader.py` stands in for a fingerprint reader.
 `tests/test_welcome.py` checks the tour without a virtual machine and needs only PySide6.
+`tests/test_customize.py` opens every page of Valcon Customize in every size that snapping
+gives. It runs in a few seconds in the file system of a build.
+`tests/test_firefox.py` checks Firefox's bookmarks bar. It needs firefox-esr.
 `tests/test_early_start.py` checks that the early start leaves only one device manager.
 `tests/rescue_test.py` crashes, freezes and overfills the system.
 `tests/security_test.py` attacks an installed system with security mode on and off.
@@ -287,22 +326,24 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `installer/` | The installer: its packages, settings, look and last step |
 | `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
-| `desktops/kde/themes/` | One file of colors per theme, and the panel layout |
-| `desktops/kde/wallpapers/` | Draws the wallpapers that belong to no theme |
+| `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
+| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/ksvg/` | Builds KDE's KSvg library with two fixes, see [Keep it fast](#keep-it-fast) |
 | `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
-| `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
-| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the top bar, one lists the windows without 3D acceleration |
+| `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
+| `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
+| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
-| `desktops/kde/krohnkite.patch` | Repairs turning window tiling off |
+| `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
 | `undo/` | [Going back](undo/README.md) to how the system was before an update |
 | `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
@@ -382,6 +423,11 @@ until the desktop is ready.
   soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
   writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
+- **The start menu shows names as pictures,** because GRUB's letters are coarse, and with Secure
+  Boot it uses only the thin ones that it brings along. `start_menu.py` draws a picture for each
+  known entry, which finds it by its first `--class`. When an installed system has an entry without
+  a picture, such as another Linux, or the same one twice, `45_valcon` lets GRUB write all names.
+  The kernels under "Advanced options" are always written by GRUB.
 
 ### Shutdown
 
@@ -469,9 +515,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 
 ## Known gaps
 
-- Konsole drops the logo from its greeting when the window is resized.
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- The lock screen is Plasma's own, with Valcon's wallpaper and colors. Its clock covers the falcon.
 - Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of

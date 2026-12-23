@@ -114,7 +114,7 @@ class Keyboard(Page):
 
     def layout_row(self, i, key):
         name = self.variants.get(key) if key[1] else self.plain.get(key[0])
-        row = Row(name or "-".join(key), "Used after login" if i == 0 and len(self.chosen) > 1 else "")
+        row = Row(name or "-".join(key), "Used after login" if i == 0 and len(self.chosen) > 1 else "", icon="keyboard")
         rest = [other for other in self.chosen if other != key]
         if i:
             row.line.addWidget(button("Use first", lambda: self.do(lambda: set_layouts([key, *rest]))))

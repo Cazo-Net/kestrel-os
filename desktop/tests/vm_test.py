@@ -5,7 +5,7 @@ QEMU stands in for VMware and VirtualBox: it uses the disk from the finished dow
 the same kinds of disk and network devices as the machine's settings. The graphics are
 QEMU's own, because Linux's driver for VMware's graphics doesn't work with QEMU's copy of
 them. It can't show that those programs accept the settings either; for VirtualBox,
-VBoxManage imports the file first, where it is installed. No real disk is attached. Needs
+VBoxManage opens the machine first, where it is installed. No real disk is attached. Needs
 tesseract and Pillow.
 Results go to tests/results/vm-<machine>/.
 """
@@ -57,18 +57,22 @@ class VM(InstallVM):
 
 def unpack(machine, package, work):
     """The disk inside the download."""
+    subprocess.run(["unzip", "-q", package, "-d", work], check=True)
     if machine == "vmware":
-        subprocess.run(["unzip", "-q", package, "-d", work], check=True)
         return work / "Valcon/Valcon.vmdk"
     if shutil.which("VBoxManage"):
-        subprocess.run(["VBoxManage", "import", package, "--vsys", "0", "--basefolder", work,
-                        "--options", "importtovdi"], check=True)
-        disk, = work.rglob("*.vdi")
-        return disk
-    subprocess.run(["tar", "-xf", package, "-C", work], check=True)
-    # Machines write to the packed disk only after an import.
-    subprocess.run(["qemu-img", "convert", "-O", "vdi", work / "valcon-disk.vmdk", work / "disk.vdi"], check=True)
-    return work / "disk.vdi"
+        # Takes the machine into VirtualBox's list and out again. Opens the disk, but doesn't start it.
+        settings = str(work / "Valcon/Valcon.vbox")
+        subprocess.run(["VBoxManage", "registervm", settings], check=True)
+        try:
+            subprocess.run(["VBoxManage", "showmediuminfo", "disk", str(work / "Valcon/Valcon.vdi")], check=True)
+            info = subprocess.run(["VBoxManage", "showvminfo", "Valcon OS", "--machinereadable"],
+                                  check=True, capture_output=True, text=True).stdout
+        finally:
+            subprocess.run(["VBoxManage", "unregistervm", "Valcon OS"], check=True)
+        if 'VMState="poweroff"' not in info or "Valcon.vdi" not in info:
+            raise SystemExit("VirtualBox can't use this machine:\n" + info)
+    return work / "Valcon/Valcon.vdi"
 
 
 def main():
@@ -79,7 +83,7 @@ def main():
     p.add_argument("--power-cut", action="store_true", help="switch the machine off while its disk is encrypted")
     p.add_argument("--work", type=pathlib.Path, required=True, help="new folder for the virtual disk")
     a = p.parse_args()
-    package = a.file or TOP / f"output-desktop/valcon-{VERSION}-{a.machine}.{'zip' if a.machine == 'vmware' else 'ova'}"
+    package = a.file or TOP / f"output-desktop/valcon-{VERSION}-{a.machine}.zip"
     results = pathlib.Path(__file__).resolve().parent / f"results/vm-{a.machine}{'' if a.encrypt else '-plain'}{'-power-cut' if a.power_cut else ''}"
     results.mkdir(parents=True, exist_ok=True)
     a.work.mkdir(parents=True)

@@ -19,7 +19,7 @@ import threading
 import unittest
 from unittest import mock
 
-sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps"]
+sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps", "/desktop/desktops/kde/includes/usr/lib/valcon"]
 from addon_case import AddonCase, WindowCase, sh, snapshot
 from valcon_apps import addon
 from valcon_apps.addon import Problem

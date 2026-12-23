@@ -42,6 +42,21 @@ host's bootloader or disks.
 
 Buildroot is fetched into `upstream/` and is never modified or committed here.
 
+## Check a download
+
+Every Valcon download comes with a list of checksums and a signature. The signature is made
+with Valcon's archive signing key, so you can tell that a download really comes from CAZO,
+even if someone takes over the website. The key's fingerprint is:
+
+```
+EAE5 9066 814E 8F90 3B6D  C82A 115A 75FF 920E 3C6E
+```
+
+The download page explains the steps. Check this fingerprint against the one the website
+shows as well, because this repository and the website are two separate places: a forger
+would have to change both. The private half of the key is never in this repository, on the
+server, or in a chat.
+
 ## Licenses
 
 Each upstream component keeps its own license. `make legal-info` collects the license

@@ -744,10 +744,10 @@ class LookTest(unittest.TestCase):
     def test_newer_commands_are_used_when_present(self):
         newer = self.home / "valcon-desktop"
         newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"
-                         "valcon-desktop bar left|right\nvalcon-desktop bar-hiding none|autohide\n")
+                         "valcon-desktop bar-hiding none|autohide\n")
         with mock.patch.object(look, "DESKTOP", str(newer)):
             self.assertNotIn("dock", look.settings())
-            self.assertIn("bar", look.settings())
+            self.assertIn("bar-hiding", look.settings())
             for (setting, value), command in ((("accent", "pink"), ["accent", "#ffc0cb"]), (("accent", "default"), ["accent", "theme"]),
                                               (("wallpaper", "aurora"), ["wallpaper", "aurora"]),
                                               (("bar-hiding", "always"), ["bar-hiding", "autohide"])):

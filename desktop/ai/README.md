@@ -27,6 +27,10 @@ The model server runs in its own sandbox and is reached through a socket in the 
 
 ## Settings, effort and models
 
+In the window, effort is beside the question box. The gear opens one page with effort, the models (use, download,
+cancel, remove, add your own file), memory, processor cores and the scan limits. A change that the model cannot
+start with is given up, and the one that worked comes back. In a terminal:
+
     valcon-ai settings                  # every setting and what it does
     valcon-ai effort high               # low, medium or high
     valcon-ai model                     # the models: which are here, which is in use
@@ -47,7 +51,7 @@ model server still runs without it. A user's own file runs in the same sandbox.
 ## Changing the look
 
 Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
-It can change the theme, accent colour, wallpaper, text size, dock, tiling, gaps and workspaces, and the terminal's
+It can change the theme, accent colour, wallpaper, text size, bar, window snapping, gaps and workspaces, and the terminal's
 settings on images that have `valcon-terminal`. For other things it can open the right settings page.
 
 To undo, press Undo under the answer, or type `undo`. The last 20 changes are kept. The same changes work without

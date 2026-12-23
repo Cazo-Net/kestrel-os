@@ -100,4 +100,4 @@ class Sound(Page):
     def program_row(self, index, name):
         slider = Slider()
         slider.chosen.connect(lambda n: self.do(lambda: run("pactl", "set-sink-input-volume", index, f"{n}%")))
-        return Row(name, "", slider)
+        return Row(name, "", slider, icon="volume")

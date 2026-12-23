@@ -212,7 +212,10 @@ def write_menu(found):
 	}}
 """)
     # /etc/grub.d/11_valcon-undo sets the title: it says more after a start that failed.
-    text = 'submenu "$valcon_undo_title" --class undo --class valcon --id valcon-undo {\n' + "".join(entries) + "}\n" if entries else ""
+    text = "".join(entries)
+    if entries:   # The menu shows pictures of names. In here GRUB writes them itself, with the theme that has letters.
+        text = ('submenu "$valcon_undo_title" --class undo --class valcon --id valcon-undo {\n'
+                '\tif [ -n "$valcon_letters" ]; then set theme=$valcon_letters; fi\n' + text + "}\n")
     # Kernel options may use variables, and entries in a submenu see only those that are exported.
     text = "".join(f"export {v}\n" for v in sorted(variables)) + text
     write(MENU, text, 0o600)

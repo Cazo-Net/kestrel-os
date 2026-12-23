@@ -312,7 +312,7 @@ class Stream(QWidget):
         p.setOpacity(opacity)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self.palette().color(Role.Highlight))
-        p.drawRoundedRect(QRectF(x - 4 if side == 0 else x + 1, n.y - max(8.0, n.stack) / 2 - 1, 3, max(8.0, n.stack) + 2), 1.5, 1.5)
+        p.drawRect(QRectF(x - 4 if side == 0 else x + 1, n.y - max(8.0, n.stack) / 2 - 1, 3, max(8.0, n.stack) + 2))
         area = QRectF(4, n.y - ROW / 2, x - 16, ROW) if side == 0 else QRectF(x + 12, n.y - ROW / 2, self.width() - x - 14, ROW)
         if side == 0 and n.key != MORE:
             ui.program_icon(n.icon).paint(p, QRect(4, round(n.y) - 12, 24, 24))

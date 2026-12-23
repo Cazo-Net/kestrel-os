@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 
-// A text field in the strip. The line below it is amber while it has the focus.
+// A text field in the strip. Its drawing is amber while it has the focus.
 Controls.TextField {
     id: field
     property string path
@@ -20,12 +20,7 @@ Controls.TextField {
             x: 18
             anchors.verticalCenter: parent.verticalCenter
             path: field.path
-        }
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 2
-            color: config.accent
-            visible: field.activeFocus
+            ink: field.activeFocus ? config.accent : config.muted
         }
     }
 }

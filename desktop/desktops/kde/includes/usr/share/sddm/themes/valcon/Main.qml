@@ -91,7 +91,7 @@ Rectangle {
                 Text {
                     id: digits
                     y: -font.pixelSize * 0.442
-                    text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm" : "HH:mm")
+                    text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
                     color: "#F4F6F8"
                     font { family: config.clockFont; pixelSize: root.small ? 110 : 150; letterSpacing: -2 }
                 }
@@ -125,10 +125,13 @@ Rectangle {
                 NumberAnimation { target: strip; property: "slide"; to: 0; duration: 80; easing.type: Easing.OutCubic }
             }
 
-            Rectangle {
-                anchors { fill: parent; rightMargin: enter.width }
-                color: config.sheet
-                border.color: config.line
+            Valcon.Card {
+                anchors.fill: parent
+                radius: 16
+                cut: 24
+                base: config.sheet
+                ink: config.text
+                edge: user.activeFocus || password.activeFocus ? config.accent : over(0.2)
             }
             Field {
                 id: user
@@ -171,10 +174,15 @@ Rectangle {
                 Keys.onReturnPressed: click()
                 Keys.onEnterPressed: click()
                 onClicked: root.login()
-                background: Valcon.Cut {
-                    corner: 20
-                    color: enter.down ? Qt.darker(config.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(config.accent, 1.15)
-                                                                                                         : config.accent
+                background: Item {
+                    Valcon.Card {
+                        anchors { fill: parent; margins: 6 }
+                        radius: 11
+                        cut: 21
+                        base: enter.down ? Qt.darker(config.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(config.accent, 1.15)
+                                                                                                             : config.accent
+                        ink: "white"
+                    }
                 }
                 contentItem: Item {
                     Line {

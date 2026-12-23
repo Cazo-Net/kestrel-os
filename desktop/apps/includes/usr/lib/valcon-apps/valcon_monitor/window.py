@@ -185,7 +185,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         disks = Card(label("Storage", "heading"), self.disks, 1)
         grid.addWidget(busy, 2, 0)
         grid.addWidget(disks, 2, 1)
-        return ui.page(grid, margins=16)
+        return ui.Scroll(ui.page(grid, margins=16))
 
     def chart_card(self, title, chart):
         chart.setAccessibleName(title)

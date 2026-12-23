@@ -1,11 +1,11 @@
 #include "places.h"
 
 #include <KFilePlacesModel>
-#include <QPainter>
+#include <QEvent>
 #include <Solid/Device>
 #include <Solid/StorageAccess>
 
-static const int ICON = 22, MARGIN = 4;	// the view adds this much to the height of an icon or a line
+static const int ICON = 22;
 
 Places::Places(KFilePlacesModel *model, QWidget *parent)
 	: KFilePlacesView(parent)
@@ -18,6 +18,7 @@ Places::Places(KFilePlacesModel *model, QWidget *parent)
 	setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	setMinimumWidth(130);
 	setAccessibleName(QStringLiteral("Places"));
+	color();
 	setTeardownFunction([this, model](const QModelIndex &index) {
 		const Solid::Device device = model->deviceForIndex(index);
 		if (const auto *disk = device.as<Solid::StorageAccess>(); disk && disk->isAccessible())
@@ -26,14 +27,20 @@ Places::Places(KFilePlacesModel *model, QWidget *parent)
 	});
 }
 
-/** A bar marks the place that the window shows, as in the lists of Valcon's other apps. */
-void Places::paintEvent(QPaintEvent *event)
+/** The place that the window shows is lit, and its name keeps its color. Valcon's style does that for such a palette. */
+void Places::color()
 {
-	KFilePlacesView::paintEvent(event);
-	const QModelIndexList chosen = selectedIndexes();
-	if (chosen.isEmpty())
+	QPalette colors = palette();
+	if (colors.brush(QPalette::HighlightedText) == colors.brush(QPalette::Text))
 		return;
-	QRect r = visualRect(chosen.first());
-	r.setTop(r.bottom() + 1 - std::max(ICON, fontMetrics().height()) - MARGIN);	// above it can be the heading of its group
-	QPainter(viewport()).fillRect(r.left(), r.top(), 3, r.height(), palette().color(QPalette::Highlight));
+	for (const auto group : {QPalette::Active, QPalette::Inactive})
+		colors.setBrush(group, QPalette::HighlightedText, colors.brush(group, QPalette::Text));
+	setPalette(colors);
+}
+
+void Places::changeEvent(QEvent *event)
+{
+	KFilePlacesView::changeEvent(event);
+	if (event->type() == QEvent::PaletteChange)
+		color();
 }

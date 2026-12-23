@@ -1,11 +1,11 @@
 """The report window. It shows checked results only; the file itself never reaches Qt."""
 import json
 import os
+import sys
 
 from PySide6.QtCore import QStandardPaths, Qt, QThread, Signal
-from PySide6.QtGui import QFont, QGuiApplication, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-                               QProgressBar, QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QFileDialog, QGridLayout, QMessageBox, QProgressBar, QStackedWidget, QVBoxLayout, QWidget
 
 import catalogue
 import inspector
@@ -13,7 +13,11 @@ import malware
 import report as reports
 from sandbox import InspectorError, clean
 
-COLOURS = {catalogue.HIGH: "#f06262", catalogue.MEDIUM: "#f09e48", catalogue.NOTE: "#8e9bad"}
+sys.path.append("/usr/lib/valcon-apps")
+from valcon_apps import ui  # noqa: E402
+from valcon_apps.ui import surface  # noqa: E402
+
+ICONS = {catalogue.HIGH: "alert-triangle", catalogue.MEDIUM: "zoom-in", catalogue.NOTE: "info-circle"}
 
 
 class Work(QThread):
@@ -49,19 +53,13 @@ class Update(QThread):
             self.failed.emit(f"The malware database could not be updated ({type(e).__name__}).")
 
 
-def label(text, size=0, bold=False, dim=False, mono=False):
+def label(text, kind="", muted=False, mono=False):
     """Text is always plain, so nothing in a report can be read as formatting or a link."""
-    w = QLabel()
-    w.setTextFormat(Qt.TextFormat.PlainText)
-    w.setText(text)
-    w.setWordWrap(True)
-    w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    font = QFont("JetBrains Mono") if mono else w.font()
-    font.setPointSizeF(max(8.0, w.font().pointSizeF() + size))
-    font.setBold(bold)
-    w.setFont(font)
-    if dim:
-        w.setForegroundRole(w.foregroundRole().PlaceholderText)
+    w = ui.label(text, kind, muted, select=True)
+    if mono:
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        font.setPointSizeF(font.pointSizeF() * .92)
+        w.setFont(font)
     return w
 
 
@@ -70,91 +68,103 @@ def breakable(text):
     return "\u200b".join(text[i:i + 24] for i in range(0, len(text), 24)) if max(map(len, text.split(" "))) > 40 else text
 
 
-class Page(QScrollArea):
-    def __init__(self):
-        super().__init__()
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        inner = QWidget()
-        self.box = QVBoxLayout(inner)
-        self.box.setContentsMargins(16, 16, 16, 16)
-        self.box.setSpacing(12)
-        self.setWidget(inner)
-
-
-def card(level, *widgets):
-    frame = QFrame()
-    frame.setObjectName("card")
-    frame.setStyleSheet(f"#card {{ border: 1px solid palette(mid); border-left: 4px solid {COLOURS[level]};"
-                        " border-radius: 6px; background: palette(base); }")
-    box = QVBoxLayout(frame)
-    box.setContentsMargins(14, 10, 14, 12)
-    box.setSpacing(4)
-    for w in widgets:
-        box.addWidget(w)
-    return frame
-
-
 def finding_card(f):
-    level = label(catalogue.LEVEL_NAMES[f["level"]], -1, bold=True)
-    level.setStyleSheet(f"color: {COLOURS[f['level']]}")
-    parts = [level, label(f["title"], 1, bold=True), label(f["meaning"])]
+    words = [surface.words(catalogue.LEVEL_NAMES[f["level"]], .86, 600, "quiet" if f["level"] == catalogue.NOTE else "text"),
+             label(f["title"], "heading"), label(f["meaning"])]
     for e in f["evidence"]:
         where, what = reports.evidence_text(e)
-        parts += [label(where, -1, dim=True), label(breakable(what), -1, mono=True)]
+        words += [label(where, "note"), label(breakable(what), mono=True)]
     if reports.more(f):
-        parts.append(label(reports.more(f), -1, dim=True))
-    return card(f["level"], *parts)
+        words.append(label(reports.more(f), "note"))
+    badge = surface.Badge(ICONS[f["level"]])
+    return ui.Card(ui.box(badge, 1), ui.page(*words, gap=5), across=True, gap=16,
+                   warm={catalogue.HIGH: .16, catalogue.MEDIUM: .07}.get(f["level"], 0))
 
 
-class Window(QWidget):
-    def __init__(self, path):
+def middle(*parts):
+    """A page that scrolls, with its parts below each other in the middle of the window."""
+    column = ui.page(*parts, 1, gap=12)
+    column.setMaximumWidth(1000)
+    side = ui.box(across=True, margins=(28, 14, 28, 24))
+    side.addStretch(1)
+    side.addWidget(column, 1000)
+    side.addStretch(1)
+    page = QWidget()
+    page.setLayout(side)
+    return ui.Scroll(page)
+
+
+class Window(ui.ThemeWatch, QWidget):
+    def __init__(self, path=""):
         super().__init__()
         self.path, self.report, self.work = path, None, None
-        self.setWindowTitle(f"{clean(os.path.basename(path), 80)} - Valcon Inspector")
-        self.resize(860, 720)
+        self.resize(900, 760)
+        self.setAcceptDrops(True)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         QShortcut(QKeySequence.StandardKey.Close, self, self.close)
         QShortcut(QKeySequence("Esc"), self, self.close)
-        self.inspect()
+        self.inspect() if path else self.show_start()
 
-    def page(self):
-        """Replace what the window shows with an empty page below the file's name."""
+    def page(self, page):
+        """Replace what the window shows."""
         if old := self.layout().takeAt(0):
             old.widget().hide()
             old.widget().deleteLater()
-        body = QWidget()
-        self.box = QVBoxLayout(body)
-        self.box.setContentsMargins(20, 18, 20, 16)
-        self.box.setSpacing(12)
-        self.box.addWidget(label(breakable(clean(os.path.basename(self.path))), 5, bold=True))
-        self.layout().addWidget(body)
+        self.layout().addWidget(page)
 
-    def busy(self, work, finished):
+    def show_start(self):
+        self.setWindowTitle("Valcon Inspector")
+        self.page(ui.Opening("paper", "What is in this file?", "Choose a file, or drop it here. Nothing in it is opened, run or sent anywhere.",
+                             ui.points(("bug", "Known malware", "Compared with a database that stays on this computer."),
+                                       ("eye", "Tricks that hide", "False names, hidden programs, and scripts inside documents."),
+                                       ("file-report", "A report with proof", "Each finding shows where in the file it stands, and what was not checked.")),
+                             actions=[surface.Button("Choose a file", self.choose, "folder", main=True)]))
+
+    def choose(self):
+        path = QFileDialog.getOpenFileName(self, "Choose a file to inspect", os.path.dirname(self.path) or os.path.expanduser("~"))[0]
+        if path:
+            self.look_at(path)
+
+    def look_at(self, path):
+        self.path = path
+        self.inspect()
+
+    def busy_now(self):
+        return bool(self.work and self.work.isRunning())
+
+    def dragEnterEvent(self, event):
+        if not self.busy_now() and any(url.isLocalFile() for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        event.acceptProposedAction()
+        self.look_at(next(url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()))
+
+    def name(self):
+        return clean(os.path.basename(self.path), 80)
+
+    def busy(self, work, finished, *parts):
         """Show the progress of a thread, then go on with `finished` or the failure."""
-        self.page()
-        status = label("Starting")
         bar = QProgressBar()
         bar.setRange(0, 0)
         bar.setTextVisible(False)
-        self.box.addWidget(status)
-        self.box.addWidget(bar)
-        self.box.addStretch()
+        page = ui.Opening("paper", breakable(self.name()), "Starting", bar, *parts)
+        self.page(page)
         self.work = work
-        work.progress.connect(status.setText)
+        work.progress.connect(page.note.setText)
         work.done.connect(finished)
         work.start()
 
     def inspect(self):
+        self.setWindowTitle(f"{self.name()} - Valcon Inspector")
         work = Work(self.path, self)
         work.failed.connect(self.show_failure)
         self.busy(work, self.show_report)
 
     def show_failure(self, text):
-        self.page()
-        self.box.addWidget(card(catalogue.MEDIUM, label("No report", 1, bold=True), label(text)))
-        self.box.addStretch()
+        self.page(ui.Opening("paper", "No report", text, label(breakable(self.name()), "strong"),
+                             actions=[surface.Button("Choose another file", self.choose, "folder", main=True)]))
 
     def update_database(self):
         ask = QMessageBox(QMessageBox.Icon.Question, "Malware database", malware.ABOUT_UPDATE, parent=self)
@@ -166,10 +176,7 @@ class Window(QWidget):
             return
         work = Update(self)
         work.failed.connect(self.update_failed)
-        self.busy(work, self.inspect)
-        stop = QPushButton("Stop")
-        stop.clicked.connect(work.requestInterruption)
-        self.box.addWidget(stop, 0, Qt.AlignmentFlag.AlignRight)
+        self.busy(work, self.inspect, ui.box(1, ui.button("Stop", work.requestInterruption), across=True))
 
     def update_failed(self, text):
         self.show_report(self.report)
@@ -177,72 +184,63 @@ class Window(QWidget):
 
     def database_row(self):
         state = self.report["malware_database"]
-        text = f"Malware database: {malware.age_text(state)}." if state else \
-            "Known malware was not checked, because the malware database is not on this computer."
+        text = f"{malware.age_text(state)}." if state else "It is not on this computer, so known malware was not checked."
         if state and state["old"]:
             text += " Newer malware may be missed."
-        row = QHBoxLayout()
-        row.addWidget(label(text, -1), 1)
-        button = QPushButton("Update database" if state else "Download database")
-        button.clicked.connect(self.update_database)
-        row.addWidget(button)
-        return row
+        return surface.Rows(surface.Row("Malware database", text[:1].upper() + text[1:],
+                                        ui.button("Update" if state else "Download", self.update_database), "database"))
 
     def show_report(self, r):
-        self.page()
         self.report = r
         level = r["summary"]["level"]
         if level == catalogue.NOTE and r["summary"]["incomplete"]:
             level = catalogue.MEDIUM
-        self.box.addWidget(card(level, label(r["summary"]["text"], 1, bold=True)))
+        copy = ui.button("Copy SHA-256", lambda: QGuiApplication.clipboard().setText(r["file"]["sha256"]))
+        verdict = ui.Card(ui.box(surface.Badge(ICONS[level]), 1),
+                          ui.page(surface.words(breakable(self.name()), 1.5, 600, "loud"), label(r["summary"]["text"]),
+                                  ui.box(surface.Button("Save report", self.save, "download", main=True), copy,
+                                         ui.button("Another file", self.choose), 1, across=True, margins=(0, 10, 0, 0), gap=10), gap=6),
+                          across=True, margins=22, gap=18, warm={catalogue.HIGH: .2, catalogue.MEDIUM: .09}.get(level, 0))
 
-        findings = Page()
-        for f in r["findings"]:
-            findings.box.addWidget(finding_card(f))
-        if not r["findings"]:
-            findings.box.addWidget(label("Nothing was found by the checks that ran. The Not checked tab lists what they "
-                                         "could not see."))
-        findings.box.addStretch()
-
-        facts = Page()
+        findings = [finding_card(f) for f in r["findings"]] or [ui.Card(label(
+            "Nothing was found by the checks that ran. The page \"Not checked\" lists what they could not see."))]
+        if not r["malware_database"] or r["malware_database"]["old"]:
+            findings.append(self.database_row())
         grid = QGridLayout()
         grid.setHorizontalSpacing(20)
         grid.setVerticalSpacing(8)
         grid.setColumnStretch(1, 1)
         for n, (k, v) in enumerate(reports.file_rows(r)):
-            grid.addWidget(label(k, dim=True), n, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(label(k, muted=True), n, 0, Qt.AlignmentFlag.AlignTop)
             grid.addWidget(label(breakable(v), mono=k.startswith(("SHA", "MD5"))), n, 1)
-        grid.setColumnMinimumWidth(0, 200)
-        facts.box.addLayout(grid)
-        facts.box.addStretch()
+        grid.setColumnMinimumWidth(0, 170)
+        gaps = [ui.Card(label("This report cannot tell you", "heading"), *(label("•  " + n) for n in r["not_checked"]))] if r["not_checked"] else []
+        ran = [surface.Row(c["title"], "" if c["status"] == "done" else "Did not finish. " + c["detail"],
+                           icon="shield-check" if c["status"] == "done" else "alert-triangle") for c in r["checks"]]
 
-        gaps = Page()
-        gaps.box.addWidget(label("This report cannot tell you about the following.", bold=True))
-        for n in r["not_checked"]:
-            gaps.box.addWidget(label("•  " + n))
-        gaps.box.addWidget(label("Checks that ran", bold=True))
-        for c in r["checks"]:
-            gaps.box.addWidget(label(f"•  {c['title']}: " + ("finished" if c["status"] == "done"
-                                                             else "did not finish. " + c["detail"])))
-        gaps.box.addStretch()
-
-        tabs = QTabWidget()
-        tabs.setDocumentMode(True)
-        tabs.addTab(findings, f"Findings ({len(r['findings'])})")
-        tabs.addTab(facts, "File details")
-        tabs.addTab(gaps, "Not checked")
-        self.box.addWidget(tabs, 1)
-
-        self.box.addLayout(self.database_row())
-        row = QHBoxLayout()
-        row.addWidget(label("Analyzed on this computer. The file was not opened, run, changed or sent.", -1, dim=True), 1)
-        copy = QPushButton("Copy SHA-256")
-        copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(r["file"]["sha256"]))
-        save = QPushButton(QIcon.fromTheme("document-save"), "Save report")
-        save.clicked.connect(self.save)
-        row.addWidget(copy)
-        row.addWidget(save)
-        self.box.addLayout(row)
+        pages = QStackedWidget()
+        for parts in (findings, [ui.Card(grid)], [*gaps, label("Checks that ran", "heading"), surface.Rows(*ran), self.database_row()]):
+            pages.addWidget(middle(*parts))
+        names = (f"Findings ({len(r['findings'])})", "File details", "Not checked")
+        tabs = surface.Segments(enumerate(names))
+        tabs.show_value(0)
+        tabs.chosen.connect(pages.setCurrentIndex)
+        note = label("Checked on this computer. The file was not opened, run, changed or sent.", "note")
+        note.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        row = ui.box(tabs, note, across=True, gap=14)
+        row.setStretch(1, 1)
+        head = ui.page(verdict, row, gap=14)
+        head.setMaximumWidth(1000)
+        across = ui.box(across=True, margins=(28, 24, 28, 0))
+        across.addStretch(1)
+        across.addWidget(head, 1000)
+        across.addStretch(1)
+        whole = QWidget()
+        column = ui.box(gap=0)
+        column.addLayout(across)
+        column.addWidget(pages, 1)
+        whole.setLayout(column)
+        self.page(whole)
 
     def save(self):
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or os.path.expanduser("~")
@@ -263,19 +261,20 @@ class Window(QWidget):
 
     def closeEvent(self, event):
         self.hide()
-        self.work.requestInterruption()
-        self.work.wait()        # every step has a time limit
+        if self.work:
+            self.work.requestInterruption()
+            self.work.wait()        # every step has a time limit
         event.accept()
 
 
 def main(args):
     app = QApplication(args[:1])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
     app.setApplicationName("valcon-inspector")
     app.setApplicationDisplayName("Valcon Inspector")
     app.setDesktopFileName("valcon-inspector")
     app.setWindowIcon(QIcon.fromTheme("valcon", QIcon.fromTheme("document-preview")))
-    paths = args[1:] or QFileDialog.getOpenFileName(None, "Choose a file to inspect", os.path.expanduser("~"))[:1]
-    windows = [Window(p) for p in paths if p]
+    windows = [Window(p) for p in args[1:]] or [Window()]
     for w in windows:
         w.show()
-    return app.exec() if windows else 0
+    return app.exec()

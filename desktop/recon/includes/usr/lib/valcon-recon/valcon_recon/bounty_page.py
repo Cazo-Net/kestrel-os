@@ -3,24 +3,17 @@ import datetime
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
-                               QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QPlainTextEdit, QSizePolicy, QSpinBox,
+                               QStackedWidget, QWidget)
 
 from valcon_ai.scope import ScopeError
 from valcon_ai.text import clean, line
 
 from . import bounty, platforms
-from .look import card, label
+from .look import button, card, label, surface, ui
 from .space import Busy
 
 SHOWN = 200     # rows of one list
-
-
-def button(text, action, name=""):
-    b = QPushButton(text, objectName=name)
-    b.setAutoDefault(False)
-    b.clicked.connect(lambda: action())
-    return b
 
 
 def rows(title, texts, about=""):
@@ -80,81 +73,60 @@ class Start(QStackedWidget):
 
     @staticmethod
     def make_page():
-        page = QScrollArea(objectName="side")
-        page.setWidgetResizable(True)
-        page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        inside = QWidget(objectName="inside")
-        across = QHBoxLayout(inside)
-        across.setContentsMargins(24, 24, 24, 24)
-        middle = QVBoxLayout()
-        middle.setSpacing(12)
+        """A page with cards below each other, and the layout that they go into."""
+        middle = ui.box(gap=14)
         middle.setAlignment(Qt.AlignmentFlag.AlignTop)
+        column = QWidget()
+        column.setLayout(middle)
+        column.setMaximumWidth(860)
+        column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        across = QHBoxLayout()
         across.addStretch(1)
-        across.addLayout(middle, 6)
+        across.addWidget(column, 1000)
         across.addStretch(1)
-        page.setWidget(inside)
-        return page, middle
-
-    @staticmethod
-    def at_left(b):
-        """A button at its own width, for a card, where it would fill the row."""
-        w = QWidget()
-        row = QHBoxLayout(w)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(b)
-        row.addStretch(1)
-        return w
+        return ui.Scroll(ui.page(across, 1, margins=(28, 22, 28, 28))), middle
 
     # Choose a program
 
     def make_choose(self):
-        page, middle = self.make_page()
-        middle.addWidget(button("‹ Back", self.left.emit), 0, Qt.AlignmentFlag.AlignLeft)
-        middle.addWidget(label("Start a bug bounty", "big"))
-        middle.addWidget(label("Choose a program. Valcon reads what may be tested and what may not, and refuses everything else. No scan starts by itself.", "muted"))
         self.error = label("", "strong")
         self.error.hide()
-        middle.addWidget(self.error)
-
         self.platform = QComboBox()
         for p in platforms.ALL:
             self.platform.addItem(p.title, p)
         self.platform.setAccessibleName("Platform")
         self.platform.currentIndexChanged.connect(self.choose_platform)
-        self.key_box, self.list_box = QWidget(), QWidget()
-        self.key_form = QFormLayout(self.key_box)
+        self.key_form = QFormLayout()
         self.key_form.setContentsMargins(0, 0, 0, 0)
-        column = QVBoxLayout(self.list_box)
-        column.setContentsMargins(0, 0, 0, 0)
+        self.key_box = QWidget()
+        self.key_box.setLayout(self.key_form)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search your programs")
         self.search.textChanged.connect(self.show_programs)
-        self.programs = QListWidget()
-        self.programs.setMinimumHeight(220)
-        self.programs.setSpacing(3)
+        self.programs = ui.rows()
+        self.programs.setMinimumHeight(260)
         self.programs.itemActivated.connect(self.pick)
         self.programs.itemClicked.connect(self.pick)
         self.state = label("", "small")
-        for w in (self.search, self.programs, self.state):
-            column.addWidget(w)
-        column.addWidget(button("Forget the key", self.forget), 0, Qt.AlignmentFlag.AlignLeft)
-        middle.addWidget(card(label("Pick one of your programs", "heading"), self.platform, self.key_box, self.list_box))
-
+        self.list_box = ui.page(self.search, self.programs, self.state, ui.box(button("Forget the key", self.forget), 1, across=True))
         self.source = QLineEdit()
         self.source.setPlaceholderText("https://hackerone.com/example, or the program's name")
         self.pasted, self.pasted_out = QPlainTextEdit(), QPlainTextEdit()
         for box, hint in ((self.pasted, "In scope, one on each line:\nexample.com\n*.example.com"), (self.pasted_out, "Out of scope, one on each line:\nblog.example.com")):
             box.setPlaceholderText(hint)
             box.setAccessibleName(hint.split(",")[0])
-            box.setFixedHeight(110)
+            box.setFixedHeight(92)
             box.setTabChangesFocus(True)
-        middle.addWidget(card(label("Or without a key", "heading"),
-                              label("On HackerOne, open the program's scope page and download its CSV file. For other platforms, copy the targets.", "muted"),
-                              label("The program's page or name", "small"), self.source,
-                              self.at_left(button("Open the CSV file...", self.open_file)),
-                              label("Or paste the targets", "small"), self.pasted, self.pasted_out,
-                              self.at_left(button("Read the targets", self.read_pasted))))
-        return page
+        with_key = ui.Card(label("Pick one of your programs", "heading"), self.platform, self.key_box, self.list_box, 1, gap=12)
+        without = ui.Card(label("Or without a key", "heading"),
+                          label("On HackerOne, open the program's scope page and download its CSV file. For other platforms, copy the targets.", "muted"),
+                          label("The program's page or name", "small"), self.source,
+                          ui.box(button("Open the CSV file...", self.open_file), 1, across=True),
+                          label("Or paste the targets", "small"), self.pasted, self.pasted_out,
+                          ui.box(button("Read the targets", self.read_pasted), 1, across=True), 1, gap=9)
+        return ui.Opening("hunt", "Start a bug bounty", "Choose a program. Valcon reads what may be tested and what may not, and refuses everything else. "
+                          "No scan starts by itself.", self.error, ui.Sides(with_key, without, (1, 1)),
+                          actions=[surface.Button("Back", self.left.emit, "arrow-left")])
 
     def say(self, text):
         self.error.setText(text)
@@ -198,11 +170,8 @@ class Start(QStackedWidget):
                 self.say(clean(str(e)))
                 return
             self.choose_platform()
-        buttons = QHBoxLayout()
-        buttons.addWidget(button("Show my programs", save, "go"))
-        buttons.addWidget(button("Get a key", lambda: QDesktopServices.openUrl(QUrl(p.keys))))
-        buttons.addStretch(1)
-        self.key_form.addRow(buttons)
+        self.key_form.addRow(ui.box(button("Show my programs", save, main=True), button("Get a key", lambda: QDesktopServices.openUrl(QUrl(p.keys))), 1,
+                                    across=True))
 
     def forget(self):
         self.platform.currentData().forget()
@@ -238,9 +207,7 @@ class Start(QStackedWidget):
         found = [p for p in self.found if all(w in f"{p[0]} {p[1]}".lower() for w in words)]
         self.programs.clear()
         for number, name, note in found[:SHOWN]:
-            item = QListWidgetItem(f"{name}   ·   {note}" if note else name)
-            item.setData(Qt.ItemDataRole.UserRole, number)
-            self.programs.addItem(item)
+            self.programs.addItem(ui.row(name, note, None, number))
         if self.found:
             self.state.setText(f"{len(found)} programs" + (f", the first {SHOWN} are shown. Search to find the others." if len(found) > SHOWN else ""))
 
@@ -285,13 +252,13 @@ class Start(QStackedWidget):
             return
         self.say("")
         self.program, self.plan = program, plan
-        self.empty(self.inside)
+        ui.clear(self.inside)
         add = self.inside.addWidget
-        add(button("‹ Back", lambda: self.setCurrentIndex(0)), 0, Qt.AlignmentFlag.AlignLeft)
-        add(label(line(program.name, 80), "big"))
-        add(label("This is what Valcon read. Compare it with the program's page before you go on.", "muted"))
-        if program.link:
-            add(button("Open the program's page", lambda: QDesktopServices.openUrl(QUrl(program.link))), 0, Qt.AlignmentFlag.AlignLeft)
+        page = [surface.Button("Open the program's page", lambda: QDesktopServices.openUrl(QUrl(program.link)), "link")] if program.link else []
+        self.inside.addLayout(ui.box(surface.Button("", lambda: self.setCurrentIndex(0), "arrow-left", name="Back"),
+                                     ui.box(surface.Line(line(program.name, 80), 1.7, 600, "loud"),
+                                            label("This is what Valcon read. Compare it with the program's page before you go on.", "muted"), gap=2),
+                                     *page, across=True, gap=14))
         for part in rule_cards({"alerts": program.alerts, "rules": program.rules, "unchecked": plan.unchecked,
                                 "notes": [(t, n) for t, n in plan.targets.items() if n]}):
             add(part)
@@ -333,28 +300,13 @@ class Start(QStackedWidget):
         form = QFormLayout()
         form.addRow(label("Header that the program asks for"), self.header)
         form.addRow(label("Most requests that it allows"), self.rate)
-        self.inside.addLayout(form)
         self.wrong = label("", "strong")
         self.wrong.hide()
-        add(self.wrong)
-        self.go, self.seal = button("Create and open in Recon", lambda: self.create(False), "go"), button("Create and open sealed workspace", lambda: self.create(True))
-        end = QHBoxLayout()
-        end.addWidget(self.go)
-        end.addWidget(self.seal)
-        end.addStretch(1)
-        self.inside.addLayout(end)
+        self.go, self.seal = button("Create and open in Recon", lambda: self.create(False), main=True), button("Create and open sealed workspace", lambda: self.create(True))
+        add(ui.Card(form, self.wrong, ui.box(1, self.seal, self.go, across=True), gap=14))
         self.count()
         self.check.verticalScrollBar().setValue(0)
         self.setCurrentIndex(1)
-
-    def empty(self, layout):
-        while layout.count():
-            item = layout.takeAt(0)
-            if w := item.widget():
-                w.hide()
-                w.deleteLater()
-            elif item.layout():
-                self.empty(item.layout())
 
     def box(self, entry, on):
         b = self.boxes[entry] = QCheckBox(entry)

@@ -95,7 +95,7 @@ class VM(LiveVM):
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
-            box = (across + box[0] - 8, above + box[1] - 8, across + box[2] + 8, above + box[3] + 8)
+            box = (across + box[0], above + box[1], across + box[2], above + box[3])   # without its round edge
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
@@ -292,18 +292,6 @@ def windows_disk(a):
     raw.unlink()
     sums = [hashlib.sha256(data).hexdigest() for data in ((head, noise, noise) if a.bitlocker else (noise, noise))]
     (a.work / "checksum").write_text("\n".join(sums))
-
-
-def bar_comes(vm):
-    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while time.time() < end:
-        vm.point(WIDTH // 2, HEIGHT // 2)
-        time.sleep(SLOW)
-        vm.point(WIDTH // 2, 0)
-        time.sleep(2 * SLOW)
-        if any(len(line) > 1 and line[0][2] < 40 for _, line in vm.words()):
-            return True
-    return False
 
 
 def answer_setup(vm, zone="", ask=True):
@@ -534,7 +522,10 @@ def log_in(vm, a, number, check):
     vm.type(PASSWORD)
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
-    check("The top bar comes out when the pointer touches its edge", bar_comes(vm))
+    end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
+    while not (home := vm.find("Open an app")) and time.time() < end:
+        time.sleep(3)
+    check("The desktop shows its home screen", home)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 

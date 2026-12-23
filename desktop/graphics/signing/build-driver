@@ -1,0 +1,77 @@
+#!/bin/bash
+# Build NVIDIA's open kernel modules for Valcon's kernels, as one package without signatures.
+# usage: build-driver FOLDER KERNEL..., such as: build-driver out 6.12.122+deb13-amd64
+#
+# It runs in a throwaway Debian container and needs Docker. NVIDIA's modules are MIT and GPL, so they may be passed on. The
+# rest of the driver may not: it still comes from NVIDIA's own package source.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+if [ "${1:-}" != --inside ]; then
+	folder=${1:?"usage: build-driver FOLDER KERNEL..."}
+	: "${2:?"usage: build-driver FOLDER KERNEL..."}"
+	mkdir -p "$folder"
+	exec docker run --rm ${APT_PROXY:+--network host -e "APT_PROXY=$APT_PROXY"} -v "$here:/signing:ro" \
+		-v "$here/../includes/usr/share/valcon-graphics:/sources:ro" -v "$(realpath "$folder"):/out" \
+		debian:trixie /signing/build-driver --inside "${@:2}"
+fi
+shift
+
+export DEBIAN_FRONTEND=noninteractive
+cp /sources/nvidia.sources /etc/apt/sources.list.d/
+cp /sources/nvidia.pref /etc/apt/preferences.d/
+echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list
+if [ -n "${APT_PROXY:-}" ]; then # it can't look into https. Signatures are still checked.
+	echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/apt/apt.conf.d/99proxy
+	sed -i 's,https://,http://,' /etc/apt/sources.list.d/nvidia.sources
+else
+	mv /etc/apt/sources.list.d/nvidia.sources /tmp/
+	apt-get -qq update && apt-get -qq install -y --no-install-recommends ca-certificates > /dev/null
+	mv /tmp/nvidia.sources /etc/apt/sources.list.d/
+fi
+apt-get -qq update
+headers=("${@/#/linux-headers-}")
+apt-get -qq install -y --no-install-recommends make gcc g++ xz-utils kmod dpkg-dev "${headers[@]}" > /dev/null
+cd /tmp
+apt-get -qq download nvidia-kernel-open-dkms
+dpkg-deb -x nvidia-kernel-open-dkms_*.deb source
+version=$(dpkg-deb -f nvidia-kernel-open-dkms_*.deb Version)
+source=$(echo source/usr/src/nvidia-*)
+
+package=/tmp/valcon-nvidia-modules
+images=
+for kernel in "$@"; do
+	echo "== $kernel"
+	rm -rf build
+	cp -r "$source" build
+	make -C build -j"$(nproc)" "KERNEL_UNAME=$kernel" IGNORE_PREEMPT_RT_PRESENCE=1 IGNORE_XEN_PRESENCE=1 modules > "/out/$kernel.log" 2>&1 ||
+		{ grep -m5 'rror' "/out/$kernel.log"; exit 1; }
+	target=$package/usr/lib/modules/$kernel/updates/valcon
+	mkdir -p "$target"
+	cp build/kernel-open/*.ko "$target"
+	strip --strip-debug "$target"/*.ko
+	images=${images:+$images | }linux-image-$kernel
+done
+mkdir -p "$package/DEBIAN" "$package/usr/share/doc/valcon-nvidia-modules"
+cp source/usr/share/doc/nvidia-kernel-open-dkms/copyright "$package/usr/share/doc/valcon-nvidia-modules/"
+cat > "$package/DEBIAN/control" <<END
+Package: valcon-nvidia-modules
+Version: $version+valcon$(date +%Y%m%d)
+Architecture: amd64
+Maintainer: Valcon OS <https://github.com/Cazo-Net/valcon-os>
+Depends: $images, firmware-nvidia-gsp (= $version), nvidia-kernel-support (= $version), kmod
+Provides: nvidia-kernel-open-dkms (= $version), nvidia-kernel-${version%-*}
+Conflicts: nvidia-kernel-open-dkms, nvidia-kernel-dkms
+Replaces: nvidia-kernel-open-dkms, nvidia-kernel-dkms
+Section: kernel
+Priority: optional
+Homepage: https://github.com/NVIDIA/open-gpu-kernel-modules
+Description: NVIDIA's open kernel modules, ready-made for Valcon
+ Built once for these kernels and signed with Valcon's key: $*
+END
+for step in postinst postrm; do
+	printf '#!/bin/sh\nset -e\nfor kernel in %s; do\n\t[ ! -e "/usr/lib/modules/$kernel/modules.order" ] || depmod "$kernel"\ndone\n' "$*" > "$package/DEBIAN/$step"
+	chmod 755 "$package/DEBIAN/$step"
+done
+dpkg-deb --root-owner-group -b "$package" /out/unsigned.deb
+chown -R "$(stat -c %u:%g /out)" /out
+echo "Built /out/unsigned.deb"

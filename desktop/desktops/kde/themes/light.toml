@@ -1,10 +1,10 @@
 name = "Light"
-description = "Morning haze"
+description = "Bright and calm, for daylight"
 dark = false
 
 [ui]
 window = "#F0F3F7"
-view = "#FFFFFF"
+view = "#FEFEFE"   # not pure white: KDE's editors find their colors by this one, and white is another theme's
 button = "#FCFDFE"
 text = "#1C2532"
 muted = "#627082"
@@ -19,7 +19,8 @@ blue = "#1860B0"
 magenta = "#7A3FB0"
 cyan = "#0F7480"
 
-[wallpaper]
+[wallpaper]   # the picture that comes with the theme
+name = "Daylight"
 sky = ["#CFE0EC", "#F2E6D4", "#FFD49A"]   # top, middle, horizon
 sun = ["#FFE08A", "#FFA650"]   # top, bottom
 hills = ["#D9C9BC", "#B4BDCB", "#8C9DB4", "#64788F"]   # far to near

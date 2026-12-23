@@ -16,6 +16,7 @@ Controls.AbstractButton {
     Keys.onEnterPressed: click()
 
     background: Rectangle {
+        radius: 9
         color: Qt.alpha(config.text, button.down ? 0.16 : button.hovered ? 0.09 : 0)
         border.width: button.visualFocus ? 2 : 0
         border.color: config.accent
@@ -37,6 +38,7 @@ Controls.AbstractButton {
             font { family: config.font; pixelSize: 14 }
         }
         background: Rectangle {
+            radius: 11
             color: config.sheet
             border.color: config.line
         }

@@ -6,7 +6,7 @@ that ../recon/tests/company_test.py saved in --company. Results go to tests/resu
 """
 import argparse, base64, json, pathlib, sys, time
 
-from desktop_test import HERE, KVM, TOP, VERSION, VM
+from desktop_test import DESKTOP_READY, HERE, KVM, TOP, VERSION, VM
 
 
 def main():
@@ -39,7 +39,7 @@ def main():
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         for _ in range(60 * slow):
-            if vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0] == 0:
+            if vm.run(DESKTOP_READY)[0] == 0:
                 break
             time.sleep(5)
         time.sleep(10 * slow)

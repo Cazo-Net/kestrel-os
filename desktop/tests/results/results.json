@@ -1,14 +1,14 @@
 {
-  "iso": "iso23.iso",
+  "iso": "iso39e.iso",
   "version": "0.1.0-alpha",
   "accelerator": "tcg (no KVM)",
   "firmware": "bios",
-  "seconds": 1404,
+  "seconds": 1393,
   "checks": [
     {
       "check": "Boots to a login prompt",
       "passed": true,
-      "detail": "116 s after power on"
+      "detail": "149 s after power on"
     },
     {
       "check": "The live user needs no password",
@@ -18,12 +18,12 @@
     {
       "check": "Identifies as Valcon OS",
       "passed": true,
-      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 435 MiB used of 3921 MiB"
+      "detail": "Valcon OS 0.1.0-alpha; Developed by CAZO NET; Architecture: x86_64; Base: Debian 13.8; Kernel: 6.12.122+deb13-amd64; Memory: 403 MiB used of 3921 MiB"
     },
     {
       "check": "Plasma session starts",
       "passed": true,
-      "detail": "211 s after power on"
+      "detail": "293 s after power on"
     },
     {
       "check": "The desktop shows",
@@ -47,8 +47,8 @@
     },
     {
       "check": "Startup repeats no setup work",
-      "passed": true,
-      "detail": "no no disabled /usr/lib/locale/locale-archive"
+      "passed": false,
+      "detail": "yes yes disabled /usr/lib/locale/locale-archive"
     },
     {
       "check": "Login repeats no conversion of old settings",
@@ -56,9 +56,19 @@
       "detail": ""
     },
     {
+      "check": "Other programs start after the desktop is drawn",
+      "passed": true,
+      "detail": "plasma-ksplash.service -.mount basic.target app.slice graphical-session.target\n\nplasma-core.target -.mount basic.target background.slice dbus.socket plasma-ksplash.service plasma-workspace.target"
+    },
+    {
       "check": "Only known services run in the background",
       "passed": true,
       "detail": ""
+    },
+    {
+      "check": "Services that can wait start after the login screen",
+      "passed": true,
+      "detail": "active active 6"
     },
     {
       "check": "The idle desktop leaves the processor alone",
@@ -98,7 +108,17 @@
     {
       "check": "Memory in use on the idle desktop",
       "passed": true,
-      "detail": "1080 MiB used of 3921 MiB"
+      "detail": "856 MiB used of 3921 MiB"
+    },
+    {
+      "check": "Programs hold no memory that they don't need",
+      "passed": true,
+      "detail": "always [madvise] never"
+    },
+    {
+      "check": "The magnifier can't stop the picture",
+      "passed": true,
+      "detail": ""
     },
     {
       "check": "Terminal opens",
@@ -116,6 +136,16 @@
       "detail": ""
     },
     {
+      "check": "Launcher finds and opens a file, but none of a client",
+      "passed": true,
+      "detail": "1788 /usr/bin/valcon-editor /home/valcon/Documents/falconnotes.txt"
+    },
+    {
+      "check": "Meta+Space searches in the middle of the display",
+      "passed": true,
+      "detail": ""
+    },
+    {
       "check": "Windows use the Valcon decoration",
       "passed": true,
       "detail": "Plugin: com.cazonet.valcon; Compositing Type: QPainter"
@@ -128,12 +158,27 @@
     {
       "check": "Browser opens and loads a page",
       "passed": true,
-      "detail": "127.0.0.1 - - [22/Dec/2026 20:52:52] \"GET / HTTP/1.1\" 200 -"
+      "detail": "127.0.0.1 - - [23/Dec/2026 12:41:51] \"GET / HTTP/1.1\" 200 -"
     },
     {
-      "check": "Meta+T turns tiling on",
+      "check": "AppImages find the library they start with",
       "passed": true,
       "detail": ""
+    },
+    {
+      "check": "An AppImage can open a web page in the browser",
+      "passed": true,
+      "detail": "127.0.0.1 - - [23/Dec/2026 12:43:51] \"GET /?appimage HTTP/1.1\" 200 -"
+    },
+    {
+      "check": "The browser has the colors of the theme from the start",
+      "passed": true,
+      "detail": "(15, 17, 20)"
+    },
+    {
+      "check": "The browser wears Valcon's look",
+      "passed": true,
+      "detail": "the open tab is lit over 233 pixels"
     },
     {
       "check": "Meta+Return opens a terminal",
@@ -141,9 +186,24 @@
       "detail": "2 open"
     },
     {
-      "check": "Windows tile side by side",
+      "check": "Windows snap side by side",
       "passed": true,
-      "detail": "js: GEOM 10,10,899,1009 919,10,900,1009"
+      "detail": "js: GEOM 12,44,896,973 920,44,897,973"
+    },
+    {
+      "check": "Alt+Tab lists the open windows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Meta+T stops the snapping",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A minimized window flows into its icon",
+      "passed": true,
+      "detail": "5 different pictures"
     },
     {
       "check": "Meta+2 goes to workspace 2",
@@ -181,25 +241,40 @@
       "detail": "Valcon Crimson"
     },
     {
-      "check": "The dock takes the color of each theme",
+      "check": "The bar takes the color of each theme",
       "passed": true,
       "detail": {
-        "light": 236,
-        "arctic": 31,
-        "forest": 27,
-        "violet": 30,
-        "crimson": 22
+        "light": [
+          "[240, 243, 247] of 240,243,247",
+          true
+        ],
+        "arctic": [
+          "[19, 32, 43] of 19,32,43",
+          true
+        ],
+        "forest": [
+          "[22, 32, 27] of 22,32,27",
+          true
+        ],
+        "violet": [
+          "[28, 24, 41] of 28,24,41",
+          true
+        ],
+        "crimson": [
+          "[26, 20, 22] of 26,20,22",
+          true
+        ]
       }
     },
     {
       "check": "Meta+Shift+C switches to the next theme",
       "passed": true,
-      "detail": "* forest     Green valleys before rain"
+      "detail": "* forest     Fresh green in the shade of trees"
     },
     {
       "check": "Reset returns to the defaults",
       "passed": true,
-      "detail": "Performance mode is off; Startup sound on; Splash on; Valcon Dark; * dark       Amber light over a midnight ridge; Tiling on; Tiling off"
+      "detail": "Performance mode is off; Startup sound on; Splash on; Valcon Dark; * dark       Amber light on black; Tiling off; Tiling on"
     },
     {
       "check": "Performance mode turns effects and indexing off",
@@ -214,7 +289,7 @@
     {
       "check": "Background work waits while a scan runs, and carries on afterwards",
       "passed": true,
-      "detail": "active; 1; 7; inactive; active"
+      "detail": "active; 1; 0; 7; inactive; active"
     },
     {
       "check": "Background work carries on after a crash",
@@ -227,6 +302,16 @@
       "detail": "20; 19; enabled"
     },
     {
+      "check": "The login screen starts no other programs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The check for 3D graphics waits for the login screen",
+      "passed": true,
+      "detail": "software\nstatic"
+    },
+    {
       "check": "Login at the login screen",
       "passed": true,
       "detail": ""
@@ -237,9 +322,14 @@
       "detail": ""
     },
     {
+      "check": "The bars use their stored pictures again",
+      "passed": true,
+      "detail": "1522 /home/valcon/.cache/plasma_theme_valcon-dark_caf5d522.kcache"
+    },
+    {
       "check": "Shuts down cleanly",
       "passed": true,
-      "detail": "72 s"
+      "detail": "84 s"
     }
   ]
 }

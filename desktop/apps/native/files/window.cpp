@@ -491,7 +491,7 @@ void Window::buildActions()
 	add(s("move-other"), s("Move to the other side"), s("edit-move"), {key("Shift+F6")}, [this] {
 		toOther(true);
 	}, true);
-	add(s("terminal-here"), s("Open a terminal here"), s("utilities-terminal"), {key("Shift+F4")}, [this] {
+	add(s("terminal-here"), s("Open a terminal here"), s("utilities-terminal-symbolic"), {key("Shift+F4")}, [this] {
 		const KFileItemList items = pane()->view()->chosen();
 		const QUrl folder = items.size() == 1 && items.first().isDir() ? items.first().targetUrl() : pane()->folder();
 		if (!folder.isLocalFile()) {
@@ -591,7 +591,7 @@ void Window::buildActions()
 		Settings().setValue(QStringLiteral("details"), m_wantsDetails);
 		changed();
 	})->setCheckable(true);
-	add(s("terminal"), s("Terminal below"), s("utilities-terminal"), {key("F4")}, [this] {
+	add(s("terminal"), s("Terminal below"), s("utilities-terminal-symbolic"), {key("F4")}, [this] {
 		showTerminal(!m_terminal || m_terminal->isHidden());
 	})->setCheckable(true);
 

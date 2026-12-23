@@ -6,14 +6,14 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QProcess, Qt, QTimer
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QLineEdit, QListWidgetItem, QMainWindow,
-                               QProgressBar, QScrollArea, QSplitter, QStackedWidget)
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QLineEdit, QMainWindow,
+                               QProgressBar, QSplitter, QStackedWidget)
 
 from valcon_ai.cli import create
 from valcon_ai.scope import ScopeError
 from valcon_apps import sandbox, tables, ui
-from valcon_apps.ui import box, button, label, plain
+from valcon_apps.ui import box, button, label, plain, surface
 
 from . import space
 from .ports import DEPTHS, KNOWN, looks_like
@@ -25,6 +25,11 @@ ENGINE = ["/usr/bin/python3", "-I", "-c", "import runpy, sys; sys.path.insert(0,
 
 def date(text):
     return QLocale().toString(datetime.datetime.fromisoformat(text).astimezone(), QLocale.FormatType.ShortFormat)
+
+
+def number(port, new):
+    """The number of a port, at the end of its row."""
+    return ui.page(*([label("New", "note", wrap=False)] if new else []), surface.Tag(str(port)), across=True, gap=10)
 
 
 class Window(ui.ThemeWatch, QMainWindow):
@@ -44,7 +49,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The approved networks, and a new one
 
     def make_start(self):
-        self.nets = ui.rows()
+        self.nets = ui.rows(large=True)
         self.nets.itemActivated.connect(lambda i: self.open(i.data(Qt.ItemDataRole.UserRole)))
         self.nets.itemClicked.connect(lambda i: self.open(i.data(Qt.ItemDataRole.UserRole)))
         self.name, self.addresses, self.owner = QLineEdit(), QLineEdit(), QLineEdit()
@@ -61,14 +66,17 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.problem.hide()
         self.found = label("", "note")
         self.approve_button = button("Approve this network", self.approve, main=True)
-        self.form = ui.Card(label("Approve a network", "heading"),
-                            label("Scanning a network without its owner's permission is against the law in many countries. "
-                                  "Valcon contacts only the addresses that you approve here.", muted=True),
-                            form, self.found, self.sure, self.problem, box(1, self.approve_button, across=True))
-        self.new_button = button("Approve another network", self.show_form, "list-add")
-        return ui.page(1, box(1, ui.page(label("Valcon Network Scanner", "title"),
-                                         label("See the devices on your network, what they offer, and what is new since last time.", muted=True),
-                                         self.nets, box(self.new_button, 1, across=True), self.form, gap=12), 1, across=True), 2, margins=24)
+        self.form = ui.Sides(
+            ui.Card(label("Approve a network", "heading"),
+                    label("Scanning a network without its owner's permission is against the law in many countries.", muted=True),
+                    form, self.found, self.sure, self.problem, 1, box(1, self.approve_button, across=True), gap=10),
+            ui.points(("shield-check", "Only what you approve", "Valcon contacts the addresses in this form and no others."),
+                      ("lock", "It logs in nowhere", "A scan opens connections and looks at what answers."),
+                      ("history", "It remembers", "A device that was not there last time stands out.")))
+        self.new_button = surface.Button("Approve another network", self.show_form, "plus")
+        self.known = ui.Card(self.nets, margins=6)
+        return ui.Opening("radar", "See what is on your network", "Every device, what it offers, and what is new since the last scan.",
+                          self.known, self.form, actions=[self.new_button])
 
     def show_form(self):
         self.place = space.here()
@@ -89,13 +97,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.nets.clear()
         saved = space.saved()
         for folder, scope in saved:
-            item = QListWidgetItem(QIcon.fromTheme("network-wired"), plain(scope.client, 80))
-            item.setData(Qt.ItemDataRole.UserRole, str(folder))
-            item.setData(ui.Rows.NOTE, ", ".join(map(str, space.networks(scope)[:4])))
-            self.nets.addItem(item)
-        self.nets.setVisible(bool(saved))
-        self.nets.setMinimumSize(520, min(6, len(saved)) * (self.nets.sizeHintForRow(0) + 2))
-        self.nets.setMaximumHeight(max(1, self.nets.minimumHeight()))
+            self.nets.addItem(ui.row(scope.client, ", ".join(map(str, space.networks(scope)[:4])), "network", str(folder)))
+        self.known.setVisible(bool(saved))
+        self.nets.setFixedHeight(min(6, len(saved)) * (self.nets.sizeHintForRow(0) + 2) + 2 if saved else 1)
         self.form.setVisible(not saved)
         self.new_button.setVisible(bool(saved))
         if not saved:
@@ -161,17 +165,13 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.back = button("", self.show_start, "go-previous", tip="All networks")
         top = ui.page(self.back, box(self.title, self.approved, gap=2), 1, self.summary, self.depth, self.scan_button, across=True,
                       margins=(16, 12, 16, 12), gap=12)
-        self.list = ui.rows()
+        self.list = ui.rows(large=True)
         self.list.currentItemChanged.connect(lambda item, _old: self.show_device(item.data(Qt.ItemDataRole.UserRole) if item else None))
         self.export_button = button("Save as a table", self.export, "document-save")
         left = ui.page(self.list, box(self.export_button, 1, across=True), margins=12)
-        self.details = box(margins=24, gap=12)
+        self.details = box(margins=(28, 26, 28, 26), gap=16)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
-        inside = ui.page(self.details)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.setWidget(inside)
+        area = ui.Scroll(ui.page(self.details))
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(area)
@@ -199,11 +199,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             ports = net.ports(d)
             gone, new = d["last"] != net.number, net.is_new(d)
             fresh += new
-            guess, icon = looks_like(ports, d["address"] == self.gateway)
-            item = QListWidgetItem(QIcon.fromTheme(icon, QIcon.fromTheme("computer")), self.name_of(d))
-            item.setData(Qt.ItemDataRole.UserRole, key)
             facts = [d["address"], "New" if new else "", "Did not answer" if gone else f"{len(ports)} open" if ports else ""]
-            item.setData(ui.Rows.NOTE, "  ·  ".join(f for f in facts if f))
+            item = ui.row(self.name_of(d), "  ·  ".join(f for f in facts if f), looks_like(ports, d["address"] == self.gateway)[1], key)
             self.list.addItem(item)
             if key == self.shown:
                 self.list.setCurrentItem(item)
@@ -238,29 +235,29 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.details.addWidget(label(words, muted=True))
             return
         ports = self.net.ports(d)
-        guess, _icon = looks_like(ports, d["address"] == self.gateway)
-        self.details.addWidget(label(self.name_of(d), "title"))
-        if guess:
-            self.details.addWidget(label(guess, muted=True))
+        guess, icon = looks_like(ports, d["address"] == self.gateway)
+        name = surface.words(self.name_of(d), 1.7, 600, "loud")
+        self.details.addWidget(ui.page(surface.Badge(icon, 52), box(name, *([label(guess, muted=True)] if guess else []), gap=2), across=True, gap=16))
         field = self.label_field = QLineEdit(d["label"])
         field.setPlaceholderText("For example: Kitchen printer")
         field.setMaxLength(60)
         field.editingFinished.connect(lambda: self.rename(key, field.text()))
-        self.details.addWidget(ui.Card(ui.facts(
-            ("Address", d["address"]), ("Name on the network", d["name"]), ("Hardware address", d["mac"]), ("Maker", d["maker"]),
-            ("Last seen", date(d["seen"])), ("Your name for it", field))))
-        self.details.addWidget(label(f"{len(ports)} open port{'s' * (len(ports) != 1)}" if ports else "No open ports found", "heading"))
+        about = ui.Card(label("Your name for it", "strong"), field, ui.Line(), ui.facts(
+            ("Address", d["address"]), ("Name", d["name"]), ("Hardware", d["mac"]), ("Maker", d["maker"]), ("Last seen", date(d["seen"]))), gap=12)
+        rows = []
         for port, p in ports.items():
-            name, note = KNOWN.get(port, ("", ""))
-            row = [box(label(str(port), "fixed", wrap=False), label(name or "Unknown service", "strong", wrap=False), 1,
-                       *([label("New", "note", wrap=False)] if self.net.number > 1 and p["first"] == self.net.number and d["first"] != self.net.number else []),
-                       across=True, gap=12)]
+            what, note = KNOWN.get(port, ("", ""))
+            new = self.net.number > 1 and p["first"] == self.net.number and d["first"] != self.net.number
+            row = surface.Row(what or "Unknown service", note, number(port, new))
             if p["text"]:
-                row.append(label(plain(p["text"]), muted=True, select=True))
-            if note:
-                row.append(label(note))
-            self.details.addWidget(ui.Card(*row, margins=(12, 10, 12, 10), gap=4))
-        self.details.addWidget(label("The kind of device is a guess from its ports. The scan does not test for weaknesses.", "note"))
+                row.lines.insertWidget(2, label(plain(p["text"]), muted=True, select=True))   # what the service says about itself
+            rows.append(row)
+        if not rows:
+            rows.append(surface.Row("No open ports found", "The device answered, but it offers nothing on the ports that were tried."
+                                    if d["last"] == self.net.number else "The device did not answer in the last scan.", icon="shield-check"))
+        found = ui.page(label(f"{len(ports)} open port{'s' * (len(ports) != 1)}" if ports else "Open ports", "heading"), surface.Rows(*rows),
+                        label("The kind of device is a guess from its ports. The scan does not test for weaknesses.", "note"), 1, gap=10)
+        self.details.addWidget(ui.Sides(found, ui.page(label("About it", "heading"), about, 1, gap=10), (3, 2), least=720, gap=20))
 
     def rename(self, key, text):
         d = self.net.devices.get(key) if self.net else None

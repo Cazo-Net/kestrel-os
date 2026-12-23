@@ -1,16 +1,14 @@
 # Desktop settings
-Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace virtual appearance customize customise settings welcome tour phone android iphone sms hibernate silent sound wifi bluetooth broken
-The desktop is KDE Plasma. Valcon AI changes the look itself with change_look when asked: theme, accent colour, wallpaper (also the user's own picture), text size, dock, tiling, workspaces. Each change can be undone.
-Valcon Settings (Meta+Shift+X, or `valcon-settings`) holds every setting; Meta+X opens the quick panel for Wi-Fi, volume, brightness and VPN.
-- Theme: Valcon Settings, Desktop and screen, or `valcon-desktop theme light`.
-- Wallpaper: right-click the desktop.
-- Shortcuts: Valcon Settings, Devices, Keyboard.
-- Workspaces: Window Management, Virtual Desktops.
-- Screen size: Display & Monitor.
-- Panel: right-click it.
-- Welcome tour: type "tour" in the launcher, or run `valcon-welcome`.
-- Phone: Valcon Settings, Network, Phone turns on the phone link (off by default, only in networks you allow). On the phone, install KDE Connect and join the same network.
-- What a Flathub app can reach (internet, files, camera, microphone): Valcon Settings, Security, App permissions. Debian's apps reach all that you can.
+Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace appearance customize customise settings welcome tour bar dock taskbar clock snap tiling phone android iphone sms hibernate silent sound wifi bluetooth broken
+KDE Plasma. Valcon AI itself changes theme, accent colour, wallpaper, text size, dock, snapping and workspaces with change_look; each can be undone.
+Valcon Settings (Meta+Shift+X) holds every setting; Meta+X opens the quick panel.
+- Theme, screen size, scale: Valcon Settings, Desktop and screen. Or `valcon-desktop theme light`.
+- Valcon Customize: Wallpapers (also your own), Shortcuts (Meta+/ lists them), Windows (workspaces, gaps), Bars (move or hide).
+- The falcon button or the Meta key opens the Start menu with all apps.
+- Windows snap side by side. Meta+T turns that off, Meta+Shift+F lets one window float.
+- Welcome tour: `valcon-welcome`.
+- Phone: Valcon Settings, Network, Phone (off by default). On the phone, install KDE Connect and join the same network.
+- What a Flathub app can reach (files, camera): Valcon Settings, Security, App permissions. Debian's apps reach all that you can.
 - What changed: Valcon Settings, Security, Timeline.
 - No sound, Bluetooth or internet: "Fix it" at the end of its page in Valcon Settings.
 - Hibernate: Valcon Settings, Power (advanced).

@@ -89,20 +89,20 @@ DEPTHS = {
 
 
 def looks_like(ports, gateway=False):
-    """A guess from the open ports, as words and an icon name."""
+    """A guess from the open ports, as words and the name of one of Valcon's line drawings."""
     p = set(ports)
     if gateway:
-        return "Router", "network-wireless"
+        return "Router", "access-point"
     if p & {515, 631, 9100}:
         return "Looks like a printer", "printer"
     if p & {554}:
-        return "Looks like a camera", "camera-web"
+        return "Looks like a camera", "video"
     if p & {62078, 5555}:
-        return "Looks like a phone or tablet", "smartphone"
+        return "Looks like a phone or tablet", "device-mobile"
     if p & {8008, 8009, 7000}:
-        return "Looks like a TV or speaker", "video-television"
+        return "Looks like a TV or speaker", "device-desktop"
     if p & {135, 3389, 5357, 5985}:
-        return "Looks like a Windows computer", "computer"
+        return "Looks like a Windows computer", "device-laptop"
     if p & {22, 2049, 3306, 5432, 6443}:
-        return "Looks like a server or Linux computer", "network-server"
-    return "", "computer"
+        return "Looks like a server or Linux computer", "server-2"
+    return "", "device-desktop"

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Make Valcon's home screen: a copy of Plasma's desktop with our own layer under the widgets.
+
+The copy keeps what a desktop has to do, such as holding widgets, the right-click menu and
+dropped files. The hook 0640-valcon-shell makes it the desktop that new users start with.
+"""
+import pathlib
+import re
+import shutil
+
+plasmoids = pathlib.Path("/usr/share/plasma/plasmoids")
+name = "com.cazonet.valcon.home"
+home = plasmoids / name
+ours = pathlib.Path("/usr/share/valcon/home")
+
+shutil.rmtree(home, ignore_errors=True)
+shutil.copytree(plasmoids / "org.kde.desktopcontainment", home)
+
+
+def change(path, *pairs):
+    text = path.read_text()
+    for old, new in pairs:
+        text, found = re.subn(old, lambda match: new, text, count=1, flags=re.S)
+        assert found, f"{path} has no {old}"
+    path.write_text(text)
+
+
+# "filemanagement" makes "Add to the desktop" put an icon there that can be moved and deleted, not a widget.
+change(home / "metadata.json", (r'"Id": "org.kde.desktopcontainment"', f'"Id": "{name}"'), (r'"Name": "Desktop"', '"Name": "Valcon Home"'),
+       (r'"X-Plasma-ContainmentType": "Desktop"', '"X-Plasma-ContainmentType": "Desktop",\n    "X-Plasma-Provides": ["org.kde.plasma.filemanagement"]'))
+# "Desktop and Wallpaper" stays for the edit mode, and the right-click menu has our own entries (see below).
+change(home / "contents/ui/main.qml", (r"(?<=id: configAction\n)", "            visible: false\n"))
+# Our layer lies below the first child, the desktop's icons, and so also below every widget.
+change(home / "contents/ui/main.qml",
+       (r'isFolder: \(Plasmoid.pluginName === "org.kde.plasma.folder"\)', "isFolder: true"),
+       (r"            Loader \{\n                id: folderViewLayer\n\n                anchors.fill: parent\n", """            Home { id: homeScreen }
+            Loader {
+                id: folderViewLayer
+
+                anchors { fill: parent; leftMargin: homeScreen.iconsLeft; bottomMargin: homeScreen.iconsBottom; margins: 16 }
+"""),
+       (r"(?<=onDrop: event => \{\n)", """            const app = String(event.mimeData.url);
+            if (event.mimeData.urls.length === 1 && /^(file:\\/\\/\\/usr\\/share\\/applications\\/[^\\/]+|applications:[^\\/]+)\\.desktop$/.test(app)) {
+                handleDragEnd(folderViewLayer.view);
+                folderViewLayer.view.dropApp(app, event.x, event.y);
+                return;
+            }
+"""))
+# The right-click menu leads to Valcon Customize. What Plasma's own window sets for the desktop is one entry of it.
+change(home / "contents/ui/FolderViewLayer.qml",
+       (r"(?=        for \(let i = 0, len = sharedActions.length)",
+        "        Plasmoid.contextualActions.push(terminalAction, homeSeparator, wallpaperAction, themeAction, homeAction);\n"),
+       (r"(?=    PlasmaCore.Action \{\n        id: actionSeparator)", """    PlasmaCore.Action {
+        id: terminalAction
+        text: i18n("Open a Terminal")
+        icon.name: "utilities-terminal"
+        onTriggered: System.Shell.start("konsole")
+    }
+    PlasmaCore.Action {
+        id: wallpaperAction
+        text: i18n("Wallpaper…")
+        icon.name: "preferences-desktop-wallpaper"
+        onTriggered: System.Shell.start("valcon-customize", ["wallpapers"])
+    }
+    PlasmaCore.Action {
+        id: themeAction
+        text: i18n("Themes and Colors…")
+        icon.name: "preferences-desktop-color"
+        onTriggered: System.Shell.start("valcon-customize", ["themes"])
+    }
+    PlasmaCore.Action {
+        id: homeAction
+        text: i18n("More Settings…")
+        icon.name: "configure"
+        onTriggered: Plasmoid.containment.configureRequested(Plasmoid)
+    }
+    PlasmaCore.Action {
+        id: homeSeparator
+        isSeparator: true
+    }
+"""),
+       (r"\n(?=import )", "\nimport com.cazonet.valcon.system as System\n"))
+# An application that is dropped becomes an icon at that place, without the question "Copy or link?".
+change(home / "contents/ui/FolderView.qml", (r"(?<=function linkHere\(sourceUrl\) \{\n)", """        if (positioner.indexForUrl(iconOf(sourceUrl)) !== -1) {
+            return;     // it has its icon already
+        }
+"""), (r"(?=    function linkHere\()", """    property var dropped
+    function iconOf(app) {
+        return Folder.DesktopSchemeHelper.getFileUrl(`desktop:/${String(app).replace(/.*[:\\/]/, "")}`);
+    }
+    function dropApp(url, x, y) {
+        dropped = {x, y, icon: iconOf(url)};
+        positioner.indexForUrl(dropped.icon) === -1 ? dir.linkHere(url) : place();
+    }
+    Connections {
+        target: dir
+        function onRowsInserted() {
+            Qt.callLater(place);
+        }
+    }
+    function place() {
+        if (dropped) {
+            dir.move(dropped.x, dropped.y, [dropped.icon]);
+            dropped = null;
+        }
+    }
+
+"""),
+       # The place of a drop counts from the whole desktop, and the icons use only a part of it.
+       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"))
+# An application's icon is a link to its .desktop file. It needs no arrow and no slanted name.
+# The names get a thin dark edge, which is also there without 3D graphics. Plasma draws a box behind them then.
+change(home / "contents/ui/FolderItemDelegate.qml",
+       ("font.italic: model.isLink", "font.italic: model.isLink && !main.application"),
+       (r"source: model.decoration(?=\n)", "source: main.application || model.decoration"),
+       (r"(?=    property Item label: )", "    readonly property string application: model.isLink ? System.Shell.applicationIcon(model.linkDestinationUrl) : \"\"\n"),
+       (r"PlasmaExtras.ShadowedLabel \{", "IconLabel {"), (r" *renderShadow: [^\n]*\n", ""),
+       (r"\n(?=import )", "\nimport com.cazonet.valcon.system as System\n"))
+shutil.move(ours / "IconLabel.qml", home / "contents/ui/IconLabel.qml")
+shutil.move(ours / "Home.qml", home / "contents/ui/Home.qml")
+shutil.move(ours / "ConfigHome.qml", home / "contents/ui/ConfigHome.qml")
+ours.rmdir()
+
+# The bar at the top has the clock, so the home screen starts with only the picture and the icons.
+parts = ("homeClock", "homeStrip", "homeSearch")
+entries = "".join(f'    <entry name="{entry}" type="Bool"><default>{str(entry not in parts).lower()}</default></entry>\n'
+                  for entry in (*parts, "homeContinue", "homeFiles", "homeToday", "homeComputer"))
+# Icons begin at the right and fill columns, away from the clock.
+change(home / "contents/config/main.xml", *((rf'(?<=<entry name="{entry}" type="Int">).*?</default>', f"<default>{value}</default>")
+                                            for entry, value in (("arrangement", 1), ("alignment", 1), ("iconSize", 2))),
+       (r"  </group>", entries + '    <entry name="homeList" type="StringList"/>\n  </group>'))
+(home / "contents/config/config.qml").write_text('''import org.kde.plasma.configuration
+
+ConfigModel {
+    ConfigCategory {
+        name: i18n("Home screen")
+        icon: "user-home"
+        source: "ConfigHome.qml"
+    }
+    ConfigCategory {
+        name: i18n("Icons")
+        icon: "preferences-desktop-icons"
+        source: "ConfigIcons.qml"
+    }
+}
+''')

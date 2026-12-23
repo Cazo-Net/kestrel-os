@@ -3,11 +3,15 @@ import os
 import pathlib
 import re
 import stat
+import sys
 import time
 
 from PySide6.QtCore import QStandardPaths, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QFileDialog
+
+sys.path.append("/usr/lib/valcon-apps")
+from valcon_apps import ui  # noqa: E402
 
 # Proton's sign-up address itself opens on the paid plans, so the first step starts at the free one.
 ACCOUNT = "https://protonvpn.com/free-vpn"
@@ -40,45 +44,32 @@ def newest(folder, since):
 
 
 class FreeVpn(QDialog):
-    def __init__(self, parent, text):
+    def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Get a free VPN")
-        self.setMinimumWidth(520)
+        self.resize(620, 480)
         self.path = None
         self.folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         self.since = time.time() - 1
-        box = QVBoxLayout(self)
-        box.setContentsMargins(24, 20, 24, 20)
-        box.setSpacing(12)
-        box.addWidget(text("Proton VPN's free plan", 1.3, True))
-        box.addWidget(text("It has no data limit and works on one device at a time. Proton picks the country. "
-                           "Proton runs it, not Valcon, and its rules apply."))
-        self.account, self.download = QPushButton("Open Proton's free plan"), QPushButton("Open the download page")
-        for number, (words, button, address) in enumerate((
-                ("Make a free account. Proton shows paid plans as well: choose the free one.", self.account, ACCOUNT),
-                ("Sign in, find “WireGuard configuration”, choose Linux, then Create and Download.", self.download, FILES)), 1):
-            row = QHBoxLayout()
-            row.addWidget(text(f"{number}. {words}"), 1)
-            row.addWidget(button)
-            box.addLayout(row)
-            button.setAutoDefault(False)
-            button.clicked.connect(lambda _=False, a=address: QDesktopServices.openUrl(QUrl(a)))
-        self.found: QLabel = text("")
-        box.addWidget(self.found)
-        row = QHBoxLayout()
-        self.other, cancel, self.add = QPushButton("Choose the file…"), QPushButton("Cancel"), QPushButton("Add and turn on")
-        self.other.setAutoDefault(False)
-        cancel.setAutoDefault(False)
-        self.add.setDefault(True)
-        self.other.clicked.connect(self.choose)
-        cancel.clicked.connect(self.reject)
-        self.add.clicked.connect(self.accept)
-        row.addWidget(self.other)
-        row.addStretch()
-        row.addWidget(cancel)
-        row.addWidget(self.add)
-        box.addLayout(row)
-        box.addWidget(text("The file works for a year. After that, extend it on the same page."))
+
+        def visit(address):
+            return lambda: QDesktopServices.openUrl(QUrl(address))
+        self.account = ui.button("Open Proton's free plan", visit(ACCOUNT))
+        self.download = ui.button("Open the download page", visit(FILES))
+        self.found = ui.label("", "strong")
+        self.other, self.add = ui.button("Choose the file…", self.choose), ui.button("Add and turn on", self.accept, main=True)
+        self.setLayout(ui.box(
+            ui.label("Proton VPN's free plan", "title"),
+            ui.label("It has no data limit and works on one device at a time. Proton picks the country. "
+                     "Proton runs it, not Valcon, and its rules apply.", muted=True),
+            ui.Card(ui.label("1. Make a free account", "strong"),
+                    ui.label("Proton shows paid plans as well: choose the free one.", muted=True), ui.box(self.account, 1, across=True)),
+            ui.Card(ui.label("2. Get your file", "strong"),
+                    ui.label("Sign in, find “WireGuard configuration”, choose Linux, then Create and Download.", muted=True),
+                    ui.box(self.download, 1, across=True)),
+            ui.Card(self.found),
+            ui.label("The file works for a year. After that, extend it on the same page.", "note"), 1,
+            ui.box(self.other, 1, ui.button("Cancel", self.reject), self.add, across=True), margins=(28, 24, 28, 24), gap=12))
         self.timer = QTimer(self, interval=1000)
         self.timer.timeout.connect(self.look)
         self.timer.start()

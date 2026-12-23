@@ -464,7 +464,7 @@ void Window::buildActions()
 			}
 		}
 	});
-	add("terminal", "Terminal", "utilities-terminal", {key("F4")}, [this] {
+	add("terminal", "Terminal", "utilities-terminal-symbolic", {key("F4")}, [this] {
 		showTerminal(!m_terminal || m_terminal->isHidden());
 	})->setCheckable(true);
 	add("sidebar", "Files of the folder", "sidebar-expand-left", {key("F9")}, [this] {

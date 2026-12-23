@@ -262,7 +262,7 @@ sys.exit(worker.main(sys.argv[1][2:]))
         self.assertEqual([g["title"] for g in json.loads(self.added.read_text())], ["Chrome on Windows"])
         self.assertTrue((self.root / "home/DOCUMENTS/letter.txt").exists())
         self.press("Bring more")
-        self.until("Move from Windows")
+        self.until("Bring your things along.")
 
     def test_firefox_is_open(self):
         self.fox = True
@@ -301,7 +301,7 @@ sys.exit(worker.main(sys.argv[1][2:]))
         self.press("Choose")
         self.until("Looking at")
         self.press("Cancel")
-        self.until("Bring your files and bookmarks")
+        self.until("Bring your things along.")
         self.disks.clear()
         self.w.start()
         self.assertIn("No disk with Windows was found", self.texts())

@@ -67,21 +67,22 @@ class Window(QWidget):
             self.resize(min(1440, room.width() * 9 // 10), min(960, room.height() * 9 // 10))
             QTimer.singleShot(0, lambda: self.open(what))
         else:
-            self.resize(720, 460)
+            self.resize(980, 660)
         self.ask()
 
     # The page to choose what to open
     def ask(self):
-        icon = QLabel()
-        icon.setPixmap(QIcon.fromTheme("valcon-sandbox").pixmap(64, 64))
         self.field = QLineEdit()
         self.field.setPlaceholderText("Web address")
         self.field.returnPressed.connect(self.open_address)
         self.hint = ui.label("", muted=True)
-        page = ui.page(1, ui.box(1, icon, 1, across=True), self.middle("Open something you don't trust", "title"),
-                       self.middle("It opens in a small computer of its own, away from your files, and is deleted with everything it did when you close the window.", muted=True),
-                       ui.box(self.field, ui.button("Open", self.open_address, main=True), across=True), self.hint,
-                       ui.box(1, ui.button("Choose a file…", self.choose, "document-open"), 1, across=True), 1, margins=(72, 24, 72, 24), gap=14)
+        what = ui.Card(ui.label("What do you want to open?", "heading"),
+                       ui.box(self.field, ui.button("Open", self.open_address, main=True), across=True), self.hint, 1,
+                       ui.box(ui.button("Choose a file…", self.choose, "document-open"), ui.label("or drop one here", muted=True), 1, across=True), gap=12)
+        page = ui.Opening("cube", "Open something you don't trust", "In a small computer of its own, away from your files.",
+                          ui.Sides(what, ui.points(("trash", "Nothing stays", "It is deleted with everything it did when you close the window."),
+                                                   ("folder", "Your files are out of reach", "It sees only the one that you open in it."),
+                                                   ("world", "Web pages can't look around", "They reach the internet, but not your network."))), wide=900)
         self.show_page(page)
         self.field.setFocus()
         copied = QGuiApplication.clipboard().text()[:2000]
@@ -131,7 +132,7 @@ class Window(QWidget):
         name = ui.plain(re.sub(r"^https?://", "", what, flags=re.I).split("/")[0] if link else os.path.basename(what.rstrip("/")), 60)
         self.setWindowTitle(name)
         room = self.screen().availableSize()
-        if self.width() < 1000 and not self.isMaximized():
+        if self.width() < 1100 and not self.isMaximized():
             self.resize(min(1440, room.width() * 9 // 10), min(960, room.height() * 9 // 10))
         note = "Reaches the internet, but not your files or your network" if link else "No internet, and your computer is out of reach"
         self.close_button = ui.button("Close and delete", self.close, "edit-delete")
