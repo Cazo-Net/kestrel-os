@@ -106,12 +106,11 @@ class Offer(Stage):
     def ask_password(self):
         if problem := gaming.no_room(drivers.for_games()):
             return self.show_state(problem)
-        first, second = (Field(name, secret=True) for name in ("At least 8 characters", "The same again"))
+        first, second = (Field(name, secret=True) for name in ("Password", "The same again"))
         hint, go = Words("", "note", accent=True), Main("Add gaming", lambda: self.add(first.text()))
 
         def check():
-            long, same = len(first.text()) >= 8, first.text() == second.text()
-            go.setEnabled(long and same)
+            go.setEnabled(bool(first.text()) and first.text() == second.text())
             hint.say("The two are not the same." if second.text() and not first.text().startswith(second.text()) else "", accent=True)
         for field in (first, second):
             field.textChanged.connect(check)

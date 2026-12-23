@@ -203,8 +203,8 @@ def install(password, live=False):
     if addon.is_live() and not live:
         raise Problem("Valcon is running from its live image, which loses everything at shutdown. "
                       "Install Valcon on this computer first, then add gaming.")
-    if len(password) < 8 or not password.isprintable():
-        raise Problem("The password for the gaming account needs at least 8 characters.")
+    if not password or not password.isprintable():
+        raise Problem("The gaming account needs a password of letters, digits and signs.")
     kept = account()
     if kept and not MADE.exists():
         raise Problem(f'This computer already has an account named "{USER}" that this add-on did not make.')
@@ -442,7 +442,9 @@ def main():
     drop.add_argument("--delete-games", action="store_true", help="also delete the gaming account and its files")
     drop.add_argument("--with-drivers", action="store_true", help="also remove the graphics drivers that came with it")
     commands.add_parser("play", help="go to the gaming account; there, open Steam, or: play heroic, play geforcenow, play proton").add_argument("links", nargs="*")
-    commands.add_parser("steam", help="open Steam on this desktop").add_argument("links", nargs="*")
+    normal = commands.add_parser("steam", help="open Steam on this desktop")
+    normal.add_argument("links", nargs="*")
+    normal.add_argument("--remove", action="store_true", help="delete it from this account, with its games")
     get = commands.add_parser("fetch", help="get Steam from its makers, or in the gaming account also Heroic, GeForce NOW, GE-Proton or Battle.net")
     get.add_argument("what", nargs="?", choices=[*LAUNCHERS, "battlenet"], default="steam")
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
@@ -482,7 +484,7 @@ def main():
     elif args.command == "play":
         play(args.links)
     elif args.command == "steam":
-        open_steam(args.links)
+        STEAM.remove() if args.remove else open_steam(args.links)
     elif args.command == "fetch":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the programs it started stop with it
         if not playing():

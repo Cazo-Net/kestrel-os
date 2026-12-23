@@ -227,8 +227,8 @@ closed when you choose the installer in the start menu. To turn it off, add
 Valcon includes neither Steam nor NVIDIA's driver. Both can be added on an installed system, and
 removed again:
 
-- **Valcon Gaming** adds Steam in an account of its own, with the graphics driver that games
-  need on this computer. It also sets the frame limit. See [gaming/README.md](gaming/README.md).
+- **Steam** opens like any app, in a sandbox that keeps your files away from games. **Valcon Gaming** gets it with
+  one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
 
@@ -349,7 +349,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
 | `undo/` | [Going back](undo/README.md) to how the system was before an update |
-| `gaming/` | [Valcon Gaming](gaming/README.md), the optional add-on with Steam |
+| `gaming/` | [Valcon Gaming](gaming/README.md), Steam, and the optional account for games |
 | `graphics/` | [Graphics](graphics/README.md), the optional drivers and Blender |
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `sandbox/` | [Valcon Sandbox](sandbox/README.md), a throwaway virtual machine for files and web pages you don't trust |

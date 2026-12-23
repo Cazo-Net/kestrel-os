@@ -61,6 +61,7 @@ class Window(ui.ThemeWatch, QWidget):
         mode = surface.Switch("Game mode")
         mode.show_value(games.game_mode())
         mode.chosen.connect(games.set_game_mode)
+        self.leave = surface.Row("Remove Steam", "Its games go too. What you bought stays in your Steam account.", ui.button("Remove", self.remove), "trash")
         self.apart = ui.button("Open", lambda: os.execv("/usr/bin/python3", ["python3", "-I", gaming.WINDOW]))
         return surface.Rows(
             surface.Row("Your files", "Steam and its games can't open them, nor the drives that you plug in.", icon="shield-check"),
@@ -69,12 +70,14 @@ class Window(ui.ThemeWatch, QWidget):
             surface.Row("Frame limit", "In frames a second. It works at once, also in a game that runs.", self.limit, "brand-speedtest"),
             surface.Row("Frame counter", "Right Shift + F12 shows and hides it while you play.", counter, "chart-line"),
             surface.Row("A separate account for games", "Optional. Epic, GOG, Battle.net and GeForce NOW run there too, and it keeps games "
-                        "even further away from your work.", self.apart, "users"))
+                        "even further away from your work.", self.apart, "users"),
+            self.leave)
 
     def show_state(self, problem=""):
         ready = STEAM.ready()
         self.bar.hide()
         self.terms.setVisible(not ready)
+        self.leave.setVisible(ready)
         self.main.setEnabled(True)
         if addon.is_live():
             text = "Install Valcon on this computer first. It runs from its live image now, which forgets everything at shutdown."
@@ -83,7 +86,7 @@ class Window(ui.ThemeWatch, QWidget):
             text = "Your games are in Steam. Most Windows games start there too."
             self.main.setText("Open Steam")
         else:
-            text = "It comes straight from Valve, opens like any app and keeps itself up to date. The first time, it is a 2.5 GB download."
+            text = "It comes straight from Valve, opens like any app and keeps itself up to date. The first time, it is a 2 GB download."
             self.main.setText("Try again" if problem else "Get Steam")
         self.page.note.setText(problem or text)
 
@@ -117,6 +120,23 @@ class Window(ui.ThemeWatch, QWidget):
         self.show_state()
         self.open()
 
+    def remove(self):
+        if not ui.ask(self, "Remove Steam and its games?", "They are deleted from this computer, with saves that are not in Steam's cloud.",
+                      "Remove", danger=True):
+            return
+        self.job = Job(self, [TOOL, "steam", "--remove"])
+        self.job.said.connect(lambda line: setattr(self, "said", line))
+        self.job.ended.connect(self.removed)
+        self.main.setText("Removing Steam")
+        self.main.setEnabled(False)
+        self.leave.setEnabled(False)
+        self.job.begin()
+
+    def removed(self, code):
+        self.job = None
+        self.leave.setEnabled(True)
+        self.show_state((ui.plain(self.said) or "Steam could not be removed.") if code else "")
+
     def open(self, *links):
         """This window goes when Steam's one has come."""
         QProcess.startDetached(TOOL, ["steam", *links])
@@ -128,10 +148,12 @@ class Window(ui.ThemeWatch, QWidget):
     def look(self):
         self.waited += 1
         self.seen += STEAM.showing()
+        if self.seen <= 5 and self.waited <= 90:
+            return
+        self.looking.stop()
         if self.seen > 5:
             self.close()
-        elif self.waited > 90:
-            self.looking.stop()
+        else:
             self.show_state("" if STEAM.running() else "Steam did not open.")
 
     def come(self, page="", token=""):

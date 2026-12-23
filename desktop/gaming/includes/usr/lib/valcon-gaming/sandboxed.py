@@ -5,12 +5,13 @@ import shutil
 import subprocess
 
 import steam
-from flatpaks import FLATPAK, Launcher, store
+from flatpaks import FLATPAK, MENU, Launcher, store
 from games import look_after
 from valcon_apps.addon import Problem
 from valcon_apps.launch import fastest
 
 APP = "com.valvesoftware.Steam"
+COUNTER = "runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/x86_64/26.08"  # limits and counts the frames
 FOLDER = steam.HOME / f".var/app/{APP}/.local/share/Steam"
 SETTINGS = FLATPAK / "overrides" / APP
 # Flathub gives Steam these, for libraries on other disks and for background music. A client's files can be on such a disk, and
@@ -53,6 +54,16 @@ class Steam(Launcher):
             subprocess.run([*run, APP], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         steam.fetch(command=[*run, f"--command={FOLDER}/ubuntu12_32/steam", APP], folder=FOLDER)
 
+    def remove(self):
+        """Delete it with its games, and what only it needed."""
+        subprocess.run(["flatpak", "kill", APP], stderr=subprocess.DEVNULL)
+        for data, part in (["--delete-data"], APP), ([], COUNTER):
+            subprocess.run(["flatpak", "uninstall", "--user", "--noninteractive", *data, part], stderr=subprocess.DEVNULL)
+        shutil.rmtree(steam.HOME / ".var/app" / APP, ignore_errors=True)  # a download that was cut short
+        for left in (MENU / f"{APP}.desktop", SETTINGS, steam.READY):
+            left.unlink(missing_ok=True)
+        subprocess.run(["flatpak", "uninstall", "--user", "--noninteractive", "--unused"], stderr=subprocess.DEVNULL)
+
     def run(self, links):
         process = subprocess.Popen(fastest("flatpak", "run", "--user", APP, *links))
         store("update", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # a new version starts the next time
@@ -60,4 +71,4 @@ class Steam(Launcher):
 
 
 STEAM = Steam("steam", "Steam", APP, "Play your games",
-              [f"app/{APP}/x86_64/stable", "runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/x86_64/26.08"], "")
+              [f"app/{APP}/x86_64/stable", COUNTER], "")

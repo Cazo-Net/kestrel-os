@@ -49,8 +49,9 @@ def games():
     for entry in os.scandir("/proc"):
         with contextlib.suppress(OSError):  # it has ended by now
             if entry.name.isdigit() and entry.stat().st_uid == os.getuid():
-                first, helps, _ = pathlib.Path(entry, "cmdline").read_bytes().partition(b"\0SteamLaunch\0")
-                if helps and first.endswith(b"/reaper") and b"\0" not in first:  # the sandbox around it has it among its words
+                # A sandbox around the helper has the same words, but another name.
+                helps = b"\0SteamLaunch\0" in pathlib.Path(entry, "cmdline").read_bytes()
+                if helps and pathlib.Path(entry, "comm").read_text() == "reaper\n":
                     found.add(entry.name)
     return found
 

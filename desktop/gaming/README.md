@@ -1,9 +1,39 @@
-# Gaming add-on
+# Gaming
 
-Adds Steam to Valcon, with the graphics driver that games need on this computer, only when
-the user asks for it. Games from Epic, GOG and Amazon work too, through
+Steam opens on Valcon like any other app: choose **Steam** in the applications menu. The first
+time, **Valcon Gaming** opens and gets it with one click. There is also an optional gaming mode, an
+account of its own for games. The image contains no part of Steam.
+
+## Steam on your own desktop
+
+- Valcon installs [Flathub's package of Steam](https://github.com/flathub/com.valvesoftware.Steam) for
+  this user only, without an administrator's password. The community makes that package, not Valve. It downloads
+  Steam itself from Valve. Together that is a download of about 2 GB, takes 6 GB and needs 8 GB free. The games come on top.
+- Steam and its games run in Flatpak's sandbox. They see neither your files nor your running
+  programs. Flathub's package may also open other drives and your music and pictures. Valcon takes that
+  away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
+- **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
+  indexing and backups wait. Nothing asks. The switch is in Valcon Gaming, with the frame limit and the frame counter.
+- If your graphics card needs another driver for games, Valcon Gaming has a button for it.
+- **Remove Steam** in the same window deletes it, its games and what only it needed.
+- Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
+
+The sandbox leaves this open:
+
+- **The network.** A game reaches whatever this computer can, also a client's network over a connected VPN.
+- **The microphone, cameras and other devices** that belong to whoever is at the screen.
+- **Other programs that use X11.** Steam needs X11, where a program can watch the keys and windows of
+  the others. Programs that use Wayland, as Valcon's own do, are safe from that.
+
+The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
+Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
+
+## The gaming mode
+
+Adds an account for games, with Steam and the graphics driver that games need on this computer, only when
+the user asks for it: **A separate account for games** in Valcon Gaming. Games from Epic, GOG and Amazon work too, through
 [Heroic](https://heroicgameslauncher.com/), and so do Windows games from files and Battle.net. The image contains no Steam, no 32-bit packages, no closed driver and
-no extra package source: just this small tool, the **Valcon Gaming** window and its menu entry.
+no extra package source: just this small tool, the windows and the menu entries.
 
     valcon-gaming info                          # what it would change, on this computer
     sudo valcon-gaming install
@@ -23,7 +53,7 @@ no extra package source: just this small tool, the **Valcon Gaming** window and 
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
-| A Steam menu entry that locks the work desktop and then opens the login screen | So that Steam does not start in the work account. If the desktop does not lock, the login screen does not open | Removed |
+| A **Gaming mode** menu entry that locks the work desktop and then opens the login screen | The gaming mode is one click away, and nobody can use the open desktop meanwhile. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
 
 The packages for Steam are a download of 135 MB and take 540 MB. Steam itself downloads 1 GB
@@ -205,6 +235,10 @@ SHA-256. The user accepts Valve's terms with Valve.
   of the active user create virtual keyboards and mice. Common controllers work without it.
 
 ## Test
+
+On 23 December 2026, the real Steam was installed in the sandbox in a container, opened up to its sign-in window, closed
+with `Meta+Shift+Q` and removed. Game mode started and ended with the program that Steam keeps above each game. Nobody signed in, so **no
+game was played this way**, and no graphics card or controller was tested.
 
     ../tests/containers.py gaming      # installs and removes it for real, in throwaway containers
     python3 ../tests/gaming_test.py    # does it on the desktop, in QEMU, and tries what games may not do
