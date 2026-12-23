@@ -1,0 +1,4 @@
+@import 'colors.css';
+/* Windows that draw their own frame, such as Firefox, get the round corners of the others. */
+decoration, .titlebar, headerbar { border-radius: 12px 12px 0 0; }
+.maximized decoration, .maximized .titlebar, .maximized headerbar, .tiled decoration, .tiled .titlebar, .tiled headerbar { border-radius: 0; }
