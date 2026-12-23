@@ -259,11 +259,20 @@ class Keeping(Home):
         r.approve({"example.com"}, "quick", "100")
         r.feed(core.SECOND[0], json.dumps({"host": "example.com", "ip": "93.184.216.34", "port": 443}))
         r.feed(core.SECOND[1], json.dumps({"host": "example.com", "port": 443, "protocol": "https", "tls": True}))
+        checks = pathlib.Path(self.home) / "checks"
+        (checks / "http").mkdir(parents=True)
+        for name, text in (("plain", "http:\n  - raw:\n"), ("mixed", "http:\n  - raw:\njavascript:\n  - code: |\n"), ("digest", "http:\n    digest-username: a\n"),
+                           ("bare", "http:\n  - raw:\n      - |+\n        GET / HTTP/1.0\n")):
+            (checks / f"http/{name}.yaml").write_text(text)
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(core, "TEMPLATES", str(checks)).start()
         for stage in core.SECOND[2:]:
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
             self.assertEqual(argv[argv.index("-rl") + 1], "5")
         self.assertEqual(argv[argv.index("-ept") + 1], "tcp,javascript,websocket")   # Nuclei can't put the header in these
+        out = argv[argv.index("-et") + 1].split(",")
+        self.assertEqual([f.removeprefix(f"{checks}/") for f in out], ["network", "javascript", "websocket", "http/bare.yaml", "http/digest.yaml", "http/mixed.yaml"])
         r.program["header"] = ""
         self.assertNotIn("-ept", r.command(core.SECOND[-1])[0])
 
