@@ -239,6 +239,11 @@ public:
         KGlobalAccel::self()->setShortcut(m_search, keys);
     }
 
+    Q_INVOKABLE void start(const QString &program, const QStringList &arguments = {}) const
+    {
+        QProcess::startDetached(program, arguments, QDir::homePath());
+    }
+
     /** A home folder can be older than these bars. */
     Q_INVOKABLE void renew() const
     {

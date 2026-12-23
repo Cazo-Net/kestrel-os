@@ -229,9 +229,9 @@ public:
             }
             break;
         case PE_PanelTipLabel:
-            return popup(option->rect, painter, widget, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2), ItemRound, Cut);
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::ToolTipBase), faded(option->palette.color(QPalette::ToolTipText), .2), ItemRound);
         case PE_PanelMenu:
-            return popup(option->rect, painter, widget, option->palette.color(QPalette::Window), look.layer(.2), MenuRound, MenuCut);
+            return popup(option->rect, painter, widget, option->palette.color(QPalette::Window), look.layer(.2), MenuRound);
         case PE_Frame: {
             const auto frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
             const bool list = qobject_cast<const QAbstractItemView *>(widget);
@@ -486,12 +486,12 @@ private:
     }
 
     // A menu or tip. Its window is see-through where that is possible, so that its corners can be round.
-    static void popup(const QRectF &rect, QPainter *painter, const QWidget *widget, const QColor &fill, const QColor &line, qreal radius, qreal cut)
+    static void popup(const QRectF &rect, QPainter *painter, const QWidget *widget, const QColor &fill, const QColor &line, qreal radius)
     {
         if (widget && !widget->window()->testAttribute(Qt::WA_TranslucentBackground)) {
             return box(painter, rect, fill, line);
         }
-        part(painter, rect, fill, line, radius, cut);
+        part(painter, rect, fill, line, radius);
     }
 
     static void button(const QStyleOption *option, QPainter *painter, const Look &look)
@@ -572,14 +572,9 @@ private:
     void menuItem(QStyleOptionMenuItem item, QPainter *painter, Look look, const QWidget *widget) const
     {
         if (look.enabled && item.state & State_Selected) {
-            part(painter, QRectF(item.rect).adjusted(1, 0, -1, 0), look.accent, Qt::NoBrush, ItemRound, ItemRound + 1);
-            for (const auto role : {QPalette::WindowText, QPalette::ButtonText, QPalette::Text}) {
-                item.palette.setColor(role, look.onAccent);
-            }
-            // A mark has to stand out from the highlight.
-            std::swap(look.accent, look.onAccent);
-            look.field = Qt::transparent;
-            look.text = look.accent;
+            const QRectF row = QRectF(item.rect).adjusted(1, 0, -1, 0);
+            part(painter, row, Shape::lit(row, faded(look.accent, .26), faded(look.accent, .14)),
+                 Shape::lit(row, faded(look.accent, .6), faded(look.accent, .3)), ItemRound);
         }
         look.hover = false;
         look.on = item.checked;

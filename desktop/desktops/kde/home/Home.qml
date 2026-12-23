@@ -193,7 +193,7 @@ Item {
                         if (!task) {
                             files.trigger(0, "", null);
                         } else if (/^[\w.-]+$/.test(work.app)) {
-                            Qt.openUrlExternally(`applications:${work.app}.desktop`);
+                            System.Shell.start("kstart", ["--application", work.app]);
                         }
                     }
                     Column {
