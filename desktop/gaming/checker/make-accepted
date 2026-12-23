@@ -1,0 +1,49 @@
+#!/usr/bin/python3 -I
+"""Write accepted.json for check-start: the checksums of the programs that start Valcon, from Debian's own packages, and
+the keys that a computer's firmware normally accepts.
+
+make-accepted --key NAME=FILE.der ... PACKAGE.deb ...    with shim-signed, grub-efi-amd64-signed, linux-image and, from Linux 7 on, linux-binary"""
+import argparse
+import hashlib
+import json
+import pathlib
+import struct
+import subprocess
+import tempfile
+
+PROGRAMS = {"usr/lib/shim/shimx64.efi.signed": "shim", "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed": "grub",
+            "boot/vmlinuz-*": "linux", "usr/lib/modules/*/vmlinuz": "linux"}
+
+
+def checksum(data):
+    """The checksum of a program as Secure Boot counts it: without the places that the signature changes."""
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    optional = pe + 24
+    entry = optional + (144 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 128)  # of the signatures
+    start, size = struct.unpack_from("<II", data, entry)
+    end = start if size else len(data)
+    body = data[:optional + 64] + data[optional + 68:entry] + data[entry + 8:end]
+    return hashlib.sha256(body + bytes(-end % 8)).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--key", action="append", default=[], metavar="NAME=FILE")
+    parser.add_argument("packages", nargs="+", type=pathlib.Path)
+    args = parser.parse_args()
+    accepted = {"keys": {}, "programs": {}}
+    for key in args.key:
+        name, _, file = key.partition("=")
+        accepted["keys"][hashlib.sha256(pathlib.Path(file).read_bytes()).hexdigest()] = name
+    for package in args.packages:
+        version = subprocess.run(["dpkg-deb", "-f", package, "Version"], check=True, capture_output=True, text=True).stdout.strip()
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run(["dpkg-deb", "-x", package, work], check=True)
+            for pattern, name in PROGRAMS.items():
+                for file in pathlib.Path(work).glob(pattern):
+                    accepted["programs"][checksum(file.read_bytes())] = f"{name} {version}"
+    print(json.dumps(accepted, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
