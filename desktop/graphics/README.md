@@ -23,6 +23,8 @@ computer until its owner chooses it, and each part can be removed again.
 | Intel | `mesa`, newer free drivers | The processor. Debian 13 lacks the runtime that Blender needs |
 
 A computer with two kinds of cards, such as a laptop with Intel and NVIDIA, gets both drivers.
+Steam, Heroic and Blender start on the second card if the main one is part of the processor, as in laptops.
+In a desktop computer whose main card is one of its own, they stay on that one.
 The window reads the cards from the PCI bus. For NVIDIA it goes by the device number:
 NVIDIA's own lists of supported cards agree with the limits in `cards.py`.
 
