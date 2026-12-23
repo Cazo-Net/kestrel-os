@@ -151,14 +151,14 @@ AMD = Driver(
 CORE, CORE_HEADERS = "linux-image-amd64", "linux-headers-amd64"
 HARDWARE = Driver(
     name="hardware",
-    title="Support for new hardware",
-    short="support for new hardware",
+    title="Newer Linux for new hardware",
+    short="newer Linux",
     about="For a computer or a graphics card that is newer than Valcon, or when Wi-Fi, sound or sleep don't work on a new "
-          "laptop. It brings Debian's newer system core and drivers. If everything works here, you don't need it.",
+          "laptop. It brings Debian's newer Linux and drivers. If everything works here, you don't need it.",
     packages=(CORE,),
     gigabytes=3,
     changes=(
-        ("A newer system core, called Linux", "It knows more hardware. The one you have stays beside it, so you can always "
+        ("A newer Linux, the core of the system", "It knows more hardware. The one you have stays beside it, so you can always "
          "start with that."),
         ("Newer firmware and graphics drivers", "The software that runs inside Wi-Fi, sound and graphics chips, and the free "
          "drivers that draw the desktop."),
@@ -167,7 +167,7 @@ HARDWARE = Driver(
     ),
     warnings=("The download is about 400 MB. Restart the computer afterwards.",
               "If it doesn't start well then, restart again, tap F4 until the start menu shows and choose \"Valcon OS with the "
-              "standard system core\". Then remove this here."),
+              "standard Linux\". Then remove this here."),
     files=files("hardware"),
     backports=("main", "non-free-firmware"),
     entry=("boot-menu-hardware", "/etc/grub.d/43_valcon-hardware"))
@@ -483,7 +483,7 @@ def advice(card):
         return ("This card uses a free driver, which is slower in games and 3D." + ("" if card.device >= cards.MAXWELL else
                 " It is too old for the drivers that NVIDIA still looks after."))
     if not card.driver:
-        return ("No driver here fits this card." + (" It may be newer than Valcon. Support for new hardware can help."
+        return ("No driver here fits this card." + (" It may be newer than Valcon. A newer Linux can help."
                                                     if too_new(card) else ""))
     if card.driver == "radeon":
         return "This card works, but it is too old for most new games. Its driver is part of Valcon."

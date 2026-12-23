@@ -1,11 +1,11 @@
 #!/bin/sh
-# Added by Valcon Graphics together with the newer system core: a start with Debian 13's own core, for
+# Added by Valcon Graphics together with the newer Linux: a start with Debian 13's own core, for
 # when the newer one doesn't work here. It is the first entry as it would be without the newer core.
 core=$(linux-version list | grep '^6\.12\.' | linux-version sort | tail -n 1)
 [ -e "/boot/vmlinuz-$core" ] || exit 0
 GRUB_TOP_LEVEL="/boot/vmlinuz-$core" /etc/grub.d/10_linux 2>/dev/null |
 	sed -n '/^menuentry /,/^}/ {
-		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS with the standard system core'\''/
+		s/^menuentry .[^'\'']*./menuentry '\''Valcon OS with the standard Linux'\''/
 		s/gnulinux-simple-[^'\'']*/&-standard-core/
 		p
 		/^}/q

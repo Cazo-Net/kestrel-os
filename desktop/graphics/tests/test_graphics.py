@@ -145,7 +145,7 @@ class Graphics(AddonCase):
         self.remove("amd")
 
     def test_refusals_change_nothing(self):
-        for name in drivers.DRIVERS:
+        for name in drivers.DRIVERS.keys() - {"hardware"}:  # which is for every computer
             self.assertIn("no graphics card here can use this", tool("install", name).stderr)
         self.assertIn("not installed", tool("remove", "nvidia").stderr)
         self.assertIn("sudo valcon-graphics install nvidia", sh(f"runuser -u worker -- {TOOL} install nvidia").stderr)
@@ -427,6 +427,16 @@ class Window(WindowCase):
             self.assertEqual(self.called()[0], "approve")
             self.press("Later")
             self.button("Let Secure Boot accept it")
+
+    def test_the_window_offers_a_newer_linux_for_a_card_without_a_driver(self):
+        self.open(cards.Card("Intel Arc B770", cards.INTEL, 0xe220, ""), drawn_by="llvmpipe (LLVM 19.1.7, 256 bits)")
+        self.press("Get newer Linux")
+        self.assertIn("newer than Valcon", self.reads())
+        self.press("Get it")
+        with mock.patch.object(drivers, "other_core", return_value=True):
+            self.until("Done.")
+            self.button("Restart")
+        self.assertEqual(self.called()[0], "--progress install hardware")
 
     def test_the_window_says_why_something_did_not_work(self):
         self.open(self.RADEON)
