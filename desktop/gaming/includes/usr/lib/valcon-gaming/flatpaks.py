@@ -1,13 +1,13 @@
 """Get programs that come as a Flatpak, and run them. Heroic opens Epic's, GOG's and Amazon's games. GeForce NOW plays
 games that run on NVIDIA's computers, and sends the picture. This is for the gaming account."""
-import contextlib
 import json
 import os
 import pathlib
 import subprocess
 
+from games import look_after, wine_servers
 from valcon_apps.addon import Problem, say, tell
-from valcon_apps.launch import fastest, start_unit
+from valcon_apps.launch import fastest
 
 FLATPAK = pathlib.Path.home() / ".local/share/flatpak"
 MENU = pathlib.Path.home() / ".local/share/applications"
@@ -43,9 +43,8 @@ class Launcher:
         return not subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", self.window], stdout=subprocess.DEVNULL).returncode
 
     def games(self):
-        """The numbers of the processes that need the whole computer: Wine's servers, one for each Windows game."""
-        found = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "wineserver"], capture_output=True, text=True).stdout
-        return set(found.split())
+        """The numbers of the processes that need the whole computer."""
+        return wine_servers()
 
     def fetch(self):
         say(f"\n== Getting {self.NAME}")
@@ -71,15 +70,9 @@ class Launcher:
 
     def run(self, links):
         """Open it and wait until it ends. Each game has the computer to itself while it runs."""
-        process, helped = subprocess.Popen(fastest("flatpak", "run", "--user", self.app, *links)), set()
+        process = subprocess.Popen(fastest("flatpak", "run", "--user", self.app, *links))
         store("update", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # a new version starts the next time
-        while True:
-            now = self.games()
-            for game in now - helped:
-                start_unit("valcon-game", game)
-            helped = now
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                return process.wait(3)
+        return look_after(process, self.games)
 
 
 class Stream(Launcher):
