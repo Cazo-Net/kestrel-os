@@ -4,6 +4,10 @@ desktop, and the colors of the login screen. scene.py holds the animation.
 
 The pictures of light are the same in every theme, only their palette differs. So the system holds
 each of them once, cut in two, and the initramfs puts the palette of the chosen theme in between.
+
+The round that the falcon flies until the start has finished is in solid pictures, which hold the mark
+behind the falcon too. Plymouth needs several times as long for a transparent pixel, and the starting
+system needs the processor.
 How it does that is in includes/usr/share/initramfs-tools/scripts/init-top/valcon.
 
 usage: generate.py OUTPUT_DIR LOGO_SVG HEADER, where HEADER is a file that boot-end.c includes
@@ -28,6 +32,7 @@ MOMENTS = ([(k / PER_SECOND, False) for k in range(-ARRIVAL, 0)] + [(k / PER_SEC
            + [(scene.LOOP + k / PER_SECOND, False) for k in range(ROUND)])
 LEAVING = [k / PER_SECOND for k in range(round((scene.LEAVE - .6) * PER_SECOND), round((scene.LEAVE + scene.DEPARTURE) * PER_SECOND))]
 SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[2])
+MARK = together(scene.radar() * (1 - SHAPE), LIT, HALO)  # lit, with all that stays around it
 LINE, FIELD = "#363C44", "#0C0E11"
 
 
@@ -48,11 +53,11 @@ def cut(name, picture):
 
 def boot_picture(job):
     """Write one picture of light. Returns its name and place."""
-    folders, name, light = job
-    picture, x, y = cropped(scene.moving(*light) if isinstance(light, tuple) else light)
+    folders, name, light, *solid = job
+    picture, x, y = cropped(scene.moving(*light), MARK if solid else None) if isinstance(light, tuple) else cropped(light)
     for number, piece in enumerate(cut(name, picture), 1):
         for folder in folders:
-            (OUT / f"valcon/{folder}/{name}.{number}").write_bytes(piece)
+            (OUT / f"valcon/{folder}/{name}{'.solid' if solid else ''}.{number}").write_bytes(piece)
     return name, x, y
 
 
@@ -84,7 +89,9 @@ def boot_screen(themes):
     still = {"radar": scene.radar() * (1 - SHAPE), "dark": DARK, "lit": together(LIT, HALO), "flash": np.minimum(SHAPE + 1.5 * HALO, 1)}
     # The shutdown's pictures have a folder of their own, because the initramfs doesn't need them.
     jobs = ([(("startup", "shutdown"), *item) for item in still.items()]
-            + [(("startup",), k, (t, SHAPE, ignite)) for k, (t, ignite) in enumerate(MOMENTS)]
+            + [(("startup",), "mark", MARK, "solid")]
+            + [(("startup",), k, (t, SHAPE, ignite), *(["solid"] if k >= ARRIVAL + IGNITION else []))
+               for k, (t, ignite) in enumerate(MOMENTS)]
             + [(("shutdown",), f"leave{k}", (t, SHAPE)) for k, t in enumerate(LEAVING)])
     with Pool() as pool:
         places = pool.map(boot_picture, jobs, 4)
@@ -92,6 +99,8 @@ def boot_screen(themes):
         (folder / "end").write_bytes(entry("TRAILER!!!", 0))
         for slug, t in themes.items():
             (folder / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
+    for slug, t in themes.items():
+        (pieces / f"{slug}.solid.palette").write_bytes(palette(t["ui"]["accent"], solid=True))
 
     pictures, row = letters()
     for c, picture in pictures.items():
@@ -115,7 +124,7 @@ def boot_screen(themes):
     (theme / "valcon.script").write_text(filled(
         "valcon.script", LETTER_COUNT=len(row),
         PLACES="\n".join(f'place_x["{n}"] = {x};  place_y["{n}"] = {y};' for n, x, y in places),
-        LETTERS="\n".join(f'letter[{i}] = picture("{c}", 5);  letter_x[{i}] = {x:.1f};' for i, (c, x) in enumerate(row)))
+        LETTERS="\n".join(f'letter[{i}] = picture("{c}", 6);  letter_x[{i}] = {x:.1f};' for i, (c, x) in enumerate(row)))
         + filled("shutdown.script"))
     where = "/usr/share/plymouth/themes/valcon"
     (theme / "valcon.plymouth").write_text(
@@ -130,7 +139,7 @@ def header(places):
     lines = [f"#define {key} {value}" for key, value in {
         "WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "PER_SECOND": PER_SECOND, "ARRIVAL": ARRIVAL,
         "FIRST": ARRIVAL + IGNITION, "ROUND": ROUND, "NAME_SPACE": 50 + 22}.items()]
-    lines += [f"static const short {n}[] = {{{x}, {y}}};" for n, (x, y) in where.items() if n in ("radar", "lit", "name")]
+    lines += [f"static const short {n}[] = {{{x}, {y}}};" for n, (x, y) in where.items() if n in ("mark", "name")]
     lines += [f"static const short place[][2] = {{{', '.join('{%d, %d}' % where[n] for n in range(len(MOMENTS)))}}};"]
     return "\n".join(lines) + "\n"
 
@@ -140,7 +149,7 @@ def loading_screen(slug, accent, places):
     out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
     (out / "splash/images").mkdir(parents=True, exist_ok=True)
     (out / "previews").mkdir(exist_ok=True)
-    picture, x, y = cropped(together(scene.radar() * (1 - SHAPE), LIT, HALO))
+    picture, x, y = cropped(MARK)
     start, rest = png(picture)
     (out / "splash/images/still.png").write_bytes(start + palette(accent) + rest)
     name().save(out / "splash/images/name.png")
@@ -148,7 +157,7 @@ def loading_screen(slug, accent, places):
     (out / "splash/Splash.qml").write_text(qml)
 
     # A small picture of it for KDE's settings.
-    light = together(scene.moving(scene.LOOP * .9, SHAPE), scene.radar() * (1 - SHAPE), LIT, HALO)
+    light = together(scene.moving(scene.LOOP * .9, SHAPE), MARK)
     picture = Image.new("RGBA", (1200, 676), "black")
     picture.paste(Image.fromarray((ramp(accent)[levels(light)] * 255).round().astype(np.uint8)), (0, 0))
     picture.alpha_composite(name(), (380, scene.NAME_Y - 22))

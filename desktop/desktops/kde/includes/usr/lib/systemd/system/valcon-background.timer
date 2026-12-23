@@ -1,0 +1,11 @@
+# Without a login screen, or if it doesn't come.
+[Unit]
+Description=Start the background services in any case
+
+[Timer]
+OnActiveSec=45
+AccuracySec=5
+Unit=valcon-background.target
+
+[Install]
+WantedBy=timers.target
