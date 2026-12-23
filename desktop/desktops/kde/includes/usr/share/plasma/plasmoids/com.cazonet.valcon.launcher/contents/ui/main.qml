@@ -179,6 +179,7 @@ PlasmoidItem {
         }
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
+            active: !window.visible   // it would cover the open menu
             mainText: i18n("All apps")
             subText: i18n("Also opens with the Windows key")
         }
