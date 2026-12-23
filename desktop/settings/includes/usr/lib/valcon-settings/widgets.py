@@ -410,15 +410,18 @@ class Page(QWidget):
                 self.refresh()
         in_background(change, finished)
 
-    def mend(self, repair):
+    def mend(self, repair, row=None, wait="Looking for the cause. This can take a minute."):
+        """Run something that takes a while from the button of a row, and show there what it found."""
+        row = row or self.fixer
+
         def finished(said, error):
             self.jobs -= 1
-            self.fixer.control.setEnabled(True)
-            self.fixer.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
+            row.control.setEnabled(True)
+            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
             self.refresh()
         self.jobs += 1
-        self.fixer.control.setEnabled(False)
-        self.fixer.set_note("Looking for the cause. This can take a minute.")
+        row.control.setEnabled(False)
+        row.set_note(wait)
         in_background(repair, finished)
 
     def sure(self, question, effect, yes):
