@@ -169,6 +169,30 @@ def test_provider_file():
     until("on")
 
 
+def test_hostile_routes():
+    """A network that pulls single addresses out of the VPN. Without the block that can't be prevented, so it has to show."""
+    lab.hostile(True)
+    try:
+        for name in ("home", "client"):
+            switch("on", name)
+            now = until("on" if name == "home" else "partial", 25)
+            check(f"{name}: a network that takes a web site out of the VPN does so", send(["web over IPv4"]).leaks())
+            check(f"{name}: ... and the switch says so, not a calm On",
+                  now["state"] == "partial" and "past the VPN" in now["title"] if name == "home" else now["state"] == "partial",
+                  f"{now['title']}: {now['detail']}")
+        switch("on", "home")
+        until("on", 25)
+        check("... over IPv6 too", send(["web over IPv6"]).leaks(), lab.sh("ip -6 route"))
+        switch("block", "on")
+        now = until("on", 30)
+        check("The block stops the hostile route, and the switch says on", now["state"] == "on", f"{now['title']}: {now['detail']}")
+        no_leaks("Block on, in a network that takes addresses out of the VPN: nothing leaks")
+        switch("block", "off")
+    finally:
+        switch("off")
+        lab.hostile(False)
+
+
 def test_other_account():
     before = STATUS.read_text()
     rc, out = as_user("gaming", "sh", "-c", "pkexec /usr/libexec/valcon-privacy-block off; exit $?")
@@ -269,5 +293,5 @@ def finish(prepare, tests):
 
 
 if __name__ == "__main__":
-    sys.exit(finish(setup, (test_off, test_vpn_without_block, test_block_wireguard, test_provider_file, test_other_account, test_block_openvpn,
+    sys.exit(finish(setup, (test_off, test_vpn_without_block, test_hostile_routes, test_block_wireguard, test_provider_file, test_other_account, test_block_openvpn,
                             test_wireguard_server_dies, test_new_device, test_fails_closed, test_off_again)))

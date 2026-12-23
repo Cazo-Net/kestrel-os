@@ -35,6 +35,72 @@ def ways(addresses):
     return "outside" if "outside" in found else "vpn" if "vpn" in found else "none"
 
 
+def endpoint_addresses(active):
+    """The VPN servers' own addresses. Traffic to them goes outside the tunnel by design, so it is not a leak."""
+    found = set()
+    try:
+        import vpn
+        connection = active.get_connection() if active else None
+        for host, _port, _proto in vpn.servers(connection) if connection else ():
+            try:
+                found.update(vpn.look_up(host))
+            except vpn.Problem:
+                found.add(host)   # already an address, or can't be looked up now
+    except Exception:  # noqa: BLE001 - reading the connection must never make the switch lie or crash
+        pass
+    return found
+
+
+LOCAL_NETWORKS = [ipaddress.ip_network(n) for n in
+                  ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16",
+                   "127.0.0.0/8", "224.0.0.0/4", "fc00::/7", "fe80::/10", "ff00::/8", "::1/128")]
+
+
+def is_local(network):
+    """A network that is not out on the internet: a home or office LAN, link-local, loopback or multicast.
+
+    Routing such a destination off the tunnel is normal and not a leak. (is_private is not used: it also
+    covers the documentation addresses that the leak tests stand the internet in with.)
+    """
+    return any(network.version == n.version and network.subnet_of(n) for n in LOCAL_NETWORKS)
+
+
+def diverted(active):
+    """Public destinations that a hostile network pulls out of the tunnel with extra routes (the TunnelVision attack).
+
+    The block stops this; without it, nothing can. So when the VPN is meant to carry everything and the routing
+    table still sends some public address past the tunnel, the switch has to say so instead of a calm "on".
+    Returns the address families ("IPv4", "IPv6") that leak this way.
+    """
+    endpoints = endpoint_addresses(active)
+    leaking = set()
+    for family, option in (("IPv4", "-4"), ("IPv6", "-6")):
+        try:
+            routes = json.loads(subprocess.run(["ip", option, "-j", "route", "show", "table", "main"],
+                                                capture_output=True, text=True).stdout or "[]")
+        except ValueError:
+            continue
+        for route in routes:
+            destination = route.get("dst", "default")
+            if route.get("dev") == TUNNEL or destination == "default":
+                continue   # a plain default route is judged by ways(); the tunnel's own routes are fine
+            if not route.get("gateway"):
+                continue   # an on-link route is this computer's own network segment, not a redirect of internet traffic
+            try:
+                network = ipaddress.ip_network(destination, strict=False)
+            except ValueError:
+                continue
+            # Only space out on the internet counts. A LAN, link-local, loopback or multicast route is not a leak,
+            # and a host route to one of the VPN's own servers is expected.
+            if is_local(network):
+                continue
+            if network.prefixlen == network.max_prefixlen and str(network.network_address) in endpoints:
+                continue
+            leaking.add(family)
+            break
+    return leaking
+
+
 def address():
     """This computer's own address inside the VPN, or None. A VPN started in a terminal counts too."""
     p = subprocess.run(["ip", "-j", "-d", "address", "show", "up"], capture_output=True, text=True)
@@ -97,6 +163,8 @@ def read(switch):
     result = {"vpn": active.get_id() if active else None, "connected": connected, "block": block, "answers": answers, "routes": routes,
               "address": address(), "names": names() if NAMES in servers_in_use() else None}
     outside = [kind for kind, w in routes.items() if w == "outside"]
+    # Only without the block: the block drops a hostile route's traffic, so an extra route is then harmless.
+    leak = sorted(diverted(active)) if connected and block == "off" else []
     if block in ("unknown", "failed"):
         kind, title = "unknown", "The block is not working"
         detail = "You asked to block traffic outside the VPN, but that can't be confirmed. Treat this connection as not private."
@@ -128,6 +196,10 @@ def read(switch):
         else:
             title = f"On, but {' and '.join(outside)} goes outside" if outside else "On, but nothing uses it"
             detail = "Turn on the block below to stop that."
+    elif leak:
+        kind = "partial"
+        title = f"On, but this network sends {' and '.join(leak)} past the VPN"
+        detail = "This network has an extra route that pushes some traffic outside the VPN. Turn on the block below to stop it."
     else:
         kind, title, detail = "on", "On", "All traffic goes through the VPN."
         if block == "off":
