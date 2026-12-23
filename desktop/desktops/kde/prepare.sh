@@ -38,6 +38,9 @@ install -Dm644 "$part/themes/falcon.txt" "$out/usr/share/valcon/falcon.txt"
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"
+	# Most screens need only a quarter of the points. Opening the full picture there takes
+	# four times as long, at the login screen and again when the desktop starts.
+	case $f in */wallpapers/*) rsvg-convert -w 1920 "$f" -o "${f%/*}/1920x1080.png" ;; esac
 	rm "$f"
 done
 # Small versions, for the list in Valcon Customize.

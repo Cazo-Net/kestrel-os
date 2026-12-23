@@ -11,7 +11,31 @@ import org.kde.plasma.private.kicker as Kicker
 PlasmoidItem {
     id: launcher
 
-    preloadFullRepresentation: true // opens at once, also the first time
+    // The menu is made in advance, so that it opens at once, also the first time. It takes as long as
+    // the rest of the bars, so it waits until they have been drawn and idle for a second.
+    Connections {
+        target: launcher.Window.window
+        enabled: !launcher.preloadFullRepresentation
+        function onFrameSwapped() { prepare.start(); }
+    }
+    Timer {
+        id: prepare
+
+        property double last: 0
+        property int onTime: 0
+
+        interval: 200
+        repeat: true
+        onTriggered: {
+            const now = Date.now();
+            onTime = now - last < 300 ? onTime + 1 : 0;   // late when the bars are at work
+            last = now;
+            if (onTime === 5) {
+                stop();
+                launcher.preloadFullRepresentation = true;
+            }
+        }
+    }
 
     property string query
     readonly property alias rootModel: rootModel
