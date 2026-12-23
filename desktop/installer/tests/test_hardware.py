@@ -125,6 +125,18 @@ class HardwareCheck(unittest.TestCase):
         self.look()
         self.assertEqual([r[1] for r in self.rows if r[0] == "Graphics"], [h.PARTLY, h.PARTLY])
 
+    def test_graphics_without_a_driver(self):
+        self.pci = [pci("0000:01:00.0", "0300", "New card"),
+                    pci("0000:02:00.0", "0300", "GeForce").replace("Maker", "NVIDIA Corporation")]
+        for options, why in (("quiet", "no driver fits this card"), ("quiet nomodeset", "you started without its driver")):
+            self.put("proc/cmdline", options)
+            self.look()
+            other, nvidia = [text for name, _, text in self.rows if name == "Graphics"]
+            self.assertIn(why, other)
+            self.assertNotIn("NVIDIA's own driver", other)
+            self.assertIn(why, nvidia)
+            self.assertIn("NVIDIA's own driver", nvidia)
+
     def test_graphics_drawn_in_software(self):
         self.pci = [pci("0000:00:01.0", "0300", "Virtual", "virtio-pci")]
         self.link("sys/class/drm/renderD128/device", "sys/devices/virtio0")

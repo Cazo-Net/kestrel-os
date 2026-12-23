@@ -1,22 +1,26 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 
+// A text field in the strip. Its drawing is amber while it has the focus.
 Controls.TextField {
     id: field
-    implicitHeight: 46
-    leftPadding: 14
+    property string path
+
+    leftPadding: path.length ? 52 : 20
     rightPadding: 14
+    verticalAlignment: TextInput.AlignVCenter
     color: config.text
     placeholderTextColor: config.muted
     selectionColor: config.accent
-    selectedTextColor: "#14100A"
+    selectedTextColor: config.onAccent
     passwordCharacter: "•"
-    font { family: config.font; pixelSize: 15 }
-    background: Rectangle {
-        radius: 10
-        color: Qt.alpha(config.text, 0.06)
-        border.width: field.activeFocus ? 1.5 : 1
-        border.color: field.activeFocus ? config.accent : Qt.alpha(config.text, 0.16)
-        Behavior on border.color { ColorAnimation { duration: 120 } }
+    font { family: config.font; pixelSize: 17 }
+    background: Item {
+        Line {
+            x: 18
+            anchors.verticalCenter: parent.verticalCenter
+            path: field.path
+            ink: field.activeFocus ? config.accent : config.muted
+        }
     }
 }

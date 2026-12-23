@@ -9,7 +9,7 @@ Results go to tests/results/settings/.
 """
 import argparse, json, pathlib, socket, time
 
-from desktop_test import KVM, TOP, VERSION, VM, HERE
+from desktop_test import DESKTOP_READY, KVM, TOP, VERSION, VM, HERE
 from inspector_test import SESSION, SLOW, serve
 
 HELPER = "/usr/lib/valcon-settings/admin"
@@ -70,7 +70,7 @@ def reached(port):
     """Whether a program in the virtual machine answers. QEMU itself accepts the connection in any case."""
     try:
         with socket.create_connection(("127.0.0.1", port), 5) as s:
-            s.settimeout(8)
+            s.settimeout(8 if SLOW == 1 else 40)
             s.sendall(b"GET / HTTP/1.0\r\n\r\n")
             return s.recv(20).startswith(b"HTTP")
     except OSError:
@@ -95,25 +95,22 @@ def main():
     vm = VM(a.iso, a.results, None, "5G", ["-nic", f"user,model=e1000,net=10.0.9.0/24,hostfwd=tcp:127.0.0.1:{outside}-:4444",
                                            "-audiodev", "none,id=a", "-device", "intel-hda", "-device", "hda-duplex,audiodev=a"])
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")
-        for k in ("home", "down", "down", "down", "ret"):
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * SLOW)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
-        vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+        vm.wait(DESKTOP_READY, 300 * SLOW)
         vm.run(SESSION)
-        vm.run("export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)=')")
+        vm.run("export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY|VALCON_GRAPHICS)=')")
         vm.run(f"curl -sf http://10.0.2.2:{serve(AWAKE)}/ > /tmp/awake.py; systemd-run --user --quiet --unit=awake python3 /tmp/awake.py")
         time.sleep(5 * SLOW)
 
         # Firewall: a program listens, another computer tries to reach it.
         vm.run("(cd /tmp && python3 -m http.server 4444 >/dev/null 2>&1 &)")
+        rc, out = vm.wait("systemctl is-active firewalld", 60 * SLOW)
+        check("The firewall runs", rc == 0, out if rc == 0 else vm.run("sudo -n journalctl -b -u firewalld -o short-monotonic --no-pager | tail -15")[1])
         rc, out = vm.wait("ss -tlnH | grep 4444", 20 * SLOW)
         check("Firewall refuses a connection from outside", rc == 0 and not reached(outside))
         rc, out = vm.run(f"sudo -n {HELPER} port allow 4444/tcp")
@@ -151,7 +148,7 @@ def main():
         # Wi-Fi, with radios that the kernel simulates. The second one is the access point.
         rc, out = vm.run(f"curl -sf http://10.0.2.2:{serve(ACCESS_POINT)}/ > /tmp/ap.sh; sudo -n sh /tmp/ap.sh 2>&1 | tail -3", 120 * SLOW)
         check("A simulated Wi-Fi network is in range", "Test-Network" in out, out.replace("\n", "; ")[-200:])
-        join = "import sys; sys.path.insert(0, \"/usr/lib/valcon-settings\"); from pages.network import *; join(\"Test-Network\", \"%s\")"
+        join = "import sys; sys.path[:0] = [\"/usr/lib/valcon-settings\", \"/usr/lib/valcon\"]; from pages.network import *; join(\"Test-Network\", \"%s\")"
         rc, out = vm.run(f"{INSIDE} python3 -c '{join % 'wrong-password'}' 2>&1 | tail -1", 120 * SLOW)
         rc2, out2 = vm.run("nmcli -t -f NAME connection show | grep -c Test-Network")
         check("A wrong Wi-Fi password is reported and not kept", "Check the password" in out and out2 == "0", out[-200:])
@@ -188,6 +185,7 @@ def main():
         time.sleep(6 * SLOW)
         vm.settle(20 * SLOW)
         for page in ("overview", "look", "network", "sound", "display", "energy", "security", "about"):
+            vm.key("shift")   # the screen locks after five idle minutes
             vm.run(f"timeout 20 valcon-settings {page}")
             time.sleep(2 * SLOW)
             vm.settle(15 * SLOW)

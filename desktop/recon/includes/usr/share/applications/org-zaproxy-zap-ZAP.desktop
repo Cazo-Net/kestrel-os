@@ -1,0 +1,8 @@
+# Only for the icon of ZAP's windows: the name is the one that they give themselves.
+[Desktop Entry]
+Type=Application
+Name=ZAP
+Exec=zaproxy
+TryExec=zaproxy
+Icon=/opt/zaproxy/zap.ico
+NoDisplay=true

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+chmod +x /usr/bin/valcon-undo /usr/lib/valcon-undo/dpkg /etc/grub.d/11_valcon-undo /etc/kernel/preinst.d/valcon-undo /usr/share/initramfs-tools/hooks/valcon-undo \
+	/usr/share/initramfs-tools/scripts/local-premount/valcon-undo
+systemctl enable valcon-undo-finish.service valcon-undo-started.service
+systemctl --global enable valcon-undo-tell.service

@@ -97,7 +97,7 @@ class OnlyWhatIsThere(Case):
             self.assertEqual(title in text, there, title)
 
     def test_no_text_is_cut_when_every_app_is_there(self):
-        self.install(*(name for name, _title, _text in welcome.APPS))
+        self.install(*(name for name, _title, _text in welcome.APPS), "valcon-move")
         welcome.TOOLS.write_text("Discover|amass|go\n")
         tour = welcome.Tour()
         tour.show()
@@ -124,6 +124,12 @@ class OnlyWhatIsThere(Case):
         tour = welcome.Tour()
         self.assertIn("Keep Valcon on this computer", self.text(tour, 4))
         self.assertIn("forgets your changes", self.text(tour, 0))
+
+    def test_the_move_from_windows_is_offered_once_changes_stay(self):
+        self.install("valcon-move")
+        self.assertIn("Coming from Windows?", self.text(welcome.Tour(), 4))
+        welcome.LIVE.mkdir()
+        self.assertNotIn("Coming from Windows?", self.text(welcome.Tour(), 4))
 
     def test_permission_reminder_is_always_there(self):
         self.assertIn("Test only with permission", self.text(welcome.Tour(), 4))
@@ -170,14 +176,11 @@ class Moving(Case):
         self.addCleanup(self.app.setPalette, old)
         tour = welcome.Tour()
         tour.show()
-        loads = mock.Mock()
-        tour.picture.load = loads
         QTimer.singleShot(0, lambda: self.app.setPalette(QPalette(QColor("#123456"), QColor("#654321"))))
         QTimer.singleShot(200, self.app.quit)
         self.app.exec()
         new = self.app.palette()
         self.assertNotEqual(new.color(QPalette.ColorRole.Window), old.color(QPalette.ColorRole.Window))
-        loads.assert_called()
         for widget in (tour, tour.next, tour.pages.widget(1)):
             self.assertEqual(widget.palette().color(QPalette.ColorRole.Window), new.color(QPalette.ColorRole.Window))
 

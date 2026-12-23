@@ -98,7 +98,7 @@ class Updates(Page):
         self.restart.set_available(state["restart"])
         self.auto.set_available(state["auto"] is not None)
         self.auto.control.show_value(state["auto"])
-        self.list.replace_rows([Row(name, version + (", security" if security else "")) for name, version, security in sorted(found, key=lambda p: (not p[2], p[0]))[:200]])
+        self.list.replace_rows([Row(name, version + (", security" if security else ""), icon="shield-check" if security else "download") for name, version, security in sorted(found, key=lambda p: (not p[2], p[0]))[:200]])
 
         self.show_past(state["past"])
 
@@ -120,10 +120,10 @@ class Updates(Page):
             changed = point.get("packages", [])
             note = ", ".join(f"{name} {old} to {new}" if "-" not in (old or "-", new or "-") else name for name, old, new in changed[:3])
             note += f" and {len(changed) - 3} more" if len(changed) > 3 else ""
-            rows.append(Row(self.title_of(point), note, button("Go back", lambda point=point: self.back(point))))
+            rows.append(Row(self.title_of(point), note, button("Go back", lambda point=point: self.back(point)), icon="history"))
             rows.append(Row(f"Remove the state of {day(point['time'])}", "Frees its space on the disk.",
-                            button("Remove", lambda point=point: self.forget(point)), advanced=True))
-        self.past.replace_rows(rows or [Row("None yet", "Valcon keeps the state before each update.")])
+                            button("Remove", lambda point=point: self.forget(point)), advanced=True, icon="trash"))
+        self.past.replace_rows(rows or [Row("None yet", "Valcon keeps the state before each update.", icon="history")])
 
     def title_of(self, point):
         return point.get("title") or f"{ {'update': 'Before an update', 'undo': 'Before going back'}.get(point.get('kind'), 'Kept by you')} ({day(point['time'])})"

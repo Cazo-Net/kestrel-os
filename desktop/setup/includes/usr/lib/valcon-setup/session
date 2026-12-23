@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs in place of the desktop until the setup is done.
+# On a ready-made machine the login screen follows. In the live system the desktop does.
+here=/usr/lib/valcon-setup
+done=/run/valcon-setup-done
+display=valcon-setup
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+# KWin makes KDE's list of apps, and the desktop uses it later. Without this, no app would be in it.
+export XDG_MENU_PREFIX=plasma-
+# How to draw without 3D graphics, the same as the desktop.
+graphics=/etc/xdg/plasma-workspace/env/valcon-graphics.sh
+[ ! -e "$graphics" ] || . "$graphics"
+while [ ! -e $done ]; do
+	rm -f "$XDG_RUNTIME_DIR/$display" "$XDG_RUNTIME_DIR/$display.loaded"
+	"$here/window" $display &
+	window=$!
+	while [ ! -e "$XDG_RUNTIME_DIR/$display.loaded" ] && kill -0 $window; do sleep .05; done
+	kwin_wayland --no-lockscreen --no-global-shortcuts --socket $display --exit-with-session "tail --pid=$window -f /dev/null"
+	kill $window
+	sleep 1
+done
+[ -d /run/live/medium ] || exit 0
+[ ! -r /etc/default/locale ] || . /etc/default/locale
+export LANG XDG_SESSION_DESKTOP=KDE DESKTOP_SESSION=plasma
+exec $(sed -n 's/^Exec=//p' /usr/share/wayland-sessions/plasma.desktop)

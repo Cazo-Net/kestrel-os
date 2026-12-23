@@ -23,6 +23,7 @@ HERE = pathlib.Path(__file__).resolve()
 LIB = HERE.parents[1] / "includes/usr/lib/valcon-apps"
 AI = HERE.parents[2] / "ai/includes/usr/lib/valcon-ai" if len(HERE.parents) > 2 else LIB
 sys.path[:0] = [str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"), str(AI if AI.is_dir() else "/usr/lib/valcon-ai")]
+sys.path.append(str(LIB.parents[4] / "desktops/kde/includes/usr/lib/valcon"))     # what all of Valcon's windows are made of
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
 from PySide6.QtWidgets import QApplication, QLabel

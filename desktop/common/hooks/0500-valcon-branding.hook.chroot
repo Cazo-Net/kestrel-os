@@ -21,10 +21,4 @@ ln -sf ../usr/lib/os-release /etc/os-release
 printf 'Valcon OS @VERSION@\nDeveloped by CAZO NET\nArchitecture: \\m\n\n' > /etc/issue
 echo "Valcon OS @VERSION@" > /etc/issue.net
 echo "Valcon OS desktop preview. Run valcon-info for system details." > /etc/motd
-plymouth-set-default-theme valcon
-# Keep the boot screen but not the shutdown one: plymouthd did not exit when asked, which
-# held up every shutdown until systemd's timeout.
-for s in poweroff reboot halt kexec; do
-	ln -sf /dev/null /etc/systemd/system/plymouth-$s.service
-done
 printf '\n# Valcon prompt and greeting\n[ ! -f /usr/share/valcon/bashrc ] || . /usr/share/valcon/bashrc\n' >> /etc/skel/.bashrc

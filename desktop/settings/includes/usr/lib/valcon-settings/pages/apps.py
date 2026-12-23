@@ -126,5 +126,5 @@ class Apps(Page):
             switch = Switch(title)
             switch.show_value(on)
             switch.chosen.connect(lambda on, n=name: self.do(lambda: set_starting(n, on)))
-            rows.append(Row(title, "", switch))
+            rows.append(Row(title, "", switch, icon="player-play"))
         self.start.replace_rows(rows or [Row("Nothing extra starts with the desktop", "Add programs under More options.")])

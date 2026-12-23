@@ -1,0 +1,12 @@
+#!/bin/sh
+# Make the setup run before the desktop at the next start of the login screen.
+# usage: enable USER    who runs it. That account may start apply as root, and nothing else.
+set -eu
+user=$1
+here=/usr/lib/valcon-setup
+printf '%s ALL=(root) NOPASSWD: %s/apply ""\n' "$user" $here > /etc/sudoers.d/valcon-setup
+chmod 440 /etc/sudoers.d/valcon-setup
+printf '[Desktop Entry]\nType=Application\nName=Valcon setup\nExec=%s/session\nDesktopNames=KDE\n' $here \
+	> /usr/share/wayland-sessions/valcon-setup.desktop
+mkdir -p /etc/sddm.conf.d
+printf '[Autologin]\nUser=%s\nSession=valcon-setup\n' "$user" > /etc/sddm.conf.d/90-valcon-setup.conf

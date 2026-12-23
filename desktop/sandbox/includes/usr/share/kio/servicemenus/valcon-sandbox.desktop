@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;inode/directory;
+Actions=sandbox;
+X-KDE-Priority=TopLevel
+X-KDE-Protocols=file
+X-KDE-MaxNumberOfUrls=1
+
+[Desktop Action sandbox]
+Name=Open in a throwaway sandbox
+Icon=valcon-sandbox
+Exec=/usr/bin/valcon-sandbox %f

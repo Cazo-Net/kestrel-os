@@ -5,6 +5,7 @@ usage: valcon-privacy COMMAND
 
   status [--json]     what is true right now
   list [--json]       the VPNs you added
+  address             your own address inside the VPN
   import FILE [NAME]  add a WireGuard (.conf) or OpenVPN (.ovpn) file; does not connect
   remove NAME
   on [NAME]           connect; without a name, the last one used
@@ -132,6 +133,11 @@ def main():
                 found = [{"name": c.get_id(), "uuid": c.get_uuid(), "active": bool(active) and active.get_uuid() == c.get_uuid(),
                           "last": c.get_uuid() == used} for c in known]
                 print(json.dumps(found) if rest else "\n".join(("* " if f["active"] else "  ") + f["name"] for f in found) or "No VPN added yet.")
+            case ["address"]:
+                import state
+                if not (own := state.address()):
+                    raise Problem("No VPN gives this computer an address now.")
+                print(own)
             case ["import", path, *name] if len(name) < 2:
                 print(f"Added {switch.add(path, *name)}. It is off.")
             case ["remove", name]:

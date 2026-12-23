@@ -4,49 +4,59 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSize, QSocketNotifier, Qt
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QFileDialog, QFormLayout, QLayout, QLineEdit, QListWidgetItem, QMainWindow, QStackedWidget
+from PySide6.QtCore import QSocketNotifier, Qt
+from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit, QMainWindow, QStackedWidget
 
 from valcon_ai.cli import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 from valcon_apps import ui
+from valcon_apps.ui import surface
 
-from .sealed import Desk, Sealed, forget_clipboard
+from .gallery import Gallery, Reader
+from .sealed import Desk, Sealed, burp, forget_clipboard
+from .shots import Shots
 from .space import FIELDS, Busy
 
-PROGRAMS = (("terminal", "Terminal", "utilities-terminal"), ("browser", "Browser", "firefox-esr"), ("files", "Files", "system-file-manager"))
+PROGRAMS = (("terminal", "Terminal", "terminal-2"), ("browser", "Browser", "world"), ("files", "Files", "folder"))
 VAULT = Path("/usr/share/applications/valcon-vault.desktop")
-SEALED = ("Programs in the sealed workspace see this client's files and no others. They use the same network, and nothing there checks "
-          "that a target is approved. The files are kept when you close it, and only disk encryption protects them on this computer.")
+SEALED = (("briefcase", "Only this client's files", "Programs in the sealed workspace see no others."),
+          ("network", "The network is the same", "Nothing in there checks that a target is approved."),
+          ("files", "The files stay", "They are kept when you close it. Only disk encryption protects them on this computer."))
+
+
+def testers():
+    """Programs for testing web applications by hand that are on this computer. They run in the sealed workspace."""
+    if Path("/usr/bin/zaproxy").exists():
+        yield "zap", "ZAP", "bolt"
+    if burp():
+        yield "burp", "Burp Suite", "bug"
 
 
 def outside(space):
     """Valcon's own programs for this client. They run outside the seal, and keep their own checks and approvals."""
     found = []
     if Path("/usr/bin/valcon-recon").exists():
-        found.append(("Recon", "valcon-recon", ["valcon-recon", str(space.folder)]))
+        found.append(("Recon", "radar-2", ["valcon-recon", str(space.folder)]))
     if Path("/usr/bin/valcon-ai").exists():
-        found.append(("Assistant", "valcon-ai", ["valcon-ai", "window", str(space.folder)]))
+        found.append(("Assistant", "sparkles", ["valcon-ai", "window", str(space.folder)]))
     if VAULT.is_file() and "X-Valcon-Folder=true" in VAULT.read_text().splitlines():
-        found.append(("Vault", "valcon-vault", ["valcon-vault", "--folder", str(space.folder / "vaults"), "--title", space.short]))
+        found.append(("Vault", "notes", ["valcon-vault", "--folder", str(space.folder / "vaults"), "--title", space.short]))
     return found
 
 
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self, folder=None):
         super().__init__()
-        self.space = self.desk = None
+        self.space = self.desk = self.shots = self.reader = self.gallery = None
         self.watches = []
         self.setWindowTitle("Client mode")
-        self.resize(560, 520)
+        self.resize(820, 680)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_list())
         self.pages.addWidget(self.make_form())
-        self.inside = ui.box(margins=24, gap=14)
-        self.pages.addWidget(ui.page(self.inside))
+        self.inside = None
         self.fill()
         if folder:
             self.open(folder)
@@ -54,27 +64,27 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Choosing a client
 
     def make_list(self):
-        self.clients = ui.rows()
+        self.clients = ui.rows(large=True)
         self.clients.itemActivated.connect(lambda item: self.open(item.data(Qt.ItemDataRole.UserRole)))
         self.clients.itemClicked.connect(lambda item: self.open(item.data(Qt.ItemDataRole.UserRole)))
-        return ui.page(ui.label("Client mode", "title"),
-                       ui.label("Choose a client. A sealed workspace opens, with a terminal, browser and files that belong to this client only.",
-                                muted=True),
-                       self.clients, ui.button("New client", self.new, "list-add"), margins=24, gap=12)
+        return ui.Opening("cube", "A sealed room per client",
+                          "Choose a client. A terminal, browser and files open that belong to this client only.",
+                          ui.Card(self.clients, margins=6), actions=[surface.Button("New client", self.new, "plus", main=True)])
 
     def make_form(self):
         self.fields = [QLineEdit() for _ in FIELDS]
         form = QFormLayout()
+        form.setSpacing(9)
         for field, (name, hint) in zip(self.fields, FIELDS):
             field.setPlaceholderText(hint)
-            form.addRow(name, field)
+            form.addRow(ui.label(name), field)
         self.wrong = ui.label("", "strong")
         self.wrong.hide()
-        return ui.page(ui.label("New client", "title"),
-                       ui.label("Enter only what the client has approved in writing. Recon and the assistant refuse everything else.", muted=True),
-                       form, self.wrong, 1,
-                       ui.box(1, ui.button("Cancel", self.fill), ui.button("Open workspace", self.create, main=True), across=True),
-                       margins=24, gap=12)
+        self.back = ui.button("Cancel", self.fill)
+        return ui.Opening("cube", "New client",
+                          "Enter only what the client has approved in writing. Recon and the assistant refuse everything else.",
+                          ui.Card(form, self.wrong, ui.box(1, self.back, ui.button("Open workspace", self.create, main=True), across=True), gap=14),
+                          least=170, most=220)
 
     def fill(self):
         self.clients.clear()
@@ -85,10 +95,9 @@ class Window(ui.ThemeWatch, QMainWindow):
                 name, note = scope.client, ", ".join(scope.targets)
             except (ScopeError, OSError):
                 name, note = path.parent.name, "Its scope file cannot be read"
-            item = QListWidgetItem(QIcon.fromTheme("folder"), line(name, 60))
-            item.setData(ui.Rows.NOTE, line(note, 120))
-            item.setData(Qt.ItemDataRole.UserRole, str(path.parent))
-            self.clients.addItem(item)
+            self.clients.addItem(ui.row(line(name, 60), line(note, 120), "briefcase", str(path.parent)))
+        self.clients.setFixedHeight(min(8, len(found)) * (self.clients.sizeHintForRow(0) + 2) + 2 if found else 1)
+        self.back.setVisible(bool(found))
         self.pages.setCurrentIndex(0 if found else 1)
 
     def new(self):
@@ -125,6 +134,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             watch.activated.connect(self.ended)
             self.watches.append(watch)
         self.desk = Desk(space.short)
+        self.shots = Shots(space, self.desk.in_front, self)
+        self.shots.filed.connect(self.filed)
+        self.shots.failed.connect(lambda why: ui.tell(self, "The screenshot was not filed with the client", clean(why)))
+        self.reader = Reader(space.folder, self)
+        self.reader.refresh()
         self.setWindowTitle(f"{space.short} - Client mode")
         self.show_inside()
         self.move_here()
@@ -136,36 +150,46 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.show()
 
     def show_inside(self):
-        ui.clear(self.inside)
         scope = self.space.scope
         try:
             scope.check_open()
             state = f"Testing is approved until {scope.end}" if scope.end else "Testing is approved, with no end date"
         except ScopeError as e:
             state = line(e)[:1].upper() + line(e)[1:]
-        programs = [self.big(name, icon, lambda n=key: self.start(n)) for key, name, icon in PROGRAMS]
-        own = [self.big(name, icon, lambda a=argv: self.launch(a)) for name, icon, argv in outside(self.space)]
-        for part in (ui.label(line(scope.client, 60), "title"),
-                     ui.Card(ui.label(state, "strong"), ui.label("Approved: " + line(", ".join(scope.targets), 300), muted=True),
-                             *([ui.label("Not: " + line(", ".join(scope.exclude), 300), muted=True)] if scope.exclude else [])),
-                     ui.label("In the sealed workspace", "strong"), ui.box(*programs, across=True)):
-            self.inside.addLayout(part) if isinstance(part, QLayout) else self.inside.addWidget(part)
-        if own:
-            self.inside.addWidget(ui.label("Valcon's own programs, for this client", "strong"))
-            self.inside.addLayout(ui.box(*own, across=True))
-        self.inside.addWidget(ui.label(SEALED, "note"))
-        self.inside.addStretch(1)
-        self.inside.addLayout(ui.box(ui.button("Add files", self.add, "document-open", tip="Copy files of yours into the workspace"), 1,
-                                     ui.button("Close workspace", self.close_space, "window-close"), across=True))
-        self.pages.setCurrentIndex(2)
+        approved = [surface.Row(state, "Approved: " + line(", ".join(scope.targets), 300), icon="shield-check")]
+        if scope.exclude:
+            approved.append(surface.Row("Not approved", line(", ".join(scope.exclude), 300), icon="hand-stop"))
+        programs = [self.tile(icon, name, "Sealed", lambda n=key: self.start(n)) for key, name, icon in (*PROGRAMS, *testers())]
+        own = [self.tile(icon, name, "For this client", lambda a=argv: self.launch(a)) for name, icon, argv in outside(self.space)]
+        self.pictures = surface.Button("Screenshots", self.show_shots, "photo")
+        self.pictures.setToolTip("Those that you take on this desktop, with a search for the text in them")
+        page = ui.Opening("cube", line(scope.client, 60), "This workspace is sealed. Close it when you change to another client.",
+                          ui.label("In the sealed workspace", "strong"), self.flow(programs),
+                          *([ui.label("Valcon's own programs, for this client", "strong"), self.flow(own)] if own else []),
+                          surface.Rows(*approved), ui.points(*SEALED),
+                          actions=[surface.Button("Add files", self.add, "plus"), self.pictures, surface.Button("Close workspace", self.close_space, "lock")])
+        if self.inside:
+            self.pages.removeWidget(self.inside)
+            self.inside.deleteLater()
+        self.inside = page
+        self.pages.addWidget(page)
+        self.pages.setCurrentWidget(page)
         programs[0].setFocus()
 
     @staticmethod
-    def big(name, icon, action):
-        b = ui.button(name, action, icon)
-        b.setIconSize(QSize(24, 24))
-        b.setMinimumHeight(48)
-        return b
+    def tile(icon, name, note, action):
+        tile = surface.Tile(icon, note, action)
+        tile.say(name)
+        tile.setToolTip("")
+        tile.setAccessibleName(name)
+        return tile
+
+    @staticmethod
+    def flow(tiles):
+        flow = surface.Flow(170)
+        for tile in tiles:
+            flow.add(tile)
+        return flow
 
     def start(self, program):
         try:
@@ -190,6 +214,17 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         self.statusBar().showMessage("Copied. In the workspace they are in client/inbox.", 10000)
 
+    def filed(self, path):
+        self.statusBar().showMessage(f"Filed with {self.space.short}: {Path(path).name}", 10000)
+        self.gallery.fill() if self.gallery else self.reader.refresh()
+
+    def show_shots(self):
+        (self.space.folder / "screenshots").mkdir(mode=0o700, exist_ok=True)
+        if not self.gallery:
+            self.gallery = Gallery(self.reader, self.space.short, self.launch)
+        self.gallery.fill()
+        ui.to_front(self.gallery)
+
     def ended(self):
         """The workspace stopped by itself."""
         if self.space:
@@ -202,10 +237,15 @@ class Window(ui.ThemeWatch, QMainWindow):
             os.close(watch.socket())
             watch.deleteLater()
         self.watches = []
+        self.shots.close()
+        self.reader.close()
+        if self.gallery:
+            self.gallery.close()
+            self.gallery.deleteLater()
         self.space.close()
         self.desk.close()
         forget_clipboard()
-        self.space = self.desk = None
+        self.space = self.desk = self.shots = self.reader = self.gallery = None
         self.setWindowTitle("Client mode")
         self.fill()
         self.move_here()

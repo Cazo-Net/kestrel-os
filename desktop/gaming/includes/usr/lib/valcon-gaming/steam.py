@@ -9,8 +9,10 @@ import tempfile
 import time
 
 from valcon_apps.addon import Problem, say, span, tell
+from valcon_apps.awake import Awake
 from valcon_apps.launch import fastest, start_unit
 
+KEY, NAME = "steam", "Steam"
 HOME = pathlib.Path.home()
 STEAM = HOME / ".steam/debian-installation"  # where Debian's steam-installer puts it
 LOG = STEAM / "logs/bootstrap_log.txt"
@@ -18,6 +20,7 @@ READY = HOME / ".local/state/valcon/steam-ready"
 COMMAND = "/usr/games/steam"
 QUIET = "/usr/lib/valcon-gaming/quiet"  # has a zenity that opens no boxes, but writes down what Steam says
 UNPACKED = 3.4  # how much bigger Steam's files are than the download
+MUCH = 5_000_000  # bytes a minute, less than any download that is worth waiting for, and more than Steam writes while it waits
 
 
 def ready():
@@ -52,14 +55,42 @@ def games():
     return found
 
 
+class Download:
+    """Keeps the computer awake while Steam downloads a game, because Steam lets it go to sleep in the middle:
+    https://github.com/ValveSoftware/steam-for-linux/issues/13803"""
+
+    def __init__(self):
+        self.awake, self.looked, self.busy, self.written = Awake("Steam"), 0, 0, 0
+
+    def look(self):
+        """Once a minute, see how much Steam has written to the disk. After five quiet minutes, the download is over."""
+        now = time.monotonic()
+        if now - self.looked < 60:
+            return
+        before, self.looked, self.written = self.written, now, written()
+        if self.written - before > MUCH:
+            self.busy = now
+            self.awake.hold("A game is downloading")
+        elif now - self.busy > 300:
+            self.awake.let_go()
+
+
+def written():
+    """How many bytes Steam has written to the disk since it started."""
+    with contextlib.suppress(OSError):  # it hasn't started, or has ended
+        return int(re.search(r"^write_bytes: (\d+)", pathlib.Path(f"/proc/{running()}/io").read_text(), re.M)[1])
+    return 0
+
+
 def run(links):
     """Open Steam and wait until it ends. Each game has the computer to itself while it runs."""
-    process, helped = subprocess.Popen(fastest(COMMAND, *links)), set()
+    process, helped, download = subprocess.Popen(fastest(COMMAND, *links)), set(), Download()
     while True:
         now = games()
         for game in now - helped:
             start_unit("valcon-game", game)
         helped = now
+        download.look()
         with contextlib.suppress(subprocess.TimeoutExpired):
             return process.wait(3)
 
@@ -82,6 +113,7 @@ def update():
     seen = LOG.stat().st_size if LOG.exists() else 0
     says = tempfile.NamedTemporaryFile("r")
     environment = {**os.environ, "PATH": f"{QUIET}:{os.environ['PATH']}", "STEAM_SAYS": says.name}
+    environment.pop("DISPLAY", None)  # In spite of -textmode, the 64-bit client shows its progress in a grey window.
     process = subprocess.Popen([COMMAND, "-textmode", "-exitsteam"], env=environment, stdin=subprocess.DEVNULL,
                                start_new_session=True)
     started, updated, size, wrong = False, False, 0, ""

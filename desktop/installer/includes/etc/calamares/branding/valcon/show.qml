@@ -10,7 +10,7 @@ Presentation {
 
     Rectangle {
         anchors.fill: parent
-        color: "#0D121B"
+        color: "#0C0E11"
         z: -1
     }
     Timer {
@@ -40,8 +40,8 @@ Presentation {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: heading
-                color: "#E6EAF0"
-                font { family: "Inter"; pixelSize: 28; weight: Font.DemiBold }
+                color: "#DDE2E7"
+                font { family: "Saira"; pixelSize: 28; weight: Font.DemiBold }
             }
             Text {
                 width: parent.width
@@ -49,8 +49,8 @@ Presentation {
                 wrapMode: Text.WordWrap
                 lineHeight: 1.35
                 text: body
-                color: "#9AA6B8"
-                font { family: "Inter"; pixelSize: 16 }
+                color: "#8D969F"
+                font { family: "Saira"; pixelSize: 16 }
             }
         }
     }

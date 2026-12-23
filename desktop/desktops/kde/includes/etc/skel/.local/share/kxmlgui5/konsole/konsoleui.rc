@@ -3,7 +3,7 @@
      start, and valcon-terminal changes the keys. -->
 <gui name="konsole" version="0">
   <ActionProperties scheme="Default">
-    <Action name="split-view-auto" shortcut="Ctrl+Shift+Return"/>
-    <Action name="split-view-top-bottom" shortcut="Ctrl+Alt+Return"/>
+    <Action name="split-view-auto" shortcut="Alt+S"/>
+    <Action name="split-view-top-bottom" shortcut="Alt+Shift+S"/>
   </ActionProperties>
 </gui>

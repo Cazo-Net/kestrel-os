@@ -18,6 +18,11 @@ clamav-base | - | - | built from the source listed for clamav
 clamav-freshclam | - | - | built from the source listed for clamav
 libclamav12 | - | - | built from the source listed for clamav
 
+# KDE's KSvg with two fixes, see desktop/desktops/kde/ksvg/build.sh, which is also part of its
+# source.
+libkf6svg6 | 9bf0d2a7626557b43c50821bab7d1960a73f8eb981ea892a64cb4a11277ed24b | kf6-ksvg_6.13.0.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-ksvg/kf6-ksvg_6.13.0.orig.tar.xz
+libkf6svg6 | 5eafd3d6bdbca990dc1e263521735df735bfd6ea6620bfe19e86ac4e67cea424 | kf6-ksvg_6.13.0-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-ksvg/kf6-ksvg_6.13.0-1.debian.tar.xz
+
 # The attack surface tools, see desktop/tools. Their own source code comes from the sources/
 # folder that desktop/tools/build-packages.sh writes: pass it with --add. ZAP is under the
 # Apache licence, so only the parts below need their source: LGPL, GPL, CDDL and MPL libraries,

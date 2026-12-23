@@ -9,7 +9,7 @@ Results go to tests/results-ai/.
 """
 import argparse, base64, json, pathlib, sys, time
 
-from desktop_test import HERE, KVM, TOP, VERSION, VM
+from desktop_test import DESKTOP_READY, HERE, KVM, TOP, VERSION, VM
 
 TESTS = TOP / "desktop/ai/tests"
 PLASMA = "qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript"
@@ -19,12 +19,12 @@ SEEN = {
     "accent": "kreadconfig6 --file kdeglobals --group General --key AccentColor",
     "wallpaper": PLASMA + """ 'var d = desktops()[0]; d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"]; print(d.readConfig("Image"))'""",
     "text-size": "kreadconfig6 --file kdeglobals --group General --key font | cut -d, -f2",
-    "dock": PLASMA + """ 'for (const p of panels()) { if (p.widgets("org.kde.plasma.icontasks").length) print(p.location) }'""",
+    "dock": PLASMA + """ 'for (const p of panels()) { if (p.widgets("com.cazonet.valcon.tasks").length) print(p.location) }'""",
     "workspaces": "qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.count",
 }
 PICTURE = "/usr/share/plasma/look-and-feel/com.cazonet.valcon.crimson/contents/previews/preview.png"
 CHANGES = (("theme", "white", "theme", "light"), ("accent", "pink", "accent", None), ("wallpaper", "~/mine.png", "wallpaper", "mine.png"),
-           ("text-size", "bigger", "text-size", None), ("dock", "left", "dock", "left"), ("workspaces", "2", "workspaces", "2"))
+           ("text-size", "bigger", "text-size", None), ("dock", "right", "dock", "right"), ("workspaces", "2", "workspaces", "2"))
 
 
 def main():
@@ -91,21 +91,14 @@ def main():
         check(f"A made-up value is refused{label}", rc != 0 and "themes are" in out, out.replace("\n", "; "))
 
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        time.sleep(1)
-        vm.screenshot("0-boot-menu")
-        for k in ("home", "down", "down", "down", "ret"):   # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         for _ in range(60 * slow):
-            if vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0] == 0:
+            if vm.run(DESKTOP_READY)[0] == 0:
                 break
             time.sleep(5)
         time.sleep(10 * slow)

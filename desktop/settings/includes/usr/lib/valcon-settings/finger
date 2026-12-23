@@ -1,0 +1,97 @@
+#!/usr/bin/python3 -I
+"""Waits for the right finger while the screen is locked. The lock screen runs it (see /etc/pam.d/kde-fingerprint).
+
+    finger    ends with 0 once a finger of $PAM_USER is recognized, with 1 if there is no reader or no
+              finger to compare with, or after five wrong ones: then only the password opens the screen
+
+pam_fprintd does the same, but for the lock screen it has two faults: it gives up for good after 30
+seconds, and until then it keeps even the right password waiting. This one listens until it is
+stopped, by "finger-done" or because the lock screen is gone.
+"""
+import ctypes
+import os
+import signal
+import sys
+import time
+
+from gi.repository import Gio, GLib
+
+BUS = "net.reactivated.Fprint"
+WRONG_FINGERS = 5
+FAULTS = 30        # in a row, two seconds apart: waking up from sleep can take the reader a while
+
+
+def call(path, interface, method, arguments=None):
+    return bus.call_sync(BUS, path, f"{BUS}.{interface}", method, arguments, None, Gio.DBusCallFlags.NONE, 10_000, None).unpack()
+
+
+def result(device):
+    """What the reader says about the next finger."""
+    loop, answers = GLib.MainLoop(), []
+
+    def said(_bus, _sender, _path, _interface, name, arguments):
+        if name == "VerifyStatus" and arguments.unpack()[1]:
+            answers.append(arguments.unpack()[0])
+            loop.quit()
+
+    def gone(*_):
+        answers.append("gone")
+        loop.quit()
+
+    heard = bus.signal_subscribe(BUS, f"{BUS}.Device", None, device, None, Gio.DBusSignalFlags.NONE, said)
+    watch = Gio.bus_watch_name_on_connection(bus, BUS, Gio.BusNameWatcherFlags.NONE, None, gone)
+    try:
+        call(device, "Device", "VerifyStart", GLib.Variant("(s)", ("any",)))
+        loop.run()
+        if answers[0] != "gone":
+            call(device, "Device", "VerifyStop")
+        return answers[0]
+    finally:
+        bus.signal_unsubscribe(heard)
+        Gio.bus_unwatch_name(watch)
+
+
+def main():
+    user = os.environ["PAM_USER"]
+    wrong = faults = 0
+    claimed = None
+    worked = False
+    while wrong < WRONG_FINGERS and faults < FAULTS:
+        try:
+            if not claimed:
+                device = call("/net/reactivated/Fprint/Manager", "Manager", "GetDefaultDevice")[0]
+                if not call(device, "Device", "ListEnrolledFingers", GLib.Variant("(s)", (user,)))[0]:
+                    return 1
+                call(device, "Device", "Claim", GLib.Variant("(s)", (user,)))
+                claimed = device
+                worked = True
+            answer = result(claimed)
+        except GLib.Error as error:
+            if not worked:
+                print("No finger is asked for:", error.message, file=sys.stderr)
+                return 1
+            answer = "gone"
+        if answer == "verify-match":
+            return 0
+        if answer == "verify-no-match":
+            wrong += 1
+            faults = 0
+            continue
+        # The reader slept, was unplugged, or its service was started anew: begin again.
+        faults += 1
+        if claimed:
+            try:
+                call(claimed, "Device", "Release")
+            except GLib.Error:
+                pass
+            claimed = None
+        time.sleep(2)
+    return 1
+
+
+# The lock screen blocks this signal, and whatever it starts would never hear it either.
+signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+# Without the lock screen nobody waits for the answer, and the reader must be free again.
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)      # PR_SET_PDEATHSIG
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+sys.exit(main())

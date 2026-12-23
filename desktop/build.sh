@@ -96,11 +96,12 @@ in_builder "lb config \
 	--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
 	--image-name valcon-desktop \
 	--iso-application 'Valcon OS' --iso-publisher 'CAZO NET' --iso-volume VALCON_OS \
-	--bootappend-live 'boot=live components quiet splash username=valcon user-fullname=Valcon hostname=valcon'"
+	--bootappend-live 'boot=live components quiet splash fbcon=map:9 username=valcon user-fullname=Valcon hostname=valcon'"
 
-# Assemble the configuration: shared parts, the installer, the USB stick's storage, the chosen desktop, then the parts on top of it.
+# Assemble the configuration: shared parts, the installer, undo for updates, the USB stick's storage, the chosen
+# desktop, then the parts on top of it.
 c=$work/config
-for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security"; do
+for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/sandbox" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
 	mkdir -p "$c/includes.chroot"
 	[ ! -d "$part/includes" ] || cp -r "$part/includes/." "$c/includes.chroot/"
@@ -110,14 +111,14 @@ for part in "$here/common" "$here/installer" "$here/storage" "$here/desktops/$de
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
-# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, and Valcon
-# Files. The tests of Valcon Files are for the finished system, so they stay out of the image.
+# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, Valcon Files
+# and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
 cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 in_builder "make -s -C traffic clean install DESTDIR=/work/config/includes.chroot"
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
-cp "$work/native/build/tests/files-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
+cp "$work/native/build/tests/files-test" "$work/native/build/tests/editor-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
 # The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
@@ -142,6 +143,22 @@ if [ ! -f "$out/clamav/clamav_${clamav}_amd64.deb" ]; then
 fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
+
+# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, and the phone
+# link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
+for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
+	[ -d "$part" ] || continue
+	name=$(basename "$part")
+	if ! (cd "$part" && sha256sum *) | cmp -s - "$out/$name/built-from"; then
+		rm -rf "$out/$name" "$work/$name"
+		cp -r "$part" "$work/$name"
+		in_builder "sh $name/build.sh /work/$name/debs"
+		mv "$work/$name/debs" "$out/$name"
+		(cd "$part" && sha256sum *) > "$out/$name/built-from"
+		rm -rf "$work/$name"
+	fi
+	cp "$out/$name"/*.deb "$c/packages.chroot/"
+done
 
 # The attack surface tools: our own packages, built in a chroot of their own because
 # they need compilers, and a hook.
@@ -189,6 +206,18 @@ if [ "${RECON:-0}" = 1 ]; then
 	cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
+	# What shows older programs in Client mode. It is kept in output-desktop/x11/, and built again when it changes.
+	if ! (cd "$here/recon/x11" && sha256sum *) | cmp -s - "$out/x11/built-from"; then
+		rm -rf "$out/x11" "$work/x11"
+		cp -r "$here/recon/x11" "$work/x11"
+		"$work/x11/fetch.py" "$work/x11/fetched"
+		in_builder "sh x11/build.sh x11/fetched /work/x11/debs"
+		mv "$work/x11/debs" "$out/x11"
+		(cd "$here/recon/x11" && sha256sum *) > "$out/x11/built-from"
+		rm -rf "$work/x11"
+	fi
+	mkdir -p "$c/packages.chroot"
+	cp "$out"/x11/*.deb "$c/packages.chroot/"
 	for a in recon client; do
 		cp "$here/art/$a.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-$a.svg"
 	done
@@ -209,14 +238,13 @@ in_builder "rsvg-convert -w 256 art/logo.svg -o ${branding#"$work/"}/logo.png &&
 mkdir -p "$branding/lang"
 cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
-# A tight crop of the logo for the terminal greeting, in the image format Konsole takes.
-cp "$here/art/greeting.py" "$work/"
-in_builder "sed 's/viewBox=[^ ]* [^ ]* [^ ]* [^ ]*/viewBox=\"50 50 810 590\"/; s/width=\"256\" height=\"256\"//' art/logo.svg > art/greeting.svg && \
-	rsvg-convert -w 104 art/greeting.svg -o art/logo.png && \
-	python3 greeting.py art/logo.png > config/includes.chroot/usr/share/valcon/logo.kitty"
 
-# Let the desktop generate its own files, such as themes. It must also draw
-# config/wallpaper.png, which the boot menu uses.
+# The picture behind the first-start setup.
+cp "$here/setup/background.py" "$here/desktops/kde/themes/falcon.txt" "$work/"
+in_builder "python3 background.py falcon.txt > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
+
+# Let the desktop generate its own files, such as themes and the boot screen. It must also
+# write config/live-theme/, the pictures of the start menu.
 cp -r "$here/desktops/$desktop" "$work/part"
 mkdir -p "$work/part/downloads" "$out/downloads"
 if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
@@ -230,19 +258,14 @@ if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
 fi
 in_builder "part/prepare.sh config/includes.chroot"
 
-# Boot menu: live-build's own GRUB files with our theme and menu on top.
+# Start menu: live-build's own GRUB files with our theme and menu in place of its own.
 mkdir -p "$c/bootloaders"
 cp -r "$builder/usr/share/live/build/bootloaders/grub-pc" "$c/bootloaders/"
-cp -r "$here/bootloader/." "$c/bootloaders/grub-pc/"
+rm -r "$c/bootloaders/grub-pc/live-theme"
+mv "$c/live-theme" "$c/bootloaders/grub-pc/"
+cp "$c/bootloaders/grub-pc/live-theme/screen.png" "$c/bootloaders/grub-pc/splash.png"  # or live-build adds its own
+cp "$here/bootloader/"*.cfg "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
-in_builder "art/render-boot.sh config/wallpaper.png config/bootloaders/grub-pc config/includes.chroot/usr/share/plymouth/themes/valcon"
-# The same menu for installed systems, where GRUB reads the theme from one folder.
-mkdir -p "$i/grub/themes"
-cp -r "$c/bootloaders/grub-pc/live-theme" "$i/grub/themes/valcon"
-cp "$c/bootloaders/grub-pc/splash.png" "$i/grub/themes/valcon/"
-sed -i 's|"../splash.png"|"splash.png"|' "$i/grub/themes/valcon/theme.txt"
-rm -f "$c/wallpaper.png"
-rm -f "$c/bootloaders/grub-pc/splash.svg"
 
 # zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
 # for the size.

@@ -1,0 +1,10 @@
+#!/bin/sh
+# SDDM runs this as root once the login screen's display server is up, and waits for it (see
+# sddm.conf.d/10-valcon.conf). The falcon flies on until the login screen has loaded, and then
+# valcon-boot-end starts what had to wait for that. If it can't fly, this happens here.
+/usr/share/sddm/scripts/Xsetup
+theme=$(readlink /usr/share/sddm/themes/valcon/theme.conf.user)
+theme=${theme##*/}
+/usr/libexec/valcon-startup-pictures /run/valcon-login "${theme%.conf}" &&
+	/usr/libexec/valcon-boot-end --login >/dev/null 2>&1 ||
+	systemctl start --no-block valcon-drawing.service valcon-background.target

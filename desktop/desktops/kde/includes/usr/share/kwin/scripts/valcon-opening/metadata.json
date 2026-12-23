@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Shows the icon of an application beside the pointer while it opens",
+        "EnabledByDefault": true,
+        "Id": "valcon-opening",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Opening"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

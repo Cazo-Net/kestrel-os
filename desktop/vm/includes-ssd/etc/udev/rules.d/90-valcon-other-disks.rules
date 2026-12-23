@@ -1,0 +1,10 @@
+# This Valcon runs from an external SSD, on a computer that also holds another system. It must not
+# change that computer's own disks, so they are read-only here, and the desktop does not offer them.
+SUBSYSTEM!="block", GOTO="end"
+KERNEL!="sd*|nvme*|mmcblk*", GOTO="end"
+# Not what someone plugs in: anything on USB, and memory cards.
+SUBSYSTEMS=="usb", GOTO="end"
+KERNEL=="mmcblk*", ATTRS{type}=="SD", GOTO="end"
+ENV{UDISKS_IGNORE}="1"
+ACTION=="add", ENV{DEVTYPE}=="disk", RUN+="/usr/lib/valcon/protect-disk %k"
+LABEL="end"

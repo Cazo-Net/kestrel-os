@@ -1,0 +1,7 @@
+# As in Windows: Meta+Shift+S, draw around it, let go, and the picture is copied and saved.
+[General]
+autoSaveImage=true
+clipboardGroup=PostScreenshotCopyImage
+rememberSelectionRect=Never
+showCaptureInstructions=false
+useReleaseToCapture=true

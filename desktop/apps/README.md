@@ -10,9 +10,11 @@ store that installs Debian's packages, which asks for your password.
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
 | Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
+| Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
 | Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
+| Valcon Editor | `valcon-editor` | Texts and code, with a search in all files of a folder |
 
 ## Valcon Vault
 
@@ -167,54 +169,102 @@ the backup, the restored folder is put beside it.
 
 ## Valcon Store
 
-A quiet place in space. Type an app's name, look at its pictures, and choose **Install**. The
-ring around the app, the stars and the sunrise move as far as the install really is. It covers
-the apps in Debian and on [Flathub](https://flathub.org), about 5,000 together.
+Find an app and choose **Install** on its card. The button fills up as far as the install really
+is, and then says **Open**. It covers the apps in Debian and on [Flathub](https://flathub.org),
+about 5,000 together.
 
+- **Discover** has a featured app, another one every day, and apps to start with. **Create**,
+  **Develop** and **Work** begin with the best known apps and go on with all the others.
+- An app's page shows its pictures, its version and its download size. The amber check mark means
+  that the app comes from its own maker, which Flathub has confirmed. An app without it can be
+  just as good: the mark is about who packaged it.
 - **About this app** says who packaged it, what it can reach, its size, licence and version.
   An app that both sources have can be taken from the other one there.
 - Without a choice, security and system tools come from Debian, because a sandbox would keep
   them from the hardware and files they work on. Other apps come from Flathub if their maker
   publishes them there, then from Debian, then from Flathub's community.
 - Debian's apps ask for your password and are updated with the system. Flathub's are installed
-  for you only: **My apps** shows when they have updates.
+  for you only: **Updates** shows when they have a new version, above all of your apps.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
-  ones come first. They are listed in `valcon_store/picks.json`, with the apps of the first screen.
+  ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
+- Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
+  [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
 - **Search every Debian package** also finds tools for the terminal.
+- Double-click an installer for Windows (`.exe` or `.msi`), and the store shows the app for Valcon, or
+  the closest one. It never runs the file. It takes the name from the file's name and from the product
+  name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
 | Key | Action |
 | --- | --- |
-| Any letter | Search |
+| Any letter, `Ctrl+K` | Search |
 | `Enter` | Open the first app, then install it |
-| `Page Down`, `Page Up`, wheel | More apps, or the next picture |
-| `Esc` | Back |
+| `Ctrl+1` to `Ctrl+5` | Discover, Create, Develop, Work, Updates |
+| `Page Down`, `Page Up` | Scroll |
+| `Esc`, `Alt+Left` | Back |
 
 ### How it works
 
-- `space.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
-  while nothing moves, and at half the rate during an install. Without animations in the system's
-  settings, everything is at its place at once. `window.py` decides what happens.
+- `look.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
+  while nothing changes, and there are no movements if the system's settings turn animations
+  off. Sizes follow the system's font. `window.py` decides what happens.
+- The glass logos of the featured apps are in `valcon_store/art/`. `art/glass.py` makes them from
+  the outlines in [Simple Icons](https://simpleicons.org) (CC0). The logos are trademarks of their
+  owners and stand only for the apps themselves.
 - Debian's apps and icons are put into the image by `hooks/0900-store.hook.chroot`. So the store
   opens without a network, and `apt update` does not get bigger. New ones come with a new image.
+- The stars are the mean of what people gave in [ODRS](https://odrs.gnome.org), the service of GNOME
+  Software and KDE Discover, once at least 10 have. The list of all apps is fetched once a day,
+  so the service does not see which app you look at.
 - Flathub's list is fetched when you open the store and the last one is older than a day. The
   first time it takes about 115 MB of disk space. It also looks for updates of
   installed Flathub apps then. Nothing runs while the store is closed, so open it now and then.
-- Pictures are fetched from Flathub or Debian when you open an app, so these sites can see
-  which app you look at. They are decoded in a sandbox and kept for two weeks.
+- Pictures and sizes are fetched from Flathub or Debian when you open an app, so these sites can
+  see which app you look at. The featured app's size is fetched when the store opens. Pictures are decoded in a sandbox and kept for two weeks.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
-- Only `valcon_store/debian.py` runs as root, through pkexec. It installs or removes one Debian
-  package. It refuses to install an app that would remove others, and to remove one when other
-  parts of Valcon would go with it.
+- Two small programs run as root, through pkexec. `valcon_store/debian.py` installs or removes one
+  Debian package. It refuses to install an app that would remove others, and to remove one when
+  other parts of Valcon would go with it. `valcon_store/devices.py` lets OpenRGB and Boatswain, and
+  no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
+  removed. The part of a keyboard that sends the keys stays closed to them.
 
 ### Limits
 
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
-  an app that can reach all your files protects little.
+  an app that can reach all your files protects little. Settings, Security, App permissions
+  takes that away from an app, or gives it one folder more.
+- OpenRGB can set lights that are connected over USB. Those of memory modules and most main boards need
+  access to parts where a mistake can break hardware, so Valcon leaves that out.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
-- About a third of the apps have no pictures, and reviews are not shown.
+- About a third of the apps have no pictures. Stars are shown, but not what people wrote.
+
+## Move from Windows
+
+Open **Move from Windows** from the launcher and choose the disk. It finds Windows on this
+computer, on a second disk and on a USB disk. A folder with a copy works too. Choose the person,
+then what should come along: documents, pictures, desktop, downloads, music, videos, OneDrive,
+and the bookmarks of Chrome, Edge, Brave, Vivaldi, Opera, Chromium and Firefox.
+
+- **Nothing on the Windows disk changes.** It is opened read-only, and closed again with the app.
+- A disk that is locked with BitLocker needs its password or its recovery key. Windows often
+  turns BitLocker on by itself, and the key is then at <https://account.microsoft.com/devices/recoverykey>.
+  Valcon doesn't keep it.
+- Files go into the folders with the same name. A file that is there already stays, and the other
+  one gets a number. If you stop, or run it again, files that arrived are not copied twice.
+- Some files are only in OneDrive's cloud, and Windows keeps just their names. They are counted,
+  not copied. Get them at <https://onedrive.com>.
+- Bookmarks go into folders in Firefox's bookmarks bar, such as "Chrome on Windows". Close Firefox
+  first. Only web addresses are taken.
+- Saved passwords, programs, and settings stay behind. Windows encrypts the passwords for itself:
+  sign in to the browser's sync, or export them there and import the file in Firefox. For
+  programs, open their installer: the store offers the same app or one like it.
+
+`valcon_move/disk.py` finds and opens the disk through udisks, `files.py` copies, and
+`bookmarks.py` reads the browsers' files inside bubblewrap, because they come from another system.
+`firefox.py` starts Firefox once without a window or a network, and lets Firefox itself add the
+bookmarks. It doesn't use Firefox's remote control, which leaves settings for tests in the profile.
 
 ## Valcon Network Scanner
 
@@ -325,7 +375,7 @@ those. Some do that on purpose, such as those with an icon in the panel.
 
 ## Valcon Files
 
-Press `Meta+E`, or open **Valcon Files** from the dock. It replaces KDE's Dolphin, and opens
+Press `Meta+E`, or click **Files** in the dock. It replaces KDE's Dolphin, and opens
 folders for all other programs.
 
 - **Details** on the right say what a file is, whether its name fits what is inside, where a
@@ -373,6 +423,67 @@ there whether to delete for good. A file there is judged by its name only, becau
 can take a while. KIO's own parts for network folders and for the search in files run with your
 rights, outside of a sandbox.
 
+## Valcon Editor
+
+Open **Valcon Editor** from the launcher, or a text from Valcon Files. It replaces KDE's Kate,
+and is what other programs open texts with. Without a file, it opens what was open the last
+time.
+
+- **A folder** in the bar on the left shows its files. **Search** there finds a text in all of
+  them, also with regular expressions. It leaves out what Git and other tools keep for
+  themselves, such as `.git` and `node_modules`.
+- **Nothing gets lost.** Changes that were not saved come back after a crash or a power cut,
+  also in a text that has no file yet. If another program changes an open file, the new text
+  appears, unless you have changes of your own. Then the editor asks, and it never saves over
+  the other version without asking.
+- **Characters that hide something** are marked, and a message leads you to them: those that
+  nobody can see, and those that show a line in another order than programs read it. Both are
+  ways to hide code in a text that looks harmless. In 2025, a
+  [worm](https://www.endorlabs.com/learn/invisible-threats-glassworm-unicode-vscode) hid its
+  whole program in characters that only choose the look of an emoji. Where a language or an
+  emoji needs such a character, it has no mark. **Show the real order** opens a copy in which
+  they stand as names.
+- **Two texts side by side**, tabs, and a terminal in the folder of the file.
+- Files of the system, such as `/etc/hosts`, are saved after you type your password.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+P` | Find a file of the folder by some letters of its name. `:12` goes to line 12 |
+| `Ctrl+Shift+F` | Search in all files of the folder |
+| `Ctrl+F`, `Ctrl+H`, `F3` | Search, replace, the next hit |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+Alt+O` | New text, open a file, open a folder |
+| `Ctrl+S`, `Ctrl+Shift+S` | Save, save as |
+| `Ctrl+W`, `Ctrl+Shift+T` | Close the text, open it again |
+| `Ctrl+Tab` | The next text |
+| `Ctrl+/` | Turn lines into comments, and back |
+| `Ctrl+\`, `F6` | Two texts side by side, go to the other one |
+| `F4`, `F9`, `F10` | Terminal, the bar with the files, the menu |
+
+In a terminal, `valcon-editor FILE:LINE` goes to a line, in the form that compilers and
+scanners write. `valcon-editor --wait FILE` ends when you close the window, for programs that
+wait for a text: `git config --global core.editor "valcon-editor --wait"`.
+
+### How it is built
+
+It is written in C++, in `native/`, like Valcon Files. The text itself is
+[KTextEditor](https://api.kde.org/ktexteditor-index.html), the part that Kate is built on: it
+reads and writes the files, colors about 380 kinds of code, and has the keys and settings that
+people know from Kate. The window, the bar with its search, the finder, and what happens after
+a crash are Valcon's own.
+
+- Changes in a file are kept by KTextEditor every 5 seconds, texts without a file by the
+  editor every 2 seconds, in `~/.local/state/valcon/editor`. Only you can read that folder.
+- Pipes and devices are refused, because reading them might never end. A file of more than
+  200 MB opens after a question.
+- For a file of the system the editor asks for the password itself. KTextEditor's own question
+  gives up after 25 seconds, and then even the right password saves nothing. The right to save
+  is given back at once, so the next time needs the password again.
+- Names of files are shown without characters that change their direction.
+- Nothing in an opened folder is run or trusted: no project files, no commands, no Git.
+
+**Limits:** it has no language servers, debugger or Git view, which Kate has as extras. The
+search reads the saved files, not the changes in open texts.
+
 ## Build on the shared base
 
 `valcon_apps/ui.py` has the colors, text sizes, cards and lists, and `valcon_apps/sandbox.py`
@@ -391,6 +502,7 @@ share the rest:
 | Module | What it does |
 | --- | --- |
 | `addon.py` | Adds packages, writes down each change before it is made, and takes everything away again |
+| `awake.py` | Keeps the computer awake during work that goes on without the user. `scene.py` does it for each `Job` |
 | `job.py` | Runs a command that takes minutes, and follows how far it is |
 | `launch.py` | Picks the faster graphics card for a game or a 3D program, and starts what lasts as long as that program, such as full power |
 | `single.py` | A second start of an app shows the window that is already open |
@@ -405,12 +517,14 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
     python3 tests/test_store.py                    # the list of apps and the safety checks
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
+    xvfb-run python3 tests/test_move.py            # Move from Windows, on a made-up disk
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
     xvfb-run python3 tests/test_traffic.py         # its traffic page
 
     cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
-    QT_QPA_PLATFORM=offscreen build/tests/files-test    # Valcon Files, in a home folder of its own
+    QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own
+    QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Valcon Editor, the same
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so

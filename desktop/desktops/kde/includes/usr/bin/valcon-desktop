@@ -13,10 +13,13 @@
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
   valcon-desktop bar-hiding none|autohide
+  valcon-desktop sound on|off        the sound when the desktop opens
+  valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
+  valcon-desktop renew               give a home folder from before the Start menu today's look
 
 Without a value, a setting prints the current one. "wallpaper current" does that for the
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
@@ -38,6 +41,8 @@ OWN_PICTURES = pathlib.Path.home() / ".local/share/wallpapers"   # Plasma's own 
 PICTURE_TYPES = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "avif": ".avif", "heif": ".heif", "heic": ".heic",
                  "jxl": ".jxl", "tiff": ".tiff", "bmp": ".bmp", "gif": ".gif"}
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
+SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
+SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
 GAPS = ("screenGapLeft", "screenGapRight", "screenGapTop", "screenGapBottom", "screenGapBetween")
 
 
@@ -65,6 +70,12 @@ def plasma(script, check=True):
     return dbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script, check=check)
 
 
+def theme_wallpaper(package):
+    """The folder in /usr/share/wallpapers that a theme names in its [Wallpaper] group."""
+    lines = (package / "contents/defaults").read_text().splitlines()
+    return lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")
+
+
 def themes():
     """All Valcon themes as {short name: details}, default first."""
     found = {}
@@ -73,6 +84,7 @@ def themes():
         name = path.name.removeprefix(PREFIX)
         found[name] = {"id": path.name, "title": plugin["Name"], "description": plugin["Description"],
                        "scheme": plugin["Name"].replace(" ", ""),
+                       "wallpaper": theme_wallpaper(path),
                        "preview": str(path / "contents/previews/preview.png")}
     return dict(sorted(found.items(), key=lambda item: item[0] != "dark"))
 
@@ -93,16 +105,22 @@ def set_theme(name):
     theme = available[name]
     follows = wallpaper() == "theme"
     run("plasma-apply-lookandfeel", "--apply", theme["id"])
+    if accent() != "theme":
+        fill_with_accent()
     run("valcon-terminal", "apply")  # terminals follow the theme, except for what the user changed
     if follows:
-        show_picture(WALLPAPERS / theme["scheme"])
+        show_picture(WALLPAPERS / theme["wallpaper"])
+    # The boot and login screens belong to the whole computer, so a small helper changes them.
+    # That can fail, for example over a remote connection, and does not matter for the desktop.
+    # Without the option pkexec would ask for a password there.
+    run("pkexec", "--disable-internal-agent", "/usr/libexec/valcon-startup-theme", name, check=False)
     print(theme["title"])
 
 
 def wallpapers():
     """Valcon's own pictures as {name: folder}, those of the themes first."""
-    of_themes = [theme["scheme"] for theme in themes().values()]
-    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (p.name not in of_themes, p.name))
+    of_themes = [theme[picture] for picture in ("wallpaper", "scheme") for theme in themes().values()]
+    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
     return {folder.name.removeprefix("Valcon").lower(): folder for folder in folders}
 
 
@@ -119,7 +137,7 @@ def wallpaper():
     path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
     if WALLPAPERS in path.parents:
         folder = WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]
-        if folder.name == themes().get(current_theme(), {}).get("scheme"):
+        if folder.name == themes().get(current_theme(), {}).get("wallpaper"):
             return "theme"
         return {f: n for n, f in wallpapers().items()}.get(folder, str(folder))
     return str(path) if where else "theme"
@@ -128,7 +146,7 @@ def wallpaper():
 def picture(value):
     """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
     if value == "theme":
-        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["scheme"]
+        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["wallpaper"]
     return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
 
 
@@ -152,6 +170,20 @@ def set_wallpaper(value):
     elif not (path / "metadata.json").exists():
         sys.exit(f"No wallpaper or picture called {value}. Run valcon-desktop wallpaper to see them all.")
     show_picture(path)
+
+
+def spread_wallpaper():
+    """A display that was just connected starts with the theme's picture. It gets that of the first one."""
+    plasma("""const image = d => {
+        d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
+        return d.readConfig("Image");
+    };
+    const all = desktops().filter(d => d.screen >= 0), first = all.find(d => d.screen === 0);
+    if (first && first.wallpaperPlugin === "org.kde.image" && image(first)) {
+        for (const d of all) {
+            if (d !== first && d.wallpaperPlugin === "org.kde.image" && !image(d)) d.writeConfig("Image", image(first));
+        }
+    }""")
 
 
 def keep_picture(path):
@@ -204,10 +236,25 @@ def set_accent(color):
     else:
         sys.exit("Write the color like #4F8CFF, or theme for the theme's own")
     run("plasma-apply-colorscheme", "--accent-color", color)
-    # That tells the running programs before the color is saved, so they are told again.
-    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
-        "int32:0", "int32:0")
+    fill_with_accent()
     run("valcon-terminal", "apply")
+
+
+def fill_with_accent():
+    """Use the user's accent color as it is. KDE mixes it with the background, which makes bright ones dull."""
+    color = accent()
+    if color != "theme":
+        red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        bright = .2126 * (red / 255) ** 2.2 + .7152 * (green / 255) ** 2.2 + .0722 * (blue / 255) ** 2.2 > .18
+        ink = [round(part * .1) if bright else 255 for part in (red, green, blue)]     # what is easier to read on it
+        soft = [round(a + (b - a) * .3) for a, b in zip(ink, (red, green, blue))]
+        for value, keys in ((ink, ("ForegroundNormal", "ForegroundActive", "ForegroundLink")), (soft, ("ForegroundInactive", "ForegroundVisited")),
+                            ((red, green, blue), ("BackgroundAlternate", "BackgroundNormal"))):
+            for key in keys:
+                run("kwriteconfig6", "--file", "kdeglobals", "--group", "Colors:Selection", "--key", key, ",".join(map(str, value)),
+                    *(["--notify"] if key == "BackgroundNormal" else []))      # the last one tells KWin, which draws the title bars
+    # The running programs were told before the color was saved, so they are told again.
+    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0")
 
 
 def tiling():
@@ -256,11 +303,12 @@ PANELS = """for (const p of panels()) {
 
 
 def dock(script):
-    return plasma(PANELS % ("org.kde.plasma.icontasks", script))
+    """Run a line of Plasma's language for the dock, the panel with the applications."""
+    return plasma(PANELS % ("com.cazonet.valcon.tasks", script))
 
 
 def bar(script):
-    """The bar with the Valcon OS button."""
+    """The same for the bar at the top, the panel with the falcon."""
     return plasma(PANELS % ("com.cazonet.valcon.launcher", script))
 
 
@@ -288,6 +336,24 @@ def set_bar_hiding(mode):
     if mode not in ("none", "autohide"):
         sys.exit("Choose none or autohide")
     set_hiding(bar, mode)
+
+
+def sound():
+    return "Sound" in read(*SOUND)
+
+
+def set_sound(state):
+    run("kwriteconfig6", *SOUND, {"on": "Sound", "off": "None"}[state])
+    print(f"Startup sound {state}")
+
+
+def splash():
+    return read(*SPLASH, default="KSplashQML") != "none"
+
+
+def set_splash(state):
+    run("kwriteconfig6", *SPLASH, {"on": "KSplashQML", "off": "none"}[state])
+    print(f"Splash {state}")
 
 
 def home(variable, default):
@@ -382,14 +448,33 @@ def reset():
     config = pathlib.Path.home() / ".config/kwinrc"
     config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
     reload_kwin()
+    set_sound("on")
+    set_splash("on")
     set_workspaces(4)
     set_dock("bottom")
     set_dock_hiding("dodgewindows")
-    set_bar_hiding("autohide")
+    set_bar_hiding("none")
     run("valcon-terminal", "reset")
     set_accent("theme")
     set_theme("dark")
     set_wallpaper("theme")
+
+
+def renew():
+    """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
+    It has the bar and the dock of that time, and the older settings of its theme."""
+    layout = home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
+    if "org.kde.plasma.icontasks" not in layout.read_text():
+        return   # the user has taken the applications away
+    name = current_theme()
+    set_theme(name if name in themes() else "dark")
+    state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
+    state.mkdir(parents=True, exist_ok=True)
+    shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
+    plasma("""for (const p of panels()) {
+        if (p.widgets("com.cazonet.valcon.launcher").length || p.widgets("org.kde.plasma.icontasks").length) p.remove();
+    }
+    loadTemplate("com.cazonet.valcon.bar");""")
 
 
 def shortcuts():
@@ -424,12 +509,14 @@ def grouped_shortcuts():
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding,
-            "performance": set_performance, "theme": set_theme,
+            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding, "performance": set_performance, "sound": set_sound,
+            "splash": set_splash, "theme": set_theme,
             "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
            "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
-           "bar-hiding": lambda: bar("print(p.hiding);"), "performance": lambda: "on" if performance() else "off"}
+           "bar-hiding": lambda: bar("print(p.hiding);"),
+           "performance": lambda: "on" if performance() else "off", "sound": lambda: "on" if sound() else "off",
+           "splash": lambda: "on" if splash() else "off"}
 
 
 def main(args):
@@ -447,6 +534,10 @@ def main(args):
         print(CURRENT[args[0]]())
     elif args == ["reset"]:
         reset()
+    elif args == ["renew"]:
+        renew()
+    elif args == ["new-display"]:   # from the home screen
+        spread_wallpaper()
     elif args == ["shortcuts"]:
         group = ""
         for title, text, keys in grouped_shortcuts():

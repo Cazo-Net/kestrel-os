@@ -7,14 +7,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QLocale, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QFileSystemWatcher, QLocale, QPoint, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit,
                                QListWidgetItem, QMainWindow, QMenu, QProgressBar, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
                                QTreeWidget, QTreeWidgetItem)
 
 from valcon_apps import ui
-from valcon_apps.ui import box, button, label
+from valcon_apps.ui import box, button, label, surface
 
 from . import borg, places, restore, settings
 from .settings import HOME
@@ -63,7 +63,7 @@ def date(when, start=False):
     if start and day:
         day = day.capitalize()
     if not day:
-        day = ("" if start else "on ") + QLocale().toString(d.date(), "d MMMM yyyy")
+        day = ("" if start else "on ") + QLocale().toString(d.date(), "d MMMM" if d.year == datetime.date.today().year else "d MMM yyyy")
     return f"{day} at {QLocale().toString(d.time(), QLocale.FormatType.ShortFormat)}"
 
 
@@ -166,7 +166,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Step 1: where
 
     def make_place(self):
-        self.places = ui.rows()
+        self.places = ui.rows(large=True)
         self.places.itemSelectionChanged.connect(self.choose_place)
         self.places.itemActivated.connect(lambda _item: self.check_place())
         self.server, self.folder, self.port = QLineEdit(), QLineEdit("valcon-backup"), QSpinBox()
@@ -178,7 +178,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         form.setSpacing(8)
         for name, field in (("Name and address:", self.server), ("Port:", self.port), ("Folder on it:", self.folder)):
             form.addRow(name, field)
-        self.server_card = ui.Card(
+        self.server_card = ui.page(
             label("Your server", "heading"),
             label("It needs SSH and BorgBackup, version 1.2 or newer. On Debian: apt install borgbackup", muted=True), form,
             label("The first time, allow this computer: a terminal shows the server's key and asks for its password once.", muted=True),
@@ -186,10 +186,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.place_note = label("", muted=True, select=True)
         self.place_button = button("Continue", self.check_place, main=True)
         self.place_back = button("Back", self.show_overview)
-        return in_middle(label("Valcon Backup", "title"),
-                         label("Copies of your files on your own disk or server. They are encrypted before they leave this computer.", muted=True),
-                         label("Where do you want to keep them?", "heading"), self.places, self.server_card, self.place_note,
-                         box(self.place_back, 1, self.place_button, across=True))
+        where = ui.Card(label("Where do you want to keep them?", "heading"), self.places, self.server_card, self.place_note, 1,
+                        box(self.place_back, 1, self.place_button, across=True), gap=10)
+        return ui.Opening("stack", "Keep a safe copy of your files", "On your own disk or server, encrypted before anything leaves this computer.",
+                          ui.Sides(where, ui.points(("lock", "Only you can read it", "Neither Valcon nor the owner of the server can open a backup."),
+                                                    ("history", "Go back in time", "Get one file or all of them back, from any backup."),
+                                                    ("calendar", "It runs by itself", "Every day or every week, or only when you start it."))))
 
     def show_place(self):
         self.setWindowTitle("Valcon Backup")
@@ -215,8 +217,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             t = places.disk_target(v)
             kind = ui.plain(v["model"]) if v["model"] and v["model"] != t["name"] else "USB disk" if v["tran"] == "usb" else "Disk"
             free = f"  ·  {size(v['fsavail'])} free" if v.get("fsavail") else ""
-            self.add_place("drive-removable-media", t["name"], f"{kind}, {size(v['size'])}{free}", t)
-        self.add_place("network-server", "My own server", "Over SSH, with BorgBackup on it", "server")
+            self.add_place("device-usb" if v["tran"] == "usb" else "device-floppy", t["name"], f"{kind}, {size(v['size'])}{free}", t)
+        self.add_place("server-2", "My own server", "Over SSH, with BorgBackup on it", "server")
         for i in range(self.places.count()):
             if self.places.item(i).data(DATA) == chosen:
                 self.places.setCurrentRow(i)
@@ -226,10 +228,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.choose_place()
 
     def add_place(self, icon, name, note, data):
-        item = QListWidgetItem(QIcon.fromTheme(icon), ui.plain(name))
-        item.setData(ui.Rows.NOTE, note)
-        item.setData(DATA, data)
-        self.places.addItem(item)
+        self.places.addItem(ui.row(name, note, icon, data))
 
     def choose_place(self):
         item = self.places.currentItem()
@@ -384,38 +383,39 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The overview
 
     def make_overview(self):
-        self.status, self.detail = label("", "title"), label("", muted=True)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
-        self.backup_button = button("Back up now", lambda: self.ask_worker("backup"), main=True)
-        self.stop_button = button("Stop", self.stop_worker)
-        self.restore_button = button("Restore files", self.show_restore, "edit-undo")
+        self.backup_button = surface.Button("Back up now", lambda: self.ask_worker("backup"), "download", main=True)
+        self.stop_button = surface.Button("Stop", self.stop_worker)
+        self.restore_button = surface.Button("Restore files", self.show_restore, "history")
         more = QMenu(self)
         self.test_action = more.addAction(QIcon.fromTheme("dialog-ok-apply"), "Test the newest backup", lambda: self.ask_worker("test"))
         self.key_action = more.addAction(QIcon.fromTheme("document-save"), "Save a copy of the key", self.save_key)
         self.other_action = more.addAction(QIcon.fromTheme("drive-removable-media"), "Use another disk or server", self.show_place)
-        self.more = button("More", lambda: None)
-        self.more.setMenu(more)
+        self.more = surface.Button("More", lambda: more.popup(self.more.mapToGlobal(QPoint(0, self.more.height() + 4))), "dots")
         self.problem = label("", select=True)
-        self.problem_button = button("Show", self.show_warnings)
-        self.problem_card = ui.Card(box(self.problem, self.problem_button, across=True))
         self.problem.setSizePolicy(self.problem.sizePolicy().Policy.Expanding, self.problem.sizePolicy().Policy.Preferred)
+        self.problem_button = surface.Button("Show", self.show_warnings)
+        self.problem_card = ui.Card(box(self.problem, self.problem_button, across=True))
         self.folders, self.leave_out = box(gap=4), box(gap=4)
-        self.when = QComboBox()
-        for key, text in WHEN:
-            self.when.addItem(text, key)
-        self.when.activated.connect(self.change_when)
-        self.when_note = label("", "note")
+        self.when = surface.Segments(WHEN, 26)
+        self.when.chosen.connect(self.change_when)
         self.when.setAccessibleName("When")
-        return in_middle(
-            self.status, self.detail, self.progress,
-            box(self.backup_button, self.stop_button, self.restore_button, self.more, 1, across=True), self.problem_card,
-            ui.Card(label("What is copied", "heading"), self.folders,
-                    box(button("Add folder", lambda: self.add_folder("folders"), "list-add"), 1, across=True),
-                    label("Left out", "strong"), self.leave_out,
-                    label("Caches, the trash and apps from the store are always left out.", "note"),
-                    box(button("Leave out a folder", lambda: self.add_folder("leave_out"), "list-remove"), 1, across=True)),
-            ui.Card(box(label("When", "heading"), 1, self.when, across=True), self.when_note))
+        self.when_note = label("", "note")
+        page = ui.Opening(
+            "stack", " ", " ", self.problem_card,
+            ui.Card(box(label("When", "heading"), 1, self.when, across=True), self.when_note),
+            ui.Sides(
+                ui.Card(label("What is copied", "heading"), self.folders, 1,
+                        box(surface.Button("Add folder", lambda: self.add_folder("folders"), "plus"), 1, across=True)),
+                ui.Card(label("What is left out", "heading"), self.leave_out,
+                        label("Caches, the trash and apps from the store are always left out.", "note"), 1,
+                        box(surface.Button("Leave out a folder", lambda: self.add_folder("leave_out"), "minus"), 1, across=True)),
+                shares=(1, 1)),
+            actions=[self.backup_button, self.stop_button, self.restore_button, self.more], wide=940)
+        self.status, self.detail = page.title, page.note
+        page.speech.layout().insertWidget(3, self.progress)     # between the words and the buttons
+        return page
 
     def show_overview(self):
         self.setWindowTitle("Valcon Backup")
@@ -426,12 +426,14 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def refresh(self):
         s, now, asked = settings.state(), settings.read(settings.RUN / "progress"), settings.asked()
-        self.busy = asked or bool(now) and settings.running()
+        was, self.busy = self.busy, asked or bool(now) and settings.running()
         where = ui.plain(places.name(self.config["target"]))
         for w in (self.progress, self.stop_button):
             w.setVisible(self.busy)
         for w in (self.backup_button, self.restore_button):
             w.setVisible(not self.busy)
+        if was != self.busy and self.more.hasFocus():     # it got the keyboard when the button beside it went away
+            (self.stop_button if self.busy else self.backup_button).setFocus()
         for a in (self.test_action, self.key_action, self.other_action):
             a.setEnabled(not self.busy)
         if self.busy:
@@ -492,7 +494,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 layout.addLayout(box(label(ui.plain(short(path)), wrap=False), 1, b, across=True))
             if not self.config[key] and empty:
                 layout.addWidget(label(empty, muted=True))
-        self.when.setCurrentIndex(self.when.findData(self.config["when"]))
+        self.when.show_value(self.config["when"])
         disk = self.config["target"]["kind"] == "disk"
         self.when_note.setText("You start each backup here. This computer does not keep the passphrase." if self.config["when"] == "hand" else
                                "Between backups nothing runs. " + ("If the disk is not connected, the backup starts when you connect it."
@@ -547,7 +549,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             then()
 
     def change_when(self):
-        when = self.when.currentData()
+        when = self.when.value()
 
         def change():
             self.config["when"] = when
@@ -610,9 +612,10 @@ class Window(ui.ThemeWatch, QMainWindow):
     # Bringing files back
 
     def make_restore(self):
-        self.archives = ui.rows()
+        self.archives = ui.rows(large=True)
         self.archives.currentItemChanged.connect(lambda item, _old: item and self.open_archive(item.data(DATA)))
-        self.archives.setMinimumWidth(270)
+        self.archives.setMinimumWidth(290)
+        self.which = surface.words("", 1.45, 600, "loud")
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search file names")
         self.search.setClearButtonEnabled(True)
@@ -638,12 +641,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.to_new = button("Restore to a new folder", lambda: self.bring_back(True), main=True)
         self.to_place = button("Put back in place", lambda: self.bring_back(False))
         left = ui.page(label("Backups", "heading"), self.archives, box(button("Back", self.leave_restore, "go-previous"), 1, across=True), margins=12)
-        right = ui.page(self.search, self.tree, self.restore_note, self.restore_progress,
+        right = ui.page(self.which, label("Choose files or folders, then say where they go.", muted=True), self.search, self.tree, self.restore_note, self.restore_progress,
                         box(self.restore_stop, 1, self.to_place, self.to_new, across=True), margins=12)
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([280, 760])
+        split.setSizes([310, 760])
         split.setStretchFactor(1, 1)
         split.setChildrenCollapsible(False)
         for keys, act in ((QKeySequence(Qt.Key.Key_Escape), self.leave_restore), (QKeySequence("Ctrl+F"), self.search.setFocus)):
@@ -674,6 +677,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.archives.clear()
             self.tree.clear()
             self.search.clear()
+            self.which.setText("")
             self.pages.setCurrentIndex(3)
             target, secret = self.config["target"], self.secret
 
@@ -686,10 +690,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.restore_note.setText("" if found else say(error) if error else "There is no backup yet.")
                 self.archives.blockSignals(True)
                 for a in found or []:
-                    item = QListWidgetItem(QIcon.fromTheme("view-history"), date(a["time"], True))
-                    item.setData(ui.Rows.NOTE, ui.plain(f"From {a['user']} on {a['host']}"))
-                    item.setData(DATA, a)
-                    self.archives.addItem(item)
+                    self.archives.addItem(ui.row(date(a["time"], True), ui.plain(f"From {a['user']} on {a['host']}"), "history", a))
                 self.archives.blockSignals(False)
                 if found:
                     self.archives.setCurrentRow(0)
@@ -703,6 +704,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         self.tree.clear()
         self.children, self.archive = {}, archive
+        self.which.setText("Backup of " + date(archive["time"]).removeprefix("on "))
         target, secret = self.config["target"], self.secret
 
         def work(job):
@@ -797,6 +799,8 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def selected(self):
         ready = not self.job and bool(self.tree.selectedItems())
+        many = len(self.chosen())
+        self.to_new.setText(f"Restore {many:n} items to a new folder" if many > 1 else "Restore to a new folder")
         self.to_new.setEnabled(ready)
         self.to_place.setEnabled(ready)
 

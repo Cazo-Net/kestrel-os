@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Description": "Finds files and folders in your home folder by name",
+        "EnabledByDefault": true,
+        "Icon": "folder",
+        "Name": "Files"
+    },
+    "X-Plasma-Runner-Unique-Results": true
+}

@@ -1,0 +1,56 @@
+#!/bin/sh
+# Run by valcon-basic-picture.service before the login screen.
+#
+# Without a driver, a graphics card only shows the picture that the computer's firmware set up.
+# The desktop can't draw on that, but the older display server X.Org can. So each session gets a
+# copy that draws into one window of X.Org, as large as the screen, and the login screen offers
+# these copies instead. In every other start this script changes nothing.
+set -eu
+here=/run/valcon-basic-picture
+
+# A driver takes over the firmware's picture when it starts its card. The picture also stays when it is on
+# one card while the display is connected to another one, which has a driver.
+works() {
+	! grep -Eq '(EFI|VESA) VGA$' /proc/fb || grep -qsx connected /sys/class/drm/card*-*/status
+}
+
+# With a driver this ends at once. Otherwise wait until everything else has its driver.
+n=0
+until works || udevadm settle --timeout=1 || [ $n -ge 60 ]; do n=$((n + 1)); done
+if works; then exit 0; fi
+
+mkdir -p $here/sessions
+for session in /usr/share/wayland-sessions/*.desktop; do
+	sed 's|^Exec=|&/usr/lib/valcon-graphics/basic-session |' "$session" > "$here/sessions/${session##*/}"
+done
+# Links in /etc/sddm.conf.d and /etc/X11/xorg.conf.d lead to these two files.
+printf '[X11]\nSessionDir=%s\n[Wayland]\nSessionDir=%s\n' $here/sessions $here/none > $here/sddm.conf
+cat > $here/xorg.conf <<-EOF
+	Section "Device"
+		Identifier "The firmware's picture"
+		Driver "fbdev"
+		Option "fbdev" "/dev/fb0"
+	EndSection
+	Section "ServerFlags"
+		Option "AutoAddGPU" "false"
+		# X.Org would turn black after ten minutes without input, also in the middle of a long setup.
+		Option "BlankTime" "0"
+		Option "StandbyTime" "0"
+		Option "SuspendTime" "0"
+		Option "OffTime" "0"
+	EndSection
+EOF
+# With this, /etc/xdg/autostart/valcon-basic-picture.desktop explains the slow screen after the login.
+ln -sf /usr/bin/valcon-graphics $here/explain
+
+# Only a driver can turn a card on again after sleep. Without one the screen would stay black.
+mkdir -p /run/systemd/sleep.conf.d
+printf '[Sleep]\nAllow%s=no\nAllow%s=no\nAllow%s=no\nAllow%s=no\n' Suspend Hibernation HybridSleep SuspendThenHibernate \
+	> /run/systemd/sleep.conf.d/valcon-basic-picture.conf
+
+# systemd waits for a card with a driver before it allows a login screen. It makes this
+# exception by itself only if the computer was started with "nomodeset".
+mkdir -p /run/udev/rules.d
+echo 'SUBSYSTEM=="graphics", KERNEL=="fb0", TAG+="master-of-seat"' > /run/udev/rules.d/72-valcon-basic-picture.rules
+udevadm control --reload
+udevadm trigger --settle --action=add /sys/class/graphics/fb0

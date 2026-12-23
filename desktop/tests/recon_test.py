@@ -6,7 +6,7 @@ that ../recon/tests/company_test.py saved in --company. Results go to tests/resu
 """
 import argparse, base64, json, pathlib, sys, time
 
-from desktop_test import HERE, KVM, TOP, VERSION, VM
+from desktop_test import DESKTOP_READY, HERE, KVM, TOP, VERSION, VM
 
 
 def main():
@@ -32,19 +32,14 @@ def main():
 
     vm = VM(a.iso, a.results, None)
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")   # any key stops the countdown, once the menu is there
-        for k in ("home", "down", "down", "down", "ret"):   # the serial console entry
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * slow)
         vm.serial.sendall(b"valcon\n")
         vm.expect(r"\$ ", 60 * slow)
         vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
         time.sleep(2)
         for _ in range(60 * slow):
-            if vm.run("pgrep -x plasmashell && ! pgrep -x ksplashqml")[0] == 0:
+            if vm.run(DESKTOP_READY)[0] == 0:
                 break
             time.sleep(5)
         time.sleep(10 * slow)
@@ -53,6 +48,10 @@ def main():
         send(TOP / "cli/tests/fake_server.py", "/tmp/t/cli/tests/fake_server.py")
         _, out = vm.run("python3 /tmp/t/desktop/recon/tests/test_recon.py 2>&1 | grep -v -i warning | tail -25", 900)
         check("Recon's own tests pass in the image", "\nOK" in "\n" + out, " ".join(out.split())[-600:])
+        for name in ("test_bounty.py", "fake_platforms.py"):
+            send(TOP / "desktop/recon/tests" / name, f"/tmp/t/desktop/recon/tests/{name}")
+        _, out = vm.run("python3 /tmp/t/desktop/recon/tests/test_bounty.py 2>&1 | grep -v -i warning | tail -25", 900)
+        check("The bug bounty start's own tests pass in the image", "\nOK" in "\n" + out, " ".join(out.split())[-600:])
         for name in ("scope.toml", "recon.json"):
             send(a.company / name, f"$HOME/engagements/northwind/{name}")
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")

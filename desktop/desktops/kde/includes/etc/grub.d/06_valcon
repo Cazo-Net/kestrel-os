@@ -1,0 +1,18 @@
+#!/bin/sh
+# Show the dark mark while GRUB loads the system. startup/start_menu.py draws it for each theme,
+# in the two sizes that /etc/default/grub.d chooses from.
+# Submenus see only exported variables, and their entries hand the theme on to the boot screen.
+set -e
+case $GRUB_GFXMODE in 1280x800*) size=virtual ;; *) size=screen ;; esac
+cat <<END
+if [ -z "\$valcon_theme" ] ; then set valcon_theme=dark ; fi
+export valcon_theme
+set valcon_letters=\$theme
+export valcon_letters
+insmod gfxterm_background
+insmod png
+set color_normal=black/black
+background_image \$prefix/themes/valcon/$size-\$valcon_theme.png
+echo -n " "
+set color_normal=light-gray/black
+END

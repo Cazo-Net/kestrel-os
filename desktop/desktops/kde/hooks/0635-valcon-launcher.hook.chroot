@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Give the launcher its groups, and every known application its line icon.
+
+Plasma always reads the menu file plasma-applications.menu, so Valcon's file has to take that
+place. The diversion keeps KDE's own file beside it, also after an update.
+"""
+import configparser
+import pathlib
+import re
+import shutil
+import subprocess
+
+menu = pathlib.Path("/etc/xdg/menus/plasma-applications.menu")
+subprocess.run(["dpkg-divert", "--local", "--rename", "--divert", f"{menu}.kde", "--add", str(menu)], check=True)
+shutil.copy("/usr/share/valcon/applications.menu", menu)
+
+# The window frame knows only the name of a window's icon, so each line icon also gets that name.
+# Installed later, an application usually has the name of its .desktop file as its icon.
+lines = pathlib.Path("/usr/share/valcon/lines")
+listed = pathlib.Path("/usr/lib/x86_64-linux-gnu/qt6/qml/com/cazonet/valcon/apps.js").read_text()
+known = dict(re.findall(r'^    "(\S+)": "(\S+)",$', listed.split("const names", 1)[0], re.M))
+links = dict(known)
+for app, line in known.items():
+    entry = pathlib.Path(f"/usr/share/applications/{app}.desktop")
+    if entry.exists():
+        text = configparser.ConfigParser(interpolation=None, strict=False)
+        text.read(entry)
+        links[text.get("Desktop Entry", "Icon", fallback=app)] = line
+(lines / "app").mkdir(exist_ok=True)
+for name, line in links.items():
+    assert (lines / f"{line}.line.svg").exists(), f"no line icon {line}"
+    link = lines / "app" / f"{name}.svg"
+    if "/" not in name:
+        link.unlink(missing_ok=True)
+        link.symlink_to(f"../{line}.line.svg")

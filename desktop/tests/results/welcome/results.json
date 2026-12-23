@@ -17,7 +17,7 @@
   {
     "check": "Choosing a theme changes the desktop",
     "passed": true,
-    "detail": "* arctic     Cold moonlight on ice"
+    "detail": "* arctic     Ice blue on a deep sea"
   },
   {
     "check": "Open starts Valcon Customize, and the tour stays",

@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 """See the graphics cards in this computer, and use them fully for games and 3D."""
 import argparse
+import grp
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
@@ -29,6 +31,17 @@ def status():
                 say("  " + line)
 
 
+def explain():
+    """After the login on a computer that shows only a basic picture: say why, and offer the window."""
+    card = cards.fastest([card for card in cards.cards() if not card.driver])
+    if not card or grp.getgrnam("sudo").gr_gid not in os.getgroups():
+        return  # only an administrator can add a driver
+    answer = subprocess.run(["notify-send", "--app-name=Graphics", "--icon=valcon-graphics", "--expire-time=0", "--wait",
+                             "--action=open=Open Graphics", "--", card.model, drivers.advice(card)], capture_output=True, text=True)
+    if answer.stdout.strip() == "open":
+        os.execv(__file__, [__file__, "window"])
+
+
 def confirm(driver):
     if sys.stdin.isatty():
         say(drivers.information(driver))
@@ -50,9 +63,12 @@ def main():
     commands.add_parser("approve", help="get a new code for approving NVIDIA's driver in Secure Boot")
     commands.add_parser("blender", help="start Blender").add_argument("files", nargs=argparse.REMAINDER)
     commands.add_parser("window", help="open the window")
+    commands.add_parser("explain", help="say why the screen shows only a basic picture")
     args = parser.parse_args()
     if args.command == "status":
         return status()
+    if args.command == "explain":
+        return explain()
     if args.command == "blender":
         return blender.start(args.files)
     if args.command == "window":

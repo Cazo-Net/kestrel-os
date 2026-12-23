@@ -1,0 +1,13 @@
+[Unit]
+Description=Find out how the desktop should draw
+# The answer takes a moment, and the desktop needs it first. So valcon-boot-end starts this
+# while the login screen waits for the password. Never earlier: whoever opens a graphics card that
+# nobody uses becomes its owner, and then the login screen's display server can't start.
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=render video
+CPUSchedulingPolicy=idle
+ExecStart=/usr/lib/valcon/graphics-check
+StandardOutput=truncate:/run/valcon-drawing

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Valcon Customize
-Comment=Themes, wallpapers, windows, dock, terminal and shortcuts
+Comment=Themes, wallpapers, windows, bar, terminal and shortcuts
 Exec=valcon-customize
 Icon=valcon-customize
 Categories=Qt;KDE;Settings;
-Keywords=theme;wallpaper;background;picture;color;tiling;workspace;shortcut;dock;terminal;console;font;prompt;
+Keywords=theme;wallpaper;background;picture;color;tiling;workspace;shortcut;bar;dock;terminal;console;font;prompt;
 Actions=wallpapers;terminal;
 
 [Desktop Action wallpapers]

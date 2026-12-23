@@ -38,6 +38,38 @@ The scope, action log and findings are the ones that [Valcon AI](../ai/README.md
 only the domain's name. It is offered only when the client approved the domain with all its subdomains and excluded none,
 because the server cannot be given exceptions. Nothing found on this computer is uploaded.
 
+## Start a bug bounty
+
+Open **Start a bug bounty** from the launcher, or run `valcon-recon --bounty`. Choose a program in one of three ways:
+
+- **Pick one of your programs.** Enter your API key for HackerOne or Bugcrowd once. Valcon lists your programs, and reads the
+  scope and the rules of the one you choose.
+- **Open the CSV file** that HackerOne offers on a program's scope page. This needs no key.
+- **Paste the targets** of any other program, in scope and out of scope.
+
+Valcon then shows what it read: what may be tested, what is never tested, and what it left out and why. Compare it with the
+program's page. One button makes the workspace and opens it in Recon, or in Client mode. No scan starts by itself.
+
+### How the scope is read
+
+- **Out of scope always wins.** Host names are found even inside a sentence. Words that name no host, such as "all staging
+  systems", are shown to you, because Valcon can't check them.
+- **What is not plain is left out**, with the reason. Examples are a single page or port of a host, `api-*.example.com`, private
+  addresses, and wildcards for shared domains such as `*.github.io`.
+- **If one page of a host is out of scope, the whole host is left out**, because Recon tests whole hosts.
+- **You decide** where a program lists `app.example.com` as in scope but `*.example.com` as out. It is not ticked for you.
+- **Apps, source code and devices** are listed, and never scanned.
+
+The program's rules stay beside the scope, with the lines about scanning, speed and headers first. Before the first connection
+you must confirm that the rules allow automated scans. If you enter a header that the program asks for, httpx and Nuclei send
+it. The number of requests a second that you enter is the most that you can set for a scan. It starts at
+10, or lower if the rules name a lower number of requests per second or minute.
+
+Read the program again at any time to update the scope. The findings and the earlier scope are kept.
+
+An API key is saved in `~/.config/valcon-recon/`, in a file that only your account can read. It is sent only to its own platform,
+and scans and client workspaces can't see it.
+
 ## Client mode
 
 A sealed workspace for each client, so that the files of two clients never mix. Open **Client mode** from the launcher
@@ -47,6 +79,9 @@ and files that you start there belong to this client only.
 - **Its own home folder.** Downloads, browser logins, history and settings stay in `~/engagements/NAME/home`.
 - **The client's records are at `~/client`.** They can only be read there, except `~/client/work`. **Add files** copies
   files of yours to `~/client/inbox`.
+- **Screenshots and recordings** that you take on the client's desktop go to `~/engagements/NAME/screenshots`, not to your
+  Pictures folder. In the workspace they are at `~/client/screenshots`. The log keeps the time and SHA-256 of each.
+  **Screenshots** shows them and finds the text in them, such as an address or an error message.
 - **Recon, the assistant and the vault** open for the same client, but outside the seal. They keep their own
   sandboxes, checks and approvals.
 - **Close workspace** ends every program in it, removes the virtual desktop and clears the clipboard and its history.
@@ -78,9 +113,13 @@ Several clients can be open at once. Each has its own window.
 ### Limits
 
 - `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
-- Programs that need X11, such as ZAP and Burp Suite, do not open in it.
+- Valcon does not bring Burp Suite, its licence does not allow that. Its button appears once it is installed, from Valcon Store or with its maker's
+  installer in your home folder or `/opt`. Its settings belong to one client, so Burp Suite Professional asks for its licence once for each.
+- ZAP and Burp Suite listen on `127.0.0.1`, which the workspaces share. With two open, give the second one another port.
 - There is no sound, and no notifications outside the browser's window.
-- Screenshots taken with the desktop's own tool are saved in your Pictures folder, not with the client.
+- Until the workspace closes, a link to each of its screenshots stays in your Pictures folder, because Spectacle's message points there.
+- The text in screenshots is read on this computer with Tesseract, in English. It reads other languages too once their package
+  is installed, such as `tesseract-ocr-ara`. Long random strings and handwriting are often read wrong, so copied text is no proof.
 
 ### How it is built
 
@@ -88,6 +127,13 @@ Several clients can be open at once. Each has its own window.
 temporary folder and D-Bus. Landlock closes a side door, sockets that have a name but no file. `screen.py`
 stands between the workspace and KWin and passes on only what a program needs to show windows, because KWin lets every
 program read the clipboard. If any of these cannot start, the workspace does not open.
+
+`x11.py` is for programs that need the older X11 display, such as ZAP and Burp Suite. When the first one starts, it starts an X server
+for this workspace alone, with [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite), which turns each of their windows into a normal one. `x11/` builds
+that with two fixes: Java's text fields did not get the keyboard, and text copied in some older programs could not be pasted.
+
+`shots.py` files the screenshots. `gallery.py` shows them: a sandbox of its own, without network, opens each picture and
+hands back a small one and the text. Both are kept in `~/engagements/NAME/.screenshots` until the picture is deleted.
 
 ## Build
 
@@ -98,12 +144,13 @@ program read the clipboard. If any of these cannot start, the workspace does not
 ## Test
 
     python3 tests/test_recon.py          # rules, isolation, window and report; no scanners needed
+    python3 tests/test_bounty.py         # bug bounty scopes, and the two platforms played by a local server
     python3 tests/test_client.py         # attacks on a client's workspace, from the inside
     tests/company_test.py                # real scanners against a made-up company in a sealed container
     ../tests/recon_test.py               # boots an image built with RECON=1 in QEMU
     ../tests/client_test.py              # the same for Client mode
 
-The top of `company_test.py` says how to start the container.
+The top of `company_test.py` says how to start the container. With `--bounty` it starts from a program's scope file.
 
 ## Known gaps
 
@@ -112,4 +159,6 @@ The top of `company_test.py` says how to start the container.
 - UDP ports are not scanned.
 - Names are looked up again when you approve, not before each tool. One that starts to point elsewhere during the test
   is not noticed.
-- CAZO EASM scans are tested with a fake server only.
+- CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
+- The API keys for HackerOne and Bugcrowd are tested with a local server that answers as their references say, not with real accounts.
+- fingerprintx, which names the services, can't send a program's header or limit its speed. The assistant doesn't send the header either.

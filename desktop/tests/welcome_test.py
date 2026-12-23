@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot the desktop ISO in QEMU and check the welcome tour in it.
 
-The serial console entry of the boot menu keeps the tour closed. So after that is checked,
+The entry "Start messages" of the start menu keeps the tour closed. So after that is checked,
 the test hides the option and logs in again, which is a normal first login. It goes through
 the tour with the keyboard. Results go to tests/results/welcome/.
 """
@@ -38,11 +38,13 @@ def main():
         return True
 
     def desktop():
-        return wait("pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml", 300)
+        """Plasma runs and its loading screen is over. That starts a moment after Plasma, so look twice."""
+        ready = "pgrep -x plasmashell && pgrep -x kwin_wayland && ! pgrep -x ksplashqml"
+        return wait(f"{ready} && sleep {5 * SLOW} && {ready}", 300)
 
     def log_in_again():
-        """At the login screen, because the live system logs in by itself only once."""
-        vm.run("sudo systemctl restart sddm; sleep 5")
+        """At the login screen, where the live user has no password. The live system would skip it."""
+        vm.run("sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm; sleep 5")
         wait("pgrep sddm-greeter", 60)
         time.sleep(8 * SLOW)
         for k in (*password, "ret"):
@@ -55,12 +57,7 @@ def main():
         time.sleep(wait * SLOW)
 
     try:
-        for _ in range(5 if KVM else 16):
-            time.sleep(1)
-            vm.key("up")  # any key stops the countdown, once the menu is there
-        for k in ("end", "ret"):  # the serial console entry is the last one
-            vm.key(k)
-            time.sleep(0.5)
+        vm.serial_console()
         vm.expect(r"valcon login:", 200 * SLOW)
         vm.serial.sendall(b"valcon\n")
         if b"assword" in vm.expect(r"[Pp]assword:|\$ ", 60 * SLOW)[0]:

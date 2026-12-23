@@ -2,9 +2,34 @@
   "image": "valcon-desktop-0.1.0-alpha-amd64.iso",
   "checks": [
     {
-      "check": "The bar shows when the pointer touches the edge, and hides again",
+      "check": "The falcon opens the Start menu",
       "passed": true,
-      "detail": "autohide"
+      "detail": ""
+    },
+    {
+      "check": "Its menu puts an app on the desktop",
+      "passed": true,
+      "detail": "org.kde.ark.desktop"
+    },
+    {
+      "check": "The icon shows there and can be moved",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A double click opens the app",
+      "passed": true,
+      "detail": "ark: 1580 /usr/bin/ark"
+    },
+    {
+      "check": "The Delete key takes it off the desktop, and the app stays",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The bar at the top always shows, and where it is set to hide, the pointer brings it out at the edge",
+      "passed": true,
+      "detail": "none"
     },
     {
       "check": "It also hides after a very quick touch",
@@ -14,17 +39,62 @@
     {
       "check": "A dock that a window covers comes up where it was moved to",
       "passed": true,
-      "detail": "left True, bottom True"
+      "detail": "right True, bottom True, left True"
     },
     {
-      "check": "With another size of the screen the dock and the bar come up at its edges",
+      "check": "With another size of the screen the dock comes up at its edge",
       "passed": true,
-      "detail": "1280x1024@60: bottom True, top True"
+      "detail": "1280x1024@60"
     },
     {
-      "check": "Terminal: lists its settings, none changed at first",
+      "check": "Snapping puts windows side by side",
       "passed": true,
-      "detail": "1 0"
+      "detail": "[(12, 12, 896, 1005), (920, 12, 897, 1005)]"
+    },
+    {
+      "check": "Five windows share both halves, two and three",
+      "passed": true,
+      "detail": "[(12, 12, 896, 496), (12, 520, 896, 497), (920, 12, 897, 327), (920, 350, 897, 327), (920, 689, 897, 327)]"
+    },
+    {
+      "check": "With the last two they are side by side again",
+      "passed": true,
+      "detail": "[(12, 12, 896, 1005), (920, 12, 897, 1005)]"
+    },
+    {
+      "check": "The window that the user goes to shows in front of one in full screen",
+      "passed": true,
+      "detail": "true true, then false true"
+    },
+    {
+      "check": "A game keeps its own size, and the snapped windows stay",
+      "passed": true,
+      "detail": "800 500"
+    },
+    {
+      "check": "Other gaps apply at once",
+      "passed": true,
+      "detail": "[(60, 60, 824, 909), (944, 60, 825, 909)]"
+    },
+    {
+      "check": "Snapped windows make room for a bar that stays, and use its place when it hides",
+      "passed": true,
+      "detail": "[(60, 93, 824, 876), (944, 93, 825, 876)], then [(60, 60, 824, 909), (944, 60, 825, 909)]"
+    },
+    {
+      "check": "Without snapping the windows get their own places and sizes back",
+      "passed": true,
+      "detail": "[(400, 222, 1028, 584), (438, 243, 1028, 584)], then [(400, 222, 1028, 584), (438, 243, 1028, 584)]"
+    },
+    {
+      "check": "A new window is no longer snapped",
+      "passed": true,
+      "detail": "[(400, 222, 1028, 584), (438, 243, 1028, 584), (476, 264, 1028, 584)]"
+    },
+    {
+      "check": "Terminal",
+      "passed": true,
+      "detail": "Tab finds files and folders also in the wrong case:  ▸ echo doc\b\b\bDocuments/"
     },
     {
       "check": "The title bar stays as it is when a setting changes",
@@ -32,14 +102,14 @@
       "detail": "0 rows differ"
     },
     {
-      "check": "Ctrl+Shift+Enter splits the terminal, each time in the direction that fits",
+      "check": "Alt+S splits the terminal, each time in the direction that fits",
       "passed": true,
-      "detail": "(0)[0|1|(1){2|3}]"
+      "detail": "(0)[0|(1){1|(2)[2|3]}]"
     },
     {
       "check": "Konsole's own shortcuts still work beside it",
       "passed": true,
-      "detail": "(0)[0|1|2] (2)[4]"
+      "detail": "(0)[0|(1){1|2}] (3)[4]"
     },
     {
       "check": "An open terminal changes color right away",
@@ -49,7 +119,7 @@
     {
       "check": "The falcon stays in it",
       "passed": true,
-      "detail": "2767 orange pixels, then 2767"
+      "detail": "2717 orange pixels, then 2715"
     },
     {
       "check": "Terminal settings are saved",
@@ -59,7 +129,7 @@
     {
       "check": "A new terminal uses the chosen font",
       "passed": true,
-      "detail": "Hack,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nHack"
+      "detail": "Hack,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
     },
     {
       "check": "A changed terminal shortcut works, and the others stay",
@@ -94,37 +164,12 @@
     {
       "check": "A client's folder can neither send codes through the prompt nor block it",
       "passed": true,
-      "detail": "^[[1;33mvalcon@valcon^[[0m:^[[1m/tmp/client^[[0;2m (a??0?pwned?b)^[[0m^[[0m$ ^[[0m not blocked"
+      "detail": "^[[0;1;7;93m /tmp/client ^[[0;7;93ma??0?pwned?b ^[[0;93mM-bM-^VM-8^[[0;1m  not blocked"
     },
     {
-      "check": "Tiling puts windows side by side",
+      "check": "Lists 21 wallpapers beside the theme's",
       "passed": true,
-      "detail": "[(10, 10, 899, 1009, 1), (919, 10, 900, 1009, 1)]"
-    },
-    {
-      "check": "Other gaps apply at once",
-      "passed": true,
-      "detail": "[(60, 60, 824, 909, 1), (944, 60, 825, 909, 1)]"
-    },
-    {
-      "check": "Tiled windows make room for a bar that stays, and take it back",
-      "passed": true,
-      "detail": "[(60, 93, 824, 876, 1), (944, 93, 825, 876, 1)], then [(60, 60, 824, 909, 1), (944, 60, 825, 909, 1)]"
-    },
-    {
-      "check": "Without tiling the windows get their own places and sizes back",
-      "passed": true,
-      "detail": "[(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0)], then [(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0)]"
-    },
-    {
-      "check": "A new window is no longer tiled",
-      "passed": true,
-      "detail": "[(347, 203, 1134, 622, 0), (385, 224, 1134, 622, 0), (423, 245, 1134, 622, 0)]"
-    },
-    {
-      "check": "Lists 15 wallpapers beside the theme's",
-      "passed": true,
-      "detail": "16 theme"
+      "detail": "22 theme"
     },
     {
       "check": "Wallpaper radar shows",
@@ -162,64 +207,89 @@
       "detail": ""
     },
     {
-      "check": "An open window follows the accent color",
+      "check": "An open window has exactly the chosen accent color",
       "passed": true,
-      "detail": "5045 pixels of 27,147,102"
+      "detail": "246 pixels"
+    },
+    {
+      "check": "The Themes page opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "A theme can be chosen with the keyboard, and only Enter chooses",
+      "passed": true,
+      "detail": "* dark       Amber light on black, then * arctic     Ice blue on a deep sea"
     },
     {
       "check": "Reset goes back to the theme and keeps the own picture",
       "passed": true,
-      "detail": "theme theme autohide 1"
+      "detail": "theme theme none 1"
     },
     {
       "check": "Every shortcut in the list has a key",
       "passed": true,
-      "detail": "41"
+      "detail": "44"
     },
     {
       "check": "Meta+/ shows all shortcuts",
       "passed": true,
-      "detail": "2745"
+      "detail": "1578"
     },
     {
       "check": "Meta+W shows all windows",
       "passed": true,
-      "detail": "false\n2784"
+      "detail": "false"
     },
     {
       "check": "Meta+Esc opens Valcon Monitor",
       "passed": true,
-      "detail": "2850"
+      "detail": "1752"
     },
     {
       "check": "Meta+E opens the files",
       "passed": true,
-      "detail": "2888"
+      "detail": "1802"
     },
     {
       "check": "Meta+I opens the Inspector",
       "passed": true,
-      "detail": "2941"
+      "detail": "1832"
     },
     {
       "check": "Meta+N opens the Vault",
       "passed": true,
-      "detail": "2977"
+      "detail": "1843"
     },
     {
       "check": "Meta+Tab goes on to the third window",
       "passed": true,
-      "detail": "valcon-vault, then org.kde.dolphin"
+      "detail": "valcon-vault, then valcon-files"
     },
     {
       "check": "Meta+R opens valcon-recon",
       "passed": true,
-      "detail": "3044\n3045"
+      "detail": "1909"
     },
     {
-      "check": "Meta+S takes a screenshot of an area",
+      "check": "Meta+Shift+S opens the choice of an area",
       "passed": true,
-      "detail": "3104"
+      "detail": "1927"
+    },
+    {
+      "check": "Letting go saves and copies the area",
+      "passed": true,
+      "detail": "1"
+    },
+    {
+      "check": "print saves and copies the whole screen",
+      "passed": true,
+      "detail": "1"
+    },
+    {
+      "check": "meta_l+print saves and copies the active window",
+      "passed": true,
+      "detail": "1"
     },
     {
       "check": "Meta+V shows what was copied",

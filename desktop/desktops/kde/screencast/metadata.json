@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Lets programs record and share the screen without 3D graphics",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "Screen sharing without 3D"
+    },
+    "org.kde.kwin.effect": {
+        "internal": true
+    }
+}

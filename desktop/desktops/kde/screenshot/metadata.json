@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Lets screenshot tools work without 3D graphics",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "Screenshots without 3D"
+    },
+    "org.kde.kwin.effect": {
+        "internal": true
+    }
+}

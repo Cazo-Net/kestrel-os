@@ -7,12 +7,22 @@
   {
     "check": "The isolation self-test passes as user valcon",
     "passed": true,
-    "detail": "47 passed, 0 failed"
+    "detail": "69 passed, 0 failed"
+  },
+  {
+    "check": "Nothing updates the malware database by itself, and none is in the image",
+    "passed": true,
+    "detail": "masked\nmasked\nNo malware database on this computer. To download it: valcon-inspect --update-database"
+  },
+  {
+    "check": "ClamAV has the fixes of 1.4.7",
+    "passed": true,
+    "detail": "ClamAV 1.4.7"
   },
   {
     "check": "The right-click entry opens the Inspector on the file",
     "passed": true,
-    "detail": "1865 /usr/bin/python3 -I /usr/bin/valcon-inspector /home/valcon/Suspicious/Invoice.docm"
+    "detail": "1641 /usr/bin/python3 -I /usr/bin/valcon-inspector /home/valcon/Suspicious/Invoice.docm"
   },
   {
     "check": "The inspected file is unchanged",
@@ -22,6 +32,6 @@
   {
     "check": "The Inspector's tests pass in the system",
     "passed": true,
-    "detail": "Ran 3 tests in 66.803s OK Ran 5 tests in 541.631s OK Ran 7 tests in 812.712s OK Ran 4 tests in 14.858s OK"
+    "detail": "Ran 3 tests in 80.525s OK Ran 5 tests in 281.694s OK Ran 7 tests in 427.681s OK Ran 12 tests in 106.827s OK Ran 4 tests in 19.955s OK"
   }
 ]

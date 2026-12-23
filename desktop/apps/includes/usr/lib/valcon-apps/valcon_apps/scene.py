@@ -4,7 +4,6 @@ A Scene paints it behind a column of words and a strip of facts. The falcon is a
 lines light up toward the head. Everything is plain QPainter, so it needs no graphics card. Nothing is
 painted while nothing changes, and if the user has turned animations off, everything is in place at once.
 """
-import os
 import random
 import re
 import time
@@ -16,6 +15,8 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QImage, Q
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea,
                                QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
+from valcon_apps import ui
+from valcon_apps.awake import Awake
 from valcon_apps.job import Job
 
 FALCON = Path("/usr/share/valcon/falcon.txt")
@@ -161,12 +162,7 @@ class Scene(QWidget):
 
     def come(self, _page="", token=""):
         """Come to the front, because the app was started again. See single.py."""
-        if token:
-            os.environ["XDG_ACTIVATION_TOKEN"] = token  # the desktop's permission for that
-        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        ui.to_front(self, token)
 
     def show_progress(self, share, fast=False):
         """Light this share of the falcon, from 0 to 1. The wind behind it blows when all of it shines."""
@@ -370,6 +366,7 @@ class Stage(Scene):
     def __init__(self):
         super().__init__()
         self.job, self.log = None, []
+        self.awake = Awake(QApplication.applicationDisplayName())
 
     def work(self, command, steps, done, secret="", note="You can keep working. Leave this window open.", strip=None):
         """Run command. steps are its titles, each with a short name and about how long it takes compared to the others.
@@ -390,6 +387,7 @@ class Stage(Scene):
         self.job.begin()
 
     def step(self, title):
+        self.awake.hold(title)
         self.log.append("== " + title)
         self.title.say(title)
         number = next((n for n, step in enumerate(self.steps) if step[0] == title), None)
@@ -410,6 +408,7 @@ class Stage(Scene):
     def end(self, code):
         job, self.job = self.job, None
         job.deleteLater()
+        self.awake.let_go()
         self.show_progress(1)
         self.done(code, "\n".join(self.log))
 

@@ -378,18 +378,13 @@ def exercise(vm, check):
 
 def start(vm):
     """Boot to the desktop, with a shell on the serial console."""
-    for _ in range(5 if desktop.KVM else 16):
-        time.sleep(1)
-        vm.key("up")
-    for key in ("home", "down", "down", "down", "ret"):
-        vm.key(key)
-        time.sleep(0.5)
+    vm.serial_console()
     vm.expect(r"valcon login:", 200 * SLOW)
     vm.serial.sendall(b"valcon\n")
     vm.expect(r"\$ ", 60 * SLOW)
     vm.serial.sendall(b"export TERM=dumb SYSTEMD_PAGER= PS1='$ '; stty -echo cols 1000\n")
     time.sleep(2)
-    if not Person(vm).wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300):
+    if not Person(vm).wait(desktop.DESKTOP_READY, 300):
         raise RuntimeError("the desktop did not start")
     Person(vm).look()
     vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE")

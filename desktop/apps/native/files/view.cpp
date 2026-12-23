@@ -18,6 +18,7 @@
 #include <QTreeView>
 #include <QWheelEvent>
 #include <QtMath>
+#include <type_traits>
 
 static const int TILES[] = {32, 48, 64, 96, 128, 192, 256}, ROWS[] = {22, 32, 48, 64};
 static const int LINES = 2;	// of a name below its picture
@@ -99,18 +100,32 @@ public:
 private:
 	static QColor color(const QStyleOptionViewItem &o, QPalette::ColorRole role)
 	{
-		return o.palette.color(o.state & QStyle::State_Active ? QPalette::Active : QPalette::Inactive, o.state & QStyle::State_Selected ? QPalette::HighlightedText : role);
+		return o.palette.color(QPalette::Active, o.state & QStyle::State_Selected ? QPalette::Text : role);
+	}
+
+	/** What is chosen gets light in the accent color, and its words keep theirs. Valcon's style does that for this palette. */
+	static void drawGround(QPainter *p, QStyleOptionViewItem o)
+	{
+		o.palette.setBrush(QPalette::HighlightedText, o.palette.brush(QPalette::Text));
+		const QStyle *style = o.widget ? o.widget->style() : QApplication::style();
+		style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, p, o.widget);
 	}
 
 	/** The small picture of what is in the file, or its icon. */
 	void drawPicture(QPainter *p, const QRect &room, const QModelIndex &index) const
 	{
 		const auto pixmap = index.data(FolderModel::PictureRole).value<QPixmap>();
+		const qreal ratio = p->device()->devicePixelRatio();
 		if (pixmap.isNull()) {
-			index.data(Qt::DecorationRole).value<QIcon>().paint(p, room);
+			// Small icons of the theme are gray lines. The large ones, made smaller, tell a folder from a file by their color.
+			const auto icon = index.data(Qt::DecorationRole).value<QIcon>();
+			p->setRenderHint(QPainter::SmoothPixmapTransform);
+			if (room.width() < 32)
+				p->drawPixmap(room, icon.pixmap(room.size() * 2, ratio));
+			else
+				icon.paint(p, room);
 			return;
 		}
-		const qreal ratio = p->device()->devicePixelRatio();
 		QSizeF size = QSizeF(pixmap.size()) / ratio;
 		if (size.width() > room.width() || size.height() > room.height())
 			size.scale(room.size(), Qt::KeepAspectRatio);
@@ -132,9 +147,8 @@ private:
 		o.rect = option.rect.adjusted(EDGE, EDGE, -EDGE, -EDGE);
 		o.viewItemPosition = QStyleOptionViewItem::OnlyOne;
 		o.showDecorationSelected = true;
-		const QStyle *style = o.widget ? o.widget->style() : QApplication::style();
 		if (o.state & (QStyle::State_Selected | QStyle::State_MouseOver))
-			style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, p, o.widget);
+			drawGround(p, o);
 		if (o.state & QStyle::State_HasFocus && o.state & QStyle::State_KeyboardFocusChange && !(o.state & QStyle::State_Selected)) {
 			p->setPen(o.palette.color(QPalette::Highlight));
 			p->drawRect(o.rect.adjusted(0, 0, -1, -1));
@@ -172,8 +186,7 @@ private:
 	{
 		QStyleOptionViewItem o = option;
 		initStyleOption(&o, index);
-		const QStyle *style = o.widget ? o.widget->style() : QApplication::style();
-		style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, p, o.widget);
+		drawGround(p, o);
 		QRect inside = o.rect.adjusted(6, 0, -6, 0);
 		if (index.column() == FolderModel::Name) {
 			drawPicture(p, {inside.left(), inside.center().y() - picture / 2 + (picture % 2 == 0), picture, picture}, index);
@@ -207,6 +220,8 @@ public:
 		this->setMouseTracking(true);
 		this->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 		this->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+		if constexpr (std::is_same_v<Base, QListView>)
+			this->setViewportMargins(8, 8, 8, 0);
 	}
 
 	/** Give all files their places now, so that it is known how far one can scroll. */

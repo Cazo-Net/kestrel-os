@@ -1,0 +1,310 @@
+#!/usr/bin/python3 -I
+"""Check from anywhere how a Valcon computer was started, for a game studio or for anyone who wants to try it.
+
+It trusts nothing that the computer says about itself: only what its security chip (TPM) signed, a chip whose maker
+you trust, and the list of files and keys in accepted.json. Needs python3-cryptography and tpm2-tools."""
+import argparse
+import base64
+import hashlib
+import json
+import pathlib
+import re
+import secrets
+import struct
+import subprocess
+import sys
+import tempfile
+import uuid
+
+from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+PCRS = [*range(10), 14]
+SHA256 = 0x000B
+DIGEST_SIZES = {0x0004: 20, SHA256: 32, 0x000C: 48, 0x000D: 64, 0x0012: 32}
+CERTIFICATES = uuid.UUID("a5c059a1-94e4-4aa7-87b5-ab155c2bf072")
+# From the TCG PC Client Platform Firmware Profile.
+NOTHING = 0x3  # not part of any checksum
+NOTES = {bytes(4), b"Calling EFI Application from Boot Option", b"Returning from EFI Application from Boot Option"}
+# What Epic asks for on Debian: https://www.easy.ac/support/articles#linux-setup
+STRICT = {"lockdown=integrity", "iommu.passthrough=0", "intel_iommu=on", "sysctl.kernel.kexec_load_disabled=1"}
+# Everything else that Valcon's own start menu gives to Linux. Any other word could weaken the start.
+HARMLESS = re.compile(r"root=(UUID=[\w-]+|/dev/mapper/valcon)|ro|quiet|splash|rootflags=subvol=@|fbcon=map:9|valcon\.theme=\w+")
+
+
+class Refused(Exception):
+    pass
+
+
+def need(condition, reason):
+    if not condition:
+        raise Refused(reason)
+
+
+def sha256(data):
+    return hashlib.sha256(data).digest()
+
+
+class Reader:
+    """Reads the TPM's own formats, which are big-endian, and the log, which is little-endian."""
+
+    def __init__(self, data, order=">"):
+        self.data, self.order, self.at = data, order, 0
+
+    def take(self, size):
+        need(0 <= size <= len(self.data) - self.at, "The record is cut short.")
+        self.at += size
+        return self.data[self.at - size:self.at]
+
+    def number(self, kind):
+        return struct.unpack(self.order + kind, self.take(struct.calcsize(kind)))[0]
+
+    def sized(self):
+        return self.take(self.number("H"))
+
+    def left(self):
+        return len(self.data) - self.at
+
+
+# The chip
+
+def chip_key(certificate, makers):
+    """The key of a real chip: its certificate leads to one of the makers that we trust."""
+    try:
+        size = 4 + int.from_bytes(certificate[2:4], "big")  # some chips store more bytes behind it
+        chip = found = x509.load_der_x509_certificate(certificate[:size])
+        for _ in range(5):
+            above = None
+            for maker in makers:
+                try:
+                    found.verify_directly_issued_by(maker)
+                    above = maker
+                except (ValueError, TypeError, InvalidSignature):
+                    continue
+                break
+            need(above, "This security chip is not from a maker on the list.")
+            if above.subject == above.issuer:
+                break
+            found = above
+        else:
+            raise Refused("This security chip is not from a maker on the list.")
+        key = chip.public_key()
+    except ValueError:
+        raise Refused("The security chip's certificate can't be read.") from None
+    need(isinstance(key, rsa.RSAPublicKey), "The security chip's key is of another kind.")
+    return key
+
+
+def signing_key(public):
+    """The key that signs the record, and its name. The chip must have made it, and it may sign only what the chip itself says."""
+    outer = Reader(public)
+    area = outer.sized()
+    read = Reader(area)
+    kind, name, attributes = read.number("H"), read.number("H"), read.number("I")
+    need(kind == 1 and name == SHA256 and not outer.left(), "The signing key is of another kind.")
+    # fixedTPM, fixedParent, sensitiveDataOrigin, restricted, sign; and not decrypt
+    need(attributes & 0x70032 == 0x50032, "The signing key was not made for this inside the chip.")
+    read.sized()  # policy
+    need((read.number("H"), read.number("H"), read.number("H")) == (0x10, 0x14, SHA256), "The signing key is of another kind.")
+    bits, exponent = read.number("H"), read.number("I") or 65537
+    need(bits >= 2048, "The signing key is too short.")
+    return rsa.RSAPublicNumbers(exponent, int.from_bytes(read.sized(), "big")).public_key(), sha256(area)
+
+
+def lock(number, chip, name):
+    """Lock a number so that only this chip opens it, and only if it holds the signing key with this name."""
+    with tempfile.TemporaryDirectory() as work:
+        work = pathlib.Path(work)
+        (work / "chip").write_bytes(chip.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        (work / "number").write_bytes(number)
+        subprocess.run(["tpm2_makecredential", "-Q", "-T", "none", "-G", "rsa", "-u", work / "chip", "-s", work / "number",
+                        "-n", (b"\0\x0b" + name).hex(), "-o", work / "locked"], check=True)
+        return (work / "locked").read_bytes()
+
+
+def signed_checksum(message, signature, key, number):
+    """What the chip signed now, for this question: one checksum over all its records of the start."""
+    try:
+        key.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
+    except InvalidSignature:
+        raise Refused("The signature is wrong.") from None
+    read = Reader(message)
+    need(read.take(6) == b"\xffTCG\x80\x18", "That is not a record of the start.")
+    read.sized()
+    need(secrets.compare_digest(read.sized(), number), "This is the answer to another question.")
+    read.take(17 + 8)  # clock and version
+    need((read.number("I"), read.number("H")) == (1, SHA256), "The record holds other checksums.")
+    chosen = int.from_bytes(read.take(read.number("B")), "little")
+    need(chosen == sum(1 << pcr for pcr in PCRS), "The record leaves out a part of the start.")
+    return read.sized()
+
+
+# The log
+
+def events(log):
+    """The log's lines as (register, kind, checksum, text)."""
+    read = Reader(log, "<")
+    read.take(28)
+    need(read.take(read.number("I")).startswith(b"Spec ID Event03\0"), "The log is of another kind.")
+    while read.left():
+        register, kind, checksum = read.number("I"), read.number("I"), None
+        for _ in range(read.number("I")):
+            algorithm = read.number("H")
+            need(algorithm in DIGEST_SIZES, "The log is of another kind.")
+            value = read.take(DIGEST_SIZES[algorithm])
+            if algorithm == SHA256:
+                checksum = value
+        need(checksum, "The log has no SHA-256 checksums.")
+        yield register, kind, checksum, read.take(read.number("I"))
+
+
+def replay(lines):
+    """The checksum that the chip must have signed, if this log is true."""
+    registers = {pcr: bytes(32) for pcr in PCRS}
+    for register, kind, checksum, text in lines:
+        if kind == NOTHING:
+            if register == 0 and text.startswith(b"StartupLocality\0"):
+                registers[0] = bytes(31) + text[16:17]
+        elif register in registers:
+            registers[register] = sha256(registers[register] + checksum)
+    return sha256(b"".join(registers[pcr] for pcr in PCRS))
+
+
+def variable(text):
+    """A firmware setting in the log, as (name, value)."""
+    read = Reader(text, "<")
+    read.take(16)
+    letters, size = read.number("Q"), read.number("Q")
+    return read.take(2 * letters).decode("utf-16-le", "replace"), read.take(size)
+
+
+def certificates(data):
+    """Everything in one of the firmware's lists of keys. Entries that aren't certificates allow a single file."""
+    read = Reader(data, "<")
+    while read.left():
+        kind = uuid.UUID(bytes_le=read.take(16))
+        total, header, size = read.number("I"), read.number("I"), read.number("I")
+        read.take(header)
+        need(size > 16 and (total - 28 - header) % size == 0, "A list of keys can't be read.")
+        for _ in range((total - 28 - header) // size):
+            read.take(16)  # who added it
+            yield kind == CERTIFICATES, read.take(size - 16)
+
+
+def known(data, accepted, where):
+    for certificate, entry in certificates(data):
+        need(certificate and sha256(entry).hex() in accepted["keys"],
+             f"{where} has a key that is not on the list. Whoever holds it can change the system: {sha256(entry).hex()}")
+
+
+# The names in the log are not covered by its checksums, so these checks go by the checksum itself, or by the order.
+
+def secure_boot(lines, accepted):
+    texts = []
+    for register, kind, checksum, text in lines:
+        if register == 7 and kind != NOTHING:
+            need(sha256(text) == checksum, "The log doesn't fit its own checksums.")
+            texts.append(text)
+    need(b"DMA Protection Disabled" not in texts, "Memory protection is off in the firmware.")
+    # The firmware records these first, in this order. Later ones could come from a program.
+    first = [variable(text) for text in texts[:5]]
+    need([name for name, _ in first] == ["SecureBoot", "PK", "KEK", "db", "dbx"] and texts[5:6] == [bytes(4)],
+         "The firmware's record of Secure Boot is unusual.")
+    need(first[0][1] == b"\1", "Secure Boot is off.")
+    known(first[3][1], accepted, "The firmware")
+    return "Secure Boot is on, and the firmware accepts only known keys."
+
+
+def own_keys(lines, accepted, keys):
+    checksums = [checksum for register, kind, checksum, _ in lines if register == 14 and kind != NOTHING]
+    # shim records its keys, its forbidden keys and one switch. Anything more means that its checks are off.
+    need(len(checksums) in (2, 3) and checksums[2:] in ([], [sha256(b"\1")]), "Checks in the boot loader are off.")
+    need(checksums[0] == sha256(keys), "The list of keys doesn't fit the record.")
+    known(keys, accepted, "The computer")
+    return "No key was added on the computer."
+
+
+def programs(lines, accepted):
+    started = [accepted["programs"].get(checksum.hex()) for register, kind, checksum, text in lines
+               if register == 4 and kind != NOTHING and not (text in NOTES and sha256(text) == checksum)]
+    need(None not in started, "A program ran during the start that is not on the list.")
+    need([name.split()[0] for name in started] == ["shim", "grub", "linux"], "The start took another way than Valcon's.")
+    return "It started with " + ", ".join(started) + "."
+
+
+def options(lines):
+    commands = []
+    for register, kind, checksum, text in lines:
+        if register == 8 and kind != NOTHING:
+            text = text.rstrip(b"\0").partition(b": ")[2]
+            need(sha256(text) == checksum, "The log doesn't fit its own checksums.")
+            commands.append(text.decode("utf-8", "replace"))
+    linux = [command.split() for command in commands if command.startswith("linux")]
+    need(len(linux) == 1 and sum(command.startswith("initrd") for command in commands) == 1, "The start took another way than Valcon's.")
+    words = set(linux[0][2:])
+    need(STRICT <= words, "This is not the locked start. Missing: " + ", ".join(sorted(STRICT - words)))
+    more = sorted(word for word in words - STRICT if not HARMLESS.fullmatch(word))
+    need(not more, "Linux was started with other options: " + ", ".join(more))
+    return "Linux was locked from its first moment: it loads only signed drivers, and refuses programs that try to change it."
+
+
+def check(answer, question, accepted):
+    """What is proven, sentence by sentence. Raises Refused at the first thing that isn't."""
+    number = base64.b64decode(question["number"])
+    key, _ = signing_key(base64.b64decode(question["key"]))
+    message, signature, log, keys = (base64.b64decode(answer[part], validate=True) for part in ("signed", "signature", "log", "keys"))
+    lines = list(events(log))
+    need(replay(lines) == signed_checksum(message, signature, key, number), "The log was changed: the chip signed another one.")
+    yield "A real security chip signed this record just now."
+    yield secure_boot(lines, accepted)
+    yield own_keys(lines, accepted, keys)
+    yield programs(lines, accepted)
+    yield options(lines)
+
+
+def ask(hello, makers):
+    """The question to send, and what to keep until the answer comes."""
+    public = base64.b64decode(hello["key"], validate=True)
+    chip = chip_key(base64.b64decode(hello["chip"], validate=True), makers)
+    number = secrets.token_bytes(32)
+    locked = lock(number, chip, signing_key(public)[1])
+    return ({"locked": base64.b64encode(locked).decode()},
+            {"number": base64.b64encode(number).decode(), "key": hello["key"]})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    steps = parser.add_subparsers(dest="step", required=True)
+    first = steps.add_parser("ask", help="read what `valcon-gaming proof` printed, and print the question for that computer")
+    first.add_argument("hello", type=pathlib.Path)
+    first.add_argument("--makers", type=pathlib.Path, required=True, help="folder with the certificates of the chip makers you trust (PEM)")
+    first.add_argument("--keep", type=pathlib.Path, required=True, help="file for what the check of the answer needs. Keep it secret.")
+    second = steps.add_parser("check", help="read what `valcon-gaming proof --answer` printed, and say if the start is untouched")
+    second.add_argument("answer", type=pathlib.Path)
+    second.add_argument("--keep", type=pathlib.Path, required=True, help="the file from the first step. It is deleted, because it counts once.")
+    second.add_argument("--accepted", type=pathlib.Path, default=pathlib.Path(__file__).with_name("accepted.json"))
+    args = parser.parse_args()
+    try:
+        if args.step == "ask":
+            makers = [cert for file in sorted(args.makers.iterdir()) for cert in x509.load_pem_x509_certificates(file.read_bytes())]
+            question, keep = ask(json.loads(args.hello.read_text()), makers)
+            args.keep.touch(0o600)
+            args.keep.write_text(json.dumps(keep))
+            print(json.dumps(question))
+        else:
+            keep = json.loads(args.keep.read_text())
+            args.keep.unlink()
+            for sentence in check(json.loads(args.answer.read_text()), keep, json.loads(args.accepted.read_text())):
+                print("Proven:", sentence)
+            print("Not proven: which programs run now, and that Linux itself has no weakness.")
+            print("ACCEPTED")
+    except Refused as reason:
+        sys.exit(f"REFUSED: {reason}")
+    except (ValueError, KeyError, TypeError):
+        sys.exit("REFUSED: That can't be read.")
+
+
+if __name__ == "__main__":
+    main()

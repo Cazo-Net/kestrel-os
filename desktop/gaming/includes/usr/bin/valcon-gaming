@@ -6,6 +6,7 @@ is made, so that `remove` can undo a finished install or one that was cut short.
 """
 import argparse
 import getpass
+import json
 import os
 import pathlib
 import platform
@@ -18,13 +19,19 @@ import time
 
 sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
 
+import anticheat
 import frames
+import proof
+import proton
 import steam
+import windows
+from flatpaks import GEFORCENOW, HEROIC
 from valcon_apps import addon
 from valcon_apps.addon import Problem, output, run, say
 from valcon_graphics import cards, drivers
 
 USER = "gaming"
+LAUNCHERS = {launcher.KEY: launcher for launcher in (steam, proton, HEROIC, GEFORCENOW)}
 DATA = pathlib.Path("/usr/share/valcon-gaming")
 STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
 # Root's own note that this add-on made the account. It can't be kept in the account's home
@@ -38,6 +45,7 @@ CRON_DENY = pathlib.Path("/etc/cron.deny")
 FILES = {
     "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
     "logind.conf": "/etc/systemd/logind.conf.d/valcon-gaming.conf",
+    "ntsync.conf": "/etc/modules-load.d/valcon-gaming.conf",
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
@@ -65,6 +73,14 @@ CHANGES = [
     ("A separate account named \"gaming\"", "Steam and your games run there. They have no administrator rights, and "
      "can't open your home folder, open a drive you plug in, change network settings or connect a saved VPN. If "
      "your home folder is open to other accounts, it is made private."),
+    ("Epic, GOG and Amazon games, if you want them", "In the gaming account, you can also get Heroic, which opens them. It is "
+     "free and open source, and comes from Flathub. The stores and most of their games are closed source."),
+    ("Windows games from files and Battle.net, if you want them", "Also in the gaming account, GE-Proton runs them without Steam. "
+     "It is open source, comes from its makers on GitHub, and is checked. The games and Battle.net are closed source."),
+    ("GeForce NOW, if you want it", "Also in the gaming account, NVIDIA's own app for games that run on NVIDIA's computers, such "
+     "as Fortnite and Call of Duty. It is closed source, and comes from NVIDIA."),
+    ("A part of Linux that helps Windows games", "ntsync, which lets the threads of a game wait for each other faster. Debian "
+     "makes and signs it. It starts with the computer, if your kernel has it."),
     ("A frame limit and a frame counter", "Debian's MangoHud, which is loaded into the games of that account only."),
 ]
 WARNINGS = [
@@ -175,10 +191,10 @@ def no_room(wanted):
 
 def install(password, live=False):
     state = load()
-    if state.get("finished"):
+    if status() == "installed":
         raise Problem("The Gaming add-on is already installed.")
     if state:
-        raise Problem("An earlier change was cut short. Run: valcon-gaming remove")
+        raise Problem("An earlier change was cut short, or the gaming account was deleted. Run: valcon-gaming remove")
     if platform.machine() != "x86_64":
         raise Problem("Steam needs a 64-bit Intel or AMD computer.")
     if addon.is_live() and not live:
@@ -213,11 +229,14 @@ def install(password, live=False):
         for name, target in FILES.items():
             addon.put(DATA / name, target)
         reload_logind()
+        subprocess.run(["modprobe", "--quiet", "ntsync"])  # Debian 13's first kernel doesn't have it
         allow_cron(False)
         make_homes_private()
         if not kept:
             MADE.touch()
             run("useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--comment", "Games", USER)
+            # The games of an account that was deleted in System Settings can still be there, under its old number.
+            run("chown", "--recursive", "--no-dereference", f"{USER}:{USER}", account().pw_dir)
             pathlib.Path(account().pw_dir).chmod(0o700)
         else:
             run("usermod", "--expiredate", "", USER)
@@ -263,6 +282,7 @@ def remove(delete_games=False, with_drivers=False):
     addon.remove_packages(state, *PACKAGES, drivers.STEAM_PART)
     for target in (SOURCES, PIN, *FILES.values()):
         pathlib.Path(target).unlink(missing_ok=True)
+    anticheat.withdraw()
     reload_logind()
     allow_cron(True, keep_file=state["had_cron_deny"])
     if state["added_i386"] and "i386" in foreign():
@@ -318,16 +338,22 @@ def playing():
 
 def play(links):
     if playing():
-        if steam.running():
+        launcher = steam
+        if links and (key := links[0].partition(":")[0]) in LAUNCHERS and key != steam.KEY:
+            launcher, links = LAUNCHERS[key], links[links[0] == key:]
+        elif steam.running():
             sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
-        if not steam.ready():
-            window()  # it gets Steam first
+        if not launcher.ready() or launcher is proton and not links:
+            window(f"--{launcher.KEY}")  # it gets it first, or asks which game
         frames.prepare()
         started = time.monotonic()
-        code = steam.run(links)
-        window(*["--steam-stopped"] * bool(code and time.monotonic() - started < 20))
+        code = launcher.run(links)
+        stopped = bool(code and time.monotonic() - started < 20)
+        window(*[f"--{launcher.KEY}-stopped"] * stopped)
     if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
+    if not account():
+        window()  # it says how to get the account back
     try:
         lock_screen()
     except Problem as problem:
@@ -377,7 +403,9 @@ def status():
     state = load()
     if not state and account() and MADE.exists():
         return "not installed, games kept"
-    return state.status() + (": run valcon-gaming remove" if state.status() == "incomplete" else "")
+    if state.status() == "incomplete" or state and not account():  # the account can be deleted in System Settings
+        return "incomplete: run valcon-gaming remove"
+    return state.status()
 
 
 def read_password():
@@ -403,18 +431,23 @@ def main():
     drop = commands.add_parser("remove", help="remove it (needs an administrator)")
     drop.add_argument("--delete-games", action="store_true", help="also delete the gaming account and its files")
     drop.add_argument("--with-drivers", action="store_true", help="also remove the graphics drivers that came with it")
-    commands.add_parser("play", help="go to the gaming account").add_argument("links", nargs="*")
-    commands.add_parser("fetch", help="in the gaming account: get Steam from Valve")
+    commands.add_parser("play", help="go to the gaming account; there, open Steam, or: play heroic, play geforcenow, play proton").add_argument("links", nargs="*")
+    get = commands.add_parser("fetch", help="in the gaming account: get Steam, Heroic, GeForce NOW, GE-Proton or Battle.net from its makers")
+    get.add_argument("what", nargs="?", choices=[*LAUNCHERS, "battlenet"], default="steam")
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
+    commands.add_parser("anticheat", help="make the next restart one for games with strict anti-cheat (needs an administrator)")
+    commands.add_parser("windows", help="make the next restart one into Windows (needs an administrator)")
+    prove = commands.add_parser("proof", help="show a game studio how this computer was started (needs an administrator)")
+    prove.add_argument("--answer", metavar="FILE", type=pathlib.Path, help="answer the question that the studio sent back")
     commands.add_parser("window", help="open the window")
     args = parser.parse_args()
-    if args.command in ("install", "remove") and os.geteuid():
+    if args.command in ("install", "remove", "anticheat", "windows", "proof") and os.geteuid():
         raise Problem(f"This needs an administrator. Run: sudo valcon-gaming {args.command}")
     if args.command in ("fetch", "prepare-home") and not playing():
         raise Problem("This is only for the gaming account.")
     if args.progress:
         addon.show_progress()
-    if args.command in ("install", "remove"):
+    if args.command in ("install", "remove", "anticheat", "windows"):
         addon.prepare_root()
     if args.command == "info":
         say(information())
@@ -424,11 +457,22 @@ def main():
         install(read_password(), args.live)
     elif args.command == "remove":
         remove(args.delete_games, args.with_drivers)
+    elif args.command == "anticheat":
+        if status() != "installed":
+            raise Problem("Add gaming first.")
+        anticheat.offer(DATA)
+        say("Restart the computer now. Only that start is meant for games with strict anti-cheat. After it, choose "
+            "\"Valcon OS for games with strict anti-cheat\" in the start menu whenever you want one.")
+    elif args.command == "windows":
+        windows.choose()
+        say("The next restart starts Windows. After that, the computer starts as usual.")
+    elif args.command == "proof":
+        say(json.dumps(proof.answer(args.answer) if args.answer else proof.hello()))
     elif args.command == "play":
         play(args.links)
     elif args.command == "fetch":
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that Steam's own programs stop with it
-        steam.fetch()
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the programs it started stop with it
+        (proton.fetch_battlenet if args.what == "battlenet" else LAUNCHERS[args.what].fetch)()
     elif args.command == "prepare-home":
         prepare_home()
     else:

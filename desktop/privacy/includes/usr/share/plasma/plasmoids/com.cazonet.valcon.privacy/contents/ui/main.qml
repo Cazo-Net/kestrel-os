@@ -16,6 +16,8 @@ PlasmoidItem {
     readonly property bool upright: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property var now: ({ state: "unknown", title: "Checking", detail: "", vpn: null, block: "off" })
     property var known: []
+    readonly property string address: now.address ?? ""   // this computer's own one in the VPN
+    property bool copied: false
     property string running: ""
     property string problem: ""
     readonly property bool warns: !["on", "off"].includes(now.state) && now.title !== "Checking"
@@ -29,7 +31,7 @@ PlasmoidItem {
     onSymbolChanged: news.restart()
 
     toolTipMainText: `Privacy: ${now.title}`
-    toolTipSubText: now.detail
+    toolTipSubText: address ? `${now.detail}\nYour address in the VPN: ${address}` : now.detail
     toolTipTextFormat: Text.PlainText
     switchWidth: Kirigami.Units.gridUnit * 14
     switchHeight: Kirigami.Units.gridUnit * 14
@@ -51,13 +53,31 @@ PlasmoidItem {
         expanded = false;
     }
 
+    function copyAddress() {
+        clipboard.text = address;
+        clipboard.selectAll();
+        clipboard.copy();
+        copied = true;
+        thanks.restart();
+    }
+    TextEdit {
+        id: clipboard
+        visible: false
+        textFormat: TextEdit.PlainText
+    }
+    Timer {
+        id: thanks
+        interval: 1500
+        onTriggered: root.copied = false
+    }
+
     onExpandedChanged: () => {
         if (expanded) {
             problem = "";
             refresh();
         }
     }
-    Component.onCompleted: refresh()
+    Component.onCompleted: soon.start()   // the network reports at the start too: ask once for both
 
     P5Support.DataSource {
         id: shell
@@ -97,6 +117,15 @@ PlasmoidItem {
         showFiles: false
         onWatchedChanged: soon.restart()
     }
+    // A VPN from a terminal is no connection for Plasma, but NetworkManager notes each new device here.
+    FolderListModel {
+        folder: "file:///run/NetworkManager/devices"
+        showDirs: false
+        onCountChanged: {
+            soon.restart();
+            later.restart();
+        }
+    }
     Timer {
         id: news
         interval: 8000
@@ -106,10 +135,15 @@ PlasmoidItem {
         interval: 700
         onTriggered: root.refresh()
     }
+    Timer {   // some get their address a few seconds after the device is there
+        id: later
+        interval: 6000
+        onTriggered: root.refresh()
+    }
     Timer {
         interval: root.expanded ? 3000 : 10000
         repeat: true
-        running: root.expanded || services.watched || root.now.state !== "off"
+        running: root.expanded || services.watched || root.now.state !== "off" || root.address !== ""
         onTriggered: root.refresh()
     }
 
@@ -117,6 +151,8 @@ PlasmoidItem {
         id: button
 
         readonly property int size: Math.min(Kirigami.Units.iconSizes.smallMedium, root.upright ? width : height)
+        readonly property int side: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2
+        readonly property bool wordy: !root.upright && root.address !== "" && root.address.length < 16   // no room for IPv6
         property bool wasOpen: false
 
         Accessible.name: root.toolTipMainText
@@ -126,8 +162,8 @@ PlasmoidItem {
         Keys.onReturnPressed: root.expanded = !root.expanded
         Keys.onSpacePressed: root.expanded = !root.expanded
         hoverEnabled: true
-        Layout.minimumWidth: root.upright ? -1 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2
-        Layout.minimumHeight: root.upright ? Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2 : -1
+        Layout.minimumWidth: root.upright ? -1 : side + (wordy ? room.width + Kirigami.Units.smallSpacing * 2 : 0)
+        Layout.minimumHeight: root.upright ? side : -1
         onPressed: wasOpen = root.expanded
         onClicked: root.expanded = !wasOpen
 
@@ -137,13 +173,38 @@ PlasmoidItem {
             opacity: root.expanded ? 0.14 : button.containsMouse || button.activeFocus ? 0.08 : 0
         }
         Kirigami.Icon {
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: ((button.wordy ? button.side : button.width) - width) / 2
             width: button.size
             height: width
             source: root.symbol
             isMask: true
             color: root.ink
             opacity: root.now.state === "off" ? 0.7 : 1
+        }
+        // What a tester types all day: a click copies it.
+        MouseArea {
+            visible: button.wordy
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: room.width + Kirigami.Units.smallSpacing * 2
+            cursorShape: Qt.PointingHandCursor
+            Accessible.name: `Copy your address in the VPN, ${root.address}`
+            Accessible.role: Accessible.Button
+            Accessible.onPressAction: root.copyAddress()
+            onClicked: root.copyAddress()
+            TextMetrics {
+                id: room   // so that the bar keeps its place when this says "Copied"
+                font: own.font
+                text: root.address
+            }
+            Text {
+                id: own
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: root.copied ? "Copied" : root.address
+                color: Kirigami.Theme.textColor
+                font: Kirigami.Theme.smallFont
+            }
         }
     }
 

@@ -1,0 +1,4 @@
+# Some computers cut the power of their USB ports in sleep, and this system runs from one. So a
+# computer that is plugged in doesn't go to sleep by itself. Its owner can change that in Valcon Settings.
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0

@@ -1,0 +1,4 @@
+#!/bin/sh
+# The password was right: stop waiting for a finger, or the lock screen would wait along.
+# PAM runs this from the lock screen, so the lock screen is the parent of both.
+exec pkill -TERM -P "$PPID" -f '^/usr/bin/python3 -I /usr/lib/valcon-settings/finger$'

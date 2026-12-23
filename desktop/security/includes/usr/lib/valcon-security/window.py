@@ -7,38 +7,18 @@ import sys
 
 from PySide6.QtCore import QEvent, QProcess, Qt, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+
+sys.path.append("/usr/lib/valcon-apps")
+from valcon_apps import ui  # noqa: E402
+from valcon_apps.ui import surface  # noqa: E402
 
 TOOL = "/usr/bin/valcon-security"
-RECOVERY = ("If security mode ever keeps you from using this computer, restart it. In the boot menu press E, go to the "
-            "line that starts with \"linux\", add valcon.security=off at its end and press Ctrl+X. "
+RECOVERY = ("If security mode ever keeps you from using this computer, restart it and tap F4 until the start menu shows. "
+            "Press E there, go to the line that starts with \"linux\", add valcon.security=off at its end and press Ctrl+X. "
             "Security mode then stays off until the next restart, and you can turn it off here.")
-STATES = {"on": ("On", "security-high"), "off": ("Off", "security-low"), "failed": ("Not working", "dialog-error"),
-          "restart": ("Almost", "dialog-warning"), "skipped": ("Left out", "security-low"),
-          "unavailable": ("Not possible here", "dialog-information")}
-
-
-def text(body, scale=1.0, faint=False):
-    label = QLabel(body)
-    label.setWordWrap(True)
-    label.setTextFormat(Qt.TextFormat.PlainText)  # USB devices choose their own names
-    if scale != 1.0:
-        font = label.font()
-        font.setPointSizeF(font.pointSizeF() * scale)
-        font.setBold(True)
-        label.setFont(font)
-    if faint:
-        label.setEnabled(False)
-    return label
-
-
-def icon(name, size=22):
-    label = QLabel()
-    label.setPixmap(QIcon.fromTheme(name).pixmap(size, size))
-    label.setFixedWidth(size + 8)
-    label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-    return label
+STATES = {"on": "On", "off": "Off", "failed": "Not working", "restart": "Almost", "skipped": "Left out", "unavailable": "Not possible here"}
+ICONS = {"firewall": "network", "usb": "device-usb", "lock": "lock", "services": "bluetooth", "kernel": "cpu", "browser": "world"}
 
 
 class SecurityPage(QWidget):
@@ -47,25 +27,17 @@ class SecurityPage(QWidget):
         self.process = None
         self.waiting = None
         self.report = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 20, 24, 20)
-        outer.addWidget(text("Security mode", 1.6))
-        head = QHBoxLayout()
-        self.summary = text("Checking what is on…")
-        self.button = QPushButton()
-        self.button.setMinimumWidth(190)
+        self.button = ui.button("Turn security mode on", self.switch, main=True)
         self.button.setEnabled(False)
-        self.button.clicked.connect(self.switch)
-        head.addWidget(self.summary, 1)
-        head.addWidget(self.button)
-        outer.addLayout(head)
-        self.message = text("")
+        self.message = ui.label("", "strong")
         self.message.hide()
-        outer.addWidget(self.message)
-        self.area = QScrollArea()
-        self.area.setWidgetResizable(True)
-        self.area.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(self.area, 1)
+        self.parts = QVBoxLayout()
+        self.page = ui.Opening("shield", "Security mode", "Checking what is on…", self.message, ui.page(self.parts), actions=[self.button])
+        self.summary = self.page.note
+        self.shown = None
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.page)
         self.refresh()
 
     def call(self, *args, then):
@@ -118,7 +90,6 @@ class SecurityPage(QWidget):
             return
         on = r["mode"] == "on"
         self.button.setText("Turn security mode off" if on else "Turn security mode on")
-        self.button.setIcon(QIcon.fromTheme("security-low" if on else "security-high"))
         self.button.setEnabled(True)
         if on and r["works"]:
             state = "On, and every part you use was just checked."
@@ -131,76 +102,57 @@ class SecurityPage(QWidget):
         if r["live"]:
             state += " Valcon is running from its live image, which forgets this at shutdown."
         self.summary.setText(state)
-        bar = self.area.verticalScrollBar()
+        if out == self.shown:
+            return          # nothing changed, so what the user reads or has marked stays
+        self.shown = out
+        bar = self.page.verticalScrollBar()
         place = bar.value()
-        self.area.setWidget(self.details(r))
+        ui.clear(self.parts)
+        self.parts.addWidget(self.details(r))
         QTimer.singleShot(0, lambda: bar.setValue(place))
 
     def details(self, r):
-        body = QWidget()
-        box = QVBoxLayout(body)
-        box.setContentsMargins(0, 8, 12, 0)
-        box.setSpacing(12)
+        parts = []
         if r["blocked_usb"]:
-            box.addWidget(text("Blocked USB devices", 1.2))
-            box.addWidget(text("Allow only what you plugged in yourself. The names come from the devices and can be false. "
-                               "A device stays allowed until you unplug it.", faint=True))
-            for device in r["blocked_usb"]:
-                row = QHBoxLayout()
-                row.addWidget(icon("drive-removable-media-usb"))
-                row.addWidget(text(f"{device['name']}\nActs as: {device['kind']}. Code {device['code']}"), 1)
-                allow = QPushButton("Allow")
-                allow.clicked.connect(lambda _checked, i=device["id"]: self.change("allow-usb", i))
-                row.addWidget(allow)
-                box.addLayout(row)
-        box.addWidget(text("What it changes", 1.2))
-        for part in r["parts"]:
-            box.addWidget(self.part(part, r["mode"]))
-        box.addWidget(text("Protection that is always there", 1.2))
-        grid = QGridLayout()
-        grid.setColumnStretch(1, 1)
-        for i, item in enumerate(r["always"]):
-            grid.addWidget(icon("security-high" if item["on"] else "security-low"), i, 0)
-            grid.addWidget(text(f"{item['title']}: {'on' if item['on'] else 'off'}\n{item['detail']}"), i, 1)
-        box.addLayout(grid)
-        box.addWidget(text("Good to know", 1.2))
-        box.addWidget(text("Security mode makes attacks harder. No setting can make a computer impossible to break into."))
-        box.addWidget(text(RECOVERY))
-        box.addStretch()
-        return body
+            parts += [ui.label("Blocked USB devices", "heading"),
+                      ui.label("Allow only what you plugged in yourself. The names come from the devices and can be false. "
+                               "A device stays allowed until you unplug it.", muted=True),
+                      surface.Rows(*(surface.Row(d["name"], f"Acts as: {d['kind']}. Code {d['code']}",
+                                                 ui.button("Allow", lambda i=d["id"]: self.change("allow-usb", i)), "device-usb")
+                                     for d in r["blocked_usb"]))]
+        always = (surface.Row(item["title"], item["detail"], None if item["on"] else surface.Tag("Off"), "shield-check" if item["on"] else "alert-triangle")
+                  for item in r["always"])
+        parts += [ui.label("What it changes", "heading"), surface.Rows(*(self.part(part) for part in r["parts"])),
+                  ui.label("Protection that is always there", "heading"), surface.Rows(*always),
+                  ui.label("Good to know", "heading"),
+                  ui.points(("info-circle", "It makes attacks harder", "No setting can make a computer impossible to break into."),
+                            ("key", "If it ever locks you out", RECOVERY))]
+        return ui.page(*parts, gap=12)
 
-    def part(self, part, mode):
-        frame = QFrame()
-        frame.setFrameShape(QFrame.Shape.StyledPanel)
-        grid = QGridLayout(frame)
-        grid.setColumnStretch(1, 1)
-        word, name = STATES[part["state"]]
-        grid.addWidget(icon(name), 0, 0)
-        grid.addWidget(text(part["title"], 1.05), 0, 1)
-        state = text(word)
-        state.setWordWrap(False)
-        grid.addWidget(state, 0, 2)
-        lines = part["changes"] + "\nWhat stops working: " + part["stops"]
+    def part(self, part):
+        """A part that is switched off here stays off when security mode is turned on."""
+        state, words = part["state"], part["changes"] + "\nWhat stops working: " + part["stops"]
         if part["detail"]:
-            lines += "\nNow: " + part["detail"]
-        grid.addWidget(text(lines), 1, 1, 1, 2)
-        if part["state"] == "failed":
-            again = QPushButton("Try again")
-            again.clicked.connect(lambda: self.change("use", part["id"]))
-            grid.addWidget(again, 2, 2)
-        if part["state"] != "unavailable":
-            wanted = QCheckBox("Part of security mode")
-            wanted.setChecked(not part["skipped"])
-            wanted.clicked.connect(lambda checked: self.change("use" if checked else "skip", part["id"]))
-            grid.addWidget(wanted, 2, 1)
-        return frame
+            words += "\nNow: " + part["detail"]
+        controls = [surface.Tag(STATES[state])] if state in ("on", "failed", "restart", "unavailable") else []
+        if state == "failed":
+            controls.append(ui.button("Try again", lambda: self.change("use", part["id"])))
+        if state != "unavailable":
+            wanted = surface.Switch(part["title"] + ", part of security mode")
+            wanted.setToolTip("Part of security mode")
+            wanted.show_value(not part["skipped"])
+            wanted.chosen.connect(lambda on: self.change("use" if on else "skip", part["id"]))
+            controls.append(wanted)
+        row = surface.Row(part["title"], words, ui.page(*controls, across=True, gap=12), ICONS.get(part["id"], "shield-lock"))
+        row.title.setFont(surface.sized(1.02, 600))
+        return row
 
 
 class Window(SecurityPage):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Valcon Security")
-        self.resize(820, 820)
+        self.resize(860, 860)
 
     def changeEvent(self, event):
         # Look again when the user comes back, for example after plugging something in.
@@ -211,6 +163,7 @@ class Window(SecurityPage):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
     app.setApplicationName("valcon-security")
     app.setDesktopFileName("valcon-security")
     app.setWindowIcon(QIcon.fromTheme("valcon-security"))

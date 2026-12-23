@@ -1,0 +1,106 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- The groups of the launcher. The hook 0635-valcon-launcher puts this file in the place of KDE's. -->
+<Menu>
+	<Name>Applications</Name>
+	<Directory>kde-main.directory</Directory>
+	<DefaultAppDirs/>
+	<DefaultDirectoryDirs/>
+	<Layout>
+		<Menuname>Security</Menuname>
+		<Menuname>Work</Menuname>
+		<Menuname>Create</Menuname>
+		<Menuname>System</Menuname>
+		<Merge type="menus"/>
+		<Merge type="files"/>
+	</Layout>
+
+	<Menu>
+		<Name>Security</Name>
+		<Directory>valcon-security.directory</Directory>
+		<Include>
+			<Category>X-Valcon-Security</Category>
+			<Filename>valcon-recon.desktop</Filename>
+			<Filename>valcon-inspector.desktop</Filename>
+			<Filename>valcon-network.desktop</Filename>
+			<Filename>valcon-security.desktop</Filename>
+			<Filename>valcon-privacy.desktop</Filename>
+			<Filename>valcon-private-browser.desktop</Filename>
+			<Filename>valcon-client.desktop</Filename>
+			<Filename>org.wireshark.Wireshark.desktop</Filename>
+			<Filename>org.keepassxc.KeePassXC.desktop</Filename>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Work</Name>
+		<Directory>valcon-work.directory</Directory>
+		<Include>
+			<Category>Office</Category>
+			<Category>Network</Category>
+			<Category>FileManager</Category>
+			<Category>Calculator</Category>
+			<Filename>valcon-vault.desktop</Filename>
+			<Filename>valcon-files.desktop</Filename>
+		</Include>
+		<Exclude>
+			<Category>X-Valcon-Security</Category>
+			<Category>Security</Category>
+			<Category>Settings</Category>
+			<Category>Game</Category>
+			<Filename>valcon-recon.desktop</Filename>
+			<Filename>valcon-network.desktop</Filename>
+			<Filename>valcon-privacy.desktop</Filename>
+			<Filename>valcon-private-browser.desktop</Filename>
+			<Filename>valcon-store.desktop</Filename>
+			<Filename>org.wireshark.Wireshark.desktop</Filename>
+		</Exclude>
+	</Menu>
+	<Menu>
+		<Name>Create</Name>
+		<Directory>valcon-create.directory</Directory>
+		<Include>
+			<And>
+				<Or>
+					<Category>Graphics</Category>
+					<Category>AudioVideo</Category>
+					<Category>Development</Category>
+					<Category>TextEditor</Category>
+					<Category>Education</Category>
+					<Category>Science</Category>
+					<Category>Game</Category>
+				</Or>
+				<Not><Category>Office</Category></Not>
+				<Not><Category>Settings</Category></Not>
+			</And>
+			<Filename>valcon-gaming.desktop</Filename>
+			<Filename>steam.desktop</Filename>
+		</Include>
+		<Exclude>
+			<Filename>vim.desktop</Filename>
+		</Exclude>
+	</Menu>
+	<Menu>
+		<Name>System</Name>
+		<Directory>valcon-system.directory</Directory>
+		<OnlyUnallocated/>
+		<Include><All/></Include>
+		<!-- These stay out of the way here. The search finds them. -->
+		<Exclude>
+			<And>
+				<Category>Core</Category>
+				<Not><Category>KDE</Category></Not>
+			</And>
+			<Filename>org.gnome.ColorProfileViewer.desktop</Filename>
+			<Filename>org.kde.drkonqi.coredump.gui.desktop</Filename>
+			<Filename>org.kde.kinfocenter.desktop</Filename>
+			<Filename>org.kde.kmenuedit.desktop</Filename>
+			<Filename>org.kde.plasma.emojier.desktop</Filename>
+			<Filename>system-config-printer.desktop</Filename>
+			<Filename>systemsettings.desktop</Filename>
+			<Filename>vim.desktop</Filename>
+		</Exclude>
+	</Menu>
+
+	<!-- The testing tools add their own groups, and the menu editor the user's changes. -->
+	<DefaultMergeDirs/>
+	<MergeFile>applications-kmenuedit.menu</MergeFile>
+</Menu>

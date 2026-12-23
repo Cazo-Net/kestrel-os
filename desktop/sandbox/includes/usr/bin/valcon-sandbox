@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+"""Valcon Sandbox: valcon-sandbox [FILE, FOLDER or WEB ADDRESS]."""
+import sys
+
+sys.path[:0] = ["/usr/lib/valcon-sandbox", "/usr/lib/valcon-apps"]
+import window
+
+window.main()

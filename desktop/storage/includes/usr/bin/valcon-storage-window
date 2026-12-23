@@ -12,8 +12,10 @@ import sys
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
-    QPushButton, QVBoxLayout, QWidget)
+    QApplication, QCheckBox, QDialog, QFormLayout, QInputDialog, QLineEdit, QMessageBox, QProgressBar, QVBoxLayout)
+
+sys.path.append("/usr/lib/valcon-apps")
+from valcon_apps import ui  # noqa: E402
 
 TOOL = ["sudo", "-n", "/usr/bin/valcon-storage"]
 NAME = "Valcon Storage"
@@ -43,107 +45,73 @@ class Window(QDialog):  # a dialog, so that Enter presses the default button
     def __init__(self, now):
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(NAME)
-        self.setMinimumWidth(620)
-        self.job = None
+        self.resize(820, 740)
+        self.job = self.body = None
         self.outer = QVBoxLayout(self)
-        self.outer.setContentsMargins(28, 22, 28, 22)
-        self.body = None
+        self.outer.setContentsMargins(0, 0, 0, 0)
         self.show_state(now)
 
     # Pages
-    def page(self, title, *paragraphs):
-        """Replace what the window shows."""
-        if self.body:
-            self.outer.removeWidget(self.body)
-            self.body.hide()
-            self.body.deleteLater()
-        self.body = QWidget()
-        self.box = QVBoxLayout(self.body)
-        self.box.setContentsMargins(0, 0, 0, 0)
-        self.box.setSpacing(12)
-        label = QLabel(title)
-        font = label.font()
-        font.setPointSizeF(font.pointSizeF() * 1.6)
-        font.setBold(True)
-        label.setFont(font)
-        self.box.addWidget(label)
-        for text in paragraphs:
-            self.text(text)
+    def page(self, title, note, *parts, actions=(), form=None):
+        """Replace what the window shows. A form has its buttons in a card with it, as Enter presses the main one."""
+        old, buttons = self.body, ui.box(1, *actions, across=True, gap=10)
+        if form:
+            card = [ui.Card(*form, buttons, gap=14)]
+            self.body = ui.Opening("stick", title, note, *card, *parts, least=190, most=240)
+        else:
+            self.body = ui.Opening("stick", title, note, *parts, actions=actions)
+        if old:
+            self.outer.removeWidget(old)
+            old.hide()
+            old.deleteLater()
         self.outer.addWidget(self.body)
-
-    def text(self, text):
-        label = QLabel(text)
-        label.setTextFormat(Qt.TextFormat.PlainText)
-        label.setWordWrap(True)
-        self.box.addWidget(label)
-        return label
-
-    def buttons(self, *buttons):
-        row = QHBoxLayout()
-        row.addStretch()
-        for button in buttons:
-            row.addWidget(button)
-        self.box.addStretch()
-        self.box.addLayout(row)
-        self.body.show()
-        self.outer.activate()
-        self.resize(self.width(), self.outer.totalHeightForWidth(self.width()))  # wrapped text needs this
-
-    def button(self, text, action, default=False):
-        button = QPushButton(text)
-        button.clicked.connect(action)
-        button.setDefault(default)
-        return button
 
     def show_state(self, now):
         state = now["state"]
         stick = f"{now['name']}, {gb(now['size'])}" if "name" in now else ""
         if state == "open":
-            self.page("Your storage is open",
-                      f"{gb(now['free'])} of {gb(now['total'])} is free on this USB stick ({stick}).",
-                      "Your home folder, settings, saved networks and installed applications are kept and encrypted. "
-                      "The passphrase also unlocks the screen.",
-                      "USB sticks wear out and get lost. Keep a copy of important files somewhere else.",
-                      "Security updates install by themselves. The kernel is updated only when you write a newer Valcon "
-                      "image to the stick. That keeps your home folder and networks, but not applications you installed. "
-                      "Copy your files elsewhere first.")
-            self.buttons(self.button("Change passphrase", self.show_change))
+            self.page("Your storage is open", f"{gb(now['free'])} of {gb(now['total'])} is free on this USB stick ({stick}).",
+                      ui.points(("home", "What you do is kept, and encrypted",
+                                 "Your home folder, settings, saved networks and installed applications."),
+                                ("lock", "One passphrase", "It opens the storage at the start, and also unlocks the screen."),
+                                ("files", "Keep a copy somewhere else", "USB sticks wear out and get lost."),
+                                ("refresh", "Security updates install by themselves",
+                                 "The kernel is updated only when you write a newer Valcon image to the stick. That keeps your home folder "
+                                 "and networks, but not applications you installed. Copy your files elsewhere first.")),
+                      actions=[ui.button("Change passphrase", self.show_change)])
         elif state == "locked":
             text = ("The storage could not be opened at the start, because its file system is damaged. "
                     "Repairing it usually saves the files." if now["problem"] else
                     "You started without opening it, so nothing from this session is kept.")
-            self.page("Your storage is closed", text, f"To open it, {'repair it, then ' if now['problem'] else ''}restart and "
-                      "enter the passphrase when Valcon asks for it.")
-            self.buttons(self.button("Delete storage…", self.delete),
-                         *([self.button("Repair…", self.repair, default=True)] if now["problem"] else []),
-                         self.button("Restart", self.restart, default=not now["problem"]))
+            self.page("Your storage is closed", text,
+                      ui.points(("key", "To open it", f"{'Repair it, then restart' if now['problem'] else 'Restart'} and enter the passphrase "
+                                                      "when Valcon asks for it.")),
+                      actions=[*([ui.button("Repair…", self.repair, main=True)] if now["problem"] else []),
+                               ui.button("Restart", self.restart, main=not now["problem"]), ui.button("Delete storage…", self.delete)])
         elif state == "none":
             self.show_create(now, stick)
         else:
-            self.page("No storage here", now["reason"])
-            self.buttons(self.button("Close", self.close))
+            self.page("No storage here", now["reason"], actions=[ui.button("Close", self.close)])
 
     def passphrase(self, form, label):
         field = QLineEdit()
         field.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow(label, field)
+        form.addRow(ui.label(label), field)
         return field
 
     def show_create(self, now, stick):
-        self.page("Keep your files on this USB stick",
-                  "Valcon forgets everything when you turn it off. With a storage, this stick keeps your files, "
-                  "settings, networks and installed applications, encrypted.",
-                  f"It uses the {gb(now['available'])} of free space on the stick Valcon started from ({stick}). "
-                  "The disks of this computer are not touched.")
         form = QFormLayout()
-        self.first = self.passphrase(form, "Passphrase:")
-        self.again = self.passphrase(form, "The same again:")
-        self.box.addLayout(form)
-        self.text("At least 12 characters. Four or more random words are strong and easy to type.")
+        form.setSpacing(9)
+        self.first = self.passphrase(form, "Passphrase")
+        self.again = self.passphrase(form, "The same again")
         self.sure = QCheckBox("I understand that if I forget the passphrase, my files are lost for good")
-        self.box.addWidget(self.sure)
-        go = self.button("Set up storage", self.create, default=True)
-        self.buttons(go)
+        go = ui.button("Set up storage", self.create, main=True)
+        self.page("Keep your files on this stick", "Without a storage, Valcon forgets everything when you turn it off.",
+                  ui.points(("lock", "Encrypted", "Your files, settings, networks and installed applications."),
+                            ("device-usb", "Only on this stick", f"It uses {gb(now['available'])} of free space on the stick that Valcon started "
+                                                                 f"from ({stick}). The disks of this computer are not touched.")),
+                  form=[form, ui.label("At least 12 characters. Four or more random words are strong and easy to type.", muted=True), self.sure],
+                  actions=[go])
 
         def check():
             go.setEnabled(bool(self.sure.isChecked() and self.first.text() and self.first.text() == self.again.text()))
@@ -153,13 +121,13 @@ class Window(QDialog):  # a dialog, so that Enter presses the default button
         self.first.setFocus()
 
     def show_change(self):
-        self.page("Change the passphrase", "The new one also unlocks the screen. If you forget it, your files are lost for good.")
         form = QFormLayout()
-        self.old = self.passphrase(form, "Current passphrase:")
-        self.first = self.passphrase(form, "New passphrase:")
-        self.again = self.passphrase(form, "The same again:")
-        self.box.addLayout(form)
-        self.buttons(self.button("Cancel", self.refresh), self.button("Change passphrase", self.change, default=True))
+        form.setSpacing(9)
+        self.old = self.passphrase(form, "Current passphrase")
+        self.first = self.passphrase(form, "New passphrase")
+        self.again = self.passphrase(form, "The same again")
+        self.page("Change the passphrase", "The new one also unlocks the screen. If you forget it, your files are lost for good.",
+                  form=[form], actions=[ui.button("Cancel", self.refresh), ui.button("Change passphrase", self.change, main=True)])
         self.old.setFocus()
 
     # Actions
@@ -167,12 +135,11 @@ class Window(QDialog):  # a dialog, so that Enter presses the default button
         self.start("Setting up your storage…", ["create", "--stdin", *keyboard()], [self.first.text()], self.created)
 
     def created(self):
-        self.page("Your storage is ready",
-                  "Files from this session were copied to it. Anything you change from now on is not, so restart before "
-                  "you go on working.",
-                  "Valcon asks for the passphrase each time it starts. Press Enter without typing one to start without "
-                  "the storage, for a session that keeps nothing.")
-        self.buttons(self.button("Later", self.close), self.button("Restart now", self.restart, default=True))
+        self.page("Your storage is ready", "Files from this session were copied to it. Restart before you go on working, because "
+                  "anything you change from now on is not.",
+                  ui.points(("key", "At every start", "Valcon asks for the passphrase. Press Enter without typing one for a session that "
+                                                      "keeps nothing.")),
+                  actions=[ui.button("Restart now", self.restart, main=True), ui.button("Later", self.close)])
 
     def change(self):
         if self.first.text() != self.again.text():
@@ -208,7 +175,7 @@ class Window(QDialog):  # a dialog, so that Enter presses the default button
         bar = QProgressBar()
         bar.setRange(0, 0)
         bar.setFormat(title)
-        self.box.addWidget(bar)
+        self.outer.addWidget(bar)
         self.setWindowTitle(title)
         self.job = QProcess(self)
 
@@ -249,6 +216,7 @@ def status():
 if "--if-problem" in sys.argv and not os.path.exists("/run/valcon-storage.problem"):
     sys.exit()
 app = QApplication(sys.argv[:1])
+app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 app.setApplicationName("valcon-storage")
 app.setDesktopFileName("valcon-storage")
 app.setWindowIcon(QIcon.fromTheme("valcon-storage"))

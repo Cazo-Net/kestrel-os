@@ -33,7 +33,7 @@ class Scripted:
         progress(40)
         return self
 
-    def chat(self, messages, tools=None, on_text=None, max_tokens=0):
+    def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
         if max_tokens == 1:  # reading the instructions
             return "", []
         time.sleep(self.slow)
@@ -60,7 +60,7 @@ class WindowTest(unittest.TestCase):
 
     def start(self, *answers, slow=0):
         Scripted.answers, Scripted.slow = list(answers), slow
-        settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "thinking": False,
+        settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
                     "rate_limit": 50, "tool_timeout": 60}
         for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: "x"),
                   mock.patch.object(config, "template_path", lambda n: None),

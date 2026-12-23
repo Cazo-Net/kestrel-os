@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Make Valcon's changes to Plasma's desktop shell. Each changed file is diverted, so an update of
+the package does not undo it: dpkg puts its new version beside ours, as FILE.distrib."""
+import json
+import pathlib
+import shutil
+import subprocess
+
+plasma = pathlib.Path("/usr/share/plasma")
+shell = plasma / "shells/org.kde.plasma.desktop/contents"
+
+
+def replace(path, change):
+    subprocess.run(["dpkg-divert", "--local", "--rename", "--add", str(path)], check=True, stdout=subprocess.DEVNULL)
+    old = pathlib.Path(f"{path}.distrib").read_text()
+    new = change(old)
+    assert new != old, f"nothing to change in {path}"
+    path.write_text(new)
+
+
+# New users start with Valcon's home screen (see 0605-valcon-home).
+replace(shell / "defaults", lambda text: text.replace("Containment=org.kde.plasma.folder", "Containment=com.cazonet.valcon.home"))
+
+# The widgets panel, the lock screen and the volume display are Valcon's own.
+ours = pathlib.Path("/usr/share/valcon/shell")
+for name in ("explorer/WidgetExplorer.qml", "lockscreen/LockScreen.qml", "osd/OsdItem.qml"):
+    replace(shell / name, lambda _: (ours / pathlib.Path(name).name).read_text())
+
+# So are the notifications: one drawing for those on the desktop and those behind the bell.
+notices = plasma / "plasmoids/org.kde.plasma.notifications/contents/ui"
+replace(notices / "delegates/DelegatePopup.qml", lambda _: (ours / "DelegatePopup.qml").read_text())
+replace(notices / "delegates/DelegateHistory.qml", lambda _: "DelegatePopup {}\n")
+replace(notices / "components/ActionContainer.qml", lambda text: text.replace(
+    "                flat: false\n", "                flat: false\n                leftPadding: Kirigami.Units.largeSpacing\n                rightPadding: leftPadding\n"))
+replace(notices / "global/Globals.qml", lambda text: text.replace("gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21"))
+shutil.rmtree(ours)
+
+# While widgets are being added, Plasma shows a picture of the desktop that only a graphics card can
+# draw. Without one the desktop itself goes on top of the empty picture.
+replace(shell / "views/Desktop.qml", lambda text: text.replace(
+    "        id: containmentParent\n", "        id: containmentParent\n        z: GraphicsInfo.api === GraphicsInfo.Software ? 1 : 0\n"))
+
+# Meanwhile the empty part of the bar is marked, but not as loud as an open application.
+replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
+
+# Everything that opens from a bar stands a little away from it, with four round corners.
+# Plasma does that only for a bar that itself floats.
+FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
+replace(shell / "applet/CompactApplet.qml", lambda text: text.replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
+# In a bar at the bottom the status icons stand in one row, like everything else there.
+replace(plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui/main.qml", lambda text: text.replace(
+    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
+# No news is a quiet bell, not a large green tick.
+replace(notices / "FullRepresentation.qml", lambda text: text.replace(
+    'iconName: "checkmark"', 'iconName: "notifications-symbolic"'))
+
+# "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
+for name in ("appmenubar", "defaultPanel", "emptyPanel"):
+    replace(plasma / f"layout-templates/org.kde.plasma.desktop.{name}/metadata.json",
+            lambda text: json.dumps(json.loads(text) | {"NoDisplay": True}, ensure_ascii=False, indent=4) + "\n")

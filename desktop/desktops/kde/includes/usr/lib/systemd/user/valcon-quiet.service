@@ -8,7 +8,8 @@ StopWhenUnneeded=yes
 # itself while this runs, so it looks at the end whether a backup became due meanwhile.
 ExecStartPre=-/usr/bin/balooctl6 suspend
 ExecStartPre=-/usr/bin/systemctl --user stop valcon-backup.timer
-# Long scans need the computer awake. The screen still locks.
-ExecStart=/usr/bin/systemd-inhibit --what=sleep --who="Valcon" --why="A game or a scan is running" sleep infinity
+# Long scans need the computer awake. The screen still locks, and pressing Sleep still works:
+# systemd-inhibit would refuse that too.
+ExecStart=/usr/bin/python3 -I /usr/lib/valcon-apps/valcon_apps/awake.py Valcon "A game or a scan is running"
 ExecStopPost=-/usr/bin/balooctl6 resume
 ExecStopPost=-/bin/sh -c 'if systemctl --user --quiet is-enabled valcon-backup.timer; then systemctl --user start valcon-backup.timer; systemctl --user start --no-block valcon-backup.service; fi'

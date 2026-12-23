@@ -1,0 +1,97 @@
+{
+  "file": "valcon-0.1.0-alpha-ssd.img.xz",
+  "kvm": false,
+  "seconds": 2095,
+  "checks": [
+    {
+      "check": "It starts from USB and opens the setup",
+      "passed": true,
+      "detail": "126 s after power on"
+    },
+    {
+      "check": "Secure Boot is on",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup finishes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the new password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Valcon Gaming opens after the first login, because games were chosen in the setup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The system fills the SSD",
+      "passed": true,
+      "detail": "61.5 GB of 64"
+    },
+    {
+      "check": "The SSD is encrypted",
+      "passed": true,
+      "detail": "cipher: aes-xts-plain64"
+    },
+    {
+      "check": "Not even an administrator can write to the computer's own disk",
+      "passed": true,
+      "detail": "nvme0n1     1\n\u251c\u2500nvme0n1p1 1\n\u2514\u2500nvme0n1p2 1\nError opening '/dev/nvme0n1p2' read-write\nCould not mount read-write, trying read-only\ntouch: cannot touch '/mnt/new': Read-only file system\ndd: writing to '/dev/nvme0n1p2': Operation not permitted\n1+0 records in\n0+0 records out\n0 bytes copied, 0.00579115 s, 0.0 kB/s\ndd: writing to '/dev/nvme0n1': Operation not permitted\n1+0 records in\n0+0 records out\n0 bytes copied, 0.00416832 s, 0.0 kB/s"
+    },
+    {
+      "check": "Its files can still be read, such as by Move from Windows",
+      "passed": true,
+      "detail": "Mounted /dev/nvme0n1p2 at /media/root/Windows\nUnmounted /dev/nvme0n1p2."
+    },
+    {
+      "check": "The desktop does not offer that disk, but it does offer what is on USB",
+      "passed": true,
+      "detail": "HintIgnore: true HintIgnore: false"
+    },
+    {
+      "check": "The boot menu lists only Valcon",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The computer's clock still shows local time",
+      "passed": true,
+      "detail": "2026-12-23 10:08:25"
+    },
+    {
+      "check": "Valcon shows the right time",
+      "passed": true,
+      "detail": "+0800"
+    },
+    {
+      "check": "An update of the boot loader leaves the computer's boot list alone",
+      "passed": true,
+      "detail": "Checking shim signatures on /usr/lib/shim/shimx64.efi.signed:\n- signed by DB key 46:de:f6:3b:5c:e6:1c:f8:ba:0d:e2:e6:63:9c:10:19:d0:ed:14:f3, should boot OK\n- signed by DB key b5:ee:b4:a6:70:60:48:07:3f:0e:d2:96:e7:f5:80:a7:90:b5:9e:aa, should boot OK\nInstalling for x86_64-efi platform.\nInstallation finished. No error reported.\nNo DKMS packages installed: not changing Secure Boot validation state."
+    },
+    {
+      "check": "No service failed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The early start's device manager is gone",
+      "passed": true,
+      "detail": "1"
+    },
+    {
+      "check": "Undo keeps the system as it is",
+      "passed": true,
+      "detail": "Saved as number 1.\nAt the next restart Valcon goes back to: test (23 December, 10:09).\nYour own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting."
+    },
+    {
+      "check": "The test ran to the end",
+      "passed": false,
+      "detail": "BrokenPipeError(32, 'Broken pipe')"
+    }
+  ]
+}

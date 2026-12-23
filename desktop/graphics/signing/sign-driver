@@ -1,0 +1,63 @@
+#!/usr/bin/python3 -I
+"""Sign every driver in a package from build-driver, on the computer of the key's owner.
+
+sign-driver unsigned.deb FOLDER    with the key that make-key made in FOLDER. It asks for the key's password."""
+import argparse
+import getpass
+import os
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+
+MARK = b"~Module signature appended~\n"
+
+
+def signature(file, key, certificate, password):
+    """What Linux expects behind a driver: a signature without certificates, its length and a mark."""
+    signed = subprocess.run(
+        ["openssl", "cms", "-sign", "-binary", "-noattr", "-nocerts", "-nosmimecap", "-md", "sha256", "-outform", "DER",
+         "-in", file, "-signer", certificate, "-inkey", key, "-passin", "env:VALCON_KEY_PASSWORD"],
+        capture_output=True, env={**os.environ, "VALCON_KEY_PASSWORD": password})
+    if signed.returncode:
+        sys.exit("That didn't work: a wrong password, or not the key that fits the certificate.")
+    return signed.stdout + struct.pack(">BBBBBxxxI", 0, 0, 2, 0, 0, len(signed.stdout)) + MARK
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("package", type=pathlib.Path)
+    parser.add_argument("folder", type=pathlib.Path)
+    args = parser.parse_args()
+    key, public = args.folder / "valcon-drivers.key", args.folder / "valcon-drivers.der"
+    if not key.exists() or not public.exists():
+        sys.exit(f"There is no key in {args.folder}.")
+    password = getpass.getpass("Password of the key: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+    with tempfile.TemporaryDirectory() as work:
+        work = pathlib.Path(work)
+        certificate, tree = work / "certificate.pem", work / "package"
+        subprocess.run(["openssl", "x509", "-inform", "DER", "-in", public, "-out", certificate], check=True)
+        subprocess.run(["dpkg-deb", "-R", args.package, tree], check=True)
+        drivers = sorted(tree.rglob("*.ko"))
+        if not drivers:
+            sys.exit("There is no driver in this package.")
+        for driver in drivers:
+            if driver.read_bytes().endswith(MARK):
+                sys.exit("This package is signed already.")
+            end = signature(driver, key, certificate, password)
+            with driver.open("ab") as file:
+                file.write(end)
+        # The public part goes along, so that Valcon can offer to accept it.
+        target = tree / "usr/share/valcon-graphics/valcon-drivers.der"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(public.read_bytes())
+        target.chmod(0o644)
+        fields = dict(line.split(": ", 1) for line in (tree / "DEBIAN/control").read_text().splitlines() if line[:1] != " ")
+        name = args.package.with_name(f"{fields['Package']}_{fields['Version']}_{fields['Architecture']}.deb")
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-b", tree, name], check=True, stdout=subprocess.DEVNULL)
+    print(f"Signed {len(drivers)} drivers: {name}")
+
+
+if __name__ == "__main__":
+    main()

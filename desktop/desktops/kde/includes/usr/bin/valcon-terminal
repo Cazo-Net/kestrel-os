@@ -44,7 +44,8 @@ SPEC = {
     "blur": ("Blur what is behind the window", ("on", "off")),
     "cursor": ("Cursor shape", ("block", "bar", "underline")),
     "cursor-blink": ("Blinking cursor", ("on", "off")),
-    "prompt": ("Prompt style", ("valcon", "short", "two-line", "minimal")),
+    "prompt": ("Prompt style", ("valcon", "short", "classic", "two-line", "minimal")),
+    "run-times": ("Show how long each command took", ("on", "off")),
     "greeting": ("Falcon and system details in a new terminal", ("on", "off")),
     "tab-bar": ("Tab bar", ("auto", "always", "never")),
     "tab-position": ("Position of the tab bar", ("top", "bottom")),
@@ -54,7 +55,7 @@ SPEC = {
 }
 # Values that apply when the theme's profile does not say otherwise.
 FALLBACK = {"line-spacing": "0", "margin": "1", "opacity": "100", "blur": "off", "cursor": "block",
-            "cursor-blink": "off", "prompt": "valcon", "greeting": "on", "tab-bar": "auto",
+            "cursor-blink": "off", "prompt": "valcon", "run-times": "on", "greeting": "on", "tab-bar": "always",
             "tab-position": "top", "split-titles": "auto", "scroll-bar": "right", "history": "1000"}
 # Where Konsole keeps each setting: group, key and the values for our words.
 PROFILE = {
@@ -73,14 +74,14 @@ WINDOW = {
                       "never": "AlwaysHideSplitHeader"}),
 }
 # Terminal shortcuts: our name -> (Konsole's action, description, keys).
-# Meta+Return opens a terminal, so Return with other keys splits one.
+# Alt+S splits: the left hand reaches it, and neither Bash nor its programs use it.
 KEYS = {
     "new-tab": ("new-tab", "New tab", "Ctrl+Shift+T"),
     "close-tab": ("close-session", "Close the tab or split view", "Ctrl+Shift+W"),
     "next-tab": ("next-tab", "Next tab", "Shift+Right"),
     "previous-tab": ("previous-tab", "Previous tab", "Shift+Left"),
-    "split": ("split-view-auto", "Split in the direction that fits", "Ctrl+Shift+Return"),
-    "split-down": ("split-view-top-bottom", "Split top and bottom", "Ctrl+Alt+Return"),
+    "split": ("split-view-auto", "Split in the direction that fits", "Alt+S"),
+    "split-down": ("split-view-top-bottom", "Split top and bottom", "Alt+Shift+S"),
     "split-right": ("split-view-left-right", "Split side by side", "Ctrl+("),
     "focus-left": ("focus-view-left", "Go to the split view on the left", "Ctrl+Shift+Left"),
     "focus-right": ("focus-view-right", "Go to the split view on the right", "Ctrl+Shift+Right"),
@@ -158,9 +159,9 @@ def saved():
     return {k: v for k, v in values.items() if k in SPEC and valid(k, v)}
 
 
-def wanted():
+def wanted(mine=None):
     """What differs from the desktop theme: the user's changes, and the desktop's accent color."""
-    mine = saved()
+    mine = saved() if mine is None else dict(mine)
     if not mine.keys() & {"colors", "accent"}:
         color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
         if color:
@@ -191,22 +192,22 @@ def defaults(theme=None):
     return values
 
 
+def color(scheme, group):
+    value = scheme.get(group, "Color", fallback="128,128,128")
+    return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
+
+
 def scheme_values(name):
     """The parts of a color theme that can be changed one by one."""
     scheme = ini(schemes()[name])
-
-    def color(group):
-        value = scheme.get(group, "Color", fallback="128,128,128")
-        return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
-
-    return {"background": color("Background"), "text": color("Foreground"), "accent": color("Color3"),
+    return {"background": color(scheme, "Background"), "text": color(scheme, "Foreground"), "accent": color(scheme, "Color3"),
             "opacity": str(round(100 * scheme.getfloat("General", "Opacity", fallback=1))),
             "blur": "on" if scheme.get("General", "Blur", fallback="false") == "true" else "off"}
 
 
-def effective():
-    """The value in use for every setting."""
-    mine, values = wanted(), defaults()
+def effective(mine=None):
+    """The value in use for every setting. With mine, as it would be with these changes of the user."""
+    mine, values = wanted(mine), defaults()
     values["colors"] = mine.get("colors", values["colors"])
     values.update(scheme_values(values["colors"]))
     values.update({k: v for k, v in mine.items() if k in SPEC})
@@ -226,8 +227,20 @@ def changed():
 
 
 def write_config(group, key, value):
-    run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key,
-        *(["--delete"] if value is None else [value]))
+    """Set one of Konsole's own settings. None takes the user's value away, so that the default in /etc/xdg counts."""
+    if value is not None:
+        run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key, value)
+        return
+    path = (CONFIG / "konsolerc").resolve()   # kwriteconfig6 --delete would leave a mark that hides the default too
+    before, after, here = path.read_text().splitlines(True) if path.exists() else [], [], ""
+    for line in before:
+        here = line.strip() if line.startswith("[") else here
+        if here != f"[{group}]" or re.split(r"[\[=]", line)[0].strip() != key:
+            after.append(line)
+    if after != before:
+        temporary = path.with_suffix(".new")
+        temporary.write_text("".join(after))
+        temporary.replace(path)
 
 
 def text_of(parser):
