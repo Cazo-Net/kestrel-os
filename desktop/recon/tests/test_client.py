@@ -247,7 +247,7 @@ class Window(Base):
         self.window.show()
 
     def wait(self, what):
-        end = time.monotonic() + 10
+        end = time.monotonic() + 90     # the slowest is reading pictures, on a computer without virtualization
         while not what() and time.monotonic() < end:
             self.app.processEvents()
             time.sleep(.01)
