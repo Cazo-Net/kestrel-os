@@ -112,7 +112,7 @@ class TestWindow(unittest.TestCase):
     def wait(self, limit=30):
         self.until(lambda: not self.w.job and not self.w.queue, limit)
 
-    def until(self, true, limit=30):
+    def until(self, true, limit=90):
         """Wait for an answer. A slow computer needs seconds only to start Python."""
         end = time.time() + limit
         while not true() and time.time() < end:
