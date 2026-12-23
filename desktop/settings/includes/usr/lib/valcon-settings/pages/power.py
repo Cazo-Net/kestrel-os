@@ -1,9 +1,11 @@
 """Battery, power mode, and when the screen and the computer go to sleep. Plasma's power service does the work."""
+import json
 import os
 import pathlib
+import time
 
 from system import Failed, as_root, call, get_all, read, run, write
-from widgets import Choice, Page, Switch
+from widgets import Choice, Page, Row, Switch
 
 SERVICE = ("org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement", "org.kde.Solid.PowerManagement")
 UPOWER = "org.freedesktop.UPower"
@@ -55,6 +57,31 @@ def set_hibernation(on):
 def set_deep(on):
     write("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode", THEN_HIBERNATE if on else ONLY_SLEEP)
     reload()
+
+
+CARD_TOOL = "/usr/lib/valcon-settings/card-power"
+_cards = {"at": None, "found": []}
+
+
+def cards():
+    """The graphics cards whose power can be limited. Asking keeps a card awake, so not at every look."""
+    if _cards["at"] is None or time.monotonic() - _cards["at"] > 60:
+        _cards.update(found=json.loads(run(CARD_TOOL, "list", check=False) or "[]"), at=time.monotonic())
+    return _cards["found"]
+
+
+def set_card(card, watts):
+    _cards["at"] = None
+    as_root(CARD_TOOL, "set", card["card"], watts)
+
+
+def card_choices(card):
+    """Watts to choose from: the most, the maker's own value, and steps below it."""
+    usual, least, most = card["usual"], card["least"], card["most"]
+    choices = [(most, f"Most power, {most} W")] if most > usual * 1.02 else []
+    choices.append((usual, f"Standard, {usual} W"))
+    below = [round(usual * share / 100) for share in range(90, 0, -10)]
+    return choices + [(watts, f"Cooler, {watts} W") for watts in below if watts > least * 1.04] + ([(least, f"Coolest, {least} W")] if least < usual else [])
 
 
 def virtual():
@@ -128,6 +155,7 @@ class Power(Page):
         self.level = card.row("Battery", "", words="charge percent health")
         self.mode = card.row("Power mode", "", Choice(), words="performance balanced saver speed fan")
         self.mode.control.chosen.connect(lambda v: self.do(lambda: run("powerprofilesctl", "set", v)))
+        self.cards_card, self.kept = self.card(), None
         self.times, self.actions = {}, {}
         for when, title in (("AC", "When plugged in"), ("Battery", "On battery")):
             card = self.card(title)
@@ -148,12 +176,21 @@ class Power(Page):
         self.hibernate = self.card().row("Hibernate", "", Switch(), words="suspend to disk swap", advanced=True)
         self.hibernate.control.chosen.connect(lambda on: self.do(lambda: set_hibernation(on)))
 
+    def card_rows(self, found):
+        for card in found:
+            choice = Choice(card_choices(card))
+            choice.show_value(card["now"], f"{card['now']} W")
+            choice.chosen.connect(lambda watts, c=card: self.do(lambda: set_card(c, watts)))
+            note = "Less keeps the card cooler and its fans quieter, and games a little slower."
+            yield Row("Graphics card power", f"{card['name']}. {note}" if len(found) > 1 else note, choice,
+                      words="gpu nvidia amd radeon geforce limit watt tdp fan quiet cool hot overclock undervolt")
+
     def load(self):
         now, modes = mode()
         allowed = [(value, words) for value, words in ACTIONS if (value != SLEEP or can("Suspend")) and (value != HIBERNATE or can("Hibernate"))]
         lid = get_all(UPOWER, "/org/freedesktop/UPower", UPOWER, system=True).get("LidIsPresent")
         return {"battery": battery(), "mode": now, "modes": modes, "lid": lid, "actions": allowed, "sleep": can("Suspend"),
-                "hibernation": hibernation(), "deep": can("SuspendThenHibernate"),
+                "hibernation": hibernation(), "cards": cards(), "deep": can("SuspendThenHibernate"),
                 "deep_on": read("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode") == str(THEN_HIBERNATE),
                 "times": {(a, b): timer(a, b) for a, b in self.times},
                 "chosen": {(a, b): int(read("powerdevilrc", a, "SuspendAndShutdown", b,
@@ -175,6 +212,10 @@ class Power(Page):
         self.mode.set_available(len(state["modes"]) > 1)
         self.mode.control.set_options((m, MODES.get(m, m)) for m in state["modes"])
         self.mode.control.show_value(state["mode"])
+        # Also after a change that the card refused: then the list shows what isn't so.
+        if state["cards"] != self.kept or [row.control.value() for row in self.cards_card.rows] != [c["now"] for c in self.kept]:
+            self.kept = state["cards"]
+            self.cards_card.replace_rows(self.card_rows(self.kept))
         for key, seconds in state["times"].items():
             self.times[key].control.show_value(seconds, words_for(seconds))
             self.times[key].set_available(key[1] != "sleep" or state["sleep"])

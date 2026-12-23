@@ -6,6 +6,7 @@
   discovery on|off           find printers and scanners on the network
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
+  typing LANGUAGE            install what typing in this language needs
 """
 import os
 import pathlib
@@ -16,6 +17,7 @@ import sys
 os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
+TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 
 
 def run(*command, check=True):
@@ -71,10 +73,19 @@ def auto_updates(state):
                     f'APT::Periodic::Update-Package-Lists "{value}";\nAPT::Periodic::Unattended-Upgrade "{value}";\n')
 
 
+def typing(kind):
+    command = ("apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "install",
+               "fcitx5", "kde-config-fcitx5", TYPING[kind])
+    if run(*command, check=False).returncode:   # the lists of packages can be missing or old
+        run("apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "update", "-o", "APT::Update::Error-Mode=any")
+        run(*command)
+
+
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
-            ("updates", 1): updates, ("auto-updates", 1): auto_updates}
+            ("updates", 1): updates, ("auto-updates", 1): auto_updates,
+            ("typing", 1): typing}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off")}
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING)}
 
 if __name__ == "__main__":
     name, args = (sys.argv + [""])[1], sys.argv[2:]

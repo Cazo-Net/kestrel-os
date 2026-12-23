@@ -20,14 +20,13 @@ import unittest
 from unittest import mock
 
 sys.path[:0] = ["/desktop/tests", "/usr/lib/valcon-apps", "/desktop/desktops/kde/includes/usr/lib/valcon"]
-from addon_case import AddonCase, WindowCase, sh, snapshot
+from addon_case import AddonCase, WindowCase, sh
 from valcon_apps import addon
 from valcon_apps.addon import Problem
 from valcon_graphics import blender, cards, drivers
 
 TOOL = "/usr/bin/valcon-graphics"
-KERNEL = sh("ls /lib/modules | sort -V | tail -1").stdout.strip()
-FIRMWARE = re.findall(r"^firmware-\S+", pathlib.Path("/desktop/common/packages.list").read_text(), re.M)
+OLDER, KERNEL = sh("ls /lib/modules | sort -V").stdout.split()
 PASSWORD = "correct horse\n"
 
 
@@ -125,17 +124,9 @@ class Graphics(AddonCase):
 
     def test_an_install_after_an_interruption_cleans_up_first(self):
         self.cut_short(TOOL, "install", "nvidia", "--without-card", after=20)
-        self.assertIn("An earlier change was cut short", self.install("mesa"))
+        self.assertIn("An earlier change was cut short", self.install("amd"))
         self.assertIn("NVIDIA's driver: not installed", tool("status").stdout)
-        self.remove("mesa")
-        self.cut_short(TOOL, "install", "mesa", "--without-card", after=2)
-        self.remove("mesa")
-        self.works(sh("DEBIAN_FRONTEND=noninteractive apt-get install -y mesa-vulkan-drivers"))
-        with_vulkan = snapshot()
-        self.install("mesa")
-        self.cut_short(TOOL, "remove", "mesa", after=1)
-        self.works(tool("remove", "mesa"))
-        self.same_as(with_vulkan)
+        self.remove("amd")
 
     def test_amd_runtime_can_be_loaded(self):
         self.install("amd")
@@ -145,7 +136,7 @@ class Graphics(AddonCase):
         self.remove("amd")
 
     def test_refusals_change_nothing(self):
-        for name in drivers.DRIVERS.keys() - {"hardware"}:  # which is for every computer
+        for name in drivers.DRIVERS:
             self.assertIn("no graphics card here can use this", tool("install", name).stderr)
         self.assertIn("not installed", tool("remove", "nvidia").stderr)
         self.assertIn("sudo valcon-graphics install nvidia", sh(f"runuser -u worker -- {TOOL} install nvidia").stderr)
@@ -185,88 +176,6 @@ class Graphics(AddonCase):
         self.assertIn("does not match its checksum", result.stderr)
         self.same_as(self.before)
 
-    def test_newer_free_drivers_come_and_go(self):
-        self.works(gaming("install"))
-        with_games = snapshot()
-        self.install("mesa")
-        # Only what games use comes from the backports, now and with later updates. The desktop's part stays.
-        self.assertEqual(sh("dpkg-query -W -f '${binary:Package} ${Version}\\n' | grep '~bpo' | cut -d' ' -f1").stdout.split(),
-                         ["mesa-vulkan-drivers:amd64", "mesa-vulkan-drivers:i386"])
-        self.assertEqual(sh("apt-get -s autoremove | grep ^Remv; apt-get -s dist-upgrade | grep ^Inst").stdout, "")
-        self.works(tool("remove", "mesa"))
-        self.same_as(with_games)
-        self.works(gaming("remove", "--delete-games"))
-        self.same_as(self.before)
-
-    def with_desktop(self):
-        """Add the firmware and graphics drivers that the image has, and that new hardware needs in newer versions."""
-        sh("sed -i 's/^Components: main$/Components: main non-free-firmware/' /etc/apt/sources.list.d/debian.sources; apt-get update")
-        self.works(sh("DEBIAN_FRONTEND=noninteractive apt-get install -y " + " ".join(FIRMWARE) + " libgl1-mesa-dri libglx-mesa0 "
-                      "libegl-mesa0 mesa-va-drivers mesa-vulkan-drivers"))
-        return snapshot()
-
-    def core(self):
-        """The version of the core that starts next."""
-        return drivers.next_core()
-
-    def test_support_for_new_hardware_comes_and_goes(self):
-        desktop = self.with_desktop()
-        self.works(tool("install", "hardware"))
-        self.assertTrue(pathlib.Path(f"/boot/vmlinuz-{self.core()}").exists())
-        self.assertTrue(pathlib.Path(f"/boot/initrd.img-{self.core()}").exists())
-        self.assertNotEqual(self.core(), KERNEL)
-        self.assertIn(f"linux-image-{KERNEL}\n", sh("apt-mark showmanual").stdout)
-        newer = sh("dpkg-query -W -f '${Package} ${Version}\\n' | grep '~bpo' | cut -d' ' -f1").stdout.split()
-        self.assertLessEqual({*FIRMWARE, "mesa-libgallium", "libgbm1"} - {"firmware-sof-signed"}, {*newer})
-        self.assertNotIn("mesa-vulkan-drivers", newer)
-        self.assertEqual({name for name in newer if not drivers.NEWER.match(name)}, set())
-        # Mesa's newer version does without this library. KWin still needs it on the desktop.
-        self.assertEqual(sh("apt-get -s autoremove | grep ^Remv | grep -v libwayland-server0; apt-get -s dist-upgrade | grep ^Inst").stdout, "")
-        # The newer drivers for games use the same package source, whichever goes first.
-        self.works(tool("install", "mesa", "--without-card"))
-        self.works(tool("remove", "hardware"))
-        self.assertEqual(self.core(), KERNEL)
-        self.assertEqual(sh("dpkg-query -W -f '${Package} ${Version}\\n' | grep '~bpo' | cut -d' ' -f1").stdout, "mesa-vulkan-drivers\n")
-        self.assertIn("-backports/", sh("apt-cache policy mesa-vulkan-drivers").stdout)
-        self.works(tool("remove", "mesa"))
-        self.same_as(desktop)
-
-    def test_support_for_new_hardware_takes_nvidia_s_driver_along(self):
-        for driver in ("nvidia", "nvidia-580"):
-            self.install(driver)
-            self.works(tool("install", "hardware"))
-            newer = self.core()
-            for kernel in (newer, KERNEL):
-                self.assertRegex(sh(f"modinfo -k {kernel} nvidia").stdout, "signer: +DKMS")
-            self.works(tool("remove", "hardware"))
-            self.assertEqual(self.core(), KERNEL)
-            self.assertEqual(sh(f"modinfo -k {KERNEL} nvidia").returncode, 0)
-            self.assertFalse(pathlib.Path("/lib/modules", newer).exists())
-            self.remove(driver)
-
-    def test_new_hardware_first_and_then_nvidia_s_driver(self):
-        self.works(tool("install", "hardware"))
-        self.install("nvidia")
-        self.assertRegex(sh(f"modinfo -k {self.core()} nvidia").stdout, "signer: +DKMS")
-        self.works(tool("remove", "nvidia"))
-        self.remove("hardware")
-
-    def test_interrupted_support_for_new_hardware_can_be_removed(self):
-        desktop = self.with_desktop()
-        for word, after in (("Unpacking", 5), ("Setting up", 4)):
-            self.cut_short(TOOL, "install", "hardware", after=after, word=word)
-            self.works(tool("remove", "hardware"))
-            self.same_as(desktop)
-
-    def test_an_interrupted_way_back_from_new_hardware_can_be_finished(self):
-        desktop = self.with_desktop()
-        self.works(tool("install", "hardware"))
-        for after in (1, 6):
-            self.cut_short(TOOL, "remove", "hardware", after=after)
-            self.assertTrue(any(pathlib.Path("/boot").glob("vmlinuz-*")))
-        self.works(tool("remove", "hardware"))
-        self.same_as(desktop)
-
     def test_the_boot_menu_offers_a_start_without_a_graphics_driver(self):
         # A container has no disk of its own to start from, so this stands in for the part of GRUB that asks for it.
         probe, menu = pathlib.Path("/usr/sbin/grub-probe"), pathlib.Path("/boot/grub/grub.cfg")
@@ -283,8 +192,13 @@ class Graphics(AddonCase):
         sh("update-grub")
         text = menu.read_text()
         entries = re.findall(r"^menuentry '(.*?)'.*?^}", text, re.M | re.S)
-        self.assertEqual(entries[1:], ["Valcon OS (if the screen stays black)"])
-        added = text[text.index("menuentry 'Valcon OS (if"):]
+        self.assertEqual(entries[1:], ["Valcon OS (if the screen stays black)", "Valcon OS with the older Linux"])
+        older = text[text.index("menuentry 'Valcon OS with the older"):]
+        self.assertRegex(older, rf"linux\s+/boot/vmlinuz-{re.escape(OLDER)} ")
+        self.assertIn(f"/boot/initrd.img-{OLDER}", older)
+        self.assertNotIn(KERNEL, older)
+        self.assertLess(text.index(f"/boot/vmlinuz-{KERNEL}"), text.index(f"/boot/vmlinuz-{OLDER}"))
+        added = text[text.index("menuentry 'Valcon OS (if"):text.index("menuentry 'Valcon OS with the older")]
         for option in ("root=", "nomodeset", "modprobe.blacklist=nvidia,"):
             self.assertRegex(added, rf"linux\s+/boot/vmlinuz-{re.escape(KERNEL)} .*{option}")
         self.assertIn(f"/boot/initrd.img-{KERNEL}", added)
@@ -295,8 +209,8 @@ class Graphics(AddonCase):
         radeon, intel = cards.Card("AMD", cards.AMD, 0x744c, "amdgpu"), cards.Card("Intel", cards.INTEL, 0x3e92, "i915")
         vmware = cards.Card("VMware", cards.VMWARE, 0x405, "vmwgfx")
         for found, expected in (([rtx], ["nvidia"]), ([rtx, rtx], ["nvidia"]), ([gtx1080], ["nvidia-580"]),
-                                ([gtx1080, rtx], ["nvidia-580"]), ([radeon], ["mesa"]), ([intel], ["mesa"]),
-                                ([intel, rtx], ["mesa", "nvidia"]), ([gtx680], ["mesa"]), ([vmware], [])):
+                                ([gtx1080, rtx], ["nvidia-580"]), ([radeon], []), ([intel], []),
+                                ([intel, rtx], ["nvidia"]), ([gtx680], []), ([vmware], [])):
             with mock.patch("valcon_graphics.cards.cards", return_value=found):
                 self.assertEqual([driver.name for driver in drivers.for_games()], expected, found)
                 for name in expected:
@@ -308,10 +222,9 @@ class Graphics(AddonCase):
             self.assertEqual([driver.name for driver in drivers.for_games()], ["nvidia"])
         self.assertEqual(drivers.brief(rtx5070), "No driver yet")
         self.assertIn("NVIDIA's own driver can run it", drivers.advice(rtx5070))
-        self.assertIn("A newer Linux can help", drivers.advice(arc))
+        self.assertIn("may be newer than Valcon", drivers.advice(arc))
         with mock.patch("pathlib.Path.read_text", return_value="quiet splash nomodeset"):
             for card in (arc, cards.Card("QEMU", 0x1234, 0x1111, "")):
-                self.assertFalse(drivers.too_new(card))
                 self.assertIn("You started Valcon without this card's driver", drivers.advice(card))
         self.assertEqual(cards.fastest([intel, radeon, rtx5070]), rtx5070)
         self.assertNotIn("too old", drivers.advice(gtx1080))
@@ -401,7 +314,6 @@ class Blender(unittest.TestCase):
 class Window(WindowCase):
     RTX_2060 = cards.Card("NVIDIA GeForce RTX 2060", cards.NVIDIA, 0x1f08, "nouveau")
     RTX_5070 = cards.Card("NVIDIA GeForce RTX 5070", cards.NVIDIA, 0x2f04, "")
-    RADEON = cards.Card("AMD Radeon RX 7900 XT", cards.AMD, 0x744c, "amdgpu")
     VMWARE = cards.Card("SVGA II Adapter", cards.VMWARE, 0x405, "vmwgfx")
 
     def open(self, *found, drawn_by="a card", version=""):
@@ -447,26 +359,15 @@ class Window(WindowCase):
             self.press("Later")
             self.button("Let Secure Boot accept it")
 
-    def test_the_window_offers_a_newer_linux_for_a_card_without_a_driver(self):
-        self.open(cards.Card("Intel Arc B770", cards.INTEL, 0xe220, ""), drawn_by="llvmpipe (LLVM 19.1.7, 256 bits)")
-        self.press("Get newer Linux")
-        self.assertIn("newer than Valcon", self.reads())
-        self.press("Get it")
-        with mock.patch.multiple(drivers, other_core=lambda: True, next_core=lambda: "7.3.4+deb13-amd64"):
-            self.until("Done.")
-            self.assertIn("Restart the computer to change to Linux 7.3.4.", self.reads())
-            self.button("Restart")
-        self.assertEqual(self.called()[0], "--progress install hardware")
-
     def test_the_window_says_why_something_did_not_work(self):
-        self.open(self.RADEON)
-        self.press("Get newer drivers")
-        self.answers("== Getting newer drivers", "== Removing newer drivers", "Newer drivers for games: not added. The disk is full.", code=1)
+        self.open(self.RTX_2060)
+        self.press("Get NVIDIA's driver")
+        self.answers("== Getting NVIDIA's driver", "== Removing NVIDIA's driver", "NVIDIA's driver: not added. The disk is full.", code=1)
         self.press("Get it")
         self.until("That didn't work")
         self.assertIn("not added. The disk is full.", self.reads())
         self.press("Back")
-        self.until("Get newer drivers")
+        self.until("Get NVIDIA's driver")
 
     def test_the_window_brings_blender_and_takes_it_away(self):
         self.open(drawn_by="")

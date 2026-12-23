@@ -5,7 +5,7 @@ contains only this tool, the **Graphics** window and its menu entry. Nothing bel
 computer until its owner chooses it, and each part can be removed again.
 
     valcon-graphics status                  # the cards, their drivers, and what draws the desktop
-    sudo valcon-graphics install nvidia     # or nvidia-580, mesa, amd, hardware
+    sudo valcon-graphics install nvidia     # or nvidia-580, amd
     sudo valcon-graphics remove nvidia
     valcon-graphics install blender         # without sudo, for one user
 
@@ -18,43 +18,39 @@ computer until its owner chooses it, and each part can be removed again.
 | NVIDIA GTX 16, RTX 20 and newer | `nvidia`, NVIDIA's current driver | The same driver |
 | NVIDIA GTX 750 to GTX 1080, TITAN V | `nvidia-580`, which NVIDIA keeps for these cards | The same driver |
 | NVIDIA GTX 700 series and older, except the GTX 750 | Only the free driver. NVIDIA no longer looks after one | The processor |
-| AMD with the `amdgpu` driver | `mesa`, newer free drivers | `amd`, from RDNA (RX 5000) on |
+| AMD with the `amdgpu` driver | Ready, with the drivers in the image | `amd`, from RDNA (RX 5000) on |
 | AMD with the `radeon` driver, about 2012 to 2015 | Too slow for most new games | The processor |
-| Intel | `mesa`, newer free drivers | The processor. Debian 13 lacks the runtime that Blender needs |
+| Intel | Ready, with the drivers in the image | The processor. Debian 13 lacks the runtime that Blender needs |
 
 A computer with two kinds of cards, such as a laptop with Intel and NVIDIA, gets both drivers.
+Steam, Heroic and Blender start on the second card if the main one is part of the processor, as in laptops.
+In a desktop computer whose main card is one of its own, they stay on that one.
 The window reads the cards from the PCI bus. For NVIDIA it goes by the device number:
 NVIDIA's own lists of supported cards agree with the limits in `cards.py`.
 
-The free drivers also need a kernel that knows the card. Valcon has Debian's 6.12, which knows
-NVIDIA's cards up to the RTX 40 series, AMD's up to the RX 9000 series and Intel's up to the Arc
-B580. A newer card gets a [basic picture](#a-card-without-a-driver). For NVIDIA's RTX 50 series that
-is enough to get NVIDIA's own driver, which runs it. For a newer card from AMD or Intel there is
-`hardware`.
+A card that is newer than Valcon's Linux gets a [basic picture](#a-card-without-a-driver). For a new card from
+NVIDIA that is enough to get NVIDIA's own driver, which runs it.
 
-## Newer Linux for new hardware
+## The newest Linux
 
-`hardware` takes these from Debian's backports, and nothing else:
+Valcon is built on Debian 13, but takes these parts from Debian's backports, which hold the versions of
+the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
 
-| Part | Valcon's own | With `hardware` (December 2026) |
+| Part | Debian 13 | Valcon (December 2026) |
 | --- | --- | --- |
 | Kernel | 6.12 | 7.3 |
 | Firmware for graphics, Wi-Fi, sound | April 2025 | October 2026 |
-| Mesa, which draws the desktop | 25.0 | 26.1 |
+| Mesa: the free graphics drivers for the desktop and games | 25.0 | 26.1 |
 
-It is for a computer that is newer than Valcon, and also for Wi-Fi, sound or sleep that don't work on a
-new laptop. It is always the owner's choice. The window recommends it when an AMD or Intel card has no driver.
-The Vulkan drivers for games stay a part of their own, `mesa`.
-
-There are three ways back:
-
-- The 6.12 kernel stays. The start menu (F4) gets the entry **Valcon OS with the standard Linux**.
-  Debian's updates for 6.12 don't arrive while the newer kernel is here, so use it only to get back.
-- **Remove** in the window puts Debian 13's kernel, firmware and Mesa back, in their newest version. It first installs the
-  kernel that starts next, and only then takes the other one away. It needs the internet.
-- Undo for updates keeps the system from before the change, so **Go back** works without the internet.
-
-NVIDIA's drivers are built for the new kernel too, whichever comes first. If that fails, nothing is changed.
+- **Updates.** New versions come from the same place. They install by themselves together with the security
+  updates, because fixes for these parts arrive only there. Debian's security team doesn't look after
+  backports, so a fix can take days or weeks longer than for Debian 13's own kernel. A new version can also be a
+  larger step, such as from 7.3 to 7.4.
+- **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, as it was when the
+  image was made. It gets no updates, so use it only to get back, or when the newest one doesn't work on a
+  computer. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an
+  update.
+- NVIDIA's drivers are built for the newest kernel only. With the older one, an NVIDIA card shows a basic picture.
 
 ## A card without a driver
 
@@ -81,8 +77,6 @@ normal desktop doesn't allow that.
 | --- | --- | --- | --- |
 | `nvidia` | NVIDIA's package source for Debian 13, limited to the driver by a pin | 450 MB to download, 1.6 GB on disk | Updates come with the others. Mostly closed source |
 | `nvidia-580` | Files on NVIDIA's site, compared with the SHA-256 checksums in `nvidia-580.list` | 390 MB to download | **No updates of its own**, see below. Closed source |
-| `mesa` | Debian's backports, limited to the Vulkan drivers | 20 MB to download, twice that with Steam | Debian's security team does not look after backports. The desktop keeps its own drivers |
-| `hardware` | Debian's backports, limited to the kernel, firmware and Mesa by a pin | 400 MB to download | Debian's security team does not look after backports |
 | `amd` | AMD's package source for ROCm, limited to its runtime | 230 MB to download, 1.2 GB on disk | Whoever is at the screen may use the card for computing |
 | `blender` | blender.org, compared with its checksum file | 384 MB to download, 1.2 GB on disk | In the user's home folder. **Update** in the window gets a newer one |
 
@@ -120,7 +114,7 @@ them at shutdown.
 
 If the display stays black with NVIDIA's driver, restart, tap F4 until the start menu shows,
 and choose **Valcon OS (if the screen stays black)**. From there, open **Graphics** and remove
-NVIDIA's driver. `hardware` adds an entry of its own, see above.
+NVIDIA's driver.
 
 ## Test
 

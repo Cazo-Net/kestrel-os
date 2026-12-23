@@ -51,6 +51,12 @@ fonts-noto-color-emoji
 # Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,
 # manual pages, remote login, and disks from Windows and cameras.
 fonts-noto-cjk
+# These have the letter widths of Arial, Times New Roman, Courier New, Calibri and Cambria, so documents and
+# websites from Windows keep their lines. Comic Neue stands in for Comic Sans.
+fonts-liberation
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+fonts-comic-neue
 hunspell-en-us
 man-db
 manpages

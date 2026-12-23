@@ -17,6 +17,8 @@ sddm-theme-breeze
 systemsettings
 konsole
 ark
+# RAR archives for Ark, with /usr/local/bin/unar in front of it
+unar
 okular
 gwenview
 kde-spectacle
@@ -34,6 +36,11 @@ kde-cli-tools
 libnotify-bin
 kde-config-screenlocker
 kio-extras
+# The files of an iPhone, for kio-extras
+usbmuxd
+acl
+# Turns the picture when a foldable laptop or a tablet is turned
+iio-sensor-proxy
 ksystemstats
 libcanberra-pulse
 libkf6kcmutils-bin

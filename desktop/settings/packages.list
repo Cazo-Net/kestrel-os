@@ -30,6 +30,19 @@ cups-pk-helper
 ipp-usb
 print-manager
 system-config-printer
+# Printers that need a driver, mostly older ones, set themselves up when they are plugged in
+foomatic-db-compressed-ppds
+printer-driver-brlaser
+printer-driver-c2esp
+printer-driver-escpr
+printer-driver-foo2zjs
+printer-driver-gutenprint
+printer-driver-hpcups
+printer-driver-min12xxw
+printer-driver-ptouch
+printer-driver-pxljr
+printer-driver-splix
+system-config-printer-udev
 # What apps from Flathub may reach, in every detail
 kde-config-flatpak
 # Users, storage, tablets, Thunderbolt, color profiles
@@ -64,6 +77,8 @@ network-manager-openvpn
 network-manager-openconnect
 # What gaming mice keep in their own memory: sensitivity, reports per second, lights, buttons
 ratbagd
+# Reads the buttons of game controllers
+python3-evdev
 # On-screen keyboard
 maliit-keyboard
 # Info Center: the programs that its pages read the hardware with

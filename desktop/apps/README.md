@@ -193,6 +193,9 @@ about 5,000 together.
 - Double-click an installer for Windows (`.exe` or `.msi`), and the store shows the app for Valcon, or
   the closest one. It never runs the file. It takes the name from the file's name and from the product
   name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
+- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
+  Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
+  same kinds. Once an app for them is installed, it opens them, and the store steps back.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
@@ -239,6 +242,13 @@ about 5,000 together.
   access to parts where a mistake can break hardware, so Valcon leaves that out.
 - It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
+
+## Disk images
+
+A double-click on an `.iso` or `.img` file opens it like a disk that was plugged in. Eject it in the
+list on the left of Valcon Files when you are done. `valcon-disk-image` asks the system's disk service (udisks) for
+that, so it needs no password. The image is opened read-only, and no program on it starts by itself. The
+system's core reads what is inside, so open images from strangers in Ark instead: right mouse button, **Open With**.
 
 ## Move from Windows
 

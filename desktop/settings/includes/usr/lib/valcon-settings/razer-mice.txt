@@ -1,0 +1,92 @@
+# Razer's mice, from OpenRazer 3.10.2 (GPL-2.0-or-later, github.com/openrazer/openrazer).
+# USB number, the number that messages carry about sensitivity, reports and battery (-- for none),
+# the part of the USB device that listens, milliseconds until it has an answer,
+# the highest sensitivity, the most reports per second, the kind of message for that, and the name
+0024 ff ff ff 0   1  6400 1000 old Mamba 2012
+0025 ff ff ff 0   1  6400 1000 old Mamba 2012
+002f ff ff -- 0   1  6400 1000 old Imperator 2012
+0032 ff ff ff 0   1  8200 1000 old Ouroboros
+0034 ff ff -- 0   1  8200 1000 old Taipan
+0039 ff ff -- 0   1  6400 1000 old Orochi 2013
+003e ff ff ff 0   1  8200 1000 old Naga Epic Chroma
+003f ff ff ff 0   1  8200 1000 old Naga Epic Chroma
+0040 ff ff -- 0   1  8200 1000 old Naga 2014
+0043 ff ff -- 0   1 10000 1000 old DeathAdder Chroma
+0044 ff 3f ff 0   1 16000 1000 old Mamba Chroma
+0045 ff 3f ff 0   1 16000 1000 old Mamba Chroma
+0046 ff -- -- 0   1 16000    0 --- Mamba Tournament Edition
+0048 ff ff -- 0   1  8200 1000 old Orochi
+004c ff -- -- 0   1 16000    0 --- Diamondback Chroma
+004f ff ff -- 0   1  2000 1000 old DeathAdder 2000
+0050 3f 3f -- 0   1 16000 1000 old Naga Hex V2
+0053 ff ff -- 0   1 16000 1000 old Naga Chroma
+0054 ff ff -- 0   1  3500 1000 old DeathAdder 3500
+0059 3f 3f 3f 0   1 16000 1000 old Lancehead
+005a 3f 3f 3f 0   1 16000 1000 old Lancehead
+005b ff ff -- 0   1  5000 1000 old Abyssus V2
+005c 3f 3f -- 0   1 16000 1000 old DeathAdder Elite
+005e ff ff -- 0   1  2000 1000 old Abyssus 2000
+0060 3f 3f -- 0   1 16000 1000 old Lancehead Tournament Edition
+0062 1f 1f 1f 0 400  7200 1000 old Atheris
+0064 3f 3f -- 0   1 16000 1000 old Basilisk
+0065 3f 3f -- 0   1  6400 1000 old Basilisk Essential
+0067 ff ff -- 0   1 16000 1000 old Naga Trinity
+006a ff ff -- 0   1  7200 1000 old Abyssus Elite (D.Va Edition)
+006b ff ff -- 0   1  7200 1000 old Abyssus Essential
+006c 1f ff -- 0   1 16000 1000 old Mamba Elite
+006e ff ff -- 0   1  6400 1000 old DeathAdder Essential
+006f 3f 3f 1f 0  31 16000 1000 old Lancehead Wireless
+0070 3f 3f 1f 0  31 16000 1000 old Lancehead Wireless
+0071 ff ff -- 0   1  6400 1000 old DeathAdder Essential (White Edition)
+0072 3f 3f 3f 0  31 16000 1000 old Mamba Wireless
+0073 3f 3f 3f 0  31 16000 1000 old Mamba Wireless
+0077 1f 1f 1f 0  31 16000 1000 old Pro Click
+0078 ff ff -- 0   1 16000 1000 old Viper
+007a ff ff ff 0  60 20000 1000 old Viper Ultimate
+007b ff ff ff 0  60 20000 1000 old Viper Ultimate
+007c 3f 3f 3f 0  60 20000 1000 old DeathAdder V2 Pro
+007d 3f 3f 3f 0  60 20000 1000 old DeathAdder V2 Pro
+0080 1f 1f 1f 0  31 16000 1000 old Pro Click
+0083 ff ff ff 0  31 16000 1000 old Basilisk X HyperSpeed
+0084 3f 3f -- 0   1 20000 1000 old DeathAdder V2
+0085 1f 1f -- 0   1 20000 1000 old Basilisk V2
+0086 1f 1f 1f 0  31 20000 1000 old Basilisk Ultimate
+0088 1f 1f 1f 0  31 20000 1000 old Basilisk Ultimate
+008a ff ff -- 0   1  8500 1000 old Viper Mini
+008c 3f 3f -- 0   1  8500 1000 old DeathAdder V2 Mini
+008d 1f 1f -- 0   1 20000 1000 old Naga Left Handed Edition 2020
+008f 1f 1f 1f 0   1 20000 1000 old Naga Pro
+0090 1f 1f 1f 0  31 20000 1000 old Naga Pro
+0091 ff 1f -- 0   1 20000 8000 new Viper 8KHz
+0094 1f 1f 1f 0 400 18000 1000 old Orochi V2
+0096 1f 1f -- 3   1 18000 1000 old Naga X
+0098 ff ff -- 0   1  6400 1000 old DeathAdder Essential (2021)
+0099 1f 1f -- 3   1 26000 1000 old Basilisk V3
+009a 1f 1f 1f 0  31 12000 1000 old Pro Click Mini
+009c 1f 1f 1f 0  31 14000 1000 old DeathAdder V2 X HyperSpeed
+009e 1f 1f 1f 0  60 30000 1000 new Viper Mini SE
+009f 1f 1f 1f 0  60 30000 8000 new Viper Mini SE
+00a1 1f 1f -- 0   1  8500 1000 old DeathAdder V2 Lite
+00a3 ff ff -- 0   1  8500 1000 old Cobra
+00a5 1f 1f 1f 0  31 30000 1000 old Viper V2 Pro
+00a6 1f 1f 1f 0  31 30000 1000 old Viper V2 Pro
+00aa 1f 1f 1f 0  31 30000 1000 old Basilisk V3 Pro
+00ab 1f 1f 1f 0  31 30000 1000 old Basilisk V3 Pro
+00af 1f 1f 1f 0  31 30000 1000 old Cobra Pro
+00b0 1f 1f 1f 0  31 30000 1000 old Cobra Pro
+00b2 1f 1f -- 0   1 30000 8000 new DeathAdder V3
+00b3 1f 1f 1f 0  60 30000 8000 new HyperPolling Wireless Dongle
+00b4 1f 1f 1f 0  31 30000 1000 old Naga V2 HyperSpeed
+00b6 1f 1f 1f 0  31 35000 1000 old DeathAdder V3 Pro
+00b7 1f 1f 1f 0  31 35000 1000 old DeathAdder V3 Pro
+00b8 1f 1f 1f 0  60 30000 1000 old Viper V3 HyperSpeed
+00b9 1f 1f 1f 0  31 18000 1000 old Basilisk V3 X HyperSpeed
+00c0 1f 1f 1f 0  31 35000 1000 old Viper V3 Pro
+00c1 1f 1f 1f 0  60 35000 8000 new Viper V3 Pro
+00c2 1f 1f 1f 0  31 35000 1000 old DeathAdder V3 Pro
+00c3 1f 1f 1f 0  31 35000 1000 old DeathAdder V3 Pro
+00c4 1f 1f 1f 0  31 26000 1000 old DeathAdder V3 HyperSpeed
+00c5 1f 1f 1f 0  31 26000 1000 old DeathAdder V3 HyperSpeed
+00cb 1f 1f -- 3   1 35000 1000 old Basilisk V3 35K
+00cc 1f 1f 1f 0  31 35000 1000 old Basilisk V3 Pro 35K
+00cd 1f 1f 1f 0  31 35000 1000 old Basilisk V3 Pro 35K

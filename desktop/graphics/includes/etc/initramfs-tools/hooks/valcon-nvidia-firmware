@@ -1,0 +1,13 @@
+#!/bin/sh
+# The free NVIDIA driver names two versions of each card's firmware and takes the newest that is there.
+# The other one would only make every start slower: together 60 MB more to read.
+case $1 in prereqs) exit 0 ;; esac
+[ -n "$DESTDIR" ] || exit 1
+. /usr/share/initramfs-tools/hook-functions
+# Other hooks have asked for the graphics drivers once more, which would bring the firmware back.
+apply_add_modules || exit 0
+for new in "$DESTDIR"/usr/lib/firmware/nvidia/*/gsp/gsp-570.*.bin; do
+	[ -e "$new" ] || continue
+	rm -f "${new%/*}"/gsp-535.*.bin
+done
+exit 0

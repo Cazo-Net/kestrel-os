@@ -16,6 +16,7 @@ from pages.apps import Apps
 from pages.accessibility import Accessibility
 from pages.region import Region
 from pages.users import Users
+from pages.controllers import Controllers
 from pages.printers import Printers
 from pages.storage import Storage
 from pages.security import Security
@@ -31,5 +32,5 @@ GROUPS = (("Home", (Overview,)),
           ("Sound", (Sound, Notifications)),
           ("Power", (Power, Energy)),
           ("Security", (Security, Permissions, Updates, Timeline, Users)),
-          ("Devices", (Keyboard, Pointer, Printers, Storage)),
+          ("Devices", (Keyboard, Pointer, Controllers, Printers, Storage)),
           ("System", (About, Apps, Region, Accessibility, Everything)))

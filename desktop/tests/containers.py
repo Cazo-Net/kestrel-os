@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an add-on's tests, each in its own throwaway Debian 13 container, four at a time.
 
-The containers have a kernel, a boot loader and the packages that Valcon's image gets for the add-ons.
+The containers have Valcon's two kernels, a boot loader and the packages that Valcon's image gets for the add-ons.
 APT_PROXY is an optional HTTP proxy that keeps packages, so that each is downloaded once.
 """
 import argparse
@@ -20,10 +20,15 @@ IMAGE = "valcon-addon-test"
 DOCKERFILE = """
 FROM debian:trixie
 ARG APT_PROXY PACKAGES
+COPY archives/valcon-linux.pref /etc/apt/preferences.d/
+COPY hooks/0510-valcon-older-linux.hook.chroot /tmp/older-linux
 RUN [ -z "$APT_PROXY" ] || echo "Acquire::http::Proxy \\"$APT_PROXY\\";" > /etc/apt/apt.conf.d/99proxy; \
     echo 'APT::Install-Recommends "false";' > /etc/apt/apt.conf.d/50valcon; \
     echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/fast; \
+    sed -n '/^Suites: trixie /,/^$/p' /etc/apt/sources.list.d/debian.sources | sed '1s/.*/Types: deb\\nURIs: http:\\/\\/deb.debian.org\\/debian\\nSuites: trixie-backports/' \
+        > /etc/apt/sources.list.d/backports.sources; \
     apt-get update && apt-get install -y systemd-sysv dbus-user-session procps cron fontconfig linux-image-amd64 grub2-common $PACKAGES && \
+    sh /tmp/older-linux && \
     useradd --create-home worker && echo secret > /home/worker/client.txt && chmod 644 /home/worker/client.txt
 """
 # A proxy that keeps packages can't look into https. Signatures and checksums are still checked.
@@ -33,7 +38,7 @@ PLAIN = "sed -i s,https://,http://, /usr/share/valcon-graphics/*.sources /usr/sh
 def build():
     packages = " ".join(re.sub("#.*", "", (DESKTOP / part / "packages.list").read_text()) for part in PARTS).split()
     subprocess.run(["docker", "build", "-q", "-t", IMAGE, "--network", "host", "--build-arg", f"APT_PROXY={PROXY}",
-                    "--build-arg", f"PACKAGES={' '.join(packages)}", "-"], input=DOCKERFILE, text=True, check=True,
+                    "--build-arg", f"PACKAGES={' '.join(packages)}", "-f", "-", DESKTOP / "common"], input=DOCKERFILE, text=True, check=True,
                    stdout=subprocess.DEVNULL)
 
 

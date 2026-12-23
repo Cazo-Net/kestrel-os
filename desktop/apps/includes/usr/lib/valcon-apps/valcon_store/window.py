@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeDatabase, QProcess, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
@@ -25,6 +25,7 @@ LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
 DAY = 86400
 TABS = ("Discover", "Create", "Develop", "Work", "Updates")
+FETCHING = "Still fetching the full list of apps. What it has shows up here by itself."
 PORTION = 36  # cards that are made at once; more follow while the user scrolls
 # The word on an app's card, for the first of these AppStream categories that it has.
 TAGS = (("Security", "Security"), ("Game", "Game"), ("Development", "Developer"), ("IDE", "Developer"), ("Audio", "Audio"), ("Video", "Media"),
@@ -117,6 +118,7 @@ class Window(QMainWindow):
         self.turn = int(time.time() // DAY) % max(1, len(self.featured))  # another one every day
         self.read_installed()
         self.show_tab("Discover")
+        self.fetching = True  # until freshen() knows better
         QTimer.singleShot(1200, self.freshen)  # after the first picture is there
 
     @staticmethod
@@ -169,13 +171,17 @@ class Window(QMainWindow):
         except OSError:
             old = True
         have = catalog.Catalog.info(catalog.CACHE / "catalog.db")
-        if old or have.get("made_from") != catalog.stamp(catalog.sources()):
+        self.fetching = old or have.get("made_from") != catalog.stamp(catalog.sources())
+        if self.fetching:
             self.run(Job(["/usr/bin/nice", *WORKER, "refresh"], then=self.freshened))
         self.look_for_updates()
         pictures.tidy()
 
     def freshened(self, job):
+        self.fetching = False
         if not job.answer.get("done"):
+            if self.place() == "search" and self.stack.currentWidget().words == FETCHING:
+                self.search()
             return
         before = self.discover_keys()
         self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
@@ -423,12 +429,18 @@ class Window(QMainWindow):
             return
         found = self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
-        note = "" if found or self.own(text) else "Nothing has this name."
+        note = "" if found or self.own(text) else self.nothing()
         if other and not any(a["name"].lower().startswith(text.lower()) for a in found):  # "Visual Studio Code" isn't "Visual Studio"
             use = self.catalog.by_keys(other["use"])
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
             note = self.instead(other, use)
         self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
+
+    def nothing(self):
+        """Why a search found nothing: the image has only Debian's list, and Flathub's comes over the internet."""
+        if self.catalog.rows("SELECT 1 FROM offer WHERE source = 'flathub' LIMIT 1"):
+            return "Nothing has this name."
+        return FETCHING if self.fetching else "Nothing here has this name. Most apps need the internet to show up."
 
     @staticmethod
     def instead(entry, apps):
@@ -436,14 +448,24 @@ class Window(QMainWindow):
         lead = {0: "", 1: " This is the closest."}.get(len(apps), " These are the closest.")
         return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
 
+    def openers(self, path):
+        """The apps for a kind of file or link that nothing in Valcon opens."""
+        kind = QMimeDatabase().mimeTypeForFile(path)
+        link = "" if path.startswith("/") else "x-scheme-handler/" + path.partition(":")[0]
+        return next((e["use"] for e in self.picks["opens"] if (link in e["types"] if link else any(kind.inherits(t) for t in e["types"]))), [])
+
     def open_installer(self, path):
-        """Someone opened an installer for Windows: offer the app for Valcon. The file is only read."""
-        kind, name, found = windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
+        """Someone opened an installer for Windows, or a file or link that needs another app: offer it. The file is only read."""
+        needs, thing = self.openers(path), "file" if path.startswith("/") else "link"
+        kind, name, found = ("opens", "", needs) if needs else windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
         apps = self.own(entry["own"], key=True) if "own" in entry else []
         apps += self.catalog.by_keys(entry.get("use", []) if entry else found)
         if entry:
             note = self.instead(entry, apps)
+        elif needs:
+            note = f"{thing.capitalize()}s like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the {thing} again." if apps else \
+                FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
         elif kind == "same":
@@ -452,8 +474,8 @@ class Window(QMainWindow):
             note = f"This program is for Windows. {'This app has' if len(apps) == 1 else 'These apps have'} a similar name."
         self.typing.stop()
         self.find.clear()
-        self.show_found(apps, note, look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path])),
-                        title=os.path.basename(path), installer=path)
+        inspect = [look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path]))] if thing == "file" else []
+        self.show_found(apps, note, *inspect, title=os.path.basename(path) if inspect else path.removeprefix("mailto:").partition("?")[0], installer=path)
 
     def own(self, text, key=False):
         """Valcon's own programs that this search is about, or the one with this key."""
@@ -925,8 +947,11 @@ class Window(QMainWindow):
 
     def come(self, page="", token=""):
         """The store was started again: one window, so that two never install at the same time."""
-        if page.startswith("open=/"):
+        if page.startswith("open=/") or page.startswith("open=") and self.openers(page[5:]):
             self.open_installer(page[5:])
+        elif page.startswith("find="):
+            self.find.setText(page[5:][:100])
+            self.search()
         ui.to_front(self, token)
 
     def closeEvent(self, event):

@@ -258,6 +258,20 @@ class Card(QFrame):
         self.page.count_hidden()
 
 
+class Lights(Row):
+    """Leads to the app that sets the lights of gaming gear, for the pages of the mouse and the keyboard."""
+
+    def __init__(self, page):
+        super().__init__("Lights", "", button("Show app", lambda: page.do(lambda: system.open_app("valcon-store", "--find=OpenRGB"))),
+                         words="rgb led color gaming razer corsair steelseries headset openrgb")
+        self.available = False
+
+    def show_makers(self, makers):
+        self.set_available(makers)
+        if makers:
+            self.set_note(f"OpenRGB from Valcon Store sets the colors of your {' and '.join(makers)} gear.")
+
+
 class Page(QWidget):
     """One page of settings.
 

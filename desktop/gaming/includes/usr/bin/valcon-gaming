@@ -165,9 +165,8 @@ def steps(wanted):
     takes compared to the others."""
     def get(driver, weight):
         return f"Getting {driver.short}", driver.short[0].upper() + driver.short[1:], weight
-    return [*(get(driver, 8) for driver in wanted if not driver.nvidia),
-            ("Getting Steam", "Steam", 40), ("Making the gaming account", "Gaming account", 1),
-            *(get(driver, 100) for driver in wanted if driver.nvidia)]
+    return [("Getting Steam", "Steam", 40), ("Making the gaming account", "Gaming account", 1),
+            *(get(driver, 100) for driver in wanted)]
 
 
 def no_room(wanted):
@@ -200,10 +199,6 @@ def install(password, live=False):
     state.save(finished=False, added_i386="i386" not in foreign(), packages=[], new_account=not kept,
                had_cron_deny=CRON_DENY.exists(), drivers=[driver.name for driver in wanted])
     try:
-        # First, because Steam's 32-bit part of them has to be of the same version.
-        if drivers.MESA in wanted:
-            drivers.install(drivers.MESA, live)
-
         say("\n== Getting Steam")
         if state["added_i386"]:
             run("dpkg", "--add-architecture", "i386")
@@ -230,9 +225,8 @@ def install(password, live=False):
         run("chpasswd", input=f"{USER}:{password}\n", text=True)
         run("runuser", "-u", USER, "--", "env", f"HOME={account().pw_dir}", "/usr/bin/valcon-gaming", "prepare-home", timeout=60)
 
-        for driver in wanted:
-            if driver.nvidia:  # last, because it can end with a code to write down
-                drivers.install(driver, live)
+        for driver in wanted:  # last, because it can end with a code to write down
+            drivers.install(driver, live)
         load().save(finished=True)
     except (Exception, KeyboardInterrupt) as error:
         say(f"\n{error or 'Stopped.'}\nUndoing the changes made so far.")
