@@ -33,7 +33,7 @@ LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", 
 ALIGN = Qt.AlignmentFlag
 # The colors and shapes of desktop/STYLE.md
 STYLE = f"""
-* {{ color: {TEXT}; }}
+* {{ font-family: "Saira Valcon", Inter; color: {TEXT}; }}
 #quiet, #label {{ color: {QUIET}; }}
 #label {{ font-size: 14px; }}
 #error {{ color: #FF8A7A; }}
@@ -755,6 +755,7 @@ def prepare(arguments):
     font = QFont(["Saira Valcon", "Inter"])
     font.setPointSizeF(12)
     app.setFont(font)
+    app.setFont(font, "QLabel")  # KDE has a font of its own for these
     app.setStyleSheet(STYLE)
     return app
 
