@@ -1,5 +1,5 @@
 [services][org.kde.konsole.desktop]
-_launch=Meta+Return
+_launch=Meta+Return\tCtrl+Alt+T
 
 [services][firefox-esr.desktop]
 _launch=Meta+B

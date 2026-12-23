@@ -1,0 +1,167 @@
+Description: Use the stored pictures at the next start
+ KSvg stores every picture that it draws in ~/.cache/plasma_theme_NAME.kcache, and the
+ places of an SVG file's elements in ~/.cache/ksvg-elements. Programs never got anything
+ back from there, for three reasons:
+ .
+  * The store was removed at each start of a program when the theme has a metadata.json
+    instead of a metadata.desktop, as all current themes do.
+  * Plasma sets the selectors when it starts. That emptied the store, also when they were
+    the same as before.
+  * The elements are stored under numbers of 64 bits and were read back as 32 bits, which
+    fails for nearly all of them. So each SVG file was read and parsed again.
+ .
+ With the store in use, one more thing matters: the colors are part of the pictures, and
+ they can change while no program is running. A checksum of them is now part of the store's
+ name.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-22
+---
+--- a/src/ksvg/imageset.cpp
++++ b/src/ksvg/imageset.cpp
+@@ -114,8 +114,13 @@
+ 
+ void ImageSet::setSelectors(const QStringList &selectors)
+ {
++    if (d->selectors == selectors) {
++        return;
++    }
++
+     d->selectors = selectors;
+-    d->scheduleImageSetChangeNotification(PixmapCache | SvgElementsCache);
++    // The pictures are stored by the path of their file: those of the other selectors stay valid
++    d->scheduleImageSetChangeNotification(SvgElementsCache);
+ }
+ 
+ QStringList ImageSet::selectors() const
+--- a/src/ksvg/private/imageset_p.cpp
++++ b/src/ksvg/private/imageset_p.cpp
+@@ -12,6 +12,7 @@
+ #include "imageset.h"
+ #include "svg_p.h"
+ 
++#include <QCryptographicHash>
+ #include <QDir>
+ #include <QFile>
+ #include <QFileInfo>
+@@ -170,18 +171,20 @@
+             }
+             if (!themeVersion.isEmpty()) {
+                 cacheFile += QLatin1String("_v") + themeVersion;
+-                currentCacheFileName = cacheFile + QLatin1String(".kcache");
+             }
+         }
+ 
++        // The colors are part of the pictures, and they can change while no application is running
++        cacheFile += QLatin1Char('_') + colorsId();
++        currentCacheFileName = QLatin1Char('/') + cacheFile + QLatin1String(".kcache");
++
+         // now we check for, and remove if necessary, old caches
+         QDir cacheDir(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation));
+         cacheDir.setNameFilters(QStringList({cacheFileBase}));
+ 
+         const auto files = cacheDir.entryInfoList();
+         for (const QFileInfo &file : files) {
+-            if (currentCacheFileName.isEmpty() //
+-                || !file.absoluteFilePath().endsWith(currentCacheFileName)) {
++            if (!file.absoluteFilePath().endsWith(currentCacheFileName)) {
+                 QFile::remove(file.absoluteFilePath());
+             }
+         }
+@@ -326,6 +329,33 @@
+     Q_EMIT applicationPaletteChange();
+ }
+ 
++QString ImageSetPrivate::colorsId() const
++{
++    QCryptographicHash hash(QCryptographicHash::Md5);
++    const auto add = [&hash](const QBrush &brush) {
++        const QRgb color = brush.color().rgba();
++        hash.addData(QByteArrayView(reinterpret_cast<const char *>(&color), sizeof(color)));
++    };
++    for (const KColorScheme *scheme : {&colorScheme,
++                                       &selectionColorScheme,
++                                       &buttonColorScheme,
++                                       &viewColorScheme,
++                                       &complementaryColorScheme,
++                                       &headerColorScheme,
++                                       &tooltipColorScheme}) {
++        for (int role = 0; role < KColorScheme::NForegroundRoles; ++role) {
++            add(scheme->foreground(KColorScheme::ForegroundRole(role)));
++        }
++        for (int role = 0; role < KColorScheme::NBackgroundRoles; ++role) {
++            add(scheme->background(KColorScheme::BackgroundRole(role)));
++        }
++        for (int role = 0; role < KColorScheme::NDecorationRoles; ++role) {
++            add(scheme->decoration(KColorScheme::DecorationRole(role)));
++        }
++    }
++    return QString::fromLatin1(hash.result().toHex().left(8));
++}
++
+ void ImageSetPrivate::scheduleImageSetChangeNotification(CacheTypes caches)
+ {
+     cachesToDiscard |= caches;
+@@ -337,6 +367,9 @@
+     // qCDebug(LOG_KSVG) << cachesToDiscard;
+     discardCache(cachesToDiscard);
+     cachesToDiscard = NoCache;
++    // With other colors, the next cache has another name
++    delete pixmapCache;
++    pixmapCache = nullptr;
+     Q_EMIT imageSetChanged(imageSetName);
+ }
+ 
+--- a/src/ksvg/private/imageset_p.h
++++ b/src/ksvg/private/imageset_p.h
+@@ -106,6 +106,11 @@
+ 
+     void colorsChanged();
+ 
++    /**
++     * @return a short text that is the same as long as all colors of the pictures are the same
++     **/
++    QString colorsId() const;
++
+ public Q_SLOTS:
+     void scheduledCacheUpdate();
+     void onAppExitCleanup();
+--- a/src/ksvg/private/svg_p.h
++++ b/src/ksvg/private/svg_p.h
+@@ -168,7 +168,8 @@
+      * which is more efficient to do that with the size_t directly rather than a CacheId struct serialization
+      */
+     QHash<size_t, QRectF> m_localRectCache;
+-    QHash<QString, QSet<unsigned int>> m_invalidElements;
++    QHash<QString, QSet<quint64>> m_invalidElements;
++    QSet<QString> m_loadedImages;
+     QHash<QString, QList<QSizeF>> m_sizeHintsForId;
+     QHash<QString, unsigned int> m_lastModifiedTimes;
+ };
+--- a/src/ksvg/svg.cpp
++++ b/src/ksvg/svg.cpp
+@@ -249,17 +249,18 @@
+         return false;
+     }
+ 
+-    auto &elements = m_invalidElements[path];
+-    if (elements.isEmpty()) {
+-        auto list = imageGroup.readEntry("Invalidelements", QList<unsigned int>());
+-        m_invalidElements[path] = QSet<unsigned int>(list.begin(), list.end());
++    if (!m_loadedImages.contains(path)) {
++        m_loadedImages.insert(path);
++
++        const auto list = imageGroup.readEntry("Invalidelements", QList<quint64>());
++        m_invalidElements[path] = QSet<quint64>(list.begin(), list.end());
+ 
+         for (const auto &key : imageGroup.keyList()) {
+             bool ok = false;
+-            uint keyUInt = key.toUInt(&ok);
++            const size_t id = key.toULongLong(&ok);
+             if (ok) {
+                 const QRectF rect = imageGroup.readEntry(key, QRectF());
+-                m_localRectCache.insert(keyUInt, rect);
++                m_localRectCache.insert(id, rect);
+             }
+         }
+     }

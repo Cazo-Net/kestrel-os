@@ -1,0 +1,7 @@
+#!/bin/sh
+# Says "gpu" when a graphics chip draws, and "software" when OpenGL runs on the processor.
+# No answer from eglinfo means that OpenGL does not work at all.
+case $(timeout 10 eglinfo -B -p surfaceless 2>/dev/null | grep -i 'renderer') in
+'' | *llvmpipe* | *softpipe* | *swrast*) echo software ;;
+*) echo gpu ;;
+esac

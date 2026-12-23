@@ -57,7 +57,7 @@ PlasmoidItem {
             refresh();
         }
     }
-    Component.onCompleted: refresh()
+    Component.onCompleted: soon.start()   // the network reports at the start too: ask once for both
 
     P5Support.DataSource {
         id: shell

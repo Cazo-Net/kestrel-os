@@ -1,0 +1,16 @@
+[Unit]
+Description=Find out how the desktop should draw
+# The answer takes a moment, and the desktop needs it first. So look for it while the login
+# screen waits for the password: the graphics driver is ready by then, and so is the processor.
+After=display-manager.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=render video
+CPUSchedulingPolicy=idle
+ExecStart=/usr/lib/valcon/graphics-check
+StandardOutput=truncate:/run/valcon-drawing
+
+[Install]
+WantedBy=graphical.target

@@ -5,10 +5,19 @@
 # disks are added and removed. See fstab(5).
 #
 # <file system>             <mount point>  <type>  <options>  <dump>  <pass>
-UUID=5D9C-20DF                            /boot/efi      vfat    defaults,umask=0077 0 2
-UUID=4a519fbb-3650-4444-9ac1-4185f742596e /boot          ext4    defaults,noatime 0 2
-UUID=0fb76bfe-7928-493c-964e-02eb0127db78 /              ext4    defaults,noatime 0 1
-/swapfile                                 swap           swap    defaults   0 0
+UUID=47C9-F8F8                            /boot/efi      vfat    defaults,umask=0077 0 2
+UUID=129d8d8e-054f-4216-ade3-aca91057a040 /boot          ext4    defaults,noatime 0 2
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /              btrfs   subvol=/@,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /home          btrfs   subvol=/@home,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /root          btrfs   subvol=/@root,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /srv           btrfs   subvol=/@srv,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /var/cache     btrfs   subvol=/@cache,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /var/lib/flatpak btrfs   subvol=/@flatpak,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /var/lib/libvirt btrfs   subvol=/@libvirt,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /var/log       btrfs   subvol=/@log,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /var/tmp       btrfs   subvol=/@tmp,defaults,noatime,compress=zstd:1 0 0
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 /swap          btrfs   subvol=/@swap,defaults,noatime 0 0
+/swap/swapfile                            swap           swap    defaults   0 0
 # /etc/crypttab: mappings for encrypted partitions.
 #
 # Each mapped device will be created in /dev/mapper, so your /etc/fstab
@@ -22,14 +31,25 @@ UUID=0fb76bfe-7928-493c-964e-02eb0127db78 /              ext4    defaults,noatim
 #       for resume support.
 #
 # <name>               <device>                         <password> <options>
-NAME   FSTYPE     SIZE MOUNTPOINTS
-sr0              1024M 
-zram0  swap       3.8G [SWAP]
-vda                60G 
-├─vda1 vfat       100M /boot/efi
-├─vda2             16M 
-├─vda3 BitLocker 29.3G 
-├─vda4 ntfs       600M 
-├─vda5 ext4         1G /boot
-└─vda6 ext4        29G /
-/dev/vda6 ext4
+luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 UUID=f43300b9-cd0b-48e1-90d3-2be2a0f51323     none 
+NAME                                          FSTYPE       SIZE MOUNTPOINTS
+sr0                                                       1024M 
+zram0                                         swap         3.8G [SWAP]
+vda                                                         60G 
+├─vda1                                        vfat         100M /boot/efi
+├─vda2                                                      16M 
+├─vda3                                        BitLocker   29.3G 
+├─vda4                                        ntfs         600M 
+├─vda5                                        ext4           2G /boot
+└─vda6                                        crypto_LUKS   28G 
+  └─luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323 btrfs         28G /var/lib/libvirt
+                                                                /var/log
+                                                                /srv
+                                                                /var/lib/flatpak
+                                                                /var/tmp
+                                                                /var/cache
+                                                                /swap
+                                                                /root
+                                                                /home
+                                                                /
+/dev/mapper/luks-f43300b9-cd0b-48e1-90d3-2be2a0f51323[/@] btrfs
