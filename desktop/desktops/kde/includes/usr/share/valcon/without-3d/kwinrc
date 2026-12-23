@@ -2,3 +2,5 @@
 # [$i] makes it win over the user's own setting, which counts again as soon as there is 3D.
 [Plugins]
 zoomEnabled[$i]=false
+# This part of KWin refuses to share or record the screen without 3D. Our effect valcon-screencast does it then.
+screencastEnabled[$i]=false

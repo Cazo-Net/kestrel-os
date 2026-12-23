@@ -22,8 +22,9 @@ cmake -S "$part/decoration" -B "$part/decoration/build" -DCMAKE_BUILD_TYPE=Relea
 cmake --build "$part/decoration/build" --parallel
 DESTDIR=$(realpath "$out") cmake --install "$part/decoration/build" --strip
 
-# So are the part of crash recovery that lives in the window manager, and screenshots without 3D.
-for plugin in rescue screenshot; do
+# So are the part of crash recovery that lives in the window manager, and what shows the screen to
+# other programs without 3D.
+for plugin in rescue screenshot screencast; do
 	cmake -S "$part/$plugin" -B "$part/$plugin/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$part/$plugin/build" --parallel
 	DESTDIR=$(realpath "$out") cmake --install "$part/$plugin/build" --strip
