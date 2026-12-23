@@ -319,6 +319,20 @@ static void free_console(void)
 		perror("/dev/tty0");
 }
 
+/* Whether a session has the console already. Switching away from it would end that session: SDDM asks for a
+   signal then, and nothing handles it until KWin does. */
+static int console_taken(void)
+{
+	struct vt_mode console = {0};
+	int file = open("/dev/tty0", O_RDWR | O_NOCTTY | O_CLOEXEC), taken;
+
+	if (file < 0)
+		return 0;
+	taken = !ioctl(file, VT_GETMODE, &console) && console.mode == VT_PROCESS;
+	close(file);
+	return taken;
+}
+
 /* Whether the login screen or the desktop has covered this flight. */
 static int covered(const char *before, int flying)
 {
@@ -374,7 +388,8 @@ int main(int arguments, char **argument)
 		XSetErrorHandler(ignore);
 
 	double start = now(), due = start, looked = start, work = 0;
-	while (!ended && now() < start + PATIENCE) {
+	/* A slow computer can need longer than that for the desktop, but then its session has begun. */
+	while (!ended && (now() < start + PATIENCE || (!login && now() < start + 5 * PATIENCE && console_taken()))) {
 		double begin = now();
 		if (flying) {
 			show(number, left, top);
@@ -416,6 +431,8 @@ int main(int arguments, char **argument)
 		/* Now that the login screen shows, everything can start that had to wait for it. */
 		return execl("/bin/sh", "sh", "-c", "rm -rf " LOGIN "; exec systemctl start --no-block " WAITING, NULL);
 	}
+	/* Without --retain-splash, Plymouth switches the console. */
+	ended = ended || console_taken();
 	/* The kernel shows this framebuffer again when a display server has ended. */
 	if (flying)
 		put(0, mode.yres);
