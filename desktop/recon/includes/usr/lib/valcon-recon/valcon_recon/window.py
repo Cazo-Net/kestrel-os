@@ -612,7 +612,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(label("No approved name has a public address. The Hosts table says why for each one.", "muted"))
             return
         self.add(label("Test these hosts?", "heading"))
-        self.add(label("So far nothing has connected to the client's systems. These steps do, and their monitoring may notice:", "muted"))
+        self.add(label(f"So far nothing has connected to the {'program' if self.recon.program else 'client'}'s systems. These steps do, and their monitoring may notice:", "muted"))
         self.add(ui.points(*((ICONS[s.key], s.title, f"{s.does[:1].upper()}{s.does[1:]}.") for s in SECOND)))
         self.boxes = {}
         self.allowed = None
@@ -624,6 +624,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.allowed.toggled.connect(self.count)
             self.add(self.allowed)
             self.add(button("Read all the rules", self.show_rules))
+            if program["header"]:
+                self.add(label("Checks that can't send the program's header are left out.", "small"))
         rows = []
         for name in live:
             b = self.boxes[name] = QCheckBox(name)
@@ -747,7 +749,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(ui.box(surface.Button("The rules", self.show_rules, "book"), surface.Button("New report", lambda: self.write(drafts.Draft()), "plus"), 1, across=True, gap=10))
         if not r.started:
             self.add(label("Ready to scan", "heading"), ui.points(
-                ("search", "First it looks names up", "In public sources and DNS. Nothing connects to the client's systems."),
+                ("search", "First it looks names up", f"In public sources and DNS. Nothing connects to the {'program' if r.program else 'client'}'s systems."),
                 ("hand-stop", "Then it asks you", "It shows the hosts it found and asks before it connects to any of them."),
                 ("report", "At the end you write the report", "Valcon helps you with it, checks it, and you send it to the program.") if r.program else
                 ("report", "At the end you get a report", "Confirm what it found, and make a PDF for the client.")))

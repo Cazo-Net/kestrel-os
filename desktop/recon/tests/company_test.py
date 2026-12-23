@@ -155,10 +155,10 @@ def main():
         check("The host with an excluded page is never contacted", "10.77.0.15" not in seen and "status.northwind.test" not in r.hosts, json.dumps(seen))
         asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]
         with_header = [path for header, path in asked if header == HEADER.split(": ")[1]]
-        without = sorted({path for header, path in asked if header == "-"})
-        # fingerprintx, which names the services, can't send a header. It asks only for the front page.
-        check("The web tools send the program's header", "/.env" in with_header and "/" in with_header and without in ([], ["/"]),
-              f"{len(with_header)} requests with it, {len(asked) - len(with_header)} without, for {without}")
+        without = [path for header, path in asked if header == "-"]
+        # fingerprintx, which names the services, can't send a header. It asks each open port for the front page once at most.
+        check("The web tools send the program's header", "/.env" in with_header and "/" in with_header and set(without) <= {"/"} and len(without) <= sum(map(len, ports.values())),
+              f"{len(with_header)} requests with it, {len(without)} without, for {sorted(set(without))}")
     w.pick("")
     shot("4-map")
     w.views.choose(1)
