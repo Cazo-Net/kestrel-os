@@ -25,6 +25,7 @@ from pages.permissions import Permissions
 from pages.timeline import Timeline
 from pages.updates import Updates
 from pages.about import About
+from pages.games import Games
 
 # Each group is one entry in the list. Its pages are the tabs at the top.
 GROUPS = (("Home", (Overview,)),
@@ -34,4 +35,4 @@ GROUPS = (("Home", (Overview,)),
           ("Power", (Power, Energy)),
           ("Security", (Safety, Security, Permissions, Updates, Timeline, Users)),
           ("Devices", (Keyboard, Pointer, Controllers, Printers, Storage)),
-          ("System", (About, Apps, Region, Accessibility, Everything)))
+          ("System", (About, Apps, Games, Region, Accessibility, Everything)))

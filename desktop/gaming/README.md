@@ -13,10 +13,27 @@ account of its own for games. The image contains no part of Steam.
   programs. Flathub's package may also open other drives and your music and pictures. Valcon takes that
   away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
-  indexing and backups wait. Nothing asks. The switch is in Valcon Gaming, with the frame limit and the frame counter.
+  indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
 - If your graphics card needs another driver for games, Valcon Gaming has a button for it.
 - **Remove Steam** in the same window deletes it, its games and what only it needed.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
+
+### How Valcon notices a game
+
+All of this can be changed under **Games** in Valcon Settings: game mode, its message, the frame limit and the frame
+counter. The page also lists all games with a **Play** button, and adds others: an app that is installed, or a file.
+
+- **Games in Steam.** Steam starts each game through a helper of its own, which Valcon looks for every second while no
+  game runs, and every three seconds during one.
+- **All other programs.** The window manager knows every new window at once ([games.cpp](../desktops/kde/games/games.cpp)).
+  It passes on only windows that fill the screen, and apps that are games in the menu or in the user's list, so other
+  programs cost nothing. Then [check.py](includes/usr/lib/valcon-gaming/check.py) decides: the user's own choice comes
+  first, then the menu's category. A program without a menu entry counts as a game if it fills the screen and uses what
+  games are made with, such as Unity, SDL or Steam's library, or if it is a Windows program.
+- **Mistakes** are corrected with **Not a game** in the list, or by choosing the app under **Add a game**. A game that is in
+  no menu and stays in a small window is not noticed by itself.
+- A game that was added as a file runs like any other program, so it can open the user's files. The frame limit works only in games
+  that run in Steam or in the gaming mode, because only those bring MangoHud.
 
 The sandbox leaves this open:
 
