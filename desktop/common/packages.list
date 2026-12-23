@@ -63,6 +63,10 @@ manpages
 openssh-client
 exfatprogs
 ntfs-3g
+# To look at a network by hand: record packets, follow the way to a computer, ask a name server (dig)
+tcpdump
+traceroute
+bind9-dnsutils
 # Downloaded AppImage programs need this older library to start
 libfuse2t64
 # Security profiles for programs, and the correct time
