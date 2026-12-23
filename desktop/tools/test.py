@@ -129,10 +129,13 @@ def tests(d):
                      f"printf 'aws_key = \"AKIAIOSFODNN7EXAMPLE\"\\n' > creds.txt && git add creds.txt && "
                      f"git -c user.email=t@t -c user.name=t commit -q -m x && "
                      f"gitleaks detect --no-banner -v 2>&1 || true", r"(?i)AKIA|secret|leak"),
-        "whatweb": (f"whatweb --color=never {URL} 2>&1", r"(?i)apache"),
+        # whatweb is Ruby, so start it from a folder with a planted "lib" whose code must not run.
+        "whatweb": (f"mkdir -p {d}/wplanted/lib/digest && cd {d}/wplanted && printf 'STDERR.puts :PLANTED_CODE; exit!\\n' > lib/digest/sha2.rb && "
+                    f"whatweb --color=never {URL} 2>&1", r"(?i)apache"),
         # The test site has no web firewall, so wafw00f should report none.
         "wafw00f": (f"wafw00f {URL} 2>&1", r"(?i)no waf|generic|does not seem"),
-        "arjun": (f"printf 'id\\nfoo\\nbar\\nbaz\\n' > {d}/pnames && arjun -q -m GET -u {URL}/item -w {d}/pnames 2>&1", r"(?i)\bid\b"),
+        # /echo reflects its "q" input, which arjun spots among the decoy names.
+        "arjun": (f"printf 'q\\nfoo\\nbar\\nbaz\\n' > {d}/pnames && arjun -m GET -u {URL}/echo -w {d}/pnames -t 3 2>&1", r"(?i)found: q|detected: q"),
         "dalfox": (f"dalfox url {URL}/echo?q=1 --no-color --no-spinner 2>&1", r"(?i)\[POC\]|triggered|\[V\]"),
     }
 
