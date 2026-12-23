@@ -201,7 +201,11 @@ public:
 	}
 	void run(const char *action) const
 	{
-		w->action(action)->trigger();
+		QAction *a = w->action(action);
+		(void)QTest::qWaitFor([a] {	// it follows what is chosen a moment later
+			return a->isEnabled();
+		}, 5000);
+		a->trigger();
 	}
 	Window *operator->() const
 	{
@@ -1048,19 +1052,18 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 
 		// The arrows go to the next file in the folder, and the window stays
 		press(Qt::Key_Right);
-		QCOMPARE(q->item().text(), QString("b nothing.bin"));
-		QTest::qWait(200);
-		QVERIFY(!text->isVisible());
+		QTRY_COMPARE(q->item().text(), QString("b nothing.bin"));
+		QTRY_VERIFY(!text->isVisible());
 		press(Qt::Key_Left);
-		QCOMPARE(q->item().text(), QString("a notes.txt"));
+		QTRY_COMPARE(q->item().text(), QString("a notes.txt"));
 		QTRY_VERIFY(text->isVisible());
 		w->pane()->view()->setMode(FileView::Details);
 		press(Qt::Key_Down);
-		QCOMPARE(q->item().text(), QString("b nothing.bin"));
+		QTRY_COMPARE(q->item().text(), QString("b nothing.bin"));
 		w->pane()->view()->setMode(FileView::Tiles);
 		if (!Previews::sandbox(Previews::program).isEmpty()) {
 			w.choose({"c red.png"});
-			QCOMPARE(q->item().text(), QString("c red.png"));
+			QTRY_COMPARE(q->item().text(), QString("c red.png"));
 			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::red), 20000);
 			w.choose({"d two pages.pdf"});
 			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
@@ -1073,7 +1076,7 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			QTRY_COMPARE_WITH_TIMEOUT(inside(), QColor(Qt::white), 20000);
 		}
 		w.choose({"e folder"});
-		QCOMPARE(q->item().text(), QString("e folder"));
+		QTRY_COMPARE(q->item().text(), QString("e folder"));
 		press(Qt::Key_Return);	// opens it
 		QVERIFY(!q->isVisible());
 		w.wait();
