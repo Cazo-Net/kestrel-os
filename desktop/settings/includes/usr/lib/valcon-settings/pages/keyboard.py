@@ -2,8 +2,9 @@
 import pathlib
 import re
 
+import mice
 from system import open_app, read, read_int, run, write
-from widgets import Choice, Page, Row, Slider, button
+from widgets import Choice, Lights, Page, Row, Slider, button
 
 RULES = pathlib.Path("/usr/share/X11/xkb/rules/evdev.lst")
 SWITCHES = (("", "No shortcut"), ("grp:alt_shift_toggle", "Alt+Shift"), ("grp:ctrl_shift_toggle", "Ctrl+Shift"),
@@ -92,6 +93,7 @@ class Keyboard(Page):
         self.numbers.control.chosen.connect(lambda v: self.do(lambda: write("kcminputrc", "Keyboard", "NumLock", v)))
         self.caps = card.row("The Caps Lock key is", "", Choice(CAPS), words="capslock remap ctrl escape", advanced=True)
         self.caps.control.chosen.connect(lambda v: self.do(lambda: set_option(("caps:", "ctrl:nocaps"), v)))
+        self.lights = card.add(Lights(self))
         card = self.card("Shortcuts")
         card.row("Valcon's shortcuts", "Windows, workspaces, terminal and launcher.",
                  button("Show", lambda: self.do(lambda: open_app("valcon-customize", "shortcuts"))), words="hotkey keybinding")
@@ -99,7 +101,7 @@ class Keyboard(Page):
     def load(self):
         return {"layouts": current(), "options": options(), "delay": read_int("kcminputrc", "Keyboard", "RepeatDelay", default=600),
                 "rate": read_int("kcminputrc", "Keyboard", "RepeatRate", default=25),
-                "numbers": read_int("kcminputrc", "Keyboard", "NumLock", default=2)}
+                "numbers": read_int("kcminputrc", "Keyboard", "NumLock", default=2), "bright": mice.bright()}
 
     def show_state(self, state):
         chosen = self.chosen = state["layouts"]
@@ -111,6 +113,7 @@ class Keyboard(Page):
         self.delay.control.show_value(state["delay"])
         self.rate.control.show_value(state["rate"])
         self.numbers.control.show_value(state["numbers"])
+        self.lights.show_makers(state["bright"])
 
     def layout_row(self, i, key):
         name = self.variants.get(key) if key[1] else self.plain.get(key[0])

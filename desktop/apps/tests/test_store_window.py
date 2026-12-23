@@ -371,6 +371,23 @@ class TestWindow(unittest.TestCase):
         self.assertFalse(self.w.isMinimized())
         self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
 
+    def test_another_app_asks_for_a_search(self):
+        self.w.come("find=Slow")
+        self.assertEqual((self.w.place(), self.w.find.text()), ("search", "Slow"))
+
+    def test_a_search_before_the_list_is_here(self):
+        base = pathlib.Path(home.name)
+        catalog.build(base / "short.db", [e for e in ENTRIES if e["source"] == "debian"])
+        self.w.catalog = catalog.Catalog(base / "short.db")
+        self.w.come("find=OpenRGB")
+        self.assertIn(window.FETCHING, self.words())
+        job = window.Job([])
+        self.w.freshened(job)                # no internet
+        self.assertIn("Most apps need the internet", self.words())
+        job.answer = {"done": True}
+        self.w.freshened(job)                # the whole list came
+        self.assertIn("OpenRGB", self.cards())
+
     def test_a_double_click_does_not_stop(self):
         self.open("Slow")
         go = self.page.go

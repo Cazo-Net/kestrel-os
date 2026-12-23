@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QColorDialog
 
 import mice
 from system import get, get_all, kde_changed, put, read_bool, read_int, set_effect, write
-from widgets import Choice, Page, Row, Slider, Switch, button
+from widgets import Choice, Lights, Page, Row, Slider, Switch, button, text
 
 KWIN, PATH, DEVICE = "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDevice"
 
@@ -61,6 +61,7 @@ class Pointer(Page):
                     row.control.chosen.connect(lambda on, k=kind, p=key: self.change(k, p, on))
             self.parts[kind] = card, rows
         self.gaming, self.kept = self.card("Kept in the mouse"), None
+        self.lights = self.card().add(Lights(self))
         card = self.card("Pointer")
         self.size = card.row("Pointer size", "", Choice(((24, "Normal"), (36, "Large"), (48, "Very large"), (72, "Huge"))), words="cursor big")
         self.size.control.chosen.connect(lambda v: self.do(lambda: self.set_size(v)))
@@ -81,6 +82,8 @@ class Pointer(Page):
                 rate.show_value(mouse["rate"], f"{mouse['rate']} times")
                 rate.chosen.connect(lambda n, m=mouse: self.do(lambda: mice.set_rate(m, n)))
                 yield Row("Reports per second", of or "More is smoother in games, and uses more battery.", rate, words="polling report rate hz")
+            if mouse.get("battery") is not None:
+                yield Row("Battery", of, text(f"{mouse['battery']} %"), words="charge wireless")
             if len(mouse["modes"]) > 1:
                 light = Choice((n, mice.LIGHTS[n]) for n in mouse["modes"])
                 light.show_value(mouse["light"], "Another effect")
@@ -116,8 +119,8 @@ class Pointer(Page):
 
     def load(self):
         found = pointers()
-        return {**found, "own": mice.mice() if found["mouse"] else [], "size": read_int("kcminputrc", "Mouse", "cursorSize", default=24),
-                "shake": read_bool("kwinrc", "Plugins", "shakecursorEnabled", default=True)}
+        return {**found, "own": mice.mice() if found["mouse"] else [], "bright": mice.bright(),
+                "size": read_int("kcminputrc", "Mouse", "cursorSize", default=24), "shake": read_bool("kwinrc", "Plugins", "shakecursorEnabled", default=True)}
 
     def show_state(self, state):
         supports = {"tapToClick": lambda d: d["tapFingerCount"] > 0, "naturalScroll": lambda d: d["supportsNaturalScroll"],
@@ -137,6 +140,7 @@ class Pointer(Page):
         if state["own"] != self.kept and not any(row.busy() for row in self.gaming.rows):
             self.kept = state["own"]
             self.gaming.replace_rows(self.gaming_rows(self.kept))
+        self.lights.show_makers(state["bright"])
         self.missing.set_available(not state["mouse"] and not state["touchpad"])
         self.size.control.show_value(state["size"], f"{state['size']} pixels")
         self.shake.control.show_value(state["shake"])

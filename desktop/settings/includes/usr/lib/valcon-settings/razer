@@ -1,0 +1,218 @@
+#!/usr/bin/python3 -I
+"""Read and change what a Razer mouse keeps for itself: its sensitivity and reports per second.
+
+    razer list
+    razer dots MOUSE NUMBER
+    razer rate MOUSE NUMBER
+    razer restore
+
+MOUSE is the name that "list" gives. pkexec starts it without a password for an administrator who sits
+at the computer (50-valcon-settings.rules). "restore" runs when a mouse is plugged in, because some
+forget their settings without power. razer-mice.txt has the mice, and nothing is sent to any other.
+"""
+import contextlib
+import fcntl
+import json
+import os
+import pathlib
+import re
+import sys
+import time
+
+HID = pathlib.Path("/sys/bus/hid/devices")
+DEV = pathlib.Path("/dev")
+KNOWN = pathlib.Path(__file__).with_name("razer-mice.txt")
+SAVED = pathlib.Path("/var/lib/valcon-settings/razer.json")
+RATES = 125, 500, 1000, 2000, 4000, 8000
+# A message is 90 bytes: status, number, 5 bytes about its size, class, command, 80 bytes, a checksum and 0.
+SIZE = 90
+BUSY, DONE = 1, 2
+# These want the second message about reports with another number.
+SECOND_FF = "0091", "00b3"
+# These keep their sensitivity in a place of its own.
+KEPT = "002f", "0039"
+
+
+class Silent(Exception):
+    """The mouse sleeps, or doesn't know this message."""
+
+
+def known():
+    found = {}
+    for line in KNOWN.read_text().splitlines():
+        if line and line[0] != "#":
+            product, *numbers, part, wait, dots, rate, kind, name = line.split(None, 9)
+            found[product] = {"product": product, "numbers": [n != "--" and int(n, 16) for n in numbers], "part": int(part),
+                              "wait": int(wait) / 1000, "dots": int(dots), "rate": int(rate), "new": kind == "new", "name": f"Razer {name}"}
+    return found
+
+
+def message(number, group, command, *data, size=None):
+    body = bytearray(SIZE)
+    body[1], body[5], body[6], body[7] = number, len(data) if size is None else size, group, command
+    body[8:8 + len(data)] = bytes(data)
+    for byte in body[2:88]:
+        body[88] ^= byte
+    return bytes(body)
+
+
+def feature(direction, number):
+    """The numbers of the kernel's calls to give a device a message, and to get one."""
+    return direction << 30 | (SIZE + 1) << 16 | ord("H") << 8 | number
+
+
+class Mouse:
+    def __init__(self, path, about, file):
+        self.path, self.about, self.file = path, about, file
+        self.dots_number, self.rate_number, self.battery_number = about["numbers"]
+
+    def ask(self, sent):
+        """Give the mouse a message and return the 80 bytes of its answer."""
+        try:
+            fcntl.ioctl(self.file, feature(3, 6), b"\0" + sent)
+            for _ in range(8):
+                time.sleep(self.about["wait"])
+                got = fcntl.ioctl(self.file, feature(3, 7), bytes(SIZE + 1))[1:]
+                if got[0] != BUSY:
+                    break
+        except OSError as why:
+            raise Silent(why) from None
+        if got[0] != DONE or got[6:8] != sent[6:8]:
+            raise Silent(f"status {got[0]}")
+        return got[8:88]
+
+    def dots(self):
+        got = self.ask(message(self.dots_number, 4, 0x85, int(self.about["product"] in KEPT), size=7))
+        return got[1] << 8 | got[2]
+
+    def set_dots(self, dots):
+        self.ask(message(self.dots_number, 4, 5, 1, *divmod(dots, 256), *divmod(dots, 256), 0, 0))
+
+    def rate(self):
+        if self.about["new"]:
+            step = self.ask(message(self.rate_number, 0, 0xC0, size=1))[1]
+            return 8000 // step if step else 0
+        step = self.ask(message(self.rate_number, 0, 0x85, size=1))[0]
+        return 1000 // step if step else 0
+
+    def set_rate(self, rate):
+        if self.about["new"]:
+            self.ask(message(self.rate_number, 0, 0x40, 0, 8000 // rate))
+            self.ask(message(0xFF if self.about["product"] in SECOND_FF else self.rate_number, 0, 0x40, 1, 8000 // rate))
+        else:
+            self.ask(message(self.rate_number, 0, 5, 1000 // rate))
+
+    def battery(self):
+        return round(self.ask(message(self.battery_number, 7, 0x80, size=2))[1] / 2.55)
+
+    def rates(self):
+        return [rate for rate in RATES if rate <= self.about["rate"]]
+
+    def describe(self):
+        said = {"path": self.path, "name": self.about["name"], "dots": self.dots(), "most": self.about["dots"], "rate": 0, "rates": [], "battery": None}
+        with contextlib.suppress(Silent):
+            if self.rate_number:
+                said |= {"rate": self.rate(), "rates": self.rates()}
+        with contextlib.suppress(Silent):
+            if self.battery_number:
+                said["battery"] = self.battery()
+        return said
+
+
+def paths():
+    """The parts of plugged-in mice that listen: [(name in /sys, what is known)]"""
+    mice, found = known(), []
+    for path in sorted(HID.glob("0003:1532:*")):
+        about = mice.get(path.name[10:14].lower())
+        try:
+            if about and int((path.resolve().parent / "bInterfaceNumber").read_text(), 16) == about["part"]:
+                found.append((path.name, about))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+@contextlib.contextmanager
+def opened(path, about):
+    """The mouse, for one program at a time."""
+    try:
+        name = next((HID / path / "hidraw").iterdir()).name
+        file = os.open(DEV / name, os.O_RDWR | os.O_CLOEXEC)
+    except (OSError, StopIteration):
+        raise Silent("unplugged") from None
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield Mouse(path, about, file)
+    finally:
+        os.close(file)
+
+
+def everyone():
+    found = []
+    for path, about in paths():
+        with contextlib.suppress(Silent), opened(path, about) as mouse:
+            found.append(mouse.describe())
+    return found
+
+
+def saved():
+    try:
+        return json.loads(SAVED.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save(product, what, number):
+    all_ = saved()
+    all_.setdefault(product, {})[what] = number
+    SAVED.parent.mkdir(mode=0o755, exist_ok=True)
+    new = SAVED.with_suffix(".new")
+    new.write_text(json.dumps(all_))
+    new.replace(SAVED)
+
+
+def change(what, path, number):
+    about = dict(paths()).get(path)
+    if not about:
+        raise SystemExit("This mouse is not connected any more.")
+    good = 100 <= number <= about["dots"] if what == "dots" else number in RATES and number <= about["rate"]
+    if not good:
+        raise SystemExit("The mouse can't do that.")
+    try:
+        with opened(path, about) as mouse:
+            (mouse.set_dots if what == "dots" else mouse.set_rate)(number)
+    except Silent:
+        raise SystemExit("The mouse didn't take that. Move it, so that it is awake, and try again.") from None
+    save(about["product"], what, number)
+
+
+def restore():
+    wanted = saved()
+    left = [(path, about) for path, about in paths() if about["product"] in wanted]
+    for _ in range(3):   # a wireless mouse can take a moment
+        for path, about in list(left):
+            with contextlib.suppress(Silent), opened(path, about) as mouse:
+                want = wanted[about["product"]]
+                if "dots" in want and mouse.dots() != want["dots"]:
+                    mouse.set_dots(want["dots"])
+                if "rate" in want and mouse.rate() != want["rate"]:
+                    mouse.set_rate(want["rate"])
+                left.remove((path, about))
+        if not left:
+            break
+        time.sleep(2)
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(everyone()))
+    elif argv == ["restore"]:
+        restore()
+    elif len(argv) == 3 and argv[0] in ("dots", "rate") and re.fullmatch(r"\d{2,5}", argv[2], re.ASCII):
+        change(argv[0], argv[1], int(argv[2]))
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

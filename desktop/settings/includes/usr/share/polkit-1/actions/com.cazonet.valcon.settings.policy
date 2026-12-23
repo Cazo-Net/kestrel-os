@@ -85,6 +85,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/history</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.razer">
+    <description>Change what a Razer mouse keeps</description>
+    <message>Enter your password to change the settings that a Razer mouse keeps.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/razer</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.repair">
     <description>Start the Bluetooth or network adapter again</description>
     <message>Enter your password to start the Bluetooth or network adapter of this computer again.</message>

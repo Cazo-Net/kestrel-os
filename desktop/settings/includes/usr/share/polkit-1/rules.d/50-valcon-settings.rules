@@ -16,3 +16,9 @@ polkit.addRule(function(action, subject) {
 	if (action.id == "com.cazonet.valcon.settings.repair" && subject.local && subject.active && subject.isInGroup("sudo"))
 		return polkit.Result.YES;
 });
+
+// The sensitivity and reports per second of Razer mice. Not for the account for games: it may not change the owner's mouse.
+polkit.addRule(function(action, subject) {
+	if (action.id == "com.cazonet.valcon.settings.razer" && subject.local && subject.active && subject.isInGroup("sudo"))
+		return polkit.Result.YES;
+});

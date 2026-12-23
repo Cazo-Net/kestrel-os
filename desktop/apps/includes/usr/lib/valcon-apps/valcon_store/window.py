@@ -25,6 +25,7 @@ LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
 DAY = 86400
 TABS = ("Discover", "Create", "Develop", "Work", "Updates")
+FETCHING = "Still fetching the full list of apps. What it has shows up here by itself."
 PORTION = 36  # cards that are made at once; more follow while the user scrolls
 # The word on an app's card, for the first of these AppStream categories that it has.
 TAGS = (("Security", "Security"), ("Game", "Game"), ("Development", "Developer"), ("IDE", "Developer"), ("Audio", "Audio"), ("Video", "Media"),
@@ -117,6 +118,7 @@ class Window(QMainWindow):
         self.turn = int(time.time() // DAY) % max(1, len(self.featured))  # another one every day
         self.read_installed()
         self.show_tab("Discover")
+        self.fetching = True  # until freshen() knows better
         QTimer.singleShot(1200, self.freshen)  # after the first picture is there
 
     @staticmethod
@@ -169,13 +171,17 @@ class Window(QMainWindow):
         except OSError:
             old = True
         have = catalog.Catalog.info(catalog.CACHE / "catalog.db")
-        if old or have.get("made_from") != catalog.stamp(catalog.sources()):
+        self.fetching = old or have.get("made_from") != catalog.stamp(catalog.sources())
+        if self.fetching:
             self.run(Job(["/usr/bin/nice", *WORKER, "refresh"], then=self.freshened))
         self.look_for_updates()
         pictures.tidy()
 
     def freshened(self, job):
+        self.fetching = False
         if not job.answer.get("done"):
+            if self.place() == "search" and self.stack.currentWidget().words == FETCHING:
+                self.search()
             return
         before = self.discover_keys()
         self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
@@ -423,12 +429,18 @@ class Window(QMainWindow):
             return
         found = self.catalog.search(text)
         other = catalog.instead_of(text, self.picks["instead"])
-        note = "" if found or self.own(text) else "Nothing has this name."
+        note = "" if found or self.own(text) else self.nothing()
         if other and not any(a["name"].lower().startswith(text.lower()) for a in found):  # "Visual Studio Code" isn't "Visual Studio"
             use = self.catalog.by_keys(other["use"])
             found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
             note = self.instead(other, use)
         self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
+
+    def nothing(self):
+        """Why a search found nothing: the image has only Debian's list, and Flathub's comes over the internet."""
+        if self.catalog.rows("SELECT 1 FROM offer WHERE source = 'flathub' LIMIT 1"):
+            return "Nothing has this name."
+        return FETCHING if self.fetching else "Nothing here has this name. Most apps need the internet to show up."
 
     @staticmethod
     def instead(entry, apps):
@@ -927,6 +939,9 @@ class Window(QMainWindow):
         """The store was started again: one window, so that two never install at the same time."""
         if page.startswith("open=/"):
             self.open_installer(page[5:])
+        elif page.startswith("find="):
+            self.find.setText(page[5:][:100])
+            self.search()
         ui.to_front(self, token)
 
     def closeEvent(self, event):

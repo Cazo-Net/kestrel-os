@@ -448,6 +448,15 @@ lights. `ratbagd` talks to the mouse. It starts when the page opens and ends whe
 anything. Only an administrator's account may use it, because such a mouse can type commands with
 one button, and the account for games must not be able to change that.
 
+Razer's mice are not in `ratbagd`, so `lib/valcon-settings/razer` talks to 82 of them. OpenRazer, the
+usual driver, needs a compiler and a module for the kernel, and lets every program of the user read
+the keys of Razer's keyboards. Valcon's tool only sends the few messages about sensitivity, reports
+and battery, and `settings/tests/test_razer.py` compares each with what OpenRazer sends. Some mice
+forget their settings without power, so `valcon-razer.service` gives them back when one is plugged in.
+`settings/tests/usb_mouse.py` plugs a pretended Razer mouse into a test machine.
+
+For the lights of mice, keyboards and headsets, both pages lead to OpenRGB in the store.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
@@ -484,5 +493,5 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - The phone link has only met another KDE Connect, never a real phone.
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
-- Gaming mice were tried with ratbagd's own pretend mouse, never with a real one.
+- Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.
