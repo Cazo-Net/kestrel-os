@@ -1,5 +1,5 @@
 """The Valcon Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
-the place to start from: it gets Steam and Heroic, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
+the place to start from: it gets Steam, Heroic and GeForce NOW, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
 import importlib.machinery
 import importlib.util
 import os
@@ -20,13 +20,17 @@ _loader.exec_module(gaming)
 # The line above adds the folders that these are in.
 import anticheat
 import frames
-import heroic
 import steam
+import windows
+from flatpaks import GEFORCENOW, HEROIC
 from valcon_apps import addon, single, ui
 from valcon_apps.job import REFUSED
 from valcon_apps.scene import AS_ROOT, HEIGHT, WIDTH, Field, Link, Main, Pick, Stage, Strip, Switch, Words
 from valcon_graphics import cards, drivers
 from valcon_graphics.window import approval, leave
+
+
+NVIDIA = "https://www.nvidia.com/en-us/geforce-now/"
 
 
 def browse(address):
@@ -81,7 +85,7 @@ class Offer(Stage):
             button = Main("Add gaming", self.ask_password)
         self.fill(Words("Gaming", "giant"), 10, Words("Adds Steam and the right driver for your graphics card. Epic, GOG and "
                   "Amazon games work too. All run in an account of their own, away from your client work.", "lead"), 26, button, 12,
-                  Link("What it changes", self.show_changes), 2, Words(note, "note", accent=True),
+                  Link("What it changes", self.show_changes), Link("Fortnite and Call of Duty", self.show_refused), 2, Words(note, "note", accent=True),
                   strip=Strip(card_fact(lambda card: next((f"Gets {d.short}" for d in drivers.for_games() if d.nvidia == card.nvidia
                                                            and not card.virtual), None)),
                               fact("Steam", "From Valve", "Closed source, on Valve's terms"),
@@ -132,7 +136,7 @@ class Offer(Stage):
             text = "Your screen locks, and the login screen opens. Log in there as gaming, with the password you chose for it."
             button = Main("Go to the gaming account", lambda: QProcess.startDetached(TOOL, ["play"]))
         self.fill(Words("Ready", "giant"), 10, Words(text, "lead"), 26, button, 12,
-                  Link("Fortnite and other strict anti-cheat", self.show_anticheat), Link("Good to know", self.show_warnings),
+                  Link("Fortnite and Call of Duty", self.show_refused), Link("Good to know", self.show_warnings),
                   Link("Remove gaming", self.ask_removal),
                   strip=Strip(card_fact(), fact("Account", "gaming", "It can't open your home folder"),
                               fact("Client work", "Close it first", "Games can see which programs run"),
@@ -140,6 +144,37 @@ class Offer(Stage):
 
     def show_warnings(self):
         self.open_sheet("Good to know", [("", text) for text in gaming.WARNINGS] + [Link("Read Valve's terms", partial(browse, gaming.TERMS))])
+
+    def show_refused(self, problem=""):
+        """The ways to play games whose anti-cheat refuses Linux."""
+        beside, added = windows.entry(), gaming.status() == "installed"
+        text = "Fortnite and Call of Duty refuse most Linux computers. GeForce NOW plays both over the internet" + \
+               (", in the gaming account." if added else ". Add gaming first, then find it in the gaming account.")
+        if beside:
+            text += " Or play them in your Windows."
+        button = Main("Restart into Windows", self.start_windows) if beside else \
+            Main("Go to the gaming account", lambda: QProcess.startDetached(TOOL, ["play"])) if added else None
+        fits = all(good for _name, good, _text in anticheat.checks())
+        self.fill(Words("Ways to play", "title"), 12, Words(problem or text, "lead", accent=bool(problem)),
+                  *([26, button] if button else []), 12, *([Link("Fortnite's beta for Linux", self.show_anticheat)] if added else []),
+                  Link("About GeForce NOW", partial(browse, NVIDIA)), Link("Back", self.show_state),
+                  strip=Strip(fact("GeForce NOW", "Both games", "Over the internet, from NVIDIA"),
+                              fact("Windows", "Both games" if beside else "Not found", "On this computer" if beside else "Not on this computer"),
+                              fact("Fortnite on Linux", "Beta", "This computer qualifies" if fits else "This computer doesn't qualify yet"),
+                              fact("Call of Duty on Linux", "Refused", "By its makers, on every Linux")))
+
+    def start_windows(self):
+        self.work([AS_ROOT, TOOL, "windows"], [("Preparing the start", "Windows", 1)], self.windows_ready)
+
+    def windows_ready(self, code, text):
+        if code in REFUSED:
+            self.show_refused("Nothing was changed, because the password was not given.")
+        elif code:
+            self.failed(text, self.show_refused)
+        else:
+            self.fill(Words("Restart", "giant"), 10, Words("The next start is Windows. After that, your computer starts as usual.", "lead"), 26,
+                      Main("Restart", partial(leave, "Reboot")), 12, Link("Back", self.show_state), strip=self.strip)
+            leave("Reboot")
 
     def show_anticheat(self, problem=""):
         found = anticheat.checks()
@@ -153,7 +188,7 @@ class Offer(Stage):
             button = Main("Restart for them", self.start_strict)
         self.fill(Words("Strict anti-cheat", "title"), 12, Words(problem or text, "lead", accent=bool(problem or missing)),
                   *([26, button] if button else []), 12, Link("Epic's conditions", partial(browse, anticheat.EPIC)),
-                  Link("Back", self.show_state),
+                  Link("Back", self.show_refused),
                   strip=Strip(*(fact(name, "Yes" if good else "Not yet", "" if good and text in ("On", "Found") else text)
                                 for name, good, text in found)))
 
@@ -211,7 +246,7 @@ class Home(Stage):
 
     def come_to(self, page):
         if not self.job:
-            self.launcher = heroic if page.startswith("heroic") else steam
+            self.launcher = gaming.LAUNCHERS.get(page.removesuffix("-stopped"), steam)
             self.show_state(f"{self.launcher.NAME} stopped right after it started." if page.endswith("-stopped") else "")
 
     def ask_monitor(self):
@@ -226,30 +261,38 @@ class Home(Stage):
     def show_state(self, problem=""):
         self.opening = False
         self.looking.stop()
-        name = self.launcher.NAME
+        name, streams = self.launcher.NAME, self.launcher is GEFORCENOW
         if number := self.launcher.running():
-            text, button = f"{name} is open. What you change below works in a running game at once.", Main(f"Go to {name}", self.play)
+            text = f"{name} is open." + " What you change below works in a running game at once." * (not streams)
+            button = Main(f"Go to {name}", self.play)
             if not self.watch:
                 self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
                 self.watch.activated.connect(self.launcher_ended)
+        elif streams and (card := cards.fastest()) and card.virtual:
+            text, button = "GeForce NOW needs a real graphics card. It doesn't open in a virtual machine.", None
         elif self.launcher.ready():
-            text = "Your games are in Steam. Most Windows games start there too." if self.launcher is steam else \
-                   "Your games from Epic, GOG and Amazon are in Heroic."
+            text = {steam: "Your games are in Steam. Most Windows games start there too.",
+                    HEROIC: "Your games from Epic, GOG and Amazon are in Heroic.",
+                    GEFORCENOW: "Games run on NVIDIA's computers, and you play them here. Games that cost money, you buy as usual."}[self.launcher]
             button = Main(f"Open {name}", self.play)
         else:
-            text = "Steam comes straight from Valve and keeps itself up to date. The first time, it is a 1 GB download." \
-                   if self.launcher is steam else "Heroic opens your games from Epic, GOG and Amazon. It is free and open " \
-                   "source, and its makers publish it on Flathub. The first time, it is a 1.6 GB download."
+            text = {steam: "Steam comes straight from Valve and keeps itself up to date. The first time, it is a 1 GB download.",
+                    HEROIC: "Heroic opens your games from Epic, GOG and Amazon. It is free and open source, and its makers publish it "
+                    "on Flathub. The first time, it is a 1.6 GB download.",
+                    GEFORCENOW: "Games run on NVIDIA's computers, and you play them here. The first time, it is a 1.1 GB download."}[self.launcher]
             button = Main("Try again" if problem else f"Get {name}", self.fetch)
         self.button = button
-        if self.launcher is steam:
-            links = [Link("Epic, GOG and Amazon games", partial(self.turn_to, heroic)), Link("Valve's terms", partial(browse, gaming.TERMS))]
-        else:
-            links = [Link("Steam", partial(self.turn_to, steam)), Link("About Heroic", partial(browse, "https://heroicgameslauncher.com/"))]
+        others = {steam: "Steam", HEROIC: "Epic, GOG and Amazon games", GEFORCENOW: "Fortnite and Call of Duty"}
+        links = [Link(title, partial(self.turn_to, launcher)) for launcher, title in others.items() if launcher is not self.launcher]
+        links += {steam: [Link("Does my game work?", partial(browse, "https://www.protondb.com/")), Link("Valve's terms", partial(browse, gaming.TERMS))],
+                  HEROIC: [Link("Does my game work?", partial(browse, "https://www.protondb.com/")),
+                           Link("About Heroic", partial(browse, "https://heroicgameslauncher.com/"))],
+                  GEFORCENOW: [Link("Plans and countries", partial(browse, NVIDIA + "partners/")),
+                               Link("NVIDIA's terms", partial(browse, NVIDIA + "terms-of-use/"))]}[self.launcher]
         note = "Security mode is on. A controller that you plug in now stays off, and some games may not start. " \
                "You can turn it off in your work account." if security_mode() else ""
-        self.fill(Words("Play", "giant"), 10, Words(problem or text, "lead", accent=bool(problem)), 26, button, 12, links[0],
-                  Link("Does my game work?", partial(browse, "https://www.protondb.com/")), links[1], 2, Words(note, "note", accent=True),
+        self.fill(Words("Play", "giant"), 10, Words(problem or text, "lead", accent=bool(problem)), *([26, button] if button else []), 12,
+                  *links, 2, Words(note, "note", accent=True),
                   strip=self.controls())
 
     def turn_to(self, launcher):
@@ -259,7 +302,7 @@ class Home(Stage):
 
     def fetch(self):
         name = self.launcher.NAME
-        self.work([TOOL, "--progress", "fetch", name.lower()], [(f"Getting {name}", name, 1)], self.fetched, note="Starting", strip=self.strip)
+        self.work([TOOL, "--progress", "fetch", self.launcher.KEY], [(f"Getting {name}", name, 1)], self.fetched, note="Starting", strip=self.strip)
 
     def fetched(self, code, text):
         if code:
@@ -270,7 +313,7 @@ class Home(Stage):
 
     def play(self):
         """Open the launcher. This window goes when the launcher's one has come, and comes back when it ends."""
-        QProcess.startDetached(TOOL, ["play", *["heroic"] * (self.launcher is heroic)])
+        QProcess.startDetached(TOOL, ["play", *[self.launcher.KEY] * (self.launcher is not steam)])
         self.opening, self.shown, self.waited = True, 0, 0
         self.looking.start()
         self.setFocus()
@@ -297,6 +340,9 @@ class Home(Stage):
 
     def controls(self):
         """The strip. Every change in it works at once."""
+        if self.launcher is GEFORCENOW:  # MangoHud has no part in it
+            return Strip(card_fact(), self.monitor_fact(), fact("Connection", "25 Mbit/s", "For 1080p at 60 frames a second"),
+                         fact("Plans", "By country", "Not every country has a free one"))
         limit, shown = frames.hud()
         speed = round(self.monitor.speed) if self.monitor else 60
         usual = {number for number in (30, 60, 120, speed) if number <= speed and (number > 30 or speed <= 75)}
