@@ -110,8 +110,16 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
 
-`Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
-puts the new part below.
+`Alt+S` splits the terminal in the direction that fits, and `Alt+Shift+S` puts the new part below.
+
+`Tab` completes commands, folders and files. It finds `Documents` when you type `doc`, and shows
+at once what fits if there is more than one. `Shift+Tab` goes through them.
+
+`Meta+Shift+S` takes a screenshot of an area: draw around it and let go. `Print` takes the whole
+screen and `Meta+Print` the active window. Each picture is copied, and saved in
+`Pictures/Screenshots`. KWin can only do this with 3D graphics, so without them, as in a virtual
+machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it. Recording the screen
+still needs 3D graphics.
 
 The top bar appears when the pointer touches the top edge of the screen, and hides again
 after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
@@ -271,6 +279,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/ksvg/` | Builds KDE's KSvg library with two fixes, see [Keep it fast](#keep-it-fast) |
+| `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and dock entries |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher |
