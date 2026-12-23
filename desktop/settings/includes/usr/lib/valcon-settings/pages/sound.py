@@ -2,6 +2,7 @@
 import json
 import pathlib
 
+import fixes
 from system import read_bool, run, write
 from widgets import Choice, Page, Row, Slider, Switch, button
 
@@ -23,6 +24,7 @@ class Sound(Page):
     also = ("audio", "volume", "microphone")
     note = "Speakers, microphones and the volume of each program."
     words = "audio volume speaker microphone mute music"
+    fix = ("No sound?", "silent quiet speakers headphones", fixes.sound)
     more = (("kcm_pulseaudio", "Channels, balance and device details"), ("kcm_soundtheme", "Notification sounds"))
 
     def build(self):
