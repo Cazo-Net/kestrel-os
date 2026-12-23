@@ -7,9 +7,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QLocale, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QFileSystemWatcher, QLocale, QPoint, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QFormLayout, QHeaderView, QLineEdit,
                                QListWidgetItem, QMainWindow, QMenu, QProgressBar, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
                                QTreeWidget, QTreeWidgetItem)
 
@@ -383,38 +383,39 @@ class Window(ui.ThemeWatch, QMainWindow):
     # The overview
 
     def make_overview(self):
-        self.status, self.detail = label("", "title"), label("", muted=True)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
-        self.backup_button = button("Back up now", lambda: self.ask_worker("backup"), main=True)
-        self.stop_button = button("Stop", self.stop_worker)
-        self.restore_button = button("Restore files", self.show_restore, "edit-undo")
+        self.backup_button = surface.Button("Back up now", lambda: self.ask_worker("backup"), "download", main=True)
+        self.stop_button = surface.Button("Stop", self.stop_worker)
+        self.restore_button = surface.Button("Restore files", self.show_restore, "history")
         more = QMenu(self)
         self.test_action = more.addAction(QIcon.fromTheme("dialog-ok-apply"), "Test the newest backup", lambda: self.ask_worker("test"))
         self.key_action = more.addAction(QIcon.fromTheme("document-save"), "Save a copy of the key", self.save_key)
         self.other_action = more.addAction(QIcon.fromTheme("drive-removable-media"), "Use another disk or server", self.show_place)
-        self.more = button("More", lambda: None)
-        self.more.setMenu(more)
+        self.more = surface.Button("More", lambda: more.popup(self.more.mapToGlobal(QPoint(0, self.more.height() + 4))), "dots")
         self.problem = label("", select=True)
-        self.problem_button = button("Show", self.show_warnings)
-        self.problem_card = ui.Card(box(self.problem, self.problem_button, across=True))
         self.problem.setSizePolicy(self.problem.sizePolicy().Policy.Expanding, self.problem.sizePolicy().Policy.Preferred)
+        self.problem_button = surface.Button("Show", self.show_warnings)
+        self.problem_card = ui.Card(box(self.problem, self.problem_button, across=True))
         self.folders, self.leave_out = box(gap=4), box(gap=4)
-        self.when = QComboBox()
-        for key, text in WHEN:
-            self.when.addItem(text, key)
-        self.when.activated.connect(self.change_when)
-        self.when_note = label("", "note")
+        self.when = surface.Segments(WHEN, 26)
+        self.when.chosen.connect(self.change_when)
         self.when.setAccessibleName("When")
-        return in_middle(
-            self.status, self.detail, self.progress,
-            box(self.backup_button, self.stop_button, self.restore_button, self.more, 1, across=True), self.problem_card,
-            ui.Card(label("What is copied", "heading"), self.folders,
-                    box(button("Add folder", lambda: self.add_folder("folders"), "list-add"), 1, across=True),
-                    label("Left out", "strong"), self.leave_out,
-                    label("Caches, the trash and apps from the store are always left out.", "note"),
-                    box(button("Leave out a folder", lambda: self.add_folder("leave_out"), "list-remove"), 1, across=True)),
-            ui.Card(box(label("When", "heading"), 1, self.when, across=True), self.when_note))
+        self.when_note = label("", "note")
+        page = ui.Opening(
+            "stack", " ", " ", self.problem_card,
+            ui.Card(box(label("When", "heading"), 1, self.when, across=True), self.when_note),
+            ui.Sides(
+                ui.Card(label("What is copied", "heading"), self.folders, 1,
+                        box(surface.Button("Add folder", lambda: self.add_folder("folders"), "plus"), 1, across=True)),
+                ui.Card(label("What is left out", "heading"), self.leave_out,
+                        label("Caches, the trash and apps from the store are always left out.", "note"), 1,
+                        box(surface.Button("Leave out a folder", lambda: self.add_folder("leave_out"), "minus"), 1, across=True)),
+                shares=(1, 1)),
+            actions=[self.backup_button, self.stop_button, self.restore_button, self.more], wide=940)
+        self.status, self.detail = page.title, page.note
+        page.speech.layout().insertWidget(3, self.progress)     # between the words and the buttons
+        return page
 
     def show_overview(self):
         self.setWindowTitle("Valcon Backup")
@@ -425,12 +426,14 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def refresh(self):
         s, now, asked = settings.state(), settings.read(settings.RUN / "progress"), settings.asked()
-        self.busy = asked or bool(now) and settings.running()
+        was, self.busy = self.busy, asked or bool(now) and settings.running()
         where = ui.plain(places.name(self.config["target"]))
         for w in (self.progress, self.stop_button):
             w.setVisible(self.busy)
         for w in (self.backup_button, self.restore_button):
             w.setVisible(not self.busy)
+        if was != self.busy and self.more.hasFocus():     # it got the keyboard when the button beside it went away
+            (self.stop_button if self.busy else self.backup_button).setFocus()
         for a in (self.test_action, self.key_action, self.other_action):
             a.setEnabled(not self.busy)
         if self.busy:
@@ -491,7 +494,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 layout.addLayout(box(label(ui.plain(short(path)), wrap=False), 1, b, across=True))
             if not self.config[key] and empty:
                 layout.addWidget(label(empty, muted=True))
-        self.when.setCurrentIndex(self.when.findData(self.config["when"]))
+        self.when.show_value(self.config["when"])
         disk = self.config["target"]["kind"] == "disk"
         self.when_note.setText("You start each backup here. This computer does not keep the passphrase." if self.config["when"] == "hand" else
                                "Between backups nothing runs. " + ("If the disk is not connected, the backup starts when you connect it."
@@ -546,7 +549,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             then()
 
     def change_when(self):
-        when = self.when.currentData()
+        when = self.when.value()
 
         def change():
             self.config["when"] = when
