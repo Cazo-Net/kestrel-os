@@ -7,6 +7,8 @@ from system import read_bool, run, write
 from widgets import Choice, Page, Row, Slider, Switch, button
 
 TEST = pathlib.Path("/usr/share/sounds/freedesktop/stereo/audio-test-signal.oga")
+CLEAR = pathlib.Path("/usr/lib/valcon-settings/clear-voice.conf")
+CLEAR_ON = pathlib.Path.home() / ".config/pipewire/filter-chain.conf.d/valcon-clear-voice.conf"
 CHIME = pathlib.Path("/usr/share/sounds/freedesktop/stereo/complete.oga")
 
 
@@ -17,6 +19,15 @@ def listed(kind):
 def percent(thing):
     levels = [int(channel["value_percent"].strip("% ")) for channel in thing["volume"].values()]
     return max(levels, default=0)
+
+
+def set_clear(on):
+    CLEAR_ON.unlink(missing_ok=True)
+    if on:
+        CLEAR_ON.parent.mkdir(parents=True, exist_ok=True)
+        CLEAR_ON.symlink_to(CLEAR)
+        run("systemctl", "--user", "enable", "filter-chain.service")
+    run("systemctl", "--user", "restart", "filter-chain.service")
 
 
 class Sound(Page):
@@ -36,7 +47,11 @@ class Sound(Page):
         self.profile.control.chosen.connect(lambda v: self.do(lambda: run("pactl", "set-card-profile", self.sound_card, v)))
         self.loud = out.row("Allow more than 100 %", "Louder, but it can distort.", Switch(), words="boost amplify", advanced=True)
         self.loud.control.chosen.connect(lambda on: self.do(lambda: write("plasmaparc", "General", "RaiseMaximumVolume", on)))
-        self.into = self.side(self.card("Input"), "source", "Microphone", "input device recording")
+        into = self.card("Input")
+        self.into = self.side(into, "source", "Microphone", "input device recording")
+        self.clear = into.row("Clear voice", "Takes noise and echo out of your voice, in calls, games and recordings.", Switch(),
+                              words="noise suppression cancelling echo background fan keyboard krisp rtx broadcast discord call meeting")
+        self.clear.control.chosen.connect(lambda on: self.do(lambda: set_clear(on)))
         self.programs = self.card("Programs")
         other = self.card("System")
         self.events = other.row("Notification sounds", "", Switch(), words="event beep")
@@ -57,9 +72,9 @@ class Sound(Page):
     def load(self):
         info = json.loads(run("pactl", "-f", "json", "info"))
         return {"sink": ([s for s in listed("sinks") if s["name"] != "auto_null"], info.get("default_sink_name")),
-                "source": ([s for s in listed("sources") if not s["name"].endswith(".monitor")], info.get("default_source_name")),
+                "source": ([s for s in listed("sources") if not s["name"].endswith(".monitor") and s["name"] != "valcon-clear-voice"], info.get("default_source_name")),
                 "programs": listed("sink-inputs"), "cards": listed("cards"),
-                "loud": read_bool("plasmaparc", "General", "RaiseMaximumVolume"),
+                "clear": CLEAR_ON.exists(), "loud": read_bool("plasmaparc", "General", "RaiseMaximumVolume"),
                 "events": read_bool("kdeglobals", "Sounds", "Enable", default=True),
                 "keys": read_bool("plasmaparc", "General", "AudioFeedback", default=True)}
 
@@ -87,6 +102,8 @@ class Sound(Page):
             self.profile.control.set_options((name, p["description"]) for name, p in owner["profiles"].items()
                                              if p.get("available", True) or name == owner["active_profile"])
             self.profile.control.show_value(owner["active_profile"])
+        self.clear.set_available(state["source"][0])
+        self.clear.control.show_value(state["clear"])
         self.loud.control.show_value(state["loud"])
         self.events.control.show_value(state["events"])
         self.keys.control.show_value(state["keys"])

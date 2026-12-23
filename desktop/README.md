@@ -465,6 +465,14 @@ letters. KWin starts it and passes the keys through it, so apps need no setting.
 suggestions stay off, because they would send what is typed to a server. The lock screen always takes
 the plain keys. The code is `lib/valcon-settings/scripts.py`.
 
+### Clear voice
+
+Sound, Clear voice takes noise and echo out of the microphone for every app that listens to it. PipeWire already
+brings WebRTC's clean-up, so nothing is installed and nothing leaves the computer. The switch links
+`lib/valcon-settings/clear-voice.conf` into the configuration of PipeWire's filter chain. It follows the
+chosen microphone, and works only while an app listens. In QEMU, steady noise got 14 dB quieter while a
+voice kept its level, and the sound of the speakers disappeared from the microphone.
+
 ### Controllers
 
 Devices, Controllers shows every game controller, wheel and flight stick with its battery. The drawing
@@ -520,6 +528,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
 - Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
 - The power limit of graphics cards was only tried with pretended cards.
