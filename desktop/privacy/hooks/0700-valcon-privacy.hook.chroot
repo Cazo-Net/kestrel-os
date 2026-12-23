@@ -4,3 +4,7 @@ set -e
 systemctl disable tor.service
 # nftables.service would load an empty rule set at startup. The block loads its own.
 systemctl disable nftables.service
+# Looks, after joining a network, whether it wants a sign-in first.
+systemctl --global enable valcon-signin.path valcon-signin.service
+# Unbound answers only this computer, and only while private name lookups are on (valcon-names.service).
+systemctl disable unbound.service unbound-resolvconf.service

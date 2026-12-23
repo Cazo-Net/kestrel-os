@@ -64,6 +64,9 @@ class Window(ui.ThemeWatch, QWidget):
         file.lines.insertLayout(3, ui.box(self.choice, self.add, self.free, self.remove, 1, across=True, margins=(0, 10, 0, 0)))
         return surface.Rows(file, surface.Row("Block everything outside the VPN", "If the VPN drops, you have no internet until it is back. Printers "
                                               "and other devices on your network are blocked too.", self.block, "hand-stop"),
+                            surface.Row("Sign in to a network", "Hotels, trains and cafés often want that first. Their page opens in a window of its own, "
+                                        "and a VPN or the block rests until you are online.",
+                                        ui.button("Sign in…", lambda: QProcess.startDetached(TOOL, ["signin"])), "wifi"),
                             surface.Row("Scans use the VPN as well", "Tell your client the VPN's address before you test through it.", icon="radar-2"))
 
     def browser_part(self):
@@ -87,6 +90,7 @@ class Window(ui.ThemeWatch, QWidget):
         for kind, tile in self.rows.items():
             where = now["routes"][kind]
             tile.say("Blocked" if where == "outside" and now["block"] == "on" else
+                     "Encrypted" if kind == "DNS" and now.get("names") and where == "outside" else
                      {"vpn": "Through the VPN", "none": "Not available"}.get(where, "Your normal connection"))
         names = [(c.get_id(), c.get_uuid()) for c in known]
         if names != [(self.choice.itemText(i), self.choice.itemData(i)) for i in range(self.choice.count())]:
@@ -240,6 +244,39 @@ def browse(args):
     session.stopped.set()
     thread.join()
     return result[0] if result else 0
+
+
+def sign_in():
+    """Ask before the protection rests, open the page, and say how it went."""
+    import signin
+    app = application("valcon-signin", "valcon-privacy")
+    app.setQuitOnLastWindowClosed(False)
+
+    def box(icon, title, words):
+        found = QMessageBox(icon, "Sign in to a network", title)
+        found.setTextFormat(Qt.TextFormat.PlainText)
+        found.setInformativeText(words)
+        return found
+    if what := signin.in_the_way():
+        ask = box(QMessageBox.Icon.Warning, f"Your {what} will be off until you are signed in.",
+                  "Until then, other programs on this computer can reach the internet without it. It comes back as soon as you are online, "
+                  "when you close the page, or after ten minutes.")
+        go = ask.addButton("Sign in", QMessageBox.ButtonRole.AcceptRole)
+        ask.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        ask.exec()
+        if ask.clickedButton() is not go:
+            return 1
+    job = QProcess()
+
+    def ended(code, _status):
+        error = bytes(job.readAllStandardError()).decode(errors="replace").strip()
+        if code:
+            box(QMessageBox.Icon.Information, "There is no internet yet.", error.splitlines()[-1] if error else
+                "The network has not let this computer in. Open the page again, or ask the people who run the network.").exec()
+        app.exit(code)
+    job.finished.connect(ended)
+    job.start(TOOL, ["signin", "--go"])
+    return app.exec()
 
 
 def main():
