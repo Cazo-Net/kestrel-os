@@ -15,6 +15,7 @@ import os
 import re
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -210,12 +211,18 @@ class Sealed(Engagement):
     def add(self, paths):
         """Copy files of the user into inbox/, which the workspace can read and not change. Returns how many."""
         for path in map(Path, paths):
-            n, target = 1, self.inbox / path.name
-            while target.exists() or target.is_symlink():
-                n += 1
-                target = self.inbox / f"{path.stem}-{n}{path.suffix}"
-            with open(path, "rb") as old, open(target, "xb") as new:
-                shutil.copyfileobj(old, new)
+            # O_NONBLOCK so a pipe or device left in the user's way cannot hang the window; a folder or special file is refused.
+            old = open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb")
+            with old:
+                if not stat.S_ISREG(os.fstat(old.fileno()).st_mode):
+                    raise OSError(f"{path.name} is not a file.")
+                os.set_blocking(old.fileno(), True)
+                n, target = 1, self.inbox / path.name
+                while target.exists() or target.is_symlink():
+                    n += 1
+                    target = self.inbox / f"{path.stem}-{n}{path.suffix}"
+                with open(target, "xb") as new:
+                    shutil.copyfileobj(old, new)
         self.log("files added", files=[p.name for p in map(Path, paths)])
         return len(paths)
 
