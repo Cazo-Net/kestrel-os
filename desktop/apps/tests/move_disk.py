@@ -29,7 +29,10 @@ os.setxattr(sys.argv[1], "system.ntfs_attrib", flags)"""
 
 
 def sudo(*argv):
-    return subprocess.run(["sudo", *argv], check=True, capture_output=True, text=True).stdout.strip()
+    done = subprocess.run(["sudo", *argv], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"{' '.join(argv[:2])}: {done.stderr.strip()}")
+    return done.stdout.strip()
 
 
 def sha256(path):
