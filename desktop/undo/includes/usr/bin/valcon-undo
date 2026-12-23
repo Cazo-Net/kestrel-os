@@ -194,6 +194,7 @@ def write_menu(found):
             continue
         variables |= set(re.findall(r"\$\{?(\w+)", kernel[2]))
         folder = f"/valcon-undo/{p['id']}"
+        # "noresume": a hibernated system would wake up instead of going back.
         # The menu cuts long lines at their end, so the time comes first.
         what, _, when = title(p).rpartition(" (")
         name = re.sub(r"[^\w ,.:+()-]", "", f"{when[:-1]} - {what}")
@@ -206,7 +207,7 @@ def write_menu(found):
 		insmod part_msdos
 		insmod ext2
 		search --no-floppy --fs-uuid --set=root {uuid}
-		linux {folder}/{kernel[1]} {kernel[2]} valcon.undo={p['id']} valcon.boot={uuid}
+		linux {folder}/{kernel[1]} {kernel[2]} noresume valcon.undo={p['id']} valcon.boot={uuid}
 		initrd {' '.join(folder + f for f in initrd[1].split())}
 	}}
 """)

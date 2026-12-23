@@ -444,6 +444,26 @@ record of its own. Programs come from apt's record, the rest from the system's j
 `settings/includes/usr/lib/valcon-settings/history` reads for an administrator without a password.
 Of a command it shows only the name and the first word, because the rest can hold a password.
 
+### Hibernate
+
+Power, Hibernate (advanced) saves the memory to the disk and turns the computer off. It is off until
+the user turns it on, and the system refuses to hibernate before that
+(`settings/includes/usr/lib/systemd/sleep.conf.d/50-valcon.conf`). Without that, a computer with UEFI
+would offer it, turn off and start afresh, and whatever was open would be lost: systemd notes in the
+firmware where the memory was saved, and Debian's initramfs doesn't read that note.
+
+`settings/includes/usr/lib/valcon-settings/hibernate` makes a swap file as large as the memory plus
+some room, on the disk part that undo leaves alone, and adds `resume=` to the start menu. The file is
+encrypted when the disk is. Before the computer turns off, `system-sleep/valcon-disks` puts away the
+partitions that another system could write to meanwhile. Linux forbids it while Secure Boot is on.
+
+### Gaming mice
+
+Devices, Mouse shows what a gaming mouse keeps in its own memory: sensitivity, reports per second and
+lights. `ratbagd` talks to the mouse. It starts when the page opens and ends when nobody asks it
+anything. Only an administrator's account may use it, because such a mouse can type commands with
+one button, and the account for games must not be able to change that.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
@@ -476,4 +496,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - On a slow computer the display is black for some seconds after the password, until the desktop's window
   manager draws its first picture.
 - The phone link has only met another KDE Connect, never a real phone.
+- Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
+  there or on a real computer: QEMU's virtio graphics does.
+- Gaming mice were tried with ratbagd's own pretend mouse, never with a real one.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

@@ -49,6 +49,8 @@ Going back can be undone too: the system you left is in the list.
 - An update of the boot loader itself (GRUB) stays in place.
 - The boot menu of another Linux may not find Valcon, as most don't look inside Btrfs. When it
   does start Valcon, undo is off until Valcon's own menu starts it again.
+- Going back from the boot menu while the computer is hibernated gives up what was
+  open: that session can't be woken any more. Hibernate is back after the next restart.
 - It keeps the last 6 changes, and the first change of each of 4 days before those. When less
   than 10% of the disk is free (on a large disk, 10 GB), or `/boot` fills up, the oldest go.
 - An earlier system also has its old security holes. Install the next updates soon.

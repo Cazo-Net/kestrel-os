@@ -687,7 +687,7 @@ class Slider(QWidget):
         self.later = QTimer(self, singleShot=True, interval=100)
         self.later.timeout.connect(lambda: self.chosen.emit(self.bar.value()))
         self.bar.valueChanged.connect(self.moved)
-        self.moved(low)
+        self.moved(self.bar.value())   # not always the lowest one: a range can go below zero
         self.later.stop()
 
     def moved(self, value):

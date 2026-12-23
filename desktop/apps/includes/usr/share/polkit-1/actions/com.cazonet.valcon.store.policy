@@ -13,4 +13,28 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-apps/valcon_store/debian.py</annotate>
   </action>
+  <action id="com.cazonet.valcon.store.devices-allow">
+    <description>Let an app talk to lights and extra keys</description>
+    <message>Enter your password to let this app talk to the lights and extra keys of your gear</message>
+    <icon_name>valcon-store</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-apps/valcon_store/devices.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">allow</annotate>
+  </action>
+  <action id="com.cazonet.valcon.store.devices-forbid">
+    <description>End an app's access to lights and extra keys</description>
+    <message>Enter your password to end this app's access to your gear</message>
+    <icon_name>valcon-store</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-apps/valcon_store/devices.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">forbid</annotate>
+  </action>
 </policyconfig>

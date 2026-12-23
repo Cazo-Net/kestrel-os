@@ -88,7 +88,7 @@
     {"names": ["crystaldiskinfo"], "title": "CrystalDiskInfo", "use": ["gsmartcontrol"]},
     {"names": ["crystaldiskmark"], "title": "CrystalDiskMark", "use": ["kdiskmark", "io.github.jonmagon.kdiskmark"]},
     {"names": ["lghub", "logitech g hub", "logitech options", "logi options", "logioptionsplus", "logitech gaming software"], "title": "Logitech's program", "use": ["org.freedesktop.piper", "io.github.pwr_solaar.solaar"]},
-    {"names": ["razer synapse", "razer"], "title": "Razer Synapse", "use": ["app.polychromatic.controller"]},
+    {"names": ["razer synapse", "razer"], "title": "Razer Synapse", "use": ["org.openrgb.openrgb"]},
     {"names": ["icue", "corsair icue", "armoury crate", "mystic light"], "title": "This lighting program", "use": ["org.openrgb.openrgb"]},
     {"names": ["geforce experience", "nvidia app", "nvidia driver"], "title": "The NVIDIA program for Windows", "use": [], "why": "Valcon doesn't use drivers for Windows. Graphics sets up the right one for this computer.", "own": "valcon-graphics"},
     {"names": ["amd software", "amd adrenalin", "radeon software"], "title": "The AMD program for Windows", "use": [], "why": "Valcon doesn't use drivers for Windows. The one for AMD cards is already here."},
