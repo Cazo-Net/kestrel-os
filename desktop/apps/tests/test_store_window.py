@@ -248,7 +248,7 @@ class TestWindow(unittest.TestCase):
         self.until(lambda: len(self.w.shots.full) == 2)
         self.shot("app")
         self.w.resize(look.px(640), look.px(700))
-        pause(50)
+        self.until(lambda: self.w.shots.long > 0)    # the window is smaller now, and there is more to see
         self.w.shots.turn(1)
         self.until(lambda: self.w.shots.at.value > 0)
         self.pictures = False

@@ -215,7 +215,9 @@ def backup_to_usb(vm, check):
 
 def store(vm, check):
     for name, what in (("store", "the list and safety checks"), ("store_window", "the window tests")):
-        rc, out = vm.run(f"python3 -B apps/tests/test_{name}.py > {name}.log 2>&1; {OUTCOME} {name}.log", 120 * SLOW)
+        # A snapped window can't take the size that a test gives it.
+        rc, out = vm.run(f"valcon-desktop tiling off >/dev/null; python3 -B apps/tests/test_{name}.py > {name}.log 2>&1;"
+                         f" valcon-desktop tiling on >/dev/null; {OUTCOME} {name}.log", 120 * SLOW)
         check(f"Store: {what} pass", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
     rc, out = vm.run("python3 -c \"import sqlite3; print(sqlite3.connect('/usr/share/valcon-store/catalog.db').execute('select count(*) from app').fetchone()[0])\"; "
                      "ls /usr/share/valcon-store/icons | wc -l")
