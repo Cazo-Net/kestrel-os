@@ -15,6 +15,8 @@ services][valcon-vault.desktop	_launch	Vault: notes and evidence for each client
 services][valcon-inspector.desktop	_launch	Inspector: analyze a suspicious file
 services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
 services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report
+services][org.kde.spectacle.desktop	_launch	Screenshot of the whole screen
+services][org.kde.spectacle.desktop	ActiveWindowScreenShot	Screenshot of the active window
 services][org.kde.spectacle.desktop	RecordRegion	Record an area of the screen
 plasmashell	show-on-mouse-pos	Everything you copied lately
 services][valcon-monitor.desktop	_launch	Monitor: running programs and network use
