@@ -1047,5 +1047,19 @@ class Window(WindowCase):
         self.assertEqual(frames.hud(), (0, True))
 
 
+class Proof(ContainerCase):
+    """The checker's own tests are in ../checker. With a security chip, this was tried in a virtual machine."""
+
+    def test_it_says_what_is_missing(self):
+        self.assertIn("no TPM 2.0", tool("proof").stderr)
+        self.assertIn("can't be read", tool("proof", "--answer", "/nowhere").stderr)
+        question = pathlib.Path("/tmp/question")
+        for text in ("hello", "[]", '{"locked": 5}'):
+            question.write_text(text)
+            self.assertEqual(tool("proof", "--answer", question).stderr, "That is not a question from the checker.\n")
+        question.write_text('{"locked": "aGk="}')
+        self.assertIn("Start with", tool("proof", "--answer", question).stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

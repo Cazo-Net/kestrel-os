@@ -149,6 +149,11 @@ hibernation is off, and tools that need their own kernel modules don't work. The
 as it was. In a terminal: `sudo valcon-gaming anticheat`. For a game in a sandbox, such as Heroic's, Epic
 may also ask for a service of its own; its page has the command. Fortnite itself was not tried on Valcon.
 
+**Proof for a game studio.** A studio that blocks Linux can't tell a clean computer from one that was
+prepared for cheating. `valcon-gaming proof` lets it check: the security chip (TPM) signs how the
+computer was started, and [a small open checker](checker/README.md) accepts only the locked start above. No
+studio uses it yet, so it opens no blocked game. It sends nothing by itself.
+
 In a virtual machine, Windows games usually don't start at all: VMware's and VirtualBox's
 graphics have no Vulkan.
 
