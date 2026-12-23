@@ -13,6 +13,8 @@ HOME = pathlib.Path.home()
 DESKTOP = {"kwin_wayland", "kwin_wayland_wrapper", "Xwayland", "plasmashell", "ksmserver", "kded6", "startplasma-wayland",
            "systemd", "(sd-pam)", "dbus-daemon", "pipewire", "wireplumber", "pipewire-pulse", "sddm-helper",
            "kscreenlocker_greet", "polkit-kde-authentication-agent-1", "kglobalacceld"}
+# Steam in its sandbox has several of these units: for itself, for its own browser, and one for each Windows game.
+STEAM = "app-flatpak-com.valvesoftware.Steam-"
 
 
 def read(path):
@@ -71,14 +73,23 @@ def below(tops, everything):
     return found
 
 
+def is_helper(p):
+    return "SteamLaunch" in p.args and p.args[0].endswith("/reaper")
+
+
 def steam_game(p, everything):
-    """Steam's helper above a game. All that the game starts stays below it, Windows helpers too."""
+    """Steam's helper above a game. All that the game starts stays below it, Windows helpers too. In its sandbox, a Windows game
+    gets another sandbox that is not below it."""
+    top = p
     seen = set()
     while p and p.pid not in seen:
         seen.add(p.pid)
-        if "SteamLaunch" in p.args and p.args[0].endswith("/reaper"):
+        if is_helper(p):
             return p
         p = everything.get(p.parent)
+    if top.unit.startswith(STEAM) and top.unit not in {q.unit for q in everything.values() if q.name in ("steam", "steamwebhelper")}:
+        helpers = [q for q in everything.values() if is_helper(q)]
+        return helpers[0] if len(helpers) == 1 else None
     return None
 
 
@@ -126,6 +137,8 @@ class App:
         if not p:
             raise ProcessLookupError(pid)
         self.main, self.unit, self.top, self.again = p, "", (p.pid, p.started), None
+        # Its processes are in units. In boxes, every process belongs to it.
+        self.boxes, self.units = set(), {p.unit}
         words = [pathlib.Path(a).name for a in p.args if a and not a.startswith("-")]
         if len(words) > 1 and re.fullmatch(r"(python|perl|ruby|node|java|bash|sh)[0-9.]*", words[0]):
             words.pop(0)   # the script says more than what runs it
@@ -136,35 +149,37 @@ class App:
         file = desktop_file(p.unit)
         if game:
             self.top = game.pid, game.started
+            if p.unit != game.unit:
+                self.boxes, self.units = {p.unit}, {p.unit, game.unit}
             number = next((a[6:] for a in game.args if re.fullmatch(r"AppId=[0-9]+", a)), "")
             steam = pathlib.Path(game.args[0]).parent.parent  # Debian's Steam has its own place for this folder
             m = re.search(r'"name"\s+"([^"]+)"', read(steam / f"steamapps/appmanifest_{number}.acf")) if number else None
             self.name = m[1] if m else "the game"
             if number:
-                self.again = ["steam", "-applaunch", number]
+                self.again = ["valcon-gaming", "steam" if "/.var/app/" in game.args[0] else "play", f"steam://rungameid/{number}"]
         elif p.terminal:
             # Started in a terminal: end the program, never the terminal or its shell.
             self.top = None
             self.group = p.group
         elif file and p.slice == "app.slice":
-            self.unit, self.name = p.unit, title(file)
+            self.unit, self.name, self.top = p.unit, title(file), None
+            self.boxes = self.units = {q.unit for q in everything.values() if q.unit.startswith(STEAM)} if p.unit.startswith(STEAM) else {p.unit}
             self.again = ["/usr/bin/kstart", "--application", file.stem]
         elif p.slice == "session.slice" and p.unit != "dbus.service":
             raise PermissionError(self.name)
 
     def members(self):
         everything = processes()
-        if self.unit:
-            tops = [p.pid for p in everything.values() if p.unit == self.unit]
-        elif self.top:
+        tops = [p.pid for p in everything.values() if p.unit in self.boxes]
+        if self.top:
             pid, started = self.top
-            tops = [pid] if pid in everything and everything[pid].started == started else []
-        else:
+            tops += [pid] if pid in everything and everything[pid].started == started else []
+        elif not self.boxes:
             tops = [p.pid for p in everything.values() if p.group == self.group and p.terminal == self.main.terminal]
         found = below(tops, everything)
         found.pop(os.getpid(), None)
         # What an app started in a unit of its own, such as another app, is not a part of it.
-        return [p for p in found.values() if p.name not in DESKTOP and p.unit == self.main.unit]
+        return [p for p in found.values() if p.name not in DESKTOP and p.unit in self.units]
 
     def end(self, patience=2.0):
         """Ask everything to end, then force it. Returns what is still there after that."""

@@ -160,6 +160,11 @@ class Person:
             self.press("esc", "esc")
         raise RuntimeError(f"{name} did not open")
 
+    def gaming_account(self):
+        """Open the window for the separate account, which is behind a button in Valcon Gaming."""
+        self.run("systemd-run --user --quiet --collect python3 -I /usr/lib/valcon-gaming/window.py")
+        self.window("Valcon Gaming")
+
     def work(self, command):
         """Run a command in the work desktop, as a program started there would."""
         return self.run(f"systemd-run --user --quiet --pipe --wait --collect sh -c {shlex.quote(command)} 2>&1")
@@ -237,8 +242,12 @@ def exercise(vm, check):
     vm.screenshot("1-graphics")
     me.press("alt+f4")
 
-    me.open("valcon gaming", WINDOW.format("'Valcon Gaming'"))
+    me.open("steam", WINDOW.format("'Valcon Gaming'"))
     me.look()
+    vm.screenshot("2-steam")
+    me.press("alt+f4")
+
+    me.gaming_account()
     vm.screenshot("2-gaming")
     before = vm.rows()
     me.press("spc")  # Add gaming
@@ -269,9 +278,9 @@ def exercise(vm, check):
     me.press("alt+f4")
 
     before = me.run(LOCKED)[1]
-    me.open("steam", LOGIN)
+    me.open("gaming mode", LOGIN)
     after = me.run(LOCKED)[1]
-    check("Choosing Steam locks the work desktop and opens the login screen", (before, after) == ("no", "yes"),
+    check("Choosing the gaming mode locks the work desktop and opens the login screen", (before, after) == ("no", "yes"),
           f"locked before: {before}, after: {after}")
     check("The gaming account logs in", me.log_in_to_gaming())
     home = me.window("Valcon Gaming", AS_GAMING)
@@ -336,8 +345,7 @@ def exercise(vm, check):
     check("The password opens it, with the work still running", opened and me.run("systemctl --user is-active scan")[0] == 0)
 
     # Once more, by the button in the window. This time leave the gaming account open.
-    me.open("valcon gaming", WINDOW.format("'Valcon Gaming'"))
-    me.look()
+    me.gaming_account()
     before = me.run(LOCKED)[1]
     me.press("spc")
     shown, after = me.wait(LOGIN), me.run(LOCKED)[1]

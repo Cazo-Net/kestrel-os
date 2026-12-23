@@ -159,10 +159,10 @@ def main():
         check("The setup finishes", first_start())
         check("The owner logs in with the new password", log_in(2))
         pc.sh("pkill -f /usr/bin/valcon-welcome")  # the tour comes first
-        opened = pc.wait_text("Adds Steam and the right driver", timeout=120)
+        opened = pc.wait_text("Get Steam", timeout=120)
         pc.screenshot("3-gaming")
         check("Valcon Gaming opens after the first login, because games were chosen in the setup", opened)
-        pc.sh("pkill -f valcon-gaming/window.py")
+        pc.sh("pkill -f valcon-gaming/steam_window.py")
 
         size = int(pc.sh("findmnt -bno SIZE /")[1])
         check("The system fills the SSD", size > 55 << 30, f"{size / 2**30:.1f} GB of 64")
