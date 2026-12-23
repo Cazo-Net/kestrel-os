@@ -237,8 +237,11 @@ class TestWindow(unittest.TestCase):
         w.on_signal(True)
         w.show_start()
         w.show_form()
-        w.resize(660, 366)
-        self.wait(.1)
+        # On a slow computer, the window's first size can still arrive after this one and replace it.
+        end = time.time() + 20
+        while w.height() != 366 and time.time() < end:
+            w.resize(660, 366)
+            self.wait(.1)
         self.assertEqual(w.height(), 366)
         for field in (w.name, w.first, w.second):
             self.assertGreaterEqual(field.height(), field.minimumSizeHint().height())

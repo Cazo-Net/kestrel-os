@@ -88,7 +88,7 @@ def main():
         for name in ("4-shortcuts", "5-apps"):
             press("ret")
             vm.screenshot(name)
-        press("tab")  # to the first Open button
+        press("tab")  # to the first card
         press("spc")
         opened = wait("pgrep -f '^/usr/bin/python3 .*/valcon-customize'", 30)
         check("Open starts Valcon Customize, and the tour stays", opened and vm.run(TOUR)[0] == 0)

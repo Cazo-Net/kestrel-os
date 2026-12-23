@@ -48,7 +48,7 @@ def run(part, test, logs):
     with log.open("w") as file:
         failed = subprocess.run(
             ["docker", "run", "--rm", "--network", "host", "-e", f"http_proxy={PROXY}", "-e", "no_proxy=127.0.0.1", "-v", f"{DESKTOP}:/desktop:ro", IMAGE, "sh", "-c",
-             f"cp -r {copy} / && install -D /desktop/desktops/kde/themes/falcon.txt /usr/share/valcon/falcon.txt && "
+             f"cp -r {copy} / && install -D /desktop/desktops/kde/includes/usr/lib/valcon/surface.py /usr/lib/valcon/surface.py && "
              f"{PLAIN}exec python3 -B /desktop/{part}/tests/test_{part}.py -v -k '*.{test}'"],
             stdout=file, stderr=subprocess.STDOUT).returncode
     print(f"FAIL {test}, see {log}" if failed else f"PASS {test}", flush=True)

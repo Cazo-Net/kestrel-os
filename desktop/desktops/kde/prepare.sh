@@ -66,8 +66,6 @@ cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$pa
 mkdir -p "$out/usr/share/doc/saira"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
-# Windows of Valcon's own that say one thing at a time draw the falcon themselves.
-install -Dm644 "$part/themes/falcon.txt" "$out/usr/share/valcon/falcon.txt"
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"

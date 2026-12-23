@@ -382,16 +382,22 @@ class Window(QWidget):
         self.status.setAccessibleName(f"{text}, menu")
 
     def changeEvent(self, event):
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self.restyle()
+        if event.type() == QEvent.Type.PaletteChange:  # another theme
+            QTimer.singleShot(0, self, self.restyle)  # only then do all parts have the new colors
         super().changeEvent(event)
 
     def restyle(self):
         palette = QApplication.palette()
         self.colour = palette.color(QPalette.ColorRole.WindowText)
         self.accent = palette.color(QPalette.ColorRole.Highlight)
+        self.frame.setStyleSheet("")  # with a style sheet, Qt keeps the colors that its parts had before
         self.frame.setStyleSheet(style(palette))
+        for icon in self.messages.findChildren(QLabel, "person"):
+            self.draw_person(icon)
         self.show_send()
+
+    def draw_person(self, icon):
+        icon.setPixmap(draw("person", self.colour, 26).pixmap(26, 26))
 
     def show_send(self):
         self.send_button.setIcon(draw("stop" if self.busy else "send", self.accent, 24))
@@ -433,8 +439,8 @@ class Window(QWidget):
         row = QHBoxLayout(box)
         row.setContentsMargins(12, 9, 16, 9)
         row.setSpacing(12)
-        icon = QLabel()
-        icon.setPixmap(draw("person", self.colour, 26).pixmap(26, 26))
+        icon = QLabel(objectName="person")
+        self.draw_person(icon)
         row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
         words = label(text)
         width = max(words.fontMetrics().horizontalAdvance(s) for s in text.splitlines()) + 8
