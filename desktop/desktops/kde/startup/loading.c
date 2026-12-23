@@ -33,6 +33,7 @@
 #define STEPS 7
 #define PLACE "/run/valcon-falcon" /* Where the falcon was last, from boot-end.c. */
 #define PATIENCE 120 /* Seconds. After a longer pause the falcon begins anew. */
+#define SILENCE 180 /* Seconds without news from Plasma, after which it has failed. */
 #define SHARE .25 /* of one processor for the falcon, with the window manager's work for it */
 #define REFRESH (1. / 60)
 
@@ -71,7 +72,7 @@ static char seen[STEPS][64] = {"initial", "wm"}; /* These two are over when this
 static int steps = 2;
 static int bars, expected; /* how many bars are there, and how many there will be */
 static int answered; /* whether Plasma has finished them */
-static double begun, loaded; /* when this program began, and when Plasma's last step was done */
+static double begun, heard, loaded; /* when this program began, when Plasma did a step, and when it did the last */
 static double drawn, cost; /* when the last picture was begun, and what one costs */
 
 static double now(void)
@@ -346,6 +347,7 @@ static int step(sd_bus_message *message, void *data, sd_bus_error *error)
 	(void)data;
 	if (sd_bus_message_read(message, "s", &what) < 0)
 		return sd_bus_error_set_const(error, SD_BUS_ERROR_INVALID_ARGS, "A text was expected.");
+	heard = now();
 	if (!strcmp(what, "bar")) {
 		bars++;
 		return sd_bus_reply_method_return(message, "");
@@ -501,12 +503,20 @@ static int ready(sd_bus *bus)
 	return answered || now() > loaded + 1.5 * (loaded - begun);
 }
 
+/* Whether Plasma has failed. A computer that was slow until now may stay so. */
+static int hopeless(void)
+{
+	double silence = now() - heard, before = heard - begun;
+
+	return silence > SILENCE && silence > 2 * before;
+}
+
 int main(void)
 {
 	char engine[32];
 	sd_bus *bus = NULL;
 
-	begun = now();
+	begun = heard = now();
 	setting("Engine", engine, sizeof engine);
 	if (*engine && strcmp(engine, "KSplashQML"))
 		return 0; /* turned off */
@@ -534,7 +544,7 @@ int main(void)
 	double due = now();
 	int number = flight_before(), step = 1;
 	expected = count_bars();
-	while (!ready(bus)) {
+	while (!ready(bus) && !hopeless()) {
 		int done;
 		while ((done = sd_bus_process(bus, NULL)) > 0)
 			;
