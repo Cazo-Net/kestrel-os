@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the rules of the first-start setup and its languages. Needs X11's keyboard files and libzxcvbn0, no Valcon."""
+"""Check the rules of the first-start setup and its languages. Needs X11's keyboard files, no Valcon."""
 import pathlib
 import re
 import sys
@@ -46,18 +46,16 @@ class Rules(unittest.TestCase):
         for wrong in ("", "root", "Robin", "-x", "a b", "a:b", "x" * 32, "robin\n"):
             self.assertTrue(rules.user_problem(wrong, {"root"}), repr(wrong))
 
-    def test_passwords(self):
-        self.assertEqual(rules.password_problem("Kestrel-flies-42", "robin"), "")
-        for wrong in ("short", "robin-robin-1", "valcon2026!", "aaaabbbb!", "x-12345-y", "zz-98765-y", "tab\tinside-it"):
-            self.assertTrue(rules.password_problem(wrong, "robin"), wrong)
-        self.assertEqual(rules.password_problem("Пароль-длинный"), "")
-        self.assertTrue(rules.disk_password_problem("Пароль-длинный"))
-
-    def test_disk_passwords(self):
-        for good in ("Kestrel-flies-42", "blue-tiger-lamp-42", "correct horse battery"):
-            self.assertEqual(rules.disk_password_problem(good, "robin"), "", good)
-        for wrong in ("Summer2026", "liverpool2026", "P@ssw0rd2026", "MyDogRex2019!", "Kestrel-42", "robin-1234-x"):
-            self.assertTrue(rules.disk_password_problem(wrong, "robin"), wrong)
+    def test_any_password(self):
+        for good in ("1", "short", "valcon", "aaaa", "12345", " a:b ", "Kestrel-flies-42"):
+            self.assertEqual(rules.password_problem(good), "", good)
+            self.assertEqual(rules.disk_password_problem(good), "", good)
+        for wrong in ("", "tab\tinside", "two\nlines", "x" * 501):
+            self.assertTrue(rules.password_problem(wrong), repr(wrong))
+            self.assertTrue(rules.disk_password_problem(wrong), repr(wrong))
+        # The boot screen may not be able to type these.
+        self.assertEqual(rules.password_problem("Пароль"), "")
+        self.assertTrue(rules.disk_password_problem("Пароль"))
 
 
 if __name__ == "__main__":

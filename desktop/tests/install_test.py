@@ -13,8 +13,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps
 from desktop_test import KVM, TOP, VERSION, VM as LiveVM
 
 SLOW = 1 if KVM else 6
-USER, PASSWORD, PASSPHRASE = "robin", "Kestrel-flies-42", "open sesame 77"
-WEAK = "Summer2026"  # as a disk passphrase
+USER, PASSWORD, PASSPHRASE = "robin", "zy-1", "zy-12"  # short: the owner may choose any
 WIDTH, HEIGHT = 1920, 1080
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret"}
 # Keys that are elsewhere on a German keyboard, for --layout de.
@@ -387,12 +386,12 @@ def install(vm, a, check):
     else:
         vm.press("Erase disk")
     time.sleep(2 * SLOW)
-    if not a.encrypt:
-        vm.press("Encrypt system")  # it is on unless turned off
-    else:
+    if a.encrypt:
+        vm.press("Encrypt system")  # it is off unless turned on
+        time.sleep(2 * SLOW)
         vm.press("Confirm passphrase")
         for field in range(2):
-            vm.type(WEAK if a.weak else PASSPHRASE)
+            vm.type(PASSPHRASE)
             vm.key("shift", "tab")
         time.sleep(2 * SLOW)
         vm.words()
@@ -402,22 +401,6 @@ def install(vm, a, check):
     vm.press("What is your name", dy=32)
     vm.type("Robin")
     vm.press("Choose a password to keep your account safe", dy=32)
-    vm.type("valcon")
-    vm.key("tab")
-    vm.type("valcon")
-    time.sleep(2 * SLOW)
-    vm.screenshot("06-weak-password")
-    vm.words()
-    check("The old shared password is refused", vm.button is None and vm.find("Password is too short") is not None)
-    vm.press("Choose a password to keep your account safe", dy=32)
-    for field in range(2):
-        vm.key("ctrl", "a")
-        vm.type("password1")
-        vm.key("tab")
-    time.sleep(2 * SLOW)
-    vm.words()
-    check("A common password is refused", vm.button is None and vm.find("dictionary check") is not None)
-    vm.press("Choose a password to keep your account safe", dy=32)
     for field in range(2):
         vm.key("ctrl", "a")
         vm.type(PASSWORD)
@@ -425,6 +408,8 @@ def install(vm, a, check):
         if field == 0:
             time.sleep(0.5)
     time.sleep(2 * SLOW)
+    vm.words()
+    check("The installer takes a short password", vm.button is not None)
     vm.screenshot("07-user")
     vm.forward("This is an overview of")
     time.sleep(4 * SLOW)
@@ -432,12 +417,6 @@ def install(vm, a, check):
     vm.forward("Continue with Installation")
     vm.screenshot("09-confirm")
     vm.key("ret")  # Install Now
-    if a.weak:
-        vm.wait_text("disk passphrase is too weak", timeout=300)
-        vm.screenshot("10-weak-passphrase")
-        rc, out = vm.sh("lsblk -no NAME /dev/vda; blkid /dev/vda")
-        check("A weak disk passphrase stops the installer before it changes the disk", out == "vda", out)
-        return
     if a.hibernated:
         vm.wait_text("Windows was not shut down completely", timeout=300)
         vm.screenshot("10-hibernated")
@@ -560,7 +539,6 @@ def main():
     p.add_argument("--bitlocker", action="store_true", help="Windows is locked and has made room itself; use with --windows")
     p.add_argument("--hibernated", action="store_true", help="only check that a hibernated Windows is left alone; use with --windows")
     p.add_argument("--debian", action="store_true", help="only check that Valcon isn't installed where a Debian starts; use with --windows")
-    p.add_argument("--weak", action="store_true", help="only check that a weak disk passphrase is refused; use with --encrypt")
     p.add_argument("--layout", choices=("us", "de"), default="us")
     p.add_argument("--apt-proxy", help="HTTP proxy for apt, as seen from the virtual machine")
     p.add_argument("--cpus", type=int, default=min(4, os.cpu_count() or 1))
@@ -591,7 +569,7 @@ def main():
             vm = VM(a, results, a.iso)
             install(vm, a, check)
             stop(vm)
-        if a.weak or a.hibernated or a.debian:
+        if a.hibernated or a.debian:
             raise Finished
 
         # First start from the disk, without the ISO.

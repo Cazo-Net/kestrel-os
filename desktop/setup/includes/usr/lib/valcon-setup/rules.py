@@ -1,5 +1,4 @@
 """What the setup accepts. The window checks it for the person, apply checks it again as root."""
-import ctypes
 import re
 import unicodedata
 import zoneinfo
@@ -12,8 +11,6 @@ RULES = Path("/usr/share/X11/xkb/rules/evdev.lst")
 # so these come second, after the US layout, and Alt+Shift changes between the two.
 OTHER_SCRIPTS = set("af am ara bd bg bt by et ge gr il in iq ir kg kh kr kz la lk ma mk mm mn mv np pk rs ru sy th tj ua".split())
 SWITCH = "grp:alt_shift_toggle"
-DISK_BITS = 40        # someone with a copy of the disk can guess without end
-EASY = ("valcon", "password", "qwerty", "letmein", "welcome")
 
 
 def languages():
@@ -80,36 +77,16 @@ def user_problem(user, taken):
     return ""
 
 
-def password_problem(password, user=""):
-    low = password.lower()
-    if len(password) < 8:
-        return "The password needs at least 8 characters."
+def password_problem(password):
+    """The owner is free to choose. Only what could not be typed or stored is refused."""
+    if not password:
+        return "Type a password."
     if len(password.encode()) > 500 or not password.isprintable():
         return "The password has a character that can't be used."
-    if user and user in low or any(word in low for word in EASY):
-        return "That password is too easy to guess."
-    # As in the installer: no character four times in a row, no run such as 12345.
-    steps = [ord(b) - ord(a) for a, b in zip(low, low[1:])]
-    if re.search(r"(.)\1{3}", low) or any(set(steps[i:i + 4]) in ({1}, {-1}) for i in range(len(steps) - 3)):
-        return "That password is too easy to guess."
     return ""
 
 
-def bits(password, *known):
-    """How many guesses find the password, as a power of two. The words are what a guesser knows."""
-    guesses = ctypes.CDLL("libzxcvbn.so.0").ZxcvbnMatch
-    guesses.argtypes, guesses.restype = (ctypes.c_char_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_void_p), ctypes.c_double
-    words = [w.encode() for w in known if w]
-    return guesses(password[:200].encode(), (ctypes.c_char_p * (len(words) + 1))(*words), None)
-
-
-def disk_password_problem(password, user=""):
+def disk_password_problem(password):
     if not password.isascii():
         return "The disk opens before your keyboard is fully set up. Use only a to z, numbers and common symbols."
-    if len(password) < 12:
-        return "The disk's password needs at least 12 characters. Four unrelated words work well."
-    if problem := password_problem(password, user):
-        return problem
-    if bits(password, user, "valcon") < DISK_BITS:
-        return "That password is too easy to guess for the disk. Four unrelated words work well."
-    return ""
+    return password_problem(password)
