@@ -288,6 +288,11 @@ def main():
         # Applications: start each in the session, then look at it. The home screen's values change
         # all the time, so only the middle of the display tells when a window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
+        # Without 3D, KWin's magnifier would stop the picture here, and nothing below could be seen.
+        vm.key("meta_l", "equal")
+        rc, out = vm.run("qdbus6 org.kde.KWin /Effects org.freedesktop.DBus.Properties.Get org.kde.kwin.Effects activeEffects")
+        check("The magnifier can't stop the picture", rc == 0 and (drawing != "software" or "zoom" not in out), out)
+        vm.key("meta_l", "0")
         before = vm.rows(**middle)
         vm.run("(kstart -- konsole --hold -e valcon-info >/dev/null 2>&1 &)")
         rc, _ = vm.wait("pgrep -x konsole", 30 * slow)

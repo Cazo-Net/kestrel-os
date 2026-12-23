@@ -1,0 +1,9 @@
+#!/bin/sh
+# Newer Debian kernels are copied over the file in /boot when the same version is installed again. The kept
+# systems hold links to that file, so give them the old one before it is written to.
+set -e
+for file in "/boot/vmlinuz-$1" "/boot/config-$1"; do
+	[ -e "$file" ] && [ "$(stat -c %h "$file")" -gt 1 ] || continue
+	cp -p "$file" "$file.valcon-new"
+	mv "$file.valcon-new" "$file"
+done

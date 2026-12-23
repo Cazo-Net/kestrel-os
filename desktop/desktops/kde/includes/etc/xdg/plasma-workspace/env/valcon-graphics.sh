@@ -11,6 +11,8 @@ rm -f "$XDG_RUNTIME_DIR/valcon-bars.env"
 if [ "$VALCON_GRAPHICS" = software ]; then
 	# The energy service also stops asking the screen for its brightness, ten times a second.
 	export KWIN_COMPOSE=Q QT_QUICK_BACKEND=software POWERDEVIL_NO_DDCUTIL=1
+	# KWin's magnifier can't draw this way: the picture would stand still until it is turned off.
+	export XDG_CONFIG_DIRS="/usr/share/valcon/without-3d:${XDG_CONFIG_DIRS:-/etc/xdg}"
 	# Only for the bars: other programs may draw in 3D. plasma-plasmashell.service reads it.
 	echo QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=none >"$XDG_RUNTIME_DIR/valcon-bars.env"
 fi

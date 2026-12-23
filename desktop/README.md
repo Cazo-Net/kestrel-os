@@ -172,7 +172,8 @@ Without 3D acceleration, OpenGL runs on the processor. Valcon checks this while 
 screen waits (`valcon-drawing.service`) and then draws the desktop in a lighter way
 (`desktops/kde/includes/etc/xdg/plasma-workspace/env/valcon-graphics.sh`): no window shadows,
 animations or blur, and a fraction of the processor time. `Meta+W` then lists the open windows
-in the search, because KWin cannot draw its overview. To choose yourself, put
+in the search, because KWin cannot draw its overview. KWin's magnifier (`Meta` and `+`) is off,
+because it would stop the whole picture (`usr/share/valcon/without-3d/kwinrc`). To choose yourself, put
 `VALCON_GRAPHICS=gpu` or `VALCON_GRAPHICS=software` in `/etc/environment` and log in again.
 
 open-vm-tools is included, so in VMware the desktop follows the size of the window. The
@@ -352,7 +353,7 @@ until the desktop is ready.
 | --- | --- | --- |
 | Start menu | GRUB | `bootloader/` for the live image; `/etc/default/grub.d/z-valcon-startup.cfg`, `/etc/grub.d/06_valcon` and `45_valcon` for an installed system |
 | Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
-| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
+| Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`, just before SDDM starts. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
 | Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
@@ -371,8 +372,11 @@ until the desktop is ready.
   colors on when they start, so six themes need the space of one.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
-  in the kernel's own picture, which needs no such right. It uses at most a quarter of one
-  processor.
+  in the kernel's own picture, which needs no such right. The falcon keeps its place in the
+  circle at each of these changes; `/run/valcon-falcon` says where it is.
+- **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
+  picture takes longer steps, and after a delay the falcon goes on from where it is. It never
+  jumps ahead to catch up, because the eye sees that as a stutter.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.

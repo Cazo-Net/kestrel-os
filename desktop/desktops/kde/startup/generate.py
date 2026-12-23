@@ -24,7 +24,7 @@ from pictures import (FAINT, INK, MAKER, PALETTE_SIZE, cropped, font, letters, l
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
-PER_SECOND = 25
+PER_SECOND = 50
 ARRIVAL, IGNITION, ROUND = (round(s * PER_SECOND) for s in (scene.ARRIVAL, scene.IGNITION, scene.LOOP))
 MOMENTS = ([(k / PER_SECOND, False) for k in range(-ARRIVAL, 0)] + [(k / PER_SECOND, True) for k in range(IGNITION)]
            + [(scene.LOOP + k / PER_SECOND, False) for k in range(ROUND)])
