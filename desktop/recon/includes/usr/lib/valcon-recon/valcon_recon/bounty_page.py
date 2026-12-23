@@ -286,7 +286,7 @@ class Start(QWidget):
         filters.setVisible(bool(self.found) and len(kinds) > 1)
         inside.addWidget(Both(ui.page(choose, 1, across=True), ui.page(1, filters, across=True), (1, 1), least=720, gap=10))
         inside.addLayout(self.grid)
-        inside.addLayout(ui.box(1, surface.Button("A program without a key", lambda: self.turn(PASTE), "file-text"),
+        inside.addLayout(ui.box(1, surface.Button("A program without a key", self.open_paste, "file-text"),
                                 surface.Button("Forget the key", self.forget, "key"), across=True, gap=10))
         self.fill_grid()
 
@@ -306,7 +306,7 @@ class Start(QWidget):
         else:
             note = "Choose a program, test only what it allows, and send a report that gets read. No scan starts by itself."
         return front(surface.Hero("hunt", 262), "Get paid for what you find", surface.words(note, 1.04, tone="soft"),
-                     actions=[] if self.found else [surface.Button("Start without a key", lambda: self.turn(PASTE), "file-text")])
+                     actions=[] if self.found else [surface.Button("Start without a key", self.open_paste, "file-text")])
 
     def numbers(self, p):
         """What a bounty has so far, in words."""
@@ -405,6 +405,10 @@ class Start(QWidget):
             ui.Card(label("Or open HackerOne's file", "heading"),
                     label("It holds every target and every exclusion.", "muted"), label("•  Open the program on hackerone.com"), label("•  Go to its scope page"),
                     label("•  Choose to download the CSV file"), 1, ui.box(button("Open the CSV file...", self.open_file), 1, across=True), gap=10), (3, 2)))
+
+    def open_paste(self):
+        self.say("")        # a message about a key doesn't belong to this page
+        self.turn(PASTE)
 
     def described(self, entries):
         """A program from a file or pasted text, with the page or name that the hunter typed."""

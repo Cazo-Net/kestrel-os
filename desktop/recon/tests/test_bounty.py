@@ -711,7 +711,9 @@ class Pages(Served):
     def test_pasted_targets(self):
         w = self.window(bounty=True)
         b = w.bounty
+        b.say("This doesn't look like an API key from HackerOne.")
         self.button(b.stack.widget(bounty_page.PROGRAMS), "Start without a key").click()
+        self.assertFalse(b.talk.isVisibleTo(b))
         self.assertEqual(b.stack.currentIndex(), bounty_page.PASTE)
         b.pasted.setPlainText("*.example.com\n<b>bold</b>.example.com")
         b.read_pasted()
