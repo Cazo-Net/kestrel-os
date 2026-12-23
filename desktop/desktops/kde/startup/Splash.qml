@@ -2,10 +2,11 @@ import QtCore
 import QtQuick
 import QtQuick.Window
 
-// Shown between login and desktop. It begins with the picture that the boot screen ends with, so
-// that both are one. The falcon appears where it was and circles the lit mark until the desktop is
-// there, in the boot screen's own pictures. See also plasma-ksplash.service.d/valcon.conf.
-// generate.py draws the pictures and fills in the @values@.
+// The loading screen for KDE's own program. Valcon starts loading.c instead, which shows the same
+// without loading Qt Quick. This one is left for KDE's settings, and for a session where loading.c
+// can't work. It begins with the picture that the boot screen ends with, so that both are one. The
+// falcon appears where it was and circles the lit mark until the desktop is there, in the boot
+// screen's own pictures. generate.py draws the pictures and fills in the @values@.
 Rectangle {
     id: splash
     property int stage              // set by Plasma
