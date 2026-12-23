@@ -35,12 +35,14 @@ class Colors:
             ("Window", "BackgroundNormal"), ("Window", "ForegroundNormal"), ("Window", "ForegroundInactive"),
             ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"))))
 
+APPS = ("world", "terminal-2", "folder", "radar-2", "sparkles", "settings")
+
 
 @dataclasses.dataclass(frozen=True)
 class Desk:
     """What the drawing shows."""
     colors: Colors
-    edge: str = "left"      # where the side bar is
+    bar: str = "dock"       # its shape and place: dock, full, left or right
     hides: bool = True
     snapped: bool = True
     gap: int = 12
@@ -101,17 +103,19 @@ class _Drawing:
 
     def __init__(self, paint, desk, screen):
         self.paint, self.desk, self.colors, self.screen = paint, desk, desk.colors, screen
+        self.edge = desk.bar if desk.bar in ("left", "right") else "bottom"
 
     def draw(self, wallpaper):
         desk, screen = self.desk, self.screen
         self.wallpaper(wallpaper)
-        low = BAR * .7      # at the bottom it is flatter
+        dock = desk.bar == "dock"
+        low, wide = BAR * (.95 if dock else .7), 700 if dock else screen.width()      # at the bottom it is flatter
         bar, room = {"left": (QRectF(0, 0, BAR, screen.height()), screen.adjusted(BAR, 0, 0, 0)),
                      "right": (QRectF(screen.width() - BAR, 0, BAR, screen.height()), screen.adjusted(0, 0, -BAR, 0)),
-                     "bottom": (QRectF(0, screen.height() - low, screen.width(), low), screen.adjusted(0, 0, 0, -low))}[desk.edge]
+                     "bottom": (QRectF((screen.width() - wide) / 2, screen.height() - low, wide, low - (12 if dock else 0)), screen.adjusted(0, 0, 0, -low))}[self.edge]
         self.arrange(screen if desk.hides else room)     # only a bar that stays takes room from the windows
         if desk.pointer or not desk.hides:
-            self.bar(bar, desk.edge)
+            self.side(bar) if self.edge != "bottom" else self.low(bar, dock)
         else:
             self.strip()
         if desk.pointer:
@@ -144,38 +148,50 @@ class _Drawing:
             self.paint.fillRect(QRectF(x, y, wide, high), faint(color, strength))
             x += wide + 12
 
-    # The side bar
+    # The bar
 
-    def bar(self, box, edge):
-        colors, upright = self.colors, edge != "bottom"
+    def side(self, box):
+        colors = self.colors
         self.paint.fillRect(box, colors.window)
-        self.paint.fillRect({"left": QRectF(box.right() - 1.5, 0, 1.5, box.height()), "right": QRectF(box.x(), 0, 1.5, box.height()),
-                             "bottom": QRectF(0, box.y(), box.width(), 1.5)}[edge], faint(colors.text, .16))
-        cell = QRectF(box.x(), box.y(), BAR, BAR if upright else box.height())
-        size = 46 if upright else 38
-        self.icon("valcon", cell.center().x() - size / 2, cell.center().y() - size / 2, size, colors.accent)
-        if upright:
-            cell, step, end = QRectF(cell.x(), cell.bottom(), BAR, 63), QPointF(0, 66), box.bottom() - 330
-        else:
-            cell, step, end = QRectF(cell.right(), cell.y(), 74, box.height()), QPointF(76, 0), box.right() - 620
-        for name in ("home", "terminal-2", "radar-2", "world", "folder", "sparkles", "notes"):
-            if (cell.bottom() if upright else cell.right()) > end:
+        self.paint.fillRect(QRectF(box.right() - 1.5 if self.edge == "left" else box.x(), 0, 1.5, box.height()), faint(colors.text, .16))
+        cell = QRectF(box.x(), box.y(), BAR, BAR)
+        self.icon("valcon", cell.center().x() - 23, cell.center().y() - 23, 46, colors.accent)
+        cell = QRectF(cell.x(), cell.bottom(), BAR, 63)
+        for name in ("home", *APPS):
+            if cell.bottom() > box.bottom() - 330:
                 break
             here = name == "home"
             if here:
                 self.cut(cell, 16, colors.accent)
             middle = cell.center().x()
             self.icon(name, middle - 12, cell.y() + 8, 24, colors.ink if here else colors.muted)
-            self.lines(middle - 17, cell.y() + (42 if upright else 40), (34, colors.ink if here else colors.muted, .9 if here else .55), high=6)
-            cell.translate(step)
-        self.workspaces(box, upright)
-        if upright:         # the clock
-            x, y = box.center().x() - 15, box.bottom() - 104
-            for below in (0, 28):
-                self.lines(x, y + below, (30, colors.text, .92), high=18)
-            self.lines(x - 5, y + 66, (40, colors.muted, .6), high=6)
+            self.lines(middle - 17, cell.y() + 42, (34, colors.ink if here else colors.muted, .9 if here else .55), high=6)
+            cell.translate(0, 66)
+        self.workspaces(box, True)
+        x, y = box.center().x() - 15, box.bottom() - 104        # the clock
+        for below in (0, 28):
+            self.lines(x, y + below, (30, colors.text, .92), high=18)
+        self.lines(x - 5, y + 66, (40, colors.muted, .6), high=6)
+
+    def low(self, box, dock):
+        """The bar at the bottom edge, floating or all along it."""
+        colors, middle = self.colors, box.center().y()
+        if dock:
+            shape = QPainterPath()
+            shape.addRoundedRect(box, 18, 18)
+            self.paint.fillPath(shape, colors.window)
+            self.paint.strokePath(shape, QPen(faint(colors.text, .2), 1.5))
         else:
-            self.lines(box.right() - 92, box.center().y() - 9, (64, colors.text, .92), high=18)
+            self.paint.fillRect(box, colors.window)
+            self.paint.fillRect(QRectF(0, box.y(), box.width(), 1.5), faint(colors.text, .16))
+        x = box.x() + 18
+        for name in ("valcon", *APPS):
+            size = 42 if name == "valcon" else 32
+            self.icon(name, x, middle - size / 2, size, colors.accent if name in ("valcon", "folder") else colors.text)
+            x += size + 32
+        if not dock:
+            self.workspaces(box, False)
+        self.lines(box.right() - 92, middle - 9, (64, colors.text, .92), high=18)
 
     def workspaces(self, box, upright):
         size, step, many = 12, 17, self.desk.workspaces
@@ -190,12 +206,12 @@ class _Drawing:
         thick, screen = 5, self.screen
         x, y = (screen.width() - STRIP) / 2, (screen.height() - STRIP) / 2
         self.paint.fillRect({"left": QRectF(0, y, thick, STRIP), "right": QRectF(screen.width() - thick, y, thick, STRIP),
-                             "bottom": QRectF(x, screen.height() - thick, STRIP, thick)}[self.desk.edge], self.colors.accent)
+                             "bottom": QRectF(x, screen.height() - thick, STRIP, thick)}[self.edge], self.colors.accent)
 
     def pointer(self):
         screen, size = self.screen, self.desk.wide / 18
         x, y = {"left": (8, screen.height() * .55), "right": (screen.width() - size * .75, screen.height() * .55),
-                "bottom": (screen.width() * .55, screen.height() - size * 1.1)}[self.desk.edge]
+                "bottom": (screen.width() * .55, screen.height() - size * 1.1)}[self.edge]
         shape = QPainterPath(QPointF(x, y))
         for across, down in ((0, 1), (.24, .77), (.41, 1.12), (.56, 1.05), (.39, .71), (.7, .71)):
             shape.lineTo(x + across * size, y + down * size)

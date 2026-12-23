@@ -71,7 +71,7 @@ def set_theme(name):
 class Appearance(Page):
     name, title, icon, again = "look", "Desktop", "draw-brush-symbolic", 0
     also = ("themes", "appearance")
-    note = "Themes, side bar, windows and terminal."
+    note = "Themes, bar, windows and terminal."
     words = "theme color colour dark light wallpaper background dock terminal font icons look"
     more = (("kcm_wallpaper", "Wallpaper"), ("kcm_colors", "Colors"), ("kcm_fonts", "Fonts"), ("kcm_icons", "Icons"),
             ("kcm_cursortheme", "Pointer"), ("kcm_style", "Look of the controls"), ("kcm_desktoptheme", "Look of the panels"),
@@ -87,11 +87,11 @@ class Appearance(Page):
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
         self.snap.control.chosen.connect(self.set_snap)
-        self.hide_bar = self.switch(look, "Hide the side bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
+        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel dock autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
-        self.bar = look.row("Edge of the side bar", "Right-click the bar to change what is in it.",
-                            Segments((("left", "Left"), ("right", "Right"), ("bottom", "Bottom"))), words="panel dock taskbar launcher")
-        self.bar.control.chosen.connect(lambda side: self.do(lambda: run(TOOL, "bar", side)))
+        self.bar = look.row("Shape of the bar", "Right-click the bar to change what is in it.",
+                            Segments((("dock", "Floating"), ("full", "Full"), ("left", "Left"), ("right", "Right"))), words="panel dock taskbar launcher")
+        self.bar.control.chosen.connect(lambda shape: self.do(lambda: run(TOOL, "bar", shape)))
         self.fast = self.switch(look, "Performance mode", "Fewer effects and less work in the background, for slower computers.", "fast speed slow lag effects blur",
                                 lambda on: run(TOOL, "performance", "on" if on else "off"))
         for title, note, page, words in (
@@ -129,6 +129,6 @@ class Appearance(Page):
         for row, words, on in ((self.hide_bar, state["hide"], "autohide"), (self.fast, state["fast"], "on")):
             row.set_available(words is not None)
             row.control.show_value(on in (words or []))
-        side = next((word for word in state["bar"] or [] if word in ("left", "right", "bottom")), None)
-        self.bar.set_available(side)
-        self.bar.control.show_value(side)
+        shape = next((word for word in state["bar"] or [] if word in ("dock", "full", "left", "right")), None)
+        self.bar.set_available(shape)
+        self.bar.control.show_value(shape)

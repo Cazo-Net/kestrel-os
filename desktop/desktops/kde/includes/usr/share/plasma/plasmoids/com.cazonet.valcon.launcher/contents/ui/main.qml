@@ -35,7 +35,7 @@ PlasmoidItem {
             if (onTime === 5) {
                 stop();
                 content.active = true;
-                // A bar without the open apps is from before the side bar.
+                // A bar without the open apps is from before the Start menu.
                 if (!Plasmoid.containment.applets.some(a => a.pluginName === "com.cazonet.valcon.tasks")) System.Shell.renew();
             }
         }
@@ -48,7 +48,12 @@ PlasmoidItem {
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property rect screen: Plasmoid.containment.screenGeometry
 
+    property Item button
+
     function open() {
+        // Above the middle of a bar that is as short as its contents, else at the button
+        const bar = button?.Window.window;
+        window.visualParent = bar && !vertical && bar.width < screen.width * 0.9 ? bar.contentItem : button;
         content.active = true;
         window.visible = true;
         window.requestActivate();
@@ -140,7 +145,7 @@ PlasmoidItem {
         // The press itself takes the focus from an open sheet and closes it.
         onPressed: wasOpen = window.visible || window.closedAt > Date.now() - 200
         onClicked: if (!wasOpen) launcher.open()
-        Component.onCompleted: window.visualParent = compact
+        Component.onCompleted: launcher.button = compact
 
         // As easy to find as the start button of other systems: a lit tile with the falcon
         Valcon.Card {

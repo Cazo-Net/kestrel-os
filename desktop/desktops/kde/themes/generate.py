@@ -53,13 +53,12 @@ def line_falcon(t):
 
 
 def preview(t):
-    """The theme's wallpaper with a simple drawing of the side bar and a window."""
+    """The theme's wallpaper with a simple drawing of the bar and a window."""
     u = t["ui"]
-    apps = "".join(f'<rect x="105" y="{760 + i * 220}" width="90" height="90" fill="{u["muted"]}"/>' for i in range(5))
+    apps = "".join(f'<rect x="{1440 + i * 220}" y="1925" width="110" height="110" rx="20" fill="{u["accent"] if i == 0 else u["muted"]}"/>' for i in range(5))
     text = "".join(f'<rect x="1000" y="{940 + i * 150}" width="{w}" height="56" fill="{c}"/>'
                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    return svg(line_falcon(t) + f'''<rect width="300" height="{HEIGHT}" fill="{u["window"]}"/>
-<path d="M0 420 H300 V580 L240 640 H0 Z" fill="{u["accent"]}"/>
+    return svg(line_falcon(t) + f'''<rect x="1340" y="1870" width="1160" height="220" rx="50" fill="{u["window"]}"/>
 {apps}<rect x="860" y="560" width="1900" height="1060" fill="{u["view"]}" stroke="{u["accent"]}" stroke-width="10"/>
 <rect x="865" y="565" width="1890" height="150" fill="{u["button"]}"/>
 <path d="M865 565 H1480 L1560 715 H865 Z" fill="{u["accent"]}"/>

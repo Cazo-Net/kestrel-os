@@ -13,18 +13,20 @@ ListView {
     readonly property int edge: Plasmoid.location === PlasmaCore.Types.RightEdge ? Qt.RightEdge
                               : Plasmoid.location === PlasmaCore.Types.BottomEdge ? Qt.BottomEdge
                               : Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.TopEdge : Qt.LeftEdge
+    readonly property bool pictures: Plasmoid.configuration.pictures
+    readonly property int extras: pictures ? 0 : 1      // Home
     readonly property int extent: vertical ? height : width
-    readonly property int full: vertical ? 54 : 72
+    readonly property int full: pictures ? (vertical ? width : height) : vertical ? 54 : 72
     readonly property int least: 40
     // Entries get smaller when there are many, and below a point the list scrolls.
-    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / (count + 1)) - spacing))
+    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / (count + extras)) - spacing))
 
     Layout.minimumHeight: vertical ? 4 * (least + spacing) : -1
-    Layout.preferredHeight: vertical ? (count + 1) * (full + spacing) - spacing : -1
+    Layout.preferredHeight: vertical ? (count + extras) * (full + spacing) - spacing : -1
     Layout.maximumHeight: Layout.preferredHeight
     Layout.fillHeight: vertical
     Layout.minimumWidth: vertical ? -1 : 4 * (least + spacing)
-    Layout.preferredWidth: vertical ? -1 : (count + 1) * (full + spacing) - spacing
+    Layout.preferredWidth: vertical ? -1 : (count + extras) * (full + spacing) - spacing
     Layout.maximumWidth: Layout.preferredWidth
     Layout.fillWidth: !vertical
 
@@ -78,8 +80,9 @@ ListView {
     }
 
     header: Item {
-        width: entries.vertical ? entries.width : entries.step + entries.spacing
-        height: entries.vertical ? entries.step + entries.spacing : entries.height
+        visible: !entries.pictures
+        width: entries.vertical ? entries.width : visible ? entries.step + entries.spacing : 0
+        height: !entries.vertical ? entries.height : visible ? entries.step + entries.spacing : 0
         Valcon.BarEntry {
             width: entries.vertical ? parent.width : entries.step
             height: entries.vertical ? entries.step : parent.height
@@ -103,7 +106,8 @@ ListView {
         height: entries.vertical ? entries.step : entries.height
         edge: entries.edge
         name: Valcon.Apps.name(app, model.AppName || model.display)
-        line: Valcon.Apps.line(app)
+        line: entries.pictures ? "" : Valcon.Apps.line(app)
+        pictured: entries.pictures
         picture: model.decoration
         active: model.IsActive && !desktop.showingDesktop
         open: !model.IsLauncher
@@ -126,9 +130,9 @@ ListView {
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
             location: Plasmoid.location
-            active: entry.open
+            active: entry.open || entry.pictured
             mainText: entry.name
-            subText: entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display
+            subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display
             textFormat: Text.PlainText
         }
 

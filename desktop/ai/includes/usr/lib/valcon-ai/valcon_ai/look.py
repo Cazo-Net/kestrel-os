@@ -33,6 +33,7 @@ HEX = dict(zip(ACCENTS, (
     "#ff0000", "#fa8072", "#c0c0c0", "#d2b48c", "#008080", "#ff6347", "#40e0d0", "#ee82ee", "#ffffff", "#ffff00",
     "#ff69b4", "#87ceeb", "#2e8b57")))
 DOCK = {"bottom": "bottom", "left": "left", "right": "right"}
+BAR = {"dock": "dock", "floating": "dock", "bottom": "dock", "full": "full", "left": "left", "right": "right"}
 HIDING = {"never": "none", "none": "none", "always-visible": "none", "show": "none", "always": "autohide", "autohide": "autohide",
           "hide": "autohide", "when-covered": "dodgewindows", "dodgewindows": "dodgewindows"}
 ONOFF = {"on": "on", "true": "on", "yes": "on", "off": "off", "false": "off", "no": "off"}
@@ -76,7 +77,7 @@ def describe():
     words = {"theme": ", ".join(f"{n} ({d})" for n, d in THEMES.items()), "accent": "a colour name or #RRGGBB, or default",
              "wallpaper": "a theme name, or the full path of the user's own picture", "text-size": "a number like 12, bigger or smaller",
              "dock": "bottom, left, right", "dock-hiding": "never, always, when-covered",
-             "bar": "left, right, bottom (the side bar, also called dock or taskbar)", "bar-hiding": "never, always",
+             "bar": "dock (floating at the bottom), full (all along the bottom), left, right (also called taskbar or side bar)", "bar-hiding": "never, always",
              "tiling": "on, off (snaps windows side by side)", "gaps": "pixels", "workspaces": "1 to 10",
              "settings": "opens a page: " + ", ".join(PAGES)}
     text = " ".join(f"{name}: {words[name]}." for name in settings() if name in words) + " reset, undo: empty."
@@ -239,7 +240,7 @@ class Look:
             number = min(20, max(8, number))
             return Change(f"text size: {number}", self.commands("text-size", str(number)))
         if setting in ("dock", "dock-hiding", "bar", "bar-hiding", "tiling"):
-            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF, "bar": DOCK,
+            words = {"dock": DOCK, "dock-hiding": HIDING, "tiling": ONOFF, "bar": BAR,
                      "bar-hiding": {k: v for k, v in HIDING.items() if v != "dodgewindows"}}[setting]
             if word not in words:
                 raise ValueError(f"{setting} is one of: {', '.join(words)}")

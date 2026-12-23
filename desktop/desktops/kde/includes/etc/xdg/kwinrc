@@ -16,7 +16,7 @@ blurEnabled=true
 desktopchangeosdEnabled=true
 screenedgeEnabled=false
 
-# The side bar shows at the first touch of the screen edge. With a pushback it takes
+# A hidden bar shows at the first touch of the screen edge. With a pushback it takes
 # a longer push, which a virtual machine's pointer cannot give.
 [Windows]
 ElectricBorderPushbackPixels=0

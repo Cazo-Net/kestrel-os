@@ -138,7 +138,8 @@ def background(margins, thick=None, gap=None, line=.14, **shape):
 
 
 for folder in ("", "translucent/", "solid/", "opaque/"):
-    background((0, 0, 0, 0), (4, 4, 4, 4), (12, 12, 12, 12), line=.11).save(f"{folder}widgets/panel-background.svg")
+    # A bar along an edge of the screen has no corners. The floating one shows them.
+    background((0, 0, 0, 0), (4, 4, 4, 4), (12, 12, 12, 12), line=.14, round=16).save(f"{folder}widgets/panel-background.svg")
     background((8, 8, 8, 8), line=.2, round=14, cut=20).save(f"{folder}dialogs/background.svg")
 background((6, 9, 6, 9), line=.2, round=9).save("widgets/tooltip.svg")
 background((8, 8, 8, 8), round=14, cut=20).save("widgets/background.svg", "widgets/translucentbackground.svg")

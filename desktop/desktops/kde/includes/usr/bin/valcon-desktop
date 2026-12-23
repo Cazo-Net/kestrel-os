@@ -10,7 +10,8 @@
   valcon-desktop tiling on|off|toggle
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
-  valcon-desktop bar left|right|bottom   the edge that has the side bar
+  valcon-desktop bar dock|full|left|right
+                                     floating at the bottom, along the bottom, or at a side
   valcon-desktop bar-hiding none|autohide
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
@@ -18,7 +19,7 @@
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
-  valcon-desktop renew               give a home folder from before the side bar today's look
+  valcon-desktop renew               give a home folder from before the Start menu today's look
 
 Without a value, a setting prints the current one. "wallpaper current" does that for the
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
@@ -276,17 +277,40 @@ def set_workspaces(count):
 
 
 def bar(script):
-    """Run a line of Plasma's language for the side bar, the panel with the Valcon button."""
+    """Run a line of Plasma's language for the bar, the panel with the Valcon button."""
     return plasma("""for (const p of panels()) {
         if (p.widgets("com.cazonet.valcon.launcher").length) { %s }
     }""" % script)
 
 
-def set_bar(side):
-    if side not in ("left", "right", "bottom"):
-        sys.exit("Choose left, right or bottom")
+# The dock is also what a new desktop starts with, see the layout template com.cazonet.valcon.bar.
+BARS = {"dock": ("bottom", "fit", 64), "full": ("bottom", "fill", 54), "left": ("left", "fill", 68), "right": ("right", "fill", 68)}
+
+
+def set_bar(style):
+    style = {"bottom": "dock"}.get(style, style)
+    if style not in BARS:
+        sys.exit(f"Choose one of: {', '.join(BARS)}")
+    edge, length, height = BARS[style]
+    dock, below = style == "dock", edge == "bottom"
+    parts = [("com.cazonet.valcon.tasks", "pictures", below), ("com.cazonet.valcon.desks", "shown", not dock),
+             ("org.kde.plasma.panelspacer", "expanding", not dock)]
     # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
-    bar(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
+    bar(f"""const hiding = p.hiding;
+        p.hiding = "none";
+        p.location = "{edge}";
+        p.lengthMode = "{length}";
+        p.alignment = "center";
+        p.floating = {json.dumps(dock)};
+        p.height = {height};
+        for (const [part, key, value] of {json.dumps(parts)}) {{
+            for (const widget of p.widgets(part)) {{
+                widget.currentConfigGroup = ["General"];
+                widget.writeConfig(key, value);
+                widget.reloadConfig();
+            }}
+        }}
+        p.hiding = hiding;""")
 
 
 def set_bar_hiding(mode):
@@ -411,7 +435,7 @@ def reset():
     set_sound("on")
     set_splash("on")
     set_workspaces(4)
-    set_bar("left")
+    set_bar("dock")
     set_bar_hiding("none")
     run("valcon-terminal", "reset")
     set_accent("theme")
@@ -472,7 +496,7 @@ COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces
             "splash": set_splash, "theme": set_theme,
             "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
-           "bar": lambda: bar("print(p.location);"), "bar-hiding": lambda: bar("print(p.hiding);"),
+           "bar": lambda: bar('print(p.location !== "bottom" ? p.location : p.lengthMode === "fit" ? "dock" : "full");'), "bar-hiding": lambda: bar("print(p.hiding);"),
            "performance": lambda: "on" if performance() else "off", "sound": lambda: "on" if sound() else "off",
            "splash": lambda: "on" if splash() else "off"}
 

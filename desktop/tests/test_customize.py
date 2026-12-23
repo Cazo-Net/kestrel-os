@@ -38,7 +38,7 @@ class TestWindow(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.window = customize.Window(customize_pages.PAGES)
-        self.window.state |= {"theme": "dark", "wallpaper": "theme", "accent": "theme", "bar": "left", "bar-hiding": "autohide",
+        self.window.state |= {"theme": "dark", "wallpaper": "theme", "accent": "theme", "bar": "dock", "bar-hiding": "autohide",
                               "tiling": "on", "gaps": 12, "workspaces": 4, "performance": "off", "sound": "on", "splash": "on"}
         self.window.show()
 

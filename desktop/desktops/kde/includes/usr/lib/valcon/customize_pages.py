@@ -90,11 +90,14 @@ class Stage(Hero):
             paint.restore()
 
 
+BARS = {"dock": "Floating bar", "full": "Full bar", "left": "Left side bar", "right": "Right side bar"}
+
+
 def told(state):
     """How the desktop is set up, in words."""
-    edge, many = state["bar"], state["workspaces"]
+    many = state["workspaces"]
     return "   ·   ".join(filter(None, (
-        edge and f"Side bar at the {edge}", state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
+        BARS.get(state["bar"]), state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
         many and ("1 workspace" if many == 1 else f"{many} workspaces"))))
 
 
@@ -305,11 +308,12 @@ class Windows(Live):
 
 
 class Bar(Live):
-    name, title, icon = "bar", "Side bar", "layout-sidebar"
+    name, title, icon = "bar", "Bar", "layout-sidebar"
 
     def build(self):
-        self.part("Edge of the screen")
-        self.pictures("bar", 160, 3, [(edge, edge.capitalize(), "", dict(edge=edge, hides=False, wide=1280)) for edge in ("left", "right", "bottom")])
+        self.part("Shape and place")
+        self.pictures("bar", 230, 2, [(name, title, note, dict(bar=name, hides=False, wide=1280)) for (name, title), note in zip(BARS.items(), (
+            "In the middle of the bottom edge", "Along the whole bottom edge, with the workspaces", "With names, best on wide screens", "With names, on the other side"))])
         self.part("When it shows")
         self.pictures("bar-hiding", 230, 2, (
             ("autohide", "Only at the edge", "When the pointer touches it", dict(hides=True, pointer=True, wide=1280)),
@@ -484,7 +488,7 @@ class More(Page):
                       Button("Reset", self.reset), "arrow-back-up"))
 
     def reset(self):
-        if self.sure("Reset the desktop?", "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and side bar, "
+        if self.sure("Reset the desktop?", "This restores the default theme, wallpaper, colors, terminal, windows, workspaces and bar, "
                                            "and turns Performance mode off. Your files, pictures and desktop shortcuts are not changed.", "Reset"):
             self.main.run(DESKTOP, "reset")
 

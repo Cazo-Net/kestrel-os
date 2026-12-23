@@ -176,8 +176,9 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 
 ## Parts of the desktop
 
-- The side bar is 68 px wide and always shows, so that the falcon, which opens the Start menu, is
-  never out of sight. Hiding it is a setting.
+- The bar floats at the bottom with the icons in color. It always shows, so that the falcon, which
+  opens the Start menu, is never out of sight. Hiding it is a setting, and so are its other shapes:
+  along the whole bottom edge, or at the left or right with line icons and names.
 - The Start menu shows every app at once in a grid, with groups above. Its field is only as wide
   as a name needs and grows when the user types.
 - Apps on the desktop are links in `~/Desktop`. Don't put any there by yourself.

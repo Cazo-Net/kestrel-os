@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Valcon Customize
-Comment=Themes, wallpapers, windows, side bar, terminal and shortcuts
+Comment=Themes, wallpapers, windows, bar, terminal and shortcuts
 Exec=valcon-customize
 Icon=valcon-customize
 Categories=Qt;KDE;Settings;

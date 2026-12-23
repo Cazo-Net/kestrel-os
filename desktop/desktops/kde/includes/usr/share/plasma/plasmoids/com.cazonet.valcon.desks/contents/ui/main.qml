@@ -13,7 +13,7 @@ PlasmoidItem {
 
     preferredRepresentation: fullRepresentation
     Plasmoid.constraintHints: Plasmoid.CanFillArea
-    Plasmoid.status: desks.numberOfDesktops > 1 ? PlasmaCore.Types.PassiveStatus : PlasmaCore.Types.HiddenStatus
+    Plasmoid.status: Plasmoid.configuration.shown && desks.numberOfDesktops > 1 ? PlasmaCore.Types.PassiveStatus : PlasmaCore.Types.HiddenStatus
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: i18n("Add a desk")

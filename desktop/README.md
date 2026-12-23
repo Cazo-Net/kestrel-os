@@ -22,7 +22,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the side bar of the live desktop, or choose it in the first questions
+Click **Install Valcon OS** in the bar of the live desktop, or choose it in the first questions
 of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -91,7 +91,7 @@ desktop with it.
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
-    valcon-desktop bar right         # the edge that has the side bar
+    valcon-desktop bar full          # dock (floating), full, left or right
     valcon-desktop bar-hiding autohide   # show it only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
@@ -124,13 +124,13 @@ brings back the usual `user@computer:folder$`, and `valcon-terminal run-times of
 `Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
 puts the new part below.
 
-The falcon button at the top of the side bar, or the Meta key, opens the Start menu. It shows
+The falcon button at the start of the bar, or the Meta key, opens the Start menu. It shows
 every application at once, and typing searches applications, files and settings. Right-click an
 application to keep it in the bar or to add it to the desktop, or drag it there. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 A home folder from an older Valcon still has the top bar and the dock of that time. It gets the
-side bar, and the new look of its theme, a few seconds after the first login.
+new bar, and the new look of its theme, a few seconds after the first login.
 
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
@@ -168,7 +168,7 @@ larger sound buffer that virtual machines need is in `valcon-vm.conf`.
 
 ## Use a VPN
 
-The shield in the side bar turns your own WireGuard or OpenVPN connection on and off, can block
+The shield in the bar turns your own WireGuard or OpenVPN connection on and off, can block
 everything outside it, and opens a separate browser over Tor. A check mark in the shield means that
 all traffic goes through the VPN; a filled shield with an exclamation mark is a warning. The bar
 comes out for a moment when the shield changes. See [privacy/README.md](privacy/README.md).
@@ -297,8 +297,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
-| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the side bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the side bar, one lists the windows without 3D acceleration |
+| `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Two small scripts for KWin: one hides the bar, one lists the windows without 3D acceleration |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
