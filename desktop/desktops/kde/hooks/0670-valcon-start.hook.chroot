@@ -1,7 +1,6 @@
 #!/bin/sh
 # Shorten the way to the login screen and to the desktop.
 set -e
-systemctl enable valcon-drawing.service
 
 # The login screen has a user of its own, who needs a session bus and nothing else. Sound, keys and
 # other helpers would start for that user too: an empty link in the same folder takes each one out.
