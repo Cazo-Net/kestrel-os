@@ -118,9 +118,7 @@ def main():
         vm.wait_for_change(before, 60 * slow)
         vm.settle(20 * slow)
         vm.screenshot("1-off")
-        vm.key("tab")
-        time.sleep(1)
-        vm.key("spc")
+        vm.key("spc")   # the window starts on its main button
         ok = wait_for(on, 30 * slow)
         time.sleep(slow)
         check("The button in the window turns the VPN on", ok, state()["title"])
@@ -136,7 +134,7 @@ def main():
         vm.screenshot("3-blocked")
         as_desktop("valcon-privacy off")
         rc, out = vm.run("ping -c1 -W5 10.0.2.2 >/dev/null && echo outside; sudo nft list tables")
-        check("Off again: the network works and the firewall is empty", out == "outside" and state()["state"] == "off", out)
+        check("Off again: the network works, and only the everyday firewall is left", out == "outside\ntable inet firewalld" and state()["state"] == "off", out)
         vm.run("pkill -f 'valcon-privacy window'")
 
         vm.key("shift")
