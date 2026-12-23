@@ -138,5 +138,45 @@
     "check": "Backup: nothing on the USB disk is readable",
     "passed": true,
     "detail": "0 matches in the disk's image"
+  },
+  {
+    "check": "Move from Windows: the tests pass",
+    "passed": true,
+    "detail": "Ran 14 tests in 9.742s OK"
+  },
+  {
+    "check": "Move from Windows: files arrive, one that is only in OneDrive is named, and the bookmarks are added once",
+    "passed": true,
+    "detail": "[\"Anna\", 7, 1, [], 3, 0]. Run by itself on the image with the repaired file copied in."
+  },
+  {
+    "check": "Move from Windows: the disk stays the same to the last byte",
+    "passed": true,
+    "detail": "unchanged. Run by itself on the image with the repaired file copied in."
+  },
+  {
+    "check": "Move from Windows: no settings for tests stay in Firefox",
+    "passed": true,
+    "detail": "Run by itself on the image with the repaired file copied in."
+  },
+  {
+    "check": "Store: the list and safety checks pass",
+    "passed": true,
+    "detail": "Ran 15 tests in 1.705s OK"
+  },
+  {
+    "check": "Store: the window tests pass",
+    "passed": true,
+    "detail": "Ran 26 tests in 64.359s OK"
+  },
+  {
+    "check": "Store: the image has Debian's apps and their icons",
+    "passed": true,
+    "detail": "2063 2104"
+  },
+  {
+    "check": "Store: installing needs a password, and Valcon's own parts stay",
+    "passed": true,
+    "detail": "implicit any: auth_admin implicit inactive: auth_admin implicit active: auth_admin_keep {\"error\": \"This is a part of Valcon itself\"}"
   }
 ]
