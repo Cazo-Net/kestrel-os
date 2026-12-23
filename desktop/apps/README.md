@@ -194,7 +194,7 @@ about 5,000 together.
   the closest one. It never runs the file. It takes the name from the file's name and from the product
   name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
-  Blender files and network captures. The list is `opens` in `picks.json`, and the store's menu entry names the
+  Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.

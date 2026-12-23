@@ -480,7 +480,8 @@ class TestWindow(unittest.TestCase):
     def test_a_file_that_needs_an_app(self):
         """A Word file and the like: the store shows what opens it."""
         page = self.w.stack.currentWidget
-        with mock.patch.dict(self.w.picks, opens=[{"types": ["application/msword"], "use": ["org.gimp.gimp"]}, {"types": ["model/stl"], "use": ["not.there"]}]):
+        with mock.patch.dict(self.w.picks, opens=[{"types": ["application/msword"], "use": ["org.gimp.gimp"]}, {"types": ["model/stl"], "use": ["not.there"]},
+                                                 {"types": ["x-scheme-handler/mailto"], "use": ["org.gimp.gimp"]}]):
             self.w.come("open=/nowhere/letter.doc")
             pause(500)
             self.assertEqual([c.item.key for c in page().findChildren(look.Card)], ["org.gimp.gimp"])
@@ -489,6 +490,9 @@ class TestWindow(unittest.TestCase):
                 with mock.patch.object(self.w, "fetching", fetching):
                     self.w.come("open=/nowhere/part.stl")
                     self.assertIn(says, page().words)
+            self.w.come("open=mailto:<b>me</b>@example.org")
+            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again.")
+            self.assertFalse([b for b in page().findChildren(look.Pill) if "Inspect" in b.text()])
             self.w.come("open=/nowhere/letter.exe")
             self.assertIn("for Windows", page().words)
 

@@ -44,14 +44,16 @@
      "use": ["org.libreoffice.libreoffice"]},
     {"types": ["application/epub+zip"],
      "use": ["com.github.johnfactotum.foliate"]},
-    {"types": ["application/x-bittorrent"],
+    {"types": ["application/x-bittorrent", "x-scheme-handler/magnet"],
      "use": ["org.qbittorrent.qbittorrent"]},
     {"types": ["model/stl", "model/3mf"],
      "use": ["com.prusa3d.prusaslicer", "org.freecad.freecad"]},
     {"types": ["application/x-blender"],
      "use": ["org.blender.blender"]},
     {"types": ["application/vnd.tcpdump.pcap", "application/x-pcapng"],
-     "use": ["org.wireshark.wireshark"]}
+     "use": ["org.wireshark.wireshark"]},
+    {"types": ["x-scheme-handler/mailto", "text/calendar", "x-scheme-handler/webcal"],
+     "use": ["org.mozilla.thunderbird"]}
   ],
   "instead": [
     {"names": ["photoshop", "adobe photoshop"], "title": "Adobe Photoshop", "use": ["org.gimp.gimp", "org.kde.krita"]},

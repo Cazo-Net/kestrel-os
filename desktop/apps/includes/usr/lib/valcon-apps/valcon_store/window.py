@@ -449,13 +449,14 @@ class Window(QMainWindow):
         return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
 
     def openers(self, path):
-        """The apps for a kind of file that nothing in Valcon opens."""
+        """The apps for a kind of file or link that nothing in Valcon opens."""
         kind = QMimeDatabase().mimeTypeForFile(path)
-        return next((e["use"] for e in self.picks["opens"] if any(kind.inherits(t) for t in e["types"])), [])
+        link = "" if path.startswith("/") else "x-scheme-handler/" + path.partition(":")[0]
+        return next((e["use"] for e in self.picks["opens"] if (link in e["types"] if link else any(kind.inherits(t) for t in e["types"]))), [])
 
     def open_installer(self, path):
-        """Someone opened an installer for Windows, or a file that needs another app: offer it. The file is only read."""
-        needs = self.openers(path)
+        """Someone opened an installer for Windows, or a file or link that needs another app: offer it. The file is only read."""
+        needs, thing = self.openers(path), "file" if path.startswith("/") else "link"
         kind, name, found = ("opens", "", needs) if needs else windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
         apps = self.own(entry["own"], key=True) if "own" in entry else []
@@ -463,8 +464,8 @@ class Window(QMainWindow):
         if entry:
             note = self.instead(entry, apps)
         elif needs:
-            note = f"Files like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the file again." if apps else \
-                FETCHING if self.fetching else "This kind of file needs an app that isn't in the list yet. Connect to the internet and open the file again."
+            note = f"{thing.capitalize()}s like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the {thing} again." if apps else \
+                FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
         elif kind == "same":
@@ -473,8 +474,8 @@ class Window(QMainWindow):
             note = f"This program is for Windows. {'This app has' if len(apps) == 1 else 'These apps have'} a similar name."
         self.typing.stop()
         self.find.clear()
-        self.show_found(apps, note, look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path])),
-                        title=os.path.basename(path), installer=path)
+        inspect = [look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path]))] if thing == "file" else []
+        self.show_found(apps, note, *inspect, title=os.path.basename(path) if inspect else path.removeprefix("mailto:").partition("?")[0], installer=path)
 
     def own(self, text, key=False):
         """Valcon's own programs that this search is about, or the one with this key."""
@@ -946,7 +947,7 @@ class Window(QMainWindow):
 
     def come(self, page="", token=""):
         """The store was started again: one window, so that two never install at the same time."""
-        if page.startswith("open=/"):
+        if page.startswith("open=/") or page.startswith("open=") and self.openers(page[5:]):
             self.open_installer(page[5:])
         elif page.startswith("find="):
             self.find.setText(page[5:][:100])

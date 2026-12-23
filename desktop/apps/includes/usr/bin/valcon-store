@@ -1,11 +1,22 @@
 #!/usr/bin/python3 -I
-"""valcon-store [FILE | --find=WORDS]: the store, what it has in place of this installer for Windows, or a search."""
+"""valcon-store [FILE | LINK | --find=WORDS]: the store, what it has for this file or link, or a search."""
 import os
+import re
 import sys
+import urllib.parse
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
+
+
+def whole(what):
+    """A link as it is, and the full path of a file. Some programs pass files as links."""
+    if what.startswith("file://"):
+        what = urllib.parse.unquote(urllib.parse.urlsplit(what).path)
+    return what if re.match("(mailto|magnet|webcal):", what) else os.path.abspath(what)
+
+
 if not sys.argv[1:2] or not sys.argv[1].startswith("--find="):
-    sys.argv[1:] = ["--open=" + os.fsencode(os.path.abspath(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
+    sys.argv[1:] = ["--open=" + os.fsencode(whole(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
 from valcon_apps import single, ui
 from valcon_store.window import Window
