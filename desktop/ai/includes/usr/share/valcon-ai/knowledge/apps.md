@@ -10,3 +10,4 @@ These come with Valcon. To open one, press the Meta key and type its name, or pr
 - Valcon Editor: texts and code, with a search in all files of a folder.
 - Valcon Store: find, install and remove apps from Debian and Flathub.
 - Move from Windows: copies documents, pictures and browser bookmarks from a Windows disk, also one locked with BitLocker. Windows stays unchanged. Saved passwords and programs do not come along.
+- Meta+Shift+R records an area as a video.

@@ -118,8 +118,11 @@ at once what fits if there is more than one. `Shift+Tab` goes through them.
 `Meta+Shift+S` takes a screenshot of an area: draw around it and let go. `Print` takes the whole
 screen and `Meta+Print` the active window. Each picture is copied, and saved in
 `Pictures/Screenshots`. KWin can only do this with 3D graphics, so without them, as in a virtual
-machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it. Recording the screen
-still needs 3D graphics.
+machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
+
+`Meta+Shift+R` records an area as a video, and Spectacle, the screenshot tool, also the whole screen
+or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
+through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
 The top bar appears when the pointer touches the top edge of the screen, and hides again
 after that. Its **Valcon OS** button, or the Meta key, opens the launcher: type to search
