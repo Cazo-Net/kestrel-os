@@ -155,10 +155,28 @@ class WindowTest(unittest.TestCase):
         self.assertIn("Not enough memory.", self.words(w))
         self.assertFalse(w.input.isEnabled())
         Scripted.answers = [(None, "Back again.")]
-        next(b for b in w.findChildren(QPushButton) if b.text() == "Try again").click()
+        w.again.click()
         self.ask(w, "Hello")
         self.until(lambda: not w.busy)
         self.assertIn("Back again.", self.words(w))
+
+    def test_full_size_window_keeps_a_column_in_the_middle(self):
+        with mock.patch.object(Scripted, "wait", side_effect=ModelError("Not enough memory.")):
+            w = self.start()
+            self.until(lambda: "Not running" in w.status.text())
+        w.resize(1920, 1000)
+        for _ in range(3):
+            self.app.processEvents()
+        for part in (w.messages, w.ask_box):
+            self.assertLessEqual(part.width(), window.WIDE + 36)
+            middle = part.mapTo(w, part.rect().center()).x()
+            self.assertAlmostEqual(middle, w.width() / 2, delta=12)
+        self.assertLess(w.again.width(), 200)
+        w.open_settings()
+        self.app.processEvents()
+        column = w.settings_page.widget()
+        self.assertLessEqual(column.width(), window.WIDE)
+        self.assertAlmostEqual(column.mapTo(w, column.rect().center()).x(), w.width() / 2, delta=12)
 
     def test_undo_button(self):
         from test_assistant import DESKTOP_HELP, FakeDesktop
