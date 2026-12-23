@@ -61,6 +61,7 @@ def card_fact(note=None):
 
 class Offer(Stage):
     """Adds gaming to this computer, and removes it."""
+    picture = "pad"
 
     def __init__(self):
         super().__init__()
@@ -225,6 +226,7 @@ class Offer(Stage):
 
 class Home(ProtonPages, Stage):
     """The gaming account opens this when it logs in."""
+    picture = "pad"
 
     def __init__(self):
         super().__init__()

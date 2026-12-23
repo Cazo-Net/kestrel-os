@@ -15,6 +15,7 @@ for part in ("apps/includes/usr/lib/valcon-apps", "desktops/kde/includes/usr/lib
     sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / part))
 
 try:
+    from PySide6.QtGui import QColor, QPalette
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton
     from valcon_ai import config, library, look, window
     from valcon_ai.model import ModelError
@@ -111,6 +112,21 @@ class WindowTest(unittest.TestCase):
         self.until(lambda: not w.busy)
         self.assertIn("It said **hello** &lt;img", self.words(w))
         self.assertIn(">_", self.words(w))
+
+    def test_another_theme(self):
+        """The assistant changes the desktop's look itself, so its own window must follow at once."""
+        before = QApplication.palette()
+        self.addCleanup(QApplication.setPalette, before)
+        w = self.start((None, "Done."))
+        self.ask(w, "Make it white")
+        self.until(lambda: not w.busy)
+        for ground, text in (("#101010", "#ffffff"), ("#ffffff", "#000000")):
+            QApplication.setPalette(QPalette(QColor(ground), QColor(ground)))  # Qt picks the text's color
+            self.until(lambda: w.colour.name() == text)
+            for part in w.messages.findChildren(QLabel):
+                if part.text() and part.objectName() not in ("note", "label", "pill"):
+                    self.assertEqual(part.palette().color(QPalette.ColorRole.WindowText).name(), text, part.text())
+            self.assertEqual(w.frame.grab().toImage().pixelColor(3, 200).name(), ground)
 
     def test_yes_waits_for_a_moment(self):
         w = self.start(("run_command", {"command": "echo hello"}), (None, "Not run."))

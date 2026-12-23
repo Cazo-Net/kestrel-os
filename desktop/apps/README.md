@@ -542,8 +542,9 @@ Don't use style sheets: they switch off the theme's own controls.
 `native/shared/` is the same for C++: colors, labels and notices in `look`, and the terminal,
 which is Konsole's own part, loaded only when someone opens it.
 
-For windows that say one thing at a time, `valcon_apps/scene.py` draws the falcon in lines of
-light, large words and a strip of facts at the bottom. The falcon is also the progress bar.
+For windows that say one thing at a time, `valcon_apps/scene.py` has one large card with a
+picture of light and large words, and a row of small cards with facts below it. A window chooses its
+picture with `picture = "pad"`, and the picture is also the progress bar.
 Optional parts, such as [gaming](../gaming/README.md) and [graphics](../graphics/README.md),
 share the rest:
 

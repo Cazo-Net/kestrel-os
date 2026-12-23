@@ -19,7 +19,7 @@ sys.path.append(str(SOURCE.parents[2] / "apps/includes/usr/lib/valcon-apps"))
 try:
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QColor, QImage, QPalette
-    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+    from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
 
@@ -186,7 +186,7 @@ class Moving(Case):
 
     def test_every_button_can_be_named_by_a_screen_reader(self):
         self.install("valcon-customize")
-        for button in welcome.Tour().findChildren(QPushButton):
+        for button in welcome.Tour().findChildren(QAbstractButton):
             self.assertTrue(button.accessibleName() or button.text())
 
 
