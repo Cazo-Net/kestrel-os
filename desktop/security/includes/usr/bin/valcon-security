@@ -513,7 +513,7 @@ def usb_device(name):
 def notify(text):
     in_sessions("call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                 "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Valcon Security", "0", "valcon-security",
-                "Security mode", text, "0", "0", "10000")
+                "Security mode", text, "0", "1", "desktop-entry", "s", "valcon-security", "10000")
 
 
 def usb_arrived(name):
