@@ -282,6 +282,15 @@ This one sets up the storage on a virtual USB stick and starts from it several t
 It fails if startup, idle memory or size got more than 10% worse. Run nothing else on the
 machine meanwhile.
 
+## Disk check
+
+Once a month an installed Valcon reads its whole disk and compares it with the checksums that
+Btrfs keeps, in the background and only while the computer is plugged in. If something is
+damaged, a message says so, and Settings, **Devices**, **Storage** names the files. With one disk
+Btrfs can repair its own tables, but not a file: that comes back from a backup. Home folders are kept
+without checksums, for speed. There the check finds what can't be read any more, but not a
+file that was changed by a fault. `journalctl -u 'valcon-disk-check@*'` shows what it did.
+
 ## Keep it fast
 
 A live system starts from the same image every time, so anything it sets up at the first

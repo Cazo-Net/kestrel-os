@@ -1,0 +1,197 @@
+#!/usr/bin/python3 -I
+"""Read the whole disk of this Valcon once a month and compare it with its checksums.
+
+    disk-check auto     what the timer runs: check when the last one is a month old, otherwise do nothing
+    disk-check now      check in any case
+    disk-check start    start "now" in the background, for Valcon Settings
+    disk-check stop     stop a check. The next one goes on where it stopped
+
+Btrfs notices damage only where something is read. A file that nobody opens can be damaged for years,
+until the last good backup is gone too. The check (a "scrub") finds that early. With one disk
+it can repair the file system's own tables, which are there twice, but not a file.
+"""
+import contextlib
+import grp
+import json
+import os
+import pathlib
+import pwd
+import re
+import signal
+import subprocess
+import sys
+import time
+
+STATE = pathlib.Path("/var/lib/valcon-disk-check/state.json")
+PROGRESS = pathlib.Path("/run/valcon-disk-check/progress")     # systemd removes the folder when the check ends
+TOLD = pathlib.Path("/run/valcon-disk-check-told")
+PLACE = "/"
+EVERY = 30 * 86400
+UNIT = "valcon-disk-check@{}.service"
+# Bytes a second for the monthly check, so that a game or a scan has the disk to itself. A spinning disk is slower.
+CALM, CALM_SPINNING = "200M", "40M"
+
+
+def run(*command, check=True):
+    done = subprocess.run([str(part) for part in command], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    if check and done.returncode:
+        raise SystemExit(done.stderr.strip() or f"{command[0]} failed.")
+    return done.stdout
+
+
+def possible():
+    return run("findmnt", "-nro", "FSTYPE", "-M", PLACE, check=False).strip() == "btrfs"
+
+
+def load():
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save(state):
+    """For administrators only: it names damaged files."""
+    STATE.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    new = STATE.with_suffix(".new")
+    new.unlink(missing_ok=True)
+    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640), "w") as file:
+        file.write(json.dumps(state) + "\n")
+        file.flush()
+        os.fsync(file.fileno())
+    os.chown(new, 0, grp.getgrnam("sudo").gr_gid)
+    new.replace(STATE)
+
+
+def on_battery(folder=pathlib.Path("/sys/class/power_supply")):
+    def value(supply, name):
+        with contextlib.suppress(OSError):
+            return (supply / name).read_text().strip()
+        return ""
+    supplies = [s for s in folder.glob("*") if value(s, "scope") != "Device"]     # not the battery of a mouse
+    mains = [s for s in supplies if value(s, "type") in ("Mains", "USB")]
+    return any(value(s, "type") == "Battery" for s in supplies) and not any(value(s, "online") == "1" for s in mains)
+
+
+def spinning():
+    device = run("findmnt", "-nvro", "SOURCE", "-M", PLACE).strip()
+    return "1" in run("lsblk", "-nrso", "ROTA", device, check=False).split()
+
+
+# The check itself
+
+def status(text):
+    """The numbers of "btrfs scrub status -R", and how it ended."""
+    found = {name: int(number) for name, number in re.findall(r"^\s*(\w+): (\d+)$", text, re.M)}
+    ended = re.search(r"^Status:\s+(\w+)", text, re.M)
+    return found, ended[1] if ended else ""
+
+
+def damaged_files(text, mounts):
+    """The files that the kernel names in its messages, as the user knows them. mounts is {number of the subvolume: place}."""
+    found = {}
+    for root, path in re.findall(r"BTRFS \w+ .*? root (\d+),? inode \d+.*?\(path: (.*)\)\s*$", text, re.M):
+        if root in mounts:      # the others are the same files in earlier systems, kept for "Undo an update"
+            found[os.path.join(mounts[root], path)] = None
+    return list(found)
+
+
+def subvolumes(text):
+    """{number: place} from /proc/self/mountinfo. The shortest place wins."""
+    found = {}
+    for line in text.splitlines():
+        place = re.sub(r"\\(\d{3})", lambda m: chr(int(m[1], 8)), line.split()[4])
+        if (m := re.search(r" - btrfs .*\bsubvolid=(\d+)", line)) and len(place) < len(found.get(m[1], "x" * 999)):
+            found[m[1]] = place
+    return found
+
+
+def scrub(calm):
+    """Check everything. Returns the numbers, or None when it was stopped before the end."""
+    since = time.time()
+    _numbers, before = status(run("btrfs", "scrub", "status", "-R", PLACE, check=False))
+    goes_on = before in ("aborted", "interrupted")
+    limit = (CALM_SPINNING if spinning() else CALM) if calm else "0"
+    run("btrfs", "scrub", "limit", "-a", "-l", limit, PLACE, check=False)
+    # Its place in the queue of the disk counts only for some schedulers; the limit always does.
+    worker = subprocess.Popen(["btrfs", "scrub", "resume" if goes_on else "start", "-B", "-c", "3", PLACE], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    stopped = []
+
+    def stop(*_):
+        stopped.append(True)
+        subprocess.run(["btrfs", "scrub", "cancel", PLACE], capture_output=True)
+    signal.signal(signal.SIGTERM, stop)
+    while worker.poll() is None:
+        part = re.search(r"\((\d+(?:\.\d+)?)%\)", run("btrfs", "scrub", "status", PLACE, check=False))
+        if PROGRESS.parent.is_dir():
+            PROGRESS.write_text(f"{min(100, float(part[1])):.0f}" if part else "0")
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            worker.wait(2)
+    with worker.stderr as errors:
+        said = errors.read().strip()
+    numbers, ended = status(run("btrfs", "scrub", "status", "-R", PLACE, check=False))
+    if ended != "finished":
+        if not stopped:
+            print(said or f"The check ended early ({ended or 'unknown'}).", file=sys.stderr)
+        return None
+    began = min(since, load().get("began", since)) if goes_on else since
+    words = run("journalctl", "-k", "-q", "--no-pager", "-o", "cat", f"--since=@{int(began)}", "--grep=BTRFS .*path: ", check=False)
+    return {"bad": numbers.get("uncorrectable_errors", 0), "repaired": numbers.get("corrected_errors", 0),
+            "files": damaged_files(words, subvolumes(pathlib.Path("/proc/self/mountinfo").read_text()))[:50]}
+
+
+def check(calm):
+    state = load()
+    since = int(time.time())
+    save({**state, "began": state.get("began", since)})
+    result = scrub(calm)
+    if result:
+        save({"finished": int(time.time()), **result})
+        print(f"Checked. Damaged places: {result['bad']}. Repaired: {result['repaired']}.")
+        TOLD.unlink(missing_ok=True)
+        remind()
+
+
+def remind():
+    """Tell administrators who are logged in about damage: after the check, and once after each start until a check finds none."""
+    state = load()
+    if not state.get("bad") or TOLD.exists():
+        return
+    admins = set(grp.getgrnam("sudo").gr_mem)
+    for user in pwd.getpwall():
+        bus = f"/run/user/{user.pw_uid}/bus"
+        if user.pw_name in admins and os.path.exists(bus):
+            done = subprocess.run(["runuser", "-u", user.pw_name, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}", "timeout", "10", "notify-send",
+                                   "-a", "Valcon", "-i", "dialog-warning", "-t", "0", "Your disk has damaged data",
+                                   "Make a backup now. Then open Valcon Settings, Devices, Storage to see what is damaged."], capture_output=True)
+            if not done.returncode:
+                TOLD.touch()
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("auto", "now", "start", "stop"):
+        sys.exit(__doc__)
+    if os.geteuid():
+        sys.exit("This needs administrator rights.")
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin", LC_ALL="C.UTF-8")
+    wanted = sys.argv[1]
+    if wanted == "stop":
+        run("systemctl", "stop", UNIT.format("auto"), UNIT.format("now"))
+    elif not possible():
+        if wanted != "auto":
+            sys.exit("This disk has no checksums, so there is nothing to compare it with.")
+    elif wanted == "start":
+        run("systemctl", "stop", UNIT.format("auto"))
+        run("systemctl", "start", UNIT.format("now"))
+    elif wanted == "now":
+        check(calm=False)
+    else:
+        remind()
+        if time.time() - load().get("finished", 0) > EVERY and not on_battery():
+            check(calm=True)
+
+
+if __name__ == "__main__":
+    main()

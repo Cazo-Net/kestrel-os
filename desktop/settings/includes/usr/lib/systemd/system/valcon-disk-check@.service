@@ -1,0 +1,26 @@
+[Unit]
+Description=Compare the disk with its checksums (%i)
+Documentation=file:/usr/lib/valcon-settings/disk-check
+# A computer can't sleep while its disk is checked. The next check goes on where this one stopped.
+Conflicts=sleep.target
+Before=sleep.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/valcon-settings/disk-check %i
+KillMode=mixed
+TimeoutStopSec=60
+RuntimeDirectory=valcon-disk-check
+# Give way to everything the user does
+Nice=19
+CPUWeight=20
+IOSchedulingClass=idle
+PrivateNetwork=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
