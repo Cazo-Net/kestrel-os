@@ -14,7 +14,7 @@ PASSWORD = "Kestrel-flies-42"
 
 
 class SetupVM(VM):
-    button_area = 0, .7, .5, .9  # left of the falcon
+    button_area = .5, .7, .77, .9  # in the setup's window
 
     def click(self, x, y):
         super().click(x, y)
