@@ -382,13 +382,19 @@ def main():
         vm.screenshot("6-snapped")
         # The row with amber light in the middle of the display. KWin has a plain switcher of its own, which it
         # shows when Valcon's has a fault.
-        vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 5000 * slow})
-        for _ in range(5 * slow):
-            time.sleep(0.8)
-            switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 25
-            if switcher:
-                vm.screenshot("6-switcher")
-                break
+        # First Alt and then Tab, as fingers do: KWin drops the list when both come in the same moment.
+        def press(key, down):
+            vm.qmp("input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}])
+            time.sleep(0.5)
+        press("alt", True)
+        press("tab", True)
+        press("tab", False)
+        end, switcher = time.time() + 5 * slow, False
+        while time.time() < end and not switcher:
+            switcher = 25 < sum(p[0] > p[2] + 20 for p in vm.rows(left=1240, top=440, right=1241, bottom=640)) < 100
+            time.sleep(0.5)
+        vm.screenshot("6-switcher")
+        press("alt", False)
         check("Alt+Tab lists the open windows", switcher)
         time.sleep(3 * slow)
         vm.key("meta_l", "t")
