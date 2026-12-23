@@ -136,8 +136,8 @@ static void show(struct display *display, struct buffer *buffer, struct box box)
 /* Prepare the scene in the size of a display. */
 static int prepare(struct display *display)
 {
-	const char *files[] = {"radar", "lit", "name"};
-	const short *places[] = {radar, lit, name};
+	const char *files[] = {"mark", "name"};
+	const short *places[] = {mark, name};
 	int wide = display->wide, high = display->high, line = 4 * wide;
 	size_t size = (size_t)line * high;
 	char path[300];
@@ -149,9 +149,9 @@ static int prepare(struct display *display)
 	display->still = calloc(1, size);
 	if (pixels == MAP_FAILED || !display->still)
 		return 0;
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 2; i++) {
 		struct picture part;
-		snprintf(path, sizeof path, "%s/%s.png", i == 2 ? "/usr/share/valcon/startup" : folder, files[i]);
+		snprintf(path, sizeof path, "%s/%s.png", i == 1 ? "/usr/share/valcon/startup" : folder, files[i]);
 		if (!load(&part, path))
 			continue;
 		part.x = wide / 2 - WIDTH / 2 + places[i][0];

@@ -12,5 +12,5 @@ works. With 3D graphics it stays unloaded and KWin's own does the work.
   its check of which program may take screenshots. Compare them when Debian gets a new KWin.
 - The effect is compiled for the exact KWin version, as `rescue/` is.
 - Nothing is taken while the screen is locked.
-- Recording and sharing the screen still need 3D graphics. KWin's part for that refuses otherwise.
+- Recording and sharing the screen are in `../screencast/`.
 - `/etc/xdg/spectaclerc` makes Spectacle copy and save each picture.

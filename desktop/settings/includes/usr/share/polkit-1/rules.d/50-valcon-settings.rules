@@ -10,3 +10,9 @@ polkit.addRule(function(action, subject) {
 	if (action.id == "com.cazonet.valcon.settings.history" && subject.local && subject.active && subject.isInGroup("sudo"))
 		return polkit.Result.YES;
 });
+
+// The "Fix it" buttons start the Bluetooth or network adapter again. Unplugging it does the same.
+polkit.addRule(function(action, subject) {
+	if (action.id == "com.cazonet.valcon.settings.repair" && subject.local && subject.active && subject.isInGroup("sudo"))
+		return polkit.Result.YES;
+});

@@ -252,6 +252,11 @@ def main():
         rc, out = vm.run("systemctl list-units --type=service --state=running --no-legend --plain | cut -d' ' -f1")
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
+        # These would take the processor away from the login screen. A Debian update can move them back.
+        rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
+                         "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
+                         " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|udisks|unattended'")
+        check("Services that can wait start after the login screen", out.split() == ["active", "active", "6"], " ".join(out.split()))
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
         ticks = "cat /proc/$(pgrep -x kwin_wayland | tail -1)/stat /proc/$(pgrep -x plasmashell)/stat | awk '{s += $14 + $15} END {print s}'"
         for _ in range(12):

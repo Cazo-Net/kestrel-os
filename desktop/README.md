@@ -129,8 +129,11 @@ at once what fits if there is more than one. `Shift+Tab` goes through them.
 `Meta+Shift+S` takes a screenshot of an area: draw around it and let go. `Print` takes the whole
 screen and `Meta+Print` the active window. Each picture is copied, and saved in
 `Pictures/Screenshots`. KWin can only do this with 3D graphics, so without them, as in a virtual
-machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it. Recording the screen
-still needs 3D graphics.
+machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
+
+`Meta+Shift+R` records an area as a video, and Spectacle, the screenshot tool, also the whole screen
+or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
+through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
 The dock at the bottom holds your applications and makes room when a window needs its place. A
 minimized window flows into its icon there. The thin bar at the top has the clock, the status
@@ -391,6 +394,13 @@ until the desktop is ready.
 - **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
   picture takes longer steps, and after a delay the falcon goes on from where it is. It never
   jumps ahead to catch up, because the eye sees that as a stutter.
+- **The boot screen leaves the processor to the starting system.** Once the falcon circles the
+  mark, its pictures are solid, with the mark behind it drawn in: Plymouth takes several times
+  as long for transparent ones. A computer that can't draw 25 of them per second rests after
+  each one for as long as it took.
+- **Some services start only when the login screen shows,** such as the disk manager and the
+  modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
+  gets it at once. Without a login screen they start 45 seconds after the system.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.
@@ -443,6 +453,17 @@ USB devices, wrong passwords, new accounts, commands run as administrator, and s
 record of its own. Programs come from apt's record, the rest from the system's journal, which
 `settings/includes/usr/lib/valcon-settings/history` reads for an administrator without a password.
 Of a command it shows only the name and the first word, because the rest can hold a password.
+
+### Fix it
+
+Sound, Internet and Bluetooth end with a button for when they don't work, which happens on Linux above
+all after sleep. `settings/includes/usr/lib/valcon-settings/fixes.py` looks for the cause and says in
+plain words what it was: muted sound, an output with nothing plugged in, a network that wants a sign-in,
+a DNS server set by hand, a router without internet. Only when none of that explains it, it starts the
+service or the adapter again. For the adapters, `repair` does that as root, for an administrator at the
+computer without a password. It takes no input but the kind of adapter, and leaves alone what security
+mode or a USB rule turned off. To see whether the internet works, it asks Debian's download server.
+`settings/tests/test_fixes.py` checks the decisions.
 
 ### Hibernate
 

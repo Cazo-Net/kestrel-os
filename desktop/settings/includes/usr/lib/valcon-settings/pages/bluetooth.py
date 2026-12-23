@@ -1,6 +1,7 @@
 """Bluetooth, through BlueZ. Pairing is done by KDE's own assistant."""
 import pathlib
 
+import fixes
 from system import call, open_app, put, run
 from widgets import Page, Row, Switch, button
 
@@ -34,6 +35,7 @@ class Bluetooth(Page):
     name, title, icon = "bluetooth", "Bluetooth", "network-bluetooth-symbolic"
     note = "Headphones, keyboards, mice and phones."
     words = "wireless headphones headset pair device"
+    fix = ("Bluetooth does not work?", "headphones lost connection", fixes.bluetooth)
     more = (("kcm_bluetooth", "All Bluetooth options"),)
 
     def build(self):

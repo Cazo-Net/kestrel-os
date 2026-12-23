@@ -6,8 +6,13 @@
 // the chosen theme. There they are in memory, so that the falcon doesn't compete with the starting
 // system for the disk. Each one is loaded when its time comes: all at once would take 200 MB.
 //
+// The pictures of the falcon's round are solid and hold the mark behind it too, and so does the still
+// picture for the round. Plymouth needs several times as long to draw transparent ones, and the
+// starting system needs the processor.
+//
 // The steps between two pictures are all alike, because the eye sees an uneven step as a stutter. See
-// stride(). A slow computer takes longer steps and doesn't start later.
+// stride(). A slow computer takes longer steps, and where a picture takes it very long to draw, the boot
+// screen rests as long after each one: at least half of a processor stays free for the starting system.
 
 LIGHTS = "../../../../../run/valcon-startup/";  // from this theme's folder
 WIDTH = @WIDTH@;
@@ -43,9 +48,10 @@ fun put(sprite, x, y) {
 still[0] = "radar";  still[1] = "dark";  still[2] = "lit";  still[3] = "flash";
 for (i = 0; i < 4; i++) glow[still[i]] = Sprite();
 light = Sprite();
+mark = Sprite();  // radar, dark and lit in one, for the round
 @LETTERS@
 LETTERS = @LETTER_COUNT@;
-maker = picture("maker", 5);
+maker = picture("maker", 6);
 entry = picture("entry", 7);
 hint = picture("hint", 7);
 storage = picture("storage", 7);
@@ -82,6 +88,9 @@ fun load_still() {
         glow[still[i]].SetImage(image);
         glow[still[i]].SetOpacity(0);
     }
+    image = Image(LIGHTS + "mark.png");         // the shutdown has none
+    if (image) mark.SetImage(image);
+    mark.SetOpacity(0);
     return 1;
 }
 
@@ -89,7 +98,7 @@ fun show(number) {
     image = Image(LIGHTS + number + ".png");
     if (!image) return;                         // /run is moving from the initramfs to the system
     light.SetImage(image);
-    light.SetPosition(left + place_x[number], top + place_y[number], 6);
+    light.SetPosition(left + place_x[number], top + place_y[number], 5);  // below the name
     global.shown = number;
 }
 
@@ -97,12 +106,15 @@ fun show(number) {
 fun compose(now) {
     if (moved) {
         for (i = 0; i < 4; i++) glow[still[i]].SetPosition(left + place_x[still[i]], top + place_y[still[i]], i + 1);
+        mark.SetPosition(left + place_x["mark"], top + place_y["mark"], 1);
         global.moved = 0;
     }
-    glow["dark"].SetOpacity(1);
-    glow["radar"].SetOpacity(part(now, 0, 0.4));
-    glow["lit"].SetOpacity(part(now, -0.04, 0.12));
-    if (now < 0) glow["flash"].SetOpacity(0);
+    circling = clock * PER_SECOND + 0.5 >= FIRST;
+    mark.SetOpacity(circling);
+    glow["dark"].SetOpacity(!circling);
+    glow["radar"].SetOpacity(!circling * part(now, 0, 0.4));
+    glow["lit"].SetOpacity(!circling * part(now, -0.04, 0.12));
+    if (now < 0 || circling) glow["flash"].SetOpacity(0);
     else glow["flash"].SetOpacity(Math.Pow(0.0067, now));  // gone after a second
     if (asking) return;
     slow = 1 - part(now, 0.1, 1.3);
@@ -122,19 +134,35 @@ finished = 0;
 ended = 0;        // whether the falcon has left
 asking = 0;
 before = 0;       // "seconds" at the last refresh
-pace = 1;         // time between two refreshes on average, in pictures
-step = 1;         // how many pictures the falcon moves on at each refresh
+cost = 1;         // time until the refresh after a drawn picture on average, in pictures
+rest = 0;         // refreshes to leave out before the next picture
+resting = 0;      // refreshes left out since the last picture
+pace = 1;         // time between two drawn pictures on average, in pictures
+step = 1;         // how many pictures the falcon moves on with each drawn one
 
 fun tell(time, progress) {
     global.seconds = time;
 }
 Plymouth.SetBootProgressFunction(tell);
 
+// Whether to leave this refresh out. Only a computer that can't draw 25 pictures a second ever rests.
+fun pause() {
+    if (!resting) global.cost += (Math.Clamp((seconds - before) * PER_SECOND, 0, 16) - cost) / 16;
+    if (resting < rest) {
+        global.resting++;
+        return 1;
+    }
+    global.resting = 0;
+    global.rest = 0;
+    if (cost > 2) global.rest = Math.Int(cost + 0.5);
+    return 0;
+}
+
 // Count the clock on by one step. Refreshes come later than asked for, more so on a slow computer. A
 // falcon that strictly followed the time would then leap over a picture now and again. This one keeps
 // its step, and changes it only when that is clearly wrong.
 fun stride() {
-    global.pace += (Math.Clamp((seconds - before) * PER_SECOND, 0, 8) - pace) / 16;
+    global.pace += (Math.Clamp((seconds - before) * PER_SECOND, 0, 32) - pace) / 16;
     global.before = seconds;
     if (Math.Abs(pace - step) > 0.7) global.step = Math.Max(Math.Int(pace + 0.5), 1);
     global.clock += step / PER_SECOND;
@@ -147,6 +175,7 @@ fun refresh() {
         if (!ready) return;
         global.before = seconds;
     }
+    if (pause()) return;
     stride();
     now = clock - ARRIVAL / PER_SECOND;
     if (now < 2 || !finished || moved) {

@@ -29,11 +29,13 @@ vorbis-tools
 python3-pyclipper
 # For krohnkite.patch.
 patch
-# Needed to compile rescue/ and screenshot/
+# Needed to compile rescue/, screenshot/ and screencast/
 kwin-dev
+libdrm-dev
 libkf6globalaccel-dev
 libkf6i18n-dev
 libkf6service-dev
+libpipewire-0.3-dev
 libxcb-composite0-dev
 libxcb-damage0-dev
 libxcb-randr0-dev
