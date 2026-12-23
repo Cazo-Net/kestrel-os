@@ -1,0 +1,97 @@
+#!/usr/bin/python3 -I
+"""What went wrong on this computer in the last seven days, from the system's journal, as JSON for the problem report.
+
+pkexec starts it without a password for an administrator who sits at the computer (51-valcon-report.rules).
+It takes no input. A program can write anything into the journal, also what a client must not read
+elsewhere. So only the kernel and a few parts of the desktop are quoted. Of all others it tells the
+name and how often they reported an error.
+"""
+import collections
+import json
+import os
+import re
+import subprocess
+
+SINCE = "--since=-7days"
+MOST = 60       # different lines of each kind
+QUOTED = {"kwin_wayland", "plasmashell", "sddm", "sddm-greeter-qt6", "pipewire", "wireplumber", "pipewire-pulse", "powerdevil", "org_kde_powerdevil",
+          "systemd-modules-load", "systemd-logind", "plymouthd"}
+CRASH = re.compile(r"^([^\[]{1,64})\[\d+\]: segfault at \w+ ip \w+ sp \w+ error \w+(?: in ([^\[\s]+))?|^traps: ([^\[]{1,64})\[\d+\] (?:trap )?([\w ]+?) ip:")
+ENDED = re.compile(r"^([^\s:]+\.service): Main process exited, code=(dumped|killed|exited), status=\S*?([\w-]+)$")
+FAILED = re.compile(r"^([^\s:]+\.(?:service|mount|socket|timer)): Failed with result '([\w-]+)'")
+KILLED = re.compile(r"Out of memory: Killed process \d+ \(([^)]{1,64})\)")
+
+
+def journal(*match, fields="MESSAGE"):
+    # Line by line, because a week of a program that complains without end can be hundreds of MB.
+    with subprocess.Popen(["/usr/bin/journalctl", "-q", "--no-pager", "-o", "json", f"--output-fields={fields}", SINCE, *match],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"LC_ALL": "C.UTF-8"}) as reader:
+        for line in reader.stdout:
+            entry = json.loads(line)
+            message = entry.get("MESSAGE") or ""
+            if isinstance(message, list):       # it has signs that are no text, or came twice
+                message = bytes(message).decode(errors="replace") if all(isinstance(n, int) for n in message) else str(message[0])
+            yield int(entry["__REALTIME_TIMESTAMP"]) // 1_000_000, message, entry
+
+
+class Lines:
+    """The same line is told once, with how often it came and when last. Numbers in it don't make it another line."""
+
+    def __init__(self):
+        self.found = {}
+
+    def add(self, when, who, text):
+        text = text.strip()[:400]
+        if text:
+            key = who, re.sub(r"\d+|0x[0-9a-f]+", "#", text)
+            times = self.found[key]["times"] if key in self.found else 0
+            self.found[key] = {"time": when, "who": who, "text": text, "times": times + 1}
+
+    def newest(self):
+        return sorted(self.found.values(), key=lambda line: line["time"], reverse=True)[:MOST]
+
+
+def crashes(entries):
+    """Programs that crashed, as the kernel and systemd saw it."""
+    found = Lines()
+    for when, message, _entry in entries:
+        if m := CRASH.search(message):
+            found.add(when, (m[1] or m[3]).strip(), f"crashed in {os.path.basename(m[2])}" if m[2] else f"crashed ({m[4]})" if m[4] else "crashed")
+        elif m := KILLED.search(message):
+            found.add(when, m[1], "was ended because the memory was full")
+        elif m := ENDED.search(message):
+            if m[2] == "dumped" or m[3] in ("ABRT", "SEGV", "BUS", "ILL", "FPE", "SYS"):
+                found.add(when, m[1], f"crashed ({m[3]})")
+        elif m := FAILED.search(message):
+            found.add(when, m[1], f"failed ({m[2]})")
+    return found.newest()
+
+
+def errors(entries):
+    """(lines that may be quoted, {program: errors} of the others)"""
+    found, others = Lines(), collections.Counter()
+    for when, message, entry in entries:
+        # _COMM is journald's own word for the program. SYSLOG_IDENTIFIER is the program's.
+        who = "kernel" if entry.get("_TRANSPORT") == "kernel" else str(entry.get("_COMM") or "unknown")[:64]
+        if who == "kernel" and "audit:" in message:
+            others["AppArmor"] += 1         # it names the files that somebody opened
+        elif who == "kernel" or who in QUOTED:
+            for line in message.splitlines()[:5]:
+                # The bars show notifications and window titles. Only faults in their own files are quoted.
+                if who != "plasmashell" or line.startswith(("file:///usr/", "qrc:/")):
+                    found.add(when, who, line)
+        else:
+            others[who] += 1
+    return found.newest(), dict(others.most_common(20))
+
+
+def main():
+    quoted, others = errors(journal("--priority=err", fields="MESSAGE,_COMM,_TRANSPORT"))
+    print(json.dumps({
+        "crashes": crashes(journal(r"--grep=segfault at|^traps: |Out of memory: Killed|Main process exited, code=|Failed with result",
+                                   "_TRANSPORT=kernel", "+", "_COMM=systemd")),
+        "errors": quoted, "others": others}))
+
+
+if __name__ == "__main__":
+    main()

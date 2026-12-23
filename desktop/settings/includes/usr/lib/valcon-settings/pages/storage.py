@@ -1,15 +1,21 @@
 """Disks, free space and what can be cleared."""
+import contextlib
 import json
 import pathlib
 import shutil
 
-from system import as_admin, has, open_app, run
-from widgets import Page, Row, button
+from system import as_admin, as_root, has, open_app, run
+from pages.updates import day
+from widgets import Page, Row, button, in_background
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QProgressBar
 
 HOME = pathlib.Path.home()
 SKIP = ("/boot", "/run/live", "/usr/lib/live", "/snap")
+CHECKER = "/usr/lib/valcon-settings/disk-check"
+CHECKED = pathlib.Path("/var/lib/valcon-disk-check/state.json")
+CHECKING = pathlib.Path("/run/valcon-disk-check/progress")
 
 
 def words_for(size):
@@ -42,6 +48,24 @@ def places():
     return found
 
 
+def disk_check():
+    """What the monthly check found, or None where the disk has no checksums. Only administrators may read the names of damaged files."""
+    if not has(CHECKER) or run("findmnt", "-nro", "FSTYPE", "/", check=False) != "btrfs":
+        return None
+    found = {"running": None}
+    try:
+        found |= json.loads(CHECKED.read_text())
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        found["unknown"] = True
+    if CHECKING.parent.is_dir():       # systemd makes it before the check starts, and removes it after
+        found["running"] = "0"
+        with contextlib.suppress(OSError):
+            found["running"] = CHECKING.read_text().strip() or "0"
+    return found
+
+
 def folder_size(folder):
     size = 0
     for path in folder.rglob("*"):
@@ -70,8 +94,15 @@ class Storage(Page):
     more = (("kcm_disks", "Disk health"), ("kcm_trash", "How long the trash keeps files"), ("kcm_solid_actions", "When a disk is connected"),
             ("kcm_baloofile", "File search index"), ("kcm_bolt", "Thunderbolt devices"))
 
+    running = False
+
     def build(self):
         self.disks = self.card("Disks")
+        self.health = self.card("Disk check")
+        self.check = self.health.row("Look for damaged data", "", button("Check now", self.turn_check), words="scrub btrfs checksum error broken health verify", icon="heartbeat")
+        self.damage = self.card()
+        self.look = QTimer(self, interval=2000)     # while a check runs
+        self.look.timeout.connect(lambda: in_background(disk_check, lambda found, error: error or self.show_check(found)))
         card = self.card("Free up space")
         self.trash = card.row("Trash", "", button("Empty", self.empty), words="delete recycle bin")
         self.pictures = card.row("Small previews of pictures", "Made again when they are needed.",
@@ -85,7 +116,7 @@ class Storage(Page):
     def load(self):
         trash = HOME / ".local/share/Trash/files"
         return {"places": places(), "trash": folder_size(trash), "pictures": folder_size(HOME / ".cache/thumbnails"),
-                "packages": folder_size(pathlib.Path("/var/cache/apt/archives")), "tool": has("partitionmanager")}
+                "packages": folder_size(pathlib.Path("/var/cache/apt/archives")), "tool": has("partitionmanager"), "check": disk_check()}
 
     def show_state(self, state):
         rows = []
@@ -107,6 +138,45 @@ class Storage(Page):
             row.control.setEnabled(size > 0)
         self.pictures.set_note(f"{words_for(state['pictures'])}, made again when needed.")
         self.tool.set_available(state["tool"])
+
+        self.show_check(state["check"])
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.look.stop()
+
+    def show_check(self, found):
+        self.health.set_available(found is not None)
+        if found is None:
+            self.damage.set_available(False)
+            return
+        self.running = found["running"] is not None
+        self.check.control.setText("Stop" if self.running else "Check now")
+        bad, when = found.get("bad", 0), found.get("finished")
+        if self.running:
+            note = f"Reading the whole disk, {found['running']} % done. You can go on working."
+        elif found.get("unknown"):
+            note = "Once a month. Only an administrator sees the result."
+        elif not when:
+            note = "Not checked yet. Valcon does it by itself once a month, while the computer is plugged in."
+        elif bad:
+            note = (f"{'One damaged place' if bad == 1 else f'{bad} damaged places'} on {day(when)}, which Valcon can't repair. Make a backup now, "
+                    "and bring damaged files back from an older one. If it happens again, the disk or the memory is failing.")
+        else:
+            repaired = " Something was damaged and could be repaired. If that happens again, the disk or the memory is failing." if found.get("repaired") else ""
+            note = f"No damage on {day(when)}.{repaired} Checked by itself once a month."
+        self.check.set_note(note)
+        files = found.get("files", []) if bad and not self.running else []
+        self.damage.set_available(files)
+        self.damage.replace_rows([Row("Damaged file", path, icon="file-text") for path in files])
+        if self.running and self.isVisible():
+            self.look.start()
+        else:
+            self.look.stop()
+
+    def turn_check(self):
+        change = "stop" if self.running else "start"
+        self.do(lambda: as_root(CHECKER, change))
 
     def empty(self):
         if self.sure("Empty the trash?", "The files in it are deleted for good.", "Empty"):

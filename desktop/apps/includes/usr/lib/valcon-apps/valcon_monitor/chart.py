@@ -139,10 +139,11 @@ class Key(QWidget):
 
 
 class Meter(QWidget):
-    """How full something is. It turns to a warning color when nearly full, and the text beside it says the numbers."""
+    """How full something is. With alarm it turns to a warning color when nearly full. The text beside it says the numbers."""
 
-    def __init__(self):
+    def __init__(self, alarm=True):
         super().__init__()
+        self.alarm = alarm
         self.part = 0.0
         self.setFixedHeight(6)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -157,5 +158,5 @@ class Meter(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(ui.tint(.14))
         p.drawRect(self.rect())
-        p.setBrush(QColor(ui.SEVERITY["critical"][0]) if self.part > .95 else self.palette().color(Role.Highlight))
-        p.drawRect(QRectF(0, 0, max(6.0, self.width() * self.part), self.height()))
+        p.setBrush(QColor(ui.SEVERITY["critical"][0]) if self.alarm and self.part > .95 else self.palette().color(Role.Highlight))
+        p.drawRect(QRectF(0, 0, max(6.0 if self.alarm else 0.0, self.width() * self.part), self.height()))

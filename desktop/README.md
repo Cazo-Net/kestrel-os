@@ -207,6 +207,10 @@ comes out for a moment when the shield changes. See [privacy/README.md](privacy/
 come back by themselves. See [crash recovery](desktops/kde/rescue/README.md), also for what still
 needs a restart.
 
+To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
+report**. It writes one text file with the computer's parts, its crashes and the errors of the last
+seven days, without names, addresses and clients, and opens it. Nothing is sent.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find
@@ -277,6 +281,15 @@ This one sets up the storage on a virtual USB stick and starts from it several t
 
 It fails if startup, idle memory or size got more than 10% worse. Run nothing else on the
 machine meanwhile.
+
+## Disk check
+
+Once a month an installed Valcon reads its whole disk and compares it with the checksums that
+Btrfs keeps, in the background and only while the computer is plugged in. If something is
+damaged, a message says so, and Settings, **Devices**, **Storage** names the files. With one disk
+Btrfs can repair its own tables, but not a file: that comes back from a backup. Home folders are kept
+without checksums, for speed. There the check finds what can't be read any more, but not a
+file that was changed by a fault. `journalctl -u 'valcon-disk-check@*'` shows what it did.
 
 ## Keep it fast
 

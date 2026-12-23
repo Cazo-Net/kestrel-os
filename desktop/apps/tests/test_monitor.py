@@ -23,7 +23,7 @@ from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
 from valcon_apps import single, ui
-from valcon_monitor import chart, ending, model, window
+from valcon_monitor import chart, ending, model, processor, window
 
 app = QApplication([])
 
@@ -31,6 +31,54 @@ app = QApplication([])
 def stat(pid, name, parent=1, ticks=0, started=100, pages=10):
     rest = ["S", parent] + [0] * 9 + [ticks, 0] + [0] * 6 + [started, 0, pages] + [0] * 5
     return f"{pid} ({name}) " + " ".join(map(str, rest))
+
+
+class TestProcessor(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+
+    def put(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(f"{text}\n")
+
+    def computer(self):
+        return processor.Processor(self.root / "sys", self.root / "proc")
+
+    def test_a_laptop_with_two_kinds_of_core(self):
+        cpu = "sys/devices/system/cpu"
+        self.put(f"{cpu}/online", "0-3")
+        self.put("proc/cpuinfo", "processor\t: 0\nmodel name\t: 13th Gen Intel(R) Core(TM) i5-1340P CPU @ 1.90GHz")
+        self.put("sys/devices/cpu_core/cpus", "0-1")
+        self.put("sys/devices/cpu_atom/cpus", "2-3")
+        for n, (core, hz, most) in enumerate((("0-1", 3400000, 4600000), ("0-1", 800000, 4600000), ("2", 1200000, 3400000), ("3", 700000, 3400000))):
+            for name, value in (("topology/physical_package_id", 0), ("topology/core_cpus_list", core), ("cpufreq/scaling_cur_freq", hz),
+                                ("cpufreq/cpuinfo_max_freq", most), ("cpufreq/scaling_governor", "powersave"),
+                                ("cpufreq/energy_performance_preference", "balance_performance"), ("thermal_throttle/package_throttle_count", 7)):
+                self.put(f"{cpu}/cpu{n}/{name}", value)
+        self.put(f"{cpu}/cpu0/cache/index0/size", "48K")
+        self.put(f"{cpu}/cpu0/cache/index3/size", "12288K")
+        p = self.computer()
+        self.assertEqual(p.name, "13th Gen Intel Core i5-1340P")
+        self.assertEqual(p.about(), "3 cores, 4 threads  ·  up to 4.6 GHz  ·  12 MB of cache")
+        self.assertEqual((p.small, p.mode(), p.slowed()), ({2, 3}, "rather fast than economical", 7))
+        self.assertEqual([processor.speed(hz) for hz in p.speeds().values()], ["3.4 GHz", "800 MHz", "1.2 GHz", "700 MHz"])
+
+    def test_a_virtual_machine_tells_little(self):
+        self.put("proc/cpuinfo", "processor\t: 0\nmodel name\t: QEMU\ncpu MHz\t\t: 2100.000\n\nprocessor\t: 1\nmodel name\t: QEMU\ncpu MHz\t\t: 2200.000\n")
+        p = self.computer()
+        self.assertEqual((p.speeds(), p.mode(), p.slowed(), p.waits()), ({0: 2.1e9, 1: 2.2e9}, "", None, {}))
+        self.assertIn("doesn't tell", processor.verdict(p.waits())[0])
+
+    def test_waiting(self):
+        for what, part in (("cpu", "1.20"), ("memory", "0.00"), ("io", "43.10")):
+            self.put(f"proc/pressure/{what}", f"some avg10={part} avg60=9.00 avg300=9.00 total=1\nfull avg10=99.00 avg60=0.00 avg300=0.00 total=0")
+        found = self.computer().waits()
+        self.assertEqual(found, {"cpu": 1.2, "memory": 0, "io": 43.1})
+        self.assertIn("The disk holds", processor.verdict(found)[0])
+        self.assertIn("a little for the processor", processor.verdict({"cpu": 8, "io": 1})[0])
+        self.assertIn("Nothing holds", processor.verdict({"cpu": 1, "io": 1})[0])
 
 
 class TestReading(unittest.TestCase):
@@ -363,6 +411,15 @@ class TestWindow(unittest.TestCase):
         self.assertRegex(self.w.values["Memory"][0].text(), r"[\d.]+ [GM]B")
         self.w.cpu.pointer = self.w.network.pointer = 400
         self.shot("monitor-overview")
+
+    def test_processor(self):
+        self.w.open("processor")
+        page = self.w.processor
+        self.assertEqual(len(page.cells), model.CORES)
+        self.child("while True: pass")
+        self.wait(20, lambda: any(cell[1].text().removesuffix(" %").isdigit() and int(cell[1].text()[:-2]) > 50 for cell in page.cells.values()))
+        self.assertTrue(page.verdict.text())
+        self.shot("monitor-processor")
 
     def test_end_a_program(self):
         p = self.child()

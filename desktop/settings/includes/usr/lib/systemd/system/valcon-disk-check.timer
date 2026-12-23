@@ -1,0 +1,13 @@
+# Looks a while after the start and then every few hours whether a month has passed. A date in the
+# calendar would miss a computer that is off or on battery then.
+[Unit]
+Description=Look whether the disk has to be checked
+
+[Timer]
+OnBootSec=15min
+OnUnitInactiveSec=6h
+AccuracySec=5min
+Unit=valcon-disk-check@auto.service
+
+[Install]
+WantedBy=timers.target

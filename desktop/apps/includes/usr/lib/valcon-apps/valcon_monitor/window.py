@@ -1,4 +1,4 @@
-"""The monitor's window: an overview, the live traffic, the programs, and the network connections."""
+"""The monitor's window: an overview, the live traffic, the programs, the network connections, and the processor."""
 import datetime
 import os
 import re
@@ -17,14 +17,14 @@ from valcon_apps import ui
 from valcon_apps.ui import Card, box, button, label, plain
 from valcon_netscan.ports import KNOWN
 
-from . import ending, live, model
+from . import ending, live, model, processor
 from .chart import Chart, Key, Meter
 from .model import size
 from .rows import Role, Row, table
 from .windows import Windows
 
-PAGES = ("overview", "traffic", "programs", "network")
-OVERVIEW, TRAFFIC, PROGRAMS, NETWORK = range(4)
+PAGES = ("overview", "traffic", "programs", "network", "processor")
+OVERVIEW, TRAFFIC, PROGRAMS, NETWORK, PROCESSOR = range(5)
 MEMORY = "memory"        # the programs, those with the most memory first
 SOON = 15                # seconds that a program may take to show its first window
 INSPECTOR = "/usr/bin/valcon-inspector"
@@ -50,7 +50,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
         for text, icon in (("Overview", "utilities-system-monitor"), ("Traffic", "network-wireless"), ("Programs", "view-list-details"),
-                           ("Connections", "network-wired")):
+                           ("Connections", "network-wired"), ("Processor", "cpu")):
             self.tabs.addTab(QIcon.fromTheme(icon), text)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search")
@@ -67,7 +67,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.windows = Windows(lambda: self.pages.currentIndex() == PROGRAMS and self.refresh())
         self.pages = QStackedWidget()
         self.traffic = live.Page(self)
-        for page in (self.make_overview(), self.traffic, self.make_programs(), self.make_network()):
+        self.processor = processor.Page()
+        for page in (self.make_overview(), self.traffic, self.make_programs(), self.make_network(), self.processor):
             self.pages.addWidget(page)
         self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.no_window, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
                                       self.pages, gap=0))
@@ -92,7 +93,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.tabs.setCurrentIndex(PAGES.index(page))
 
     def find(self):
-        if self.pages.currentIndex() == OVERVIEW:
+        if self.pages.currentIndex() in (OVERVIEW, PROCESSOR):
             self.tabs.setCurrentIndex(PROGRAMS)
         self.search.setFocus()
         self.search.selectAll()
@@ -108,7 +109,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def turn(self, i):
         self.pages.setCurrentIndex(i)
-        self.search.setVisible(i != OVERVIEW)
+        self.search.setVisible(i not in (OVERVIEW, PROCESSOR))
         self.everything.setVisible(i in (PROGRAMS, NETWORK))
         self.no_window.hide()   # the programs show it once they know about windows
         self.watch_windows()
@@ -159,6 +160,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.fill_programs()
         elif page == NETWORK:
             self.fill_network()
+        elif page == PROCESSOR:
+            self.processor.fill()
 
     # Overview
 

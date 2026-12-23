@@ -15,7 +15,7 @@ _BY_ICON = {
     "bolt": "Power mode; Power use can't be measured here; Speed of animations; Flash the screen instead of a beep",
     "brand-debian": "Built on",
     "brand-speedtest": "Refresh rate; Variable refresh rate; Pointer speed; Repeat speed; Reports per second",
-    "bug": "Source code and problems",
+    "bug": "Source code and problems; Problem report",
     "calendar": "Now; Show seconds",
     "chart-line": "Show",
     "chart-pie": "Limited data plan",
