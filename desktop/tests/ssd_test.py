@@ -196,7 +196,10 @@ def main():
         pc.sh("echo kept > ~/kept.txt; sync", user=USER)
         rc, out = pc.sh("valcon-undo save test && touch /etc/changed-later && valcon-undo back")
         check("Undo keeps the system as it is", rc == 0, out)
-        pc.sh("(sleep 1; systemctl reboot) >/dev/null 2>&1 &")
+        # Off and on again, because QEMU without KVM now and then crashes while this machine restarts.
+        pc.sh("(sleep 1; systemctl poweroff) >/dev/null 2>&1 &")
+        pc.proc.wait(timeout=90 * SLOW)
+        pc = Computer(a.work, results)
         pc.wait_text("Enter the passphrase for this disk", timeout=180)
         pc.screenshot("4-disk-password")
         pc.type(PASSWORD)
