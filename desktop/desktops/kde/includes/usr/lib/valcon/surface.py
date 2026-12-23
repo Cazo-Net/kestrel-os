@@ -7,7 +7,7 @@ import os
 
 from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetrics, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
+    QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
     QWidget)
@@ -100,7 +100,10 @@ def light(name, tones, height, scale=1.):
     """A picture of light in the accent color. Its file holds only how bright each point is."""
     key = name, tones.accent.rgb(), tones.dark, height, scale
     if key not in _light:
-        picture = QImage(LIGHT + name + ".webp").convertToFormat(QImage.Format.Format_Grayscale8)
+        file = QImageReader(LIGHT + name + ".webp")
+        size, high = file.size(), round(height * scale)
+        file.setScaledSize(QSize(max(1, round(size.width() * high / max(1, size.height()))), high))     # quicker than making it smaller afterwards
+        picture = file.read().convertToFormat(QImage.Format.Format_Grayscale8)
         if picture.isNull():
             return QPixmap()
         shades = QImage(picture.constBits(), picture.width(), picture.height(), picture.bytesPerLine(), QImage.Format.Format_Indexed8)
@@ -111,7 +114,6 @@ def light(name, tones, height, scale=1.):
             table.append(faint(mix(tones.accent, hot, max(0., (part - .60) / .40) ** 1.3), min(1., part * 1.06)).rgba())
         shades.setColorTable(table)
         ready = shades.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
-        ready = ready.scaledToHeight(round(height * scale), Qt.TransformationMode.SmoothTransformation)
         ready.setDevicePixelRatio(scale)
         _light[key] = QPixmap.fromImage(ready)
     return _light[key]
