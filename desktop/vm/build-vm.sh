@@ -140,6 +140,9 @@ pack_vmware() {
 # VirtualBox imports one file: a tar archive with the settings first, then the packed disk.
 disk_virtualbox() {
 	qemu-img convert -O vmdk -o subformat=streamOptimized "$work/disk.raw" "$work/valcon-disk.vmdk"
+	# QEMU leaves out the empty sector that marks the end. VirtualBox's import looks for it after
+	# the last data, and without it fails there: "Could not create the imported medium", VERR_EOF.
+	truncate -s +512 "$work/valcon-disk.vmdk"
 }
 pack_virtualbox() {
 	sed -e "s/@VERSION@/$version/g" -e "s/@DISK_UUID@/$(cat /proc/sys/kernel/random/uuid)/g" \

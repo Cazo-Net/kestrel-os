@@ -66,6 +66,10 @@ def unpack(machine, package, work):
         disk, = work.rglob("*.vdi")
         return disk
     subprocess.run(["tar", "-xf", package, "-C", work], check=True)
+    with open(work / "valcon-disk.vmdk", "rb") as f:
+        f.seek(-512, 2)
+        if any(f.read()):
+            raise SystemExit("The packed disk has no end mark, so VirtualBox can't import it. See build-vm.sh.")
     # Machines write to the packed disk only after an import.
     subprocess.run(["qemu-img", "convert", "-O", "vdi", work / "valcon-disk.vmdk", work / "disk.vdi"], check=True)
     return work / "disk.vdi"
