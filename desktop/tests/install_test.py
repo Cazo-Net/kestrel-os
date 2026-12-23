@@ -502,10 +502,11 @@ def log_in(vm, a, number, check):
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
     end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    while not (home := vm.find("Open an app")) and time.time() < end:
+    date = vm.sh("LC_ALL=C date '+%b %-d'")[1].strip()  # as the bar at the top writes it
+    while not (bar := vm.find(date)) and time.time() < end:
         time.sleep(3)
         vm.key("shift")  # the screen turns itself off after five minutes without a key
-    check("The desktop shows its home screen", home)
+    check("The desktop shows its bar", bar, date)
     time.sleep(5 * SLOW)
     vm.screenshot(f"2{number}-installed-desktop")
 
