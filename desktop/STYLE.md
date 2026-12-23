@@ -182,6 +182,9 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 - The dock floats at the bottom with the icons in color, without names. It makes room for a window
   that needs its place, and can stand at the left or right.
 - The Start menu shows every app at once in a grid, without groups. Its field is small.
+- Whatever opens from the bar stands a little away from it, with four round corners.
+- A notification has the app's icon at the left, and a line that shows how long it stays. Send yours
+  with the hint `desktop-entry`, or it doesn't stay in the list behind the bell.
 - A window's frame has the title in the middle, the app's icon at the left, and light at its top
   edge when it is active.
 - Motion belongs to something the user did: an icon hops at the pointer while its app opens, and

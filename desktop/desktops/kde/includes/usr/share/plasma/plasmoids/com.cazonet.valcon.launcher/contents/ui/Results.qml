@@ -115,7 +115,7 @@ ListView {
         Loader {
             anchors { fill: parent; margins: 1 }
             active: result.current
-            sourceComponent: Valcon.Card { radius: 11; cut: 14; warm: 0.3; solid: false }
+            sourceComponent: Valcon.Card { radius: 11; cut: 0; warm: 0.3; solid: false }
         }
         Valcon.LineIcon {
             id: icon

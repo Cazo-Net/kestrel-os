@@ -3,6 +3,8 @@
 // a service that watches the computer all the time.
 #include <algorithm>
 
+#include <KGlobalAccel>
+#include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -221,6 +223,22 @@ public:
                                                                                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("activateLauncherMenu")));
     }
 
+    /** From now on Meta+Space asks for the search window. Plasma keeps the keys, and the user can change them. */
+    Q_INVOKABLE void listenForSearch(const QString &name)
+    {
+        if (m_search) {
+            return;
+        }
+        m_search = new QAction(name, this);
+        m_search->setObjectName(QStringLiteral("search"));
+        m_search->setProperty("componentName", QStringLiteral("valcon"));
+        m_search->setProperty("componentDisplayName", QStringLiteral("Valcon"));
+        connect(m_search, &QAction::triggered, this, &Shell::searchAsked);
+        const QList<QKeySequence> keys{Qt::META | Qt::Key_Space, Qt::ALT | Qt::Key_Space};
+        KGlobalAccel::self()->setDefaultShortcut(m_search, keys);
+        KGlobalAccel::self()->setShortcut(m_search, keys);
+    }
+
     /** A home folder can be older than these bars. */
     Q_INVOKABLE void renew() const
     {
@@ -230,6 +248,7 @@ public:
 Q_SIGNALS:
     void changed();
     void openingChanged();
+    void searchAsked();
 
 private Q_SLOTS:
     void setOpening(const QString &icon)
@@ -240,6 +259,7 @@ private Q_SLOTS:
 
 private:
     QString m_opening;
+    QAction *m_search = nullptr;
     int m_hiddenBar = 0, m_barScreen = -1;
     QPointer<QObject> m_kept;
 };

@@ -141,6 +141,9 @@ every application at once, and typing searches applications, files and settings.
 application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
+`Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
+calculates: type `12*7`.
+
 A home folder from an older Valcon still has the bar and the dock of that time. It gets the
 new ones, and the new look of its theme, a few seconds after the first login.
 
