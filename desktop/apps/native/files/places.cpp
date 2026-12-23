@@ -1,11 +1,24 @@
 #include "places.h"
 
-#include <KFilePlacesModel>
 #include <QEvent>
 #include <Solid/Device>
 #include <Solid/StorageAccess>
 
 static const int ICON = 22;
+
+QVariant PlacesModel::data(const QModelIndex &index, int role) const
+{
+	if ((role == Qt::DisplayRole || role == Qt::DecorationRole) && index.isValid() && isDevice(index)) {
+		const Solid::Device device = deviceForIndex(index);
+		if (const auto *disk = device.as<Solid::StorageAccess>(); disk && disk->isAccessible()) {
+			if (role == Qt::DecorationRole)	// without KDE's green check for "connected"
+				return QIcon::fromTheme(device.icon());
+			if (disk->filePath() == QLatin1String("/"))
+				return QStringLiteral("System disk");
+		}
+	}
+	return KFilePlacesModel::data(index, role);
+}
 
 Places::Places(KFilePlacesModel *model, QWidget *parent)
 	: KFilePlacesView(parent)
