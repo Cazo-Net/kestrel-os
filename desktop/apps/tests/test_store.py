@@ -233,7 +233,8 @@ class TestDebian(unittest.TestCase):
 
 class TestFlathub(unittest.TestCase):
     def test_refs(self):
-        self.assertTrue(flathub.REF.fullmatch("app/org.gimp.GIMP/x86_64/stable"))
+        for ref in ("app/org.gimp.GIMP/x86_64/stable", "runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/x86_64/26.08"):
+            self.assertTrue(flathub.REF.fullmatch(ref), ref)
         for ref in ("app/../x", "runtime/org.kde.Platform/x86_64/6.9", "--x", "app/a.b/x86_64/stable\n", "app/a.b/aarch64/stable", "app/a.b/x86_64/../../x"):
             self.assertFalse(flathub.REF.fullmatch(ref), ref)
 
