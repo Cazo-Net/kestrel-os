@@ -76,6 +76,7 @@ class Window(QMainWindow):
     def __init__(self, path=None):
         super().__init__()
         self.setWindowTitle("Valcon Store")
+        QApplication.instance().setProperty("KDE_COLOR_SCHEME_PATH", "/usr/share/color-schemes/ValconDark.colors")  # for the window's frame
         self.setPalette(look.palette())
         self.resize(look.px(1130), look.px(800))
         self.setMinimumSize(look.px(620), look.px(480))
