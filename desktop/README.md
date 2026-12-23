@@ -265,7 +265,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 | `inspector/` | [Valcon Inspector](inspector/README.md), the right-click analyzer for suspicious files |
 | `settings/` | Valcon Settings, the quick panel in the bar, the firewall rules and the programs that KDE's settings pages need |
 | `privacy/` | [Valcon Privacy](privacy/README.md), the VPN switch and the private browser |
-| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
+| `apps/` | [Valcon's own apps](apps/README.md): the encrypted vault, encrypted backup, the app store, the move from Windows, the network scanner, the system monitor, the file manager, the editor, and the base that they share |
 | `security/` | [Security mode](security/README.md), one switch for stricter protection, and safe defaults for everyone |
 | `bootloader/` | What the live image's start menu does; `desktops/kde/startup/` draws it |
 | `vm/` | [Ready-made machines](vm/README.md) for VMware and VirtualBox, made from the image |
@@ -296,6 +296,7 @@ until the desktop is ready.
 | Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
 | Loading screen after login | KSplash | `desktops/kde/startup/Splash.qml` |
+| Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
 - **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
@@ -321,6 +322,18 @@ until the desktop is ready.
   soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
   writes them is diverted to `/usr/share/valcon/grub/10_linux`, and ours filters what it prints.
+
+### Shutdown
+
+Shutdown and restart begin with the picture that the start ends with. The falcon circles the
+mark once more and flies away, and the mark goes out. `startup/shutdown.script` is the
+animation, and `valcon-shutdown-begin` prepares it. The system closes everything meanwhile;
+`valcon-shutdown-end.service` only keeps a fast computer from switching off before the
+falcon has left.
+
+A frozen program can hold up shutdown for 20 seconds, not systemd's usual 90
+(`usr/lib/systemd/user.conf.d/valcon.conf`). A user service that needs longer to stop safely
+sets its own `TimeoutStopSec`.
 
 ## Settings
 
@@ -350,7 +363,6 @@ The firewall refuses every connection from outside. Ports are opened in Security
   before it changes the disk. The "valcon" start entry would open Debian's boot menu, which doesn't
   find Valcon on Btrfs: Debian's signed GRUB has one fixed place for its settings.
 - AppArmor profiles load on an installed system only. Debian skips them in live sessions.
-- The boot screen shows only at startup; there is no shutdown screen.
 - The pictures of the startup keep their size in pixels, so they look small on a 4K display.
 - On a slow computer the display is black for some seconds after the password, until the desktop's window
   manager draws its first picture.

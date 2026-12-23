@@ -97,7 +97,7 @@ class OnlyWhatIsThere(Case):
             self.assertEqual(title in text, there, title)
 
     def test_no_text_is_cut_when_every_app_is_there(self):
-        self.install(*(name for name, _title, _text in welcome.APPS))
+        self.install(*(name for name, _title, _text in welcome.APPS), "valcon-move")
         welcome.TOOLS.write_text("Discover|amass|go\n")
         tour = welcome.Tour()
         tour.show()
@@ -124,6 +124,12 @@ class OnlyWhatIsThere(Case):
         tour = welcome.Tour()
         self.assertIn("Keep Valcon on this computer", self.text(tour, 4))
         self.assertIn("forgets your changes", self.text(tour, 0))
+
+    def test_the_move_from_windows_is_offered_once_changes_stay(self):
+        self.install("valcon-move")
+        self.assertIn("Coming from Windows?", self.text(welcome.Tour(), 4))
+        welcome.LIVE.mkdir()
+        self.assertNotIn("Coming from Windows?", self.text(welcome.Tour(), 4))
 
     def test_permission_reminder_is_always_there(self):
         self.assertIn("Test only with permission", self.text(welcome.Tour(), 4))
