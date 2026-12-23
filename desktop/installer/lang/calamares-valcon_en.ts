@@ -21,11 +21,4 @@
         <translation>&lt;strong&gt;In the bar “Current”, click the partition to make smaller. Then drag the divider in the bar “After” to share the space.&lt;/strong&gt;</translation>
     </message>
 </context>
-<context>
-    <name>EncryptWidget</name>
-    <message>
-        <source>En&amp;crypt system</source>
-        <translation>En&amp;crypt system, passphrase of 12 or more characters</translation>
-    </message>
-</context>
 </TS>

@@ -20,7 +20,7 @@ from desktop_test import KVM, TOP, VERSION
 from install_test import SLOW, wait_desktop
 from vm_test import SCREEN, VM
 
-USER, PASSWORD = "robin", "Kestrel-flies-42"
+USER, PASSWORD = "robin", "zy-1"  # short: the owner may choose any
 OVMF = "/usr/share/OVMF/OVMF_{}_4M"
 OWN = "/dev/nvme0n1"  # the computer's own disk, as Valcon sees it
 
@@ -121,6 +121,7 @@ def main():
         pc.key("ret")
         pc.wait_text("Last choices", timeout=30)
         time.sleep(1 * SLOW)
+        pc.press("Encrypt the disk")  # it is off unless turned on
         pc.press("Set up encrypted backup")  # it is chosen already, so this leaves it out
         pc.press("Play games on this computer")
         time.sleep(1 * SLOW)

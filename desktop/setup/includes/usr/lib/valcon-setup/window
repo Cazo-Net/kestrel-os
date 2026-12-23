@@ -100,7 +100,7 @@ class Choice(surface.Reached, QAbstractButton):
 
 class Knob(surface.Switch):
     def keyPressEvent(self, event):
-        """The space bar switches. Enter doesn't: people press it to go on, and it would turn encryption off."""
+        """The space bar switches. Enter doesn't, because people press it to go on."""
         self.keyboard = True
         self.update()
         QAbstractButton.keyPressEvent(self, event)
@@ -374,8 +374,7 @@ class Account(Page):
     def build(self):
         self.name = self.field("Your name", QLineEdit())
         self.user = self.field("User name", QLineEdit())
-        self.password = self.field("Password, at least 8 characters" + (", or 12 to encrypt the disk with it" if disk.available() else ""),
-                                   secret())
+        self.password = self.field("Password", secret())
         self.again = self.field("Password again", secret())
         self.own_user = False
         self.name.textEdited.connect(lambda name: self.own_user or self.user.setText(rules.user_name_from(name)))
@@ -385,7 +384,7 @@ class Account(Page):
         user = self.user.text()
         taken = rules.taken_names()
         for problem, field in ((rules.name_problem(self.name.text()), self.name), (rules.user_problem(user, taken), self.user),
-                               (rules.password_problem(self.password.text(), user), self.password)):
+                               (rules.password_problem(self.password.text()), self.password)):
             if problem:
                 return problem, field
         if self.password.text() != self.again.text():
@@ -401,15 +400,14 @@ class Protect(Page):
     button = "Set up Valcon"
 
     def build(self):
-        self.encrypt = Option("lock", "Encrypt the disk (recommended)",
-                              "Without your password, nobody can read your files. If you forget it, they are lost.")
-        self.encrypt.setChecked(True)
+        self.encrypt = Option("lock", "Encrypt the disk",
+                              "Only your password opens your files. It can't be recovered. You can't encrypt later.")
         self.other = Option("key", "Use a different password for the disk")
         self.disk_fields = QWidget()
         fields = QHBoxLayout(self.disk_fields)
         fields.setContentsMargins(68, 0, 18, 12)
         self.password, self.again = secret(), secret()
-        for field, name in ((self.password, "At least 12 characters"), (self.again, "Disk password again")):
+        for field, name in ((self.password, "Disk password"), (self.again, "Disk password again")):
             field.setPlaceholderText(name)
             field.setAccessibleName(name)
             field.textEdited.connect(self.setup.clear_error)
@@ -423,8 +421,6 @@ class Protect(Page):
         parts = []
         if disk.available():
             parts += [self.encrypt, self.other, self.disk_fields]
-        else:
-            self.encrypt.setChecked(False)
         if shutil.which("valcon-backup"):
             parts.append(self.backup)
         else:
@@ -449,12 +445,11 @@ class Protect(Page):
     def next_problem(self):
         if not self.encrypt.isChecked():
             return None
-        user = self.setup.account.user.text()
         if not self.other.isChecked():
-            if problem := rules.disk_password_problem(self.setup.account.password.text(), user):
+            if problem := rules.disk_password_problem(self.setup.account.password.text()):
                 self.other.setChecked(True)
                 return problem, self.password
-        elif problem := rules.disk_password_problem(self.password.text(), user):
+        elif problem := rules.disk_password_problem(self.password.text()):
             return problem, self.password
         elif self.password.text() != self.again.text():
             return "The two disk passwords are not the same.", self.again
@@ -511,7 +506,7 @@ class WhatNext(Page):
 
     def next_problem(self):
         if self.trial.isChecked() and self.lock.isChecked():
-            if problem := rules.password_problem(self.password.text(), "valcon"):
+            if problem := rules.password_problem(self.password.text()):
                 return problem, self.password
             if self.password.text() != self.again.text():
                 return "The two passwords are not the same.", self.again
