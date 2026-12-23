@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+"""Give each screen a scale that KWin can draw cleanly without 3D acceleration.
+
+KWin's lighter drawing (see valcon-graphics.sh) misses the last row and column of pixels
+when the screen divided by its scale is not a whole number of pixels, as at 105 % on
+1920x1080: old pictures stay visible there. KWin picks such scales by itself.
+"""
+import json
+import os
+import subprocess
+
+STEPS = range(100, 305, 5)  # percent, the steps and limits that KWin uses itself
+
+
+def clean(size, percent):
+    return all(pixels * 100 % percent == 0 for pixels in size)
+
+
+def best(size, percent):
+    """The clean scale nearest to percent. 100 % is always clean."""
+    return min((p for p in STEPS if clean(size, p)), key=lambda p: abs(p - percent))
+
+
+def screens(*changes):
+    """Run kscreen-doctor. It can wait for ever when KWin is too busy to answer, as at login."""
+    for _ in range(3):
+        try:
+            return subprocess.run(["kscreen-doctor", *changes], check=True, stdout=subprocess.PIPE, text=True, timeout=10).stdout
+        except subprocess.TimeoutExpired:
+            pass
+    raise SystemExit("KWin does not answer")
+
+
+def main():
+    if os.environ.get("VALCON_GRAPHICS") != "software":
+        return
+    changes = []
+    for output in json.loads(screens("-j"))["outputs"]:
+        if not (output["connected"] and output["enabled"]):
+            continue
+        mode = next(m for m in output["modes"] if m["id"] == output["currentModeId"])
+        size = mode["size"]["width"], mode["size"]["height"]
+        percent = round(output["scale"] * 100)
+        if not clean(size, percent):
+            changes.append(f"output.{output['name']}.scale.{best(size, percent) / 100}")
+    if changes:
+        screens(*changes)
+
+
+if __name__ == "__main__":
+    main()
