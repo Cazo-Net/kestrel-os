@@ -84,8 +84,9 @@ def main():
             time.sleep(.3 * SLOW)   # the first movement only shows the name of what is there
             vm.point(x + 1, y)
             for _ in range(times):
-                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": True}}])
-                vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": False}}])
+                for down in (True, False):
+                    vm.qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": down}}])
+                    time.sleep(.1)   # a hand is not faster, and clicks in the same moment are lost
 
         def shows(area, act):
             """Whether something new comes up in a part of the display."""

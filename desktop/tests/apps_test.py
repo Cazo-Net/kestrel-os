@@ -38,7 +38,9 @@ def launch(vm, name):
 def vault(vm, check):
     rc, out = vm.run(f"python3 -B apps/tests/test_vault.py > vault.log 2>&1; {OUTCOME} vault.log", 200 * SLOW)
     check("Vault: the storage and encryption tests pass", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
-    rc, out = vm.run(f"python3 -B apps/tests/test_vault_window.py > window.log 2>&1; {OUTCOME} window.log", 300 * SLOW)
+    # A snapped window can't take the size that a test gives it.
+    rc, out = vm.run("valcon-desktop tiling off >/dev/null; python3 -B apps/tests/test_vault_window.py > window.log 2>&1;"
+                     f" valcon-desktop tiling on >/dev/null; {OUTCOME} window.log", 300 * SLOW)
     check("Vault: the window tests pass on the desktop", "OK" in out.split() and "FAIL" not in out, out.replace("\n", " "))
     launch(vm, "valcon-vault")
     write(vm, "Northwind\tcorrect horse battery\tcorrect horse battery\n")
