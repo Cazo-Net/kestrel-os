@@ -39,6 +39,8 @@ def approval(stage, text, done):
 
 
 class Window(Stage):
+    picture = "chip"
+
     def __init__(self):
         super().__init__()
         screen = self.screen().availableSize()

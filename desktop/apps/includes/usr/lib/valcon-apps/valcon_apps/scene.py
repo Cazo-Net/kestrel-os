@@ -1,111 +1,63 @@
-"""The falcon in lines of light, for windows that say one thing at a time.
+"""Windows that say one thing at a time: a large card with a picture of light, and a strip of facts below it.
 
-A Scene paints it behind a column of words and a strip of facts. The falcon is also the progress bar: its
-lines light up toward the head. Everything is plain QPainter, so it needs no graphics card. Nothing is
-painted while nothing changes, and if the user has turned animations off, everything is in place at once.
+A Scene paints the card behind a column of words. The picture is also the progress bar: it lights up from left to
+right. Everything is plain QPainter, so it needs no graphics card. Nothing is painted while nothing changes, and if
+the user has turned animations off, everything is in place at once.
 """
-import random
-import re
 import time
-from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPolygonF,
-                           QTransform)
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea,
+from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics, QLinearGradient, QPainter, QPalette, QPen, QColor
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
 from valcon_apps import ui
 from valcon_apps.awake import Awake
 from valcon_apps.job import Job
+from valcon_apps.ui import surface
 
-FALCON = Path("/usr/share/valcon/falcon.txt")
 AS_ROOT = "/usr/bin/pkexec"
 WIDTH, HEIGHT = 1120, 720  # the window that the sizes below are for; they grow with it
-STRIP, EDGE = 132, 44  # the height of the strip, and the space around everything
+STRIP, EDGE, GAP, INSET = 122, 28, 14, 40  # the height of the strip, the space around everything, between the cards, and inside the large one
 Align, Policy, Weight, Role = Qt.AlignmentFlag, QSizePolicy.Policy, QFont.Weight, QPalette.ColorRole
 SMALLEST = {"giant": .6, "title": .7, "value": .75}  # these stay on one line, and get smaller where it is short
-KINDS = {  # size, weight, width, and how strong the color is
-    "giant": (92, Weight.ExtraLight, 75, 1),
-    "title": (40, Weight.Light, 100, 1),
-    "value": (20, Weight.Medium, 100, 1),
-    "lead": (17, Weight.Normal, 100, .82),
-    "strong": (14, Weight.DemiBold, 100, 1),
-    "plain": (14, Weight.Normal, 100, 1),
-    "note": (13, Weight.Normal, 100, 0),
+KINDS = {  # size, weight, and the color: how strong it is, or quiet
+    "giant": (46, Weight.DemiBold, 1),
+    "title": (32, Weight.DemiBold, 1),
+    "value": (18, Weight.DemiBold, 1),
+    "lead": (16, Weight.Normal, .72),
+    "strong": (14, Weight.DemiBold, 1),
+    "plain": (14, Weight.Normal, 1),
+    "note": (13, Weight.Normal, 0),
 }
 
 
 def tone(name):
-    """The colors of the user's theme: ground is the desk behind the windows, and a number is that much text over it."""
+    """The colors of the user's theme. A number is that much text over the window's color."""
     p = QApplication.palette()
     text, window = p.color(Role.WindowText), p.color(Role.Window)
-    ground = window.darker(170 if window.lightness() < 128 else 105)
-    if name in ("accent", "ink", "quiet", "panel", "ground"):
-        return {"accent": p.color(Role.Highlight), "ink": p.color(Role.HighlightedText),
-                "quiet": p.color(Role.PlaceholderText), "panel": window, "ground": ground}[name]
-    return mix(ground, text, name)
-
-
-def mix(a, b, share):
-    return QColor(*(round(x + (y - x) * share) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
+    if name in ("accent", "ink", "quiet"):
+        return {"accent": p.color(Role.Highlight), "ink": p.color(Role.HighlightedText), "quiet": p.color(Role.PlaceholderText)}[name]
+    return surface.mix(window, text, name)
 
 
 def typeface(kind, unit):
-    size, weight, width, _ = KINDS[kind]
+    size, weight, _ = KINDS[kind]
     font = QFont(QApplication.font())
     font.setPixelSize(max(1, round(size * unit)))
     font.setWeight(weight)
-    # Only if the font has a narrow drawing of its own. Squeezed letters look wrong.
-    if width < 100 and any("Condensed" in style for style in QFontDatabase.styles(font.family())):
-        font.setStretch(width)
     return font
 
 
-def cut(box, corner, both=False):
-    """A box with its lower right corner cut off, or its upper right and lower left ones."""
-    left, top, right, foot = box.left(), box.top(), box.right(), box.bottom()
-    if both:
-        return QPolygonF([QPointF(left, top), QPointF(right - corner, top), QPointF(right, top + corner), QPointF(right, foot),
-                          QPointF(left + corner, foot), QPointF(left, foot - corner)])
-    return QPolygonF([QPointF(left, top), QPointF(right, top), QPointF(right, foot - corner), QPointF(right - corner, foot),
-                      QPointF(left, foot)])
-
-
-def outline():
-    """The falcon of the logo, as a path that is 1736 high and stands on its head. Its file uses only M, m, l, c and z."""
-    path, at = QPainterPath(), QPointF()
-    path.setFillRule(Qt.FillRule.WindingFill)
-    for kind, numbers in re.findall("([Mmlcz])([^Mmlcz]*)", FALCON.read_text()):
-        numbers = [float(n) for n in numbers.split()]
-        points = [QPointF(x, y) for x, y in zip(numbers[::2], numbers[1::2])]
-        if kind == "z":
-            path.closeSubpath()
-            at = path.currentPosition()
-        elif kind == "c":
-            for a, b, c in zip(points[::3], points[1::3], points[2::3]):
-                path.cubicTo(at + a, at + b, at + c)
-                at += c
-        elif kind == "l":
-            for point in points:
-                at += point
-                path.lineTo(at)
-        else:
-            at = points[0] if kind == "M" else at + points[0]
-            path.moveTo(at)
-    return path
-
-
 class Scene(QWidget):
-    """Black with fine lines, the falcon at the right, a column at the left and a strip at the foot."""
-    bird = None  # its outline, which all scenes share
+    """A large card with its picture at the right, a column at the left, and a strip at the foot."""
+    picture = "glide"  # one of /usr/share/valcon/light
 
     def __init__(self):
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMinimumSize(880, 580)
-        self.unit, self.rows, self.box, self.pictures, self.texts = 1., [], QRect(), {}, []
-        self.light, self.wind = Moving(self, 1.), Moving(self, 1.)
+        self.unit, self.card, self.light = 1., QRectF(), Moving(self, 1.)
         self.top, self.column, self.strip, self.sheet = QWidget(self), QWidget(self), None, None
         self.head, self.words = QHBoxLayout(self.top), QVBoxLayout(self.column)
         for layout in (self.head, self.words):
@@ -123,6 +75,7 @@ class Scene(QWidget):
             self.words.addWidget(part, alignment=Align.AlignLeft if isinstance(part, QAbstractButton) else Align(0))
             part.show()  # or it has no place until the next turn of the event loop
         self.words.addStretch(1)
+        self.words.insertStretch(0, 1)
         self.set_strip(strip)
         first = next((part for part in parts if isinstance(part, (Main, Field)) and part.isEnabled()), self)
         first.setFocus(Qt.FocusReason.TabFocusReason if by_keys else Qt.FocusReason.OtherFocusReason)
@@ -157,6 +110,7 @@ class Scene(QWidget):
             self.column.show()
             if self.strip:
                 self.strip.show()
+            self.place()
             if sheet.back:
                 sheet.back.setFocus()
 
@@ -165,9 +119,8 @@ class Scene(QWidget):
         ui.to_front(self, token)
 
     def show_progress(self, share, fast=False):
-        """Light this share of the falcon, from 0 to 1. The wind behind it blows when all of it shines."""
+        """Light this share of the picture, from 0 to 1."""
         self.light.to(share, 0 if fast else 900)
-        self.wind.to(share == 1, 0 if fast else 1400)
 
     # Places and sizes.
 
@@ -177,7 +130,6 @@ class Scene(QWidget):
 
     def resizeEvent(self, _event):
         self.unit = max(.8, min(self.width() / WIDTH, self.height() / HEIGHT))
-        self.pictures.clear()
         self.place()
 
     def place(self):
@@ -188,136 +140,52 @@ class Scene(QWidget):
         edge = round(EDGE * u)
         self.top.setGeometry(edge, round(24 * u), w - 2 * edge, round(34 * u))
         self.head.setSpacing(round(28 * u))
-        first = round((74 if self.head.count() else 46) * u)
-        foot = h - round((STRIP + 2 * EDGE) * u) if self.strip else h - edge
-        self.column.setGeometry(edge, first, round(w * .37), foot - first)
+        first = round((70 if self.head.count() else EDGE) * u)
+        foot = h - round((STRIP + EDGE + GAP) * u) if self.strip and not self.sheet else h - edge
+        self.card = QRectF(edge, first, w - 2 * edge, foot - first)
+        self.column.setGeometry(edge + round(INSET * u), first + round(20 * u), round(w * .41), foot - first - round(40 * u))
         if self.strip:
             self.strip.setGeometry(edge, h - round((STRIP + EDGE) * u), w - 2 * edge, round(STRIP * u))
         if self.sheet:
-            self.sheet.setGeometry(0, 0, min(w, max(round(660 * u), round(w * .58))), h)
-        if self.isVisible():
-            self.make_room()
+            self.sheet.setGeometry(edge, first, min(w - 2 * edge, max(round(660 * u), round(w * .58))), h - first - edge)
         self.update()
 
-    def make_room(self):
-        """Keep the words off the falcon, and its wind off the words."""
-        if not self.pictures:
-            self.draw()
-        x, width, gap, self.texts = self.column.x(), self.column.width(), 16 * self.unit, []
-        for part in [self.words.itemAt(n).widget() for n in range(self.words.count() - 1)]:
-            self.words.activate()
-            top = self.column.y() + part.y()
-            if isinstance(part, Words):
-                falcon = min((left for y, _, left, *_ in self.rows if top <= y <= top + part.height()), default=self.width())
-                part.keep_within(min(width, round(falcon - gap - x)))
-                self.words.activate()
-            self.texts.append((top, top + part.height(), x + (part.span() if isinstance(part, Words) else part.width()) + gap))
-
-    # The picture. Its parts are drawn once for each size, and only put together when it is shown.
-
-    def draw(self):
-        ratio, u, w, h = self.devicePixelRatioF(), self.unit, self.width(), self.height()
-        Scene.bird = Scene.bird or outline()
-        self.pitch = pitch = max(5, round(6.7 * u))
-        # The bird reaches from above the window down to the strip, and out of the window at the right.
-        scale = (h - (STRIP + EDGE - 92) * u) / 1700
-        right = max(w + 42 * u, w * .29 + 2374 * scale)
-        shape = QTransform.fromTranslate(right, -92 * u).scale(scale, -scale).translate(-2427, -1708).map(Scene.bird)
-        whole = shape.boundingRect()
-        self.box = box = whole.toAlignedRect() & self.rect()
-        size = QSize(round(box.width() * ratio), round(box.height() * ratio))
-        mask, lines = blank(size, ratio), blank(size, ratio)
-        p = QPainter(mask)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(-box.topLeft())
-        p.fillPath(shape, Qt.GlobalColor.white)
-        p.end()
-        accent, ground = tone("accent"), tone("ground")
-        glow = QLinearGradient(whole.topLeft(), whole.bottomRight())
-        for at, color in ((0, mix(ground, accent, .38)), (.4, accent), (.68, mix(accent, QColor("white"), .38)), (1, mix(ground, accent, .5))):
-            glow.setColorAt(at, color)
-        p = QPainter(lines)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(-box.topLeft())
-        alpha, dice, middle = mask.convertToFormat(QImage.Format.Format_Alpha8), random.Random(4), whole.center().y()
-        self.rows = []
-        for y in range(0, box.bottom(), pitch):
-            thick = pitch * (.56 - .3 * min(1, abs(y - middle) / whole.height() * 1.7))
-            p.fillRect(QRectF(box.left(), y, box.width(), thick), glow)
-            row = bytes(alpha.constScanLine(min(size.height() - 1, round((y + thick / 2) * ratio))))[:size.width()]
-            if row.strip(b"\0"):
-                self.rows.append((y, thick, box.left() + (len(row) - len(row.lstrip(b"\0"))) / ratio,
-                                  box.left() + len(row.rstrip(b"\0")) / ratio, dice.random(), dice.random()))
-        p.resetTransform()
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
-        p.drawImage(0, 0, mask)
-        p.end()
-        self.pictures = {"lines": lines}
-
-    def painted(self, name, color):
-        """The bird in one color. It is only needed while some of its lines are dark."""
-        if name not in self.pictures:
-            self.pictures[name] = image = QImage(self.pictures["lines"])
-            p = QPainter(image)
-            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-            p.fillRect(QRect(0, 0, self.box.width() + 1, self.box.height() + 1), color)
-            p.end()
-        return self.pictures[name]
-
     def paintEvent(self, event):
-        if not self.pictures:
-            self.draw()
-        light, wind, ratio, u, box = self.light.value, self.wind.value, self.devicePixelRatioF(), self.unit, self.box
-        accent, ground = tone("accent"), tone("ground")
-        p = QPainter(self)
-        p.fillRect(event.rect(), ground)
-        for y in range(0, self.height(), self.pitch):
-            p.fillRect(QRectF(0, y, self.width(), 1), tone(.055))
-        if light < 1:
-            p.drawImage(box.topLeft(), self.painted("dark", mix(ground, accent, .17)))
-            hot = self.painted("hot", mix(accent, tone(1), .72))
-        else:
-            self.pictures.pop("dark", None)
-            self.pictures.pop("hot", None)
-
-        def copy(image, left, y, right, thick):
-            p.drawImage(QRectF(left, y - 1, right - left, thick + 2), image,
-                        QRectF((left - box.left()) * ratio, (y - 1 - box.top()) * ratio, (right - left) * ratio, (thick + 2) * ratio))
-        for y, thick, left, right, early, luck in self.rows:
-            # Each line runs at its own speed, and all of them arrive together.
-            part = light + (early - .5) * light * (1 - light) if light < 1 else 1
-            end = left + (right - left) * part
-            if part > 0:
-                copy(self.pictures["lines"], left - 1, y, end, thick)
-            if 0 < light < 1:
-                copy(hot, max(left, end - 16 * u), y, end, thick)
-            if wind and early < .8:
-                far = max([left - (30 + 330 * luck ** 3) * u * wind, *(right for top, foot, right in self.texts if top <= y <= foot)])
-                fade = QLinearGradient(far, 0, left, 0)
-                for at, strength in ((0, 0), (1, .5 * wind)):
-                    color = QColor(accent)
-                    color.setAlphaF(strength)
-                    fade.setColorAt(at, color)
-                p.fillRect(QRectF(far, y + thick / 2 - .5 * u, left - far, max(1, .9 * u)), fade)
+        p, tones, u, light = QPainter(self), surface.Tones(self), self.unit, self.light.value
+        p.fillRect(event.rect(), tones.window)
+        radius, corner = surface.CARD + 4, surface.CARD_CUT + 10
+        surface.sheet(p, self.card, tones, radius, corner)
+        picture = surface.light(self.picture, tones, round(self.card.height()), self.devicePixelRatioF())
+        if picture.isNull():
+            return
+        p.setClipPath(surface.outline(self.card.adjusted(1, 1, -1, -1), radius - 1, corner))
+        width = picture.width() / picture.devicePixelRatio()
+        # The thing in the picture stands in its right half. A high card shows less of the dark that is beside it.
+        at = QPointF(self.card.right() - width + max(0, (width - self.card.width()) * .18), self.card.top())
+        full = 1 if tones.dark else .8
+        p.setOpacity(full * (.2 if light < 1 else 1))
+        p.drawPixmap(at, picture)
+        if 0 < light < 1:
+            start = at.x() + width * .42
+            end = start + (self.card.right() - start) * light
+            p.setOpacity(full)
+            p.setClipRect(QRectF(self.card.left(), self.card.top(), end - self.card.left(), self.card.height()), Qt.ClipOperation.IntersectClip)
+            p.drawPixmap(at, picture)
+            shine = QLinearGradient(end - 26 * u, 0, end, 0)
+            shine.setColorAt(0, surface.faint(tones.accent, 0))
+            shine.setColorAt(1, surface.faint(tones.accent, .26))
+            p.fillRect(QRectF(end - 26 * u, self.card.top(), 26 * u, self.card.height()), shine)
 
     def changeEvent(self, event):
-        if event.type() == QEvent.Type.PaletteChange or self.isMinimized():
-            self.pictures.clear()  # a game should have the memory
-            self.update()
         super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and self.isVisible():  # another theme
+            self.place()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.sheet:
             self.close_sheet()
         else:
             super().keyPressEvent(event)
-
-
-def blank(size, ratio):
-    image = QImage(size, QImage.Format.Format_ARGB32_Premultiplied)
-    image.setDevicePixelRatio(ratio)
-    image.fill(Qt.GlobalColor.transparent)
-    return image
 
 
 class Moving(QVariantAnimation):
@@ -361,7 +229,7 @@ def clear(layout):
 
 
 class Stage(Scene):
-    """A scene that can also run a job, with the falcon as its progress bar."""
+    """A scene that can also run a job, with the picture as its progress bar."""
 
     def __init__(self):
         super().__init__()
@@ -413,7 +281,7 @@ class Stage(Scene):
         self.done(code, "\n".join(self.log))
 
     def failed(self, text, back):
-        """Say why the job did not work. The falcon stays dark until the user goes back."""
+        """Say why the job did not work. The picture stays dark until the user goes back."""
         self.fill(Words("That didn't work", "title"), 14, Words(text.strip().splitlines()[-1], "lead"), 26,
                   Main("Back", lambda: (self.show_progress(1), back())), 12, Link("Show what happened", self.show_log))
         self.show_progress(0)
@@ -459,9 +327,13 @@ class Words(QLabel):
     def say(self, text, accent=False):
         self.full, self.accent = text, accent
         self.shorten()
-        palette = self.palette()
-        palette.setColor(Role.WindowText, tone("accent" if accent else KINDS[self.kind][3] or "quiet"))
-        self.setPalette(palette)
+        self.recolor()
+
+    def recolor(self):
+        palette, color = self.palette(), tone("accent" if self.accent else KINDS[self.kind][2] or "quiet")
+        if palette.color(Role.WindowText) != color:
+            palette.setColor(Role.WindowText, color)
+            self.setPalette(palette)
 
     def shorten(self):
         """Write a word that is wider than its place smaller. If that is not enough, end it with dots."""
@@ -480,22 +352,6 @@ class Words(QLabel):
         size = super().sizeHint()
         return size if self.wordWrap() else QSize(self.natural, size.height())
 
-    def measure(self, width):
-        return self.fontMetrics().boundingRect(0, 0, width, 99999, Qt.TextFlag.TextWordWrap, self.text())
-
-    def span(self):
-        """How wide the text is, without the empty rest of its lines."""
-        return self.measure(self.contentsRect().width()).width()
-
-    def keep_within(self, room):
-        """Use no more than this width, and less if that takes no more lines: then no word stands alone on the last one."""
-        if self.wordWrap():
-            height, low = self.measure(room).height(), room // 2
-            while room - low > 4:
-                middle = (room + low) // 2
-                room, low = (room, middle) if self.measure(middle).height() > height else (middle, low)
-        self.setContentsMargins(0, 0, max(0, self.width() - room), 0)
-
     def fit(self, unit):
         self.unit = unit
         face = typeface(self.kind, unit)
@@ -510,9 +366,9 @@ class Words(QLabel):
         self.shorten()
 
     def changeEvent(self, event):
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self.say(self.full, self.accent)
         super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:  # another theme
+            self.recolor()
 
 
 class Press(QAbstractButton):
@@ -568,7 +424,7 @@ class Press(QAbstractButton):
 
 
 class Main(Press):
-    """The one thing to do here: amber, with the cut corner."""
+    """The one thing to do here: the accent color, with the cut corner."""
 
     def face(self):
         font = typeface("lead", self.unit)
@@ -576,18 +432,22 @@ class Main(Press):
         return font
 
     def sizeHint(self):
-        return QSize(round(self.width_of_text() + 60 * self.unit), round(48 * self.unit))
+        return QSize(round(self.width_of_text() + 44 * self.unit), round(44 * self.unit))
 
     def paint(self, p, u, box):
-        accent = tone("accent")
-        color = accent.lighter(112) if self.lit() else accent if self.isEnabled() else mix(tone("ground"), accent, .3)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(color)
-        p.drawPolygon(cut(box, 13 * u))
-        p.setPen(tone("ink"))
-        p.drawText(box, Align.AlignCenter, self.text())
+        tones = surface.Tones(self)
+        if not self.isEnabled():
+            p.setOpacity(.42)
+        path = surface.outline(box, surface.SMALL * u, surface.SMALL_CUT * u)
+        fill = QLinearGradient(box.topLeft(), box.bottomLeft())
+        fill.setColorAt(0, surface.mix(tones.accent, QColor("white"), .28 if self.lit() else .20))
+        fill.setColorAt(1, surface.mix(tones.accent, QColor("white"), .08 if self.lit() else 0))
+        p.fillPath(path, fill)
         if self.ringed:
-            p.fillRect(QRectF(box.left() + 14 * u, box.bottom() - 7 * u, box.width() - 34 * u, max(1, u)), tone("ink"))
+            p.setPen(QPen(tones.loud, 1.5))
+            p.drawPath(surface.outline(box.adjusted(1.5, 1.5, -1.5, -1.5), surface.SMALL * u - 1, surface.SMALL_CUT * u))
+        p.setPen(tones.ink)
+        p.drawText(box, Align.AlignCenter, self.text())
 
 
 class Link(Press):
@@ -619,9 +479,10 @@ class Pick(Press):
 
     def paint(self, p, u, box):
         chosen = self.isChecked()
-        p.setPen(Qt.PenStyle.NoPen if chosen else tone(1 if self.lit() else .22))
-        p.setBrush(tone("accent") if chosen else Qt.BrushStyle.NoBrush)
-        p.drawPolygon(cut(box.adjusted(.5, .5, -.5, -.5), 7 * u))
+        path = surface.outline(box.adjusted(.5, .5, -.5, -.5), 7 * u, 7 * u)
+        p.fillPath(path, tone("accent") if chosen else tone(.06))
+        p.setPen(tone("accent") if chosen else tone(.6 if self.lit() else .18))
+        p.drawPath(path)
         p.setPen(tone("ink") if chosen else tone(.82))
         p.drawText(box, Align.AlignCenter, self.text())
         if chosen and self.ringed:
@@ -643,8 +504,9 @@ class Switch(Press):
 
     def paint(self, p, u, box):
         track, on = QRectF(0, box.center().y() - 9 * u, 36 * u, 18 * u), self.isChecked()
-        p.fillRect(track, tone("accent") if on else tone(.2))
-        p.fillRect(QRectF(track.left() + (21 if on else 3) * u, track.top() + 3 * u, 12 * u, 12 * u), tone("ink") if on else tone(.6))
+        p.fillPath(surface.outline(track, 6 * u, 6 * u), tone("accent") if on else tone(.2))
+        knob = QRectF(track.left() + (21 if on else 3) * u, track.top() + 3 * u, 12 * u, 12 * u)
+        p.fillPath(surface.outline(knob, 4 * u, 4 * u), tone("ink") if on else tone(.6))
         p.setPen(tone(1))
         p.drawText(box.adjusted(48 * u, 0, 0, 0), Align.AlignVCenter | Align.AlignLeft, self.text())
         if self.ringed:
@@ -677,9 +539,11 @@ class Field(QLineEdit):
     def paintEvent(self, event):
         p = QPainter(self)
         box = QRectF(self.rect())
-        p.fillRect(box, tone(.055))
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = surface.outline(box.adjusted(.5, .5, -.5, -.5), surface.SMALL, 0)
+        p.fillPath(path, tone(.055))
         p.setPen(tone("accent") if self.hasFocus() else tone(.42 if self.underMouse() else .2))
-        p.drawRect(box.adjusted(.5, .5, -.5, -.5))
+        p.drawPath(path)
         p.end()
         super().paintEvent(event)
 
@@ -706,18 +570,15 @@ class Strip(QWidget):
 
     def fit(self, unit):
         self.unit = unit
+        self.layout().setSpacing(round(GAP * unit))
         for cell in self.cells:
             cell.layout().setContentsMargins(round(20 * unit), round(16 * unit), round(12 * unit), round(10 * unit))
             cell.layout().setSpacing(round(6 * unit))
 
     def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(tone("panel"))
-        p.drawPolygon(cut(QRectF(self.rect()), 15 * self.unit, both=True))
-        for cell in self.cells[1:]:
-            p.fillRect(QRectF(cell.x(), 0, 1, self.height()), tone(.14))
+        p, tones = QPainter(self), surface.Tones(self)
+        for cell in self.cells:
+            surface.sheet(p, QRectF(cell.geometry()), tones)
 
 
 class Side(QWidget):
@@ -751,23 +612,17 @@ class Sheet(QWidget):
 
     def fit(self, unit):
         self.unit = unit
-        self.layout().setContentsMargins(*(round(n * unit) for n in (EDGE, 34, EDGE, 24)))
+        self.layout().setContentsMargins(*(round(n * unit) for n in (INSET, 32, INSET, 22)))
         self.layout().setSpacing(round(18 * unit))
 
     def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        shape = cut(QRectF(self.rect()).adjusted(-2, -2, -1, 2), 64 * self.unit)
-        p.setPen(tone("accent"))
-        p.setBrush(tone("panel"))
-        p.drawPolygon(shape)
+        surface.sheet(QPainter(self), QRectF(self.rect()), surface.Tones(self), surface.CARD + 4, surface.CARD_CUT + 10)
 
 
-class Page(QScrollArea):
+class Page(surface.Scroll):
     """Texts below each other: a string is a heading, a pair is a title with what it means, and a widget stays one."""
 
     def __init__(self, texts):
-        super().__init__()
         inside = QWidget()
         box = QVBoxLayout(inside)
         for number, text in enumerate(texts):
@@ -783,12 +638,8 @@ class Page(QScrollArea):
                         box.addWidget(Words(part, kind))
                 box.addWidget(Gap(10))
         box.addStretch(1)
-        self.setWidget(inside)
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        for part in (inside, self.viewport()):
-            part.setAutoFillBackground(False)
+        super().__init__(inside)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # the arrow keys move the text
 
     def fit(self, unit):
         self.widget().layout().setContentsMargins(0, 0, round(24 * unit), 0)
