@@ -18,6 +18,9 @@ Item {
 
     readonly property bool small: width < 1500 || height < 860
     readonly property int margin: small ? 48 : 94
+    // The desktop's icons stand to the right of the clock and above the strip.
+    readonly property int iconsLeft: Plasmoid.configuration.homeClock ? (small ? 460 : 720) : 0
+    readonly property int iconsBottom: strip.visible ? height - strip.y : search.visible ? height - search.y : 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize * (small ? 0.92 : 1)
     readonly property color back: Kirigami.Theme.backgroundColor
     readonly property color ink: Kirigami.Theme.textColor

@@ -412,7 +412,7 @@ def reset():
     set_splash("on")
     set_workspaces(4)
     set_bar("left")
-    set_bar_hiding("autohide")
+    set_bar_hiding("none")
     run("valcon-terminal", "reset")
     set_accent("theme")
     set_theme("dark")

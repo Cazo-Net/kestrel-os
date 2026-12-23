@@ -38,7 +38,7 @@ PlasmoidItem {
         sorted: false     // the groups keep the order of the menu file
         showSeparators: false
         showTopLevelItems: true
-        showAllApps: false
+        showAllApps: true
         showAllAppsCategorized: false
         showRecentApps: false
         showRecentDocs: false
@@ -114,16 +114,22 @@ PlasmoidItem {
         onClicked: if (!wasOpen) launcher.open()
         Component.onCompleted: window.visualParent = compact
 
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha(Kirigami.Theme.textColor, compact.containsMouse || compact.activeFocus || window.visible ? 0.07 : 0)
+        // As easy to find as the start button of other systems: a lit tile with the falcon
+        Lit {
+            anchors { fill: parent; margins: 7 }
+            strong: compact.containsMouse || compact.activeFocus || window.visible
         }
         Valcon.LineIcon {
-            anchors { centerIn: parent; verticalCenterOffset: launcher.vertical ? -6 : 0 }
-            width: 50
-            height: 50
+            anchors.centerIn: parent
+            width: 46
+            height: 46
             line: "falcon"
             color: Kirigami.Theme.highlightColor
+        }
+        PlasmaCore.ToolTipArea {
+            anchors.fill: parent
+            mainText: i18n("All apps")
+            subText: i18n("Also opens with the Windows key")
         }
     }
 
@@ -145,7 +151,7 @@ PlasmoidItem {
         mainItem: Loader {
             id: content
             active: false
-            width: Math.min(1010, launcher.screen.width - (launcher.vertical ? 84 : 0))
+            width: Math.min(1180, launcher.screen.width - (launcher.vertical ? 84 : 0))
             height: launcher.screen.height - (launcher.vertical ? 0 : launcher.height)
             sourceComponent: Sheet {}
         }

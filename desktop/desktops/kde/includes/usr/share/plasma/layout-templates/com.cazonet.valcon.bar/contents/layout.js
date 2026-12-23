@@ -1,6 +1,6 @@
 // The bar at the left edge: the falcon, applications with their names, desks, status and clock.
-// It hides until the mouse reaches the edge. Every theme starts with it, and "Add Panel" brings it
-// back after it was removed.
+// It always shows, so that the falcon, the start button, is easy to find. Settings and Customize can
+// hide it until the mouse reaches the edge. Every theme starts with it, and "Add Panel" brings it back.
 const known = knownWidgetTypes;
 const bar = new Panel;
 bar.location = "left";
@@ -8,7 +8,7 @@ bar.height = 84;
 bar.lengthMode = "fill";
 bar.floating = false;
 bar.opacity = "opaque";
-bar.hiding = "autohide";
+bar.hiding = "none";
 
 bar.addWidget("com.cazonet.valcon.launcher");
 const tasks = bar.addWidget("com.cazonet.valcon.tasks");

@@ -18,16 +18,18 @@ FocusScope {
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
     readonly property int margin: width > 900 ? 44 : 28
-    readonly property int columns: width > 900 ? 3 : 2
+    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin + 28) / 132))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
     readonly property bool mirrored: Plasmoid.location === PlasmaCore.Types.RightEdge
     property Item current      // the entry that Enter starts
+    property int group         // 0: all applications, then the groups of the menu
     property bool pointing     // the pointer moved since the last key: only then it selects
 
     function appear() {
         pages.contentY = 0;
         pointing = pointer.known = false;
         current = null;
+        group = 0;
         search.forceActiveFocus();
         slide.restart();
     }
@@ -43,7 +45,8 @@ FocusScope {
             }
             if (item.isEntry) {
                 const at = item.mapToItem(sheet, item.width / 2, item.height / 2);
-                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x;
+                // The first key goes to the applications, past the row with the groups.
+                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x + (item.isGroup ? 1e5 : 0);
                 const aside = from ? Math.abs((at.x - from.x) * dy) + Math.abs((at.y - from.y) * dx) : 0;
                 if ((ahead > 1 || !from) && ahead + aside * 3 < least) {
                     least = ahead + aside * 3;
@@ -55,10 +58,13 @@ FocusScope {
                 look(child);
             }
         };
+        look(groups);
         look(content);
         if (best) {
             current = best;
-            pages.show(best);
+            if (!best.isGroup) {
+                pages.show(best);
+            }
         }
     }
 
@@ -121,11 +127,11 @@ FocusScope {
         PC3.TextField {
             id: search
             anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: sheet.margin; rightMargin: sheet.margin; topMargin: sheet.height > 900 ? 40 : 20 }
-            height: 72
+            height: 64
             focus: true
-            leftPadding: 50
-            rightPadding: 0
-            font { pointSize: sheet.size * 1.95; weight: Font.Light }
+            leftPadding: 62
+            rightPadding: 20
+            font { pointSize: sheet.size * 1.55; weight: Font.Normal }
             placeholderText: i18n("Type to search everything")
             text: launcher.query
             onTextEdited: launcher.query = text
@@ -135,18 +141,64 @@ FocusScope {
             Keys.onLeftPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(-1, 0)
             Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
             onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
-            background: Item {
+            background: Rectangle {
+                radius: 14
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
+                border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
                 Valcon.LineIcon {
+                    x: 20
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 30
-                    height: 30
+                    width: 26
+                    height: 26
                     line: "search"
                     color: Kirigami.Theme.highlightColor
                 }
-                Rectangle {
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: 2
-                    color: Kirigami.Theme.highlightColor
+            }
+        }
+
+        // All applications, or one group of them
+        Row {
+            id: groups
+            anchors { left: parent.left; leftMargin: sheet.margin; top: search.bottom; topMargin: 18 }
+            spacing: 8
+            visible: !sheet.searching
+            Repeater {
+                model: launcher.rootModel.count
+                delegate: MouseArea {
+                    id: pill
+                    required property int index
+                    readonly property bool isEntry: true
+                    readonly property bool isGroup: true
+                    readonly property bool chosen: sheet.group === index
+                    function start() {
+                        sheet.group = index;
+                        pages.contentY = 0;
+                    }
+                    width: name.width + 32
+                    height: 36
+                    hoverEnabled: true
+                    onClicked: {
+                        sheet.current = null;
+                        start();
+                    }
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: name.text
+                    Accessible.checked: chosen
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: height / 2
+                        color: pill.chosen ? Qt.alpha(Kirigami.Theme.highlightColor, 0.2) : Qt.alpha(Kirigami.Theme.textColor, pill.containsMouse ? 0.09 : 0.045)
+                        border { width: 1; color: pill.chosen || sheet.current === pill ? Kirigami.Theme.highlightColor : "transparent" }
+                    }
+                    Text {
+                        id: name
+                        anchors.centerIn: parent
+                        text: pill.index === 0 ? i18n("All apps") : launcher.rootModel.data(launcher.rootModel.index(pill.index, 0), Qt.DisplayRole) ?? ""
+                        textFormat: Text.PlainText
+                        color: Kirigami.Theme.textColor
+                        renderType: Text.NativeRendering
+                        font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size; weight: pill.chosen ? Font.DemiBold : Font.Normal }
+                    }
                 }
             }
         }
@@ -159,7 +211,7 @@ FocusScope {
 
         Flickable {
             id: pages
-            anchors { top: search.bottom; topMargin: sheet.height > 900 ? 46 : 28; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin - 14; rightMargin: sheet.margin - 14 }
+            anchors { top: groups.bottom; topMargin: 16; bottom: power.top; left: parent.left; right: parent.right; leftMargin: sheet.margin - 14; rightMargin: sheet.margin - 14 }
             visible: !sheet.searching
             clip: contentHeight > height
             contentHeight: content.height
@@ -176,30 +228,29 @@ FocusScope {
                 id: content
                 width: pages.width
 
-                // The first groups stand side by side, the others below them over the whole width.
-                Row {
-                    width: parent.width
-                    Repeater {
-                        model: Math.min(sheet.columns, launcher.rootModel.count)
-                        delegate: Group {
-                            required property int index
-                            row: index
-                            width: content.width / sheet.columns
-                        }
+                Grid {
+                    columns: sheet.columns
+                    KItemModels.KSortFilterProxyModel {
+                        id: byName
+                        sourceModel: launcher.rootModel.modelForRow(sheet.group)
+                        sortRoleName: "display"
+                        sortCaseSensitivity: Qt.CaseInsensitive
                     }
-                }
-                Repeater {
-                    model: Math.max(0, launcher.rootModel.count - sheet.columns)
-                    delegate: Group {
-                        required property int index
-                        row: index + sheet.columns
-                        width: content.width
-                        wide: true
+                    Repeater {
+                        model: byName
+                        delegate: AppTile {
+                            function act(name) {
+                                byName.sourceModel.trigger(byName.mapToSource(byName.index(index, 0)).row, name, null);
+                            }
+                            width: Math.floor(content.width / sheet.columns)
+                            onStarted: act("")
+                            onToDesktop: act("addToDesktop")
+                        }
                     }
                 }
                 Column {
                     width: parent.width
-                    visible: files.count > 0
+                    visible: files.count > 0 && sheet.group === 0
                     Heading { text: i18n("Recent"); ruled: true }
                     Row {
                         x: 14
@@ -208,8 +259,8 @@ FocusScope {
                             id: files
                             model: launcher.files
                             delegate: RecentFile {
-                                visible: index < sheet.columns
-                                width: (content.width - 28 - 24 * (sheet.columns - 1)) / sheet.columns
+                                visible: index < 3
+                                width: (content.width - 28 - 24 * 2) / 3
                             }
                         }
                     }
@@ -252,36 +303,6 @@ FocusScope {
             textFormat: Text.PlainText
             renderType: Text.NativeRendering
             font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.16; weight: Font.Medium }
-        }
-    }
-
-    // One group of the application menu.
-    component Group: Column {
-        id: group
-        property int row
-        property bool wide
-        readonly property var apps: launcher.rootModel.modelForRow(row)
-        visible: entries.count > 0
-        KItemModels.KSortFilterProxyModel {
-            id: byName
-            sourceModel: group.apps
-            sortRoleName: "display"
-            sortCaseSensitivity: Qt.CaseInsensitive
-        }
-        Heading {
-            text: launcher.rootModel.data(launcher.rootModel.index(group.row, 0), Qt.DisplayRole) ?? ""
-            ruled: group.wide
-        }
-        Grid {
-            columns: group.wide ? sheet.columns : 1
-            Repeater {
-                id: entries
-                model: byName
-                delegate: AppRow {
-                    width: group.wide ? group.width / sheet.columns - 8 : group.width - 8
-                    onStarted: group.apps.trigger(byName.mapToSource(byName.index(index, 0)).row, "", null)
-                }
-            }
         }
     }
 
