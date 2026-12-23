@@ -43,8 +43,8 @@ def main():
         return wait(f"{ready} && sleep {5 * SLOW} && {ready}", 300)
 
     def log_in_again():
-        """At the login screen, because the live system logs in by itself only once."""
-        vm.run("sudo systemctl restart sddm; sleep 5")
+        """At the login screen, where the live user has no password. The live system would skip it."""
+        vm.run("sudo sed -i 's/^User=.*/User=/' /etc/sddm.conf; sudo systemctl restart sddm; sleep 5")
         wait("pgrep sddm-greeter", 60)
         time.sleep(8 * SLOW)
         for k in (*password, "ret"):
