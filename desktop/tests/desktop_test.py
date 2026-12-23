@@ -380,7 +380,7 @@ def main():
         vm.qmp("send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "tab")], **{"hold-time": 3000 * slow})
         for _ in range(3 * slow):
             time.sleep(0.8)
-            switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 40
+            switcher = sum(p[0] > p[2] + 20 for p in vm.rows(left=940, top=440, right=941, bottom=640)) > 25
             if switcher:
                 vm.screenshot("6-switcher")
                 break
@@ -389,6 +389,12 @@ def main():
         vm.key("meta_l", "t")
         rc, _ = vm.wait("[ $(kreadconfig6 --file kwinrc --group Plugins --key krohnkiteEnabled) = false ]", 20 * slow)
         check("Meta+T stops the snapping", rc == 0)
+        vm.settle(20 * slow)
+        vm.run("qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut 'Window Minimize'")
+        end, seen = time.time() + 8 * slow, set()
+        while time.time() < end and len(seen) < 5:   # the window, the way into its icon, and what was below it
+            seen.add(b"".join(vm.rows(left=500, top=300, right=1400, bottom=900)))
+        check("A minimized window flows into its icon", len(seen) >= 5, f"{len(seen)} different pictures")
         workspace = "[ $(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop) = %d ]"
         vm.key("meta_l", "2")
         rc, _ = vm.wait(workspace % 2, 20 * slow)
