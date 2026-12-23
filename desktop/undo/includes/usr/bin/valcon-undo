@@ -194,7 +194,9 @@ def write_menu(found):
             continue
         variables |= set(re.findall(r"\$\{?(\w+)", kernel[2]))
         folder = f"/valcon-undo/{p['id']}"
-        name = re.sub(r"[^\w ,.:+()-]", "", title(p))
+        # The menu cuts long lines at their end, so the time comes first.
+        what, _, when = title(p).rpartition(" (")
+        name = re.sub(r"[^\w ,.:+()-]", "", f"{when[:-1]} - {what}")
         entries.append(f"""\
 	menuentry '{name}' --class undo --class valcon --id valcon-undo-{p['id']} {{
 		load_video
