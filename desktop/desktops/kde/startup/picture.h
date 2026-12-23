@@ -25,7 +25,8 @@ static int load(struct picture *picture, const char *path)
 	return 0;
 }
 
-/* Lay a picture over what is in the memory of a display. Parts outside the display are left out. */
+/* Lay a picture over what is in the memory of a display. Parts outside the display are left out. Solid
+   pixels hold the scene behind them too, but not the name, so whatever is brighter stays. */
 static void lay(const struct picture *picture, uint8_t *onto, int width, int height, size_t line_length)
 {
 	for (int row = 0; row < picture->height; row++) {
@@ -39,7 +40,10 @@ static void lay(const struct picture *picture, uint8_t *onto, int width, int hei
 			if (x < 0 || x >= width || !from[3])
 				continue;
 			for (int c = 0; c < 3; c++)
-				line[4 * x + c] = (from[c] * from[3] + line[4 * x + c] * (255 - from[3]) + 127) / 255;
+				if (from[3] < 255)
+					line[4 * x + c] = (from[c] * from[3] + line[4 * x + c] * (255 - from[3]) + 127) / 255;
+				else if (from[c] > line[4 * x + c])
+					line[4 * x + c] = from[c];
 		}
 	}
 }

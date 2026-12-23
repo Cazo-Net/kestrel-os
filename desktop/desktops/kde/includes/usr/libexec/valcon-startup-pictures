@@ -2,7 +2,7 @@
 # Put the falcon's pictures together in the colors of a theme, for the boot screen (in the
 # initramfs), for the loading screen after login and for the shutdown. startup/generate.py cut each picture in two,
 # so that the palette fits in between, and laid the pieces out as a cpio archive. So one cat and
-# one cpio make all of them in a blink.
+# one cpio make all of them in a blink. Pictures called "solid" have a palette without transparency.
 # usage: valcon-startup-pictures FOLDER [THEME [startup|shutdown]]
 folder=$1
 theme=${2-$(sed -n 's/^LookAndFeelPackage=com\.cazonet\.valcon\.//p' "$HOME/.config/kdeglobals" 2>/dev/null)}
@@ -10,6 +10,9 @@ cd "/usr/share/valcon/${3-startup}" || exit
 [ -f "$theme.palette" ] || theme=dark
 set --
 for start in *.1; do
-	set -- "$@" "$start" "$theme.palette" "${start%1}2"
+	case $start in
+	*.solid.1) set -- "$@" "$start" "$theme.solid.palette" "${start%1}2" ;;
+	*) set -- "$@" "$start" "$theme.palette" "${start%1}2" ;;
+	esac
 done
 mkdir -p "$folder" && cat "$@" end | (cd "$folder" && exec cpio -i) 2>/dev/null

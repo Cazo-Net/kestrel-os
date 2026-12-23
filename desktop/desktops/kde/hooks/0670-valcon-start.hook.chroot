@@ -27,3 +27,9 @@ after system systemd-user-sessions.service "remote-fs.target nss-user-lookup.tar
 after user plasma-ksmserver.service plasma-kwin_wayland.service
 after user plasma-plasmashell.service plasma-kwin_wayland.service
 after user plasma-kwallet-pam.service plasma-kwin_wayland.service
+
+# These wait until the login screen shows (see valcon-background.target). Their drop-ins say so, but
+# Debian has already linked them to the start of the system.
+systemctl reenable ModemManager accounts-daemon e2scrub_reap power-profiles-daemon switcheroo-control udisks2 unattended-upgrades
+systemctl enable valcon-background.timer
+[ "$(ls /etc/systemd/system/valcon-background.target.wants | wc -l)" = 7 ]

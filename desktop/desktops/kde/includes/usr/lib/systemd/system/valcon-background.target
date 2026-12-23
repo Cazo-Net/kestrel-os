@@ -1,0 +1,6 @@
+# Services that nobody needs before the password. They start once the login screen shows, so that it
+# has the processor to itself: valcon-boot-end starts this target then. A drop-in of each service
+# (install.conf) moves it here from multi-user.target. Whoever asks for one of them over D-Bus still
+# gets it at once.
+[Unit]
+Description=Services that start after the login screen

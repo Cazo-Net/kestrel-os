@@ -72,6 +72,7 @@ Rectangle {
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
             y: scene.nameY - 22
+            z: 1
             source: "images/name.png"
         }
         Image {
