@@ -166,9 +166,9 @@ class Gaming(AddonCase):
         self.enterContext(mock.patch("valcon_graphics.cards.cards", return_value=[card]))
         return gaming
 
-    def test_one_click_brings_newer_drivers_for_an_amd_card(self):
+    def test_an_amd_card_gets_the_newest_drivers_for_32_bit_too(self):
         gaming = self.with_card(0x1002, 0x744c, "amdgpu")
-        self.assertIn("Test card: Newer drivers for games will be added.", gaming.information())
+        self.assertIn("Test card: Ready for games and 3D. Its driver is part of Valcon.", gaming.information())
         gaming.install("correct horse")
         for package in ("mesa-vulkan-drivers", "mesa-vulkan-drivers:i386"):
             self.assertIn("~bpo13", sh(f"dpkg-query -W -f '${{Version}}' {package}").stdout)
@@ -526,6 +526,12 @@ class Proton(ContainerCase):
                            "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
                            "/a/Battle.net-Setup.exe": ("Battle.net", True)}.items():
             self.assertEqual(self.proton.guess(file), told)
+        file = self.home / "Downloads/AssaultCube_v1.3.0.2_LockdownEdition.exe"
+        file.parent.mkdir()
+        file.write_bytes(b"MZ")
+        self.assertEqual(self.proton.guess(file), ("AssaultCube", False))
+        file.write_bytes(b'MZ name="Nullsoft.NSIS.exehead"')  # an installer that doesn't say so in its name
+        self.assertEqual(self.proton.guess(file), ("AssaultCube", True))
 
     def test_a_game_is_installed_and_then_played(self):
         self.have(f"""echo "$1|$WINEPREFIX|$GAMEID|$STORE|$PWD" >> {self.home}/started

@@ -301,8 +301,10 @@ class Home(ProtonPages, Stage):
         note = "Security mode is on. A controller that you plug in now stays off, and some games may not start. " \
                "You can turn it off in your work account." if security_mode() else ""
         self.button = button
-        self.fill(Words("Play", "giant"), 10, Words(text, "lead", accent=accent), *([26, button] if button else []), 12,
-                  *links, 2, Words(note, "note", accent=True), strip=self.controls())
+        full = len(links) > 3  # then the space between the parts goes to them
+        self.fill(Words("Play", "title" if note else "giant"), 10, Words(text, "lead", accent=accent),
+                  *([16 if full else 26, button] if button else []), 4 if full else 12, *links,
+                  *([2, Words(note, "note", accent=True)] if note else []), strip=self.controls())
 
     def show_what_works(self):
         parts = []

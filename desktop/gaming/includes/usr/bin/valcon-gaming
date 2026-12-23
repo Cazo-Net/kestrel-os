@@ -343,7 +343,7 @@ def play(links):
         started = time.monotonic()
         code = launcher.run(links)
         stopped = bool(code and time.monotonic() - started < 20)
-        window(*[f"--{launcher.KEY}-stopped"] * stopped)
+        window(f"--{launcher.KEY}" + "-stopped" * stopped)
     if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
     if not account():
