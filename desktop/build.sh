@@ -165,6 +165,25 @@ for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
 	cp "$out/$name"/*.deb "$c/packages.chroot/"
 done
 
+# KDE's programs with a window in Valcon's look, see desktops/kde/apps/README.md. Kept and built again like the parts above.
+for part in "$here/desktops/$desktop"/apps/*/; do
+	[ -d "$part" ] || continue
+	name=$(basename "$part")
+	rm -rf "$work/kde-apps"
+	mkdir "$work/kde-apps"
+	cp -r "$part" "$here/desktops/$desktop/apps/build.sh" "$here/apps/native/shared/look.h" "$here/apps/native/shared/look.cpp" \
+		"$here/desktops/kde/frame/shape.h" "$work/kde-apps/"
+	(cd "$work/kde-apps" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$work/kde-apps.sum"
+	if ! cmp -s "$work/kde-apps.sum" "$out/$name/built-from"; then
+		rm -rf "$out/$name"
+		in_builder "sh kde-apps/build.sh $name /work/kde-apps/debs"
+		mv "$work/kde-apps/debs" "$out/$name"
+		mv "$work/kde-apps.sum" "$out/$name/built-from"
+	fi
+	rm -rf "$work/kde-apps" "$work/kde-apps.sum"
+	cp "$out/$name"/*.deb "$c/packages.chroot/"
+done
+
 # Valcon's update source and its public key, and the "valcon" command. Built whenever the
 # public key is in the repository (it may be public). The source ships switched off and turns
 # itself on once CAZO's server is open; see packaging/build-packages.sh.
