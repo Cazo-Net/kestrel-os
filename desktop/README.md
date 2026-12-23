@@ -207,6 +207,10 @@ comes out for a moment when the shield changes. See [privacy/README.md](privacy/
 come back by themselves. See [crash recovery](desktops/kde/rescue/README.md), also for what still
 needs a restart.
 
+To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
+report**. It writes one text file with the computer's parts, its crashes and the errors of the last
+seven days, without names, addresses and clients, and opens it. Nothing is sent.
+
 ## Welcome tour
 
 At each user's first login a short tour opens: pick a theme, learn the main shortcuts, find

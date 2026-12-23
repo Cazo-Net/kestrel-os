@@ -1,4 +1,5 @@
 """About Valcon and this computer."""
+import contextlib
 import pathlib
 import re
 
@@ -11,6 +12,8 @@ from widgets import Page, button
 
 SITE = "https://valcon.cazonet.org"
 SOURCE = "https://github.com/Cazo-Net/valcon-os"
+
+REPORT = "One text file with this computer's parts, crashes and errors. Names, addresses and clients are taken out, and nothing is sent."
 
 
 def first(path):
@@ -71,6 +74,9 @@ class About(Page):
         card.row("Every part of this computer", "Disks, memory, USB, graphics, sound and network, in full.",
                  button("Open", lambda: self.do(lambda: open_app("kinfocenter"))), words="hardware usb pci devices details info center")
 
+        card = self.card("Something is wrong?")
+        self.report = card.row("Problem report", REPORT, button("Make a report", self.make_report), words="bug crash error log support help diagnose")
+
         card = self.card("License and credits")
         card.row("Free software", "Valcon's own code is under the GNU General Public License, version 3. You may use, study, share and change it. "
                  "It comes without any warranty. Copyright 2026 CAZO NET.",
@@ -126,6 +132,24 @@ class About(Page):
             run("hostnamectl", "set-hostname", name, timeout=120)
         self.host.control.clearFocus()
         self.do(change)
+
+    def make_report(self):
+        def make():
+            import report   # it needs other pages, which need this one
+            try:
+                path = report.write()
+            except Failed as why:
+                return str(why)
+            with contextlib.suppress(Failed):       # it is saved, so tell where, even if nothing can show it
+                open_app("kioclient", "exec", str(path))
+            return f"Saved as {path.name} in {path.parent.name}. Read it, add what happened, and send it to who helps you."
+
+        def made(said):
+            self.report.control.setEnabled(True)
+            self.report.set_note(said)
+        self.report.control.setEnabled(False)
+        self.report.set_note("Looking for crashes and errors. This can take a minute.")
+        self.do(make, made)
 
     def copy(self):
         QGuiApplication.clipboard().setText("\n".join(f"{name}: {value}" for name, value in self.facts if value))
