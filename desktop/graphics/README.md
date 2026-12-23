@@ -93,6 +93,9 @@ Someone who gets administrator rights could use the key to load their own code i
 kernel, so removing the driver deletes it. The approval itself stays in the computer's
 firmware until `mokutil --delete` takes it back.
 
+Games with a strict anti-cheat refuse a key like that. [`signing/`](signing/README.md) has the tools for a driver
+that is signed in advance with one key of Valcon's own. Valcon doesn't use it yet.
+
 ### NVIDIA 580
 
 NVIDIA publishes this driver for Debian 12 only, and signs that package source in a way that
