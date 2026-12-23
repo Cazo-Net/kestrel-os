@@ -119,7 +119,7 @@ class VM(LiveVM):
         """Centres of the text in all lines that contain it, or, with whole, that are it."""
         # Tesseract sees the edge of a button or of a chosen row as a mark beside its label.
         def bare(word):
-            return word.strip(".,:;&|?!>()\"'“”‘’").lower()
+            return word.strip(".,:;&|?!>()\"'“”‘’").lower().replace("f", "t")  # it takes one for the other in Valcon's font
         want, found = [bare(w) for w in text.split()], []
         for _, line in self.words():
             plain = [bare(w[0]) for w in line]
