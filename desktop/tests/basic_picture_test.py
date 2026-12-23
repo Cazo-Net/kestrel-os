@@ -99,7 +99,8 @@ def main():
         vm = FromMenu(args.iso, folder) if name == "start-menu" else VM(args.iso, folder, CASES[name], args.uefi)
         try:
             vm.begin(check)
-            status, _ = vm.wait("pgrep -x plasmashell && ! pgrep -x ksplashqml", 300 * SLOW)
+            # The bars start before the loading screen, so its end only counts once the desktop is complete.
+            status, _ = vm.wait("systemctl --user is-active plasma-workspace.target && ! pgrep -x ksplashqml", 300 * SLOW)
             check("The desktop starts", status == 0, f"{time.time() - began:.0f} s after power on")
             _, out = vm.run("cat /proc/fb; pgrep -a kwin_wayland; cat /sys/class/graphics/fb0/virtual_size")
             if message:
