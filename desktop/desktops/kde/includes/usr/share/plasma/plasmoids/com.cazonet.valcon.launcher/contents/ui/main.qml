@@ -115,9 +115,11 @@ PlasmoidItem {
         Component.onCompleted: window.visualParent = compact
 
         // As easy to find as the start button of other systems: a lit tile with the falcon
-        Lit {
+        Valcon.Card {
             anchors { fill: parent; margins: 7 }
-            strong: compact.containsMouse || compact.activeFocus || window.visible
+            radius: 11
+            cut: 16
+            warm: compact.containsMouse || compact.activeFocus || window.visible ? 0.36 : 0.2
         }
         Valcon.LineIcon {
             anchors.centerIn: parent

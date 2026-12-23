@@ -160,31 +160,14 @@ Item {
         }
     }
 
-    // The strip, with two of its corners cut off.
+    // The strip
     Item {
         id: strip
         anchors { left: parent.left; right: parent.right; bottom: search.top; margins: home.margin; bottomMargin: home.small ? 14 : 24 }
         height: home.small ? 164 : 196
         visible: Plasmoid.configuration.homeStrip && !home.covered
 
-        Canvas {
-            anchors.fill: parent
-            readonly property color fill: Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.012)
-            onFillChanged: requestPaint()
-            onPaint: {
-                const c = getContext("2d");
-                c.reset();
-                c.fillStyle = fill;
-                c.beginPath();
-                c.moveTo(0, 0);
-                c.lineTo(width - 22, 0);
-                c.lineTo(width, 22);
-                c.lineTo(width, height);
-                c.lineTo(22, height);
-                c.lineTo(0, height - 22);
-                c.fill();
-            }
-        }
+        Valcon.Card { anchors.fill: parent; radius: 18; cut: 32 }
         RowLayout {
             anchors.fill: parent
             spacing: 0
@@ -310,8 +293,9 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.012)
-            border { width: 1; color: parent.containsMouse ? Kirigami.Theme.highlightColor : Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.22) }
+            radius: 14
+            color: Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.03)
+            border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, parent.containsMouse ? 1 : 0.5) }
         }
         Valcon.LineIcon {
             id: glass
@@ -330,6 +314,7 @@ Item {
             anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
             width: key.implicitWidth + 16
             height: key.implicitHeight + 6
+            radius: 6
             color: "transparent"
             border { width: 1; color: Kirigami.ColorUtils.linearInterpolation(home.back, home.ink, 0.2) }
             Text {
@@ -355,7 +340,8 @@ Item {
         Rectangle {
             visible: !part.first
             width: 1
-            height: parent.height
+            y: 24
+            height: parent.height - 48
             color: home.line
         }
         Quiet {
@@ -374,7 +360,9 @@ Item {
         property int share
         property color tone: Qt.alpha(home.ink, 0.88)
         color: Qt.alpha(home.ink, 0.14)
+        radius: height / 2
         Rectangle {
+            radius: parent.radius
             width: parent.width * Math.max(0, Math.min(bar.share, 100)) / 100
             height: parent.height
             color: bar.tone

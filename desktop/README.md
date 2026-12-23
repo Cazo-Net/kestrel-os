@@ -92,7 +92,7 @@ desktop with it.
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop bar right         # the edge that has the side bar
-    valcon-desktop bar-hiding none   # always show it
+    valcon-desktop bar-hiding autohide   # show it only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -124,9 +124,10 @@ brings back the usual `user@computer:folder$`, and `valcon-terminal run-times of
 `Ctrl+Shift+Return` splits the terminal in the direction that fits, and `Ctrl+Alt+Return`
 puts the new part below.
 
-The side bar appears when the pointer touches the left edge of the screen, and hides again
-after that. Its falcon button, or the Meta key, opens the launcher: type to search
-applications, files and settings, or right-click an application to pin it.
+The falcon button at the top of the side bar, or the Meta key, opens the Start menu. It shows
+every application at once, and typing searches applications, files and settings. Right-click an
+application to keep it in the bar or to add it to the desktop, or drag it there. An icon on the
+desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 A home folder from an older Valcon still has the top bar and the dock of that time. It gets the
 side bar, and the new look of its theme, a few seconds after the first login.

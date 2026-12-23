@@ -7,6 +7,6 @@ Valcon Settings (Meta+Shift+X, or `valcon-settings`) holds every setting, with a
 - Shortcuts: Valcon Customize, then Shortcuts. Meta+/ lists them all.
 - Workspaces (virtual desktops), gaps between windows: Valcon Customize, then Windows.
 - Screen size and scale: Valcon Settings, Desktop and screen, then Screen.
-- Side bar (apps, clock, network, sound, battery): it comes out when the pointer touches the left edge of the screen, and hides again. To change it, right-click it, then Show Panel Configuration. To keep it visible: Valcon Customize, then Side bar.
+- Side bar (apps, clock, network, sound, battery): at the left edge. Its falcon button or the Meta key opens the Start menu with all apps. To move or hide it: Valcon Customize, then Side bar.
 - Windows snap side by side by themselves. Meta+T turns that off and on, Meta+Shift+F lets one window float. Steam, games and System Settings keep their own size.
 - Welcome tour (themes, shortcuts and Valcon's apps): type "tour" in the launcher, or run `valcon-welcome`.

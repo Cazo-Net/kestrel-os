@@ -3,6 +3,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
+import com.cazonet.valcon as Valcon
 
 // One application in the launcher: its icon with the name below. The chosen one lies on a lit card.
 MouseArea {
@@ -48,7 +49,7 @@ MouseArea {
     Loader {
         anchors { fill: parent; margins: 3 }
         active: tile.chosen
-        sourceComponent: Lit {}
+        sourceComponent: Valcon.Card { radius: 11; cut: 16; warm: 0.3; solid: false }
     }
     Kirigami.Icon {
         id: icon
