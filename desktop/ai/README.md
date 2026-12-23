@@ -27,6 +27,10 @@ The model server runs in its own sandbox and is reached through a socket in the 
 
 ## Settings, effort and models
 
+In the window, effort is beside the question box. The gear opens one page with effort, the models (use, download,
+cancel, remove, add your own file), memory, processor cores and the scan limits. A change that the model cannot
+start with is given up, and the one that worked comes back. In a terminal:
+
     valcon-ai settings                  # every setting and what it does
     valcon-ai effort high               # low, medium or high
     valcon-ai model                     # the models: which are here, which is in use
