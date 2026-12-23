@@ -33,11 +33,6 @@ class Card:
     def virtual(self):
         return self.vendor in VIRTUAL
 
-    @property
-    def in_mesa(self):
-        """True if it uses Mesa, the free drivers in Debian."""
-        return self.driver in ("amdgpu", "radeon", "i915", "xe", "nouveau")
-
 
 def cards():
     found = []

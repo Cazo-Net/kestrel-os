@@ -1,0 +1,5 @@
+# The newest Linux, the firmware of the devices and the drivers of the graphics cards come from Debian's backports.
+# Everything else stays with Debian 13. What these need comes along by itself.
+Package: linux-image-amd64 linux-headers-amd64 linux-base firmware-* libgl1-mesa-dri:any libglx-mesa0:any libegl-mesa0:any libgbm1:any mesa-libgallium:any mesa-va-drivers:any mesa-vulkan-drivers:any
+Pin: release n=trixie-backports
+Pin-Priority: 500

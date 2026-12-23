@@ -1,5 +1,0 @@
-# Only what new hardware needs may come from Debian's backports: the system's core, its firmware and
-# the desktop's graphics drivers. What those need comes along by itself.
-Package: linux-image-amd64 linux-headers-amd64 linux-base firmware-* libgl1-mesa-dri:any libglx-mesa0:any libegl-mesa0:any libgbm1:any mesa-libgallium:any mesa-va-drivers:any mesa-vdpau-drivers:any
-Pin: release n=trixie-backports
-Pin-Priority: 500

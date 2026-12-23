@@ -1,0 +1,9 @@
+#!/bin/sh
+# Debian 13's own Linux beside the newest one, for a computer that doesn't start with that. The start
+# menus offer it. Its package has the version in its name, so it is looked up here.
+set -e
+version=$(apt-cache madison linux-image-amd64 | awk '$3 !~ /~bpo/ {print $3; exit}')
+package=$(apt-cache show "linux-image-amd64=$version" | sed -n 's/^Depends: \(linux-image-[^ ]*\) .*/\1/p')
+apt-get install -y --no-install-recommends "$package"
+apt-mark manual "$package"	# or it would go, because nothing needs it
+[ "$(linux-version list | wc -l)" = 2 ]

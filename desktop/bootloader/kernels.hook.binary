@@ -1,0 +1,11 @@
+#!/bin/sh
+# Give the two kernels of the live system the names that grub.cfg uses. live-build takes the wrong one of two.
+set -e
+cd live
+newest=$(ls vmlinuz-* | sort -V | tail -n 1)
+older=$(ls vmlinuz-* | sort -V | head -n 1)
+[ "$newest" != "$older" ]
+mv "$newest" vmlinuz
+mv "initrd.img-${newest#vmlinuz-}" initrd.img
+mv "$older" vmlinuz-older
+mv "initrd.img-${older#vmlinuz-}" initrd.img-older
