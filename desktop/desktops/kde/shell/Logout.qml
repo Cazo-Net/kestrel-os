@@ -144,13 +144,13 @@ Item {
         width: @WIDTH@
         height: @HEIGHT@
         scale: 1 / Screen.devicePixelRatio
-        Image { x: @STILL_X@; y: @STILL_Y@; source: "../splash/images/still.png" }
+        Image { x: @MARK_X@; y: @MARK_Y@; source: "../splash/images/still.png" }
     }
 
     Rectangle {
         id: strip
         x: (root.width - width) / 2
-        y: Math.min(root.height / 2 + 302 / Screen.devicePixelRatio - 46, root.height - 190)
+        y: Math.min(root.height / 2 + 145 / Screen.devicePixelRatio - 46, root.height - 190)
         width: choices.implicitWidth
         height: choices.implicitHeight
         color: "#0E1114"

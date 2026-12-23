@@ -1,4 +1,4 @@
-"""What the startup's pictures have in common: light, its colors, and the name in Saira."""
+"""What the startup's pictures have in common: brightness, its colors, and text in Saira."""
 import io
 import pathlib
 import struct
@@ -14,14 +14,6 @@ from drawing import rgb   # noqa: E402
 
 SAIRA = HERE.parent / "downloads/Saira.ttf"
 INK, FAINT = "#F2EFEA", "#8A7A66"
-
-
-def together(*lights):
-    """Lights add up, but never beyond white."""
-    left = 1
-    for light in lights:
-        left = left * (1 - light)
-    return 1 - left
 
 
 def levels(light):
@@ -42,14 +34,10 @@ def chunk(name, data):
     return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
 
-def palette(accent, solid=False):
-    """The palette of a PNG file. A color is as transparent as it is dark, so that light adds up. Solid
-    colors are for pictures that hold everything there is to see at their place."""
-    color = ramp(accent)
-    strength = np.ones(256) if solid else color.max(1)
-    color = color / np.maximum(strength, 1e-6)[:, None]
-    color, strength = ((v * 255).round().astype(np.uint8) for v in (color, strength))
-    return chunk(b"PLTE", color.tobytes()) + chunk(b"tRNS", strength.tobytes())
+def palette(accent):
+    """The palette of a PNG file. The pictures aren't transparent: Plymouth needs several times as long for
+    such ones, and the starting system needs the processor."""
+    return chunk(b"PLTE", (ramp(accent) * 255).round().astype(np.uint8).tobytes())
 
 
 PALETTE_SIZE = len(palette("#FFFFFF"))
@@ -63,12 +51,10 @@ def png(picture):
     return file[:8] + chunk(b"IHDR", file[16:25] + b"\3" + file[26:29]), file[33:]  # 3: with a palette
 
 
-def cropped(light, still=None):
-    """The part of a picture that isn't black, and its place. With the still picture behind it, if there is one."""
+def cropped(light):
+    """The part of a picture that isn't black, and its place."""
     picture = levels(light)
     rows, columns = picture.any(1).nonzero()[0], picture.any(0).nonzero()[0]
-    if still is not None:
-        picture = levels(together(light, still))
     return picture[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1], columns[0], rows[0]
 
 
@@ -90,28 +76,3 @@ def text(content, f, color, height, spacing=0):
     picture = Image.new("RGBA", (mask.width // 4, height), color)
     picture.putalpha(mask.resize(picture.size, Image.LANCZOS))
     return picture
-
-
-MAKER = "CAZO NET", font(12, 500), FAINT, 20, 5
-
-
-def letters():
-    """The pictures of the name's letters, and each letter with its place beside the middle."""
-    f, content, spacing = font(32, 400), "VALCON OS", 14
-    places, x = [], 0
-    for c in content:
-        width = f.getlength(c) / 4
-        places.append((c, x + width / 2))
-        x += width + spacing
-    return {c: text(c, f, INK, 44) for c in content if c != " "}, [(c, x_ - (x - spacing) / 2) for c, x_ in places if c != " "]
-
-
-def name():
-    """The whole name with the maker below it, the letters' middle 22 pixels from the top."""
-    pictures, row = letters()
-    out = Image.new("RGBA", (440, 66))
-    for c, x in row:
-        out.alpha_composite(pictures[c], (int(220 + round(x, 1) - pictures[c].width / 2), 0))
-    maker = text(*MAKER)
-    out.alpha_composite(maker, ((440 - maker.width) // 2, 42))
-    return out

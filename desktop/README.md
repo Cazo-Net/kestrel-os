@@ -396,9 +396,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 ## Startup
 
-One picture carries the whole start: the Valcon mark on black in the start menu, then a
-falcon of light that lights the mark and circles it, and the same scene after the login
-until the desktop is ready.
+One still picture carries the whole start: the Valcon mark, flat and sharp, in the middle of a
+black screen. It stands in the same place in the start menu's first picture, in the boot screen,
+above the question for a disk's passphrase, on the login screen and until the desktop is ready.
+Below it a short light runs along a thin line while the computer works. Nothing else moves.
 
 | Step | Program | Files |
 | --- | --- | --- |
@@ -407,7 +408,7 @@ until the desktop is ready.
 | Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`, just before SDDM starts. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
 | Loading screen after login | `valcon-loading` | `desktops/kde/startup/loading.c`. KDE's own program, with `Splash.qml`, still runs for loading screens that aren't Valcon's |
-| Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
+| Shutdown and restart | Plymouth | `desktops/kde/startup/valcon.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
 - **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
@@ -418,21 +419,21 @@ until the desktop is ready.
   They also go to the first serial port, with a console there.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
-- **The pictures are drawn once.** `falcon.py` and `scene.py` draw every step of the
-  animation while the image is built. The boot screen puts the colors on when it starts, so
-  six themes need the space of one. The login screen and the loading screen do so for each
-  picture, right before they show it.
+- **The pictures are drawn once.** `scene.py` draws the mark and every step of the line while the
+  image is built. The boot screen puts the colors on when it starts, so six themes need the space
+  of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
-  time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
-  in the kernel's own picture, which needs no such right. The falcon keeps its place in the
-  circle at each of these changes; `/run/valcon-falcon` says where it is.
-- **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
-  picture takes longer steps, and after a delay the falcon goes on from where it is. It never
+  time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the line in the
+  kernel's own picture, which needs no such right. The light keeps its place on the line at each of
+  these changes; `/run/valcon-line` says where it is.
+- **The light moves in even steps,** 50 pictures per second. A computer that needs longer for a
+  picture takes longer steps, and after a delay the light goes on from where it is. It never
   jumps ahead to catch up, because the eye sees that as a stutter.
-- **The boot screen leaves the processor to the starting system.** Once the falcon circles the
-  mark, its pictures are solid, with the mark behind it drawn in: Plymouth takes several times
-  as long for transparent ones. A computer that can't draw 25 of them per second rests after
-  each one for as long as it took.
+- **The boot screen leaves the processor to the starting system.** Only the line is drawn again,
+  160 by 2 pixels, and its pictures are solid: Plymouth takes several times as long for
+  transparent ones.
+- **A question for a passphrase changes only what is below the mark.** The line gives way to the
+  field, and comes back when the disk is open.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
@@ -441,9 +442,9 @@ until the desktop is ready.
   `valcon-bar` reports each bar. If one is missing, the loading screen ends some time after
   Plasma's own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
-  cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
+  cut into the picture. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.
-- **The lit mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
+- **The mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
   picture and as the background of the login screen's X server. SDDM closes the login screen as
   soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
@@ -456,11 +457,10 @@ until the desktop is ready.
 
 ### Shutdown
 
-Shutdown and restart begin with the picture that the start ends with. The falcon circles the
-mark once more and flies away, and the mark goes out. `startup/shutdown.script` is the
-animation, and `valcon-shutdown-begin` prepares it. The system closes everything meanwhile;
-`valcon-shutdown-end.service` only keeps a fast computer from switching off before the
-falcon has left.
+Shutdown and restart show the same picture, with what the computer does below the line.
+`valcon-shutdown-begin` puts the pictures together in the colors of the theme. The system closes
+everything meanwhile; `valcon-shutdown-end.service` only keeps a fast computer from switching off
+before anyone can read it.
 
 A frozen program can hold up shutdown for 20 seconds, not systemd's usual 90
 (`usr/lib/systemd/user.conf.d/valcon.conf`). A user service that needs longer to stop safely

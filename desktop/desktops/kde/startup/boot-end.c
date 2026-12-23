@@ -1,15 +1,15 @@
-/* Keep the falcon flying between the boot screen and the login screen or the desktop.
+/* Keep the startup going between the boot screen and the login screen or the desktop.
  *
  * Without options it ends the boot screen. Plymouth has to leave the display before a display server
  * starts, and that one needs some seconds for its first picture. Until then this program draws the
  * scene on the kernel's own framebuffer, which stays visible until a display server shows something
- * and which nobody has to give up first. It takes over in the middle of the falcon's flight and
- * returns as soon as the display is free. Its child flies the falcon.
+ * and which nobody has to give up first. The mark stays where it is, and the light on the line below it
+ * runs on from its place. The program returns as soon as the display is free, and its child draws.
  *
  * --login THEME does the same on the root window of the login screen's X server, until the login screen has
  * loaded. valcon-login-start runs it.
  *
- * scene.h comes from generate.py: the names and places of the pictures in a folder.
+ * scene.h comes from generate.py: the places of the pictures.
  */
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -34,12 +34,11 @@
 #include "scene.h"
 
 #define BOOT "/run/valcon-startup"
-#define PLACE "/run/valcon-falcon" /* Where the falcon is, so that --login and Splash.qml go on from there. */
-#define PICTURES (FIRST + ROUND)
+#define PLACE "/run/valcon-line" /* Where the light is, so that --login and the loading screen go on from there. */
 #define WAITING "valcon-drawing.service valcon-background.target"
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
 
-static int login; /* Whether this is the flight before the login screen. */
+static int login; /* Whether this runs before the login screen. */
 static const char *theme = "dark"; /* The colors of that one. The boot screen's pictures have theirs already. */
 static int framebuffer = -1;
 static Display *server; /* The login screen's X server. */
@@ -47,7 +46,6 @@ static XImage *image;   /* "screen" in the words of that server. */
 static struct fb_var_screeninfo mode;
 static struct fb_fix_screeninfo memory;
 static uint8_t *screen; /* What is on the display now. */
-static uint8_t *still;  /* The same without the falcon. */
 static size_t size;
 
 static double now(void)
@@ -182,6 +180,14 @@ static int ignore(Display *from, XErrorEvent *error)
 	return 0;
 }
 
+static int load(struct picture *picture, const char *path)
+{
+	png_image png = {.version = PNG_IMAGE_VERSION};
+
+	picture->pixels = NULL;
+	return png_image_begin_read_from_file(&png, path) && finish(picture, png);
+}
+
 static int picture(struct picture *picture, const char *name)
 {
 	char path[64];
@@ -192,11 +198,10 @@ static int picture(struct picture *picture, const char *name)
 	return load(picture, path);
 }
 
-/* Draw the scene without the falcon, as Plymouth shows it. Returns whether the falcon can fly here. */
+/* Draw the mark, as Plymouth shows it. Returns whether this program can draw here. */
 static int prepare(int *left, int *top)
 {
-	const char *files[] = {"mark", "name"};
-	const short *places[] = {mark, name};
+	struct picture part;
 
 	/* With several displays the kernel shows one picture on all of them, at the size of the smallest. */
 	if (count("/sys/class/drm/*/status", "connected") > 1)
@@ -205,36 +210,22 @@ static int prepare(int *left, int *top)
 		return 0;
 	size = (size_t)memory.line_length * mode.yres;
 	screen = calloc(1, size);
-	still = calloc(1, size);
-	if (!screen || !still)
+	if (!screen)
 		return 0;
 	if (image)
 		image->data = (char *)screen;
 	*left = (int)mode.xres / 2 - WIDTH / 2;
 	*top = (int)mode.yres / 2 - HEIGHT / 2;
-	for (int i = 0; i < 2; i++) {
-		struct picture part;
-		if (!(i == 1 ? load(&part, PIECES "/name.png") : picture(&part, files[i])))
-			return 0;
-		part.x = *left + places[i][0];
-		part.y = *top + places[i][1];
-		if (places[i] == name && part.y > (int)mode.yres - NAME_SPACE)
-			part.y = mode.yres - NAME_SPACE;
-		lay(&part, still, mode.xres, mode.yres, memory.line_length);
-		free(part.pixels);
-	}
-	memcpy(screen, still, size);
+	if (!picture(&part, "mark"))
+		return 0;
+	part.x = *left + mark_place[0];
+	part.y = *top + mark_place[1];
+	lay(&part, screen, mode.xres, mode.yres, memory.line_length);
+	free(part.pixels);
 	return 1;
 }
 
-/* The next picture of the flight. The last round repeats. */
-static int after(int number, int step)
-{
-	number += step;
-	return number < PICTURES ? number : FIRST + (number - FIRST) % ROUND;
-}
-
-/* Which of the falcon's pictures the boot screen shows now. It opens each one when its time comes. */
+/* Which picture of the line the boot screen shows now. It opens each one when its time comes. */
 static int boot_screen_shows(void)
 {
 	union { struct inotify_event event; char bytes[4096]; } news;
@@ -248,7 +239,7 @@ static int boot_screen_shows(void)
 		for (char *at = news.bytes; at < news.bytes + length;) {
 			struct inotify_event *event = (struct inotify_event *)at;
 			int k;
-			if (event->len && sscanf(event->name, "%d.png", &k) == 1 && k >= 0 && k < PICTURES)
+			if (event->len && sscanf(event->name, "%d.png", &k) == 1 && k >= 0 && k < ROUND)
 				number = k;
 			at += sizeof *event + event->len;
 		}
@@ -257,8 +248,8 @@ static int boot_screen_shows(void)
 	return number;
 }
 
-/* Where the falcon was when the flight before this one ended. After a logout this is long ago. */
-static int flight_before(void)
+/* Where the light was when the program before this one ended. After a logout this is long ago. */
+static int place_before(void)
 {
 	double when;
 	int number = 0;
@@ -269,10 +260,10 @@ static int flight_before(void)
 	if (fscanf(file, "%d %lf", &number, &when) != 2 || now() < when || now() > when + PATIENCE / 2)
 		number = 0;
 	fclose(file);
-	return number < 0 || number >= PICTURES ? 0 : number;
+	return number < 0 || number >= ROUND ? 0 : number;
 }
 
-/* Note where the falcon is, with the time since the computer started and with the time of day. */
+/* Note where the light is, with the time since the computer started and with the time of day. */
 static void note(int number)
 {
 	static int file = -1;
@@ -287,32 +278,20 @@ static void note(int number)
 		perror(PLACE);
 }
 
-/* Show one picture of the falcon. Those of the round stay in memory, because they come again. */
+/* Show one picture of the line. They stay in memory, because they come again. */
 static void show(int number, int left, int top)
 {
-	static struct picture pictures[PICTURES];
-	static int from, to; /* The rows with the picture before this one. */
-	struct picture *falcon = &pictures[number];
+	static struct picture pictures[ROUND];
+	struct picture *line = &pictures[number];
 	char file[16];
 
 	snprintf(file, sizeof file, "%d", number);
-	if (!falcon->pixels && !picture(falcon, file))
+	if (!line->pixels && !picture(line, file))
 		return;
-	falcon->x = left + place[number][0];
-	falcon->y = top + place[number][1];
-	int first = falcon->y < 0 ? 0 : falcon->y;
-	int end = falcon->y + falcon->height > (int)mode.yres ? (int)mode.yres : falcon->y + falcon->height;
-	int upper = to > from && from < first ? from : first, lower = to > end ? to : end;
-	memcpy(screen + (size_t)upper * memory.line_length, still + (size_t)upper * memory.line_length,
-	       (size_t)(lower - upper) * memory.line_length);
-	lay(falcon, screen, mode.xres, mode.yres, memory.line_length);
-	put(upper, lower);
-	from = first;
-	to = end;
-	if (number < FIRST) {
-		free(falcon->pixels);
-		falcon->pixels = NULL;
-	}
+	line->x = left + line_place[0];
+	line->y = top + line_place[1];
+	lay(line, screen, mode.xres, mode.yres, memory.line_length);
+	put(line->y, line->y + line->height);
 }
 
 /* Plymouth leaves the console in graphics mode. The kernel refuses to switch away from such a console
@@ -341,8 +320,8 @@ static int console_taken(void)
 	return taken;
 }
 
-/* Whether the login screen or the desktop has covered this flight. */
-static int covered(const char *before, int flying)
+/* Whether the login screen or the desktop has covered this. */
+static int covered(const char *before, int drawing)
 {
 	char text[1024];
 
@@ -351,7 +330,7 @@ static int covered(const char *before, int flying)
 	if (!*before)
 		return display_server_started();
 	shown(text, sizeof text);
-	return flying ? strcmp(before, text) != 0 : !strstr(text, "plymouthd");
+	return drawing ? strcmp(before, text) != 0 : !strstr(text, "plymouthd");
 }
 
 int main(int arguments, char **argument)
@@ -365,31 +344,31 @@ int main(int arguments, char **argument)
 		theme = argument[2];
 	/* It needs little time, but at the right moment, while everything else starts too. */
 	setpriority(PRIO_PROCESS, 0, -10);
-	int flying = prepare(&left, &top);
+	int drawing = prepare(&left, &top);
 	if (login) {
-		if (!flying)
+		if (!drawing)
 			return 1;
-		number = flight_before();
+		number = place_before();
 		put(0, mode.yres);
 	} else {
-		number = flying ? boot_screen_shows() : -1;
-		if (flying && number < 0)
-			number = FIRST; /* It waits for a passphrase or shows text. */
-		if (!flying && system("plymouth update --status=valcon-alone && sleep .05"))
+		number = drawing ? boot_screen_shows() : -1;
+		if (drawing && number < 0)
+			number = 0; /* It waits for a passphrase or shows text. */
+		if (!drawing && system("plymouth update --status=valcon-alone && sleep .05"))
 			fprintf(stderr, "The boot screen doesn't answer.\n");
 		if (system("plymouth deactivate"))
 			fprintf(stderr, "The boot screen doesn't leave.\n");
-		if (flying) {
-			show(number = after(number, 1), left, top);
+		if (drawing) {
+			show(number = (number + 1) % ROUND, left, top);
 			put(0, mode.yres);
-			flying = !ioctl(framebuffer, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
+			drawing = !ioctl(framebuffer, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
 		}
 		free_console();
 		/* With this file the display's card has no driver (see graphics/), and what another card shows says nothing. */
 		if (access("/run/valcon-basic-picture", F_OK))
 			shown(before, sizeof before);
 	}
-	/* What comes next can start as soon as this process ends. Its child flies the falcon. */
+	/* What comes next can start as soon as this process ends. Its child draws. */
 	pid_t child = fork();
 	if (child)
 		_exit(child < 0);
@@ -401,18 +380,18 @@ int main(int arguments, char **argument)
 	/* A slow computer can need longer than that for the desktop, but then its session has begun. */
 	while (!ended && (now() < start + PATIENCE || (!login && now() < start + 5 * PATIENCE && console_taken()))) {
 		double begin = now();
-		if (flying) {
+		if (drawing) {
 			show(number, left, top);
 			note(number);
-			number = after(number, step);
+			number = (number + step) % ROUND;
 		}
 		/* Not in every round, because it takes longer than a picture. */
 		if (begin > looked + .2) {
 			looked = begin;
-			ended = covered(before, flying);
+			ended = covered(before, drawing);
 		}
 		/* All steps are alike, because the eye sees an uneven one as a stutter. A computer that needs
-		   longer for a picture takes longer steps, and after a delay the falcon goes on from where it is. */
+		   longer for a picture takes longer steps, and after a delay the light goes on from where it is. */
 		work += (now() - begin - work) / 8;
 		step = work < .8 * tick * step && work > .6 * tick * (step - 1) ? step : work / (.7 * tick) + 1;
 		if (step > PER_SECOND / 5)
@@ -423,12 +402,13 @@ int main(int arguments, char **argument)
 		/* A virtual machine may have been paused just now, and its clock then jumps. */
 		if (due > now() + 1)
 			due = now() + tick * step;
-		usleep(flying ? (due - now()) * 1e6 > 0 ? (due - now()) * 1e6 : 0 : 2e5);
+		usleep(drawing ? (due - now()) * 1e6 > 0 ? (due - now()) * 1e6 : 0 : 2e5);
 	}
 
-	/* The lit mark, without the falcon, waits behind everything that comes and goes from now on. */
-	if (flying)
-		memcpy(screen, still, size);
+	/* The mark alone waits behind everything that comes and goes from now on. */
+	size_t below = (size_t)(top + line_place[1]) * memory.line_length;
+	if (drawing && below < size)
+		memset(screen + below, 0, size - below);
 	if (login) {
 		/* The login screen closes as soon as the password is right. The server then shows the background
 		   of its root window, until the desktop takes the display. */
@@ -444,7 +424,7 @@ int main(int arguments, char **argument)
 	/* Without --retain-splash, Plymouth switches the console. */
 	ended = ended || console_taken();
 	/* The kernel shows this framebuffer again when a display server has ended. */
-	if (flying)
+	if (drawing)
 		put(0, mode.yres);
 	/* The option fbcon=map:9 keeps the text console off the screen. It stays off, because it would paint
 	   over the mark as soon as the desktop starts; getty@.service.d turns it on when someone opens one.

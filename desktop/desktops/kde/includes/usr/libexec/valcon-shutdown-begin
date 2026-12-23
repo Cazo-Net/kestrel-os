@@ -1,6 +1,6 @@
 #!/bin/sh
-# Prepare the shutdown animation: its pictures in the colors of the login screen's theme, and no
-# text console. The console would show for a moment between the desktop and the animation, and
+# Prepare the shutdown screen: its pictures in the colors of the login screen's theme, and no
+# text console. The console would show for a moment between the desktop and that screen, and
 # again with the system's last messages. It is on when someone has used it (see getty@.service.d).
 for console in /sys/class/vtconsole/*; do
 	case $(cat "$console/name") in
@@ -9,4 +9,4 @@ for console in /sys/class/vtconsole/*; do
 done
 theme=$(basename "$(readlink /usr/share/sddm/themes/valcon/theme.conf.user)" .conf)
 rm -rf /run/valcon-startup
-exec /usr/libexec/valcon-startup-pictures /run/valcon-startup "$theme" shutdown
+exec /usr/libexec/valcon-startup-pictures /run/valcon-startup "$theme"

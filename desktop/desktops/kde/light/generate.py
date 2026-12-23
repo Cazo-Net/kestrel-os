@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pictures of light for the large cards of Valcon's windows: the falcon of the startup, close up, and what the apps are for.
+"""Pictures of light for the large cards of Valcon's windows: a falcon of light, close up, and what the apps are for.
 
 usage: generate.py OUTPUT
 
@@ -13,11 +13,10 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "startup"))
-import falcon  # noqa: E402
-import things  # noqa: E402
+import falcon
+import things
 
-FINE = 4                        # how many times as many points as in the startup
+FINE = 4                        # how many times as many points as the bird needs from afar
 WIDTH, HEIGHT = 1440, 540
 UNIT = 450                      # pixels of one length in space
 CAMERA_ANGLE, CAMERA_DISTANCE = .30, 3.6

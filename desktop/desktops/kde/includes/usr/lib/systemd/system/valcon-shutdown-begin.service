@@ -1,6 +1,6 @@
 # This runs first, while the desktop is still closing.
 [Unit]
-Description=Prepare the shutdown animation
+Description=Prepare the shutdown screen
 DefaultDependencies=no
 Before=plymouth-poweroff.service plymouth-reboot.service plymouth-halt.service
 ConditionKernelCommandLine=splash

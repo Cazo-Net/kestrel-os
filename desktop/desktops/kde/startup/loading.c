@@ -1,7 +1,7 @@
 /* The loading screen between login and desktop, in place of KDE's own program for it.
  *
- * It begins with the picture that the login screen ends with, so that both are one. The falcon
- * appears where it was and circles the lit mark, in the boot screen's own pictures.
+ * It begins with the picture that the login screen ends with, so that both are one: the mark stays
+ * where it is, and the light runs along the line below it, in the boot screen's own pictures.
  *
  * KDE's ksplashqml loads all of Qt Quick for that, exactly when the desktop needs the processor. The
  * screen stays black meanwhile. It still runs, with Splash.qml, when somebody has chosen another
@@ -30,19 +30,16 @@
 #include "picture.h"
 #include "scene.h"
 
-#define PLACE "/run/valcon-falcon" /* Where the falcon was last, from boot-end.c. */
-#define PATIENCE 120 /* Seconds. After a longer pause the falcon begins anew. */
+#define PLACE "/run/valcon-line" /* Where the light was last, from boot-end.c. */
+#define PATIENCE 120 /* Seconds. After a longer pause the light begins anew. */
 #define SILENCE 180 /* Seconds without news from Plasma, after which it has failed. */
-#define SHARE .25 /* of one processor for the falcon, with the window manager's work for it */
+#define SHARE .25 /* of one processor for the line, with the window manager's work for it */
 #define REFRESH (1. / 60)
-
-struct box { int left, top, right, bottom; };
 
 struct buffer {
 	struct wl_buffer *buffer;
 	uint8_t *pixels;
 	int busy; /* The compositor still reads it. */
-	struct box falcon; /* where it is in this buffer */
 };
 
 struct display {
@@ -54,9 +51,8 @@ struct display {
 	struct zwlr_layer_surface_v1 *layer;
 	struct wp_viewport *viewport;
 	int wide, high; /* The size of the pictures below. */
-	uint8_t *still; /* The scene without the falcon. */
+	int prepared;
 	struct buffer buffers[2];
-	struct box falcon; /* where the display shows it now */
 	struct wl_callback *frame; /* The display hasn't shown the last picture yet. */
 };
 
@@ -127,10 +123,10 @@ static void on_display(void *data, struct wl_callback *frame, uint32_t time)
 static const struct wl_callback_listener frame_listener = {on_display};
 
 /* Show one of the two pictures. Only the given part has changed. */
-static void show(struct display *display, struct buffer *buffer, struct box box)
+static void show(struct display *display, struct buffer *buffer, int left, int top, int width, int height)
 {
 	wl_surface_attach(display->surface, buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(display->surface, box.left, box.top, box.right - box.left, box.bottom - box.top);
+	wl_surface_damage_buffer(display->surface, left, top, width, height);
 	display->frame = wl_surface_frame(display->surface);
 	wl_callback_add_listener(display->frame, &frame_listener, display);
 	wl_surface_commit(display->surface);
@@ -140,8 +136,7 @@ static void show(struct display *display, struct buffer *buffer, struct box box)
 /* Prepare the scene in the size of a display. */
 static int prepare(struct display *display)
 {
-	const char *files[] = {"mark", "name"};
-	const short *places[] = {mark, name};
+	struct picture part;
 	int wide = display->wide, high = display->high, line = 4 * wide;
 	size_t size = (size_t)line * high;
 
@@ -149,31 +144,22 @@ static int prepare(struct display *display)
 	if (file < 0 || ftruncate(file, 2 * size))
 		return 0;
 	uint8_t *pixels = mmap(NULL, 2 * size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
-	display->still = calloc(1, size);
-	if (pixels == MAP_FAILED || !display->still)
+	if (pixels == MAP_FAILED || !load_pieces(&part, "mark", theme))
 		return 0;
-	for (int i = 0; i < 2; i++) {
-		struct picture part;
-		if (!(i == 1 ? load(&part, PIECES "/name.png") : load_pieces(&part, files[i], theme)))
-			continue;
-		part.x = wide / 2 - WIDTH / 2 + places[i][0];
-		part.y = high / 2 - HEIGHT / 2 + places[i][1];
-		if (places[i] == name && part.y > high - NAME_SPACE)
-			part.y = high - NAME_SPACE;
-		lay(&part, display->still, wide, high, line);
-		free(part.pixels);
-	}
+	part.x = wide / 2 - WIDTH / 2 + mark_place[0];
+	part.y = high / 2 - HEIGHT / 2 + mark_place[1];
 	struct wl_shm_pool *pool = wl_shm_create_pool(shared, file, 2 * size);
 	for (int i = 0; i < 2; i++) {
 		struct buffer *buffer = &display->buffers[i];
 		buffer->pixels = pixels + i * size;
-		memcpy(buffer->pixels, display->still, size);
+		lay(&part, buffer->pixels, wide, high, line);
 		buffer->buffer = wl_shm_pool_create_buffer(pool, i * size, wide, high, line, WL_SHM_FORMAT_XRGB8888);
 		wl_buffer_add_listener(buffer->buffer, &buffer_listener, buffer);
 	}
+	free(part.pixels);
 	wl_shm_pool_destroy(pool);
 	close(file);
-	return 1;
+	return display->prepared = 1;
 }
 
 static void configured(void *data, struct zwlr_layer_surface_v1 *layer, uint32_t serial, uint32_t width, uint32_t height)
@@ -185,13 +171,13 @@ static void configured(void *data, struct zwlr_layer_surface_v1 *layer, uint32_t
 		return;
 	/* The pictures keep their size, whatever scale the desktop uses. */
 	wp_viewport_set_destination(display->viewport, width, height);
-	if (!display->still) {
+	if (!display->prepared) {
 		display->wide = display->turned ? display->height : display->width;
 		display->high = display->turned ? display->width : display->height;
 		if (!display->wide || !display->high || !prepare(display))
 			exit(1);
 		drawn = now();
-		show(display, &display->buffers[0], (struct box){0, 0, display->wide, display->high});
+		show(display, &display->buffers[0], 0, 0, display->wide, display->high);
 	} else {
 		wl_surface_commit(display->surface);
 	}
@@ -360,46 +346,24 @@ static const sd_bus_vtable methods[] = {
 	SD_BUS_VTABLE_END,
 };
 
-/* Draw one of the falcon's pictures. Those of the round stay in memory, because they come again. */
-static void fly(int number)
+/* Draw one of the pictures of the line. They stay in memory, because they come again. */
+static void draw(int number)
 {
-	static struct picture pictures[FIRST + ROUND];
-	struct picture *falcon = &pictures[number];
+	static struct picture pictures[ROUND];
+	struct picture *line = &pictures[number];
 	char file[16];
 
 	snprintf(file, sizeof file, "%d", number);
-	if (!falcon->pixels && !load_pieces(falcon, file, theme))
+	if (!line->pixels && !load_pieces(line, file, theme))
 		return;
 	for (struct display *display = displays; display; display = display->next) {
-		int wide = display->wide, high = display->high, line = 4 * wide;
 		struct buffer *buffer = &display->buffers[display->buffers[0].busy];
-		struct box *old = &buffer->falcon, *shown = &display->falcon;
-		if (!display->still || buffer->busy)
+		if (!display->prepared || buffer->busy)
 			continue;
-		for (int y = old->top; y < old->bottom; y++) {
-			size_t at = (size_t)y * line + 4 * old->left;
-			memcpy(buffer->pixels + at, display->still + at, 4 * (old->right - old->left));
-		}
-		falcon->x = wide / 2 - WIDTH / 2 + place[number][0];
-		falcon->y = high / 2 - HEIGHT / 2 + place[number][1];
-		lay(falcon, buffer->pixels, wide, high, line);
-		struct box box = {falcon->x, falcon->y, falcon->x + falcon->width, falcon->y + falcon->height};
-		box.left = box.left < 0 ? 0 : box.left;
-		box.top = box.top < 0 ? 0 : box.top;
-		box.right = box.right > wide ? wide : box.right;
-		box.bottom = box.bottom > high ? high : box.bottom;
-		if (box.left >= box.right || box.top >= box.bottom)
-			box = (struct box){0};
-		*old = box;
-		/* What changes is the falcon's new place and the one that the display shows now. */
-		if (shown->right > shown->left) {
-			box.left = shown->left < box.left ? shown->left : box.left;
-			box.top = shown->top < box.top ? shown->top : box.top;
-			box.right = shown->right > box.right ? shown->right : box.right;
-			box.bottom = shown->bottom > box.bottom ? shown->bottom : box.bottom;
-		}
-		*shown = *old;
-		show(display, buffer, box);
+		line->x = display->wide / 2 - WIDTH / 2 + line_place[0];
+		line->y = display->high / 2 - HEIGHT / 2 + line_place[1];
+		lay(line, buffer->pixels, display->wide, display->high, 4 * display->wide);
+		show(display, buffer, line->x, line->y, line->width, line->height);
 	}
 }
 
@@ -412,26 +376,20 @@ static int all_shown(void)
 	return 1;
 }
 
-/* The next picture of the round. */
-static int after(int number, int step)
-{
-	return FIRST + (number - FIRST + step) % ROUND;
-}
-
-/* Where the falcon is, if it has flown on since the login screen. */
-static int flight_before(void)
+/* Where the light is, if it has run on since the login screen. */
+static int place_before(void)
 {
 	double when;
 	int number;
 	FILE *file = fopen(PLACE, "r");
 
 	if (!file)
-		return FIRST;
-	if (fscanf(file, "%d %lf", &number, &when) != 2 || number < FIRST || number >= FIRST + ROUND || now() < when
+		return 0;
+	if (fscanf(file, "%d %lf", &number, &when) != 2 || number < 0 || number >= ROUND || now() < when
 	    || now() > when + PATIENCE)
-		number = FIRST;
+		number = 0;
 	else
-		number = after(number, (now() - when) * PER_SECOND);
+		number = (number + (int)((now() - when) * PER_SECOND)) % ROUND;
 	fclose(file);
 	return number;
 }
@@ -534,7 +492,7 @@ int main(void)
 
 	const double tick = 1. / PER_SECOND;
 	double due = now();
-	int number = flight_before(), step = 1;
+	int number = place_before(), step = 1;
 	expected = count_bars();
 	while (!ready(bus) && !hopeless()) {
 		int done;
@@ -546,15 +504,15 @@ int main(void)
 		/* A display that is off shows nothing for a long time. */
 		if (wait <= 0 && (all_shown() || begin > drawn + 1)) {
 			drawn = begin;
-			fly(number);
+			draw(number);
 			/* All steps are alike, because the eye sees an uneven one as a stutter. The desktop goes
-			   first: a slow computer takes longer steps, so that the falcon keeps to its share. */
+			   first: a slow computer takes longer steps, so that the line keeps to its share. */
 			double needed = cost / (SHARE * tick);
 			if (needed > step || needed < .8 * (step - 1))
 				step = needed + 1;
 			if (step > PER_SECOND / 4)
 				step = PER_SECOND / 4;
-			number = after(number, step);
+			number = (number + step) % ROUND;
 			due += tick * step;
 			if (due < begin || due > begin + 1)
 				due = begin + tick * step;

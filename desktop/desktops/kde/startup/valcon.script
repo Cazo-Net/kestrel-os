@@ -1,36 +1,16 @@
-// The boot screen. A falcon of light flies in, lights the Valcon mark and circles it until the
-// login screen or the desktop appears. Nothing waits for it. scene.py draws the pictures, and
-// generate.py fills in the @values@.
+// The boot screen, and the one for shutdown and restart: the Valcon mark stands still, and a short light
+// runs along a thin line below it until the login screen or the desktop appears. Nothing waits for it.
+// scene.py draws the pictures, and generate.py fills in the @values@.
 //
-// The pictures of light are in /run/valcon-startup, where the initramfs puts them in the colors of
-// the chosen theme. There they are in memory, so that the falcon doesn't compete with the starting
-// system for the disk. Each one is loaded when its time comes: all at once would take 200 MB.
-//
-// The pictures of the falcon's round are solid and hold the mark behind it too, and so does the still
-// picture for the round. Plymouth needs several times as long to draw transparent ones, and the
-// starting system needs the processor.
-//
-// The steps between two pictures are all alike, because the eye sees an uneven step as a stutter. See
-// stride(). A slow computer takes longer steps, and where a picture takes it very long to draw, the boot
-// screen rests as long after each one: at least half of a processor stays free for the starting system.
+// The pictures are in /run/valcon-startup, where the initramfs puts them in the colors of the chosen
+// theme.
 
 LIGHTS = "../../../../../run/valcon-startup/";  // from this theme's folder
-WIDTH = @WIDTH@;
-HEIGHT = @HEIGHT@;
 PER_SECOND = @PER_SECOND@;
-ARRIVAL = @ARRIVAL@;                            // pictures until the falcon lights the mark
-FIRST = @FIRST@;                                // pictures until it repeats itself
-ROUND = @ROUND@;                                // pictures of one round
-// The place of each picture.
-@PLACES@
+ROUND = @ROUND@;                                // pictures until the line repeats itself
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
-
-// How far now is between two moments, from 0 to 1.
-fun part(now, from, to) {
-    return Math.Clamp((now - from) / (to - from), 0, 1);
-}
 
 fun picture(name, z) {
     sprite = Sprite(Image(name + ".png"));
@@ -45,19 +25,28 @@ fun put(sprite, x, y) {
     sprite.SetY(Math.Int(y - image.GetHeight() / 2));
 }
 
-still[0] = "radar";  still[1] = "dark";  still[2] = "lit";  still[3] = "flash";
-for (i = 0; i < 4; i++) glow[still[i]] = Sprite();
-light = Sprite();
-mark = Sprite();  // radar, dark and lit in one, for the round
-@LETTERS@
-LETTERS = @LETTER_COUNT@;
-maker = picture("maker", 6);
-entry = picture("entry", 7);
+mark = Sprite();
+line = Sprite();
+entry = Sprite();
+entry.SetZ(6);
+entry.SetOpacity(0);
 hint = picture("hint", 7);
 storage = picture("storage", 7);
 skip = picture("skip", 7);
 retry = picture("retry", 7);
 caps = picture("caps", 7);
+leaving = 0;
+mode = Plymouth.GetMode();
+if (mode == "shutdown" || mode == "reboot") {
+    leaving = 1;
+    message = picture(mode, 7);
+    message.SetOpacity(1);
+}
+
+// One dot for each letter of the passphrase, in the middle of the field. Only 24 have room.
+fun line_up() {
+    for (i = 0; i < 24; i++) if (dot[i]) put(dot[i], centre_x + (i - (Math.Min(typed, 24) - 1) / 2) * 13, name_y);
+}
 
 // Runs at the start, and again when a screen is added or changes its size.
 fun arrange() {
@@ -65,102 +54,38 @@ fun arrange() {
     global.height = Window.GetHeight();
     if (!width || !height) return;
     global.centre_x = Window.GetX() + width / 2;
-    global.centre_y = Window.GetY() + height / 2;
-    global.left = Math.Int(centre_x - WIDTH / 2);
-    global.top = Math.Int(centre_y - HEIGHT / 2);
-    global.name_y = Math.Min(top + @NAME_Y@, Window.GetY() + height - 50);
-    put(maker, centre_x, name_y + 30);
-    put(entry, centre_x, name_y);
-    put(hint, centre_x, name_y - 48);
-    put(storage, centre_x, name_y - 48);
-    put(skip, centre_x, name_y + 40);
-    put(retry, centre_x, name_y - 48);
-    put(caps, centre_x, name_y + 40);
-    for (i = 0; i < 24; i++) if (dot[i]) put(dot[i], centre_x + (i - 11.5) * 13, name_y);
-    global.moved = 1;
-}
-
-// The parts of the scene that stay.
-fun load_still() {
-    for (i = 0; i < 4; i++) {
-        image = Image(LIGHTS + still[i] + ".png");
-        if (!image) return 0;                   // the initramfs isn't ready
-        glow[still[i]].SetImage(image);
-        glow[still[i]].SetOpacity(0);
-    }
-    image = Image(LIGHTS + "mark.png");         // the shutdown has none
-    if (image) mark.SetImage(image);
-    mark.SetOpacity(0);
-    return 1;
-}
-
-fun show(number) {
-    image = Image(LIGHTS + number + ".png");
-    if (!image) return;                         // /run is moving from the initramfs to the system
-    light.SetImage(image);
-    light.SetPosition(left + place_x[number], top + place_y[number], 5);  // below the name
-    global.shown = number;
-}
-
-// Everything but the falcon, now seconds after it reaches the mark.
-fun compose(now) {
-    if (moved) {
-        for (i = 0; i < 4; i++) glow[still[i]].SetPosition(left + place_x[still[i]], top + place_y[still[i]], i + 1);
-        mark.SetPosition(left + place_x["mark"], top + place_y["mark"], 1);
-        global.moved = 0;
-    }
-    circling = clock * PER_SECOND + 0.5 >= FIRST;
-    mark.SetOpacity(circling);
-    glow["dark"].SetOpacity(!circling);
-    glow["radar"].SetOpacity(!circling * part(now, 0, 0.4));
-    glow["lit"].SetOpacity(!circling * part(now, -0.04, 0.12));
-    if (now < 0 || circling) glow["flash"].SetOpacity(0);
-    else glow["flash"].SetOpacity(Math.Pow(0.0067, now));  // gone after a second
-    if (asking) return;
-    slow = 1 - part(now, 0.1, 1.3);
-    spread = 1 - 0.2 * slow * slow * slow;
-    for (i = 0; i < LETTERS; i++) {
-        put(letter[i], centre_x + letter_x[i] * spread, name_y);
-        letter[i].SetOpacity(part(now, 0.1, 0.8));
-    }
-    maker.SetOpacity(part(now, 0.7, 1.3));
+    global.left = Math.Int(centre_x - @WIDTH@ / 2);
+    global.top = Math.Int(Window.GetY() + height / 2 - @HEIGHT@ / 2);
+    global.name_y = top + @NAME_Y@;
+    mark.SetPosition(left + @MARK_X@, top + @MARK_Y@, 1);
+    line.SetPosition(left + @LINE_X@, top + @LINE_Y@, 2);
+    if (ready) put(entry, centre_x, name_y);
+    put(hint, centre_x, name_y - 52);
+    put(storage, centre_x, name_y - 52);
+    put(skip, centre_x, name_y + 44);
+    put(retry, centre_x, name_y - 52);
+    put(caps, centre_x, name_y + 44);
+    if (leaving) put(message, centre_x, name_y - 12);
+    line_up();
 }
 
 seconds = 0;      // since the boot screen program started
-clock = 0;        // since the falcon started, as the pictures count
+clock = 0;        // since the line appeared, as the pictures count
 ready = 0;
 shown = -1;
-finished = 0;
-ended = 0;        // whether the falcon has left
+ended = 0;        // whether the line has gone
 asking = 0;
 before = 0;       // "seconds" at the last refresh
-cost = 1;         // time until the refresh after a drawn picture on average, in pictures
-rest = 0;         // refreshes to leave out before the next picture
-resting = 0;      // refreshes left out since the last picture
-pace = 1;         // time between two drawn pictures on average, in pictures
-step = 1;         // how many pictures the falcon moves on with each drawn one
+pace = 1;         // time between two pictures on average, in pictures
+step = 1;         // how many pictures the line moves on at once
 
 fun tell(time, progress) {
     global.seconds = time;
 }
 Plymouth.SetBootProgressFunction(tell);
 
-// Whether to leave this refresh out. Only a computer that can't draw 25 pictures a second ever rests.
-fun pause() {
-    if (!resting) global.cost += (Math.Clamp((seconds - before) * PER_SECOND, 0, 16) - cost) / 16;
-    if (resting < rest) {
-        global.resting++;
-        return 1;
-    }
-    global.resting = 0;
-    global.rest = 0;
-    if (cost > 2) global.rest = Math.Int(cost + 0.5);
-    return 0;
-}
-
-// Count the clock on by one step. Refreshes come later than asked for, more so on a slow computer. A
-// falcon that strictly followed the time would then leap over a picture now and again. This one keeps
-// its step, and changes it only when that is clearly wrong.
+// Count the clock on by one step. The eye sees an uneven step as a stutter, so it changes only when it is
+// clearly wrong. A slow computer takes longer steps.
 fun stride() {
     global.pace += (Math.Clamp((seconds - before) * PER_SECOND, 0, 32) - pace) / 16;
     global.before = seconds;
@@ -171,82 +96,79 @@ fun stride() {
 fun refresh() {
     if (!width) return;
     if (!ready) {
-        global.ready = load_still();
-        if (!ready) return;
+        image = Image(LIGHTS + "mark.png");
+        if (!image) return;                     // the initramfs isn't ready
+        mark.SetImage(image);
+        entry.SetImage(Image(LIGHTS + "entry.png"));
+        put(entry, centre_x, name_y);
+        global.ready = 1;
         global.before = seconds;
     }
-    if (pause()) return;
     stride();
-    now = clock - ARRIVAL / PER_SECOND;
-    if (now < 2 || !finished || moved) {
-        compose(now);
-        global.finished = now >= 2;
-    }
     if (asking || ended) return;
-    number = Math.Int(clock * PER_SECOND + 0.5);
-    if (number >= FIRST) number = FIRST + (number - ARRIVAL) % ROUND;
-    if (number != shown) show(number);
+    number = Math.Int(clock * PER_SECOND + 0.5) % ROUND;
+    if (number == shown) return;
+    image = Image(LIGHTS + number + ".png");
+    if (!image) return;                         // /run is moving from the initramfs to the system
+    line.SetImage(image);
+    global.shown = number;
 }
 Plymouth.SetRefreshFunction(refresh);
 
+typed = 0;
+for (i = 0; i < 24; i++) dot[i] = 0;            // A name that is new inside a function stays in it.
 arrange();
 Plymouth.SetDisplayHotplugFunction(arrange);
 
-// boot-end.c goes on with the falcon where this screen ends. If it can't, it says so. Then the falcon
-// leaves, so that it doesn't stop in the air: the lit mark looks finished, not like a computer that hangs.
+// boot-end.c goes on with the line where this screen ends. If it can't, it says so. Then the line goes, so
+// that it doesn't stop on its way: the mark alone looks finished, not like a computer that hangs.
 fun status(text) {
     if (text != "valcon-alone") return;
     global.ended = 1;
-    light.SetOpacity(0);
-    if (ready) compose(2);
+    line.SetOpacity(0);
 }
 Plymouth.SetUpdateStatusFunction(status);
 
 // The passphrase for an encrypted disk, or for the storage of a USB stick (see storage/), which can
-// also stay closed.
+// also stay closed. The mark stays where it is, before, meanwhile and after.
 attempts = 0;
-for (i = 0; i < 24; i++) dot[i] = 0;        // A name that is new inside a function stays in it.
 fun ask(prompt, count) {
     if (!asking) {
         global.asking = 1;
         global.attempts++;
-        light.SetOpacity(0);
-        for (i = 0; i < LETTERS; i++) letter[i].SetOpacity(0);
-        maker.SetOpacity(0);
+        line.SetOpacity(0);
         entry.SetOpacity(1);
         // askpass can cut the end of the question off, so look only at how it starts.
         global.optional = prompt.SubString(0, 25) == "Passphrase of your Valcon";
         if (attempts > 1) retry.SetOpacity(1);
         else if (optional) storage.SetOpacity(1);
         else hint.SetOpacity(1);
-        global.clock += 4 * ROUND / PER_SECOND; // the mark is lit
     }
     capital = Plymouth.GetCapslockState() == 1;
     caps.SetOpacity(capital);
     skip.SetOpacity(optional && !capital);
     for (i = 0; i < 24; i++) {
-        if (i < count && !dot[i]) {
-            global.dot[i] = picture("dot", 8);
-            put(dot[i], centre_x + (i - 11.5) * 13, name_y);
-        }
+        if (i < count && !dot[i]) global.dot[i] = picture("dot", 8);
         if (dot[i]) dot[i].SetOpacity(i < count);
     }
+    global.typed = count;
+    line_up();
 }
 Plymouth.SetDisplayPasswordFunction(ask);
 
 fun carry_on() {
     if (!asking) return;
     global.asking = 0;
-    global.finished = 0;
     entry.SetOpacity(0);  hint.SetOpacity(0);  storage.SetOpacity(0);  retry.SetOpacity(0);
     caps.SetOpacity(0);  skip.SetOpacity(0);
     for (i = 0; i < 24; i++) if (dot[i]) dot[i].SetOpacity(0);
-    if (!ended) light.SetOpacity(1);
+    global.clock = 0;                           // the light starts at the beginning of the line
+    if (!ended) line.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(carry_on);
 
 // Esc would end the boot screen for the messages of the system. Nobody would see them, because the
-// text console is off, and the falcon would stop in the air.
+// text console is off, and the line would stop on its way.
 fun accept(typed, key) {
     return key != "\e";
 }
