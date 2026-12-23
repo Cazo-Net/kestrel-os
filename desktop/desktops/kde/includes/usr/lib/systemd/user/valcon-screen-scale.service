@@ -9,6 +9,7 @@ Type=oneshot
 # The whole login waits here, so skip this when the saved scales are whole. At the first login
 # KWin has not saved any yet.
 ExecCondition=/bin/sh -c "[ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json"
-ExecStart=/usr/libexec/valcon-screen-scale
-TimeoutStartSec=20
+# A computer too busy to answer within this time keeps the scale that KWin picked.
+ExecStart=/bin/sh -c "timeout 18 /usr/libexec/valcon-screen-scale || [ $$? = 124 ]"
+TimeoutStartSec=25
 Slice=background.slice
