@@ -35,9 +35,18 @@ replace(shell / "views/Desktop.qml", lambda text: text.replace(
 # Meanwhile the empty part of the bar is marked, but not as loud as an open application.
 replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
 
+# Everything that opens from a bar stands a little away from it, with four round corners.
+# Plasma does that only for a bar that itself floats.
+FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
+replace(shell / "applet/CompactApplet.qml", lambda text: text.replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
 # In a bar at the bottom the status icons stand in one row, like everything else there.
 replace(plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui/main.qml", lambda text: text.replace(
-    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :"))
+    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
+# No news is a quiet bell, not a large green tick.
+replace(plasma / "plasmoids/org.kde.plasma.notifications/contents/ui/FullRepresentation.qml", lambda text: text.replace(
+    'iconName: "checkmark"', 'iconName: "notifications-symbolic"'))
 
 # "Add Panel" offers Valcon's bar and not three of Plasma's, which come out empty or in another style.
 for name in ("appmenubar", "defaultPanel", "emptyPanel"):

@@ -23,6 +23,7 @@ oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part
 install -D -m 644 art/logo.svg "$out/usr/share/valcon/lines/falcon.line.svg"
 # The face of the clock goes into a copy of Plasma's clock with the hook 0600-valcon-clock.
 install -D -m 644 "$part/shell/Clock.qml" "$out/usr/share/valcon/clock/DigitalClock.qml"
+install -D -m 644 "$part/shell/Calendar.qml" "$out/usr/share/valcon/clock/CalendarView.qml"
 # The home screen goes into a copy of Plasma's desktop with the hook 0605-valcon-home.
 mkdir -p "$out/usr/share/valcon/home"
 cp "$part"/home/*.qml "$out/usr/share/valcon/home/"
