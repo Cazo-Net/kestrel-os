@@ -115,7 +115,7 @@ inline void beginSign(QPainter *p, const QPointF &center, const Sizes &sizes, co
     p->setRenderHint(QPainter::Antialiasing);
     p->translate(center);
     p->scale(sizes.icon / 24, sizes.icon / 24);
-    p->setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->setPen(QPen(color, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p->setBrush(Qt::NoBrush);
 }
 
@@ -124,18 +124,17 @@ inline void sign(QPainter *p, Sign sign, const QPointF &center, const Sizes &siz
     beginSign(p, center, sizes, color);
     switch (sign) {
     case Sign::Close:
-        p->drawLine(QPointF(-6, -6), QPointF(6, 6));
-        p->drawLine(QPointF(-6, 6), QPointF(6, -6));
+        p->drawLine(QPointF(-7, -7), QPointF(7, 7));
+        p->drawLine(QPointF(-7, 7), QPointF(7, -7));
         break;
     case Sign::Minimize:
-        p->drawLine(QPointF(-6.5, 0), QPointF(6.5, 0));
+        p->drawPolyline(QPolygonF{QPointF(-8.5, -4), QPointF(0, 4.5), QPointF(8.5, -4)});
         break;
     case Sign::Maximize:
-        p->drawRoundedRect(QRectF(-6, -6, 12, 12), 2, 2);
+        p->drawPolyline(QPolygonF{QPointF(-8.5, 4), QPointF(0, -4.5), QPointF(8.5, 4)});
         break;
     case Sign::Restore:
-        p->drawRoundedRect(QRectF(-6.5, -3.5, 10, 10), 2, 2);
-        p->drawPolyline(QPolygonF{QPointF(-2.5, -6.5), QPointF(6.5, -6.5), QPointF(6.5, 2.5)});
+        p->drawPolygon(QPolygonF{QPointF(0, -8), QPointF(8, 0), QPointF(0, 8), QPointF(-8, 0)});
         break;
     case Sign::Plus:
         p->drawLine(QPointF(-7, 0), QPointF(7, 0));
