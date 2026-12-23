@@ -8,5 +8,7 @@ printf '%s ALL=(root) NOPASSWD: %s/apply ""\n' "$user" $here > /etc/sudoers.d/va
 chmod 440 /etc/sudoers.d/valcon-setup
 printf '[Desktop Entry]\nType=Application\nName=Valcon setup\nExec=%s/session\nDesktopNames=KDE\n' $here \
 	> /usr/share/wayland-sessions/valcon-setup.desktop
+# Relogin: if the setup ever dies, it comes back. A login screen would be a dead end, because
+# nobody has a password yet. apply removes both files, and then SDDM shows the login screen.
 mkdir -p /etc/sddm.conf.d
-printf '[Autologin]\nUser=%s\nSession=valcon-setup\n' "$user" > /etc/sddm.conf.d/90-valcon-setup.conf
+printf '[Autologin]\nUser=%s\nSession=valcon-setup\nRelogin=true\n' "$user" > /etc/sddm.conf.d/90-valcon-setup.conf
