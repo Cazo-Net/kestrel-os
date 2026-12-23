@@ -465,6 +465,13 @@ letters. KWin starts it and passes the keys through it, so apps need no setting.
 suggestions stay off, because they would send what is typed to a server. The lock screen always takes
 the plain keys. The code is `lib/valcon-settings/scripts.py`.
 
+### RAR archives, iPhones and foldable laptops
+
+Ark opens RAR archives with Debian's `unar`. That fails on some "solid" archives of RAR 5, so `/usr/local/bin/unar`
+stands in front of it and tries those again with libarchive, but never calls an incomplete archive complete.
+`usbmuxd` brings the files of an iPhone to Valcon Files, except for the gaming account. `iio-sensor-proxy` tells
+KDE how a foldable laptop or a tablet is held.
+
 ### Clear voice
 
 Sound, Clear voice takes noise and echo out of the microphone for every app that listens to it. PipeWire already
@@ -528,6 +535,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- No real iPhone, foldable laptop or tablet was tried.
 - Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
 - Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.

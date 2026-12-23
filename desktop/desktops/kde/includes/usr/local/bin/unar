@@ -1,0 +1,75 @@
+#!/usr/bin/python3 -I
+"""Debian's unar, with a second try where it fails. Ark opens RAR archives with it.
+
+unar can't read some "solid" archives of RAR 5, which are common for large downloads. libarchive reads those,
+but no archives with a password, so it only comes second, and only for these.
+"""
+import contextlib
+import ctypes
+import os
+import re
+import subprocess
+import sys
+
+UNAR = "/usr/bin/unar"
+END, WARN = 1, -20  # what libarchive answers at the end, and for small matters such as an owner it can't set
+COMPLETE = bytes.fromhex("1d77565103050400")  # the end of a RAR 5 archive that has no further part
+TIMES, SAFE = 0x0004, 0x0100 | 0x0200 | 0x10000  # no way out through links, ".." or whole paths
+
+
+def parts(archive):
+    """All files of this archive, in their order, as large ones come in parts."""
+    folder, name = os.path.split(archive)
+    if new := re.fullmatch(r"(.*\.part)\d+(\.rar)", name, re.I | re.S):
+        pattern = re.escape(new[1]) + r"(\d+)" + re.escape(new[2])
+    else:
+        pattern = re.escape(os.path.splitext(name)[0]) + r"\.(?:rar|r(\d+))"
+    found = [(int(match[1] or -1), other.path) for other in os.scandir(folder or ".")
+             if (match := re.fullmatch(pattern, other.name, re.I | re.S))]
+    return [path for _, path in sorted(found)] or [archive]
+
+
+def extract(archive, wanted):
+    """Extract the wanted entries, or all, into the current folder. False if that doesn't work."""
+    files = parts(archive)
+    with open(files[-1], "rb") as last:  # libarchive doesn't say so if the end is missing
+        last.seek(max(0, os.path.getsize(files[-1]) - 1024))
+        if COMPLETE not in last.read():
+            return False
+    lib = ctypes.CDLL("libarchive.so.13", use_errno=True)
+    lib.archive_read_new.restype = lib.archive_write_disk_new.restype = ctypes.c_void_p
+    lib.archive_entry_pathname_utf8.restype, lib.archive_entry_size.restype = ctypes.c_char_p, ctypes.c_int64
+    source, disk = ctypes.c_void_p(lib.archive_read_new()), ctypes.c_void_p(lib.archive_write_disk_new())
+    lib.archive_read_support_format_rar5(source)
+    lib.archive_write_disk_set_options(disk, TIMES | SAFE)
+    if lib.archive_read_open_filenames(source, (ctypes.c_char_p * (len(files) + 1))(*map(os.fsencode, files), None), ctypes.c_size_t(65536)):
+        return False
+    entry, some = ctypes.c_void_p(), False
+    while (answer := lib.archive_read_next_header(source, ctypes.byref(entry))) != END:
+        if answer < WARN or lib.archive_entry_is_encrypted(entry):
+            return False
+        name = (lib.archive_entry_pathname_utf8(entry) or b"").decode(errors="replace").rstrip("/")
+        if wanted and not any(name == one or name.startswith(one + "/") for one in wanted):
+            continue
+        if lib.archive_read_extract2(source, entry, disk) < WARN:
+            return False
+        if os.path.isfile(name) and not os.path.islink(name) and os.path.getsize(name) != lib.archive_entry_size(entry):
+            return False  # a part in the middle is missing
+        some = True
+    return some and lib.archive_write_free(disk) >= WARN
+
+
+def main():
+    if sys.argv[1:2] != ["-D"] or "-password" in sys.argv[2:-1]:  # -D is how Ark calls it
+        os.execv(UNAR, [UNAR, *sys.argv[1:]])
+    first = subprocess.run([UNAR, *sys.argv[1:]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    archive, *wanted = sys.argv[2:]
+    if first.returncode:
+        with contextlib.suppress(OSError):
+            if extract(archive, [one.rstrip("/") for one in wanted]):
+                return 0
+    sys.stdout.buffer.write(first.stdout)
+    return first.returncode
+
+
+sys.exit(main())
