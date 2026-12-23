@@ -1,0 +1,13 @@
+[Unit]
+Description=Set the chosen power limit of the graphics card
+ConditionPathExists=/var/lib/valcon-settings/card-power.json
+# After waking up too, because a driver can forget it in the meantime.
+After=display-manager.service nvidia-persistenced.service systemd-suspend.service systemd-hibernate.service systemd-suspend-then-hibernate.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/valcon-settings/card-power restore
+TimeoutStartSec=60
+
+[Install]
+WantedBy=graphical.target suspend.target hibernate.target suspend-then-hibernate.target

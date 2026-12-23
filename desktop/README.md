@@ -457,6 +457,15 @@ forget their settings without power, so `valcon-razer.service` gives them back w
 
 For the lights of mice, keyboards and headsets, both pages lead to OpenRGB in the store.
 
+### Graphics card power
+
+Settings, Power limits how many watts a graphics card may take: cooler and quieter, or the most that
+its maker allows. `lib/valcon-settings/card-power` asks NVIDIA's own tool or AMD's files in `/sys`, and
+takes no value outside their bounds. Drivers forget the limit, so `valcon-card-power.service` sets it
+again at the start and after waking up. The row is missing for Intel's cards and for laptops whose
+maker keeps the limit to itself. A sleeping card isn't woken. Curves for fans are left to LACT in the
+store, because a wrong one can overheat a card. `settings/tests/test_card_power.py` uses pretended cards.
+
 ### Phone link
 
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
@@ -494,4 +503,5 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Hibernate has only been tried in virtual machines. A graphics driver can wake up with a black screen
   there or on a real computer: QEMU's virtio graphics does.
 - Gaming mice were tried with ratbagd's own pretend mouse and a pretended Razer one, never with a real one.
+- The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.
