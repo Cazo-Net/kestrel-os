@@ -72,6 +72,28 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   machine only. It analyses data that SharpHound collects on a Windows computer in the
   client's network; download SharpHound from its web page.
   Its database came with a certificate key, so each copy of Valcon makes its own when it starts.
+- **Nmap** is included (Debian's package). Like sqlmap, its licence treats a program that runs
+  it and reads its output as a derived work, so a closed-source part of Valcon (for example the
+  assistant) must not drive it. The tester runs it by hand.
+- **Wireshark** is included, with `tshark` for the command line. Capturing traffic needs the
+  `cap_net_raw`/`cap_net_admin` capability; we give it to `dumpcap` restricted to the `wireshark`
+  group, not to everyone, and add the owner's account to that group (see `security-rules`). A
+  second account that is not in the group cannot capture.
+- **John the Ripper** is Debian's core build, which cracks the common operating-system hashes.
+  The wider "jumbo" build (raw-md5, NTLM, archive formats and more) is a planned follow-up that
+  CAZO will build from source.
+- **Hashcat** is included without its processor backend (pocl), which is about 600 MB. A graphics
+  card driver brings its own backend; a computer without one installs the processor backend with
+  `valcon-hashcat-backend`. `valcon-opencl-icd` is a small placeholder so Hashcat installs without
+  pulling pocl, and it brings the OpenCL loader so Hashcat still starts and lists devices.
+- **Caido** is not free software and its licence forbids redistributing it, so Valcon does not
+  ship it. "Get Caido" in the menu (`valcon-get-caido`) downloads Caido's own signed `.deb`,
+  checks it against Caido's published checksum, and installs it. In Client mode it appears per
+  client once installed, like Burp Suite.
+- **NetExec** is free and open (BSD-2-Clause), but it bundles third-party Windows helpers
+  (Microsoft's ProcDump among them) whose licences do not let Valcon redistribute them. So it is
+  not built into the image. "Get NetExec" (`valcon-get-netexec`) installs it with `pipx` from its
+  own source (`nxc`).
 - **Maltego** is not included, because its licence does not allow others to distribute it. The
   menu entry opens the official download page.
 
@@ -86,5 +108,9 @@ Each package puts the licences of its program and libraries in `/usr/share/doc/v
 - **sqlmap.** Its authors count a program that runs sqlmap and reads its results as a derived
   work, and a proprietary installer that contains it. A closed-source program must not
   drive it without a commercial licence.
-- **Left out for their licence:** Nmap (the same rule as sqlmap), WPScan (not free in a commercial
-  product), and Nikto (its database may only be distributed in the official package).
+- **Caido** is proprietary; its licence forbids redistribution but allows installing it from
+  channels Caido approves, so it is a one-click install from Caido's own server, not bundled.
+- **NetExec** is BSD-2-Clause, but the Windows helper binaries it embeds (ProcDump and others)
+  may not be redistributed, so it too is a one-click install from its own source.
+- **Left out for their licence:** WPScan (not free in a commercial product) and Nikto (its
+  database may only be distributed in the official package).

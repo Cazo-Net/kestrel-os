@@ -31,6 +31,8 @@ def testers():
         yield "zap", "ZAP", "bolt"
     if burp():
         yield "burp", "Burp Suite", "bug"
+    if Path("/usr/bin/caido").exists():
+        yield "caido", "Caido", "shield"
 
 
 def outside(space):

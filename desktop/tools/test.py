@@ -112,6 +112,15 @@ def tests(d):
                        f"msfconsole -q -n -x '{msf}' 2>&1", r"127\.0\.0\.1:8000 Apache/2\.4\.49"),
         # sealed_test.sh loads a made-up company into it.
         "bloodhound": ("test -s /usr/lib/bloodhound/config.json && /usr/lib/bloodhound/bhapi -version 2>&1", r"9\.\d+\.\d+"),
+        "nmap": (f"nmap -sT -n -p {WEB},{TLS},9999 127.0.0.1", rf"{WEB}/tcp\s+open"),
+        # Capture needs an interface and privilege, so the test only checks that tshark runs.
+        "wireshark": ("tshark -v 2>&1", r"TShark"),
+        # Crack a processor hash (md5crypt) that core John supports, from the small wordlist.
+        "john": (f"h=$(openssl passwd -1 -salt vlcsalt admin); printf 'owner:%s\\n' \"$h\" > {d}/jh; "
+                 f"john --wordlist={words} {d}/jh >/dev/null 2>&1; john --show {d}/jh 2>&1", r"owner:admin"),
+        # Hashcat needs a backend to crack (a one-click install, or a graphics card); without
+        # one the test only checks that the binary runs.
+        "hashcat": ("hashcat --version 2>&1", r"v?6\."),
     }
 
 
