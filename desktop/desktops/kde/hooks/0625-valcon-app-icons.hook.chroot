@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Link the icons that programs bring along into Valcon's icon theme.
+
+They lie in hicolor, the last theme that KDE looks through: for each of them it first asked for
+hundreds of files in Valcon's theme and in Breeze, 18 000 in all when the Start menu opened.
+"""
+import os
+import pathlib
+
+icons = pathlib.Path("/usr/share/icons")
+theme = icons / "ValconDark"      # ValconLight's folders are links to these
+known = {icon.stem for icon in theme.glob("*/*.svg")}
+found = [(icon, directory) for source, directory in (("apps", "apps"), ("status", "lines"))
+         for icon in sorted((icons / "hicolor/scalable" / source).glob("*.svg")) if icon.stem not in known]
+for icon, directory in found:
+    (theme / directory / icon.name).symlink_to(os.path.relpath(icon, theme / directory))
+
+assert (theme / "apps/valcon-settings.svg").exists()
+print(f"{len(found)} icons of programs are in Valcon's theme")

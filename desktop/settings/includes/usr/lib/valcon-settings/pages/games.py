@@ -30,8 +30,8 @@ class Games(Page):
         card = self.card("While you play")
         self.mode = card.row("Game mode", "", Switch(), words="automatic detect full power performance screen on backups wait")
         self.mode.control.chosen.connect(lambda on: self.do(lambda: games.set_game_mode(on)))
-        self.message = card.row("Say when it starts", "A small message that goes away by itself.", Switch(), words="notification popup show")
-        self.message.control.chosen.connect(lambda on: self.do(lambda: games.set_message(on)))
+        self.notice = card.row("Say when it starts", "A small message that goes away by itself.", Switch(), words="notification popup show")
+        self.notice.control.chosen.connect(lambda on: self.do(lambda: games.set_message(on)))
         self.limit = card.row("Frame limit", "In frames a second, for games in Steam. It works at once.", Segments([(n, str(n) if n else "None") for n in LIMITS], room=22),
                               words="fps hz")
         self.limit.control.chosen.connect(lambda n: self.do(lambda: frames.set_hud(n, frames.hud()[1])))
@@ -78,8 +78,8 @@ class Games(Page):
         self.mode.control.show_value(state["mode"])
         self.mode.set_note("On now, and off again when the game ends." if state["active"] else
                            "Starts and ends with each game: full power, the screen stays on, and backups wait.")
-        self.message.control.show_value(state["message"])
-        self.message.set_available(state["mode"])
+        self.notice.control.show_value(state["message"])
+        self.notice.set_available(state["mode"])
         self.limit.control.show_value(state["limit"])
         self.counter.control.show_value(state["counter"])
         self.steam.set_note("Opens like any app." if state["steam"] else "It comes straight from Valve, a 2 GB download.")

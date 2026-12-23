@@ -112,10 +112,6 @@ class Window(QWidget):
         for page in self.pages.values():
             page.set_edge(self.edge())
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        QTimer.singleShot(400, self.builder.start)
-
     # What is set now
 
     def questions(self):
@@ -157,6 +153,8 @@ class Window(QWidget):
         self.show_state()
         if self.again:
             self.ask()
+        if self.isVisible() and len(self.pages) < len(self.kinds):
+            self.builder.start()
 
     def show_state(self):
         page = self.open_page()

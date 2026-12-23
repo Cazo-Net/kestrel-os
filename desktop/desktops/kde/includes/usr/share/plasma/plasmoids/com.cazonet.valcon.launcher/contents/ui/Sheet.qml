@@ -6,9 +6,12 @@ import org.kde.kirigami as Kirigami
 import org.kde.kitemmodels as KItemModels
 import org.kde.plasma.components as PC3
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasmoid
+import org.kde.plasma.private.kicker as Kicker
 import org.kde.plasma.private.sessions as Sessions
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 // The launcher's sheet. Everything in it can be reached with the arrow keys while the search
 // field keeps the focus.
@@ -255,6 +258,35 @@ FocusScope {
                 PowerButton { line: "refresh"; text: i18n("Restart"); visible: session.canReboot; onClicked: act(() => session.requestReboot()) }
                 PowerButton { line: "power"; text: i18n("Shut down"); visible: session.canShutdown; onClicked: act(() => session.requestShutdown()) }
             }
+        }
+    }
+
+    // An application's menu, and dragging it to the desktop
+    readonly property Kicker.DragHelper drag: Kicker.DragHelper { dragIconSize: 48 }
+    property AppTile asked
+    function menu(tile, x, y) {
+        asked = tile;
+        appMenu.visualParent = tile;
+        appMenu.open(x, y);
+    }
+    PlasmaExtras.Menu {
+        id: appMenu
+        PlasmaExtras.MenuItem {
+            visible: Boolean(sheet.asked?.app)
+            text: i18n("Add to the desktop")
+            icon: "user-desktop"
+            onClicked: sheet.asked.toDesktop()
+        }
+        PlasmaExtras.MenuItem {
+            // The applications of the bar are kept by the widget com.cazonet.valcon.tasks.
+            readonly property var bar: System.Shell.kept
+            readonly property string address: `applications:${sheet.asked?.app ?? ""}`
+            readonly property bool kept: bar?.launchers.includes(address) ?? false
+            visible: Boolean(bar) && Boolean(sheet.asked?.app)
+            text: kept ? i18n("Remove from the dock") : i18n("Keep in the dock")
+            icon: kept ? "window-unpin" : "window-pin"
+            onClicked: bar.launchers = kept ? bar.launchers.filter(known => known !== address)
+                                                          : [...bar.launchers, address]
         }
     }
 
