@@ -1,0 +1,4 @@
+# Read before /etc/xdg/kwinrc when the desktop draws without 3D graphics, see valcon-graphics.sh.
+# [$i] makes it win over the user's own setting, which counts again as soon as there is 3D.
+[Plugins]
+zoomEnabled[$i]=false
