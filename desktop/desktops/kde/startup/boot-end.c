@@ -401,7 +401,9 @@ int main(int arguments, char **argument)
 			flying = !ioctl(framebuffer, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
 		}
 		free_console();
-		shown(before, sizeof before);
+		/* With this file the display's card has no driver (see graphics/), and what another card shows says nothing. */
+		if (access("/run/valcon-basic-picture", F_OK))
+			shown(before, sizeof before);
 	}
 	/* What comes next can start as soon as this process ends. Its child flies the falcon. */
 	pid_t child = fork();

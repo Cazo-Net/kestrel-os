@@ -7,6 +7,7 @@ stands in for it, and says what Steam says while it updates itself.
 import importlib.machinery
 import importlib.util
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -282,6 +283,41 @@ class Play(ContainerCase):
         self.assertEqual([call.args[0] for call in start.mock_calls], ["valcon-game"] * 2)
         self.assertEqual(len({call.args[1] for call in start.mock_calls}), 2)
 
+    def test_the_computer_stays_awake_while_steam_downloads(self):
+        load()
+        import steam
+        asked, place = self.power_service(), self.folder()
+        (place / ".steam").mkdir()
+        for size, expected in ((1, []), (9, [("Inhibit", "Steam", "A game is downloading"), ("UnInhibit", 7)])):
+            script(place / "steam", f"echo $$ > {place}/.steam/steam.pid; dd if=/dev/zero of={place}/game bs=1M count={size}; sleep 13")
+            clock = mock.Mock(monotonic=mock.Mock(side_effect=itertools.count(1000, 200)))  # 200 seconds pass each time
+            with mock.patch.multiple(steam, HOME=place, COMMAND=str(place / "steam"), time=clock):
+                steam.run([])
+            self.assertEqual(asked, expected, f"{size} MB")
+
+    def test_the_screen_stays_on_until_the_game_ends(self):
+        load()
+        asked, game = self.power_service(), subprocess.Popen(["sleep", "60"])
+        self.holds(asked, ("Inhibit", "Steam", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
+
+    def test_the_computer_stays_awake_until_a_scan_ends(self):
+        load()
+        self.holds(self.power_service(), ("Inhibit", "Valcon", "A scan is running"),
+                   "/usr/lib/valcon-apps/valcon_apps/awake.py", "Valcon", "A scan is running")
+
+    def holds(self, asked, request, *command, ends=None):
+        program = subprocess.Popen([sys.executable, "-I", *command])
+        self.addCleanup(program.kill)
+        time.sleep(3)
+        self.assertEqual(asked, [request])
+        self.power_starts_again()
+        time.sleep(1)
+        self.assertEqual(asked, [request] * 2)
+        (ends or program).terminate()
+        program.wait(10)
+        time.sleep(1)
+        self.assertEqual(asked, [request] * 2 + ["Taken back"] * 2)
+
 
 class Download(ContainerCase):
     """The gaming account gets Steam. Each start of the stand-in adds the next text to Steam's log."""
@@ -318,7 +354,9 @@ class Download(ContainerCase):
         self.assertFalse(self.steam.READY.exists())
 
     def test_steam_is_ready_once_it_finds_nothing_more_to_update(self):
-        told = self.fetch(self.UPDATES, self.UPDATES, self.NOTHING_NEW)
+        with mock.patch.dict(os.environ, DISPLAY=":0"):
+            told = self.fetch(self.UPDATES, self.UPDATES, self.NOTHING_NEW, then='echo "$DISPLAY" >> screen')
+        self.assertEqual((self.home / "screen").read_text(), "\n\n\n", "Steam could open windows of its own")
         self.assertIn("Downloading, 252 of 504 MB", told)
         shares = [float(share) for share in re.findall("^%% ([0-9.]+)", told, re.M)]
         self.assertEqual(shares, sorted(shares))
@@ -372,6 +410,7 @@ class Window(WindowCase):
         self.press("Add gaming")
 
     def test_the_window_adds_and_removes_gaming(self):
+        asked = self.power_service()
         self.open()
         self.press("What it changes")
         self.assertIn("32-bit software support", self.reads())
@@ -397,6 +436,7 @@ class Window(WindowCase):
         self.until("Your screen locks")
         self.assertEqual(self.window.log[0], "packages")
         self.assertEqual(self.called(), ["--progress install", self.PASSWORD])
+        self.assertEqual(asked, [("Inhibit", "test", "Getting Steam"), ("UnInhibit", 7)])  # it did not go to sleep meanwhile
 
         self.answers()
         self.press("Remove gaming")
