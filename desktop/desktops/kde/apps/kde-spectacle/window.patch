@@ -1,0 +1,883 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index c95d17e..226969c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -22,6 +22,10 @@ qt_add_qml_module(spectacle URI ${SPECTACLE_QML_URI} DEPENDENCIES QtCore QtQuick
+ target_sources(spectacle PRIVATE
+     ${SPECTACLE_SRCS}
+     Main.cpp
++    ../valcon/litcard.cpp
++    ../valcon/litcard.h
++    ../valcon/look.cpp
++    ../valcon/look.h
+     CaptureModeModel.cpp
+     CommandLineOptions.cpp
+     RecordingModeModel.cpp
+@@ -136,6 +140,7 @@ target_link_libraries(spectacle PRIVATE
+ # qt_add_qml_module doesn't know how to deal with headers in subdirectories so
+ # make sure to add those so the headers can be found.
+ target_include_directories(spectacle PRIVATE
++    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../valcon>"
+     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui>"
+     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui/Annotations>"
+     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platforms>"
+@@ -173,6 +178,8 @@ qt_target_qml_sources(spectacle
+     Gui/LocationCopiedMessage.qml
+     Gui/Magnifier.qml
+     Gui/MainToolBarContents.qml
++    Gui/ModeTile.qml
++    Gui/OptionsCard.qml
+     Gui/Outline.qml
+     Gui/QRCodeScannedMessage.qml
+     Gui/QmlUtils.qml
+@@ -186,6 +193,7 @@ qt_target_qml_sources(spectacle
+     Gui/SavedMessage.qml
+     Gui/ScreenshotFailedMessage.qml
+     Gui/ScreenshotView.qml
++    Gui/Segments.qml
+     Gui/ShareErrorMessage.qml
+     Gui/SharedMessage.qml
+     Gui/ShortcutsTextBox.qml
+diff --git a/src/Gui/CaptureModeButtonsColumn.qml b/src/Gui/CaptureModeButtonsColumn.qml
+index 08b78be..480199c 100644
+--- a/src/Gui/CaptureModeButtonsColumn.qml
++++ b/src/Gui/CaptureModeButtonsColumn.qml
+@@ -8,31 +8,44 @@ import QtQuick.Controls as QQC
+ import org.kde.kirigami as Kirigami
+ import org.kde.spectacle.private
+ 
+-ColumnLayout {
+-    spacing: Kirigami.Units.mediumSpacing
++GridLayout {
++    id: root
++    property bool large: false
++
++    function iconFor(mode) {
++        switch (mode) {
++        case CaptureModeModel.RectangularRegion: return "transform-crop"
++        case CaptureModeModel.AllScreensScaled: return "zoom-fit-best"
++        case CaptureModeModel.CurrentScreen: return "monitor"
++        case CaptureModeModel.ActiveWindow: return "window"
++        case CaptureModeModel.WindowUnderCursor: return "edit-select"
++        default: return "view-fullscreen"
++        }
++    }
++
++    columns: large ? (repeater.count === 4 ? 4 : 3) : 2
++    columnSpacing: large ? 12 : 8
++    rowSpacing: columnSpacing
++    uniformCellWidths: true
++    uniformCellHeights: true
+     Repeater {
++        id: repeater
+         model: CaptureModeModel { }
+-        delegate: QQC.DelayButton {
+-            id: button
++        delegate: ModeTile {
+             readonly property bool showCancel: Settings.captureMode === model.captureMode && SpectacleCore.captureTimeRemaining > 0
+             Layout.fillWidth: true
+-            leftPadding: Kirigami.Units.mediumSpacing + QmlUtils.fontMetrics.descent
+-            rightPadding: Kirigami.Units.mediumSpacing + QmlUtils.fontMetrics.descent
+-            topPadding: Kirigami.Units.mediumSpacing
+-            bottomPadding: Kirigami.Units.mediumSpacing
+-            // Delay doesn't really matter since we set
+-            // progress directly and have no transition
+-            delay: 1
+-            transition: null
++            Layout.fillHeight: true
++            large: root.large
+             progress: Settings.captureMode === model.captureMode ?
+                 SpectacleCore.captureProgress : 0
+-            icon.name: showCancel ? "dialog-cancel" : ""
++            iconName: showCancel ? "dialog-cancel" : root.iconFor(model.captureMode)
+             text: showCancel ?
+                 i18np("Cancel (%1 second)", "Cancel (%1 seconds)",
+                         Math.ceil(SpectacleCore.captureTimeRemaining / 1000))
+                 : model.display
+-            QQC.ToolTip.text: model.shortcuts
+-            QQC.ToolTip.visible: (hovered || pressed) && model.shortcuts.length > 0
++            note: model.shortcuts || ""
++            QQC.ToolTip.text: note
++            QQC.ToolTip.visible: !large && (hovered || pressed) && note.length > 0
+             QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
+             onClicked: if (showCancel) {
+                 SpectacleCore.cancelScreenshot()
+diff --git a/src/Gui/CaptureOptions.qml b/src/Gui/CaptureOptions.qml
+index bbd0aec..1d95b61 100644
+--- a/src/Gui/CaptureOptions.qml
++++ b/src/Gui/CaptureOptions.qml
+@@ -7,40 +7,19 @@ import QtQuick.Layouts
+ import org.kde.kirigami as Kirigami
+ import org.kde.spectacle.private
+ 
+-Column {
+-    spacing: Kirigami.Units.mediumSpacing
+-    Kirigami.Heading {
+-        anchors.left: parent.left
+-        width: Math.max(implicitWidth, parent.width)
+-        topPadding: -captureHeadingMetrics.descent
+-        bottomPadding: -captureHeadingMetrics.descent + parent.spacing
+-        text: i18n("Take a new screenshot")
+-        horizontalAlignment: Text.AlignLeft
+-        verticalAlignment: Text.AlignVCenter
+-        level: 3
+-        // If recording is supported, there would be a tab bar right above this
+-        // label with largely the same text, creating redundancy.
+-        visible: !SpectacleCore.videoPlatform.supportedRecordingModes
+-        FontMetrics {
+-            id: captureHeadingMetrics
+-        }
+-    }
++ColumnLayout {
++    spacing: 14
+     CaptureModeButtonsColumn {
+-        anchors.left: parent.left
+-        width: Math.max(implicitWidth, parent.width)
++        Layout.fillWidth: true
+     }
+-    Kirigami.Heading {
+-        anchors.left: parent.left
+-        width: Math.max(implicitWidth, parent.width)
+-        topPadding: -captureHeadingMetrics.descent + parent.spacing
+-        bottomPadding: -captureHeadingMetrics.descent + parent.spacing
+-        horizontalAlignment: Text.AlignLeft
+-        verticalAlignment: Text.AlignVCenter
+-        text: i18nc("@title:group", "Screenshot Settings")
+-        level: 3
++    OptionsCard {
++        Layout.fillWidth: true
++        title: i18nc("@title:group", "Screenshot Settings")
++        CaptureSettingsColumn {
++            Layout.fillWidth: true
++        }
+     }
+-    CaptureSettingsColumn {
+-        anchors.left: parent.left
+-        width: Math.max(Layout.minimumWidth, parent.width)
++    Item {
++        Layout.fillHeight: true
+     }
+ }
+diff --git a/src/Gui/CaptureSettingsColumn.qml b/src/Gui/CaptureSettingsColumn.qml
+index 2a15719..abbfe65 100644
+--- a/src/Gui/CaptureSettingsColumn.qml
++++ b/src/Gui/CaptureSettingsColumn.qml
+@@ -8,9 +8,11 @@ import QtQuick.Controls as QQC
+ import org.kde.kirigami as Kirigami
+ import org.kde.spectacle.private
+ 
+-ColumnLayout {
++GridLayout {
+     Layout.minimumWidth: delayRow.implicitWidth
+-    spacing: Kirigami.Units.mediumSpacing
++    columns: 1
++    columnSpacing: 24
++    rowSpacing: Kirigami.Units.mediumSpacing
+     QQC.CheckBox {
+         Layout.fillWidth: true
+         text: i18n("Include mouse pointer")
+@@ -71,7 +73,7 @@ ColumnLayout {
+     }
+     RowLayout {
+         id: delayRow
+-        spacing: parent.spacing
++        spacing: Kirigami.Units.mediumSpacing
+         QQC.Label {
+             text: i18n("Delay:")
+         }
+diff --git a/src/Gui/DialogPage.qml b/src/Gui/DialogPage.qml
+index f71f044..101e407 100644
+--- a/src/Gui/DialogPage.qml
++++ b/src/Gui/DialogPage.qml
+@@ -30,7 +30,7 @@ EmptyPage {
+     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+     LayoutMirroring.childrenInherit: true
+ 
+-    padding: Kirigami.Units.mediumSpacing * 4
++    padding: 18
+ 
+     Item {
+         parent: root
+@@ -52,153 +52,121 @@ EmptyPage {
+         }
+     }
+ 
+-    component ConfigHelpButtonRow : Row {
+-        spacing: Kirigami.Units.mediumSpacing
+-        QQC.Button {
+-            y: dprRound((parent.height - height) / 2)
+-            icon.name: "configure"
+-            text: i18n("Configure Spectacle…")
+-            onClicked: contextWindow.showPreferencesDialog()
+-        }
+-        // Only ToolButton supports the menu button style with qqc2-desktop-style
+-        QQC.ToolButton {
+-            y: dprRound((parent.height - height) / 2)
+-            flat: false
+-            icon.name: "help-contents"
+-            text: i18n("Help")
+-            down: pressed || HelpMenu.visible
+-            Accessible.role: Accessible.ButtonMenu
+-            onPressed: HelpMenu.popup(this)
+-        }
+-    }
+-
+-    Component {
+-        id: screenshotComponent
+-        GridLayout {
+-            rowSpacing: Kirigami.Units.mediumSpacing
+-            columnSpacing: Kirigami.Units.mediumSpacing * 4
+-            columns: 2
+-            rows: 2
+-            flow: GridLayout.TopToBottom
+-
+-            Kirigami.Heading {
+-                topPadding: -captureHeadingMetrics.descent
+-                bottomPadding: -captureHeadingMetrics.descent + parent.rowSpacing
+-                text: i18nc("@title:group", "Take a Screenshot:")
+-                level: 3
+-                FontMetrics {
+-                    id: captureHeadingMetrics
+-                }
+-            }
+-
+-            CaptureModeButtonsColumn {
+-                id: buttonsColumn
+-                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+-            }
+-
+-            Kirigami.Heading {
+-                topPadding: -captureHeadingMetrics.descent
+-                bottomPadding: -captureHeadingMetrics.descent + parent.rowSpacing
+-                text: i18nc("@title:group", "Options")
+-                level: 3
+-            }
+-
+-            CaptureSettingsColumn {
+-                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+-                Layout.preferredWidth: buttonRow.implicitWidth
+-                ConfigHelpButtonRow {
+-                    id: buttonRow
++    contentItem: ColumnLayout {
++        spacing: 14
++
++        LitCard {
++            Layout.fillWidth: true
++            implicitHeight: 168
++            radius: 18
++            cut: 32
++            warm: 0.07
++            picture: "glide"
++
++            Column {
++                x: 24
++                y: 20
++                width: parent.width * 0.62
++                spacing: 4
++                Text {
++                    width: parent.width
++                    text: tabBar.currentIndex === 0 ? i18n("Take a new screenshot") : i18n("Record the screen")
++                    textFormat: Text.PlainText
++                    font.family: root.font.family
++                    font.pointSize: root.font.pointSize * 1.8
++                    font.weight: Font.DemiBold
++                    color: root.palette.windowText
++                    wrapMode: Text.Wrap
+                 }
+-            }
+-        }
+-    }
+-
+-    Component {
+-        id: recordingComponent
+-        GridLayout {
+-            rowSpacing: Kirigami.Units.mediumSpacing
+-            columnSpacing: Kirigami.Units.mediumSpacing * 4
+-            columns: 2
+-            rows: 2
+-            flow: GridLayout.TopToBottom
+-
+-            Kirigami.Heading {
+-                topPadding: -captureHeadingMetrics.descent
+-                bottomPadding: -captureHeadingMetrics.descent + parent.rowSpacing
+-                text: i18nc("@title:group", "Make a Recording:")
+-                level: 3
+-                FontMetrics {
+-                    id: captureHeadingMetrics
++                Text {
++                    width: parent.width
++                    text: tabBar.currentIndex === 0 ? i18n("Then mark it, save it or send it on.")
++                                                    : i18n("The film is saved as soon as you stop.")
++                    textFormat: Text.PlainText
++                    font: root.font
++                    color: root.palette.placeholderText
++                    wrapMode: Text.Wrap
+                 }
+             }
+-
+-            RecordingModeButtonsColumn {
+-                id: buttonsColumn
+-                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+-            }
+-
+-            Kirigami.Heading {
+-                topPadding: -captureHeadingMetrics.descent
+-                bottomPadding: -captureHeadingMetrics.descent + parent.rowSpacing
+-                text: i18nc("@title:group", "Options")
+-                level: 3
++            Segments {
++                id: tabBar
++                x: 22
++                y: parent.height - height - 20
++                visible: SpectacleCore.videoPlatform.supportedRecordingModes
+             }
+-
+-            RecordingSettingsColumn {
+-                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+-                Layout.preferredWidth: buttonRow.implicitWidth
+-                ConfigHelpButtonRow {
+-                    id: buttonRow
+-                }
+-            }
+-        }
+-    }
+-
+-    // Not ColumnLayout because layouts don't work well with animations.
+-    header: Column {
+-        spacing: 0
+-
+-        Kirigami.NavigationTabBar {
+-            id: tabBar
+-
+-            width: Math.max(parent.width, implicitWidth)
+-            visible: SpectacleCore.videoPlatform.supportedRecordingModes
+-            currentIndex: 0
+-
+-            actions: [
+-                Kirigami.Action {
+-                    text: i18nc("@title:tab", "Screenshot")
+-                    icon.name: "camera-photo"
+-                    checked: tabBar.currentIndex === 0
+-                },
+-                Kirigami.Action {
+-                    text: i18nc("@title:tab", "Recording")
+-                    icon.name: "camera-video"
+-                    checked: tabBar.currentIndex === 1
+-                }
+-            ]
+         }
+ 
+         AnimatedLoader {
+             id: inlineMessageLoader
+             state: "inactive"
+-            width: parent.width
+-            height: visible ? implicitHeight : 0
+-            Behavior on height {
+-                NumberAnimation {
+-                    duration: inlineMessageLoader.animationDuration
+-                    easing.type: Easing.OutCubic
++            Layout.fillWidth: true
++            Layout.preferredWidth: 1
++        }
++
++        StackLayout {
++            Layout.fillWidth: true
++            Layout.fillHeight: false
++            currentIndex: tabBar.currentIndex
++            ColumnLayout {
++                spacing: 14
++                CaptureModeButtonsColumn {
++                    Layout.fillWidth: true
++                    Layout.fillHeight: true
++                    large: true
++                }
++                OptionsCard {
++                    Layout.fillWidth: true
++                    title: i18nc("@title:group", "Options")
++                    CaptureSettingsColumn {
++                        Layout.fillWidth: true
++                        columns: 2
++                    }
++                }
++            }
++            Loader {
++                // Only once it is wanted: the ways to record are known a moment after the start
++                active: tabBar.currentIndex === 1 || item !== null
++                sourceComponent: ColumnLayout {
++                    spacing: 14
++                    RecordingModeButtonsColumn {
++                        Layout.fillWidth: true
++                        Layout.fillHeight: false
++                        large: true
++                    }
++                    OptionsCard {
++                        Layout.fillWidth: true
++                        title: i18nc("@title:group", "Options")
++                        RecordingSettingsColumn {
++                            Layout.fillWidth: true
++                        }
++                    }
++                    Item {
++                        Layout.fillHeight: true
++                    }
+                 }
+             }
+         }
+-    }
+ 
+-    contentItem: Loader {
+-        id: contentLoader
+-        sourceComponent: switch (tabBar.currentIndex) {
+-            case 0: return screenshotComponent
+-            case 1: return recordingComponent
+-            default: return null
++        RowLayout {
++            Layout.fillWidth: true
++            spacing: 8
++            QQC.Button {
++                icon.name: "configure"
++                text: i18n("Configure...")
++                onClicked: contextWindow.showPreferencesDialog()
++            }
++            Item {
++                Layout.fillWidth: true
++            }
++            // Only ToolButton supports the menu button style with qqc2-desktop-style
++            QQC.ToolButton {
++                flat: false
++                icon.name: "help-contents"
++                text: i18n("Help")
++                down: pressed || HelpMenu.visible
++                Accessible.role: Accessible.ButtonMenu
++                onPressed: HelpMenu.popup(this)
++            }
+         }
+     }
+ 
+diff --git a/src/Gui/FloatingBackground.qml b/src/Gui/FloatingBackground.qml
+index 4ee9698..08fdac8 100644
+--- a/src/Gui/FloatingBackground.qml
++++ b/src/Gui/FloatingBackground.qml
+@@ -6,7 +6,7 @@ import QtQuick
+ import org.kde.kirigami as Kirigami
+ 
+ Kirigami.ShadowedRectangle {
+-    radius: Kirigami.Units.mediumSpacing / 2
++    radius: 10
+     shadow.color: Qt.rgba(0,0,0,0.2)
+     shadow.size: 9
+     shadow.yOffset: 2
+diff --git a/src/Gui/FloatingToolBar.qml b/src/Gui/FloatingToolBar.qml
+index a42fc3d..78c468d 100644
+--- a/src/Gui/FloatingToolBar.qml
++++ b/src/Gui/FloatingToolBar.qml
+@@ -9,32 +9,16 @@ import org.kde.spectacle.private
+ 
+ T.Pane {
+     id: root
+-    property real radius: Kirigami.Units.mediumSpacing / 2 + background.border.width
+-    property real topLeftRadius: radius
+-    property real topRightRadius: radius
+-    property real bottomLeftRadius: radius
+-    property real bottomRightRadius: radius
+-
+     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                             contentWidth + leftPadding + rightPadding)
+     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                              contentHeight + topPadding + bottomPadding)
+ 
+-    padding: Kirigami.Units.mediumSpacing
++    padding: 7
+     spacing: Kirigami.Units.mediumSpacing
+ 
+-    background: FloatingBackground {
+-        color: Qt.rgba(root.palette.window.r,
+-                       root.palette.window.g,
+-                       root.palette.window.b, 0.85)
+-        border.color: Qt.rgba(root.palette.windowText.r,
+-                              root.palette.windowText.g,
+-                              root.palette.windowText.b, 0.2)
+-        radius: root.radius
+-        corners.topLeftRadius: root.topLeftRadius
+-        corners.topRightRadius: root.topRightRadius
+-        corners.bottomLeftRadius: root.bottomLeftRadius
+-        corners.bottomRightRadius: root.bottomRightRadius
+-        border.width: contextWindow.dprRound(1)
++    background: LitCard {
++        radius: 12
++        cut: 14
+     }
+ }
+diff --git a/src/Gui/ImageCaptureOverlay.qml b/src/Gui/ImageCaptureOverlay.qml
+index d94a649..2945962 100644
+--- a/src/Gui/ImageCaptureOverlay.qml
++++ b/src/Gui/ImageCaptureOverlay.qml
+@@ -523,35 +523,6 @@ MouseArea {
+                     focusPolicy: Qt.NoFocus
+                 }
+ 
+-                topLeftRadius: optionsToolBar.visible
+-                    && optionsToolBar.x === 0
+-                    && atbLoader.valignment & Qt.AlignTop ? 0 : radius
+-                topRightRadius: optionsToolBar.visible
+-                    && optionsToolBar.x === width - optionsToolBar.width
+-                    && atbLoader.valignment & Qt.AlignTop ? 0 : radius
+-                bottomLeftRadius: optionsToolBar.visible
+-                    && optionsToolBar.x === 0
+-                    && atbLoader.valignment & Qt.AlignBottom ? 0 : radius
+-                bottomRightRadius: optionsToolBar.visible
+-                    && optionsToolBar.x === width - optionsToolBar.width
+-                    && atbLoader.valignment & Qt.AlignBottom ? 0 : radius
+-
+-                // Exists purely for cosmetic reasons to make the border of
+-                // optionsToolBar that meets annotationsToolBar look better
+-                Rectangle {
+-                    id: borderBg
+-                    z: -1
+-                    visible: optionsToolBar.visible
+-                    opacity: optionsToolBar.opacity
+-                    parent: annotationsToolBar
+-                    x: optionsToolBar.x + annotationsToolBar.background.border.width
+-                    y: atbLoader.valignment & Qt.AlignTop ?
+-                        optionsToolBar.y + optionsToolBar.height : optionsToolBar.y
+-                    width: optionsToolBar.width - annotationsToolBar.background.border.width * 2
+-                    height: contextWindow.dprRound(1)
+-                    color: annotationsToolBar.background.color
+-                }
+-
+                 AnimatedLoader {
+                     id: optionsToolBar
+                     parent: annotationsToolBar
+@@ -566,8 +537,8 @@ MouseArea {
+                                         parent.width - width)) // max value
+                     }
+                     y: atbLoader.valignment & Qt.AlignTop ?
+-                        -optionsToolBar.height + borderBg.height
+-                        : optionsToolBar.height - borderBg.height
++                        -optionsToolBar.height - Kirigami.Units.mediumSpacing
++                        : parent.height + Kirigami.Units.mediumSpacing
+                     state: if (SpectacleCore.annotationDocument.tool.options !== AnnotationTool.NoOptions
+                               || (SpectacleCore.annotationDocument.tool.type === AnnotationTool.SelectTool
+                                  && SpectacleCore.annotationDocument.selectedItem.options !== AnnotationTool.NoOptions)
+@@ -582,10 +553,6 @@ MouseArea {
+                             displayMode: QQC.AbstractButton.IconOnly
+                             focusPolicy: Qt.NoFocus
+                         }
+-                        topLeftRadius: atbLoader.valignment & Qt.AlignBottom && x >= 0 ? 0 : radius
+-                        topRightRadius: atbLoader.valignment & Qt.AlignBottom && x + width <= annotationsToolBar.width ? 0 : radius
+-                        bottomLeftRadius: atbLoader.valignment & Qt.AlignTop && x >= 0 ? 0 : radius
+-                        bottomRightRadius: atbLoader.valignment & Qt.AlignTop && x + width <= annotationsToolBar.width ? 0 : radius
+                     }
+                 }
+             }
+diff --git a/src/Gui/ImageView.qml b/src/Gui/ImageView.qml
+index ba68e4c..ceb4d09 100644
+--- a/src/Gui/ImageView.qml
++++ b/src/Gui/ImageView.qml
+@@ -26,7 +26,7 @@ EmptyPage {
+     readonly property real minimumWidth: Math.max(
+         header.implicitWidth,
+         annotationsToolBar.implicitWidth + separator.implicitWidth + footerLoader.implicitWidth,
+-        captureOptionsLoader.implicitWidth + 480 // leave some room for content if necessary
++        captureOptionsLoader.implicitWidth + 560 // leave some room for content if necessary
+     )
+     readonly property real minimumHeight: header.implicitHeight
+         + Math.max(annotationsToolBar.implicitHeight,
+@@ -47,6 +47,10 @@ EmptyPage {
+ 
+     header: QQC.ToolBar {
+         id: header
++        padding: 8
++        background: Rectangle {
++            color: header.palette.window
++        }
+         contentItem: MainToolBarContents {
+             id: mainToolBarContents
+             showNewScreenshotButton: false
+@@ -66,6 +70,8 @@ EmptyPage {
+         anchors.left: annotationsToolBar.right
+         anchors.right: captureOptionsLoader.left
+         anchors.top: parent.top
++        anchors.leftMargin: 12
++        anchors.rightMargin: contextWindow.annotating ? 12 : 0
+         state: "inactive"
+         height: visible ? implicitHeight : 0
+         Behavior on height {
+@@ -82,10 +88,10 @@ EmptyPage {
+         anchors.bottom: parent.bottom
+         anchors.right: parent.left
+         visible: false
+-        leftPadding: header.leftPadding
+-        rightPadding: header.rightPadding
+-        topPadding: header.topPadding
+-        bottomPadding: header.bottomPadding
++        leftPadding: 18
++        rightPadding: 6
++        topPadding: 6
++        bottomPadding: 18
+         contentItem: AnnotationsToolBarContents {
+             id: annotationsToolBarContents
+             displayMode: QQC.AbstractButton.IconOnly
+@@ -94,12 +100,18 @@ EmptyPage {
+             showNoneButton: true
+             rememberToolType: true
+         }
+-        background: Rectangle {
+-            color: parent.palette.window
++        background: Item {
++            LitCard {
++                anchors.fill: parent
++                anchors.leftMargin: 12
++                anchors.bottomMargin: 12
++                radius: 12
++                cut: 14
++            }
+         }
+     }
+ 
+-    Kirigami.Separator { // parent is contentItem
++    Item { // parent is contentItem
+         id: separator
+         visible: false
+         anchors.left: annotationsToolBar.right
+@@ -107,6 +119,11 @@ EmptyPage {
+         anchors.bottom: parent.bottom
+     }
+ 
++    LitCard { // parent is contentItem
++        anchors.fill: contentLoader
++        anchors.margins: -10
++    }
++
+     Loader { // parent is contentItem
+         id: contentLoader
+         anchors {
+@@ -114,6 +131,10 @@ EmptyPage {
+             right: captureOptionsLoader.left
+             top: inlineMessageLoader.bottom
+             bottom: footerLoader.top
++            leftMargin: 22
++            rightMargin: contextWindow.annotating ? 22 : 10
++            topMargin: inlineMessageLoader.height > 0 ? 22 : 10
++            bottomMargin: 22
+         }
+         sourceComponent: SpectacleCore.videoMode ? recordingViewComponent : screenshotViewComponent
+         Component {
+@@ -135,40 +156,21 @@ EmptyPage {
+             bottom: parent.bottom
+             right: parent.right
+         }
+-        width: Math.max(implicitWidth, Kirigami.Units.gridUnit * 15)
++        width: Math.max(implicitWidth, Kirigami.Units.gridUnit * 16)
+         sourceComponent: QQC.Page {
++            leftPadding: 12
++            rightPadding: 12
++            topPadding: 14
++            bottomPadding: 12
+ 
+-            leftPadding: Kirigami.Units.mediumSpacing * 2
+-                + (!mirrored ? sideBarSeparator.implicitWidth : 0)
+-            rightPadding: Kirigami.Units.mediumSpacing * 2
+-                + (mirrored ? sideBarSeparator.implicitWidth : 0)
+-            topPadding: Kirigami.Units.mediumSpacing * 2
+-            bottomPadding: Kirigami.Units.mediumSpacing * 2
+-
+-            header: RowLayout {
+-                spacing: 0
+-                Kirigami.Separator {
+-                    Layout.fillHeight: true
+-                }
+-                Kirigami.NavigationTabBar {
++            header: Item {
++                visible: SpectacleCore.videoPlatform.supportedRecordingModes
++                implicitWidth: tabBar.implicitWidth + 24
++                implicitHeight: tabBar.implicitHeight
++                Segments {
+                     id: tabBar
+-                    Layout.fillWidth: true
+-                    visible: SpectacleCore.videoPlatform.supportedRecordingModes
+-                    currentIndex: 0
+-                    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+-
+-                    actions: [
+-                        Kirigami.Action {
+-                            text: i18n("Screenshot")
+-                            icon.name: "camera-photo"
+-                            checked: tabBar.currentIndex === 0
+-                        },
+-                        Kirigami.Action {
+-                            text: i18n("Recording")
+-                            icon.name: "camera-video"
+-                            checked: tabBar.currentIndex === 1
+-                        }
+-                    ]
++                    x: 12
++                    width: parent.width - 24
+                 }
+             }
+ 
+@@ -180,17 +182,7 @@ EmptyPage {
+                 }
+             }
+ 
+-            background: Rectangle {
+-                color: Kirigami.Theme.backgroundColor
+-                Kirigami.Separator {
+-                    id: sideBarSeparator
+-                    anchors {
+-                        left: parent.left
+-                        top: parent.top
+-                        bottom: parent.bottom
+-                    }
+-                }
+-            }
++            background: null
+         }
+     }
+ 
+@@ -203,6 +195,20 @@ EmptyPage {
+         active: visible
+         sourceComponent: QQC.ToolBar { // parent is contentItem
+             position: QQC.ToolBar.Footer
++            leftPadding: 22
++            rightPadding: 28
++            topPadding: 6
++            bottomPadding: 18
++            background: Item {
++                LitCard {
++                    anchors.fill: parent
++                    anchors.leftMargin: 12
++                    anchors.rightMargin: 12
++                    anchors.bottomMargin: 12
++                    radius: 12
++                    cut: 14
++                }
++            }
+             contentHeight: QmlUtils.iconTextButtonHeight
+             contentItem: RowLayout {
+                 spacing: Kirigami.Units.mediumSpacing
+diff --git a/src/Gui/InlineMessage.qml b/src/Gui/InlineMessage.qml
+index b431a94..74ebafa 100644
+--- a/src/Gui/InlineMessage.qml
++++ b/src/Gui/InlineMessage.qml
+@@ -4,6 +4,7 @@
+ 
+ import QtQuick
+ import org.kde.kirigami as Kirigami
++import org.kde.spectacle.private
+ 
+ Kirigami.InlineMessage {
+     visible: true
+@@ -17,6 +18,12 @@ Kirigami.InlineMessage {
+     case Kirigami.MessageType.Information: return "dialog-information"
+     default: return ""
+     }
+-    position: Kirigami.InlineMessage.Position.Header
++    position: Kirigami.InlineMessage.Position.Inline
++    padding: 10
++    background: LitCard {
++        radius: 12
++        cut: 14
++        warm: 0.12
++    }
+     onLinkActivated: Qt.openUrlExternally(link)
+ }
+diff --git a/src/Gui/RecordOptions.qml b/src/Gui/RecordOptions.qml
+index d5505ee..3e680cd 100644
+--- a/src/Gui/RecordOptions.qml
++++ b/src/Gui/RecordOptions.qml
+@@ -11,24 +11,18 @@ import org.kde.spectacle.private
+ ColumnLayout {
+     ColumnLayout {
+         visible: !SpectacleCore.videoPlatform.isRecording
+-        spacing: Kirigami.Units.mediumSpacing
++        spacing: 14
+ 
+         RecordingModeButtonsColumn {
+             Layout.fillWidth: true
+         }
+-        Kirigami.Heading {
++        OptionsCard {
+             Layout.fillWidth: true
+-            topPadding: -recordingSettingsMetrics.descent + parent.spacing
+-            bottomPadding: -recordingSettingsMetrics.descent + parent.spacing
+-            text: i18n("Recording Settings")
+-            level: 3
+-            FontMetrics {
+-                id: recordingSettingsMetrics
++            title: i18n("Recording Settings")
++            RecordingSettingsColumn {
++                Layout.fillWidth: true
+             }
+         }
+-        RecordingSettingsColumn {
+-            Layout.fillWidth: true
+-        }
+     }
+     ColumnLayout {
+         visible: SpectacleCore.videoPlatform.isRecording
+diff --git a/src/Gui/RecordingModeButtonsColumn.qml b/src/Gui/RecordingModeButtonsColumn.qml
+index 58644a9..5f3c00c 100644
+--- a/src/Gui/RecordingModeButtonsColumn.qml
++++ b/src/Gui/RecordingModeButtonsColumn.qml
+@@ -9,17 +9,26 @@ import QtQuick.Controls as QQC
+ import org.kde.kirigami as Kirigami
+ import org.kde.spectacle.private
+ 
+-ColumnLayout {
+-    spacing: Kirigami.Units.mediumSpacing
++GridLayout {
++    id: root
++    property bool large: false
++
++    columns: large ? 3 : 2
++    columnSpacing: large ? 12 : 8
++    rowSpacing: columnSpacing
++    uniformCellWidths: true
++    uniformCellHeights: true
+     Repeater {
+         model: RecordingModeModel { }
+-        delegate: QQC.Button {
+-            id: button
++        delegate: ModeTile {
+             Layout.fillWidth: true
+-            leftPadding: Kirigami.Units.mediumSpacing + QmlUtils.fontMetrics.descent
+-            rightPadding: Kirigami.Units.mediumSpacing + QmlUtils.fontMetrics.descent
+-            topPadding: Kirigami.Units.mediumSpacing
+-            bottomPadding: Kirigami.Units.mediumSpacing
++            Layout.fillHeight: true
++            large: root.large
++            iconName: switch (model.recordingMode) {
++                case VideoPlatform.Region: return "transform-crop"
++                case VideoPlatform.Window: return "window"
++                default: return "view-fullscreen"
++            }
+             text: model.display
+             onClicked: SpectacleCore.startRecording(model.recordingMode, Settings.videoIncludePointer)
+         }
+diff --git a/src/Gui/ShortcutsTextBox.qml b/src/Gui/ShortcutsTextBox.qml
+index 970f2c4..f2bedd4 100644
+--- a/src/Gui/ShortcutsTextBox.qml
++++ b/src/Gui/ShortcutsTextBox.qml
+@@ -54,7 +54,7 @@ FloatingBackground {
+     implicitHeight: Math.round(shortcutsColumnLabel.implicitHeight)
+         + shortcutsColumnLabel.anchors.topMargin
+         + shortcutsColumnLabel.anchors.bottomMargin
+-    radius: Kirigami.Units.mediumSpacing / 2 + border.width
++    radius: 14
+     corners.bottomLeftRadius: 0
+     corners.bottomRightRadius: 0
+     color: Qt.rgba(actionsColumnLabel.palette.window.r,
+diff --git a/src/Main.cpp b/src/Main.cpp
+index 14a35c2..79ef92b 100644
+--- a/src/Main.cpp
++++ b/src/Main.cpp
+@@ -41,7 +41,7 @@ int main(int argc, char **argv)
+     QCoreApplication::setOrganizationDomain(u"org.kde"_s);
+ 
+     KAboutData aboutData(u"spectacle"_s,
+-                         i18n("Spectacle"),
++                         i18n("Screenshot"),
+                          QStringLiteral(SPECTACLE_VERSION),
+                          i18n("KDE Screenshot Utility"),
+                          KAboutLicense::GPL_V2,
