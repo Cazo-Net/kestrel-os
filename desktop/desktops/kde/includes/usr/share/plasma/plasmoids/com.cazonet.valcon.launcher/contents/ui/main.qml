@@ -18,17 +18,16 @@ PlasmoidItem {
     Connections {
         target: launcher.Window.window
         enabled: !content.active
-        function onFrameSwapped() { prepare.start(); }
+        function onFrameSwapped() { prepare.running = true; }
     }
-    Timer {
+    System.Clock {
         id: prepare
 
         property double last: 0
         property int onTime: 0
 
         interval: 200
-        repeat: true
-        onTriggered: {
+        onTimeout: {
             const now = Date.now();
             onTime = now - last < 300 ? onTime + 1 : 0;   // late when the bars are at work
             last = now;
