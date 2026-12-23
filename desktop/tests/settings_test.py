@@ -183,6 +183,7 @@ def main():
         time.sleep(6 * SLOW)
         vm.settle(20 * SLOW)
         for page in ("overview", "look", "network", "sound", "display", "energy", "security", "about"):
+            vm.key("shift")   # the screen locks after five idle minutes
             vm.run(f"timeout 20 valcon-settings {page}")
             time.sleep(2 * SLOW)
             vm.settle(15 * SLOW)
