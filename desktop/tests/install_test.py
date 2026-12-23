@@ -95,7 +95,7 @@ class VM(LiveVM):
         # Close the holes that the label makes, then leave out smaller orange things, such as
         # the squares in the disk legend.
         if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
-            box = (across + box[0] - 8, above + box[1] - 8, across + box[2] + 8, above + box[3] + 8)
+            box = (across + box[0], above + box[1], across + box[2], above + box[3])   # without its round edge
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
         self.button, lines = None, {}
