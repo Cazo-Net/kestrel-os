@@ -344,6 +344,9 @@ Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's
   program of its own, so that you can end it without Steam.
 - **Connections** lists all connections, and says which programs accept them from other
   computers.
+- **Processor** shows the load and the speed of each core, whether heat slowed it down, and
+  what programs have to wait for: the processor, memory or the disk. So a slow computer
+  shows what it lacks.
 
 **Worth knowing** points out facts that deserve a look: a program that runs from a temporary
 folder, whose file was replaced, that takes the name of a kernel process, or that other
