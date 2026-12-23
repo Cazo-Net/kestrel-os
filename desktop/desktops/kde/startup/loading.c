@@ -7,9 +7,9 @@
  * screen stays black meanwhile. It still runs, with Splash.qml, when somebody has chosen another
  * loading screen than one of Valcon's.
  *
- * Plasma reports its steps over D-Bus. The last is the seventh, see ksplash/ksplashqml/splashapp.cpp
- * in plasma-workspace. But then Plasma has only loaded the background, and a slow computer draws it
- * much later, and the bars after that. So the KWin script valcon-bar reports each bar that appears,
+ * Plasma reports its steps over D-Bus. The one named "desktop" counts here, because on a slow computer
+ * another can come late or get lost. But then Plasma has only loaded the background, which may be
+ * drawn much later, and the bars after that. So the KWin script valcon-bar reports each bar that appears,
  * and the loading screen stays until all of them are there and Plasma answers again. Everything that
  * waits for its end leaves the processor to the desktop for as long.
  */
@@ -30,7 +30,6 @@
 #include "picture.h"
 #include "scene.h"
 
-#define STEPS 7
 #define PLACE "/run/valcon-falcon" /* Where the falcon was last, from boot-end.c. */
 #define PATIENCE 120 /* Seconds. After a longer pause the falcon begins anew. */
 #define SILENCE 180 /* Seconds without news from Plasma, after which it has failed. */
@@ -68,11 +67,9 @@ static struct zwlr_layer_shell_v1 *shell;
 static struct wp_viewporter *viewporter;
 static struct display *displays;
 static const char *theme; /* whose colors the pictures have */
-static char seen[STEPS][64] = {"initial", "wm"}; /* These two are over when this program can show something. */
-static int steps = 2;
 static int bars, expected; /* how many bars are there, and how many there will be */
 static int answered; /* whether Plasma has finished them */
-static double begun, heard, loaded; /* when this program began, when Plasma did a step, and when it did the last */
+static double begun, heard, loaded; /* when this program began, when Plasma did a step, and when it had loaded the desktop */
 static double drawn, cost; /* when the last picture was begun, and what one costs */
 
 static double now(void)
@@ -339,7 +336,7 @@ static void disappeared(void *data, struct wl_registry *registry, uint32_t id)
 
 static const struct wl_registry_listener registry_listener = {appeared, disappeared};
 
-/* Plasma has done one more step. Some are reported twice. */
+/* Plasma has done one more step. */
 static int step(sd_bus_message *message, void *data, sd_bus_error *error)
 {
 	const char *what;
@@ -352,12 +349,7 @@ static int step(sd_bus_message *message, void *data, sd_bus_error *error)
 		bars++;
 		return sd_bus_reply_method_return(message, "");
 	}
-	for (int i = 0; i < steps; i++)
-		if (!strcmp(seen[i], what))
-			return sd_bus_reply_method_return(message, "");
-	if (steps < STEPS)
-		snprintf(seen[steps++], sizeof *seen, "%s", what);
-	if (steps == STEPS && !loaded)
+	if (!strcmp(what, "desktop") && !loaded)
 		loaded = now();
 	return sd_bus_reply_method_return(message, "");
 }
@@ -495,7 +487,7 @@ static int ready(sd_bus *bus)
 {
 	static int asked;
 
-	if (steps < STEPS)
+	if (!loaded)
 		return 0;
 	if (!asked && bars >= expected)
 		asked = sd_bus_call_method_async(bus, NULL, "org.kde.plasmashell", "/PlasmaShell", "org.freedesktop.DBus.Properties",
