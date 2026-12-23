@@ -342,8 +342,8 @@ Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's
 - **Programs** groups processes by the app that they belong to. Choose one to see where its
   file came from, how it was started and its connections, or to end it. A Steam game is a
   program of its own, so that you can end it without Steam.
-- **Connections** lists all connections, and says which programs accept them from other
-  computers.
+- **Connections** lists all connections and how they are encrypted, and says which programs
+  accept them from other computers.
 - **Processor** shows the load and the speed of each core, whether heat slowed it down, and
   what programs have to wait for: the processor, memory or the disk. So a slow computer
   shows what it lacks.
@@ -354,15 +354,17 @@ computers can reach. None of them proves that something is wrong, and a program 
 is not proven safe. Malware with root rights can hide from any monitor that runs on the same
 system.
 
-The window has no root rights, so it can end only your own programs, and shows the connections
-of system services without the name of their program. It keeps nothing on the disk unless you
-record. While the window is hidden or minimized it does no work, except for counting traffic
-once you have opened that page.
+The window has no root rights, so it can end only your own programs. It learns which system
+service a connection belongs to only for connections that begin while it counts. It keeps
+nothing on the disk except what you record, and one file with fingerprints of what is usual
+(see below). While the window is hidden or minimized it does no work, except for counting
+traffic once you have opened **Traffic** or **Connections**.
 
 | Key | Action |
 | --- | --- |
 | `Ctrl+1` to `Ctrl+4` | Overview, traffic, programs, connections |
 | `Ctrl+F` | Search |
+| `Ctrl+H` | The history of the traffic |
 | `Ctrl+R`, `Ctrl+S` | On the traffic page: record, or save a table |
 | `Delete` | End the selected program |
 | `Esc` | Clear the search, or show all traffic again |
@@ -379,16 +381,47 @@ devices on the network.
 - Any program of yours can start under the name of another app. Trust the row **Program file**.
 - Owners and countries come from [IPFire's list](https://www.ipfire.org/location) in Debian's
   `libloc-database`, so a few can be out of date. Nothing is looked up on the internet.
-- "Usually not encrypted" goes by the port, unless the connection began with TLS.
+- **Encryption** is what the two sides agreed on: the version of TLS, the cipher and the key
+  exchange, or the SSH software of the server. It says so when that is out of date, or when a
+  program sends a web request that others can read. "Usually not encrypted" is only a guess by
+  the port, for connections that began before the monitor counted. It doesn't check certificates.
+- **Rhythm** appears when a program calls the same computer at even intervals. Mail programs do
+  that, and so does malware that reports to its server.
+- **History** lists every connection since you opened the page, also those that lasted only a
+  millisecond, that got no answer or that were refused. It keeps the last 5,000 and shows up to
+  2,000 of them. Click in its chart to go to a moment. The days that you recorded are there too.
 - **Record** keeps a table of who talked to whom, with one line for each pair and minute, in
   `~/.local/share/valcon-monitor/traffic`. It is off until you turn it on, and goes on with an
   icon in the panel when you close the window. Delete tables that you no longer need.
 - **Save** has a summary for your notes, and a table of everything since you opened the page.
 
+#### Worth knowing
+
+The page points out:
+
+- a program that uses the network for the first time, or reaches a network it never used
+- a computer from a new network that connects to a program of yours
+- a program in a temporary folder that uses the network
+- connections without encryption, or with one that is out of date
+
+It first learns for 10 minutes of counting what is usual here. When the window is not in front,
+the important ones come as notifications, at most three a minute. Browsers and programs in a
+terminal reach new networks all the time, so it doesn't report that for them.
+
+- It notices something only while it counts: from when you open the page until you close the
+  window, and longer while you record. It is no guard that always runs.
+- To know what is new, it keeps `~/.local/share/valcon-monitor/known.json`. The file holds
+  fingerprints made with a secret key, no names or addresses. The key lies in the same file, so
+  who can read it can test whether a certain program used a certain network. Only you can read it.
+- **Save** > **Forget what is usual** deletes the file and starts to learn again.
+
+#### How it counts
+
 The numbers come from a small program inside the kernel, `traffic/traffic.bpf.c`, that adds up
 the bytes of each network socket and lets every packet pass. `traffic/traffic.c` loads it and
-tells the monitor the numbers once a second. It tells of a new socket at once, so that the monitor
-can look at the program behind it before a short one ends.
+tells the monitor the numbers once a second. It tells of new and closed connections up to four
+times a second, and of a new socket at once, so that the monitor can look at the program behind
+it before a short one ends.
 
 - systemd starts it when the page opens and stops it with the last monitor, so nothing is
   counted while nobody looks.
@@ -396,10 +429,11 @@ can look at the program behind it before a short one ends.
   attach it (`CAP_NET_ADMIN`). It has no network, devices or home folders, and ignores
   whatever is sent to it.
 - Only users in the group `netdev`, who may also manage network connections, can connect to it.
-- For the names it reads the beginning of two kinds of messages: answers from name servers, and
-  the greeting of a TLS connection. It looks at no other contents.
+- It hands on answers from name servers, the greetings of both sides of a TLS connection, the
+  first line of an SSH server, and the first four bytes of a web request or of QUIC, enough to
+  tell which it is. It hands on no other contents, so no address of a page, password or cookie.
 - The traffic of a virtual machine appears as "Not from a program". Traffic that stays inside
-  this computer is left out.
+  this computer is left out, except for the answers of a name server that runs on it.
 
 ### Memory
 
@@ -571,6 +605,7 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
     xvfb-run python3 tests/test_traffic.py         # its traffic page
+    sudo python3 tests/traffic_lab.py              # real connections and the real counter
 
     cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
     QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own

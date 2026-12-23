@@ -8,6 +8,7 @@ gir1.2-flatpak-1.0
 ieee-data
 libbpf1
 libloc-database
+libnotify-bin
 libzxcvbn0
 openssh-client
 pkexec

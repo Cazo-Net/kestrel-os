@@ -94,6 +94,9 @@ class Chart(QWidget):
         if self.pointer is not None and values:
             self.paint_readout(p, values, top)
 
+    def when(self, i):
+        return f"{i} s ago" if i else "Now"
+
     def paint_readout(self, p, values, top):
         """A line at the pointer, and the values there."""
         i = round((1 - (self.pointer - MARGIN) / max(1, self.width() - 2 * MARGIN)) * SECONDS)
@@ -105,7 +108,7 @@ class Chart(QWidget):
             p.setPen(QPen(self.palette().color(Role.Window), 2))
             p.setBrush(color)
             p.drawEllipse(self.spot(i, values[i][n], top), 5, 5)
-        rows = [(None, f"{i} s ago" if i else "Now")] + [(c, f"{self.words(v)}  {n}".strip()) for c, v, n in zip(self.colors(), values[i], self.names)]
+        rows = [(None, self.when(i))] + [(c, f"{self.words(v)}  {n}".strip()) for c, v, n in zip(self.colors(), values[i], self.names)]
         m = p.fontMetrics()
         w = max(m.horizontalAdvance(text) for _, text in rows) + 34
         h = m.height() * len(rows) + 12

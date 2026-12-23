@@ -1,4 +1,5 @@
-"""Finds names in network messages: in the answers of name servers and at the start of TLS connections.
+"""Reads the beginnings of network messages: names in the answers of name servers and in the greetings
+of TLS connections, and which encryption the two sides agree on.
 
 The messages come from other computers and can say anything. So a name only counts if it looks
 like one, and a message that is cut off or makes no sense gives what was readable.
@@ -65,3 +66,33 @@ def tls_name(data):
             at += 4 + size
     except (IndexError, struct.error):
         return ""
+
+
+def tls_answer(data):
+    """What a server chose in its first message: the version, the cipher and the key exchange, as numbers. None if that can't be read."""
+    group = 0
+    try:
+        version = struct.unpack("!H", data[9:11])[0]
+        at = 43
+        at += 1 + data[at]                                     # the session
+        cipher = struct.unpack("!H", data[at:at + 2])[0]
+        at += 5                                                # the cipher, compression, and the length of what follows
+    except (IndexError, struct.error):
+        return None
+    try:
+        end = 9 + int.from_bytes(data[6:9])                    # another message can follow
+        while at < end:
+            kind, size = struct.unpack("!HH", data[at:at + 4])
+            if kind in (43, 51) and size >= 2:
+                value = struct.unpack("!H", data[at + 4:at + 6])[0]
+                version, group = (value, group) if kind == 43 else (version, value)
+            at += 4 + size
+    except struct.error:
+        pass                                                   # it was cut off, and what came before still counts
+    return version, cipher, group
+
+
+def ssh_line(data):
+    """The version of SSH and the software, from the line that a connection begins with. Empty if there is none."""
+    found = re.match(rb"SSH-([\d.]{1,8})-([!-~]{1,60})", data)
+    return (found[1].decode(), found[2].decode()) if found else ("", "")
