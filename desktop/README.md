@@ -370,10 +370,10 @@ until the desktop is ready.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
-- **The loading screen stays until the first bar is on the screen.** Plasma reports itself ready
+- **The loading screen stays until all bars are on the screen.** Plasma reports itself ready
   earlier, and a slow computer would show a black screen for a while. The KWin script
-  `valcon-bar` reports the bar. Without any bar, the loading screen ends some time after Plasma's
-  own report.
+  `valcon-bar` reports each bar. If one is missing, the loading screen ends some time after
+  Plasma's own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.

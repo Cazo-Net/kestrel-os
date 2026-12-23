@@ -9,9 +9,9 @@
  *
  * Plasma reports its steps over D-Bus. The last is the seventh, see ksplash/ksplashqml/splashapp.cpp
  * in plasma-workspace. But then Plasma has only loaded the background, and a slow computer draws it
- * much later, together with the bars. So the KWin script valcon-bar reports when a bar appears, and
- * the loading screen stays until then. Everything that waits for its end leaves the processor to the
- * desktop for as long.
+ * much later, and the bars after that. So the KWin script valcon-bar reports each bar that appears,
+ * and the loading screen stays until all of them are there and Plasma answers again. Everything that
+ * waits for its end leaves the processor to the desktop for as long.
  */
 #define _GNU_SOURCE
 #include <poll.h>
@@ -69,7 +69,8 @@ static struct display *displays;
 static const char *theme; /* whose colors the pictures have */
 static char seen[STEPS][64] = {"initial", "wm"}; /* These two are over when this program can show something. */
 static int steps = 2;
-static int bar; /* whether a bar is there */
+static int bars, expected; /* how many bars are there, and how many there will be */
+static int answered; /* whether Plasma has finished them */
 static double begun, loaded; /* when this program began, and when Plasma's last step was done */
 static double drawn, cost; /* when the last picture was begun, and what one costs */
 
@@ -346,7 +347,7 @@ static int step(sd_bus_message *message, void *data, sd_bus_error *error)
 	if (sd_bus_message_read(message, "s", &what) < 0)
 		return sd_bus_error_set_const(error, SD_BUS_ERROR_INVALID_ARGS, "A text was expected.");
 	if (!strcmp(what, "bar")) {
-		bar = 1;
+		bars++;
 		return sd_bus_reply_method_return(message, "");
 	}
 	for (int i = 0; i < steps; i++)
@@ -451,11 +452,53 @@ static int ours(void)
 	return !strncmp(name, "com.cazonet.valcon.", 19);
 }
 
-/* Whether the desktop is on the screen. Somebody may have removed all bars, and then nothing tells.
-   How long the desktop took to load shows how long this computer may need for drawing it. */
-static int ready(void)
+/* How many bars Plasma's settings have for the connected displays. */
+static int count_bars(void)
 {
-	return steps == STEPS && (bar || now() > loaded + 1.5 * (loaded - begun));
+	const char *home = getenv("HOME"), *config = getenv("XDG_CONFIG_HOME");
+	char path[2100], line[512];
+	int all = 0, screens = 0, screen = 0, panel = 0;
+
+	for (struct display *display = displays; display; display = display->next)
+		screens++;
+	snprintf(path, sizeof path, "%s%s/plasma-org.kde.plasma.desktop-appletsrc",
+		 config && *config ? config : home ? home : "", config && *config ? "" : "/.config");
+	FILE *file = fopen(path, "r");
+	if (!file)
+		return 2; /* The first login: Valcon's own top bar and dock. */
+	while (fgets(line, sizeof line, file)) {
+		if (*line == '[') {
+			all += panel && screen >= 0 && screen < screens;
+			panel = screen = 0;
+		}
+		sscanf(line, "lastScreen=%d", &screen);
+		panel |= !strcmp(line, "plugin=org.kde.panel\n");
+	}
+	fclose(file);
+	return all + (panel && screen >= 0 && screen < screens);
+}
+
+static int answer(sd_bus_message *message, void *data, sd_bus_error *error)
+{
+	(void)message;
+	(void)data;
+	(void)error;
+	return answered = 1;
+}
+
+/* Whether the desktop is on the screen. Plasma answers when it has nothing more to do for its bars.
+   One may be missing after all. How long the desktop took to load shows how long this computer may
+   need for drawing it. */
+static int ready(sd_bus *bus)
+{
+	static int asked;
+
+	if (steps < STEPS)
+		return 0;
+	if (!asked && bars >= expected)
+		asked = sd_bus_call_method_async(bus, NULL, "org.kde.plasmashell", "/PlasmaShell", "org.freedesktop.DBus.Properties",
+						 "Get", answer, NULL, "ss", "org.kde.PlasmaShell", "editMode") >= 0;
+	return answered || now() > loaded + 1.5 * (loaded - begun);
 }
 
 int main(void)
@@ -490,7 +533,8 @@ int main(void)
 	const double tick = 1. / PER_SECOND;
 	double due = now();
 	int number = flight_before(), step = 1;
-	while (!ready()) {
+	expected = count_bars();
+	while (!ready(bus)) {
 		int done;
 		while ((done = sd_bus_process(bus, NULL)) > 0)
 			;
@@ -521,7 +565,7 @@ int main(void)
 		if (poll(files, 2, wait > 0 ? wait * 1000 + 1 : 100) > 0 && files[0].revents && wl_display_dispatch(server) < 0)
 			return 1;
 	}
-	if (!bar)
-		fprintf(stderr, "No bar has appeared.\n");
+	if (!answered)
+		fprintf(stderr, "Only %d of %d bars came in time.\n", bars, expected);
 	return 0;
 }
