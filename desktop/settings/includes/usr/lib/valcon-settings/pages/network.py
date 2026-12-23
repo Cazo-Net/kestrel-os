@@ -1,5 +1,7 @@
 """Wi-Fi, cable, VPN, hotspot and what a connection may give away. NetworkManager does the work."""
 import json
+import os
+import pathlib
 import re
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
@@ -114,6 +116,18 @@ def privacy(*command):
     return json.loads(run("valcon-privacy", *command, "--json") or "{}")
 
 
+NOTICE_OFF = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "valcon-privacy/no-signin-check"
+
+
+def set_notice(on):
+    """valcon-signin.service looks for this file."""
+    if on:
+        NOTICE_OFF.unlink(missing_ok=True)
+    else:
+        NOTICE_OFF.parent.mkdir(parents=True, exist_ok=True)
+        NOTICE_OFF.touch()
+
+
 def vpns():
     """[(name, uuid, on)] of the saved VPNs."""
     return [(row["name"], row["uuid"], row["active"] == "yes") for row in saved() if row["kind"] in ("vpn", "wireguard")]
@@ -199,6 +213,15 @@ class Network(Page):
         self.share = share
         self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=True)
         self.hotspot.control.chosen.connect(self.turn_hotspot)
+        signin = self.card()
+        signin.row("Sign in to a network", "Opens the page that hotels, trains and cafés show before they let you onto the internet.",
+                   button("Sign in", lambda: self.do(lambda: open_app("valcon-privacy", "signin"))),
+                   words="hotel captive portal login airport cafe wifi").set_available(has("valcon-privacy"))
+        self.notice = signin.row(
+            "Notice sign-in pages", "After joining a network, Valcon asks Debian's server for one page, and tells you when the network answers "
+            "in its place.", Switch(), words="hotel captive portal", advanced=True)
+        self.notice.set_available(has("valcon-privacy"))
+        self.notice.control.chosen.connect(lambda on: self.do(lambda: set_notice(on)))
         self.slow = self.card().row(
             "Slow internet?", "Measures the way to your router, to the internet and back, and says which part is slow. "
             "It takes about 15 seconds and downloads up to 100 MB.",
@@ -248,6 +271,7 @@ class Network(Page):
         if look != self.shown:   # keep the rows, and the focus, while nothing changed
             self.shown = look
             self.range.replace_rows([self.network_row(n, known.get(n["name"])) for n in state["range"][:12]])
+        self.notice.control.show_value(not NOTICE_OFF.exists())
         self.show_vpn(state)
         self.show_connection(state.get("now"))
         self.share.set_available(wireless)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Look whether this network wants a sign-in first
+ConditionPathExists=!%E/valcon-privacy/no-signin-check
+PartOf=graphical-session.target
+# A network that comes and goes must not turn this off
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/valcon-privacy signin --look
+Slice=background.slice
+
+[Install]
+WantedBy=graphical-session.target

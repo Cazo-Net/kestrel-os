@@ -94,16 +94,29 @@ updates have to come from the Tor Project.
 
 Where a network blocks Tor, put `UseBridges 1` and `Bridge` lines in `/etc/valcon-privacy/torrc`.
 
+## Signing in to a network
+
+Hotels, trains and cafés answer in place of the internet until a page of theirs is filled in.
+`valcon-privacy signin` opens that page in Debian's Firefox with a throwaway profile, in a sandbox
+that sees no files. It asks the network's own DNS server, as these pages need. The block and the
+VPN rest while it is open, and come back when the sign-in worked, when the window is closed, or
+after ten minutes, even if the program was killed.
+
+To notice such a network, Valcon asks deb.debian.org for one page after joining it. A message with
+a button appears when something else answers. With the VPN or the block on, it asks nothing.
+Settings, Internet, "Notice sign-in pages" turns this off.
+
 ## Known limits
 
 - The VPN ends when its user signs out. The block stays.
 - A program that runs as root can remove the block.
 - A VPN that needs a proxy or a `tap` device is not supported.
-- Behind a sign-in page, such as a hotel's, turn the switch off to sign in.
+- While a network's sign-in page is open, the block and the VPN rest, for ten minutes at most.
+  Programs that are open can reach the network, and the internet once it lets them, in this time.
 
 ## Test
 
-    sudo tests/run.sh                    # leaks, Tor and a restart, in small virtual machines
+    sudo tests/run.sh                    # leaks, a hotel's page, Tor and a restart, in small virtual machines
     python3 ../tests/privacy_test.py     # the windows, on the desktop image
     QT_QPA_PLATFORM=offscreen python3 tests/test_free.py   # the steps to a free VPN
     sudo unshare -n python3 tests/test_address.py          # your own address in a VPN
@@ -112,6 +125,6 @@ The first makes its own small internet with a router, DNS, a web site, VPN serve
 network, and records what crosses the cable. It first checks that each way to leak is seen with
 the VPN off.
 
-Not tested: a commercial VPN (only a file of the form that Proton's have), a VPN that asks for a
+Not tested: a real hotel's network, a commercial VPN (only a file of the form that Proton's have), a VPN that asks for a
 password, the real Tor network, Wi-Fi, mobile modems and other physical hardware, and waking from
 sleep.

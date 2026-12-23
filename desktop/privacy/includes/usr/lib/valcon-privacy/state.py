@@ -70,6 +70,7 @@ def read(switch):
     seen = watched()
     routes = {kind: ways(places) for kind, places in PLACES.items()} | {"DNS": dns()}
     block = "unknown" if seen is None and block_wanted() else "on" if seen and seen["in_force"] else \
+            "paused" if seen and seen.get("paused") else \
             "failed" if seen and seen["wanted"] else "off"
     answers = None
     if connected and seen:
@@ -81,10 +82,14 @@ def read(switch):
     if block in ("unknown", "failed"):
         kind, title = "unknown", "The block is not working"
         detail = "You asked to block traffic outside the VPN, but that can't be confirmed. Treat this connection as not private."
+    elif block == "paused":
+        kind, title = "waiting", "The block rests while you sign in"
+        detail = "Until you are signed in to this network, traffic can leave this computer outside the VPN. Then the block comes back."
     elif not connected and block == "on":
         kind = "blocked"
         title = "Connecting. Internet is blocked until then" if active else "Internet is blocked"
-        detail = "The VPN is not connected, so nothing leaves this computer. Turn the VPN on, or remove the block."
+        detail = "The VPN is not connected, so nothing leaves this computer. Turn the VPN on, or remove the block. " \
+                 "If this network wants a sign-in first, as in a hotel, choose “Sign in to a network”."
     elif active and not connected:
         kind, title, detail = "waiting", "Connecting", "Until it is connected, traffic goes over your normal connection."
     elif not connected:

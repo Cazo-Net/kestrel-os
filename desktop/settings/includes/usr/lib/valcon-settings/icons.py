@@ -3,7 +3,7 @@
 _BY_ICON = {
     "accessible": "Accessibility",
     "access-point": "Hotspot",
-    "activity": "Live traffic; Every running program; Power now",
+    "activity": "Live traffic; Slow internet?; Every running program; Power now",
     "app-window": "Snap windows side by side",
     "arrow-back-up": "Goes back at the next restart; Held back after you went back; Stay as it is now",
     "arrows-vertical": "Natural scrolling",
@@ -76,7 +76,7 @@ _BY_ICON = {
     "volume": "Volume; Speakers; Allow more than 100 %; Click when the volume changes",
     "volume-3": "Mute",
     "target": "Sensitivity",
-    "wifi": "Wi-Fi",
+    "wifi": "Wi-Fi; Sign in to a network; Notice sign-in pages",
     "world": "Website; Web browser",
     "mail": "Email",
     "folder": "File manager",

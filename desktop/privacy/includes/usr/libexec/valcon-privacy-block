@@ -1,11 +1,12 @@
 #!/usr/bin/python3 -I
 """The part of the Valcon privacy switch that needs root: block everything that would leave outside the VPN.
 
-usage: valcon-privacy-block on UUID | off | apply | watch
+usage: valcon-privacy-block on UUID | off | pause | resume | apply | watch
 
 "on" remembers one VPN and lets through only its tunnel and its encrypted packets. The block
 stays on when the VPN drops and after a restart, until "off". "apply" loads it again, for
-startup and new network devices. "watch" writes what is really in force to a status file.
+startup and new network devices. "pause" takes it away for ten minutes at most, for the sign-in
+page of a hotel's network. "watch" writes what is really in force to a status file.
 """
 import ipaddress
 import json
@@ -20,6 +21,8 @@ import time
 TUNNEL = "valcon-vpn"
 STATE = pathlib.Path("/etc/valcon-privacy/block.json")
 STATUS = pathlib.Path("/run/valcon-privacy/status.json")
+PAUSED = pathlib.Path("/run/valcon-privacy/paused")   # not kept over a restart
+PAUSE = 600   # seconds
 TABLE = "valcon_privacy"
 
 
@@ -85,9 +88,46 @@ def wanted():
         return None
 
 
+def paused():
+    """By the clock that nobody can set, and that goes on while the computer sleeps."""
+    try:
+        until = float(PAUSED.read_text())
+    except (OSError, ValueError):
+        return False
+    if 0 < until - time.clock_gettime(time.CLOCK_BOOTTIME) <= PAUSE:
+        return True
+    PAUSED.unlink(missing_ok=True)
+    return False
+
+
+def remove():
+    p = run("nft", "-f", "-", input="".join(f"table {f} {TABLE}\ndelete table {f} {TABLE}\n" for f in ("inet", "netdev")))
+    if p.returncode:
+        raise SystemExit(f"The block could not be removed: {p.stderr.strip()}")
+
+
+def pause():
+    if wanted() is None:
+        return
+    PAUSED.parent.mkdir(mode=0o755, exist_ok=True)
+    temporary = PAUSED.with_suffix(".new")
+    temporary.write_text(str(time.clock_gettime(time.CLOCK_BOOTTIME) + PAUSE))
+    temporary.rename(PAUSED)
+    run("systemctl", "start", "valcon-privacy-watch.service")   # it ends the pause, whatever happens to the sign-in
+    if run("systemctl", "is-active", "valcon-privacy-watch.service").returncode:
+        PAUSED.unlink()
+        raise SystemExit("The block can't be paused, because nothing would bring it back.")
+    remove()
+
+
+def resume():
+    PAUSED.unlink(missing_ok=True)
+    apply()
+
+
 def apply():
     state = wanted()
-    if state is None:
+    if state is None or paused():
         return
     # A network card can vanish between listing it and naming it, so try again.
     for _ in range(3):
@@ -126,6 +166,7 @@ def endpoints(uuid):
 
 
 def turn_on(uuid):
+    PAUSED.unlink(missing_ok=True)
     before = STATE.read_bytes() if STATE.exists() else None
     new = {"uuid": uuid, "endpoints": endpoints(uuid)}
     STATE.parent.mkdir(mode=0o755, exist_ok=True)
@@ -158,9 +199,8 @@ def turn_on(uuid):
 
 def turn_off():
     STATE.unlink(missing_ok=True)
-    p = run("nft", "-f", "-", input="".join(f"table {f} {TABLE}\ndelete table {f} {TABLE}\n" for f in ("inet", "netdev")))
-    if p.returncode:
-        raise SystemExit(f"The block could not be removed: {p.stderr.strip()}")
+    PAUSED.unlink(missing_ok=True)
+    remove()
     run("systemctl", "--no-block", "start", "NetworkManager.service")  # it does not start when the block can't be loaded
 
 
@@ -204,8 +244,9 @@ def watch():
         blocking, tunnel = wanted() is not None, pathlib.Path(f"/sys/class/net/{TUNNEL}").exists()
         if not blocking and not tunnel:
             break
+        resting = blocking and paused()
         works = in_force() if blocking else False
-        if blocking and not works:
+        if blocking and not works and not resting:
             try:
                 apply()
             except SystemExit as e:
@@ -224,7 +265,7 @@ def watch():
         shown = run("wg", "show", TUNNEL, "latest-handshakes").stdout.split() if tunnel else []
         times = [int(t) for t in shown[1::2]]
         temporary = STATUS.with_suffix(".new")
-        temporary.write_text(json.dumps({"time": time.time(), "wanted": blocking, "in_force": works,
+        temporary.write_text(json.dumps({"time": time.time(), "wanted": blocking, "in_force": works, "paused": resting,
                                          "wireguard": bool(times), "handshake": max(times, default=0), "unanswered": unanswered}))
         temporary.chmod(0o644)
         temporary.rename(STATUS)
@@ -239,6 +280,10 @@ def main():
             turn_on(uuid)
         case ["off"]:
             turn_off()
+        case ["pause"]:
+            pause()
+        case ["resume"]:
+            resume()
         case ["apply"]:
             apply()
         case ["watch"]:

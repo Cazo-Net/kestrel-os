@@ -12,6 +12,7 @@ usage: valcon-privacy COMMAND
   off                 disconnect and remove the block
   block on|off        block everything that would go outside the VPN
   browse [ADDRESS]    open a private browser window over Tor
+  signin              open the page of a network that wants a sign-in first, as in a hotel
   window              open the window
 """
 import json
@@ -110,6 +111,9 @@ def main():
     if args[:1] == ["browse"]:
         import browse
         return browse.main(args[1:])
+    if args[:1] == ["signin"]:
+        import signin
+        return signin.main(args[1:])
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 0 if args else 2
