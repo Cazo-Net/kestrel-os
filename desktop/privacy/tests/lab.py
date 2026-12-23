@@ -163,7 +163,11 @@ def openvpn(action):
 class Capture:
     """Record what crosses the cable. leaks() lists what was not the VPN's own traffic or needed to join a network."""
 
-    ALLOWED = (f"(host {VPN} and udp and (port 51820 or port 1194)) or arp or (udp and (port 67 or port 68)) or "
+    # The second line: the kernel's answer to a packet that the VPN server sent just after
+    # the tunnel was closed. It goes to that server and quotes only the server's own encrypted packet.
+    ALLOWED = (f"(host {VPN} and udp and (port 51820 or port 1194)) or "
+               f"(dst host {VPN} and icmp[0] = 3 and icmp[1] = 3 and icmp[17] = 17 and (icmp[28:2] = 51820 or icmp[28:2] = 1194)) or "
+               "arp or (udp and (port 67 or port 68)) or "
                "dst host ff02::16 or (icmp6 and (ip6[40] >= 131 and ip6[40] <= 136 or ip6[40] = 143)) or (udp and (port 546 or port 547))")
 
     def __enter__(self):
