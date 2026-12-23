@@ -1,0 +1,70 @@
+/* Firefox in Valcon's look. Every color comes from the desktop, so Firefox follows the chosen theme and accent.
+   Mostly variables: if a newer Firefox renames one, that part falls back to Firefox's own look. */
+
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  :root:not([lwtheme]) {
+    --valcon-line: color-mix(in srgb, CaptionText 9%, transparent) !important;
+    --valcon-warm: color-mix(in srgb, SelectedItem 22%, ActiveCaption) !important;
+    --toolbar-background-color: ActiveCaption !important;
+    --toolbar-text-color: CaptionText !important;
+    --toolbar-field-background-color: color-mix(in srgb, CaptionText 5%, ActiveCaption) !important;
+    --toolbar-field-background-color-focus: color-mix(in srgb, CaptionText 5%, ActiveCaption) !important;
+    --tab-background-color-selected: var(--valcon-warm) !important;
+    --tab-border-radius: 9px !important;
+    --toolbarbutton-border-radius: 9px !important;
+    --urlbar-border-radius: 12px !important;
+    --panel-background-color: ActiveCaption !important;
+    --panel-border-color: var(--valcon-line) !important;
+    --panel-border-radius: 14px !important;
+    --chrome-content-separator-color: var(--valcon-line) !important;
+    --tabs-navbar-separator-color: transparent !important;
+  }
+  notification-message {
+    --info-bar-background-color: color-mix(in srgb, CaptionText 6%, ActiveCaption) !important;
+    --info-bar-text-color: CaptionText !important;
+  }
+  /* The chosen tab is a lit card, like every chosen entry in Valcon. */
+  :root:not([lwtheme]) .tab-background:is([selected], [multiselected]) {
+    outline: 1px solid color-mix(in srgb, SelectedItem 60%, transparent) !important;
+    outline-offset: -1px !important;
+    box-shadow: none !important;
+  }
+  :root:not([lwtheme]) .urlbar:not([focused]) > .urlbar-background {
+    outline: 1px solid var(--valcon-line) !important;
+    outline-offset: -1px !important;
+  }
+}
+
+/* The window buttons stand where every window in Valcon has them. */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  .titlebar-buttonbox {
+    --titlebar-button-size: 26px !important;
+    --titlebar-button-spacing: 6.5px !important;
+    --titlebar-button-end-spacing: 11px !important;
+  }
+  .titlebar-button > .toolbarbutton-icon {
+    background-size: 18px !important;
+    border-radius: 8px !important;
+  }
+}
+
+/* Firefox's own pages, such as the settings and a new tab. */
+@-moz-document url-prefix("about:"), url-prefix("chrome://") {
+  :root:not([lwtheme]) {
+    --color-accent-primary: SelectedItem !important;
+    --color-accent-primary-hover: color-mix(in srgb, SelectedItem 88%, CaptionText) !important;
+    --color-accent-primary-active: color-mix(in srgb, SelectedItem 76%, CaptionText) !important;
+    --button-text-color-primary: SelectedItemText !important;
+    --focus-outline-color: SelectedItem !important;
+    --link-color: SelectedItem !important;
+    --background-color-canvas: -moz-dialog !important;
+    --background-color-box: color-mix(in srgb, CaptionText 5%, -moz-dialog) !important;
+    --background-color-box-info: color-mix(in srgb, CaptionText 8%, -moz-dialog) !important;
+    --border-color: color-mix(in srgb, CaptionText 14%, transparent) !important;
+    --border-color-deemphasized: color-mix(in srgb, CaptionText 9%, transparent) !important;
+    --newtab-background-color: -moz-dialog !important;
+    --newtab-background-color-secondary: color-mix(in srgb, CaptionText 6%, -moz-dialog) !important;
+    --newtab-background-card: color-mix(in srgb, CaptionText 6%, -moz-dialog) !important;
+    --newtab-primary-action-background: SelectedItem !important;
+  }
+}
