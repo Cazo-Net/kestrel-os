@@ -21,6 +21,8 @@ sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
 
 import anticheat
 import frames
+import games
+import library
 import proof
 import proton
 import steam
@@ -29,6 +31,7 @@ from flatpaks import GEFORCENOW, HEROIC
 from sandboxed import STEAM
 from valcon_apps import addon
 from valcon_apps.addon import Problem, output, run, say
+from valcon_apps.launch import fastest, start_unit
 from valcon_graphics import cards, drivers
 
 USER = "gaming"
@@ -380,6 +383,18 @@ def open_steam(links):
         window("--steam-stopped", program=DESKTOP_WINDOW)
 
 
+def start(path):
+    """Become a game that the user added in Settings. Game mode starts with it."""
+    if not os.access(path, os.X_OK):
+        raise Problem(f"The game is not there any more: {path}")
+    if games.game_mode():
+        start_unit("valcon-game", os.getpid())
+    frames.prepare()
+    command = fastest(str(path))
+    os.chdir(path.parent)
+    os.execvp(command[0], command)
+
+
 def changes():
     """What adding gaming changes, with the drivers that games need on this computer's graphics cards."""
     return CHANGES + [change for driver in drivers.for_games() for change in drivers.changes(driver)]
@@ -445,6 +460,7 @@ def main():
     normal = commands.add_parser("steam", help="open Steam on this desktop")
     normal.add_argument("links", nargs="*")
     normal.add_argument("--remove", action="store_true", help="delete it from this account, with its games")
+    commands.add_parser("start", help="start a game that was added in Settings").add_argument("path", type=pathlib.Path)
     get = commands.add_parser("fetch", help="get Steam from its makers, or in the gaming account also Heroic, GeForce NOW, GE-Proton or Battle.net")
     get.add_argument("what", nargs="?", choices=[*LAUNCHERS, "battlenet"], default="steam")
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
@@ -485,6 +501,8 @@ def main():
         play(args.links)
     elif args.command == "steam":
         STEAM.remove() if args.remove else open_steam(args.links)
+    elif args.command == "start":
+        start(args.path)
     elif args.command == "fetch":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the programs it started stop with it
         if not playing():

@@ -1,0 +1,97 @@
+"""Game mode, how games draw, and all games in one list. Valcon Gaming does the work."""
+import sys
+
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
+
+from system import Failed, open_app
+from widgets import Choice, Page, Row, Segments, Switch, button
+
+sys.path += [folder for folder in ("/usr/lib/valcon-apps", "/usr/lib/valcon-gaming") if folder not in sys.path]
+import frames
+import games
+import library
+from sandboxed import STEAM
+from valcon_apps.addon import Problem
+
+TOOL = "/usr/bin/valcon-gaming"
+LIMITS = (0, 30, 60, 120, 144)
+
+
+def added(path):
+    try:
+        library.add(path)
+    except Problem as problem:
+        raise Failed(str(problem)) from None
+
+
+class Games(Page):
+    name, title, icon = "games", "Games", "input-gaming"
+    also = ("gaming", "game-mode", "steam")
+    note = "Valcon notices a game by itself. All of it can be changed here."
+    words = "gaming play steam proton epic fps frames game mode"
+
+    def build(self):
+        card = self.card("While you play")
+        self.mode = card.row("Game mode", "", Switch(), words="automatic detect full power performance screen on backups wait")
+        self.mode.control.chosen.connect(lambda on: self.do(lambda: games.set_game_mode(on)))
+        self.message = card.row("Say when it starts", "A small message that goes away by itself.", Switch(), words="notification popup show")
+        self.message.control.chosen.connect(lambda on: self.do(lambda: games.set_message(on)))
+        self.limit = card.row("Frame limit", "In frames a second, for games in Steam. It works at once.", Segments([(n, str(n) if n else "None") for n in LIMITS], room=22),
+                              words="fps hz")
+        self.limit.control.chosen.connect(lambda n: self.do(lambda: frames.set_hud(n, frames.hud()[1])))
+        self.counter = card.row("Frame counter", "For games in Steam. Right Shift + F12 shows and hides it.", Switch(), words="fps mangohud")
+        self.counter.control.chosen.connect(lambda on: self.do(lambda: frames.set_hud(frames.hud()[0], on)))
+        self.games = self.card("Your games", icon="device-gamepad-2")
+        card = self.card("Add a game")
+        self.other = card.row("An app that you have", "Game mode then starts with it.", Choice(), words="mark detect")
+        self.other.control.chosen.connect(lambda app: app and self.do(lambda: library.choose(app, True)))
+        card.row("A file", "It can open your files, like any program that you start.", button("Choose", self.add), words="add appimage program")
+        card = self.card("Steam and more")
+        self.steam = card.row("Steam", "", button("", lambda: self.do(lambda: open_app(TOOL, "steam"))), words="valve store")
+        card.row("Epic, GOG, Battle.net and GeForce NOW", "They run in an account of their own.",
+                 button("Open", lambda: self.do(lambda: open_app(TOOL, "window"))), words="heroic nvidia separate account")
+        card.row("Graphics driver", "Which one this computer uses for games.", button("Open", lambda: self.do(lambda: open_app("/usr/bin/valcon-graphics", "window"))),
+                 words="nvidia amd intel card")
+
+    def add(self):
+        path, _kind = QFileDialog.getOpenFileName(self, "The file that starts the game", str(library.HOME))
+        if path:
+            self.do(lambda: added(path))
+
+    def load(self):
+        mine, others = library.games()
+        limit, counter = frames.hud()
+        return {"mode": games.game_mode(), "message": games.message(), "active": games.active(), "limit": limit, "counter": counter,
+                "games": mine, "others": others, "steam": STEAM.ready()}
+
+    def row_of(self, game):
+        where = {"steam": "In Steam", "own": "You added it", "menu": ""}[game.kind]
+        both = QWidget()
+        line = QHBoxLayout(both)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        if game.kind != "steam":  # Steam removes its own
+            words = "Remove" if game.kind == "own" else "Not a game"
+            line.addWidget(button(words, lambda: self.do(lambda: library.remove(game))))
+        play = button("Play", lambda: self.do(lambda: open_app(*library.play(game))), main=True)
+        play.setAccessibleName(f"Play {game.name}")
+        line.addWidget(play)
+        return Row(game.name, where, both, icon="device-gamepad-2")
+
+    def show_state(self, state):
+        self.mode.control.show_value(state["mode"])
+        self.mode.set_note("On now, and off again when the game ends." if state["active"] else
+                           "Starts and ends with each game: full power, the screen stays on, and backups wait.")
+        self.message.control.show_value(state["message"])
+        self.message.set_available(state["mode"])
+        self.limit.control.show_value(state["limit"])
+        self.counter.control.show_value(state["counter"])
+        self.steam.set_note("Opens like any app." if state["steam"] else "It comes straight from Valve, a 2 GB download.")
+        self.steam.control.setText("Open" if state["steam"] else "Get Steam")
+        others = sorted(state["others"].items(), key=lambda other: other[1].lower())
+        self.other.control.set_options([("", "Choose"), *others])
+        self.other.control.show_value("")
+        if state["games"] != getattr(self, "shown", None):  # a button that is being pressed stays where it is
+            self.shown = state["games"]
+            self.games.replace_rows([self.row_of(game) for game in self.shown] or
+                                    [Row("No games yet", "What you install in Steam or Valcon Store shows up here.", icon="device-gamepad-2")])

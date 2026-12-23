@@ -309,7 +309,8 @@ class Play(ContainerCase):
     def test_the_screen_stays_on_until_the_game_ends(self):
         load()
         asked, game = self.power_service(), subprocess.Popen(["sleep", "60"])
-        self.holds(asked, ("Inhibit", "Steam", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
+        self.enterContext(mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.folder())))
+        self.holds(asked, ("Inhibit", "Valcon Gaming", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
 
     def test_the_computer_stays_awake_until_a_scan_ends(self):
         load()
@@ -328,6 +329,121 @@ class Play(ContainerCase):
         program.wait(10)
         time.sleep(1)
         self.assertEqual(asked, [request] * 2 + ["Taken back"] * 2)
+
+
+class Library(ContainerCase):
+    """Which programs are games, and the list of them in Settings."""
+
+    def setUp(self):
+        load()
+        import check
+        import games
+        import library
+        self.check, self.games, self.code, self.home = check, games, library, self.folder()
+        self.menu = self.home / "share/applications"
+        self.menu.mkdir(parents=True)
+        self.enterContext(mock.patch.multiple(library, DATA=self.home / "share", MENU=self.menu, CHOSEN=self.home / "games", STEAM=self.home / "steamapps"))
+        self.enterContext(mock.patch.multiple(games, OFF=self.home / "off", QUIET=self.home / "quiet"))
+        self.entry("org.example.Race", "Race", "Game;ArcadeGame;", "race --play")
+        self.entry("org.example.Video", "Video", "AudioVideo;", "video %U")
+
+    def entry(self, app, name, categories, command):
+        (self.menu / f"{app}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nCategories={categories}\nExec={command}\n")
+
+    def noticed(self, app="", **process):
+        """If game mode starts for a program with this name and these files in /proc."""
+        with mock.patch.object(self.check, "read", lambda _pid, name: process.get(name, "")), \
+                mock.patch.object(self.check, "program", lambda _pid: process.get("exe", "")), mock.patch.object(self.check, "start_unit") as start:
+            self.check.main(f"1234:{app}")
+        if start.mock_calls:
+            start.assert_called_once_with("valcon-game", 1234)
+        return bool(start.mock_calls)
+
+    def test_games_are_told_from_other_programs(self):
+        self.assertTrue(self.noticed("org.example.Race"))
+        self.assertTrue(self.noticed("race", cmdline="/usr/games/race\0--play\0"))  # it has another name than its menu entry
+        self.assertFalse(self.noticed("org.example.Video", maps="/usr/lib/libSDL2-2.0.so.0"))
+        self.assertFalse(self.noticed("valcon-gaming"))
+        self.assertFalse(self.noticed("org.example.Race", cgroup="0::/user.slice/app-flatpak-com.valvesoftware.Steam-12.scope"))
+        # Not in the menu, and it fills the screen.
+        self.assertTrue(self.noticed("Shooter.x86_64", exe="/home/worker/Shooter/Shooter.x86_64", maps="7f00 r-xp /home/worker/Shooter/UnityPlayer.so"))
+        self.assertTrue(self.noticed("", exe="/home/worker/old", maps="7f00 r-xp /usr/lib/x86_64-linux-gnu/libSDL-1.2.so.0"))
+        self.assertTrue(self.noticed("game.exe", exe="/opt/wine/bin/wine64-preloader"))
+        self.assertFalse(self.noticed("", exe="/home/worker/slides", maps="7f00 r-xp /usr/lib/libQt6Gui.so.6"))
+        self.assertFalse(self.noticed("mpv", exe="/usr/bin/mpv", maps="7f00 r-xp /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"))
+        self.assertFalse(self.noticed("", exe=""))  # it has ended already
+
+    def test_the_user_knows_better(self):
+        self.code.choose("org.example.Race", False)
+        self.code.choose("org.example.Video", True)
+        self.assertFalse(self.noticed("org.example.Race"))
+        self.assertTrue(self.noticed("org.example.Video"))
+        mine, others = self.code.games()
+        self.assertIn("Video", [game.name for game in mine])
+        self.assertEqual(others["org.example.Race"], "Race")
+        self.code.choose("org.example.Race", True)
+        self.code.choose("org.example.Video", False)
+        self.assertEqual([path for path in (self.home / "games").rglob("*") if path.is_file()], [])  # as it was
+        self.assertTrue(self.noticed("org.example.Race"))
+        for bad in ("../../x", "a b", ""):
+            with self.assertRaises(self.code.Problem):
+                self.code.choose(bad, True)
+        self.games.set_game_mode(False)
+        self.assertFalse(self.noticed("org.example.Race"))
+
+    def test_a_file_becomes_a_game_in_the_menu(self):
+        folder = self.home / 'My "best" $games %U `x` \\ y'
+        folder.mkdir()
+        file = folder / "Space_Race-linux.x86_64"
+        file.write_text(f"#!/bin/sh\necho $$ > {self.home}/ran\npwd >> {self.home}/ran\n")
+        app = self.code.add(file)
+        self.assertEqual(app, "valcon-game-space-race")
+        game = next(game for game in self.code.games()[0] if game.kind == "own")
+        self.assertEqual((game.key, game.name), (app, "Space Race"))
+        # The menu reads the line as KDE does: first the value's own backslashes, then the quotes, then the percent signs.
+        line = self.code.entry(app)["Exec"].replace("\\\\", "\\")
+        word = re.fullmatch(r'valcon-gaming start "((?:[^"\\`$]|\\["\\`$])*)"', line)[1]
+        self.assertEqual(re.sub(r"\\(.)", r"\1", word).replace("%%", "%"), str(file))
+
+        code = load()
+        with mock.patch("os.execvp", side_effect=lambda _name, command: subprocess.run(command, check=True)), mock.patch.object(code, "start_unit") as start, \
+                mock.patch.object(code.frames, "prepare"), mock.patch.object(code, "fastest", lambda *command: [*command]):
+            here = os.getcwd()
+            self.addCleanup(os.chdir, here)
+            code.start(file)
+            start.assert_called_once_with("valcon-game", os.getpid())
+            self.assertEqual((self.home / "ran").read_text().splitlines()[1], str(folder))
+        self.code.remove(game)
+        self.assertFalse((self.menu / f"{app}.desktop").exists())
+        self.assertTrue(file.exists())
+
+        for name, start, said in (("setup.exe", b"MZ\x90\0", "Windows game"), ("notes.txt", b"hello", "not a program")):
+            (folder / name).write_bytes(start)
+            with self.assertRaisesRegex(self.code.Problem, said):
+                self.code.add(folder / name)
+            self.assertFalse(os.access(folder / name, os.X_OK) and os.getuid())
+
+    def test_games_in_steam_are_listed_without_its_parts(self):
+        self.code.STEAM.mkdir()
+        for number, name in ((10, "Red Rock %U"), (228980, "Steamworks Common Redistributables"), (1493710, "Proton Experimental"), (1628350, "Steam Linux Runtime 3.0 (sniper)")):
+            (self.code.STEAM / f"appmanifest_{number}.acf").write_text(f'"AppState"\n{{\n\t"appid"\t\t"{number}"\n\t"name"\t\t"{name}"\n}}\n')
+        (self.code.STEAM / "appmanifest_1.acf").write_text("cut short")
+        game, = self.code.in_steam()
+        self.assertEqual(self.code.play(game), ["/usr/bin/valcon-gaming", "steam", "steam://rungameid/10"])
+
+    def test_game_mode_is_said_once_for_all_programs_of_a_game(self):
+        script(self.home / "busctl", f'echo "$@" >> {self.home}/said')
+        self.enterContext(mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.home), PATH=f"{self.home}:{os.environ['PATH']}"))
+        first = self.games.tell()
+        second = self.games.tell()
+        self.assertEqual((self.home / "said").read_text().count("Game mode is on"), 1)
+        first.close()
+        second.close()
+        self.games.tell().close()
+        self.assertEqual((self.home / "said").read_text().count("Game mode is on"), 2)
+        self.games.set_message(False)
+        self.games.tell().close()
+        self.assertEqual((self.home / "said").read_text().count("Game mode is on"), 2)
 
 
 class Download(ContainerCase):

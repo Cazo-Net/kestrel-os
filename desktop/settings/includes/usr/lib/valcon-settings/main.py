@@ -22,7 +22,7 @@ SERVICE = "com.cazonet.valcon.settings"
 SERVICE_PATH = "/Settings"
 
 
-ICONS = {"Home": "home", "Desktop and screen": "device-desktop", "Network": "wifi", "Sound": "volume", "Power": "bolt", "Security": "shield-check",
+ICONS = {"Home": "home", "Desktop and screen": "device-desktop", "Network": "wifi", "Sound": "volume", "Power": "bolt", "Games": "device-gamepad-2", "Security": "shield-check",
          "Devices": "keyboard", "System": "cpu"}
 WIDE = 1000      # the widest a page gets; longer rows are hard to read across
 
