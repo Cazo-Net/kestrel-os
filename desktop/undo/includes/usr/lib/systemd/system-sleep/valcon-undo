@@ -1,0 +1,7 @@
+#!/bin/sh
+# Waking up from hibernation goes through the start menu, which marks every start of Valcon as
+# unfinished. Without this the next start would ask whether to undo an update.
+[ "$1" = post ] || exit 0
+case ${SYSTEMD_SLEEP_ACTION:-$2} in
+	*hibernate) grub-editenv /boot/grub/grubenv unset valcon_starting ;;
+esac

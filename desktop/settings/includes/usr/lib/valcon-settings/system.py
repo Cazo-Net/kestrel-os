@@ -109,10 +109,9 @@ def get_all(service, path, interface, system=False):
     return call(service, path, "org.freedesktop.DBus.Properties", "GetAll", "s", interface, system=system)
 
 
-def put(service, path, interface, name, signature, value, system=False):
-    if isinstance(value, bool):
-        value = str(value).lower()
-    run("busctl", "--system" if system else "--user", "set-property", service, path, interface, name, signature, value)
+def put(service, path, interface, name, signature, *values, system=False):
+    values = [str(value).lower() if isinstance(value, bool) else value for value in values]
+    run("busctl", "--system" if system else "--user", "set-property", service, path, interface, name, signature, *values)
 
 
 # Plasma's settings files

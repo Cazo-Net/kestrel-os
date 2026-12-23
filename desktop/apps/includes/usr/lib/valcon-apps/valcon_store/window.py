@@ -14,12 +14,13 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWi
 from valcon_apps import ui
 from valcon_apps.awake import Awake
 
-from . import catalog, look, pictures, ratings, windows
+from . import catalog, devices, look, pictures, ratings, windows
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
           str(HERE.parent)]
 ROOT = ["/usr/bin/pkexec", "/usr/lib/valcon-apps/valcon_store/debian.py"]
+DEVICES = [ROOT[0], "/usr/lib/valcon-apps/valcon_store/devices.py"]
 LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
 DAY = 86400
@@ -749,6 +750,8 @@ class Window(QMainWindow):
         if o["source"] == "flathub":
             reach = "Looking this up" if facts is None else "This could not be looked up. Is the internet connected?" if facts.get("error") else \
                 "\n".join(words for _, words in facts["permissions"])
+            if app_id(o["ref"]) in devices.APPS:
+                reach += "\nThe lights and extra keys of your mice, keyboards and other gear. Installing it asks for your password for that."
         facts = facts or {}
         if facts.get("download"):
             sizes = f"{size(facts['download'])} to download, plus shared parts the first time. {size(facts['installed'])} on disk." if o["source"] == "flathub" else \
@@ -824,6 +827,9 @@ class Window(QMainWindow):
         self.look_for_updates()
         name, answer = ui.plain(job.item.name, 40), job.answer
         if answer.get("done"):
+            if job.kind != "update" and job.offer["source"] == "flathub" and app_id(job.offer["ref"]) in devices.APPS:
+                self.devices("forbid" if job.kind == "remove" else "allow", job.item, job.offer)
+                return
             if job.kind == "remove":
                 self.notice.say(f"{name} is removed")
             else:
@@ -837,6 +843,22 @@ class Window(QMainWindow):
                             ui.plain(answer["error"], 220), "Try again", self.again(again), stay=True)
         self.redraw_updates()
         self.show_states()
+
+    def devices(self, change, item, o):
+        """Some apps talk to lights and keys, and Linux has to let them. Do that with the install, or they'd find nothing."""
+        name = ui.plain(item.name, 40)
+
+        def told(job):
+            if change == "forbid":
+                self.notice.say(f"{name} is removed")
+            elif job.answer.get("done"):
+                self.notice.say(f"{name} is ready", "", "Open", self.again(lambda: self.launch(item, o)))
+            else:
+                self.notice.say(f"{name} is here, but can't reach your devices yet", ui.plain(job.answer.get("error", ""), 220), "Let it",
+                                self.again(lambda: self.devices(change, item, o)), stay=True)
+            self.redraw_updates()
+            self.show_states()
+        self.run(Job([*DEVICES, change, app_id(o["ref"])], then=told))
 
     def start(self, job):
         """Run a job after those that are waiting. Only one changes the system at a time."""

@@ -1,6 +1,9 @@
 """Battery, power mode, and when the screen and the computer go to sleep. Plasma's power service does the work."""
-from system import Failed, call, get_all, read, run, write
-from widgets import Choice, Page
+import os
+import pathlib
+
+from system import Failed, as_root, call, get_all, read, run, write
+from widgets import Choice, Page, Switch
 
 SERVICE = ("org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement", "org.kde.Solid.PowerManagement")
 UPOWER = "org.freedesktop.UPower"
@@ -21,6 +24,37 @@ def words_for(seconds):
 
 def can(what):
     return call("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", f"Can{what}", system=True) in ("yes", "challenge")
+
+
+HIBERNATE_TOOL = "/usr/lib/valcon-settings/hibernate"
+HIBERNATE_ON = pathlib.Path("/etc/systemd/sleep.conf.d/valcon-hibernate.conf")
+# How Plasma puts the computer to sleep: only sleep, or sleep and hibernate before the battery is empty.
+ONLY_SLEEP, THEN_HIBERNATE = 1, 3
+
+
+def hibernation():
+    """(is on, why it can't be, the disk is encrypted), or None if the installer left no place for it."""
+    disk = run("findmnt", "-nvt", "btrfs", "-o", "SOURCE", "/swap", check=False)
+    if not disk:
+        return None
+    why = "" if "disk" in pathlib.Path("/sys/power/state").read_text().split() else "Not possible while Secure Boot is on."
+    return HIBERNATE_ON.exists(), why, "crypt" in run("lsblk", "-snro", "TYPE", disk).split()
+
+
+def set_hibernation(on):
+    as_root(HIBERNATE_TOOL, "on" if on else "off")
+    if not on:
+        for when in ("AC", "Battery"):
+            for key in ("LidAction", "PowerButtonAction"):
+                if read("powerdevilrc", when, "SuspendAndShutdown", key) == str(HIBERNATE):
+                    write("powerdevilrc", when, "SuspendAndShutdown", key, SLEEP if can("Suspend") else NOTHING)
+        write("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode", ONLY_SLEEP)
+    reload()
+
+
+def set_deep(on):
+    write("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode", THEN_HIBERNATE if on else ONLY_SLEEP)
+    reload()
 
 
 def virtual():
@@ -108,12 +142,19 @@ class Power(Page):
                 self.actions[when, key] = row
             if when == "Battery":
                 self.on_battery = card
+                self.deep = card.row("Hibernate before the battery is empty", "While the computer sleeps, so that nothing open is lost.",
+                                     Switch(), words="suspend then", advanced=True)
+                self.deep.control.chosen.connect(lambda on: self.do(lambda: set_deep(on)))
+        self.hibernate = self.card().row("Hibernate", "", Switch(), words="suspend to disk swap", advanced=True)
+        self.hibernate.control.chosen.connect(lambda on: self.do(lambda: set_hibernation(on)))
 
     def load(self):
         now, modes = mode()
         allowed = [(value, words) for value, words in ACTIONS if (value != SLEEP or can("Suspend")) and (value != HIBERNATE or can("Hibernate"))]
         lid = get_all(UPOWER, "/org/freedesktop/UPower", UPOWER, system=True).get("LidIsPresent")
         return {"battery": battery(), "mode": now, "modes": modes, "lid": lid, "actions": allowed, "sleep": can("Suspend"),
+                "hibernation": hibernation(), "deep": can("SuspendThenHibernate"),
+                "deep_on": read("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode") == str(THEN_HIBERNATE),
                 "times": {(a, b): timer(a, b) for a, b in self.times},
                 "chosen": {(a, b): int(read("powerdevilrc", a, "SuspendAndShutdown", b,
                                             default=str((SLEEP if can("Suspend") else SCREEN) if b == "LidAction" else ASK)))
@@ -137,6 +178,17 @@ class Power(Page):
         for key, seconds in state["times"].items():
             self.times[key].control.show_value(seconds, words_for(seconds))
             self.times[key].set_available(key[1] != "sleep" or state["sleep"])
+        self.deep.set_available(state["deep"])
+        self.deep.control.show_value(state["deep_on"])
+        self.hibernate.set_available(state["hibernation"])
+        if state["hibernation"]:
+            on, why, encrypted = state["hibernation"]
+            size = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // (1 << 30) + 3
+            self.hibernate.control.show_value(on)
+            self.hibernate.control.setEnabled(on or not why)
+            self.hibernate.set_note(why or "Turns the computer off and keeps everything open for the next start. "
+                                    f"Takes {size} GB of the disk." + ("" if encrypted else " This disk isn't encrypted, so whoever "
+                                                                       "has it could read what was open."))
         for key, action in state["chosen"].items():
             self.actions[key].control.set_options(state["actions"])
             self.actions[key].control.show_value(action, "Another action")
