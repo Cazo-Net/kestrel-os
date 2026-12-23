@@ -1,5 +1,7 @@
 """Settings, and the models that this system can use."""
+import json
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -10,13 +12,40 @@ MODEL_DIRS = [Path("/usr/share/valcon-ai/models"),
               Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "valcon-ai/models"]
 
 DEFAULTS = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0,
-            "thinking": False, "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+            "effort": "medium", "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
 LIMITS = {"context": (4096, 262144), "threads": (0, 1024), "rate_limit": (1, 10000), "tool_timeout": (1, 1440),
           "free_memory": (0, 1440)}
+EFFORTS = {"low": "quick, short answers",
+           "medium": "the usual balance",
+           "high": "thinks before it answers; better on hard questions, and several times slower"}
+RESTART = ("model", "context", "threads", "free_memory")  # the model server has to be started again for these
+ABOUT = {  # setting: (what it is called, what it does)
+    "model": ("Model", "which model answers"),
+    "effort": ("Effort", "low, medium or high: how hard it works on an answer"),
+    "free_memory": ("Free the memory after", "minutes without a question; 0 keeps the model loaded"),
+    "context": ("Length of a conversation", "tokens kept in mind, 4096 to 262144; more needs more memory"),
+    "threads": ("Processor cores", "0 uses every physical core"),
+    "rate_limit": ("Scan speed", "the most requests a second that a scan may send"),
+    "tool_timeout": ("Time limit for a command", "minutes before a command or scan is stopped"),
+    "name": ("Name", "what the assistant calls itself"),
+}
 
 
 class ConfigError(Exception):
     pass
+
+
+def check(key, value):
+    """Raise ConfigError for a setting that does not exist or a value that it cannot have."""
+    if key not in DEFAULTS:
+        raise ConfigError(f"unknown setting {key!r}")
+    if type(value) is not type(DEFAULTS[key]):
+        raise ConfigError(f"{key} has the wrong kind of value")
+    low, high = LIMITS.get(key, (None, None))
+    if low is not None and not low <= value <= high:
+        raise ConfigError(f"{key} must be between {low} and {high}")
+    if key == "effort" and value not in EFFORTS:
+        raise ConfigError(f"effort must be one of: {', '.join(EFFORTS)}")
 
 
 def load(paths=(SYSTEM, USER)):
@@ -26,18 +55,47 @@ def load(paths=(SYSTEM, USER)):
             values = tomllib.loads(path.read_text())
         except FileNotFoundError:
             continue
-        except (OSError, tomllib.TOMLDecodeError) as e:
+        except (OSError, ValueError) as e:
             raise ConfigError(f"{path}: {e}") from e
+        # "thinking" was the setting before effort existed.
+        if "thinking" in values and values.pop("thinking") is True:
+            values.setdefault("effort", "high")
         for key, value in values.items():
-            if key not in DEFAULTS:
-                raise ConfigError(f"{path}: unknown setting {key!r}")
-            if type(value) is not type(DEFAULTS[key]):
-                raise ConfigError(f"{path}: {key} has the wrong kind of value")
-            low, high = LIMITS.get(key, (None, None))
-            if low is not None and not low <= value <= high:
-                raise ConfigError(f"{path}: {key} must be between {low} and {high}")
+            try:
+                check(key, value)
+            except ConfigError as e:
+                raise ConfigError(f"{path}: {e}") from e
             config[key] = value
     return config
+
+
+def save(key, value, path=None):
+    """Keep a setting for this user. The other lines of their file stay as they are."""
+    check(key, value)
+    path = path or USER
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    load([path])  # a file that is broken already is not rewritten
+    drop = {key, "thinking"} if key == "effort" else {key}
+    kept = [line for line in lines if line.split("=", 1)[0].strip() not in drop]
+    text = "\n".join([*kept, f"{key} = {json.dumps(value)}"]) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        f.write(text)
+    os.replace(f.name, path)
+
+
+def value(key, text):
+    """A setting's value from what the user typed."""
+    if key not in DEFAULTS:
+        raise ConfigError(f"unknown setting {key!r}. Settings: {', '.join(ABOUT)}")
+    if type(DEFAULTS[key]) is int:
+        if not text.strip().isdigit():
+            raise ConfigError(f"{key} needs a number")
+        return int(text)
+    return text.strip().lower() if key == "effort" else text.strip()
 
 
 def models():
@@ -51,7 +109,8 @@ def template_path(name):
 
 
 def model_title(name, key="title"):
-    return Path(name).stem if "/" in name else models()[name][key]
+    """The name to show. A model that the list no longer has keeps its own name."""
+    return Path(name).stem if "/" in name else models().get(name, {}).get(key, name)
 
 
 def model_path(name):

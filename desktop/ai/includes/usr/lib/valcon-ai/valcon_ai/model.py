@@ -56,7 +56,7 @@ def check_memory(size, now=None):
     need = size * 188 // 100   # 4.7 GB in all was measured for the 2.5 GB model; the smaller one stayed under this share
     if size and now[0] < need:
         advice = ('Valcon AI is meant for computers with 8 GB or more, so give a virtual machine 8 GB. On a smaller '
-                  'computer, "valcon-ai model get light" fetches a smaller model.' if size > 2e9 else
+                  'computer, "valcon-ai model get light" fetches a smaller model, and "valcon-ai model use light" switches to it.' if size > 2e9 else
                   "In a virtual machine, give it more memory.")
         raise ModelError(f"There is not enough free memory to start the model. It needs {need / 1e9:.1f} GB, and "
                          f"{now[0] / 1e9:.1f} GB of this computer's {now[1] / 1e9:.1f} GB is free. Close other programs. {advice}")
@@ -75,6 +75,8 @@ def physical_cores():
 class Model:
     def __init__(self, path, config, template=None):
         self.config, self.active, self.stopped = config, None, False
+        self.speed = 0.0  # tokens a second that the last answer was written at
+        self.cut = False  # the last answer ran into its longest length
         self.size = Path(path).stat().st_size if Path(path).is_file() else 0
         check_memory(self.size)
         self.dir = tempfile.TemporaryDirectory(prefix="valcon-ai-", dir=os.environ.get("XDG_RUNTIME_DIR"))
@@ -123,14 +125,14 @@ class Model:
         self.log.flush()
         return Path(self.log.name).read_text(errors="replace")[-1500:]
 
-    def chat(self, messages, tools=None, on_text=lambda s: None, max_tokens=1000):
+    def chat(self, messages, tools=None, on_text=lambda s: None, max_tokens=1000, thinking=False):
         """Send a conversation. Returns (text, tool calls); on_text gets the text as it comes."""
         body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": 0.3, "top_p": 0.9,
-                "chat_template_kwargs": {"enable_thinking": self.config["thinking"]}}
+                "chat_template_kwargs": {"enable_thinking": thinking}}
         if tools:
             body |= {"tools": tools, "parallel_tool_calls": False}
         c = self.active = Connection(self.socket, 1800)
-        self.stopped = False
+        self.stopped = self.cut = False
         try:
             c.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
             r = c.getresponse()
@@ -143,7 +145,9 @@ class Model:
                 event = json.loads(raw[6:])
                 if "error" in event:
                     raise ModelError(f"The model stopped: {event['error']}")
+                self.speed = (event.get("timings") or {}).get("predicted_per_second") or self.speed
                 for choice in event.get("choices", []):
+                    self.cut = choice.get("finish_reason") == "length" or (self.cut and not choice.get("finish_reason"))
                     delta = choice.get("delta", {})
                     if delta.get("content"):
                         text.append(delta["content"])
