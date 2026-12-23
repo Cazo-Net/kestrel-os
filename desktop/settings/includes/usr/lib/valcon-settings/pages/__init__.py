@@ -20,6 +20,7 @@ from pages.controllers import Controllers
 from pages.printers import Printers
 from pages.storage import Storage
 from pages.security import Security
+from pages.safety import Safety
 from pages.permissions import Permissions
 from pages.timeline import Timeline
 from pages.updates import Updates
@@ -31,6 +32,6 @@ GROUPS = (("Home", (Overview,)),
           ("Network", (Network, Bluetooth, Phone)),
           ("Sound", (Sound, Notifications)),
           ("Power", (Power, Energy)),
-          ("Security", (Security, Permissions, Updates, Timeline, Users)),
+          ("Security", (Safety, Security, Permissions, Updates, Timeline, Users)),
           ("Devices", (Keyboard, Pointer, Controllers, Printers, Storage)),
           ("System", (About, Apps, Region, Accessibility, Everything)))
