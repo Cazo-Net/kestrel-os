@@ -145,6 +145,9 @@ class Apps:
     def is_terminal(self, unit):
         return "TerminalEmulator" in self.read(f"{unit}.desktop", self.FOLDERS, "Name", "Icon", "Categories")[2]
 
+    def is_browser(self, unit):
+        return "WebBrowser" in self.read(f"{unit}.desktop", self.FOLDERS, "Name", "Icon", "Categories")[2].split(";")
+
     def about(self, service):
         return self.read(re.sub(r"@.*\.", "@.", service), self.SERVICES, "Description")[0]
 

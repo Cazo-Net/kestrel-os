@@ -1,8 +1,10 @@
 """The monitor's window: an overview, the live traffic, the programs, the network connections, and the processor."""
 import datetime
+import html
 import os
 import re
 import signal
+import socket
 import sys
 import time
 from pathlib import Path
@@ -46,6 +48,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.beat, self.at = 0, time.monotonic()
         self.busy = False        # whether the processor has little time to spare
         self.tray = None
+        self.told = []           # when the user was told about something while the window was closed
         self.tabs = QTabBar()
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
@@ -76,7 +79,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         for i in range(len(PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, lambda i=i: self.tabs.setCurrentIndex(i))
         QShortcut(QKeySequence("Ctrl+F"), self, self.find)
-        for keys, action in (("Ctrl+R", self.traffic.toggle_record), ("Ctrl+S", self.traffic.save_table)):
+        for keys, action in (("Ctrl+R", self.traffic.toggle_record), ("Ctrl+S", self.traffic.save_table), ("Ctrl+H", self.traffic.toggle_history)):
             QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and action())
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.escape)
         self.clock = QTimer(self, interval=1000)
@@ -104,7 +107,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def escape(self):
         if self.pages.currentIndex() == TRAFFIC and not self.search.text():
-            self.traffic.choose(None, None, None)
+            self.traffic.everything()
         self.search.clear()
 
     def turn(self, i):
@@ -113,6 +116,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.everything.setVisible(i in (PROGRAMS, NETWORK))
         self.no_window.hide()   # the programs show it once they know about windows
         self.watch_windows()
+        if i == NETWORK:
+            self.traffic.start()   # it knows how connections are encrypted, and whose those of the system are
         self.refresh()
 
     def watch_windows(self):
@@ -466,14 +471,14 @@ class Window(ui.ThemeWatch, QMainWindow):
     def make_network(self):
         self.doors = label("", "strong")
         self.doors_note = label("", muted=True)
-        self.links_table = table(("Program", "Connection", "With", "Service", "User"), wide=2)
-        for i, w in ((0, 220), (1, 190), (3, 170), (4, 100)):
+        self.links_table = table(("Program", "Connection", "With", "Service", "Encryption", "User"), wide=2)
+        for i, w in ((0, 220), (1, 190), (3, 170), (4, 110), (5, 100)):
             self.links_table.setColumnWidth(i, w)
         self.links_table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
         self.links_table.setRootIsDecorated(False)
         self.links_table.itemActivated.connect(lambda item, _c: self.go_to(item.data(0, Role.UserRole)))
         return ui.page(Card(self.doors, self.doors_note, gap=4), self.links_table,
-                       label("Activate a row to see its program. Programs of the system are shown with their user only.", "note"), margins=16, gap=12)
+                       label("Activate a row to see its program. Short connections that have ended are in the history of the traffic page.", "note"), margins=16, gap=12)
 
     def link_words(self, s):
         service = KNOWN.get(s.remote_port if s.remote else s.port, ("",))[0]
@@ -484,14 +489,18 @@ class Window(ui.ThemeWatch, QMainWindow):
     def fill_network(self):
         everything, words = self.everything.isChecked(), self.search.text().casefold().split()
         self.programs.look()
-        merged = {}
+        merged, sealed = {}, {}
+        known = self.traffic.traffic.pair_links if self.traffic.counter else {}
         for s in model.sockets():
             p = self.programs.all.get(s.pid)
-            name = self.title_of(p) if p else "System" if s.uid == 0 else "Unknown program" if s.uid == self.programs.me else "Another user's program"
+            link = known.get((socket.IPPROTO_TCP if s.kind == "TCP" else socket.IPPROTO_UDP, s.port, str(s.remote), s.remote_port)) if s.remote else None
+            name = link.app.title if link and not p else self.title_of(p) if p else "System" if s.uid == 0 else "Unknown program" if s.uid == self.programs.me else "Another user's program"
             what = s.state if s.remote else ("Open to the network" if s.open_to_network else "On this computer only" if s.local.is_loopback else "Waits for answers")
             mine = s.uid == self.programs.me
             key = (name, s.kind, what, str(s.remote or ""), s.remote_port or s.port, s.uid)
             merged.setdefault(key, [0, s, p, mine])[0] += 1
+            if link and link.encryption():
+                sealed[key] = link
         doors = sorted({(k[0], s.port, s.kind) for k, (_, s, _, _) in merged.items() if s.open_to_network})
         programs = sorted({d[0] for d in doors}, key=str.casefold)
         if doors:
@@ -506,11 +515,11 @@ class Window(ui.ThemeWatch, QMainWindow):
                                     "unless the firewall blocks them.")
         t, seen = self.links_table, set()
         t.setSortingEnabled(False)
-        t.setColumnHidden(4, not everything)
+        t.setColumnHidden(5, not everything)
         for key, (count, s, p, mine) in merged.items():
             name, kind, what, remote, port, uid = key
             service = KNOWN.get(port, ("",))[0]
-            hay = " ".join(map(str, (name, what, remote, port, service, model.user(uid)))).casefold()
+            hay = " ".join(map(str, (name, what, remote, port, service, model.user(uid), sealed[key].encryption() if key in sealed else ""))).casefold()
             if not (mine or everything or s.open_to_network) or not all(w in hay for w in words):
                 continue
             row = self.links.get(key)
@@ -519,9 +528,12 @@ class Window(ui.ThemeWatch, QMainWindow):
                 row.setIcon(0, ui.program_icon(self.apps.find(p.unit)[1] if p else ""))
                 row.setToolTip(2, f"{kind}, port {port}")
             row.setData(0, Role.UserRole, (p.pid, p.started) if p else None)
+            link = sealed.get(key)
+            if row.toolTip(4) != (tip := link.seal.words if link and link.seal else ""):
+                row.setToolTip(4, tip)
             texts = (plain(name, 60), what + (f" ({count})" if count > 1 else ""), f"{remote}" if remote else f"Port {port}",
-                     service or f"Port {port}" if remote else service or kind, model.user(uid))
-            row.show((name.casefold(), (s.open_to_network, bool(remote), what), (remote, port), service or str(port), uid), texts)
+                     service or f"Port {port}" if remote else service or kind, link.encryption() if link else "", model.user(uid))
+            row.show((name.casefold(), (s.open_to_network, bool(remote), what), (remote, port), service or str(port), texts[4], uid), texts)
             seen.add(key)
         for key in [k for k in self.links if k not in seen]:
             row = self.links.pop(key)
@@ -563,6 +575,16 @@ class Window(ui.ThemeWatch, QMainWindow):
             if not self.isVisible():
                 QApplication.quit()
 
+    def warn(self, findings):
+        """Tell the user what deserves a look while the window can't be seen."""
+        self.told = [t for t in self.told if time.monotonic() - t < 60]
+        if len(self.told) >= 3:
+            return   # the rest waits in the window
+        self.told.append(time.monotonic())
+        text = "\n".join(f.words for f in findings[:3]) + (f"\nand {len(findings) - 3} more" if len(findings) > 3 else "")
+        QProcess.startDetached("/usr/bin/notify-send", ["--app-name=Valcon Monitor", "--icon=valcon-monitor", "--hint=string:desktop-entry:valcon-monitor",
+                                                        "--", "Worth knowing about your network", html.escape(text)])
+
     def come(self, page, token=""):
         """Show the window that is already open, or that was closed while it records."""
         if token:
@@ -575,7 +597,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def closeEvent(self, event):
         if self.tray:
-            self.tray.showMessage("The recording goes on", "This icon shows the traffic again, and stops the recording.", self.tray.icon())
+            self.tray.showMessage("The recording goes on", "It also tells you when a program does something new. This icon shows the traffic again, and stops the recording.", self.tray.icon())
             self.hide()
             event.ignore()
             return
