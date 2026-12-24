@@ -66,6 +66,8 @@ class Window(ui.ThemeWatch, QWidget):
         return surface.Rows(
             surface.Row("Your files", "Steam and its games can't open them, nor the drives that you plug in.", icon="shield-check"),
             surface.Row("Graphics card", f"{card.model}. {drivers.brief(card)}." if card else "None found.", self.driver if needs else None, "cube"),
+            surface.Row("Does my game run?", "Look up a game that you play online. Its anti-cheat decides.",
+                        ui.button("Look up", partial(QProcess.startDetached, TOOL, ["can-run"])), "search"),
             surface.Row("Game mode", "Starts and ends with each game: full power, the screen stays on, and backups wait.", mode, "bolt"),
             surface.Row("Frame limit", "In frames a second. It works at once, also in a game that runs.", self.limit, "brand-speedtest"),
             surface.Row("Frame counter", "Right Shift + F12 shows and hides it while you play.", counter, "chart-line"),

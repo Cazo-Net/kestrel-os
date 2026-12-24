@@ -77,6 +77,8 @@ These files are by others and keep their own licenses:
 - `desktop/desktops/kde/ksvg/*.patch`: changes to KDE's KSvg, under its license, the LGPL 2 or later.
 - `desktop/desktops/kde/kpipewire/*.patch`: a change to KDE's KPipeWire, under its license, the LGPL 2.1 or 3.
 - `desktop/desktops/kde/apps/*/window.patch`: changes to KDE's programs, each under the license of its program.
+- `desktop/gaming/includes/usr/share/valcon-gaming/anticheat-games.json`: made from the list of Are We Anti-Cheat Yet, under its
+  license, the MIT license (`anticheat-games-LICENSE` beside it).
 - `desktop/settings/kdeconnect/*.patch`: changes to KDE Connect, under its license, the GPL 2 or 3.
 - `desktop/recon/x11/*.patch`: changes to xwayland-satellite, under its license, the MPL 2.0.
 - `desktop/tests/results/`: screenshots, which also show programs and icons by others.

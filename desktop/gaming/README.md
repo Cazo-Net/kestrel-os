@@ -158,6 +158,23 @@ and [Are We Anti-Cheat Yet](https://areweanticheatyet.com/) keep lists.
 such as Counter-Strike 2, ARC Raiders, Marvel Rivals and HELLDIVERS 2, and opens each one's page in Steam. The list is
 [shooters.py](includes/usr/lib/valcon-gaming/shooters.py). It comes from the two lists above, and nobody played these on Valcon yet.
 
+### Does my game run?
+
+Valcon answers that for a game by its name, or by its file: **Look up** beside **Does my game run?** in Valcon Settings under **Games** and in
+Valcon Gaming, or in a terminal `valcon-gaming can-run [FILE]`. The window says which anti-cheat the game has, if it
+runs, what this computer still lacks for it, and opens the ways there are to play. Games in Steam whose anti-cheat makes trouble have a note
+in the list in Valcon Settings.
+
+- **The list** has 1,095 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
+  players keep, so it can be wrong or late. The window shows its day. `make-anticheat-list` makes it again. Nothing is asked over the network.
+- **A file** is recognized by Steam's or Epic's note beside it, by its product name, or by its own. An anti-cheat that lies beside a game which is not on
+  the list counts too: then the window says how many other games with it run. Files are only read, never started. In a folder with many
+  programs, such as Downloads, the neighbors say nothing.
+- **For other programs**, `valcon-gaming can-run --json FILE` prints the answer as one JSON object and ends within about a second. The
+  answer is `yes`, `locked-start`, `no`, `unknown`, or `none` if there is no strict anti-cheat. `valcon-gaming can-run FILE` ends with 10 if the user
+  chose **Try it anyway**.
+- It was tested with made-up folders that have the names of real games' files, not with the games themselves.
+
 ### Fortnite, Call of Duty and other games that refuse Linux
 
 Valcon does not get around anti-cheat software. That breaks the games' rules and gets accounts banned.
@@ -188,6 +205,8 @@ work account, **Fortnite's beta for Linux** says whether yours qualifies:
 
 - Secure Boot, TPM 2.0 and IOMMU are on in the BIOS.
 - No driver is signed on the computer itself, so not with NVIDIA's driver. AMD and Intel cards are fine.
+- No key was added to this computer that Epic doesn't know, also none that is left over from a driver. Valcon names the first one. `mokutil --export`
+  writes each of them to a file, and `sudo mokutil --delete FILE` takes one away at the next start.
 
 If all of that is so, **Restart for them** adds a start with the options that Epic asks for on
 Debian, and chooses it for the next restart only. Later, it stands in the start menu as **Valcon OS
