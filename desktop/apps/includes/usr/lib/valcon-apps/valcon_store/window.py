@@ -557,7 +557,7 @@ class Window(QMainWindow):
         """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
         try:
             said = json.loads(subprocess.run([*GAMING, "--json", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout)
-            return "" if said["answer"] == "none" else " ".join(filter(None, (ui.plain(said["title"], 120), ui.plain(said["text"], 400))))
+            return "" if said["answer"] == "none" else ". ".join(filter(None, (ui.plain(said["title"], 120), ui.plain(said["text"], 400))))
         except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
             return ""
 

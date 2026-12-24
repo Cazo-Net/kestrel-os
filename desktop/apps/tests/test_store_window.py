@@ -573,11 +573,11 @@ class TestWindow(unittest.TestCase):
                 self.assertEqual(self.log()[-1], f"windows remove {app.key}")
             # A protected game is left to Valcon Gaming.
             gaming = pathlib.Path(home.name) / "gaming"
-            gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"needs Windows.\"}'\n")
+            gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"It needs Windows.\"}'\n")
             gaming.chmod(0o755)
             with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
                 self.w.come(f"open={place}")
-                self.assertIn("<b>This game needs Windows.", said())
+                self.assertIn("<b>This game. It needs Windows.", said())
                 self.assertEqual(self.pills(), ["See how to play it", "Inspect this file"])
 
     def test_lights_need_the_system_too(self):
