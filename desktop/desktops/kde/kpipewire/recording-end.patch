@@ -1,0 +1,45 @@
+Description: Do not hang when a recording ends
+ Two threads encode a recording. Each waits for a call and misses it while it works. As long as
+ pictures arrive, the next call follows soon. When a recording ends, no other one follows: both
+ threads then waited forever, Screenshot did not finish, and the recording was lost.
+ .
+ The threads now also look by themselves every 100 ms. Looking without a call does no harm, as
+ a condition variable may wake up without one at any time.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-24
+---
+--- a/src/pipewireproduce.cpp
++++ b/src/pipewireproduce.cpp
+@@ -144,11 +144,15 @@
+ 
+     connect(m_stream.data(), &PipeWireSourceStream::frameReceived, this, &PipeWireProduce::processFrame);
+ 
+-    m_passthroughThread = std::thread([this]() {
++    // Both threads miss a call that comes while they work, and when a recording ends, no other call follows. They
++    // waited forever then, and the recording was lost. So they also look by themselves. Looking without a call does no harm.
++    constexpr auto lookAgain = std::chrono::milliseconds(100);
++
++    m_passthroughThread = std::thread([this, lookAgain]() {
+         m_passthroughRunning = true;
+         while (m_passthroughRunning) {
+             std::unique_lock<std::mutex> lock(m_passthroughMutex);
+-            m_passthroughCondition.wait(lock);
++            m_passthroughCondition.wait_for(lock, lookAgain);
+ 
+             if (!m_passthroughRunning) {
+                 break;
+@@ -163,11 +167,11 @@
+     });
+     pthread_setname_np(m_passthroughThread.native_handle(), "PipeWireProduce::passthrough");
+ 
+-    m_outputThread = std::thread([this]() {
++    m_outputThread = std::thread([this, lookAgain]() {
+         m_outputRunning = true;
+         while (m_outputRunning) {
+             std::unique_lock<std::mutex> lock(m_outputMutex);
+-            m_outputCondition.wait(lock);
++            m_outputCondition.wait_for(lock, lookAgain);
+ 
+             if (!m_outputRunning) {
+                 break;

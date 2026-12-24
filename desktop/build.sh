@@ -149,9 +149,9 @@ fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
-# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, and the phone
-# link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
-for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
+# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, the one that
+# records the screen, and the phone link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
+for part in "$here/desktops/$desktop/ksvg" "$here/desktops/$desktop/kpipewire" "$here/settings/kdeconnect"; do
 	[ -d "$part" ] || continue
 	name=$(basename "$part")
 	if ! (cd "$part" && sha256sum *) | cmp -s - "$out/$name/built-from"; then
