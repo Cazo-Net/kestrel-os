@@ -30,7 +30,8 @@ way of its own in `valcon-system.postinst`, or a package of its own.
     ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
 
 The second one installs the update from a server on this computer, restarts, and goes back to before it.
-Without KVM it takes about an hour.
+Without KVM it takes about an hour. Debian's servers stay out of it, so put
+the Debian packages that `update-files.sh --needs` names into `OUT` first.
 
 ## Publish it
 

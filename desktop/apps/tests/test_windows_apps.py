@@ -192,6 +192,7 @@ class TestApps(Base):
         self.assertEqual(sum(line.startswith("Exec=") for line in first), 1)
         self.assertEqual(sum(line.startswith("[") for line in first), 1)
         self.assertIn(f"Exec=/usr/bin/valcon-windows start {'a' * 24} 0", first)
+        self.assertIn("TryExec=/usr/bin/valcon-windows", first)
         self.assertIn("Name=Back\\\\nslash", entries[1].read_text())
         app.got_programs([{"name": "Other", "path": "c.lnk", "icon": ""}])
         self.assertEqual(len(list(apps.MENU.iterdir())), 1)
