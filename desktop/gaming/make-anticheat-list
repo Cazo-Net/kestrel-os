@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Make the list of games with anti-cheat that Valcon ships, from the one that the players of Are We Anti-Cheat Yet keep.
+
+    curl -O https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/HEAD/games.json
+    desktop/gaming/make-anticheat-list games.json
+
+It keeps only what Valcon asks for. Do this before each release, and read the difference: games change sides.
+"""
+import json
+import pathlib
+import re
+import sys
+
+OUT = pathlib.Path(__file__).parent / "includes/usr/share/valcon-gaming/anticheat-games.json"
+STATUS = {"Supported": "runs", "Running": "runs", "Denied": "refuses", "Broken": "fails", "Planned": "planned"}
+# Leagues that bring an anti-cheat of their own. The game itself has an entry without them.
+LEAGUES = re.compile(r"\((FACEIT|ESEA|ESL|ESGPLAY|Esportal|ChallengerMode|GamersClub)\)")
+# What the notes say about a game that wants to check the whole start of the computer.
+LOCKED = re.compile(r"measured boot|kernel lockdown", re.I)
+SAME = {"Valve Anti-Cheat": "VAC", "Punkbuster": "PunkBuster", "EA anticheat": "EA Anti-Cheat", "Vanguard": "Riot Vanguard", "Uncheater": "UNCHEATER",
+        "Crackproof": "CrackProof", "RICOCHET": "Ricochet"}
+
+
+def entry(game):
+    stores = game["storeIds"]
+    status = STATUS[game["status"]]
+    if status == "runs" and any(LOCKED.search(note[0]) for note in game["notes"]):
+        status = "locked"
+    guards = [SAME.get(name, name) for name in game["anticheats"] if name != "PlayStation Overlay"]
+    return [" ".join(game["name"].split()), status, guards, stores.get("steam", ""), (stores.get("epic") or {}).get("namespace", "")]
+
+
+def main(source):
+    told = json.loads(pathlib.Path(source).read_text())
+    games = sorted((entry(game) for game in told if not LEAGUES.search(game["name"])), key=lambda game: game[0].casefold())
+    changed = max(game["dateChanged"][:10] for game in told if game["dateChanged"])
+    head = {"from": "https://areweanticheatyet.com", "copyright": "2021 Starz0r, Curve", "license": "MIT", "changed": changed,
+            "fields": ["name", "status", "anti-cheat", "number in Steam", "namespace at Epic"]}
+    lines = ",\n".join(json.dumps(game, ensure_ascii=False) for game in games)
+    OUT.write_text(json.dumps(head, indent=1)[:-2] + ',\n "games": [\n' + lines + "\n]}\n")
+    print(f"{len(games)} games, last change {changed}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1]) if len(sys.argv) == 2 else sys.exit(__doc__)

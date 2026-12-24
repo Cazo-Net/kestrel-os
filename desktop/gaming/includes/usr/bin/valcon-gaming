@@ -5,6 +5,7 @@ Nothing here runs until the user asks for it. Every change that the gaming mode 
 is made, so that `remove` can undo a finished install or one that was cut short.
 """
 import argparse
+import dataclasses
 import getpass
 import json
 import os
@@ -20,6 +21,7 @@ import time
 sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
 
 import anticheat
+import can_run
 import frames
 import games
 import library
@@ -43,6 +45,7 @@ STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
 MADE = STATE.with_name("account-made")
 WINDOW = "/usr/lib/valcon-gaming/window.py"
 DESKTOP_WINDOW = "/usr/lib/valcon-gaming/steam_window.py"  # on the user's own desktop
+CAN_RUN_WINDOW = "/usr/lib/valcon-gaming/can_run_window.py"
 TERMS = "https://store.steampowered.com/subscriber_agreement/"
 SOURCES = "/etc/apt/sources.list.d/valcon-gaming.sources"
 PIN = "/etc/apt/preferences.d/valcon-gaming.pref"
@@ -468,6 +471,9 @@ def main():
     commands.add_parser("windows", help="make the next restart one into Windows (needs an administrator)")
     prove = commands.add_parser("proof", help="show a game studio how this computer was started (needs an administrator)")
     prove.add_argument("--answer", metavar="FILE", type=pathlib.Path, help="answer the question that the studio sent back")
+    can = commands.add_parser("can-run", help="say if a game's anti-cheat lets it run here, and open the ways to play it")
+    can.add_argument("--json", action="store_true", help="only print the answer")
+    can.add_argument("file", nargs="?", help="a file of the game; without it, the window asks for the name")
     commands.add_parser("window", help="open the window")
     args = parser.parse_args()
     if args.command in ("install", "remove", "anticheat", "windows", "proof") and os.geteuid():
@@ -482,6 +488,10 @@ def main():
         say(information())
     elif args.command == "status":
         say(status())
+    elif args.command == "can-run":
+        if args.json:
+            return print(json.dumps(dataclasses.asdict(can_run.ask(os.path.abspath(args.file or "/")))))
+        window(*([os.path.abspath(args.file)] if args.file else []), program=CAN_RUN_WINDOW)
     elif args.command == "install":
         install(read_password(), args.live)
     elif args.command == "remove":
