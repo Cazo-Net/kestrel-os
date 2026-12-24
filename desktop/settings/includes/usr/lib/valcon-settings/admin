@@ -13,11 +13,14 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
+import urllib.parse
 
 os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
+PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
 def run(*command, check=True):
@@ -55,16 +58,31 @@ def discovery(state):
     both(("--add-service=" if on else "--remove-service=") + "mdns")
 
 
+def in_turn(*command):
+    """Run apt once no other program, such as the automatic updates, uses it. apt itself waits for only one of its locks."""
+    until = time.monotonic() + PATIENCE
+    while (done := run(*command, check=False)).returncode:
+        if not re.search("^E: (Could not get lock|Unable to acquire the dpkg frontend lock)", done.stderr, re.M):
+            # apt's last line only says that a download failed. The lines before it name the file and the reason.
+            if missing := re.findall(r"^E: Failed to fetch \S*/([^/?\s]+)\S*\s+(.+)", done.stderr, re.M):
+                more = f" {len(missing) - 1} more failed too." if len(missing) > 1 else ""
+                sys.exit(f"{urllib.parse.unquote(missing[0][0])} could not be downloaded: {missing[0][1].strip().rstrip('.')}.{more}")
+            sys.exit((done.stderr.strip() or done.stdout.strip() or f"{command[0]} failed").splitlines()[-1])
+        if time.monotonic() > until:
+            sys.exit("Another program is still installing something, so nothing was changed. Try again later.")
+        time.sleep(5)
+
+
 def updates(what):
     if what == "check":
-        run("apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any")
+        in_turn("apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any")
         return
     if what == "clean":
         run("apt-get", "clean")
         return
     # Keep the owner's own changes to configuration files.
-    run("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
-        "--with-new-pkgs", "upgrade")
+    in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+            "--with-new-pkgs", "upgrade")
 
 
 def auto_updates(state):

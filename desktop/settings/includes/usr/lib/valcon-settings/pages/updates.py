@@ -13,6 +13,8 @@ LISTS = pathlib.Path("/var/lib/apt/lists")
 STATUS = pathlib.Path("/var/lib/dpkg/status")
 RESTART = pathlib.Path("/run/reboot-required")
 UNDO = "/usr/bin/valcon-undo"
+LOCKS = pathlib.Path("/var/lib/dpkg/lock-frontend"), LISTS / "lock", pathlib.Path("/var/cache/apt/archives/lock")
+OTHER = "Another program is installing something, for example the automatic security updates. Valcon waits until it is done, then "
 
 
 _known = {}
@@ -41,6 +43,12 @@ def checked():
     times = [path.stat().st_mtime for path in (LISTS / "partial", *LISTS.glob("*InRelease")) if path.exists()]
     fetched = [path for path in LISTS.glob("*Packages*")]
     return datetime.datetime.fromtimestamp(max(times)) if times and fetched else None
+
+
+def in_use(table=pathlib.Path("/proc/locks")):
+    """Does another program install something? Only root may open apt's locks, but the kernel's table names their files."""
+    held = set(re.findall(r"^\d+: POSIX +ADVISORY +WRITE +-?\d+ \S+:(\d+) ", table.read_text(), re.M))
+    return any(str(path.stat().st_ino) in held for path in LOCKS if path.exists())
 
 
 def by_itself():
@@ -147,11 +155,12 @@ class Updates(Page):
             self.do(lambda: as_root(UNDO, "save", note.strip()))
 
     def check(self):
-        self.say("Looking for updates…")
+        self.say(OTHER + "looks for updates." if in_use() else "Looking for updates…")
         self.do(lambda: as_admin("updates", "check"))
 
     def go(self):
-        self.say("Installing updates. This can take a while; you can keep working.")
+        self.say(OTHER + "installs your updates. You can keep working." if in_use() else
+                 "Installing updates. This can take a while; you can keep working.")
         self.do(lambda: as_admin("updates", "install"))
 
     def set_auto(self, on):
