@@ -1,0 +1,3 @@
+#!/bin/sh
+# In updates, valcon-system.postinst does the same.
+exec /usr/lib/valcon/root-terminal

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Give root the Valcon terminal too: "sudo -i", "sudo -s" and "su" all read /root/.bashrc, which
+# Debian's base-files creates and new users' /etc/skel never reaches. Run by the image and by updates.
+set -e
+grep -qs /usr/share/valcon/bashrc /root/.bashrc || cat >> /root/.bashrc <<'END'
+
+# Valcon prompt. "sudo -i COMMAND" reads this file too, and needs none.
+case $- in
+	*i*) [ ! -f /usr/share/valcon/bashrc ] || . /usr/share/valcon/bashrc ;;
+esac
+END

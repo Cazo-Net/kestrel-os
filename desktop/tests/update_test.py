@@ -163,6 +163,9 @@ END""")
         check("Settings opens its changed page", True)
         vm.screenshot("2-after-the-update")
 
+        rc, out = vm.sh("TERM=xterm-256color bash -ic '__valcon_prompt; printf %s \"${PS1@P}\"' 2>/dev/null | cat -v; grep -c '. /usr/share/valcon/bashrc' /root/.bashrc")
+        check("Root's terminal has the new design", "31m root " in out and out.endswith("1"), out[-200:].replace("\n", " "))
+
         # What came with files and a package that the image never had.
         program = base64.b64encode(PROGRAM).decode()
         rc, out = vm.sh(f"export HOME=/home/{USER}; cd; mkdir -p Game/EasyAntiCheat Tool; touch Game/Game.exe Game/EasyAntiCheat/EasyAntiCheat_Setup.exe; "

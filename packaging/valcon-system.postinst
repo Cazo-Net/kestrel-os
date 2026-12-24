@@ -13,6 +13,9 @@ if [ -d /run/systemd/system ]; then
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
 
+# Systems from before this update: root's terminal has Debian's plain prompt.
+[ -n "$2" ] || /usr/lib/valcon/root-terminal
+
 # Ready-made machines from before 24 December 2026, 08:17 UTC: leave out the kernel's check of its clocks, which can
 # stand still in the first second of a start on a very slow machine. See desktop/vm/setup-disk.sh.
 if [ -z "$2" ] && [ -f /etc/default/grub.d/virtual-machine.cfg ] && [ ! -e /etc/default/grub.d/virtual-machine-clock.cfg ]; then

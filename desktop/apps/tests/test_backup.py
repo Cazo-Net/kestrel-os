@@ -767,6 +767,22 @@ class TestPlaces(Case):
             self.repo("", places.Address("ssh://anna@nas:22/./backup", ssh)).exists()
         self.assertTrue(e.exception.kind.startswith("ConnectionClosed"), str(e.exception))
 
+    def test_ssh_ended_before_borg_spoke(self):
+        """Borg then calls the connection broken, not closed. Only ssh knows whether it ever got there."""
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "borg").write_text("""#!/bin/sh
+echo '{"type": "log_message", "levelname": "ERROR", "msgid": "ConnectionBrokenWithHint", "message": "Broken Pipe"}' >&2
+exit 87
+""")
+        (folder / "borg").chmod(0o755)
+        for says, kind in (("ssh: connect to host nas port 22: Permission denied", "ConnectionClosed"),
+                           ("anna@nas: Permission denied (publickey).", borg.NOT_ALLOWED), ("", "ConnectionBrokenWithHint")):
+            ssh = f"sh -c 'echo \"{says}\" >&2; exit 255' ssh"
+            with self.subTest(says), mock.patch.dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}"), self.assertRaises(borg.BorgError) as e:
+                self.repo("", places.Address("ssh://anna@nas:22/./backup", ssh)).exists()
+            self.assertEqual(e.exception.kind, kind, str(e.exception))
+
     @unittest.skipUnless(os.path.exists("/usr/sbin/sshd"), "no SSH server here")
     def test_over_ssh(self):
         etc = HOME.parents[1] / "sshd"

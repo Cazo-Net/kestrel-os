@@ -1,6 +1,17 @@
-# Valcon prompt and terminal greeting, added to each new user's ~/.bashrc. Change both with
+# Valcon prompt and terminal greeting, added to each new user's ~/.bashrc and to root's. Change both with
 # valcon-terminal or Valcon Customize. The colors come from the terminal theme.
 [ "$TERM" != dumb ] || return 0
+__valcon_conf=${XDG_CONFIG_HOME:-$HOME/.config}
+if [ $EUID = 0 ]; then
+	# "su" keeps the user's XDG_CONFIG_HOME, and root reads no settings that a user can write.
+	__valcon_conf=/root/.config
+	# What Debian gives every user, but not root: colors in ls and grep, and Tab for a command's options.
+	eval "$(dircolors -b)"
+	alias ls='ls --color=auto' grep='grep --color=auto'
+	if [ -z "${BASH_COMPLETION_VERSINFO:-}" ] && [ -f /usr/share/bash-completion/bash_completion ]; then
+		. /usr/share/bash-completion/bash_completion
+	fi
+fi
 __valcon_style= __valcon_times= __valcon_greeting= __valcon_start=
 while IFS== read -r __valcon_name __valcon_value; do
 	case $__valcon_name in
@@ -8,7 +19,7 @@ while IFS== read -r __valcon_name __valcon_value; do
 		RUN_TIMES) __valcon_times=$__valcon_value ;;
 		GREETING) __valcon_greeting=$__valcon_value ;;
 	esac
-done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/valcon/terminal.conf"
+done 2> /dev/null < "$__valcon_conf/valcon/terminal.conf"
 
 # The Valcon prompt is the folder on the accent color, then the git branch:  ~/work main ▸
 # The sign turns red when the last command failed. For root, the folder is on red too.
@@ -84,7 +95,7 @@ __valcon_prompt() {
 
 	# The names stay variables here, because they must never run as commands.
 	local accent=93 off='\[\e[0m\]' failed= who=
-	[ $EUID != 0 ] || accent=91 who='root '
+	[ $EUID != 0 ] || accent=31 who='root '
 	[ -z "${SSH_CONNECTION:-}" ] || who='\u@\h '
 	[ $status = 0 ] || failed=91
 	if [ $label ]; then
@@ -128,4 +139,4 @@ if [ "$__valcon_greeting" != off ] && [ -n "$KONSOLE_VERSION" ] && [ "$SHLVL" = 
 		valcon-info --greeting
 	fi
 fi
-unset __valcon_name __valcon_value __valcon_greeting
+unset __valcon_name __valcon_value __valcon_greeting __valcon_conf
