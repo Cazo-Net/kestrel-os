@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True   # the build copies these folders as they are
 FOLDER = tempfile.TemporaryDirectory()
@@ -87,6 +88,22 @@ class Memory(unittest.TestCase):
         known = switch.remembered()[switch.key(moved)]
         self.assertEqual((known["way"], known["worked"], known["opened"]), ("Windows 7", True, 1))
         self.assertEqual(switch.ways(moved, facts, known["way"])[0][0], "Windows 7")
+
+
+class Attempt(unittest.TestCase):
+    def worked(self, facts, typed):
+        way = ("Windows 10", ["sh", "-c", "exit 3"], {}, None)
+        with unittest.mock.patch.object(switch, "windows_on_screen", return_value=set()), \
+                unittest.mock.patch.object(switch, "LOG", HERE / "log"), \
+                unittest.mock.patch.dict(os.environ, {"DISPLAY": ":99"}), \
+                unittest.mock.patch.object(sys, "stdout", **{"isatty.return_value": typed, "fileno.return_value": 1}):
+            return switch.attempt(facts, way, HERE, [], lambda: None)[0]
+
+    def test_an_error_before_any_window_is_a_failure(self):
+        window, tool = {"side": "windows", "run": "exe", "console": False}, {"side": "windows", "run": "exe", "console": True}
+        self.assertFalse(self.worked(window, typed=False))
+        self.assertFalse(self.worked(window, typed=True))   # started in a terminal
+        self.assertTrue(self.worked(tool, typed=True))      # a command-line tool's code is its answer
 
 
 class Shortcut(unittest.TestCase):

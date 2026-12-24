@@ -4,7 +4,7 @@
 # Needs mmdebstrap, squashfs-tools, xorriso, mtools, grub-pc-bin, grub-efi-amd64-bin, icoutils,
 # binutils-mingw-w64, qemu-utils, zip and Debian 13's archive keys (KEYRING=file).
 # It writes only below OUTPUT_DIR. The virtual disk of the VMware machine is a file there.
-# KEEP_BASE=1 uses the Debian packages of the last build, COMP=zstd packs faster but larger.
+# KEEP_BASE=1 uses the Debian packages of the last build, COMP=xz makes it a tenth smaller but slower to start.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1/work" "$1/dl"
@@ -160,7 +160,7 @@ mkdir -p "$iso/live" "$iso/boot/grub"
 cp "$root/boot/vmlinuz-$version" "$iso/live/vmlinuz"
 cp "$root/boot/initrd.img-$version" "$iso/live/initrd"
 sed "s/@EXTRA@/${KERNEL_EXTRA:-}/" "$here/boot/grub.cfg" > "$iso/boot/grub/grub.cfg"
-mksquashfs "$root" "$iso/live/filesystem.squashfs" -quiet -no-progress -comp "${COMP:-xz}" -b 1M -wildcards \
+mksquashfs "$root" "$iso/live/filesystem.squashfs" -quiet -no-progress -comp "${COMP:-zstd}" -b 1M -wildcards \
 	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*'
 grub-mkrescue -o "$out/Valcon-Lab.iso" "$iso" -volid VALCON_LAB > "$work/iso.log" 2>&1
 ls -lh "$out/Valcon-Lab.iso"

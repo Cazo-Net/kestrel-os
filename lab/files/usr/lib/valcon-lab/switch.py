@@ -198,6 +198,8 @@ def attempt(facts, way, folder, arguments, worked):
     environment = {**os.environ, **extra}
     environment.setdefault("WINEDEBUG", "fixme-all")
     typed = sys.stdout.isatty() or not os.environ.get("DISPLAY")   # started by a command: its output belongs there
+    # A command-line tool may end with any code. A Windows program made for the screen should have shown a window.
+    own_business = typed and not (facts["run"] == "exe" and not facts.get("console") and os.environ.get("DISPLAY"))
     with LOG.open("w") as log:
         app = subprocess.Popen(command + arguments, cwd=folder, env=environment, stdout=None if typed else log,
                                stderr=None if typed and facts["side"] == "linux" else log)
@@ -207,7 +209,7 @@ def attempt(facts, way, folder, arguments, worked):
                 if seen:
                     worked()
             time.sleep(.4)
-    return app.returncode == 0 or seen or typed or time.monotonic() - began > EARLY, app.returncode
+    return app.returncode == 0 or seen or own_business or time.monotonic() - began > EARLY, app.returncode
 
 
 def open_(path, arguments=()):
