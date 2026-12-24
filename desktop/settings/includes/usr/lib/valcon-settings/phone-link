@@ -4,7 +4,8 @@
 Everywhere else nothing of it runs, so that the network of a client or a café sees neither its
 open ports nor the name that it announces. Valcon Settings puts a chosen network into the
 firewall zone "valcon-phone"; NetworkManager keeps that with the network, and the firewall opens
-KDE Connect's ports on that connection alone. Security mode stops the link too.
+KDE Connect's ports on that connection alone. All cable networks share one connection, so for those
+the router must be a chosen one as well (cables.py). Security mode stops the link too.
 """
 import configparser
 import os
@@ -17,6 +18,9 @@ import gi
 
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import cables  # noqa: E402
 
 ZONE = "valcon-phone"
 NM = "org.freedesktop.NetworkManager"
@@ -39,15 +43,24 @@ def get(bus, name, path, interface, key):
 
 
 def in_chosen_network(bus):
+    """Whether KDE Connect may run, or None while a router has not answered yet."""
+    chosen = False
     for path in get(bus, NM, NM_PATH, NM, "ActiveConnections"):
         try:
             saved = get(bus, NM, path, NM + ".Connection.Active", "Connection")
             settings = call(bus, NM, saved, NM + ".Settings.Connection", "GetSettings")[0]
         except GLib.Error:
             continue    # it ended in this moment
-        if settings["connection"].get("zone") == ZONE:
-            return True
-    return False
+        if settings["connection"].get("zone") != ZONE:
+            continue
+        if settings["connection"]["type"] == "802-3-ethernet":
+            devices = get(bus, NM, path, NM + ".Connection.Active", "Devices")
+            router = cables.router(get(bus, NM, devices[0], NM + ".Device", "Interface")) if devices else ""
+            if router not in cables.chosen().get(settings["connection"]["uuid"], ()):
+                # The firewall is open on this cable, so nothing may listen, not even for a chosen Wi-Fi.
+                return None if router == "" else False
+        chosen = True
+    return chosen
 
 
 def only_the_network():
@@ -85,6 +98,8 @@ class Link:
         except GLib.Error as e:
             print(e.message, file=sys.stderr)
             wanted = False
+        if wanted is None:
+            self.waiting = GLib.timeout_add(2000, self.look)
         if wanted and not self.program:
             only_the_network()
             self.program = subprocess.Popen(["/usr/bin/kdeconnectd"])
@@ -128,10 +143,15 @@ class Link:
 
 def main():
     system = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    link = Link(lambda: not STRICT.exists() and in_chosen_network(system))
+    link = Link(lambda: False if STRICT.exists() else in_chosen_network(system))
     # Another network, or the user chose this one or took it back.
     system.signal_subscribe(NM, "org.freedesktop.DBus.Properties", "PropertiesChanged", NM_PATH, NM, Gio.DBusSignalFlags.NONE, link.look_soon)
     system.signal_subscribe(NM, NM + ".Settings.Connection", "Updated", None, None, Gio.DBusSignalFlags.NONE, link.look_soon)
+    # The cable moved to another network, which NetworkManager can take for the same connection.
+    for part in ("Device", "Device.Wired"):
+        system.signal_subscribe(NM, "org.freedesktop.DBus.Properties", "PropertiesChanged", None, f"{NM}.{part}", Gio.DBusSignalFlags.NONE, link.look_soon)
+    routers = Gio.File.new_for_path(str(cables.FILE)).monitor_file(Gio.FileMonitorFlags.NONE)
+    routers.connect("changed", link.look_soon)
     Gio.bus_watch_name_on_connection(system, NM, Gio.BusNameWatcherFlags.NONE, link.look_soon, link.look_soon)
     strict = Gio.File.new_for_path(str(STRICT.parent)).monitor_directory(Gio.FileMonitorFlags.NONE)
     strict.connect("changed", link.look_soon)

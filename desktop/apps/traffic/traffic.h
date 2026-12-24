@@ -21,28 +21,37 @@ struct count {
 	__u64 bytes[2], packets[2];
 	__u32 pid;		/* the process that made the socket, or 0 if it is older than the counter */
 	char name[16];		/* and its name, because it can be gone by now */
-	__u32 unused;
+	__u32 marks;
 };
+
+/* Marks of a flow over TCP: this computer sent more than the packets that open and close a connection, and the
+ * other one asked for the connection. */
+enum { SPOKE = 1, CALLED = 2 };
 
 struct owner {
 	__u32 pid;
 	char name[16];
 };
 
-/* A socket that was made just now, while its process is still there to be looked at. */
+/* A socket that was made just now, while its process is still there to be looked at, or that was closed. */
 struct made {
-	__u64 cookie;
-	__u32 pid, unused;
+	__u64 cookie, when;	/* when in nanoseconds since the start of the computer, with sleep */
+	__u32 pid, ended;
 };
 
-enum { DNS = 1, TLS };
+/* What a message is that is passed on: an answer from a name server, the two greetings of TLS, the
+ * line that SSH begins with, and that a conversation is QUIC, or HTTP without encryption. */
+enum { DNS = 1, TLS, TLS_ANSWER, SSH, QUIC, HTTP };
 #define SAID 2048
+#define SSH_LINE 128
+#define A_WORD 4	/* of QUIC and HTTP, whose first bytes hold nothing that the user wrote */
 
-/* The start of a message that names an address: an answer from a name server, or a TLS ClientHello. */
+/* The start of such a message. */
 struct said {
 	__u64 cookie;
 	__u8 remote[16];
-	__u32 what, size;
+	__u16 what, way;
+	__u32 size;
 	__u8 data[SAID];
 };
 

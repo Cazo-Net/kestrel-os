@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Tests of the monitor's traffic page: python3 test_traffic.py [folder for screenshots]. Needs a display and python3-psutil."""
+import atexit
 import contextlib
 import csv
 import datetime
+import ipaddress
 import os
 import pathlib
 import random
+import shutil
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -25,7 +29,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QSystemTrayIcon
 
 from valcon_apps import tables, ui, wire
-from valcon_monitor import live, model, traffic, window
+from valcon_monitor import history, live, model, seals, traffic, watch, window
 
 app = QApplication([])
 TCP, UDP, PING = socket.IPPROTO_TCP, socket.IPPROTO_UDP, socket.IPPROTO_ICMP
@@ -40,14 +44,20 @@ def flows(*all_):
     message = struct.pack("=Q", traffic.FLOWS)
     for f in all_:
         f = {"cookie": 1, "group": 0, "remote": "93.184.216.34", "remote_port": 443, "port": 40000, "card": 1, "protocol": TCP,
-             "received": 1000, "sent": 100, "packets": (0, 0), "pid": 0, "name": b""} | f
+             "received": 1000, "sent": 100, "packets": (0, 0), "pid": 0, "name": b"", "marks": 1} | f
         message += traffic.FLOW.pack(f["cookie"], f["group"], raw(f["remote"]), f["remote_port"], f["port"], f["card"], f["protocol"], 0,
-                                     f["received"], f["sent"], *f["packets"], f["pid"], f["name"], 0)
+                                     f["received"], f["sent"], *f["packets"], f["pid"], f["name"], f["marks"])
     return message
 
 
-def said(what, data, cookie=1, remote="93.184.216.34"):
-    return struct.pack("=Q", traffic.NAMES) + traffic.SAID.pack(cookie, raw(remote), what, len(data)) + data
+def said(what, data, cookie=1, remote="93.184.216.34", way=0):
+    return struct.pack("=Q", traffic.NAMES) + traffic.SAID.pack(cookie, raw(remote), what, way, len(data)) + data
+
+
+def sockets(*all_):
+    """A message about sockets that were made or closed: (cookie, seconds from now, process, whether it was closed)."""
+    now = time.clock_gettime(time.CLOCK_BOOTTIME)
+    return struct.pack("=Q", traffic.MADE) + b"".join(traffic.BIRTH.pack(c, int((now + t) * 1e9), pid, ended) for c, t, pid, ended in all_)
 
 
 def second(passed=10 ** 9, missed=0):
@@ -70,6 +80,70 @@ def hello(name):
     with contextlib.suppress(ssl.SSLWantReadError):
         s.do_handshake()
     return out.read()
+
+
+def answer(version, **how):
+    """The first message of a real server that speaks this version, from an exchange inside this program."""
+    folder = pathlib.Path(tempfile.gettempdir()) / f"valcon-test-key-{os.getpid()}"
+    if not folder.exists():
+        folder.mkdir(mode=0o700)
+        atexit.register(shutil.rmtree, folder)
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=x", "-keyout", folder / "k", "-out", folder / "c"],
+                       check=True, capture_output=True)
+    here, there = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    there.load_cert_chain(folder / "c", folder / "k")
+    here.check_hostname, here.verify_mode = False, ssl.CERT_NONE
+    here.maximum_version = version
+    if "ciphers" in how:
+        for side in (here, there):
+            side.set_ciphers(how["ciphers"])
+    to, back = ssl.MemoryBIO(), ssl.MemoryBIO()
+    client, server = here.wrap_bio(back, to), there.wrap_bio(to, back, server_side=True)
+    for side in (client, server):
+        with contextlib.suppress(ssl.SSLWantReadError):
+            side.do_handshake()
+    return back.read()
+
+
+class TestSeals(unittest.TestCase):
+    def test_real_servers(self):
+        new = seals.from_tls(answer(ssl.TLSVersion.TLSv1_3))
+        self.assertEqual((new.name, new.safe), ("TLS 1.3", True))
+        self.assertRegex(new.about, r"^(AES-256-GCM|ChaCha20-Poly1305|AES-128-GCM)  ·  X25519")
+        self.assertEqual("ML-KEM" in new.about, "quantum" in new.note)
+        old = seals.from_tls(answer(ssl.TLSVersion.TLSv1_2, ciphers="ECDHE-RSA-AES128-GCM-SHA256"))
+        self.assertEqual(old, seals.Seal("TLS 1.2", "AES-128-GCM  ·  ECDHE"))
+        stolen = seals.from_tls(answer(ssl.TLSVersion.TLSv1_2, ciphers="AES256-GCM-SHA384"))
+        self.assertEqual((stolen.about, stolen.safe), ("AES-256-GCM  ·  RSA", True))
+        self.assertIn("No forward secrecy", stolen.note)
+
+    @staticmethod
+    def made_up(version, cipher):
+        return bytes((22, 3, 1, 0, 42, 2, 0, 0, 38)) + struct.pack("!H", version) + bytes(33) + struct.pack("!H", cipher) + bytes(1)
+
+    def test_old_ones(self):
+        for version, cipher, name, about in ((0x0301, 0x002F, "TLS 1.0", "AES-128-CBC  ·  RSA"), (0x0300, 0x0005, "SSL 3.0", "RC4  ·  RSA"),
+                                             (0x0303, 0x000A, "TLS 1.2", "3DES  ·  RSA")):
+            seal = seals.from_tls(self.made_up(version, cipher))
+            self.assertEqual((seal.name, seal.about, seal.safe), (name, about, False))
+        self.assertEqual(seals.from_tls(self.made_up(0x0303, 0xABCD)).about, "cipher ABCD")
+
+    def test_ssh(self):
+        self.assertEqual(seals.from_ssh(b"SSH-2.0-OpenSSH_10.0p2 Debian-7\r\n"), seals.Seal("SSH 2", "OpenSSH_10.0p2"))
+        self.assertTrue(seals.from_ssh(b"SSH-1.99-x\n").safe)
+        self.assertFalse(seals.from_ssh(b"SSH-1.5-x\n").safe)
+        self.assertEqual(seals.from_ssh(b"SSH-\x1b[31m").name, "SSH")
+
+    def test_junk(self):
+        chance, good = random.Random(2), answer(ssl.TLSVersion.TLSv1_3)
+        for n in range(min(len(good), 1500)):
+            seals.from_tls(good[:n])
+        for _ in range(3000):
+            bad = bytearray(good)
+            for _ in range(chance.randint(1, 6)):
+                bad[chance.randrange(200)] = chance.randrange(256)
+            seals.from_tls(bytes(bad))
+            seals.from_ssh(b"SSH-" + chance.randbytes(20))
 
 
 class TestNames(unittest.TestCase):
@@ -215,13 +289,94 @@ class TestTraffic(unittest.TestCase):
     def test_a_short_program(self):
         """The kernel of today gives no names, so a new socket is told at once, and its program can be gone when the bytes are counted."""
         p = self.process(20, "curl", exe="/usr/bin/curl", terminal=5) | {"cookie": 5, "name": b""}
-        self.told(struct.pack("=Q", traffic.MADE) + traffic.BIRTH.pack(5, 20, 0) + traffic.BIRTH.pack(6, 21, 0))
+        self.told(sockets((5, 0, 20, 0), (6, 0, 21, 0)))
         for file in (self.top / "proc/20").iterdir():
             file.unlink()
         self.t.programs.all.clear()
         found = self.told(flows(p))
         self.assertEqual(set(found), {("curl", "93.184.216.34", False)})
         self.assertEqual(list(self.t.talks[0].app.files), ["/usr/bin/curl"])
+
+    def test_short_connections(self):
+        """Each one is kept with its length, also if it was closed before its bytes were counted."""
+        p = self.process(20, "x")
+        self.told(sockets((5, -.30, 20, 0), (5, -.05, 0, 1)), flows(p | {"cookie": 5}), sockets((6, 0, 20, 0)), flows(p | {"cookie": 6}))
+        one, two = self.t.log
+        self.assertAlmostEqual(one.ended - one.began, .25, places=3)
+        self.assertAlmostEqual(one.began, time.time() - .3, delta=.2)
+        self.assertEqual((one.place, one.bytes, one.service(), two.ended), ("93.184.216.34", [1000, 100], "Web (HTTPS)", None))
+        self.told(sockets((6, 4, 0, 1)), flows(p | {"cookie": 6, "received": 0, "sent": 40}))   # it says goodbye after it was closed
+        self.assertAlmostEqual(two.ended - two.began, 4, delta=.5)   # each message counts from its own moment, which slow machines notice
+        self.assertEqual((two.bytes, len(self.t.log), self.t.talks[0].links), ([1000, 140], 2, 2))
+
+    def test_connections_that_fail(self):
+        p = self.process(20, "x") | {"marks": 0}
+        self.told(sockets((5, -9, 20, 0), (6, -9, 20, 0), (7, -9, 20, 0)), flows(
+            p | {"cookie": 5, "received": 0, "sent": 180, "packets": (0, 3)}, p | {"cookie": 6, "received": 40, "sent": 60, "packets": (1, 1)},
+            p | {"cookie": 7, "received": 60, "sent": 164, "packets": (1, 3)}))
+        self.assertEqual([link.fate() for link in self.t.log], ["No answer", "Refused", ""])
+
+    def test_someone_connects(self):
+        """The first packets reach the socket that waits, and the others the one that the program gets."""
+        server = self.process(40, "server") | {"port": 50001, "remote_port": 50000, "received": 60, "sent": 60}
+        called = {"marks": traffic.CALLED}
+        self.told(flows(server | called | {"cookie": 1}, server | called | {"cookie": 1, "remote": "9.9.9.9"}))
+        self.told(sockets((2, .5, 0, 1)), flows(server | {"cookie": 2, "pid": 0, "name": b"", "received": 500}))
+        self.assertEqual([(x.address, x.incoming, x.bytes, bool(x.ended)) for x in self.t.log],
+                         [("93.184.216.34", True, [560, 120], True), ("9.9.9.9", True, [60, 60], False)])
+        for both in ((called | {"cookie": 1}, {"cookie": 3}), ({"cookie": 4}, called | {"cookie": 1})):    # whatever comes first
+            before = len(self.t.log)
+            self.listen((50001, "0.0.0.0", 0))
+            self.told(*(flows(server | f | {"remote": f"9.9.8.{before}"}) for f in both))
+            self.assertEqual(len(self.t.log), before + 1)
+            self.t.log.pop()
+        self.told(flows(server | called | {"cookie": 1, "remote": "9.9.7.1"}, {"cookie": 9, "remote": "9.9.7.1", "port": 50001, "remote_port": 50000}))
+        self.assertEqual(self.t.log.pop().bytes, [1060, 160])      # its program had closed it before anyone could look
+        self.told(sockets((1, 1, 0, 1)))
+        self.t.log[1].began -= 9
+        self.assertEqual([x.fate() for x in self.t.log], ["", "Not accepted"])
+        self.assertGreaterEqual({(t.name, t.incoming, t.links) for t in self.t.talks}, {("93.184.216.34", True, 1), ("9.9.9.9", True, 1)})
+
+    def test_encryption(self):
+        p = self.process(20, "x")
+        new = answer(ssl.TLSVersion.TLSv1_3)
+        self.told(sockets(*((c, 0, 20, 0) for c in range(1, 7))), said(traffic.TLS, hello("a.example"), cookie=1, way=1), said(traffic.HTTP, b"GET ", cookie=2, way=1),
+                  said(traffic.SSH, b"SSH-2.0-mine\r\n", cookie=3, way=1), said(traffic.QUIC, b"\xc0\0\0\0", cookie=5, way=1),
+                  flows(*(p | {"cookie": c, "remote": f"9.9.9.{c}", "remote_port": 80 if c == 2 else 4000, "protocol": UDP if c == 5 else TCP, "marks": int(c != 6)} for c in range(1, 7))))
+        self.assertEqual([link.encryption() for link in self.t.log], ["TLS", "None", "SSH 2", "Not known", "QUIC", ""])
+        self.told(said(traffic.TLS_ANSWER, new, cookie=1), said(traffic.SSH, b"SSH-2.0-theirs\r\n", cookie=3))
+        self.assertEqual([(link.seal.name, link.seal.about) for link in self.t.log if link.port == 4000 and link.seal][1:2], [("SSH 2", "theirs")])
+        found = {t.name: t for t in self.t.talks}
+        self.assertEqual((found["a.example"].seal.name, found["a.example"].tls, found["9.9.9.2"].clear(), found["9.9.9.2"].tls), ("TLS 1.3", True, True, False))
+        self.assertEqual(self.t.encryption(found["9.9.9.4"]), "Not known")
+        self.told(said(traffic.TLS, hello("proxy.example"), cookie=2, way=1), said(traffic.TLS_ANSWER, new, cookie=2))   # CONNECT to a proxy, and then TLS
+        self.assertTrue(self.t.log[1].seal.safe)
+
+    def test_a_name_that_comes_late(self):
+        """The first packets of a slow connection are counted before its greeting."""
+        p = self.process(20, "x")
+        self.told(sockets((1, 0, 20, 0), (2, 0, 20, 0)), flows(p | {"cookie": 1, "marks": 0}, p | {"cookie": 2, "marks": 0}))
+        self.told(said(traffic.TLS, hello("a.example"), cookie=1), flows(p | {"cookie": 1}))
+        self.told(said(traffic.TLS, hello("a.example"), cookie=2), flows(p | {"cookie": 2}))
+        talk, = self.t.talks
+        self.assertEqual((talk.name, talk.total, talk.links, talk.others, {link.place for link in self.t.log}), ("a.example", [4000, 400], 2, 0, {"a.example"}))
+        self.told(said(traffic.TLS, hello("b.example"), cookie=3), flows(p | {"cookie": 3}), flows(p | {"cookie": 4, "remote": "9.9.9.9"}))
+        self.told(said(traffic.TLS, hello("b.example"), cookie=4), flows(p | {"cookie": 4, "remote": "9.9.9.9"}))
+        self.assertEqual(sorted((t.name, t.links, t.total[0]) for t in self.t.talks), [("a.example", 2, 4000), ("b.example", 2, 3000)])
+
+    def test_rhythm(self):
+        p = self.process(20, "x")
+        now = time.time()
+        with mock.patch.object(traffic.time, "time") as clock:
+            for n in range(8):
+                clock.return_value = now + n * 60 + n % 2
+                self.told(flows(p | {"cookie": n + 1}))
+            for n, gap in enumerate((1, 30, 31, 90, 200, 201, 400)):
+                clock.return_value = now + gap
+                self.told(flows(p | {"cookie": n + 50, "remote": "9.9.9.9"}))
+        steady, other = self.t.talks
+        self.assertAlmostEqual(steady.rhythm(), 60, delta=1.1)
+        self.assertEqual(other.rhythm(), 0)
 
     def test_the_kernel(self):
         p = self.process(20, "x")
@@ -303,11 +458,11 @@ class TestTraffic(unittest.TestCase):
             record.tick()
             record.flush()
         kept = {f.name: list(csv.reader(f.read_text().splitlines())) for f in folder.iterdir()}
-        self.assertEqual({k: [(r[0], r[1], r[-2]) for r in rows[1:]] for k, rows in kept.items()},
+        self.assertEqual({k: [(r[0], r[1], r[-4]) for r in rows[1:]] for k, rows in kept.items()},
                          {"2026-12-22.csv": [("2026-12-22 23:58", "'=x", "12"), ("2026-12-22 23:59", "'=x", "3")], "2026-12-23.csv": []})
         self.assertEqual([oct(f.stat().st_mode & 0o777) for f in (folder, folder / "2026-12-22.csv")], ["0o700", "0o600"])
         rows = self.t.rows()
-        self.assertEqual((rows[0][2], rows[1][2], rows[1][-2:]), ("Program", "=x", (1015, 400)))
+        self.assertEqual((rows[0][2], rows[1][2], rows[1][-4:-2]), ("Program", "=x", (1015, 400)))
         with open(self.top / "t.csv", "w", newline="") as f:
             tables.write(f, rows)
         self.assertEqual(list(csv.reader((self.top / "t.csv").read_text().splitlines()))[1][2], "'=x")
@@ -318,6 +473,102 @@ class TestTraffic(unittest.TestCase):
         with mock.patch.object(traffic.Record, "FOLDER", self.top / "kept"), self.assertRaises(OSError):
             traffic.Record(self.t)
         self.assertFalse((self.top / "elsewhere").exists())
+
+
+class TestWatch(TestTraffic):
+    """What is new and what is not protected."""
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.top / "known/known.json"
+        patch = mock.patch.object(watch.Watch, "FILE", self.file)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.w = self.t.watch = watch.Watch()
+        self.t.owners.find = lambda address: {"9": ("Quad9", "CH"), "8": ("Google", "US"), "1": ("Private network", "")}.get(address[0], ("Other", "DE"))
+
+    def words(self):
+        found = [f.words for f in self.w.findings]
+        self.w.findings.clear()
+        return found
+
+    def test_new_things(self):
+        old, new = self.process(20, "old"), self.process(21, "new")
+        self.told(flows(old | {"cookie": 1, "remote": "9.9.9.9"}))
+        self.told(flows(old | {"cookie": 2, "remote": "8.8.8.8"}))
+        self.assertEqual((self.words(), self.w.learning), ([], watch.LEARN - 2))   # it learns
+        self.w.beats = watch.LEARN + 5
+        self.told(flows(old | {"cookie": 3, "remote": "8.8.4.4"}))
+        self.assertEqual(self.words(), [])
+        self.told(flows(old | {"cookie": 4, "remote": "5.5.5.5"}, new | {"cookie": 5, "remote": "9.9.9.9"}))
+        self.assertEqual(sorted(self.words()), ["new uses the network for the first time. It talks to 9.9.9.9.", "old reached a network that it never used before: Other, DE (5.5.5.5)."])
+        self.told(flows(new | {"cookie": 6, "remote": "8.8.8.8"}))
+        self.assertEqual(self.words(), [])        # it is only just known, so all of its networks are new
+        self.assertEqual((len(self.w.take()), self.w.take()), (2, []))
+
+    def test_it_remembers_without_saying_what(self):
+        self.told(flows(self.process(20, "secret-name") | {"remote": "9.9.9.9"}))
+        self.w.beats = watch.LEARN + 5
+        self.w.save()
+        text = self.file.read_text()
+        for word in ("secret", "9.9.9.9", "Quad9"):
+            self.assertNotIn(word, text)
+        self.assertEqual([oct(f.stat().st_mode & 0o777) for f in (self.file, self.file.parent)], ["0o600", "0o700"])
+        again = watch.Watch()
+        self.assertEqual((again.learning, again.is_new("app", next(iter(self.t.apps)))), (0, False))
+        self.assertTrue(again.is_new("app", "another"))
+        again.forget()
+        self.assertEqual((self.file.exists(), again.learning), (False, watch.LEARN))
+
+    def test_a_damaged_file(self):
+        self.file.parent.mkdir()
+        for text in ("", "[]", "{}", '{"key": "zz", "seconds": 1, "known": {}}', '{"key": "00", "seconds": "x", "known": []}', "\0" * 100):
+            self.file.write_text(text)
+            self.assertEqual((watch.Watch().beats, watch.Watch().known), (0, {}))
+
+    def test_a_folder_that_cannot_be_written(self):
+        self.file.parent.write_text("in the way")
+        self.w.save()
+        self.told(flows(self.process(20, "x")))
+
+    def test_what_is_not_protected(self):
+        p = self.process(20, "x")
+        old = TestSeals.made_up(0x0301, 0x002F)
+        self.told(said(traffic.HTTP, b"GET ", cookie=1), said(traffic.HTTP, b"GET ", cookie=2), said(traffic.TLS_ANSWER, old, cookie=3),
+                  flows(p | {"cookie": 1, "remote": "8.8.8.8"}, p | {"cookie": 2, "remote": "192.168.1.5"}, p | {"cookie": 3, "remote": "9.9.9.9"}))
+        self.told(flows(p | {"cookie": 4, "remote": "8.8.8.8"}))
+        found = sorted((f.words, f.urgent) for f in self.w.findings)
+        self.assertEqual([u for _, u in found], [False, True])
+        self.assertIn("x talks to 8.8.8.8 without encryption", found[0][0])
+        self.assertIn("x uses TLS 1.0 with 9.9.9.9", found[1][0])
+
+    def test_browsers_terminals_and_temporary_folders(self):
+        self.w.beats = watch.LEARN + 5
+        curl, evil = self.process(30, "curl", terminal=5), self.process(31, "evil", exe="/tmp/.x/evil")
+        self.told(flows(curl | {"cookie": 1}, evil | {"cookie": 2}))
+        found = {f.words: f.urgent for f in self.w.findings}
+        self.assertEqual(sorted(found.values()), [False, True, True])
+        self.assertTrue(any("temporary folder" in w for w in found))
+        self.w.findings.clear()
+        (self.top / "files/browser.desktop").write_text("[Desktop Entry]\nName=B\nCategories=Network;WebBrowser;\n")
+        browser = self.process(32, "browser", self.USER + "app-browser@1.service")
+        self.told(flows(browser | {"cookie": 3}))
+        self.w.beats += watch.LEARN
+        self.w.findings.clear()
+        self.told(flows(browser | {"cookie": 4, "remote": "9.9.9.9"}, curl | {"cookie": 5, "remote": "9.9.9.9"}))
+        self.assertEqual(self.words(), [])     # they are there to reach what is new
+
+    def test_someone_calls(self):
+        server = self.process(40, "sshd", "system.slice/ssh.service")
+        self.listen((22, "0.0.0.0", 0))
+        mine = server | {"port": 22, "remote_port": 50000, "pid": 0, "name": b""}
+        self.told(flows(server | {"cookie": 1}), flows(mine | {"cookie": 2, "remote": "192.168.1.5"}))
+        self.w.beats += watch.LEARN + 5
+        self.w.findings.clear()
+        self.told(flows(mine | {"cookie": 3, "remote": "192.168.1.6"}))
+        self.assertEqual(self.words(), [])
+        self.told(flows(mine | {"cookie": 4, "remote": "9.9.9.9"}))
+        self.assertEqual(self.words(), ["A computer from a network that is new here connected to ssh: Quad9, CH (9.9.9.9)."])
 
 
 class TestCounter(unittest.TestCase):
@@ -398,7 +649,8 @@ class TestPage(unittest.TestCase):
         self.answers = NMCLI % ("WPA2", "30 (disconnected)")
         for patch in (mock.patch.object(live, "Counter", lambda: traffic.Counter(path)), mock.patch.object(sys, "argv", ["x", "--traffic"]),
                       mock.patch.object(live.Page, "ask_network", lambda page: page.show_network(live.networks(self.answers))),
-                      mock.patch.object(traffic.Record, "FOLDER", pathlib.Path(self.tmp.name, "kept"))):
+                      mock.patch.object(traffic.Record, "FOLDER", pathlib.Path(self.tmp.name, "kept")),
+                      mock.patch.object(watch.Watch, "FILE", pathlib.Path(self.tmp.name, "known/known.json"))):
             patch.start()
             self.addCleanup(patch.stop)
         self.w = window.Window()
@@ -464,7 +716,7 @@ class TestPage(unittest.TestCase):
         self.second(*self.busy(1))
         self.assertEqual({a.title for a in self.t.apps.values()}, {"Firefox ESR", "Thunderbird", "curl", "systemd-timesyncd", "helper"})
         video = next(t for t in self.t.talks if t.name == "video.example.net")
-        self.assertEqual([self.cell(video, c) for c in (0, 1, 3, 4, 5)], ["Firefox ESR", "video.example.net", "Web (HTTPS)", "4.8 MB/s", "41.0 kB/s"])
+        self.assertEqual([self.cell(video, c) for c in (0, 1, 3, 5, 6)], ["Firefox ESR", "video.example.net", "Web (HTTPS)", "4.8 MB/s", "41.0 kB/s"])
         self.assertEqual(self.page.net_name.text(), "Wi-Fi “Caf: Nord”")
         self.assertEqual(self.page.net_note.text(), "Signal 72 %  ·  192.168.1.20")
         self.shot("traffic-all")
@@ -556,13 +808,116 @@ class TestPage(unittest.TestCase):
         self.second(*self.busy())
         self.page.copy_summary()
         text = QApplication.clipboard().text()
-        self.assertIn("Firefox ESR: 2.5 MB received, 44.9 kB sent\n  video.example.net (185.60.216.35, Web (HTTPS)): 2.4 MB received, 41.0 kB sent", text)
+        self.assertIn("Firefox ESR: 2.5 MB received, 44.9 kB sent\n  video.example.net (185.60.216.35, Web (HTTPS), TLS): 2.4 MB received, 41.0 kB sent", text)
         self.assertIn("45.33.32.156 (45.33.32.156, Web, usually not encrypted)", text)
         path = f"{self.tmp.name}/t.csv"
         with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(path, "")):
             self.page.save_table()
         rows = list(csv.DictReader(pathlib.Path(path).read_text().splitlines()))
         self.assertEqual((rows[0]["Other computer"], rows[0]["Received bytes"], os.stat(path).st_mode & 0o777), ("video.example.net", "2400000", 0o600))
+
+    def test_a_new_connection_shows_at_once(self):
+        """Not only once its first second is over."""
+        self.there.send(flows({"pid": 21, "cookie": 9}))
+        self.wait(30, lambda: self.page.rows)
+        self.assertEqual((self.t.beat, [r.text(0) for r in self.page.rows.values()]), (0, ["curl"]))
+        self.assertIn("93.184.216.34", self.page.stream.nodes[1])
+
+    def test_history(self):
+        h = self.page.history
+        self.second(*self.busy(), sockets((8, -.2, 21, 0), (8, -.1, 0, 1)),
+                    flows({"pid": 21, "cookie": 8, "remote": "9.9.9.9", "received": 0, "sent": 60, "packets": (0, 1), "marks": 0}))
+        self.page.history_button.click()
+        self.assertEqual(h.table.topLevelItemCount(), 8)
+        row = next(r for link, r in h.rows.items() if link.address == "9.9.9.9")
+        self.assertEqual([row.text(i) for i in (1, 2, 3, 5, 7)], ["100 ms", "curl", "9.9.9.9", "No answer", "60 B"])
+        self.second(flows({"pid": 21, "cookie": 10, "remote": "9.9.9.10"}))
+        self.assertEqual((h.table.topLevelItemCount(), h.table.topLevelItem(0).text(3)), (9, "9.9.9.10"))
+        h.table.setCurrentItem(row)
+        self.assertEqual((self.page.title.text(), self.page.facts["Connections"][1].text()), ("9.9.9.9", "1, no answer"))
+        self.shot("history-now")
+        self.w.search.setText("github")
+        self.assertEqual([h.table.topLevelItem(i).text(3) for i in range(h.table.topLevelItemCount())], ["api.github.com"])
+        self.w.search.clear()
+        self.assertEqual(h.table.topLevelItemCount(), 9)
+        spot = QPointF(20, 40)
+        for expected in (0, 9):
+            app.sendEvent(h.chart, QMouseEvent(QEvent.Type.MouseButtonPress, spot, h.chart.mapToGlobal(spot), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                                               Qt.KeyboardModifier.NoModifier))
+            if expected:
+                self.assertEqual(h.table.topLevelItemCount(), 9)
+            else:
+                self.assertIsNotNone(h.chart.part)
+        self.page.history_button.click()
+        self.assertEqual((self.page.views.currentIndex(), self.page.title.text()), (0, "This computer"))
+
+    def test_a_recorded_day(self):
+        traffic.Record.FOLDER.mkdir()
+        lines = [("Time", *traffic.Traffic.COLUMNS[:-2])]      # as the first version wrote it, and today's lines after that
+        lines += [(f"2026-12-20 {h:02}:{m:02}", "=x" if m % 2 else "Firefox ESR", "/usr/bin/x", "Incoming" if m == 3 else "Outgoing", f"site{m}.example", "9.9.9.9", "Quad9", "CH",
+                   "Web (HTTPS)", 1000 * h * (m + 1), 100 * m, *(("TLS 1.3", 2) if h > 12 else ())) for h in range(8, 20) for m in range(0, 60, 7)]
+        with open(traffic.Record.FOLDER / "2026-12-20.csv", "w", newline="") as f:
+            tables.write(f, [*lines, ("junk",), ("2026-12-20 9", 1, 2)])
+        (traffic.Record.FOLDER / "other.csv").write_text("x")
+        self.page.toggle_history()
+        h = self.page.history
+        self.assertEqual([h.days.itemText(i) for i in range(h.days.count())], ["Now: every connection", "Recorded on 2026-12-20"])
+        h.days.setCurrentIndex(1)
+        h.turn()
+        self.assertEqual((h.table.topLevelItemCount(), len(h.entries)), (108, 108))
+        self.assertEqual({e.program for e in h.entries}, {"=x", "Firefox ESR"})
+        self.assertEqual(self.page.title.text(), "Recorded on 2026-12-20")
+        self.shot("history-day")
+        first = h.table.topLevelItem(0)
+        self.assertEqual((first.text(0)[:3], first.text(5)), ("19:", "TLS 1.3"))
+        h.table.setCurrentItem(first)
+        self.assertEqual((self.page.title.text(), self.page.facts["Country"][1].text()), (first.text(3), "Switzerland"))
+        self.second(*self.busy())       # what is counted now doesn't disturb it
+        self.assertEqual(h.table.topLevelItemCount(), 108)
+        self.w.escape()
+        self.assertEqual(self.page.title.text(), "Recorded on 2026-12-20")
+
+    def test_a_long_history(self):
+        self.page.toggle_history()
+        for part in range(12):
+            self.second(*(flows(*({"pid": 21, "cookie": part * 1000 + i + 1, "remote": f"10.{part}.{i >> 8}.{i & 255}"} for i in range(n, n + 250))) for n in (0, 250)))
+        h = self.page.history
+        self.assertEqual((len(self.t.log), h.table.topLevelItemCount()), (traffic.LOG, history.SHOWN))
+        start = time.process_time()
+        for _ in range(5):
+            h.tick()
+        print(f"\nWith {traffic.LOG:,} connections in the history, an update of it takes {(time.process_time() - start) / 5 * 1000:.0f} ms")
+
+    def test_warnings(self):
+        w = self.page.watch
+        self.assertIn("learns what is usual", self.page.findings_more.text())
+        w.beats = watch.LEARN + 5
+        with mock.patch.object(self.w, "isActiveWindow", return_value=True), mock.patch.object(self.w, "warn") as warn:
+            self.second(*self.busy())
+        warn.assert_not_called()                 # the user sees it in the window
+        text = "\n".join(f.text() for f in self.page.findings)
+        self.assertIn("Thunderbird uses the network for the first time", text)
+        self.assertIn("helper runs from a temporary folder", text)
+        self.shot("warnings")
+        self.w.hide()
+        self.programs[25] = p = model.Process()
+        p.pid, p.started, p.name, p.unit, p.exe, p.uid, p.terminal = 25, 1, "<b>new</b>", "", "/usr/bin/new", 1000, False
+        with mock.patch.object(window.QProcess, "startDetached") as told:
+            self.second(flows({"pid": 25, "cookie": 77}))
+        self.assertIn("&lt;b&gt;new&lt;/b&gt; uses the network for the first time", told.call_args[0][1][-1])
+
+    def test_connections_page(self):
+        """It knows how connections are encrypted."""
+        self.second(*self.busy(), said(traffic.TLS_ANSWER, answer(ssl.TLSVersion.TLSv1_3), cookie=4))
+        s = model.Socket()
+        s.kind, s.local, s.port, s.remote, s.remote_port, s.state = "TCP", ipaddress.ip_address("10.0.0.2"), 40000, ipaddress.ip_address("140.82.121.5"), 443, "Connected"
+        s.uid, s.inode, s.pid, s.name = os.getuid(), "5", None, ""
+        with mock.patch.object(model, "sockets", return_value=[s]):
+            self.w.open("network")
+        row, = self.w.links.values()
+        self.assertEqual([row.text(i) for i in (0, 4)], ["curl", "TLS 1.3"])
+        self.assertIn("AES", row.toolTip(4))
+        self.shot("connections")
 
     def test_record(self):
         self.assertFalse(traffic.Record.FOLDER.exists())

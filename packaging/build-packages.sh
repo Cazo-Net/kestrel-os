@@ -7,16 +7,21 @@
 #                          ships switched off and turns itself on by itself only once the
 #                          server serves updates that the key verifies (tests/test_updates_auto.sh).
 # valcon-cli               the "valcon" command from ../cli
+# valcon-system            what changed in Valcon's own files since the image of 24 December 2026.
+#                          The image brings those files without a package, so this is how an update
+#                          reaches a Valcon that is already installed. See update-files.sh.
 #
-# VERSION_SUFFIX is added to the version, for example +1 for a fix between releases.
+# VERSION_SUFFIX is added to the version, for example +1 for an update between releases.
+# Only then valcon-system is built: an image already has the files that it brings.
 # REPO_URL replaces the update server's address, for tests.
 set -eu
-[ $# = 2 ] || { sed -n '2,10s/^# \?//p' "$0"; exit 2; }
+[ $# = 2 ] || { sed -n '2,16s/^# \?//p' "$0"; exit 2; }
 top=$(cd "$(dirname "$0")/.." && pwd)
 keyring=$1
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 # Debian sorts 0.1.0~alpha before 0.1.0, as it should.
+update=${VERSION_SUFFIX:-} arch=all
 version=$(tr - '~' < "$top/VERSION")${VERSION_SUFFIX:-}
 url=${REPO_URL:-https://valcon.cazonet.org/apt}
 work=$(mktemp -d)
@@ -31,7 +36,7 @@ package() {
 	cat > "$work/$1/DEBIAN/control" <<END
 Package: $1
 Version: $version
-Architecture: all
+Architecture: $arch
 Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>
 Section: admin
 Priority: optional
@@ -102,7 +107,14 @@ END
 # an update would switch the source off again.
 mkdir -p "$d/DEBIAN"
 printf '%s\n' /etc/apt/sources.list.d/valcon.sources /etc/apt/apt.conf.d/50valcon-updates > "$d/DEBIAN/conffiles"
-package valcon-archive-keyring "gpgv, curl" "Valcon update server and its public key"
+# Every Valcon has the keyring, so this is what brings the package below to the ones that don't have it.
+package valcon-archive-keyring "gpgv, curl${update:+, valcon-system (= $version)}" "Valcon update server and its public key"
 
 install -Dm755 "$top/cli/valcon" "$work/valcon-cli/usr/bin/valcon"
 package valcon-cli "python3, ca-certificates" "Valcon command line: scan a domain through a CAZO server"
+
+[ -n "$update" ] || exit 0
+sh "$top/packaging/update-files.sh" "$work/valcon-system"
+install -Dm755 "$top/packaging/valcon-system.postinst" "$work/valcon-system/DEBIAN/postinst"
+arch=amd64
+package valcon-system "python3$(sh "$top/packaging/update-files.sh" --needs | sed 's/^/, /' | tr -d '\n')" "Updates of Valcon's own apps and settings"

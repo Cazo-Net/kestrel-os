@@ -228,8 +228,9 @@ def main():
 
 
 def attack(vm, check):
-    _, out = vm.run("/usr/sbin/sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict")
-    check("Everyone has basic kernel protection", out.split() == ["1", "1"], out.replace("\n", " "))
+    _, out = vm.run("/usr/sbin/sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict net.core.bpf_jit_harden dev.tty.ldisc_autoload; "
+                    "cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
+    check("Everyone has basic kernel protection", out.split() == ["1", "1", "1", "0", "0"], out.replace("\n", " "))
     vm.run("mkdir -p ~/clients ~/Downloads; echo secret > ~/clients/report.txt; echo '<h1>Downloaded page</h1>' > ~/Downloads/page.html")
     # Open the port in the everyday firewall, where there is one.
     vm.run(f"command -v firewall-cmd && sudo firewall-cmd --add-port={PORT}/tcp")

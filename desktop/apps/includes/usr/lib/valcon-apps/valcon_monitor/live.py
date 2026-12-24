@@ -13,12 +13,15 @@ from valcon_apps import tables, ui
 from valcon_apps.ui import Card, box, button, label, plain
 
 from .chart import Chart, Key
+from .history import Entry, History, lasted
 from .model import size
 from .rows import Role, Row, table
 from .stream import Stream
 from .traffic import Counter, NoCounter, Record, Traffic
+from .watch import Watch
 
-FACTS = ("Program", "Program file", "Address", "Network", "Country", "Service", "Encryption", "Began with", "Goes through", "Received", "Sent", "First seen", "Last seen")
+FACTS = ("Program", "Program file", "Address", "Network", "Country", "Service", "Encryption", "Connections", "Rhythm", "Began with", "Goes through",
+         "Received", "Sent", "First seen", "Last seen")
 HONEST = "A name is the one that the program asked for. Networks and countries come from a list on this computer, which can be out of date."
 
 
@@ -52,6 +55,8 @@ class Page(QWidget):
         super().__init__()
         self.window_ = window
         self.traffic = self.counter = self.notifier = self.record = None
+        self.watch = Watch()
+        self.look_back = None            # the line of the history that the side is about, if it is not live
         self.pick = (None, None, None)   # a program, the name of a computer, and whether that one called
         self.rows, self.moved = {}, set()
         self.sorted = True
@@ -74,29 +79,32 @@ class Page(QWidget):
         self.net_icon.setFixedSize(32, 32)
         self.net_name, self.net_note = label("This computer", "strong", wrap=False), label("", "note", wrap=False)
         self.now = [label("0 B/s", "title", wrap=False) for _ in range(2)]
-        self.record_button = button("Record", self.toggle_record, "media-record", tip="Keep a table on this computer of who talked to whom, one line a minute (Ctrl+R)")
+        self.record_button = button("Record", self.toggle_record, "media-record", tip="Keep a table on this computer of who talked to whom, one line a minute, and go on watching when the window is closed (Ctrl+R)")
         self.record_button.setCheckable(True)
+        self.history_button = button("History", self.toggle_history, "view-history", tip="Look back at every connection, and at the days that you recorded (Ctrl+H)")
+        self.history_button.setCheckable(True)
         self.save_button = button("Save", lambda: None, "document-save")
         menu = QMenu(self.save_button)
         menu.addAction(QIcon.fromTheme("edit-copy"), "Copy a summary", self.copy_summary)
         menu.addAction(QIcon.fromTheme("document-save-as"), "Save as a table…\tCtrl+S", self.save_table)
         menu.addSeparator()
         menu.addAction(QIcon.fromTheme("folder-open"), "Open the recordings", self.open_recordings)
+        menu.addAction(QIcon.fromTheme("edit-clear-history"), "Forget what is usual…", self.forget)
         self.save_button.setMenu(menu)
         numbers = [p for i, word in enumerate(("received", "sent")) for p in (Key(self.chart, i), self.now[i], label(word, "note", wrap=False), 16)]
         for i in (3, 7):
             numbers[i] = QWidget()
             numbers[i].setFixedWidth(12)
-        head = box(self.net_icon, box(self.net_name, self.net_note, gap=2), 1, *numbers, self.record_button, self.save_button, across=True, margins=(16, 12, 16, 12))
+        head = box(self.net_icon, box(self.net_name, self.net_note, gap=2), 1, *numbers, self.history_button, self.record_button, self.save_button, across=True, margins=(16, 12, 16, 12))
 
         self.stream = Stream()
         self.stream.chosen.connect(lambda app, name: self.choose(app, name, None))
-        self.table = table(("Program", "Talks to", "Network", "Service", "Received", "Sent", "Total"), wide=1)
-        for i, w in ((0, 160), (2, 190), (3, 110), (4, 84), (5, 84), (6, 84)):
+        self.table = table(("Program", "Talks to", "Network", "Service", "Encryption", "Received", "Sent", "Total"), wide=1)
+        for i, w in ((0, 160), (2, 190), (3, 110), (4, 90), (5, 84), (6, 84), (7, 84)):
             self.table.setColumnWidth(i, w)
         self.table.installEventFilter(self)
         self.table.setRootIsDecorated(False)
-        self.table.sortByColumn(6, Qt.SortOrder.DescendingOrder)
+        self.table.sortByColumn(7, Qt.SortOrder.DescendingOrder)
         self.table.header().sortIndicatorChanged.connect(lambda *_: self.sort())
         self.table.currentItemChanged.connect(self.row_chosen)
         left = QSplitter(Qt.Orientation.Vertical)
@@ -105,6 +113,11 @@ class Page(QWidget):
         left.setSizes([330, 230])
         left.setStretchFactor(0, 1)
         left.setChildrenCollapsible(False)
+        self.history = History(self)
+        self.history.chosen.connect(self.entry_chosen)
+        self.views = QStackedWidget()
+        self.views.addWidget(left)
+        self.views.addWidget(self.history)
 
         self.title, self.note = label("", "title"), label("", muted=True)
         self.chart.setMinimumHeight(110)
@@ -117,13 +130,16 @@ class Page(QWidget):
             self.facts[name] = label(name, muted=True, wrap=False), label("", select=True)
             grid.addWidget(self.facts[name][0], i, 0, Qt.AlignmentFlag.AlignTop)
             grid.addWidget(self.facts[name][1], i, 1)
+        self.findings = [label("") for _ in range(5)]
+        self.findings_more = label("", "note")
+        self.findings_card = Card(label("Worth knowing", "strong"), *self.findings, self.findings_more, margins=12)
         self.most = [(label("", wrap=False), label("", muted=True, wrap=False)) for _ in range(6)]
         self.most_title = label("", "strong")
         self.most_card = Card(self.most_title, *(box(a, 1, b, across=True) for a, b in self.most), margins=12, gap=4)
         self.program_button = button("Show the program", self.show_program)
-        self.all_button = button("Show everything", lambda: self.choose(None, None, None))
+        self.all_button = button("Show everything", self.everything)
         self.missed = label("", "note")
-        side = box(self.title, self.note, self.chart, Card(grid, margins=12), self.most_card, box(self.program_button, self.all_button, 1, across=True), 1,
+        side = box(self.title, self.note, self.chart, self.findings_card, Card(grid, margins=12), self.most_card, box(self.program_button, self.all_button, 1, across=True), 1,
                    self.missed, label(HONEST, "note"), margins=16, gap=10)
         area = QScrollArea()
         area.setWidgetResizable(True)
@@ -134,7 +150,7 @@ class Page(QWidget):
         area.setWidget(inside)
         area.setMinimumWidth(320)
         split = QSplitter()
-        split.addWidget(left)
+        split.addWidget(self.views)
         split.addWidget(area)
         split.setSizes([780, 340])
         split.setStretchFactor(0, 1)
@@ -143,7 +159,8 @@ class Page(QWidget):
 
     def eventFilter(self, watched, event):
         if watched is self.table and event.type() == QEvent.Type.Resize:
-            self.table.setColumnHidden(2, event.size().width() < 900)   # the side panel has it too
+            for column, room in ((2, 990), (4, 800)):   # the side panel has them too
+                self.table.setColumnHidden(column, event.size().width() < room)
         return super().eventFilter(watched, event)
 
     # Starting and stopping
@@ -158,7 +175,7 @@ class Page(QWidget):
             self.fail(str(e))
             return
         w = self.window_
-        self.traffic = Traffic(w.programs, w.apps, w.load)
+        self.traffic = Traffic(w.programs, w.apps, w.load, watch=self.watch)
         self.table.clear()
         self.rows, self.moved = {}, set()
         self.notifier = QSocketNotifier(self.counter.fileno(), QSocketNotifier.Type.Read, self)
@@ -173,6 +190,7 @@ class Page(QWidget):
             self.notifier.setEnabled(False)
             self.notifier.deleteLater()
             self.counter.close()
+            self.watch.save()
         self.counter = self.notifier = None
 
     def fail(self, why):
@@ -203,12 +221,20 @@ class Page(QWidget):
             self.end_record()
             self.fail(str(e))
             return
+        seen = self.isVisible() and self.window_.windowHandle().isExposed()
         if not any(second):
+            if seen and 0 < self.traffic.news < 50 and not self.window_.busy:   # a new connection shows before its first second is over
+                self.traffic.show_early()
+                self.refresh()
             return
         self.patience.start()
         if self.record:
             self.keep(self.record.tick)
-        if self.isVisible() and self.window_.windowHandle().isExposed():
+        self.traffic.news = 0
+        found = self.watch.take()
+        if found and not (seen and self.window_.isActiveWindow()):
+            self.window_.warn(found)
+        if seen:
             self.refresh()
 
     # Showing
@@ -217,15 +243,20 @@ class Page(QWidget):
         t = self.traffic
         for w, n in zip(self.now, t.now):
             w.setText(size(n, "/s"))
-        self.stream.busy = self.window_.busy
-        self.stream.show_talks(t.talks, t.beat, self.words)
-        self.fill_table()
+        if self.views.currentIndex():
+            self.history.tick()
+        else:
+            self.stream.busy = self.window_.busy
+            self.stream.show_talks(t.talks, t.beat, self.words)
+            self.fill_table()
         self.fill_side()
 
     def words(self, talk):
         """How the picture names a computer: its name, a note, and whether the note is a warning."""
         if talk.clear():
-            return self.traffic.place(talk), "Usually not encrypted", True
+            return self.traffic.place(talk), "Not encrypted" if talk.seal else "Usually not encrypted", True
+        if talk.seal and not talk.seal.safe:
+            return self.traffic.place(talk), f"{talk.seal.name}, which is not safe", True
         owner, code = self.owner(talk)
         return self.traffic.place(talk), "  ·  ".join(filter(None, (owner, country(code)))) or talk.service(), False
 
@@ -250,17 +281,31 @@ class Page(QWidget):
             row = self.rows[talk] = Row(self.table)
             row.setData(0, Role.UserRole, talk)
             row.setIcon(0, ui.program_icon(talk.app.icon))
-            for i in (4, 5, 6):
+            for i in (5, 6, 7):
                 row.setTextAlignment(i, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         place, (owner, code), service, total = self.traffic.place(talk), self.owner(talk), talk.service(), sum(talk.total)
-        lock = "object-locked" if talk.tls else "object-unlocked" if talk.clear() else ""
+        seal = self.traffic.encryption(talk)
+        lock = "object-unlocked" if talk.clear() or talk.seal and not talk.seal.safe else "object-locked" if talk.tls else ""
         if row.lock != lock:
             row.lock = lock
             row.setIcon(1, QIcon.fromTheme(lock))
-            row.setToolTip(1, "Encrypted with TLS" if talk.tls else "Usually not encrypted, so others on the way can read it" if lock else "")
-        row.show((talk.app.title.casefold(), place, owner, service, *talk.now, total),
-                 (talk.app.title, place + (" (it called)" if talk.incoming else ""), owner, service, *(size(n, "/s") if n else "" for n in talk.now), size(total)))
+        tip = self.sealed(talk) if lock else ""
+        if row.toolTip(1) != tip:
+            row.setToolTip(1, tip)
+        row.show((talk.app.title.casefold(), place, owner, service, seal, *talk.now, total),
+                 (talk.app.title, place + (" (it called)" if talk.incoming else ""), owner, service, seal, *(size(n, "/s") if n else "" for n in talk.now), size(total)))
         self.sift(row)
+
+    @staticmethod
+    def sealed(talk):
+        """How a talk is encrypted, in full."""
+        if talk.seal:
+            return talk.seal.words
+        if talk.tls:
+            return "Begins with TLS"
+        if talk.clear():
+            return "Usually none, so others on the way can read it"
+        return "Not known: it did not begin with TLS, SSH or HTTP" if talk.unknown else ""
 
     def sort(self):
         header = self.table.header()
@@ -277,6 +322,8 @@ class Page(QWidget):
     def search(self):
         for row in self.rows.values():
             self.sift(row)
+        if self.views.currentIndex():
+            self.history.fill()
 
     # What the user selected
 
@@ -286,7 +333,7 @@ class Page(QWidget):
             self.choose(talk.app, talk.name, talk.incoming)
 
     def choose(self, app, name, incoming):
-        self.pick = (app, name, incoming)
+        self.pick, self.look_back = (app, name, incoming), None
         self.stream.select(app, name)
         mine = self.selected()
         self.table.blockSignals(True)
@@ -304,11 +351,15 @@ class Page(QWidget):
         return sorted(found, key=lambda t: sum(t.total), reverse=True)
 
     def fill_side(self):
+        if self.views.currentIndex() and self.history.day:
+            self.fill_past()
+            return
         t, (app, name, _), talks = self.traffic, self.pick, self.selected()
         if not talks and any(p is not None for p in self.pick):   # it was added up with others
             self.choose(None, None, None)
             return
         whole = app is None and name is None
+        self.chart.show()
         self.chart.show_values(t.history(None if whole else talks))
         first = talks[0] if talks else None
         self.title.setText("This computer" if whole else t.place(first) if name is not None else app.title)
@@ -327,10 +378,24 @@ class Page(QWidget):
             owner, code = self.owner(first)
             facts["Address"] = ", ".join(addresses[:3]) + (f" and {len(addresses) - 3} more" if len(addresses) > 3 else "")
             facts["Network"], facts["Country"], facts["Service"] = owner, country(code), first.service()
-            facts["Encryption"] = "Begins with TLS" if first.tls else "Usually none, so others on the way can read it" if first.clear() else ""
+            facts["Encryption"] = self.sealed(first)
+            if first.links and not first.others:
+                last, beat = first.last[-1] if first.last else None, first.rhythm()
+                how = "" if not last else last.fate() or (f"the last took {lasted(last.ended - last.began)}" if last.ended and last.watched else "")
+                facts["Connections"] = f"{first.links:,}" + (f", {how[:1].lower() + how[1:]}" if how else "")
+                facts["Rhythm"] = f"About every {lasted(beat)}. Programs that report to a server do that, such as mail, and so does malware." if beat else ""
             facts["Began with"] = "The other computer called" if first.incoming else ""
             facts["Goes through"] = ", ".join(sorted({t.card_name(c) for talk in talks for c in talk.cards} - {""}))
         facts["Received"], facts["Sent"] = size(received), size(sent)
+        self.fill_facts(facts)
+        self.fill_findings(app, name)
+        self.fill_most(whole or app is None, talks if not (app and name is not None) else [])
+        self.program_button.setVisible(bool(app and app.processes))
+        self.all_button.setVisible(not whole)
+        self.missed.setVisible(t.missed > 0)
+        self.missed.setText(f"{size(t.missed)} passed too fast to tell whose they were.")
+
+    def fill_facts(self, facts):
         for key, (caption, value) in self.facts.items():
             text = plain(facts[key], 600) if key != "Program file" else facts[key]
             if value.text() != text:
@@ -338,11 +403,45 @@ class Page(QWidget):
             if value.isHidden() != (not text):
                 caption.setVisible(bool(text))
                 value.setVisible(bool(text))
-        self.fill_most(whole or app is None, talks if not (app and name is not None) else [])
-        self.program_button.setVisible(bool(app and app.processes))
-        self.all_button.setVisible(not whole)
-        self.missed.setVisible(t.missed > 0)
-        self.missed.setText(f"{size(t.missed)} passed too fast to tell whose they were.")
+
+    def fill_findings(self, app, name):
+        """What deserves a look, the newest first. Of what came at the same moment, the most important first, as only a few have room."""
+        found = [f for f in reversed(self.watch.findings) if (app is None or f.app is app) and (name is None or f.name == name)]
+        found.sort(key=lambda f: (int(f.when), f.urgent), reverse=True)
+        learning = self.watch.learning if app is None and name is None else 0
+        more = len(found) - len(self.findings)
+        note = f"and {more} more" if more > 0 else ""
+        if learning:
+            note = f"It learns what is usual here for {lasted(learning)} more, and then says when a program does something new."
+        self.findings_card.setVisible(bool(found or learning))
+        for w, f in zip(self.findings, [*found[:5], *[None] * 5]):
+            w.setVisible(f is not None)
+            text = f"{clock(f.when)}  {f.words}" if f else ""
+            if w.text() != text:
+                w.setText(text)
+        self.findings_more.setVisible(bool(note))
+        self.findings_more.setText(note)
+
+    def fill_past(self):
+        """The side for a recorded day, or for one line of it."""
+        e, facts = self.look_back, dict.fromkeys(FACTS, "")
+        self.chart.hide()
+        self.findings_card.hide()
+        self.missed.hide()
+        self.program_button.hide()
+        self.all_button.setVisible(e is not None)
+        self.title.setText(plain(e.place, 253) if e else self.history.days.currentText())
+        self.note.setText(time.strftime("%Y-%m-%d %H:%M", time.localtime(e.began)) if e else "")
+        if e:
+            facts |= {"Program": e.program, "Program file": e.file, "Address": e.address, "Network": e.owner, "Country": country(e.country) or e.country,
+                      "Service": e.about, "Encryption": e.seal, "Connections": f"{e.count:,} new in this minute" if e.count else "",
+                      "Began with": "The other computer called" if e.incoming else ""}
+        some, sums = [e] if e else self.history.entries, {}
+        facts["Received"], facts["Sent"] = (size(sum(x.bytes[way] for x in some)) for way in (0, 1))
+        for x in [] if e else some:
+            sums[x.program] = sums.get(x.program, 0) + sum(x.bytes)
+        self.fill_facts(facts)
+        self.show_most("Programs", sums)
 
     def fill_most(self, by_app, talks):
         """Who has the most traffic: the programs, or the computers that a program talks to."""
@@ -350,8 +449,11 @@ class Page(QWidget):
         for talk in talks:
             key = talk.app.title if by_app else self.traffic.place(talk)
             sums[key] = sums.get(key, 0) + sum(talk.total)
+        self.show_most("Programs" if by_app else "Most traffic with", sums)
+
+    def show_most(self, title, sums):
         self.most_card.setVisible(bool(sums))
-        self.most_title.setText("Programs" if by_app else "Most traffic with")
+        self.most_title.setText(title)
         top = sorted(sums.items(), key=lambda s: s[1], reverse=True)
         for (name, value), found in zip(self.most, [*top[:6], *[None] * 6]):
             name.setVisible(found is not None)
@@ -359,6 +461,38 @@ class Page(QWidget):
             if found:
                 name.setText(name.fontMetrics().elidedText(plain(found[0], 200), Qt.TextElideMode.ElideMiddle, 200))
                 value.setText(size(found[1]))
+
+    # Looking back
+
+    def toggle_history(self):
+        """Change between now and what was."""
+        on = self.views.currentIndex() == 0 and self.traffic is not None
+        self.history_button.setChecked(on)
+        self.views.setCurrentIndex(int(on))
+        if on:
+            self.history.open()
+        else:
+            self.choose(None, None, None)
+            self.refresh()
+
+    def entry_chosen(self, entry):
+        """The user selected a line of the history."""
+        if isinstance(entry, Entry) or entry is None:
+            self.pick, self.look_back = (None, None, None), entry
+            self.fill_side()
+        else:
+            self.choose(entry.app, entry.talk.name, entry.incoming)
+
+    def everything(self):
+        self.history.table.setCurrentItem(None)
+        self.choose(None, None, None)
+
+    def forget(self):
+        if ui.ask(self, "Forget what is usual?", "Valcon Monitor then learns again which programs use the network and where they go. Recordings stay.", "Forget"):
+            try:
+                self.watch.forget()
+            except OSError as e:
+                ui.tell(self, "The file could not be deleted", plain(e.strerror))
 
     def show_program(self):
         app = self.pick[0]
@@ -465,7 +599,7 @@ class Page(QWidget):
             for x in talks[:20]:
                 owner, code = self.owner(x)
                 about = ", ".join(filter(None, (next(iter(x.addresses), ""), owner, country(code), x.service(), "it called" if x.incoming else "",
-                                                "usually not encrypted" if x.clear() else "")))
+                                                ("not encrypted" if x.seal else "usually not encrypted") if x.clear() else x.seal.name if x.seal else "")))
                 lines.append(f"  {t.place(x)} ({about}): {size(x.total[0])} received, {size(x.total[1])} sent")
             if len(talks) > 20:
                 lines.append(f"  and {len(talks) - 20} more")

@@ -22,6 +22,8 @@
 #define MOST 8		/* monitors at the same time */
 #define ROOM 4000000	/* bytes that a monitor may be behind */
 #define AT_ONCE 512	/* flows in one message */
+#define LOOK 250000000LL	/* nanoseconds between two looks at the counters */
+#define LOOKS 4		/* in each second */
 
 static struct pollfd at[1 + MOST + 1];	/* the listening socket, the monitors, and then the new sockets */
 static int count;
@@ -87,7 +89,7 @@ static int name(void *unused, void *data, size_t size)
 	return 0;
 }
 
-/* Collect the sockets that were made since the last look, to tell of them all at once. */
+/* Collect the sockets that were made or closed since the last look, to tell of them all at once. */
 static struct made fresh[AT_ONCE];
 static int births;
 
@@ -155,7 +157,7 @@ int main(int argc, char **argv)
 	struct bpf_program *p;
 	struct ring_buffer *names, *made;
 	libbpf_print_fn_t print;
-	int cgroup, flows, missed;
+	int cgroup, flows, missed, looks = 0;
 	long long last, next;
 
 	if (!getenv("LISTEN_FDS") || strcmp(getenv("LISTEN_FDS"), "1")) {
@@ -185,7 +187,7 @@ int main(int argc, char **argv)
 
 	at[0] = (struct pollfd){.fd = LISTEN, .events = POLLIN};
 	last = now();
-	next = last + 1000000000LL;
+	next = last + LOOK;
 	do {
 		long long wait = (next - now()) / 1000000 + 1;
 
@@ -210,16 +212,19 @@ int main(int argc, char **argv)
 		if (at[0].revents)
 			welcome();
 		if (now() >= next) {
-			struct { __u64 passed, missed; } tick = {0};
-			__u32 zero = 0;
-
 			ring_buffer__consume(names);
 			drain(flows);
-			bpf_map_lookup_elem(missed, &zero, &tick.missed);
-			tick.passed = now() - last;
-			last += tick.passed;
-			next = last + 1000000000LL;
-			tell(TICK, &tick, sizeof(tick));
+			if (++looks == LOOKS) {
+				struct { __u64 passed, missed; } tick = {0};
+				__u32 zero = 0;
+
+				bpf_map_lookup_elem(missed, &zero, &tick.missed);
+				tick.passed = now() - last;
+				last += tick.passed;
+				tell(TICK, &tick, sizeof(tick));
+				looks = 0;
+			}
+			next = last + (looks + 1) * LOOK;
 		}
 	} while (count);
 	return 0;

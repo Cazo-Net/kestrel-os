@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+# The image compiles Valcon's Python files without a check of their age, so an old compiled file would
+# go on running in the place of the new source.
+dpkg -L valcon-system | sed -n 's|^\(/usr/lib/valcon.*\)/[^/]*\.py$|\1|p' | sort -u | while read -r folder; do
+	python3 -m compileall -q -f -l --invalidation-mode unchecked-hash "$folder"
+done
+
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
+fi
+
+# Ready-made machines from before 24 December 2026, 08:17 UTC: leave out the kernel's check of its clocks, which can
+# stand still in the first second of a start on a very slow machine. See desktop/vm/setup-disk.sh.
+if [ -z "$2" ] && [ -f /etc/default/grub.d/virtual-machine.cfg ] && [ ! -e /etc/default/grub.d/virtual-machine-clock.cfg ]; then
+	echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX tsc=nowatchdog"' > /etc/default/grub.d/virtual-machine-clock.cfg
+	update-grub
+fi
+exit 0
