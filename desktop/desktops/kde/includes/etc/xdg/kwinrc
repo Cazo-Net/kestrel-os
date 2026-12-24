@@ -26,7 +26,7 @@ magiclampEnabled=true
 ElectricBorderPushbackPixels=0
 
 [Effect-magiclamp]
-AnimationDuration=700
+AnimationDuration=460
 
 [TabBox]
 LayoutName=com.cazonet.valcon.windows
