@@ -1,0 +1,42 @@
+# Updates between images
+
+An image brings most of Valcon's own files without a Debian package. So an update for systems that are already
+installed comes as packages, built from the same repository.
+
+| Package | Brings |
+| --- | --- |
+| `valcon-system` | Every file of Valcon in `/usr` that changed since the image of 24 December 2026 |
+| `valcon-archive-keyring` | The update server's address and public key. An update of it needs `valcon-system`, which is how systems that never had that package get it |
+| `valcon-cli` | The `valcon` command |
+| `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own |
+
+## Build an update
+
+On Debian 13, with the repository's whole history:
+
+    VERSION_SUFFIX=+1 ./build-packages.sh valcon-archive-keyring.pgp OUT
+    VERSION_SUFFIX=+1 ../desktop/tools/build-packages.sh OUT tools    # as root in a container
+
+Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
+Monitor changed, the first command compiles it and needs `clang gcc make libbpf-dev`.
+
+`update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
+to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a
+way of its own in `valcon-system.postinst`, or a package of its own.
+
+## Test it
+
+    tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
+    ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
+
+The second one installs the update from a server on this computer, restarts, and goes back to before it.
+Without KVM it takes about an hour.
+
+## Publish it
+
+Only when CAZO opens the update server, whose signing steps are in its own repository. Two rules:
+
+- Publish an update and a new image from the same commit. An image built from a newer commit has to come with a higher
+  `VERSION`, or the update would put older files in the place of newer ones.
+- Installed systems offer Valcon's updates in Valcon Settings, Security, Updates. By themselves they install
+  only Debian's security updates.
