@@ -18,6 +18,7 @@ Each folder holds:
 - `new/`: files that are added to the program. Those under `valcon/` make the window, and the ones
   under `autotests/` or `tests/` test that everything in it still does its work.
   `kde-spectacle/new/valcon/litcard.h` draws the cards in QML.
+  `filmpicture.h` beside it shows a finished film where the desktop draws without OpenGL.
 
 `build.sh` takes the source of a program from Debian, applies this and builds the package. The
 tests of the program and Valcon's own run with it, except for `ark` and `gwenview`, which Debian

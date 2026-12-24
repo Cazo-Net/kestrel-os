@@ -12,13 +12,15 @@ index 750b8b6..22ab36d 100644
  Name[ast]=Spectacle
  Name[az]=Spectacle
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index c95d17e..226969c 100644
+index c95d17e..1565008 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -22,6 +22,10 @@ qt_add_qml_module(spectacle URI ${SPECTACLE_QML_URI} DEPENDENCIES QtCore QtQuick
+@@ -22,6 +22,12 @@ qt_add_qml_module(spectacle URI ${SPECTACLE_QML_URI} DEPENDENCIES QtCore QtQuick
  target_sources(spectacle PRIVATE
      ${SPECTACLE_SRCS}
      Main.cpp
++    ../valcon/filmpicture.cpp
++    ../valcon/filmpicture.h
 +    ../valcon/litcard.cpp
 +    ../valcon/litcard.h
 +    ../valcon/look.cpp
@@ -26,7 +28,15 @@ index c95d17e..226969c 100644
      CaptureModeModel.cpp
      CommandLineOptions.cpp
      RecordingModeModel.cpp
-@@ -136,6 +140,7 @@ target_link_libraries(spectacle PRIVATE
+@@ -105,6 +111,7 @@ target_include_directories(spectacle PUBLIC ${OpenCV_INCLUDE_DIRS})
+ target_link_libraries(spectacle PRIVATE
+     Qt::Concurrent
+     Qt::DBus
++    Qt::Multimedia
+     Qt::PrintSupport
+     Qt::Qml
+     Qt::Quick
+@@ -136,6 +143,7 @@ target_link_libraries(spectacle PRIVATE
  # qt_add_qml_module doesn't know how to deal with headers in subdirectories so
  # make sure to add those so the headers can be found.
  target_include_directories(spectacle PRIVATE
@@ -34,7 +44,7 @@ index c95d17e..226969c 100644
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui>"
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui/Annotations>"
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platforms>"
-@@ -173,6 +178,8 @@ qt_target_qml_sources(spectacle
+@@ -173,6 +181,8 @@ qt_target_qml_sources(spectacle
      Gui/LocationCopiedMessage.qml
      Gui/Magnifier.qml
      Gui/MainToolBarContents.qml
@@ -43,7 +53,7 @@ index c95d17e..226969c 100644
      Gui/Outline.qml
      Gui/QRCodeScannedMessage.qml
      Gui/QmlUtils.qml
-@@ -186,6 +193,7 @@ qt_target_qml_sources(spectacle
+@@ -186,6 +196,7 @@ qt_target_qml_sources(spectacle
      Gui/SavedMessage.qml
      Gui/ScreenshotFailedMessage.qml
      Gui/ScreenshotView.qml
@@ -867,6 +877,43 @@ index 58644a9..5f3c00c 100644
 +            }
              text: model.display
              onClicked: SpectacleCore.startRecording(model.recordingMode, Settings.videoIncludePointer)
+         }
+diff --git a/src/Gui/RecordingView.qml b/src/Gui/RecordingView.qml
+index fc7b604..7ded9d2 100644
+--- a/src/Gui/RecordingView.qml
++++ b/src/Gui/RecordingView.qml
+@@ -16,6 +16,7 @@ FocusScope {
+     id: root
+     readonly property bool hasAnimatedImage: animatedImage.status === Image.Ready
+     readonly property bool hasContent: hasAnimatedImage || mediaPlayer.hasVideo
++    readonly property bool withoutOpenGL: GraphicsInfo.api === GraphicsInfo.Software
+     readonly property bool playing: hasAnimatedImage ? animatedImage.playing : mediaPlayer.playing
+ 
+     function togglePlay() {
+@@ -58,15 +59,22 @@ FocusScope {
+ 
+     VideoOutput {
+         id: videoOutput
+-        visible: mediaPlayer.hasVideo
++        visible: mediaPlayer.hasVideo && !root.withoutOpenGL
+         anchors.fill: parent
+         fillMode: VideoOutput.PreserveAspectFit
+     }
+ 
++    // VideoOutput stays empty in a window that is drawn without OpenGL
++    FilmPicture {
++        id: filmPicture
++        visible: root.withoutOpenGL
++        anchors.fill: parent
++    }
++
+     MediaPlayer {
+         id: mediaPlayer
+         source: root.hasAnimatedImage ? "" : SpectacleCore.currentVideo
+-        videoOutput: videoOutput
++        videoOutput: root.withoutOpenGL ? filmPicture : videoOutput
+         onHasVideoChanged: if (hasVideo) {
+             pause();
          }
 diff --git a/src/Gui/ShortcutsTextBox.qml b/src/Gui/ShortcutsTextBox.qml
 index 970f2c4..f2bedd4 100644
