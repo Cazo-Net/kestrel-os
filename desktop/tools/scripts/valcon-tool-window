@@ -1,0 +1,8 @@
+#!/bin/sh
+# The window that a testing tool opens from the Start menu: run the tool, then leave a normal
+# command line, so that one can type the first real command right there.
+trap : INT	# Ctrl+C stops the tool, not the window
+"$@"
+trap - INT
+echo
+exec "${SHELL:-/bin/bash}"
