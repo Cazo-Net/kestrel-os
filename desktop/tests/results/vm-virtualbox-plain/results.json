@@ -1,0 +1,132 @@
+{
+  "file": "valcon-0.1.0-alpha-virtualbox.zip",
+  "kvm": false,
+  "seconds": 884,
+  "checks": [
+    {
+      "check": "The setup opens before the desktop",
+      "passed": true,
+      "detail": "95 s after power on"
+    },
+    {
+      "check": "Nobody can log in before that",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The disk is ready to be encrypted",
+      "passed": true,
+      "detail": "Version: 2 cipher: cipher_null-ecb"
+    },
+    {
+      "check": "The setup finishes",
+      "passed": true,
+      "detail": "24 s, the disk part had 8.8 GiB"
+    },
+    {
+      "check": "The owner logs in with the new password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The backup opens after the welcome tour",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The time zone is the chosen one",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup, its account and the installer are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The setup refuses to run again",
+      "passed": true,
+      "detail": "The setup is finished already."
+    },
+    {
+      "check": "Administration needs the password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The network works",
+      "passed": true,
+      "detail": "connected reachable"
+    },
+    {
+      "check": "Updates write the boot menu to this disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The system has the whole disk",
+      "passed": true,
+      "detail": "62G"
+    },
+    {
+      "check": "No service failed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Nothing listens on the network, apart from address setup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Start 2 asks for the password and opens the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Undo keeps the system as it is",
+      "passed": true,
+      "detail": "Saved as number 1.\nAt the next restart Valcon goes back to: test (24 December, 16:06).\nYour own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting."
+    },
+    {
+      "check": "Start 3 asks for the password and opens the desktop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Every start leaves out the kernel's check of its clocks",
+      "passed": true,
+      "detail": "3 starts in the journal, 21 entries in the start menus"
+    },
+    {
+      "check": "No service was left out because its order is a loop",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Files are still there after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Undo took the system back",
+      "passed": true,
+      "detail": "{\"ok\": true, \"error\": \"\", \"problems\": [], \"interrupted\": false, \"title\": \"test (24 December, 16:06)\"}ls: cannot access '/etc/changed-later': No such file or directory"
+    },
+    {
+      "check": "Private and shared folders have the right permissions",
+      "passed": true,
+      "detail": "700\n1777"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

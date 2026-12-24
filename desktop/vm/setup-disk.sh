@@ -35,6 +35,12 @@ else
 		GRUB_TIMEOUT=2
 		GRUB_DISABLE_OS_PROBER=true
 	EOF
+	# Linux 7.3 checks its clocks against each other, and on a very slow machine that check can stand
+	# still in the first second of a start. In a virtual machine the host looks after the clock.
+	# A real computer keeps the check, because it finds bad clocks.
+	cat > /etc/default/grub.d/virtual-machine-clock.cfg <<-'EOF'
+		GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX tsc=nowatchdog"
+	EOF
 	/usr/share/valcon/finish-install bios valcon-setup "$disk"
 	# While building, the partition is a device of its own, so GRUB can't tell that it needs
 	# to read a partition table. In the virtual machine the disk is /dev/sda.
