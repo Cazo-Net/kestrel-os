@@ -3,6 +3,7 @@
 Each has a folder of its own in ~/.local/share/valcon-windows/apps: "home" belongs to the program and is hostile, so nothing here
 opens a file in it. "app.json" beside it is what Valcon knows about the program.
 """
+import atexit
 import base64
 import contextlib
 import fcntl
@@ -207,11 +208,23 @@ def ask(app, order):
     return True if answer else None
 
 
+told = []
+
+
 def tell(title, text="", icon="valcon-store"):
     """Say something on the desktop. Its text is HTML, so names in it are made harmless."""
     print(title, text, sep="\n", file=sys.stderr)
-    subprocess.Popen(["notify-send", "--app-name=Windows apps", f"--icon={icon}", "--", title, html.escape(text)],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    told.append(subprocess.Popen(["notify-send", "--app-name=Windows apps", f"--icon={icon}", "--", title, html.escape(text)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
+
+
+@atexit.register
+def finish_telling():
+    """Whatever started this process may end its children with it, so the last message gets a moment to arrive. Without a desktop it never would."""
+    end = time.monotonic() + 10
+    for message in told:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            message.wait(max(0, end - time.monotonic()))
 
 
 def open_file(path, folder=False, into=None):

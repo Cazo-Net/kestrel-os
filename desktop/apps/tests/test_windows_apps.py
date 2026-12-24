@@ -239,6 +239,16 @@ class TestApps(Base):
         self.assertEqual(apps.of_file(second).key, app.key)
         self.assertIsNone(apps.older(second))
 
+    def test_the_last_message_arrives(self):
+        """What starts a program may end everything it started, as systemd does, so the message has to be out before."""
+        bin = HOME / "bin"
+        bin.mkdir()
+        (bin / "notify-send").write_text(f"#!/bin/sh\nsleep 1\necho \"$5\" > '{HOME}/told'\n")
+        (bin / "notify-send").chmod(0o755)
+        code = f"import sys; sys.path.insert(0, {str(pathlib.Path(apps.__file__).parents[1])!r}); from valcon_windows import apps; apps.tell('<b> is ready', '<i>')"
+        subprocess.run([sys.executable, "-c", code], env={**os.environ, "PATH": f"{bin}:{os.environ['PATH']}"}, stderr=subprocess.DEVNULL, check=True)
+        self.assertEqual((HOME / "told").read_text(), "&lt;i&gt;\n")
+
     def test_words_from_inside_are_not_believed(self):
         app = self.app(programs=[{"name": "Good App", "path": "a.lnk"}])
         for word in ({"event": "worked", "way": "rm", "program": 0}, {"event": "worked", "way": "Windows 7", "program": 99}, {"event": "programs", "programs": "x"},
