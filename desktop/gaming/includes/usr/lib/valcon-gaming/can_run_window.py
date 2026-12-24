@@ -41,10 +41,12 @@ TITLES = {"locked-start": "The special start", "windows": "Windows"}
 NOTES = {
     "steam": "Steam brings the anti-cheat's part for Linux along.",
     "heroic": "Heroic opens Epic's games. It is in the gaming mode, an account of its own for games.",
+    "heroic-strict": "In Heroic's settings, under Advanced, first allow games with broken or denied anti-cheat. It doesn't install Fortnite until then.",
     "proton": "It runs Windows games from files, in an account of their own.",
     "geforcenow": "The game runs on NVIDIA's computers, and you play it here. NVIDIA's app is in the gaming mode.",
     "windows": "The next start is Windows. After that, the computer starts as usual.",
-    "locked-start": "Only the next start is different: nothing can change the core of the system in it.",
+    "locked-start": "Valcon gets Epic's anti-cheat service from Epic. It is closed source, has all rights, and runs only while such a game does. "
+                    "Only the next start is different: nothing can change the core of the system in it.",
 }
 
 
@@ -140,6 +142,8 @@ class Window(ui.ThemeWatch, QWidget):
             return "Do this in your work account. The gaming account may not change how the computer starts."
         if key == "locked-start" and gaming.status() != "installed":
             return "The game runs in the gaming mode, an account of its own for games. Set that up first."
+        if key == "heroic" and self.found.game and self.found.game.status == "locked":
+            key = "heroic-strict"
         return NOTES[key]
 
     def button_for(self, key):

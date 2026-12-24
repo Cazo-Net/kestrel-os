@@ -173,7 +173,9 @@ in the list in Valcon Settings.
 - **For other programs**, `valcon-gaming can-run --json FILE` prints the answer as one JSON object and ends within about a second. The
   answer is `yes`, `locked-start`, `no`, `unknown`, or `none` if there is no strict anti-cheat. `valcon-gaming can-run FILE` ends with 10 if the user
   chose **Try it anyway**.
-- It was tested with made-up folders that have the names of real games' files, not with the games themselves.
+- **The installer of an anti-cheat alone**, such as FACEIT's or Epic's, is recognized too.
+- On 24 December 2026 it was tried with real files from their makers: the installers of FACEIT, Roblox and the EA app, Epic's anti-cheat service,
+  and Wuthering Waves with its own programs and anti-cheat. The other tests use made-up folders with the names of real games' files. No game was started.
 
 ### Fortnite, Call of Duty and other games that refuse Linux
 
@@ -212,8 +214,21 @@ If all of that is so, **Restart for them** adds a start with the options that Ep
 Debian, and chooses it for the next restart only. Later, it stands in the start menu as **Valcon OS
 for games with strict anti-cheat**. In that start the kernel is locked, so nothing can change it,
 hibernation is off, and tools that need their own kernel modules don't work. The usual start stays
-as it was. In a terminal: `sudo valcon-gaming anticheat`. For a game in a sandbox, such as Heroic's, Epic
-may also ask for a service of its own; its page has the command. Fortnite itself was not tried on Valcon.
+as it was. In a terminal: `sudo valcon-gaming anticheat`.
+
+**Epic's anti-cheat service** comes with that button. A game would install it itself, but that takes an administrator's
+password, which the gaming account may not ask for, and Heroic's sandbox doesn't let the game out. So Valcon downloads Epic's
+[own program](https://www.easy.ac/support/articles#linux-setup) from Epic and lets it install the service for the gaming account:
+
+- It is closed source and has all rights on the computer. It waits without running, starts when a protected game connects to it, and
+  ends with the game. Valcon's image contains nothing of it.
+- Epic changes the file at any time, so there is no checksum to compare. Only Epic's address and its certificate say that it is genuine.
+- In the start for strict anti-cheat, Valcon looks for a newer one half a minute after the computer has started, but not while a game uses it. In the usual start
+  it doesn't.
+- **Remove gaming** removes it, if Valcon brought it.
+
+Then open Heroic in the gaming account. Before Fortnite can be installed, Heroic wants **Allow installation of games with broken or denied
+anticheat** switched on, in its settings under [Advanced](https://heroicgameslauncher.com/fortnite-linux).
 
 **Proof for a game studio.** A studio that blocks Linux can't tell a clean computer from one that was
 prepared for cheating. `valcon-gaming proof` lets it check: the security chip (TPM) signs how the
@@ -287,6 +302,12 @@ processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), 
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
 started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
 big game, no sign-in and no graphics card** was tested. `ntsync` was loaded in Debian's 7.3.4 kernel in QEMU, not used by a game.
+
+**Epic's anti-cheat service** 0.1.7 was tried on 24 December 2026 in QEMU, with Secure Boot, a virtual TPM and IOMMU, in the locked start of Debian's 7.3.8
+kernel. `valcon-gaming anticheat` got it from Epic. In the gaming account, and in a sandbox closed like Heroic's, Epic's program then said
+that it is installed and that the account may use it. The service started when a program connected to it, and ended after it. Without
+Valcon's help, the same account was refused. **Fortnite itself was not started**: that takes an account at Epic, a graphics card and a real computer. So it is
+not known if Epic's check of the computer passes.
 
 NVIDIA's app was installed from its server and started without signing in. It stopped there, because the
 test computer has no graphics card. So signing in, streaming and its look on Wayland were not tested.

@@ -857,6 +857,53 @@ class AntiCheat(ContainerCase):
         self.driver.return_value = "NVIDIA"
         self.assertEqual(self.met(), [False, False, True, False])
 
+    def test_epic_s_service_comes_for_the_gaming_account_and_goes_again(self):
+        """A script stands in for Epic's program, and keeps a note of what it was told."""
+        from valcon_apps import addon
+        place = self.folder()
+        served, notes, tool = place / "easyanticheat_eos", place / "notes", self.folder() / "bin"
+        self.enterContext(mock.patch.object(self.anticheat, "SERVED", served))
+        tool.mkdir()
+        script(tool / "systemctl", f'#!/bin/sh\necho "systemctl $*" >> {notes}\n[ "$2" != is-active ] || [ -e {place}/playing ]\n')
+        script(served, f'#!/bin/sh\necho "$*" >> {notes}\n')
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{tool}:{os.environ['PATH']}"))
+        self.enterContext(mock.patch.object(self.anticheat, "ENTRY", place / "entry"))
+        pathlib.Path("/var/lib/valcon-gaming").mkdir(parents=True, exist_ok=True)
+        real, code = subprocess.run, 9
+
+        def run(command, **options):  # only a real program begins like one, so it can't be a script
+            if str(command[0]).endswith("eos_setup"):
+                self.assertEqual(os.stat(command[0]).st_mode & 0o777, 0o700)
+                self.assertEqual(os.stat(pathlib.Path(command[0]).parent).st_mode & 0o777, 0o700)
+                command = ["sh", "-c", f'echo "$*" >> {notes}; [ "$1" != verify-installation ] || exit {code}', "setup", *command[1:]]
+            return real(command, **options)
+
+        def told():
+            text = notes.read_text() if notes.exists() else ""
+            notes.unlink(missing_ok=True)
+            return text.splitlines()
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=run))
+        came = self.enterContext(mock.patch.object(addon, "download", side_effect=lambda _url, _sum, target: target.write_bytes(b"\x7fELF")))
+        self.anticheat.serve(1234)
+        self.assertTrue(came.call_args.args[0].startswith("https://modules-cdn.eac-prod.on.epicgames.com/"))
+        self.assertEqual(told(), ["verify-installation standalone --uid=1234", "systemctl --quiet is-active easyanticheat_eos.service",
+                                  "install standalone --uid=1234"])
+        (place / "playing").touch()  # a new one would stop the game
+        with self.assertRaisesRegex(addon.Problem, "Close it first"):
+            self.anticheat.serve(1234)
+        self.assertNotIn("install standalone --uid=1234", told())
+        code = 0  # the newest is here
+        self.anticheat.serve(1234)
+        self.assertEqual(told(), ["verify-installation standalone --uid=1234"])
+        came.side_effect = lambda _url, _sum, target: target.write_bytes(b"<html>")
+        with self.assertRaisesRegex(addon.Problem, "not its anti-cheat service"):
+            self.anticheat.serve(1234)
+        self.assertEqual(told(), [])
+        self.anticheat.withdraw({})  # somebody else brought it
+        self.assertEqual(told(), ["systemctl --quiet disable --now valcon-anticheat.timer"])
+        self.anticheat.withdraw({"anticheat_service": True})
+        self.assertEqual(told()[-1], "uninstall standalone")
+
     def test_the_menu_entry_has_the_options(self):
         """GRUB's own part writes the entry. It needs the disk that Valcon started from, so a script stands in for it."""
         entry = (pathlib.Path("/usr/share/valcon-gaming/boot-menu-anticheat")).read_text()

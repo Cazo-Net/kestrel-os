@@ -87,6 +87,8 @@ CHANGES = [
      "It is open source, comes from its makers on GitHub, and is checked. The games and Battle.net are closed source."),
     ("GeForce NOW, if you want it", "Also in the gaming account, NVIDIA's own app for games that run on NVIDIA's computers, such "
      "as Fortnite and Call of Duty. It is closed source, and comes from NVIDIA."),
+    ("Epic's anti-cheat service, if you choose the start for it", "Fortnite needs it. It comes from Epic and is closed source. It has all rights "
+     "on this computer, and runs only while such a game does."),
     ("A part of Linux that helps Windows games", "ntsync, which lets the threads of a game wait for each other faster. Debian "
      "makes and signs it. It starts with the computer, if your kernel has it."),
     ("A frame limit and a frame counter", "Debian's MangoHud, which is loaded into the games of that account only."),
@@ -286,7 +288,7 @@ def remove(delete_games=False, with_drivers=False):
     addon.remove_packages(state, *PACKAGES, drivers.STEAM_PART)
     for target in (SOURCES, PIN, *FILES.values()):
         pathlib.Path(target).unlink(missing_ok=True)
-    anticheat.withdraw()
+    anticheat.withdraw(state)
     reload_logind()
     allow_cron(True, keep_file=state["had_cron_deny"])
     if state["added_i386"] and "i386" in foreign():
@@ -467,7 +469,8 @@ def main():
     get = commands.add_parser("fetch", help="get Steam from its makers, or in the gaming account also Heroic, GeForce NOW, GE-Proton or Battle.net")
     get.add_argument("what", nargs="?", choices=[*LAUNCHERS, "battlenet"], default="steam")
     commands.add_parser("prepare-home", help="in the gaming account: set up its home folder (part of install)")
-    commands.add_parser("anticheat", help="make the next restart one for games with strict anti-cheat (needs an administrator)")
+    strict = commands.add_parser("anticheat", help="make the next restart one for games with strict anti-cheat (needs an administrator)")
+    strict.add_argument("--update", action="store_true", help="only bring Epic's anti-cheat service up to date")
     commands.add_parser("windows", help="make the next restart one into Windows (needs an administrator)")
     prove = commands.add_parser("proof", help="show a game studio how this computer was started (needs an administrator)")
     prove.add_argument("--answer", metavar="FILE", type=pathlib.Path, help="answer the question that the studio sent back")
@@ -499,7 +502,9 @@ def main():
     elif args.command == "anticheat":
         if status() != "installed":
             raise Problem("Add gaming first.")
-        anticheat.offer(DATA)
+        if args.update:
+            return anticheat.serve(account().pw_uid)
+        anticheat.offer(DATA, load(), account().pw_uid)
         say("Restart the computer now. Only that start is meant for games with strict anti-cheat. After it, choose "
             "\"Valcon OS for games with strict anti-cheat\" in the start menu whenever you want one.")
     elif args.command == "windows":

@@ -21,15 +21,15 @@ HOME = pathlib.Path.home()
 YES, LOCKED, NO, UNKNOWN, NONE = "yes", "locked-start", "no", "unknown", "none"
 # How each anti-cheat's files are called. Most of it is from https://github.com/SteamDatabase/FileDetectionRuleSets
 GUARDS = [(name, re.compile(rf"(?:{names})\Z", re.I)) for name, names in (
-    ("Easy Anti-Cheat", r"easyanticheat|easyanticheat_(eos_)?setup\.exe|easyanticheat(_x64)?\.(dll|so)|start_protected_game\.exe"),
+    ("Easy Anti-Cheat", r"easyanticheat|easyanticheat_(eos_)?setup(\.exe)?|easyanticheat(_x64)?\.(dll|so)|start_protected_game\.exe"),
     ("BattlEye", r"battleye|beservice(_x64)?\.exe|beclient(_x64)?\.(dll|so)"),
     ("Riot Vanguard", r"riot vanguard|vgk\.sys|vgc\.exe"),
     ("EA Anti-Cheat", r"eaanticheat\..+\.exe"),
     ("Ricochet", r"randgrid\.sys"),
-    ("FACEIT", r"faceit\.sys|faceitservice\.exe"),
+    ("FACEIT", r"faceit\.sys|faceitservice\.exe|faceit ?(ac)? ?(installer|setup)(_64)?\.exe"),
     ("nProtect GameGuard", r"gameguard|gameguard\.des"),
     ("XIGNCODE3", r"xigncode|.+\.xem"),
-    ("Anti-Cheat Expert", r"anticheatexpert|aceantibotclient|ace-base\.sys"),
+    ("Anti-Cheat Expert", r"anticheatexpert|aceantibotclient|ace-base\.sys|ace-setup(32|64)?\.exe"),
     ("NEAC Protect", r"neacsafe64(_ex)?\.sys"),
     ("miHoYo Protect", r"mhyprot\d?\.sys|hoyokprotect\.sys"),
     ("TenProtect", r"tp3helper\.exe"),
@@ -38,13 +38,17 @@ GUARDS = [(name, re.compile(rf"(?:{names})\Z", re.I)) for name, names in (
 )]
 # With these two, a game's maker allows Linux by putting this file beside the one for Windows.
 FOR_LINUX = re.compile(r"(easyanticheat|beclient)(_x64)?\.so\Z", re.I)
+# These install only the anti-cheat. Games bring them along.
+INSTALLER = re.compile(r"(easyanticheat|faceit|ace-).*(setup|installer)(32|_?64)?(\.exe)?\Z", re.I)
 PROGRAM = re.compile(r"\.(exe|msi)\Z", re.I)
 ENTRIES, FOLDERS, LOOSE, SECONDS = 400, 5, 6, .8
 # Folders that hold many games or none, so what lies in them says nothing about one game.
 SHARED = {"common", "program files", "program files (x86)", "games", "epic games", "ea games", "riot games", "gog games", "drive_c", "downloads", "desktop",
           "documents", "steamapps"}
 # Words that a game's program has in its name beside the game's own.
-ABOUT = re.compile(r"^(install|setup)[ _-]*|[ _-]*(win(32|64)|x64|x86|shipping|launcher|client|installer|install|setup|be|eac)$", re.I)
+ABOUT = re.compile(r"^(install|setup)[ _-]*|[ _-]*(win(32|64)|_64|x64|x86|shipping|launcher|client|installer|install|setup|bootstrapper|player|be|eac)$", re.I)
+# Unreal gives this product name to the small program that starts a game, whichever game it is.
+NO_NAMES = {"bootstrappackagedgame"}
 # These are names of one word that stand for nothing else. Others of one word count only if something beside the file agrees.
 OWN_NAMES = {"fortnite", "valorant", "roblox", "fivem", "2xko"}
 
@@ -66,6 +70,7 @@ class Found:
     guards: list = field(default_factory=list)
     for_linux: bool = False
     owned: str = ""  # the store that this copy is from
+    itself: bool = False  # the file installs the anti-cheat, and is no game
 
 
 @dataclass
@@ -239,6 +244,14 @@ def own_name(stem):
     return stem
 
 
+def unreal(folders):
+    """The top folder of a game that is made with Unreal, or None. Its real program lies in GAME/PROJECT/Binaries/Win64."""
+    for at, folder in enumerate(folders[:-3]):
+        if folder.name.lower() in ("win64", "wingdk") and folder.parent.name.lower() == "binaries":
+            return folders[at + 3]
+    return None
+
+
 def look(path):
     """What this file belongs to. The path is absolute."""
     path = pathlib.Path(os.path.realpath(path))
@@ -246,7 +259,9 @@ def look(path):
         return Found()
     games, in_steam, at_epic = index()
     title, stem = product(path) if PROGRAM.search(path.name) else "", own_name(path.stem)
+    title = "" if plain(title) in NO_NAMES else title
     folders = folders_of(path)
+    base = unreal(folders)
     number = from_steam(folders)
     guards = {name: None for name, files in GUARDS if files.match(path.name)}
     game, for_linux, store, inside = by_steam(number), False, "steam" if number else "", []
@@ -263,11 +278,15 @@ def look(path):
             game = in_steam.get(small(folder / "steam_appid.txt", 32).strip())
         before = game, len(guards), for_linux
         deeper = [name for name in names if name.lower() in ("easyanticheat", "battleye")]
+        if folder == path.parent and "Engine" in names:  # this may be Unreal's starter, with the game itself further down
+            deeper += [f"{name}/Binaries/Win64" for name in names if "." not in name and name != "Engine"][:LOOSE]
+        if folder == base:
+            inside += [own_name(folder.name), *(own_name(name[:-4]) for name in names if PROGRAM.search(name))]
         for name in names + [name for guard in deeper for name in names_in(folder / guard)]:
             for_linux = for_linux or bool(FOR_LINUX.match(name))
             guards.update((guard, None) for guard, files in GUARDS if files.match(name))
         if not number and (store == "epic" and ".egstore" in names or before != (game, len(guards), for_linux)):
-            top = folder.name
+            top = (base or folder).name
     said = [games.get(plain(name)) for name in (title, stem, own_name(title)) if name]
     if not game and guards:
         game = next((game for game in [*said, *(games.get(plain(name)) for name in inside)] if game), None)
@@ -275,7 +294,7 @@ def look(path):
             plain(hit.name) in OWN_NAMES or len(hit.name.split()) > 1):
         game = hit  # such as its installer, which has no anti-cheat beside it yet
     name = game.name if game else clean(title or top or stem or path.name)
-    return Found(game, name, list(guards) or (game.guards if game else []), for_linux, store)
+    return Found(game, name, list(guards) or (game.guards if game else []), for_linux, store, not game and bool(INSTALLER.match(path.name)))
 
 
 # --- What does that mean here? -------------------------------------------------------------------
@@ -312,6 +331,8 @@ def judge(found):
         return Verdict(NONE)
     guard = listed(guards) if guards else "Its anti-cheat"
     status = game.status if game else ""
+    if found.itself:
+        return judge_installer(guards[0])
     if status == "locked":
         return judge_locked(found)
     if status == "runs" or not game and found.for_linux:
@@ -331,6 +352,17 @@ def judge(found):
     return Verdict(UNKNOWN, f"{name} may not run on Linux", text, name, guards, [], elsewhere(name))
 
 
+def judge_installer(guard):
+    """The file is an anti-cheat without its game."""
+    runs, total = record().get(guard, (0, 0))
+    if not runs or guard == "FACEIT":  # the games on the list run without FACEIT's own program, on their makers' servers
+        return Verdict(NO, f"{guard} doesn't run on Linux", "This installs the anti-cheat itself, and its maker has made it for Windows only.", guard, [guard],
+                       [], elsewhere(guard))
+    return Verdict(UNKNOWN, f"{guard} comes with its games", "This installs only the anti-cheat, and it does nothing without a game. Each game brings the "
+                   f"part that fits. {runs} of {total} games with it on the list run on Linux. Open the game itself, and Valcon says if it is one of them."
+                   + " For games that check the whole start, Valcon gets Epic's service by itself." * (guard == "Easy Anti-Cheat"), guard, [guard])
+
+
 def judge_locked(found):
     """The game runs only on a computer whose whole start it can check."""
     import anticheat
@@ -340,8 +372,12 @@ def judge_locked(found):
     if missing:
         return verdict(f"{name} can't run here yet", f"Its anti-cheat checks how the whole computer was started. {len(missing)} of its conditions "
                        f"{'is' if len(missing) == 1 else 'are'} not met.", ways=others)
+    if anticheat.strict() and anticheat.served():
+        return verdict(f"{name} can run now", "The computer was started the way that its anti-cheat asks for, and Epic's service for it is here.",
+                       ways=stores(found.game) + others)
     if anticheat.strict():
-        return verdict(f"{name} can run now", "The computer was started the way that its anti-cheat asks for.", ways=stores(found.game) + others)
+        return verdict(f"{name} needs one more part", "The computer was started the right way, but Epic's service for the anti-cheat is missing.",
+                       ways=[["locked-start", "Get it and restart"], *others])
     return verdict(f"{name} needs a special start", "This computer meets the conditions. Restart once into the start that its anti-cheat accepts. After that, "
                    "the computer starts as usual.", ways=[["locked-start", "Restart for it"], *others])
 

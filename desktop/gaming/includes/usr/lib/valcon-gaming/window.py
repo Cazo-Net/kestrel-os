@@ -182,12 +182,13 @@ class Offer(Stage):
     def show_anticheat(self, problem=""):
         found = anticheat.checks()
         missing = [(name, text) for name, good, text in found if not good]
-        if anticheat.strict():
+        if anticheat.strict() and anticheat.served():
             text, button = "This start is made for them. Go to the gaming account and play.", None
         elif missing:
             text, button = missing[0][1], None
         else:
-            text = "Some games only run when they can check the whole start of the computer. Yours qualifies."
+            text = "Some games only run when they can check the whole start of the computer. Yours qualifies. Valcon also gets Epic's anti-cheat " \
+                   "service from Epic. It is closed source, has all rights, and runs only while such a game does."
             button = Main("Restart for them", self.start_strict)
         self.fill(Words("Strict anti-cheat", "title"), 12, Words(problem or text, "lead", accent=bool(problem or missing)),
                   *([26, button] if button else []), 12, Link("Epic's conditions", partial(browse, anticheat.EPIC)),
