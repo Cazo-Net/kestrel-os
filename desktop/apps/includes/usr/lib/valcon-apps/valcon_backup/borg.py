@@ -272,6 +272,9 @@ class Repo:
             raise BorgError("The disk was disconnected before the end.", "Disconnected")
         if error.kind.startswith("ConnectionClosed") and "ssh: " not in str(error):
             error = self._ask_ssh(error)
+        elif error.kind == "ConnectionBrokenWithHint":   # also when ssh never got there and ended just before Borg's first words to it
+            again = self._ask_ssh(BorgError("", "ConnectionClosed"))
+            error = again if "ssh: " in str(again) or again.kind != "ConnectionClosed" else error
         elif error.kind == "KeyChanged" and "ssh-keygen" not in str(error):   # Borg missed the end, with the command that accepts the new key
             again = self._ask_ssh(BorgError("", "ConnectionClosed"))
             error = again if again.kind == "KeyChanged" else error
