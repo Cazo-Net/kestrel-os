@@ -118,6 +118,8 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal reset
 
 The prompt is the folder on the accent color, then the git branch and the Python environment.
+As root (`sudo -i`, `sudo -s`, `su`) it looks the same, but in red and with the word "root". It keeps to the
+default style there, because root reads no settings that a user can change.
 How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
 brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
