@@ -54,9 +54,16 @@ class Waiting(unittest.TestCase):
         self.assertGreater(self.clock, self.admin["PATIENCE"])
 
     def test_other_errors_show_at_once(self):
-        with self.assertRaisesRegex(SystemExit, "^E: Unable to fetch"):
-            self.apt("E: Failed to fetch x\nE: Unable to fetch some archives")
+        with self.assertRaisesRegex(SystemExit, "^E: Not enough space"):
+            self.apt("W: Something\nE: Not enough space")
         self.assertEqual((self.asked, self.clock), (1, 0))
+
+    def test_names_the_download_that_failed(self):
+        with self.assertRaises(SystemExit) as end:
+            self.apt("E: Failed to fetch https://host/apt/pool/a_1.0~x%2B1_all.deb?Signature=a%2Fb&c=d  403  Forbidden [IP: 1.2.3.4 443]\n"
+                     "E: Failed to fetch http://deb.debian.org/debian/pool/b_2_amd64.deb  Unable to connect to deb.debian.org:80:\n"
+                     "E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?")
+        self.assertEqual(end.exception.code, "a_1.0~x+1_all.deb could not be downloaded: 403  Forbidden [IP: 1.2.3.4 443]. 1 more failed too.")
 
     def test_page_sees_a_lock_that_it_may_not_open(self):
         with tempfile.NamedTemporaryFile() as lock, mock.patch.object(updates, "LOCKS", (pathlib.Path(lock.name), pathlib.Path("/none"))):

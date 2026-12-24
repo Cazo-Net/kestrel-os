@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 
 os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
@@ -62,6 +63,10 @@ def in_turn(*command):
     until = time.monotonic() + PATIENCE
     while (done := run(*command, check=False)).returncode:
         if not re.search("^E: (Could not get lock|Unable to acquire the dpkg frontend lock)", done.stderr, re.M):
+            # apt's last line only says that a download failed. The lines before it name the file and the reason.
+            if missing := re.findall(r"^E: Failed to fetch \S*/([^/?\s]+)\S*\s+(.+)", done.stderr, re.M):
+                more = f" {len(missing) - 1} more failed too." if len(missing) > 1 else ""
+                sys.exit(f"{urllib.parse.unquote(missing[0][0])} could not be downloaded: {missing[0][1].strip().rstrip('.')}.{more}")
             sys.exit((done.stderr.strip() or done.stdout.strip() or f"{command[0]} failed").splitlines()[-1])
         if time.monotonic() > until:
             sys.exit("Another program is still installing something, so nothing was changed. Try again later.")
