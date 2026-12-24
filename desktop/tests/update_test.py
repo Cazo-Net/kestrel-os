@@ -8,7 +8,7 @@ A server on this computer offers the packages, signed with a key made for the te
 installs them from Valcon Settings, restarts, and goes back to before the update. The disk itself is
 not changed. Needs apt-utils, gpg, qemu-utils and what vm_test.py needs. Results go to tests/results/update/.
 """
-import argparse, functools, http.server, json, os, pathlib, shutil, subprocess, threading, time
+import argparse, base64, functools, http.server, json, os, pathlib, shutil, struct, subprocess, threading, time
 
 import vm_test
 from install_test import SLOW, wait_desktop
@@ -16,6 +16,9 @@ from install_test import SLOW, wait_desktop
 USER, PASSWORD = vm_test.USER, vm_test.PASSWORD
 KEYRING, SOURCE = "/usr/share/keyrings/valcon-archive-keyring.pgp", "/etc/apt/sources.list.d/valcon.sources"
 PORT = 8791
+# The start of a 64-bit program with a window. It is only looked at, not run.
+PROGRAM = (b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HH12xHHH", 0x8664, 0, 240, 2, 0x20b) + bytes(66)
+           + struct.pack("<H", 2) + bytes(170))
 
 
 def repository(packages, folder):
@@ -158,12 +161,23 @@ END""")
         check("Settings opens its changed page", True)
         vm.screenshot("2-after-the-update")
 
+        # What came with files and a package that the image never had.
+        program = base64.b64encode(PROGRAM).decode()
+        rc, out = vm.sh(f"export HOME=/home/{USER}; cd; mkdir -p Game/EasyAntiCheat Tool; touch Game/Game.exe Game/EasyAntiCheat/EasyAntiCheat_Setup.exe; "
+                        f"echo {program} | base64 -d > Tool/Tool.exe; valcon-gaming can-run --json Game/Game.exe", user=USER)
+        check("It knows a game's protection against cheating", rc == 0 and "Easy Anti-Cheat" in json.loads(out)["guard"], out[:200])
+        vm.sh("pkill -f valcon-settings")
+        vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-store /home/{USER}/Tool/Tool.exe")
+        vm.wait_text("may run here", timeout=60)
+        check("Valcon Store offers to run a program for Windows", True)
+        vm.screenshot("3-windows-program")
+
         rc, out = vm.sh("valcon-undo back")
         check("Going back to before the update is planned", rc == 0, out[-200:])
         restart()
         check("The earlier system starts, and its owner logs in", log_in())
-        check("It has the earlier versions", versions() == old and vm.sh("ls /usr/lib/valcon-settings/cables.py")[0] != 0)
-        vm.screenshot("3-gone-back")
+        check("It has the earlier versions", versions() == old and vm.sh("ls /usr/lib/valcon-settings/cables.py || ls /usr/bin/valcon-windows")[0] != 0)
+        vm.screenshot("4-gone-back")
     finally:
         vm.proc.kill()
         vm.proc.wait()

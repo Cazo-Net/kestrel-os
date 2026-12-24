@@ -117,8 +117,9 @@ class App:
         wanted = {}
         for number, program in enumerate(self.known.get("programs", [])):
             icon = self.icon(number)
-            # In these files a backslash starts a special sign.
-            wanted[self.entry(number)] = ("[Desktop Entry]\nType=Application\nName={}\nComment=A program for Windows\nExec=/usr/bin/valcon-windows start {} {}\n"
+            # In these files a backslash starts a special sign. TryExec hides the entry on a Valcon that went back to before it had this.
+            wanted[self.entry(number)] = ("[Desktop Entry]\nType=Application\nName={}\nComment=A program for Windows\n"
+                                          "TryExec=/usr/bin/valcon-windows\nExec=/usr/bin/valcon-windows start {} {}\n"
                                           "Icon={}\nCategories=Utility;\nKeywords=windows;\nStartupNotify=true\n").format(
                                               program["name"].replace("\\", "\\\\"), self.key, number, icon if icon.exists() else "application-x-executable")
         for old in MENU.glob(f"valcon-windows-{self.key}-*.desktop"):
