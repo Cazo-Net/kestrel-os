@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Minesweeper
+Comment=The classic game
+Exec=wine winemine.exe
+Icon=valcon-win-winemine
+X-Valcon-Kind=windows

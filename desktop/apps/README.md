@@ -9,7 +9,7 @@ store that installs Debian's packages, which asks for your password.
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
-| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows |
 | Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
@@ -191,9 +191,10 @@ about 5,000 together.
 - Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
 - **Search every Debian package** also finds tools for the terminal.
-- Double-click an installer for Windows (`.exe` or `.msi`), and the store shows the app for Valcon, or
-  the closest one. It never runs the file. It takes the name from the file's name and from the product
-  name inside, and says so when only the name is similar. "Inspect this file" opens Valcon Inspector.
+- Double-click a program or an installer for Windows (`.exe` or `.msi`), and the store shows the app for
+  Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
+  says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
+  only when you press its button. "Inspect this file" opens Valcon Inspector.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
   Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
@@ -233,6 +234,45 @@ about 5,000 together.
   other parts of Valcon would go with it. `valcon_store/devices.py` lets OpenRGB and Boatswain, and
   no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
   removed. The part of a keyboard that sends the keys stays closed to them.
+
+### Programs for Windows
+
+The store can run many programs for Windows. The first time, one click gets Windows support: Wine
+and Mono, 113 MB, from their makers, checked, and for you only. It is not in the image. Then:
+
+- An installer runs as on Windows, and its programs appear in the Start menu, with their own icons.
+- A program that ran before opens with a double-click, without the store.
+- **It looks before it starts.** The store sees whether a program needs files that lie beside it, and says so.
+- **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
+  as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
+- The installer of a newer version offers to update the app that is here, which keeps its settings.
+- If a program can't start because a file is missing, you are told which one.
+- Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
+
+**My apps** in the store lists these programs, and removes each with all that it wrote. Removing
+"Windows support" there removes everything except your folder `Windows`.
+
+Each program lives behind a seal of its own (`valcon_windows/seal.py`, with bubblewrap). It has its own small
+Windows and sees one folder of yours, `~/Windows`, which is its Documents and Downloads. It sees no other
+files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, it can
+read that one folder, and what it writes there goes into a copy. This is never offered for your home folder itself, for folders
+where all kinds of files lie, such as Downloads, or for clients' folders. A filter keeps it from rare parts of the
+kernel. What comes out of the seal, such as names and icons, is treated as hostile.
+
+What the seal does not cover:
+
+- These programs can see the windows of each other, and of Linux programs that still use X11, and what you type there. Programs made for
+  Wayland, which are most in Valcon, are safe from that.
+- They share your network, so they reach the internet and your local network, and services on this computer.
+- They can use the sound, and so also the microphone.
+- They share the kernel. For a file that you don't trust, use Valcon Inspector or the throwaway sandbox instead.
+
+What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
+the newest Office and Adobe's. Game controllers are not passed on. Games run better through Steam or Heroic.
+
+`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
+`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. All of it lies in
+`~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
 
 ### Limits
 
@@ -601,6 +641,7 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     xvfb-run python3 tests/test_backup.py          # backup and restore; add a folder for screenshots
     python3 tests/test_store.py                    # the list of apps and the safety checks
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
+    xvfb-run python3 tests/test_windows_apps.py    # programs for Windows: the seal and the tries, with a stand-in for Wine
     xvfb-run python3 tests/test_move.py            # Move from Windows, on a made-up disk
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Notepad++
+Comment=A real Windows text editor
+Exec=valcon-open /opt/windows/notepad++/notepad++.exe
+Icon=valcon-win-notepadpp
+X-Valcon-Kind=windows

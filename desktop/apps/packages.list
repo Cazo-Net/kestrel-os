@@ -20,6 +20,7 @@ python3-psutil
 python3-pyside6.qtdbus
 python3-pyside6.qtmultimedia
 python3-pyside6.qtwidgets
+python3-seccomp
 python3-yaml
 qt6-svg-plugins
 udisks2

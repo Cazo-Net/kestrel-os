@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Command prompt
+Comment=cmd.exe
+Exec=wine wineconsole.exe cmd.exe
+Icon=valcon-win-cmd
+X-Valcon-Kind=windows

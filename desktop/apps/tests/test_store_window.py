@@ -532,6 +532,54 @@ class TestWindow(unittest.TestCase):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
+    def test_run_a_program_for_windows(self):
+        """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
+        place = pathlib.Path(home.name) / "Games/One/Thing.exe"
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0" + bytes([0x4C, 1]) + bytes(16) + bytes([2, 1]) + bytes(68) + b"\2" + bytes(400))
+        said = lambda: self.page.words
+        started = []
+        fake = [sys.executable, str(FAKE), "windows"]
+        with mock.patch.object(window, "WINDOWS", fake), mock.patch.object(window, "GAMING", ["/nowhere"]), \
+                mock.patch.object(window.QProcess, "startDetached", lambda *words: started.append(words)):
+            self.w.come(f"open={place}")
+            self.assertIn("113 MB", said())
+            self.assertEqual(self.pills(), ["Run it", "Run it with its folder", "Inspect this file"])
+            self.pill("Run it").click()
+            self.until(lambda: started)
+            self.assertEqual(self.log(), ["windows add"])
+            self.assertEqual(started[0][1][-2:], ["open", str(place)])
+            (place.parent / "Thing_Data").mkdir()
+            self.w.come(f"open={place}")
+            self.assertIn("“Thing_Data” beside it", said())
+            self.assertEqual(self.pills(), ["Run it", "Inspect this file"])
+            with mock.patch.object(window.support, "ready", lambda: pathlib.Path("/x")):
+                started.clear()
+                self.pill("Run it").click()
+                self.assertEqual(started[0][1][-3:], ["open", "--with-folder", str(place)])
+                app = window.for_windows.App(window.windows_file.key(place))
+                app.place.mkdir(parents=True)
+                app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])
+                self.w.come(f"open={place}")
+                self.assertEqual(self.pills(), ["Open Good <b>App</b>", "Install it again", "Inspect this file"])
+                # It is one of the user's apps, and can be opened and removed there.
+                type(self.w).read_installed(self.w)
+                self.w.show_tab("Updates")
+                self.assertIn("Windows support", self.cards())
+                self.w.open_app(self.cards()["Good <b>App</b>"].item)
+                self.assertIn("Remove", self.pills())
+                self.w.start_removing(self.w.item, self.w.item.offers[0])
+                self.wait()
+                self.assertEqual(self.log()[-1], f"windows remove {app.key}")
+            # A protected game is left to Valcon Gaming.
+            gaming = pathlib.Path(home.name) / "gaming"
+            gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"It needs Windows.\"}'\n")
+            gaming.chmod(0o755)
+            with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
+                self.w.come(f"open={place}")
+                self.assertIn("<b>This game. It needs Windows.", said())
+                self.assertEqual(self.pills(), ["See how to play it", "Inspect this file"])
+
     def test_lights_need_the_system_too(self):
         """An app for lights gets its access with the install, and loses it when it goes."""
         self.type("openrgb")

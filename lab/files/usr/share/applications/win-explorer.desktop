@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Windows files
+Comment=The C: drive
+Exec=wine explorer.exe
+Icon=valcon-win-explorer
+X-Valcon-Kind=windows

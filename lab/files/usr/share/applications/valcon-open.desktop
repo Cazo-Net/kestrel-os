@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Open with Valcon
+Exec=valcon-open %f
+Icon=application-x-executable
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-dosexec;application/x-msi;application/x-ms-shortcut;application/x-bat;application/vnd.debian.binary-package;application/x-debian-package;application/vnd.appimage;application/x-iso9660-appimage;application/zip;application/x-compressed-tar;application/x-xz-compressed-tar;

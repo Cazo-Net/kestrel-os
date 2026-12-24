@@ -1,0 +1,14 @@
+[Default Applications]
+application/x-ms-dos-executable=valcon-open.desktop
+application/x-msdownload=valcon-open.desktop
+application/vnd.microsoft.portable-executable=valcon-open.desktop
+application/x-dosexec=valcon-open.desktop
+application/x-msi=valcon-open.desktop
+application/x-ms-shortcut=valcon-open.desktop
+application/vnd.debian.binary-package=valcon-open.desktop
+application/vnd.appimage=valcon-open.desktop
+application/zip=valcon-open.desktop
+application/x-compressed-tar=valcon-open.desktop
+application/x-xz-compressed-tar=valcon-open.desktop
+text/plain=org.xfce.mousepad.desktop
+inode/directory=pcmanfm.desktop
