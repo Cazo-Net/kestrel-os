@@ -3,6 +3,7 @@
 
     update_test.py DISK PACKAGES       DISK: Valcon.vmdk of a ready-made machine from before the update
                                        PACKAGES: a folder with the .deb files of the update
+                                       and of the Debian packages that it needs (update-files.sh --needs)
 
 A server on this computer offers the packages, signed with a key made for the test. The machine finds them,
 installs them from Valcon Settings, restarts, and goes back to before the update. The disk itself is
@@ -100,7 +101,8 @@ def main():
             time.sleep(5)
 
     def versions():
-        return dict(l.split() for l in vm.sh("dpkg-query -W -f '${Package} ${Version}\n' 'valcon-*' 2>/dev/null | awk NF==2")[1].splitlines())
+        names = " ".join(n for n in offered if not n.startswith("valcon-"))
+        return dict(l.split() for l in vm.sh(f"dpkg-query -W -f '${{Package}} ${{Version}}\n' 'valcon-*' {names} 2>/dev/null | awk NF==2")[1].splitlines())
 
     vm = vm_test.VM("vmware", disk, a.work, results)
     try:
