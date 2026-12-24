@@ -54,8 +54,8 @@ Rectangle {
     // The boot screen's pictures keep their size, whatever scale the login screen has.
     Item {
         anchors.centerIn: parent
-        width: 1200
-        height: 640
+        width: 400
+        height: 360
         scale: 1 / Screen.devicePixelRatio
         // The on-screen keyboard leaves only room for the strip.
         opacity: strip.keyboardHeight ? 0 : 1
@@ -104,7 +104,7 @@ Rectangle {
             }
         }
 
-        // Where the name stands in the boot screen
+        // Where the boot screen asks for the passphrase of a disk
         Item {
             id: strip
             property real slide: 0
@@ -113,7 +113,7 @@ Rectangle {
             LayoutMirroring.childrenInherit: true
             readonly property real keyboardHeight: screenKeyboard.shown ? screenKeyboard.height : 0
             x: (root.width - width) / 2 + slide
-            y: Math.min(root.height / 2 + 302 / Screen.devicePixelRatio - 28, root.height - (keyboardHeight ? keyboardHeight + 96 : 140))
+            y: Math.min(root.height / 2 + 145 / Screen.devicePixelRatio - 28, root.height - (keyboardHeight ? keyboardHeight + 96 : 140))
             width: Math.min(660, root.width - 48)
             height: 56
             Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }

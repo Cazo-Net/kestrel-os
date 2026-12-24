@@ -139,9 +139,10 @@ The dock at the bottom holds your applications and makes room when a window need
 minimized window flows into its icon there. The thin bar at the top has the clock, the status
 icons and the power button.
 
-The falcon button at the top left, or the Meta key, opens the Start menu. It shows
-every application at once, and typing searches applications, files and settings. Right-click an
-application to keep it in the dock or to add it to the desktop, or drag it there. An icon on the
+The falcon button at the top left, or the Meta key, opens the Start menu with the applications you
+pinned. The groups at the left hold all the others, and typing searches applications, files and
+settings. Right-click an application to pin it, to keep it in the dock or to add it to the desktop,
+or drag it there. With the keyboard, the arrow keys move and Enter opens. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 `Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
@@ -298,6 +299,19 @@ Btrfs can repair its own tables, but not a file: that comes back from a backup. 
 without checksums, for speed. There the check finds what can't be read any more, but not a
 file that was changed by a fault. `journalctl -u 'valcon-disk-check@*'` shows what it did.
 
+## Lock for the start menu
+
+Settings, Security, Safety check has a switch "Lock the start menu", off at first. `valcon-settings/start-lock`
+makes a code of 12 digits, shows it once and keeps only its hash; `/etc/grub.d/46_valcon-lock` puts it into each new
+start menu. Starting and going back to before an update need no code. Changing an entry and GRUB's command line do,
+and a start that fails restarts the computer.
+
+- It stops someone at the keyboard, not someone who starts another system from a USB stick or takes the disk out.
+- The way back in with `valcon.security=off` is typed in the start menu, so with the lock it needs the code too.
+- Going back to before the lock was turned on also turns it off.
+
+`settings/tests/test_start_lock.py` looks at the files, `tests/undo_test.py --locked` tries it in virtual machines.
+
 ## Keep it fast
 
 A live system starts from the same image every time, so anything it sets up at the first
@@ -344,6 +358,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
 | `desktops/kde/ksvg/` | Builds KDE's KSvg library with two fixes, see [Keep it fast](#keep-it-fast) |
+| `desktops/kde/kpipewire/` | Builds KDE's KPipeWire library with a fix: ending a screen recording could hang, and the recording was lost |
+| `desktops/kde/apps/` | [KDE's programs in Valcon's look](desktops/kde/apps/README.md): Archive Manager, Calculator, Image Viewer, Screenshot |
 | `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
 | `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
@@ -383,9 +399,11 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 
 ## Startup
 
-One picture carries the whole start: the Valcon mark on black in the start menu, then a
-falcon of light that lights the mark and circles it, and the same scene after the login
-until the desktop is ready.
+One picture carries the whole start: the Valcon mark, small, flat and sharp, in the middle of a
+black screen. It stands in the same place in the start menu's first picture, in the boot screen,
+above the question for a disk's passphrase, on the login screen and until the desktop is ready.
+While the computer works, bright points draw the falcon's outline, and light fills it. Wherever the
+computer waits for the user, the falcon stands still in full light. Nothing else moves.
 
 | Step | Program | Files |
 | --- | --- | --- |
@@ -394,7 +412,7 @@ until the desktop is ready.
 | Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`, just before SDDM starts. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
 | Loading screen after login | `valcon-loading` | `desktops/kde/startup/loading.c`. KDE's own program, with `Splash.qml`, still runs for loading screens that aren't Valcon's |
-| Shutdown and restart | Plymouth | `desktops/kde/startup/shutdown.script` |
+| Shutdown and restart | Plymouth | `desktops/kde/startup/valcon.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 
 - **Open the start menu:** tap F4 from the moment the computer starts, on some laptops
@@ -405,27 +423,32 @@ until the desktop is ready.
   They also go to the first serial port, with a console there.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
-- **The pictures are drawn once.** `falcon.py` and `scene.py` draw every step of the
-  animation while the image is built. The boot screen and the loading screen put the
-  colors on when they start, so six themes need the space of one.
+- **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
+  image is built. The boot screen puts the colors on when it starts, so six themes need the space
+  of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
-  time may use the display. Until the desktop draws, `valcon-boot-end` lets the falcon fly on
-  in the kernel's own picture, which needs no such right. The falcon keeps its place in the
-  circle at each of these changes; `/run/valcon-falcon` says where it is.
-- **The falcon moves in even steps,** 50 pictures per second. A computer that needs longer for a
-  picture takes longer steps, and after a delay the falcon goes on from where it is. It never
+  time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the light in the
+  kernel's own picture, which needs no such right. `/run/valcon-light` says how far it was, for the
+  start of the login screen.
+- **The light moves in even steps,** 50 pictures per second. A computer that needs longer for a
+  picture takes longer steps, and after a delay the light goes on from where it is. It never
   jumps ahead to catch up, because the eye sees that as a stutter.
-- **The boot screen leaves the processor to the starting system.** Once the falcon circles the
-  mark, its pictures are solid, with the mark behind it drawn in: Plymouth takes several times
-  as long for transparent ones. A computer that can't draw 25 of them per second rests after
-  each one for as long as it took.
+- **The boot screen leaves the processor to the starting system.** Only the falcon is drawn again,
+  132 pixels wide, and its pictures are solid: Plymouth takes several times as long for
+  transparent ones.
+- **A question for a passphrase stands below the mark.** The falcon waits in full light
+  meanwhile. The animation goes on when the disk is open.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
+- **The loading screen stays until all bars are on the screen.** Plasma reports itself ready
+  earlier, and a slow computer would show a black screen for a while. The KWin script
+  `valcon-bar` reports each bar. If one is missing, the loading screen ends some time after
+  Plasma's own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
-  cut into the animation. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
+  cut into the picture. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
   console back: from `getty@.service.d/valcon.conf`, or when a start fails.
-- **The lit mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
+- **The mark waits behind everything.** `valcon-boot-end` leaves it in the kernel's own
   picture and as the background of the login screen's X server. SDDM closes the login screen as
   soon as the password is right, some time before the desktop has its first picture.
 - **GRUB's "Loading Linux ..." lines** are left out on an installed system. Debian's script that
@@ -438,11 +461,10 @@ until the desktop is ready.
 
 ### Shutdown
 
-Shutdown and restart begin with the picture that the start ends with. The falcon circles the
-mark once more and flies away, and the mark goes out. `startup/shutdown.script` is the
-animation, and `valcon-shutdown-begin` prepares it. The system closes everything meanwhile;
-`valcon-shutdown-end.service` only keeps a fast computer from switching off before the
-falcon has left.
+Shutdown and restart show the same picture, with what the computer does below the line.
+`valcon-shutdown-begin` puts the pictures together in the colors of the theme. The system closes
+everything meanwhile; `valcon-shutdown-end.service` only keeps a fast computer from switching off
+before anyone can read it.
 
 A frozen program can hold up shutdown for 20 seconds, not systemd's usual 90
 (`usr/lib/systemd/user.conf.d/valcon.conf`). A user service that needs longer to stop safely

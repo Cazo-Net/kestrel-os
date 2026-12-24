@@ -1,6 +1,5 @@
-// Valcon launcher: the falcon at the start of the bar. It opens a sheet below the bar with a
-// search, all applications and the power buttons. The models for
-// applications and search are Plasma's own.
+// Valcon launcher: the falcon at the start of the bar. It opens the Start menu below
+// the bar, see Sheet.qml. The models for applications and search are Plasma's own.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -18,17 +17,16 @@ PlasmoidItem {
     Connections {
         target: launcher.Window.window
         enabled: !content.active
-        function onFrameSwapped() { prepare.start(); }
+        function onFrameSwapped() { prepare.running = true; }
     }
-    Timer {
+    System.Clock {
         id: prepare
 
         property double last: 0
         property int onTime: 0
 
         interval: 200
-        repeat: true
-        onTriggered: {
+        onTimeout: {
             const now = Date.now();
             onTime = now - last < 300 ? onTime + 1 : 0;   // late when the bars are at work
             last = now;
@@ -220,7 +218,7 @@ PlasmoidItem {
         mainItem: Loader {
             id: content
             active: false
-            width: Math.min(860, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
+            width: Math.min(780, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
             height: Math.min(launcher.screen.height - (launcher.vertical ? 0 : launcher.height), item?.high ?? 560)
             sourceComponent: Sheet {}
         }

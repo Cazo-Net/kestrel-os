@@ -106,11 +106,26 @@ def main():
         vm.settle(20 * SLOW)
         check("The falcon opens the Start menu", shows(sheet, lambda: click(28, 15)))   # its area leaves out the tip below the falcon
         vm.screenshot("0-start-menu")
-        click(160, 190, "right")   # an app of the first row
-        time.sleep(3 * SLOW)
+        check("A group shows its apps", shows(sheet, lambda: click(90, 529)))
+        vm.screenshot("0-start-menu-group")
+        shows(sheet, lambda: click(90, 133))
+
+        def choose(x, y, times):
+            """Open the menu of an app, and choose an entry of it."""
+            click(x, y, "right")
+            time.sleep(3 * SLOW)
+            vm.settle(20 * SLOW)
+            for _ in range(times):
+                vm.key("down")
+                time.sleep(.3 * SLOW)
+            vm.screenshot("0-start-menu-app")
+            vm.key("ret")
+
+        choose(688, 370, 1)     # the last pinned app
+        rc, _ = vm.wait("grep '^favorites=' ~/.config/plasma-org.kde.plasma.desktop-appletsrc | grep -v spectacle", 20 * SLOW)
+        check("Its menu unpins an app", rc == 0)
         vm.settle(20 * SLOW)
-        vm.screenshot("0-start-menu-app")
-        added = shows(corner, lambda: (vm.key("down"), vm.key("ret")))
+        added = shows(corner, lambda: choose(553, 370, 2))      # Valcon Monitor
         vm.key("esc")
         found = desktop()
         check("Its menu puts an app on the desktop", len(found) == 1 and found[0].endswith(".desktop"), " ".join(found))
@@ -131,14 +146,14 @@ def main():
         vm.screenshot("0-desktop-icon-moved")
         check("The icon shows there and can be moved", added and moved and desktop() == found)
         program = vm.run("grep -m1 -o '^Exec=[^ ]*' ~/Desktop/*.desktop")[1].removeprefix("Exec=")
-        click(1430, 400, times=2)
+        click(1455, 300, times=2)
         rc, out = vm.wait(f"pgrep -af '{program}'", 30 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("0-desktop-icon-opened")
         check("A double click opens the app", rc == 0 and program, f"{program}: {out}")
         vm.run(f"pkill -f '{program}'")
         vm.settle(20 * SLOW)
-        click(1430, 400)
+        click(1455, 300)
         vm.key("delete")
         rc, _ = vm.wait("test -z \"$(ls ~/Desktop)\"", 20 * SLOW)
         check("The Delete key takes it off the desktop, and the app stays", rc == 0 and vm.run(f"command -v {program}")[0] == 0)

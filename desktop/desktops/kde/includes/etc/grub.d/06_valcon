@@ -1,5 +1,5 @@
 #!/bin/sh
-# Show the dark mark while GRUB loads the system. startup/start_menu.py draws it for each theme,
+# Show the mark while GRUB loads the system. startup/start_menu.py draws it for each theme,
 # in the two sizes that /etc/default/grub.d chooses from.
 # Submenus see only exported variables, and their entries hand the theme on to the boot screen.
 set -e

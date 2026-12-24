@@ -1,5 +1,7 @@
 <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
-<!-- The groups of the launcher. The hook 0635-valcon-launcher puts this file in the place of KDE's. -->
+<!-- The groups of the Start menu, in its order. Those without an application don't show. The names that
+     begin with kf5 are KDE's own, which it has in every language. The hook 0635-valcon-launcher puts this
+     file in the place of KDE's. -->
 <Menu>
 	<Name>Applications</Name>
 	<Directory>kde-main.directory</Directory>
@@ -7,8 +9,15 @@
 	<DefaultDirectoryDirs/>
 	<Layout>
 		<Menuname>Security</Menuname>
-		<Menuname>Work</Menuname>
-		<Menuname>Create</Menuname>
+		<Menuname>Testing</Menuname>
+		<Menuname>Games</Menuname>
+		<Menuname>Internet</Menuname>
+		<Menuname>Office</Menuname>
+		<Menuname>Graphics</Menuname>
+		<Menuname>Multimedia</Menuname>
+		<Menuname>Development</Menuname>
+		<Menuname>Education</Menuname>
+		<Menuname>Utilities</Menuname>
 		<Menuname>System</Menuname>
 		<Merge type="menus"/>
 		<Merge type="files"/>
@@ -19,68 +28,116 @@
 		<Directory>valcon-security.directory</Directory>
 		<Include>
 			<Category>X-Valcon-Security</Category>
-			<Filename>valcon-recon.desktop</Filename>
-			<Filename>valcon-inspector.desktop</Filename>
-			<Filename>valcon-network.desktop</Filename>
-			<Filename>valcon-security.desktop</Filename>
-			<Filename>valcon-privacy.desktop</Filename>
-			<Filename>valcon-private-browser.desktop</Filename>
-			<Filename>valcon-client.desktop</Filename>
+			<Category>Security</Category>
 			<Filename>org.wireshark.Wireshark.desktop</Filename>
 			<Filename>org.keepassxc.KeePassXC.desktop</Filename>
 		</Include>
+		<Exclude>
+			<Filename>valcon-ai.desktop</Filename>
+		</Exclude>
 	</Menu>
 	<Menu>
-		<Name>Work</Name>
-		<Directory>valcon-work.directory</Directory>
+		<Name>Testing</Name>
+		<Directory>valcon-testing.directory</Directory>
 		<Include>
-			<Category>Office</Category>
-			<Category>Network</Category>
-			<Category>FileManager</Category>
-			<Category>Calculator</Category>
-			<Filename>valcon-vault.desktop</Filename>
-			<Filename>valcon-files.desktop</Filename>
+			<Category>X-Valcon-Discover</Category>
+			<Category>X-Valcon-Scan</Category>
+			<Category>X-Valcon-Validate</Category>
+			<Category>X-Valcon-Capture</Category>
+			<Category>X-Valcon-Crack</Category>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Games</Name>
+		<Directory>kf5-games.directory</Directory>
+		<Include>
+			<Category>Game</Category>
+			<Filename>steam.desktop</Filename>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Internet</Name>
+		<Directory>kf5-internet.directory</Directory>
+		<Include>
+			<And>
+				<Category>Network</Category>
+				<Not><Category>X-Valcon-Security</Category></Not>
+				<Not><Category>Security</Category></Not>
+				<Not><Category>Settings</Category></Not>
+				<Not><Category>Game</Category></Not>
+			</And>
+			<Filename>valcon-private-browser.desktop</Filename>
 		</Include>
 		<Exclude>
-			<Category>X-Valcon-Security</Category>
-			<Category>Security</Category>
-			<Category>Settings</Category>
-			<Category>Game</Category>
-			<Filename>valcon-recon.desktop</Filename>
-			<Filename>valcon-network.desktop</Filename>
-			<Filename>valcon-privacy.desktop</Filename>
-			<Filename>valcon-private-browser.desktop</Filename>
-			<Filename>valcon-store.desktop</Filename>
 			<Filename>org.wireshark.Wireshark.desktop</Filename>
 		</Exclude>
 	</Menu>
 	<Menu>
-		<Name>Create</Name>
-		<Directory>valcon-create.directory</Directory>
+		<Name>Office</Name>
+		<Directory>kf5-office.directory</Directory>
+		<Include>
+			<Category>Office</Category>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Graphics</Name>
+		<Directory>kf5-graphics.directory</Directory>
 		<Include>
 			<And>
-				<Or>
-					<Category>Graphics</Category>
-					<Category>AudioVideo</Category>
-					<Category>Development</Category>
-					<Category>TextEditor</Category>
-					<Category>Education</Category>
-					<Category>Science</Category>
-					<Category>Game</Category>
-				</Or>
+				<Category>Graphics</Category>
 				<Not><Category>Office</Category></Not>
 				<Not><Category>Settings</Category></Not>
 			</And>
-			<Filename>valcon-gaming.desktop</Filename>
-			<Filename>steam.desktop</Filename>
+			<Filename>org.kde.spectacle.desktop</Filename>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Multimedia</Name>
+		<Directory>kf5-multimedia.directory</Directory>
+		<Include>
+			<And>
+				<Category>AudioVideo</Category>
+				<Not><Category>Settings</Category></Not>
+			</And>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Development</Name>
+		<Directory>kf5-development.directory</Directory>
+		<Include>
+			<Category>Development</Category>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Education</Name>
+		<Directory>kf5-education.directory</Directory>
+		<Include>
+			<Category>Education</Category>
+			<Category>Science</Category>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Utilities</Name>
+		<Directory>kf5-utilities.directory</Directory>
+		<Include>
+			<And>
+				<Or>
+					<Category>Utility</Category>
+					<Category>FileManager</Category>
+				</Or>
+				<Not><Category>Settings</Category></Not>
+			</And>
+			<Filename>valcon-ai.desktop</Filename>
+			<Filename>valcon-phone.desktop</Filename>
 		</Include>
 		<Exclude>
+			<Filename>org.kde.plasma.emojier.desktop</Filename>
 			<Filename>vim.desktop</Filename>
 		</Exclude>
 	</Menu>
 	<Menu>
 		<Name>System</Name>
-		<Directory>valcon-system.directory</Directory>
+		<Directory>kf5-system.directory</Directory>
 		<OnlyUnallocated/>
 		<Include><All/></Include>
 		<!-- These stay out of the way here. The search finds them. -->
@@ -100,7 +157,13 @@
 		</Exclude>
 	</Menu>
 
-	<!-- The testing tools add their own groups, and the menu editor the user's changes. -->
+	<!-- Other packages add their own groups, and the menu editor the user's changes. -->
 	<DefaultMergeDirs/>
 	<MergeFile>applications-kmenuedit.menu</MergeFile>
+	<!-- The testing tools bring five groups, which are one here. -->
+	<Menu><Name>valcon-Discover</Name><Deleted/></Menu>
+	<Menu><Name>valcon-Scan</Name><Deleted/></Menu>
+	<Menu><Name>valcon-Validate</Name><Deleted/></Menu>
+	<Menu><Name>valcon-Capture</Name><Deleted/></Menu>
+	<Menu><Name>valcon-Crack</Name><Deleted/></Menu>
 </Menu>

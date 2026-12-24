@@ -16,14 +16,6 @@ sizerule=3
 wmclass=^kcm
 wmclassmatch=3
 
-# Gwenview starts smaller than most pictures. After that it keeps the size that the user gives it.
-[3]
-Description=Pictures open in a large window
-size=1200,820
-sizerule=4
-wmclass=org.kde.gwenview
-wmclassmatch=1
-
 [General]
-count=3
-rules=1,2,3
+count=2
+rules=1,2

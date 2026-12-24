@@ -46,9 +46,9 @@ def hotel(closed):
     CONF.write_text(text + (f"address=/#/{lab.ISP}\n" if closed else ""))
     lab.sh(f"kill $(cat {DIR}/dnsmasq-isp.pid); sleep 0.5; ip netns exec isp dnsmasq --user=root -C {CONF}")
     lab.sh("ip netns exec isp nft delete table ip hotel", False)
-    rules = ("chain nat { type nat hook prerouting priority -100; iifname eth1 tcp dport 80 dnat to 192.0.2.1:81; }; "
+    rules = ("chain nat { type nat hook prerouting priority -100; iifname eth1 tcp dport 80 dnat to 10.44.0.1:81; }; "
              "chain stop { type filter hook forward priority 0; iifname eth1 drop; }; ") if closed else \
-        f"chain nat {{ type nat hook prerouting priority -100; ip daddr {DEBIAN} tcp dport 80 dnat to 192.0.2.1:90; }}; "
+        f"chain nat {{ type nat hook prerouting priority -100; ip daddr {DEBIAN} tcp dport 80 dnat to 10.44.0.1:90; }}; "
     lab.sh(f"ip netns exec isp nft 'table ip hotel {{ {rules} }}'")
 
 

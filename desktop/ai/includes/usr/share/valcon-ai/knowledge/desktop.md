@@ -4,7 +4,7 @@ KDE Plasma. Valcon AI itself changes theme, accent colour, wallpaper, text size,
 Valcon Settings (Meta+Shift+X) holds every setting; Meta+X opens the quick panel.
 - Theme, screen size, scale: Valcon Settings, Desktop and screen. Or `valcon-desktop theme light`.
 - Valcon Customize: Wallpapers (also your own), Shortcuts (Meta+/ lists them), Windows (workspaces, gaps), Bars (move or hide).
-- The falcon button or the Meta key opens the Start menu with all apps.
+- The falcon button or the Meta key opens the Start menu. Right click pins an app.
 - Windows snap side by side. Meta+T turns that off, Meta+Shift+F lets one window float.
 - Welcome tour: `valcon-welcome`.
 - Phone: Valcon Settings, Network, Phone (off by default). On the phone, install KDE Connect and join the same network.

@@ -3,13 +3,11 @@
 set -e
 plymouth-set-default-theme valcon
 # Without a graphics driver in the initramfs the boot screen would wait for one for 8 seconds. Draw
-# on the picture that the firmware left instead. A driver that comes later takes the falcon along.
+# on the picture that the firmware left instead. A driver that comes later takes the picture along.
 sed -i 's/^Theme=valcon$/&\nDeviceTimeout=0.5/' /etc/plymouth/plymouthd.conf
 grep -q '^DeviceTimeout' /etc/plymouth/plymouthd.conf
 for theme in dark light arctic forest violet crimson; do
 	test -f /usr/share/valcon/startup/$theme.palette
-	test -f /usr/share/valcon/startup/$theme.solid.palette
-	test -f /usr/share/valcon/shutdown/$theme.palette
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.conf
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.png
 	test -f /usr/share/grub/themes/valcon/screen-$theme.png

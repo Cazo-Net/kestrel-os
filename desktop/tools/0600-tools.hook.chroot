@@ -34,3 +34,9 @@ if dpkg -s wireshark-common >/dev/null 2>&1; then
 	echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections
 	DEBIAN_FRONTEND=noninteractive dpkg-reconfigure wireshark-common
 fi
+
+# Debian keeps John the Ripper among the programs of the administrator, where a user's terminal and
+# the Start menu don't look.
+for name in john unshadow unafs unique; do
+	[ ! -x "/usr/sbin/$name" ] || ln -s "/usr/sbin/$name" "/usr/local/bin/$name"
+done

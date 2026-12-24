@@ -528,8 +528,13 @@ def go_back_in_settings(vm, title):
     button = min(buttons, key=lambda b: abs(b[1] - row[1]))
     vm.click(*button)
     vm.wait_text("At the next restart", timeout=30)
-    # The question's own button is to the left of those in the list, and the lowest text there.
-    vm.click(*max((b for b in vm.places("Go back") if b[0] < button[0] - 100), key=lambda b: b[1]))
+    # Tesseract misses the question's own button, so click left of the orange Cancel, below the text.
+    _, (_, y) = vm.wait_text("you can undo this", timeout=30)
+    height = Image.open(vm.sock / "eyes.png").height
+    vm.button_area = .3, y / height, .7, y / height + .1
+    vm.words()
+    del vm.button_area
+    vm.click(vm.button[0] - 107, vm.button[1])
     vm.wait_text("Enter your password", timeout=30)
     vm.screenshot("24-password-in-settings")
     vm.type(PASSWORD)

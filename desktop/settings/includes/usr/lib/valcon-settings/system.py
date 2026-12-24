@@ -3,15 +3,29 @@
 Nothing here keeps a copy of a setting. Every page reads the system's own value and writes
 it back in the place where Plasma, NetworkManager and the others keep it.
 """
-import configparser
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import sys
 
 HELPER = "/usr/lib/valcon-settings/admin"
+
+
+def later(name):
+    """A module that is read when something in it is first used. For large ones: the window opens without waiting for them."""
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.find_spec(name)
+    if spec is None:
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+    spec.loader = importlib.util.LazyLoader(spec.loader)
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class Failed(Exception):
@@ -201,15 +215,11 @@ def modules():
     # A few files belong to pages that kcmshell6 can't open on their own.
     plugins = {path.stem for path in pathlib.Path("/usr/lib").glob("*/qt6/plugins/plasma/kcms/*/*.so")}
     for path in sorted(pathlib.Path("/usr/share/applications").glob("kcm*.desktop")):
-        file = configparser.RawConfigParser(strict=False, interpolation=None, delimiters=("=",))
-        file.optionxform = str
-        try:
-            file.read(path, encoding="utf-8")
-            entry = file["Desktop Entry"]
-        except (configparser.Error, KeyError, UnicodeDecodeError):
-            continue
         if path.stem == "kcm_landingpage" or path.stem not in plugins:
             continue
+        # Python's own reader needs ten times as long, mostly for translations.
+        group = path.read_text(errors="replace").partition("[Desktop Entry]\n")[2].partition("\n[")[0]
+        entry = dict(line.split("=", 1) for line in group.splitlines() if "=" in line and "[" not in line.split("=", 1)[0])
         found[path.stem] = (entry.get("Name", path.stem), entry.get("Comment", ""),
                             " ".join((entry.get("X-KDE-Keywords", ""), entry.get("Keywords", ""))), entry.get("Icon", "configure"))
     return found

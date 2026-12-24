@@ -1,0 +1,799 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1310f03..200e387 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -67,6 +67,9 @@ add_executable(kcalc)
+ target_sources(kcalc PRIVATE
+    kcalc.cpp 
+    kcalc_bitbutton.cpp
++   valcon/calculator.cpp
++   valcon/look.cpp
++   valcon/look.h
+    kcalc_bitset.cpp
+    kcalc_button.cpp 
+    kcalc_const_button.cpp 
+@@ -128,6 +131,7 @@ if (INSTALL_ICONS)
+ endif()
+ 
+ 
++target_include_directories(kcalc PRIVATE valcon)
+ target_link_libraries(kcalc
+     Qt6::Core
+     Qt6::Widgets
+diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
+index b8dc329..61a9c85 100644
+--- a/autotests/CMakeLists.txt
++++ b/autotests/CMakeLists.txt
+@@ -19,3 +19,11 @@ knumber
+ 
+ 
+ 
++# Valcon's window with all the program's own parts. Its main() comes first and wins over the program's.
++add_executable(kcalc_window_test windowtest.cpp)
++target_include_directories(kcalc_window_test PRIVATE ${CMAKE_SOURCE_DIR} $<TARGET_PROPERTY:kcalc,INCLUDE_DIRECTORIES>)
++target_link_libraries(kcalc_window_test $<TARGET_OBJECTS:kcalc> $<TARGET_PROPERTY:kcalc,LINK_LIBRARIES> Qt${QT_MAJOR_VERSION}::Test)
++target_link_options(kcalc_window_test PRIVATE -Wl,--allow-multiple-definition)
++add_dependencies(kcalc_window_test kcalc)
++add_test(NAME kcalc_window_test COMMAND kcalc_window_test)
++set_tests_properties(kcalc_window_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LC_ALL=C.UTF-8")
+diff --git a/kcalc.cpp b/kcalc.cpp
+index 07563fa..003d280 100644
+--- a/kcalc.cpp
++++ b/kcalc.cpp
+@@ -97,6 +97,7 @@ KCalculator::KCalculator(QWidget *parent)
+     // additional menu setup
+     constants_menu_ = createConstantsMenu();
+     menuBar()->insertMenu((menuBar()->actions)()[2], constants_menu_);
++    dress();
+ 
+     // misc setup
+     setColors();
+@@ -288,17 +289,17 @@ void KCalculator::setupRightKeypad()
+     connect(this, &KCalculator::switchShowAccels, pbShift, &KCalcButton::slotSetAccelDisplayMode);
+ 
+     pbBackspace->setShortcut(QKeySequence(Qt::Key_Backspace));
+-    new QShortcut(Qt::Key_PageUp, pbBackspace, pbBackspace, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_PageUp, pbBackspace, pbBackspace, &KCalcButton::press);
+     connect(pbBackspace, &KCalcButton::clicked, this, &KCalculator::slotBackspaceclicked);
+     connect(this, &KCalculator::switchShowAccels, pbBackspace, &KCalcButton::slotSetAccelDisplayMode);
+ 
+     pbClear->setShortcut(QKeySequence(Qt::Key_Escape));
+-    new QShortcut(Qt::Key_Home, pbClear, pbClear, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_Home, pbClear, pbClear, &KCalcButton::press);
+     connect(pbClear, &KCalcButton::clicked, this, &KCalculator::slotClearclicked);
+     connect(this, &KCalculator::switchShowAccels, pbClear, &KCalcButton::slotSetAccelDisplayMode);
+ 
+     pbAllClear->setShortcut(QKeySequence(Qt::Key_Delete));
+-    new QShortcut(Qt::Key_PageDown, pbAllClear, pbAllClear, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_PageDown, pbAllClear, pbAllClear, &KCalcButton::press);
+     connect(pbAllClear, &KCalcButton::clicked, this, &KCalculator::slotAllClearclicked);
+     connect(this, &KCalculator::switchShowAccels, pbAllClear, &KCalcButton::slotSetAccelDisplayMode);
+     // also clear the content of the history when clicked
+@@ -350,13 +351,13 @@ void KCalculator::setupNumericKeypad()
+     connect(this, &KCalculator::switchMode, pbSqrt, &KCalcButton::slotSetMode);
+ 
+     pbDivision->setShortcut(QKeySequence(Qt::Key_Slash));
+-    new QShortcut(Qt::Key_division, pbDivision, pbDivision, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_division, pbDivision, pbDivision, &KCalcButton::press);
+     connect(pbDivision, &KCalcButton::clicked, this, &KCalculator::slotDivisionclicked);
+     connect(this, &KCalculator::switchShowAccels, pbDivision, &KCalcButton::slotSetAccelDisplayMode);
+ 
+     pbMultiplication->setShortcut(QKeySequence(Qt::Key_Asterisk));
+-    new QShortcut(Qt::Key_X, pbMultiplication, pbMultiplication, &KCalcButton::animateClick);
+-    new QShortcut(Qt::Key_multiply, pbMultiplication, pbMultiplication, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_X, pbMultiplication, pbMultiplication, &KCalcButton::press);
++    new QShortcut(Qt::Key_multiply, pbMultiplication, pbMultiplication, &KCalcButton::press);
+     connect(pbMultiplication, &KCalcButton::clicked, this, &KCalculator::slotMultiplicationclicked);
+     connect(this, &KCalculator::switchShowAccels, pbMultiplication, &KCalcButton::slotSetAccelDisplayMode);
+ 
+@@ -374,17 +375,17 @@ void KCalculator::setupNumericKeypad()
+ 
+     // add shortcut for the other decimal separator (point or comma)
+     if (QLocale().decimalPoint() == QLatin1Char('.')) {
+-        new QShortcut(Qt::Key_Comma, pbPeriod, pbPeriod, &KCalcButton::animateClick);
++        new QShortcut(Qt::Key_Comma, pbPeriod, pbPeriod, &KCalcButton::press);
+     } else if (QLocale().decimalPoint() == QLatin1Char(',')) {
+-        new QShortcut(Qt::Key_Period, pbPeriod, pbPeriod, &KCalcButton::animateClick);
++        new QShortcut(Qt::Key_Period, pbPeriod, pbPeriod, &KCalcButton::press);
+     }
+ 
+     connect(pbPeriod, &KCalcButton::clicked, this, &KCalculator::slotPeriodclicked);
+     connect(this, &KCalculator::switchShowAccels, pbPeriod, &KCalcButton::slotSetAccelDisplayMode);
+ 
+     pbEqual->setShortcut(QKeySequence(Qt::Key_Enter));
+-    new QShortcut(Qt::Key_Equal, pbEqual, pbEqual, &KCalcButton::animateClick);
+-    new QShortcut(Qt::Key_Return, pbEqual, pbEqual, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_Equal, pbEqual, pbEqual, &KCalcButton::press);
++    new QShortcut(Qt::Key_Return, pbEqual, pbEqual, &KCalcButton::press);
+     connect(pbEqual, &KCalcButton::clicked, this, &KCalculator::slotEqualclicked);
+     connect(this, &KCalculator::switchShowAccels, pbEqual, &KCalcButton::slotSetAccelDisplayMode);
+ }
+@@ -502,7 +503,7 @@ void KCalculator::setupStatisticKeys()
+     connect(this, &KCalculator::switchMode, pbNData, &KCalcButton::slotSetMode);
+     connect(pbNData, &KCalcButton::clicked, this, &KCalculator::slotStatNumclicked);
+ 
+-    pbMean->addMode(ModeNormal, i18nc("Mean", "Mea"), i18n("Mean"));
++    pbMean->addMode(ModeNormal, i18nc("Mean", "Mean"), i18n("Mean"));
+     pbMean->addMode(ModeShift, QString::fromUtf8("\xce\xa3") + QLatin1String("x<sup>2</sup>"), i18n("Sum of all data items squared"));
+     connect(this, &KCalculator::switchShowAccels, pbMean, &KCalcButton::slotSetAccelDisplayMode);
+     connect(this, &KCalculator::switchMode, pbMean, &KCalcButton::slotSetMode);
+@@ -517,8 +518,8 @@ void KCalculator::setupStatisticKeys()
+     connect(this, &KCalculator::switchShowAccels, pbMed, &KCalcButton::slotSetAccelDisplayMode);
+     connect(pbMed, &KCalcButton::clicked, this, &KCalculator::slotStatMedianclicked);
+ 
+-    pbDat->addMode(ModeNormal, i18nc("Enter data", "Dat"), i18n("Enter data"));
+-    pbDat->addMode(ModeShift, i18nc("Delete last data item", "CDat"), i18n("Delete last data item"));
++    pbDat->addMode(ModeNormal, i18nc("Enter data", "Add"), i18n("Enter data"));
++    pbDat->addMode(ModeShift, i18nc("Delete last data item", "Remove"), i18n("Delete last data item"));
+     connect(this, &KCalculator::switchShowAccels, pbDat, &KCalcButton::slotSetAccelDisplayMode);
+     connect(this, &KCalculator::switchMode, pbDat, &KCalcButton::slotSetMode);
+     connect(pbDat, &KCalcButton::clicked, this, &KCalculator::slotStatDataInputclicked);
+@@ -602,7 +603,7 @@ void KCalculator::setupMiscKeys()
+     pbSquare->addMode(ModeNormal, i18nc("Square", "x<sup>2</sup>"), i18n("Square"));
+     pbSquare->addMode(ModeShift, QStringLiteral("x<sup>3</sup>"), i18n("Third power"));
+     pbSquare->setShortcut(QKeySequence(Qt::Key_BracketLeft));
+-    new QShortcut(Qt::Key_twosuperior, pbSquare, pbSquare, &KCalcButton::animateClick);
++    new QShortcut(Qt::Key_twosuperior, pbSquare, pbSquare, &KCalcButton::press);
+     connect(this, &KCalculator::switchShowAccels, pbSquare, &KCalcButton::slotSetAccelDisplayMode);
+     connect(this, &KCalculator::switchMode, pbSquare, &KCalcButton::slotSetMode);
+     connect(pbSquare, &KCalcButton::clicked, this, &KCalculator::slotSquareclicked);
+@@ -826,7 +827,7 @@ void KCalculator::keyPressEvent(QKeyEvent *e)
+     // enter numbers using the keypad
+     if (KNumber::decimalSeparator() != QLatin1String(".")) {
+         if (e->key() == Qt::Key_Period && e->modifiers() & Qt::KeypadModifier) {
+-            pbPeriod->animateClick();
++            pbPeriod->press();
+         }
+     }
+ 
+@@ -848,22 +849,22 @@ void KCalculator::keyPressEvent(QKeyEvent *e)
+     if (numeralSystemComboBox->currentData() == HexMode && e->modifiers() & Qt::ShiftModifier) {
+         switch (e->key()) {
+         case Qt::Key_A:
+-            pbA->animateClick();
++            pbA->press();
+             break;
+         case Qt::Key_B:
+-            pbB->animateClick();
++            pbB->press();
+             break;
+         case Qt::Key_C:
+-            pbC->animateClick();
++            pbC->press();
+             break;
+         case Qt::Key_D:
+-            pbD->animateClick();
++            pbD->press();
+             break;
+         case Qt::Key_E:
+-            pbE->animateClick();
++            pbE->press();
+             break;
+         case Qt::Key_F:
+-            pbF->animateClick();
++            pbF->press();
+             break;
+         default:
+             break;
+@@ -2198,6 +2199,7 @@ void KCalculator::slotHistoryshow(bool toggled)
+     bool wasMinimumSize = isMinimumSize();
+ 
+     calc_history->setVisible(toggled);
++    setHistoryVisible(toggled);
+     KCalcSettings::setShowHistory(toggled);
+     updateGeometry();
+ 
+@@ -2228,6 +2230,7 @@ void KCalculator::slotConstantsShow(bool toggled)
+         }
+     }
+ 
++    m_constStrip->setVisible(toggled);
+     KCalcSettings::setShowConstants(toggled);
+     updateGeometry();
+ 
+@@ -2513,87 +2516,76 @@ void KCalculator::setColors()
+     calc_display->changeSettings();
+     calc_history->changeSettings();
+ 
+-    const QColor numFontColor(KCalcSettings::numberFontsColor());
++    const QColor numFontColor(chosen(QStringLiteral("NumberFontsColor")));
+     for (int i = 0; i < 10; ++i) {
+         qobject_cast<KCalcButton *>((num_button_group_->button(i)))->setTextColor(numFontColor);
+     }
+ 
+-    const QColor funcFontColor(KCalcSettings::functionFontsColor());
++    const QColor funcFontColor(chosen(QStringLiteral("FunctionFontsColor")));
+     for (QAbstractButton *btn : std::as_const(function_button_list_)) {
+         qobject_cast<KCalcButton *>(btn)->setTextColor(funcFontColor);
+     }
+ 
+-    const QColor statFontColor(KCalcSettings::statFontsColor());
++    const QColor statFontColor(chosen(QStringLiteral("StatFontsColor")));
+     for (QAbstractButton *btn : std::as_const(stat_buttons_)) {
+         qobject_cast<KCalcButton *>(btn)->setTextColor(statFontColor);
+     }
+ 
+-    const QColor hexFontColor(KCalcSettings::hexFontsColor());
++    const QColor hexFontColor(chosen(QStringLiteral("HexFontsColor")));
+     for (int i = 10; i < 16; ++i) {
+         qobject_cast<KCalcButton *>((num_button_group_->button(i)))->setTextColor(hexFontColor);
+     }
+ 
+-    const QColor memFontColor(KCalcSettings::memoryFontsColor());
++    const QColor memFontColor(chosen(QStringLiteral("MemoryFontsColor")));
+     for (QAbstractButton *btn : std::as_const(mem_button_list_)) {
+         qobject_cast<KCalcButton *>(btn)->setTextColor(memFontColor);
+     }
+ 
+-    const QColor opFontColor(KCalcSettings::operationFontsColor());
++    const QColor opFontColor(chosen(QStringLiteral("OperationFontsColor")));
+     for (QAbstractButton *btn : std::as_const(operation_button_list_)) {
+         qobject_cast<KCalcButton *>(btn)->setTextColor(opFontColor);
+     }
+ 
+-    const QColor coFontColor(KCalcSettings::constantsFontsColor());
++    const QColor coFontColor(chosen(QStringLiteral("ConstantsFontsColor")));
+     for (QAbstractButton *btn : std::as_const(const_buttons_)) {
+         qobject_cast<KCalcButton *>(btn)->setTextColor(coFontColor);
+     }
+ 
+-    KColorScheme schemeButtons(QPalette::Active, KColorScheme::Button);
+-    const QColor defaultColor = schemeButtons.background().color();
+-
+-    // Do not apply style sheets when using default background colors, see bug #237513
+-    if (KCalcSettings::numberButtonsColor() == defaultColor && KCalcSettings::functionButtonsColor() == defaultColor
+-        && KCalcSettings::statButtonsColor() == defaultColor && KCalcSettings::hexButtonsColor() == defaultColor
+-        && KCalcSettings::memoryButtonsColor() == defaultColor && KCalcSettings::operationButtonsColor() == defaultColor
+-        && KCalcSettings::constantsButtonsColor() == defaultColor) {
+-        return;
+-    }
+-
+     const QString sheet = QStringLiteral("QPushButton { background-color: %1 }");
+ 
+-    const QColor numPal(KCalcSettings::numberButtonsColor());
++    const QColor numPal(chosen(QStringLiteral("NumberButtonsColor")));
+     for (int i = 0; i < 10; ++i) {
+-        (num_button_group_->button(i))->setStyleSheet(sheet.arg(numPal.name()));
++        (num_button_group_->button(i))->setStyleSheet(numPal.isValid() ? sheet.arg(numPal.name()) : QString());
+     }
+ 
+-    const QColor funcPal(KCalcSettings::functionButtonsColor());
++    const QColor funcPal(chosen(QStringLiteral("FunctionButtonsColor")));
+     for (QAbstractButton *btn : std::as_const(function_button_list_)) {
+-        btn->setStyleSheet(sheet.arg(funcPal.name()));
++        btn->setStyleSheet(funcPal.isValid() ? sheet.arg(funcPal.name()) : QString());
+     }
+ 
+-    const QColor statPal(KCalcSettings::statButtonsColor());
++    const QColor statPal(chosen(QStringLiteral("StatButtonsColor")));
+     for (QAbstractButton *btn : std::as_const(stat_buttons_)) {
+-        btn->setStyleSheet(sheet.arg(statPal.name()));
++        btn->setStyleSheet(statPal.isValid() ? sheet.arg(statPal.name()) : QString());
+     }
+ 
+-    const QColor hexPal(KCalcSettings::hexButtonsColor());
++    const QColor hexPal(chosen(QStringLiteral("HexButtonsColor")));
+     for (int i = 10; i < 16; ++i) {
+-        (num_button_group_->button(i))->setStyleSheet(sheet.arg(hexPal.name()));
++        (num_button_group_->button(i))->setStyleSheet(hexPal.isValid() ? sheet.arg(hexPal.name()) : QString());
+     }
+ 
+-    const QColor memPal(KCalcSettings::memoryButtonsColor());
++    const QColor memPal(chosen(QStringLiteral("MemoryButtonsColor")));
+     for (QAbstractButton *btn : std::as_const(mem_button_list_)) {
+-        btn->setStyleSheet(sheet.arg(memPal.name()));
++        btn->setStyleSheet(memPal.isValid() ? sheet.arg(memPal.name()) : QString());
+     }
+ 
+-    const QColor opPal(KCalcSettings::operationButtonsColor());
++    const QColor opPal(chosen(QStringLiteral("OperationButtonsColor")));
+     for (QAbstractButton *btn : std::as_const(operation_button_list_)) {
+-        btn->setStyleSheet(sheet.arg(opPal.name()));
++        btn->setStyleSheet(opPal.isValid() ? sheet.arg(opPal.name()) : QString());
+     }
+ 
+-    const QColor coPal(KCalcSettings::constantsButtonsColor());
++    const QColor coPal(chosen(QStringLiteral("ConstantsButtonsColor")));
+     for (QAbstractButton *btn : std::as_const(const_buttons_)) {
+-        btn->setStyleSheet(sheet.arg(coPal.name()));
++        btn->setStyleSheet(coPal.isValid() ? sheet.arg(coPal.name()) : QString());
+     }
+ }
+ 
+@@ -2660,19 +2652,19 @@ void KCalculator::setFonts()
+ 
+     for (QObject *obj : leftPadLst) {
+         if (auto const button = qobject_cast<KCalcButton *>(obj)) {
+-            button->setFont(buttonFont);
++            button->setFont(button->scaled(buttonFont));
+         }
+     }
+ 
+     for (QObject *obj : numericPadLst) {
+         if (auto const button = qobject_cast<KCalcButton *>(obj)) {
+-            button->setFont(buttonFont);
++            button->setFont(button->scaled(buttonFont));
+         }
+     }
+ 
+     for (QObject *obj : rightPadLst) {
+         if (auto const button = qobject_cast<KCalcButton *>(obj)) {
+-            button->setFont(buttonFont);
++            button->setFont(button->scaled(buttonFont));
+         }
+     }
+ }
+@@ -2726,6 +2718,7 @@ void KCalculator::forceResizeEvent()
+ void KCalculator::setLeftPadLayoutActive(bool active)
+ {
+     leftPad->setVisible(active);
++    arrange();
+ }
+ 
+ //------------------------------------------------------------------------------
+@@ -2734,7 +2727,7 @@ void KCalculator::setLeftPadLayoutActive(bool active)
+ //------------------------------------------------------------------------------
+ void KCalculator::setBitsetLayoutActive(bool active)
+ {
+-    firstVerticalLayout->setStretch(1, (int)active); // 0 or 1
++    firstVerticalLayout->setStretchFactor(bitsetHelper, (int)active); // 0 or 1
+ }
+ 
+ //------------------------------------------------------------------------------
+@@ -2906,7 +2899,7 @@ int main(int argc, char *argv[])
+     KLocalizedString::setApplicationDomain(QByteArrayLiteral("kcalc"));
+ 
+     KAboutData aboutData(QStringLiteral("kcalc"),
+-                         i18n("KCalc"),
++                         i18n("Calculator"),
+                          QStringLiteral(KCALC_VERSION_STRING),
+                          i18n("KDE Calculator"),
+                          KAboutLicense::GPL,
+diff --git a/kcalc.h b/kcalc.h
+index 30c056e..37853af 100644
+--- a/kcalc.h
++++ b/kcalc.h
+@@ -249,6 +249,15 @@ protected Q_SLOTS:
+ 
+     void slotPaste();
+ 
++private:
++    // Valcon's window, in valcon/calculator.cpp
++    void dress();
++    void arrange();
++    void fitWindow(QSize size);
++    void setHistoryVisible(bool visible);
++    static QColor chosen(const QString &setting);
++    QWidget *m_statStrip = nullptr, *m_hexStrip = nullptr, *m_constStrip = nullptr, *m_memoryStrip = nullptr, *m_history = nullptr;
++
+ private:
+     enum StatusField {
+         ShiftField = 0,
+diff --git a/kcalc.ui b/kcalc.ui
+index 30ca5dc..1d2eb82 100644
+--- a/kcalc.ui
++++ b/kcalc.ui
+@@ -842,7 +842,7 @@
+              <string>Mean</string>
+             </property>
+             <property name="text">
+-             <string>Mea</string>
++             <string>Mean</string>
+             </property>
+            </widget>
+           </item>
+@@ -874,7 +874,7 @@
+              <string>Enter data</string>
+             </property>
+             <property name="text">
+-             <string>Dat</string>
++             <string>Add</string>
+             </property>
+             <property name="shortcut">
+              <string>D</string>
+@@ -925,7 +925,7 @@
+              <string>Clear data store</string>
+             </property>
+             <property name="text">
+-             <string>CSt</string>
++             <string>Clear data</string>
+             </property>
+            </widget>
+           </item>
+@@ -1036,7 +1036,7 @@
+              <string>Median</string>
+             </property>
+             <property name="text">
+-             <string>Med</string>
++             <string>Median</string>
+             </property>
+            </widget>
+           </item>
+diff --git a/kcalc_bitbutton.cpp b/kcalc_bitbutton.cpp
+index 544418d..84adc7d 100644
+--- a/kcalc_bitbutton.cpp
++++ b/kcalc_bitbutton.cpp
+@@ -6,6 +6,7 @@
+ */
+ 
+ #include "kcalc_bitbutton.h"
++#include "look.h"
+ #include <QEvent>
+ #include <QPainter>
+ 
+@@ -51,7 +52,7 @@ void BitButton::paintEvent(QPaintEvent *)
+     if (isDown()) {
+         painter.setBrush(palette().highlight());
+     } else {
+-        painter.setBrush(on_ ? palette().text() : palette().base());
++        painter.setBrush(on_ ? palette().highlight() : QBrush(Look::tint(.1)));
+     }
+ 
+     // Prepare button size (should be square)
+@@ -60,7 +61,7 @@ void BitButton::paintEvent(QPaintEvent *)
+ 
+     painter.translate(QPoint(0, (rect().height() - square.height()) / 2)); // center button
+     painter.drawRoundedRect(square, 3.0, 3.0);
+-    pen.setColor(palette().color(isDown() ? QPalette::HighlightedText : (on_ ? QPalette::Window : QPalette::Text)));
++    pen.setColor(palette().color(isDown() ? QPalette::HighlightedText : (on_ ? QPalette::HighlightedText : QPalette::Text)));
+     painter.setPen(pen);
+     painter.drawText(square, Qt::AlignCenter, QString::number(on_ ? 1 : 0));
+ }
+diff --git a/kcalc_button.cpp b/kcalc_button.cpp
+index 16ed699..a5a7058 100644
+--- a/kcalc_button.cpp
++++ b/kcalc_button.cpp
+@@ -6,11 +6,16 @@
+ */
+ 
+ #include "kcalc_button.h"
++#include "look.h"
++#include "shape.h"
+ 
+ #include <QAbstractTextDocumentLayout>
++#include <QApplication>
+ #include <QPainter>
+ #include <QStyleOptionButton>
++#include <QShortcutEvent>
+ #include <QTextDocument>
++#include <QTimer>
+ 
+ //------------------------------------------------------------------------------
+ // Name: KCalcButton
+@@ -138,8 +143,32 @@ void KCalcButton::paintEvent(QPaintEvent *)
+     const int x_offset = is_down ? style()->pixelMetric(QStyle::PM_ButtonShiftHorizontal, &option, this) : 0;
+     const int y_offset = is_down ? style()->pixelMetric(QStyle::PM_ButtonShiftVertical, &option, this) : 0;
+ 
+-    // draw bevel
+-    style()->drawControl(QStyle::CE_PushButtonBevel, &option, &p, this);
++    const QPalette colors = QApplication::palette();
++    const QColor accent = colors.color(QPalette::Active, QPalette::Highlight);
++    QColor words = colors.color(QPalette::Active, QPalette::WindowText);
++    const bool hover = isEnabled() && underMouse(), focus = hasFocus();
++    if (!styleSheet().isEmpty()) {
++        style()->drawControl(QStyle::CE_PushButtonBevel, &option, &p, this); // a color of the user's own
++    } else if (kind_ == Result) {
++        const QColor low = is_down ? accent.darker(115) : hover ? Look::mix(accent, Qt::white, .12) : accent;
++        p.save();
++        p.setRenderHint(QPainter::Antialiasing);
++        p.setPen(focus ? QPen(words, 1) : QPen(Qt::NoPen));
++        p.setBrush(Shape::lit(rect(), Look::mix(low, Qt::white, is_down ? 0 : .2), low));
++        p.drawPath(Shape::outline(QRectF(rect()).adjusted(.5, .5, -.5, -.5), 12, 18));
++        p.restore();
++        words = colors.color(QPalette::Active, QPalette::HighlightedText);
++    } else {
++        const qreal lift = (kind_ == Number ? .045 : 0) + (is_down ? -.02 : hover ? .05 : 0);
++        const qreal warm = (kind_ == Operator ? .13 : 0) + (isChecked() ? .26 : isDown() ? .12 : 0);
++        p.save();
++        p.setOpacity(isEnabled() ? 1 : .45);
++        Look::card(&p, rect(), kind_ == Small ? 9 : 12, kind_ == Small ? 11 : 18, qMax(0., lift), warm, focus);
++        p.restore();
++        if (kind_ == Operator) {
++            words = Look::mix(accent, words, .12);
++        }
++    }
+ 
+     // draw label...
+     p.save();
+@@ -150,23 +179,15 @@ void KCalcButton::paintEvent(QPaintEvent *)
+     doc.setHtml(QLatin1String("<center>") + text() + QLatin1String("</center>"));
+     doc.setDefaultFont(font());
+     context.palette = palette();
+-    QColor color = text_color_;
++    QColor color = text_color_.isValid() ? text_color_ : words;
+     if (!isEnabled()) {
+-        color.setAlphaF(0.6);
++        color.setAlphaF(0.35);
+     }
+     context.palette.setColor(QPalette::Text, color);
+ 
+     p.translate((width() / 2 - doc.size().width() / 2) + x_offset, (height() / 2 - doc.size().height() / 2) + y_offset);
+     doc.documentLayout()->draw(&p, context);
+     p.restore();
+-
+-    // draw focus
+-    if (hasFocus()) {
+-        QStyleOptionFocusRect fropt;
+-        fropt.QStyleOption::operator=(option);
+-        fropt.rect = style()->subElementRect(QStyle::SE_PushButtonFocusRect, &option, this);
+-        style()->drawPrimitive(QStyle::PE_FrameFocusRect, &fropt, &p, this);
+-    }
+ }
+ 
+ //------------------------------------------------------------------------------
+@@ -246,4 +267,36 @@ void KCalcButton::setToolTip(const QString &tip)
+     }
+ }
+ 
++void KCalcButton::setKind(Kind kind)
++{
++    kind_ = kind;
++    update();
++}
++
++void KCalcButton::press()
++{
++    if (isEnabled()) {
++        click();
++        setDown(true);
++        QTimer::singleShot(90, this, [this] {
++            setDown(false);
++        });
++    }
++}
++
++bool KCalcButton::event(QEvent *event)
++{
++    if (event->type() == QEvent::Shortcut && !static_cast<QShortcutEvent *>(event)->isAmbiguous()) {
++        press();
++        return true;
++    }
++    return QPushButton::event(event);
++}
++
++QFont KCalcButton::scaled(QFont font) const
++{
++    font.setPointSizeF(font.pointSizeF() * (kind_ == Function ? 1.02 : kind_ == Operator || kind_ == Result ? 1.45 : 1.2));
++    return font;
++}
++
+ #include "moc_kcalc_button.cpp"
+diff --git a/kcalc_button.h b/kcalc_button.h
+index a491acb..011f8a2 100644
+--- a/kcalc_button.h
++++ b/kcalc_button.h
+@@ -44,6 +44,21 @@ class KCalcButton : public QPushButton
+ {
+     Q_OBJECT
+ 
++public:
++    /** What a key is for, which its look shows. */
++    enum Kind { Function, Number, Operator, Result, Small };
++    void setKind(Kind kind);
++    /** The size of the words on this kind of key. */
++    QFont scaled(QFont font) const;
++    /** As if clicked, at once. Qt's animateClick() loses a key that is typed again within a tenth of a second. */
++    void press();
++
++protected:
++    bool event(QEvent *event) override;
++
++private:
++    Kind kind_ = Function;
++
+ public:
+     explicit KCalcButton(QWidget *parent);
+     KCalcButton(const QString &label, QWidget *parent, const QString &tooltip = QString());
+diff --git a/kcalc_display.cpp b/kcalc_display.cpp
+index c6bbb5f..548c8ee 100644
+--- a/kcalc_display.cpp
++++ b/kcalc_display.cpp
+@@ -10,6 +10,8 @@
+ 
+ #include <QApplication>
+ #include <QClipboard>
++#include <QLineEdit>
++#include <QRegularExpression>
+ #include <QMouseEvent>
+ #include <QPainter>
+ #include <QStyle>
+@@ -70,8 +72,8 @@ void KCalcDisplay::changeSettings()
+     basePalette_ = palette();
+     baseFont_ = KCalcSettings::displayFont();
+ 
+-    basePalette_.setColor(QPalette::Text, KCalcSettings::foreColor());
+-    basePalette_.setColor(QPalette::Base, KCalcSettings::backColor());
++    const bool own = !KCalcSettings::self()->findItem(QStringLiteral("ForeColor"))->isDefault();
++    basePalette_.setColor(QPalette::Text, own ? KCalcSettings::foreColor() : QApplication::palette().color(QPalette::Text));
+ 
+     setPrecision(KCalcSettings::precision());
+ 
+@@ -163,6 +165,23 @@ void KCalcDisplay::showErrorMessage(ErrorMessage errorMessage)
+     }
+ }
+ 
++//------------------------------------------------------------------------------
++// Name: shownText
++// Desc: after "=" the result stands alone in the line above. This display shows
++//       and copies it as well.
++//------------------------------------------------------------------------------
++QString KCalcDisplay::shownText() const
++{
++    const auto input = parentWidget()->findChild<QLineEdit *>();
++    if (text_.isEmpty() && input) {
++        static const QRegularExpression number(QStringLiteral("^[-\u2212+]?[0-9A-F.,\\s\u00a0\u202f]+(E[-+]?[0-9]+)?$"));
++        if (number.match(input->text()).hasMatch()) {
++            return input->text();
++        }
++    }
++    return text_;
++}
++
+ void KCalcDisplay::slotCut()
+ {
+     slotCopy();
+@@ -171,7 +190,10 @@ void KCalcDisplay::slotCut()
+ 
+ void KCalcDisplay::slotCopy()
+ {
+-    QString txt = text_;
++    QString txt = shownText();
++    if (txt.isEmpty()) {
++        return;
++    }
+ 
+     switch (num_base_) {
+     case NB_HEX:
+@@ -388,7 +410,7 @@ void KCalcDisplay::updateFont()
+     QFont newFont(baseFont());
+     // Calculate ideal font size
+     // constants arbitrarily chosen, adjust/increase if scaling issues arise
+-    newFont.setPointSizeF(qMax(double(baseFont().pointSize()), qMin(contentsRect().height() / 4.5, contentsRect().width() / 24.6)));
++    newFont.setPointSizeF(qMax(double(baseFont().pointSize()), qMin(contentsRect().height() / 2.3, contentsRect().width() / 13.0)));
+ 
+     QFrame::setFont(newFont);
+ 
+@@ -590,20 +612,33 @@ void KCalcDisplay::paintEvent(QPaintEvent *)
+     QStyleOptionFrame option;
+     initStyleOption(&option);
+ 
+-    style()->drawPrimitive(QStyle::PE_PanelLineEdit, &option, &painter, this);
+-
+     // draw display text
+     const int margin = style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, nullptr);
+     QRect cr = contentsRect();
+     cr.adjust(margin * 2, 0, -margin * 2, 0); // provide a margin
+ 
+     const int align = QStyle::visualAlignment(layoutDirection(), Qt::AlignRight | Qt::AlignVCenter);
+-    painter.drawText(cr, align | Qt::TextSingleLine, text_);
++    QString shown = shownText();
++    if (shown.isEmpty()) {
++        if (const auto input = parentWidget()->findChild<QLineEdit *>(); input && input->text().isEmpty()) {
++            shown = QLocale().toString(0);
++            painter.setPen(palette().color(QPalette::PlaceholderText));
++        }
++    }
++    // A long number is written smaller, so that all of it shows
++    QFont size(font());
++    const int needed = QFontMetrics(size).horizontalAdvance(shown);
++    if (needed > cr.width()) {
++        size.setPointSizeF(qMax(7., size.pointSizeF() * cr.width() / needed * .98));
++    }
++    painter.setFont(size);
++    painter.drawText(cr, align | Qt::TextSingleLine, shown);
++    painter.setPen(palette().color(QPalette::Text));
+ 
+     // draw the status texts using half of the normal
+     // font size but not smaller than 7pt
+     QFont fnt(font());
+-    fnt.setPointSizeF(qMax((fnt.pointSize() / 2.0), 7.0));
++    fnt.setPointSizeF(qMax((baseFont().pointSize() / 2.0), 7.0));
+     painter.setFont(fnt);
+ 
+     QFontMetrics fm(fnt);
+diff --git a/kcalc_display.h b/kcalc_display.h
+index d5db177..52a3d06 100644
+--- a/kcalc_display.h
++++ b/kcalc_display.h
+@@ -94,6 +94,7 @@ protected:
+     void resizeEvent(QResizeEvent *event) override;
+ 
+ private:
++    QString shownText() const;
+     QString formatNumber(QString string);
+     QString formatDecimalNumber(QString string);
+     QString groupDigits(const QString &displayString, int numDigits);
+diff --git a/kcalc_display_frame.cpp b/kcalc_display_frame.cpp
+index 7f4a198..95d162e 100644
+--- a/kcalc_display_frame.cpp
++++ b/kcalc_display_frame.cpp
+@@ -4,6 +4,12 @@
+ */
+ 
+ #include "kcalc_display_frame.h"
++#include "kcalc_settings.h"
++#include "look.h"
++#include "shape.h"
++
++#include <QImage>
++#include <QPainter>
+ 
+ //------------------------------------------------------------------------------
+ // Name: KCalcDisplayFrame
+@@ -12,9 +18,36 @@
+ KCalcDisplayFrame::KCalcDisplayFrame(QWidget *parent)
+     : QFrame(parent)
+ {
+-    setAutoFillBackground(true);
+-    setBackgroundRole(QPalette::Base);
+-    setProperty("_breeze_borders_sides", QVariant::fromValue(QFlags(Qt::BottomEdge)));
++}
++
++// The card that the numbers stand in, with one of Valcon's pictures of light
++void KCalcDisplayFrame::paintEvent(QPaintEvent *)
++{
++    QPainter painter(this);
++    Look::card(&painter, rect(), 14, 22, 0, .1);
++    if (!KCalcSettings::self()->findItem(QStringLiteral("BackColor"))->isDefault()) {
++        painter.setRenderHint(QPainter::Antialiasing);
++        painter.fillPath(::Shape::outline(QRectF(rect()).adjusted(1, 1, -1, -1), 13, 22), KCalcSettings::backColor()); // the user's own
++        return;
++    }
++    const qreal scale = devicePixelRatioF();
++    const QPixmap light = Look::light(QStringLiteral("strike"), height() - 2, scale);
++    if (light.isNull()) {
++        return;
++    }
++    // It fades towards the numbers
++    QImage picture = light.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
++    {
++        QPainter fade(&picture);
++        fade.setCompositionMode(QPainter::CompositionMode_DestinationIn);
++        const qreal wide = light.deviceIndependentSize().width();
++        QLinearGradient gradient(wide * .45, 0, wide, 0);
++        gradient.setColorAt(0, QColor(0, 0, 0, 170));
++        gradient.setColorAt(.95, QColor(0, 0, 0, 0));
++        fade.fillRect(QRectF(0, 0, wide, height()), gradient);
++    }
++    painter.setClipPath(::Shape::outline(QRectF(rect()).adjusted(1, 1, -1, -1), 13, 22));
++    painter.drawImage(QPointF(-.46 * light.deviceIndependentSize().width(), 1), picture); // the falcon stands at the left
+ }
+ 
+ #include "moc_kcalc_display_frame.cpp"
+diff --git a/kcalc_display_frame.h b/kcalc_display_frame.h
+index 4ce9a19..04cfeab 100644
+--- a/kcalc_display_frame.h
++++ b/kcalc_display_frame.h
+@@ -15,4 +15,7 @@ class KCalcDisplayFrame : public QFrame
+ 
+ public:
+     explicit KCalcDisplayFrame(QWidget *parent = nullptr);
++
++protected:
++    void paintEvent(QPaintEvent *event) override;
+ };
+diff --git a/kcalc_history.cpp b/kcalc_history.cpp
+index 5b6e2a2..f9e6f64 100644
+--- a/kcalc_history.cpp
++++ b/kcalc_history.cpp
+@@ -7,6 +7,8 @@
+ #include "kcalc_history.h"
+ #include "kcalc_settings.h"
+ 
++#include <QApplication>
++
+ //------------------------------------------------------------------------------
+ // Name: KCalcHistory
+ // Desc: constructor
+@@ -102,8 +104,9 @@ void KCalcHistory::changeSettings()
+ {
+     QPalette pal = palette();
+ 
+-    pal.setColor(QPalette::Text, KCalcSettings::foreColor());
+-    pal.setColor(QPalette::Base, KCalcSettings::backColor());
++    const bool own = !KCalcSettings::self()->findItem(QStringLiteral("ForeColor"))->isDefault();
++    pal.setColor(QPalette::Text, own ? KCalcSettings::foreColor() : QApplication::palette().color(QPalette::Text));
++    pal.setColor(QPalette::Base, Qt::transparent);
+ 
+     setPalette(pal);
+ 

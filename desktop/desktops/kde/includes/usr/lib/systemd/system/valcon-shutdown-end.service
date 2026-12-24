@@ -1,7 +1,7 @@
-# A fast computer would switch off while the falcon is still there. This gives it the time to leave.
+# A fast computer would switch off before anyone can read what it does. This shows it for a moment.
 # Meanwhile everything else goes on, so a computer that needs this long anyway waits for nothing.
 [Unit]
-Description=Let the shutdown animation finish
+Description=Show the shutdown screen for a moment
 DefaultDependencies=no
 After=plymouth-poweroff.service plymouth-reboot.service plymouth-halt.service
 Before=systemd-poweroff.service systemd-reboot.service systemd-halt.service
@@ -9,8 +9,8 @@ Before=systemd-poweroff.service systemd-reboot.service systemd-halt.service
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/plymouth --ping
-ExecStart=/usr/bin/sleep 2.9
-# When the power goes off, the kernel can show its own picture once more. It still holds the lit mark
-# from the start, so empty it. The animation doesn't draw there.
+ExecStart=/usr/bin/sleep 1.5
+# When the power goes off, the kernel can show its own picture once more. It still holds the mark
+# from the start, so empty it. The shutdown screen doesn't draw there.
 ExecStart=-/bin/sh -c 'cat /dev/zero > /dev/fb0'
 StandardError=null

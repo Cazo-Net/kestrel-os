@@ -177,7 +177,7 @@ def main():
         asked = time.time()
         vm.press("Set up Valcon")
         if a.encrypt:
-            vm.wait_text("Encrypting the disk", timeout=120)
+            vm.wait_text("Encrypting the disk", timeout=300)  # makes the start files of both Linux versions first
             vm.screenshot("5-encrypting")
         if a.power_cut:
             time.sleep(30 * SLOW)
@@ -254,6 +254,8 @@ def main():
                 open_disk(start)
             vm.wait_agent()
             check(f"Start {start} asks for the password and opens the desktop", log_in(6 + 2 * start))
+        rc, out = vm.sh("journalctl -q --no-pager -o cat | grep '[t]o break ordering cycle' | sort | uniq -c")
+        check("No service was left out because its order is a loop", not out, out)
         check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")
         rc, out = vm.sh("cat /var/lib/valcon-undo/last.json; ls /etc/changed-later")
         check("Undo took the system back", rc != 0 and '"ok": true' in out and '"problems": []' in out, out)

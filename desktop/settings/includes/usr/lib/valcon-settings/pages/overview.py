@@ -94,13 +94,15 @@ class Overview(Page):
         inside.addLayout(buttons)
         self.updates = None
         self.next_step = lambda: self.window_.open("updates")
-        self.judge({"network": "", "security": True})
+        self.judge(None)
         return self.large
 
     def judge(self, state):
         """The large words: what needs the user first."""
         host = first("/proc/sys/kernel/hostname") or "This computer"
-        if state["security"] is False:
+        if state is None:
+            words = "One moment.", "Looking at how this computer is doing.", "Check for updates", "updates"
+        elif state["security"] is False:
             words = "The firewall is off.", "Other computers on the network can reach this one.", "Turn it on", "security"
         elif self.updates:
             many = len(self.updates)
@@ -117,7 +119,13 @@ class Overview(Page):
 
     def showEvent(self, event):
         super().showEvent(event)
-        in_background(waiting, self.show_updates)   # apt needs seconds, so nothing waits for it
+        self.asked = False
+
+    def loaded(self, state, error):
+        super().loaded(state, error)
+        if not self.asked:
+            self.asked = True
+            in_background(waiting, self.show_updates)   # apt needs seconds, so it comes last and nothing waits for it
 
     def show_updates(self, found, error):
         self.updates = None if error else found
@@ -126,7 +134,7 @@ class Overview(Page):
             self.tiles["updates"].setToolTip(str(error))
         self.judge(self.state)
 
-    state = {"network": "", "security": True}
+    state = None      # nothing is known yet
 
     def load(self):
         def adapter():

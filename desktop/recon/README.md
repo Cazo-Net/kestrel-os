@@ -195,3 +195,4 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
 - Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
 - fingerprintx, which names the services, can't send a program's header or limit its speed. The assistant doesn't send the header either.
+- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, and those that send a bare HTTP/1.0 request.

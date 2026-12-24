@@ -219,7 +219,7 @@ class Editor(QWidget):
         if d.state == "sent":
             self.sub.setText("Sent")
             words = f"Sent on {d.day}" + (f", report {d.sent} on {name}" if d.sent else "")
-            self.note.addWidget(ui.Card(label(words, "strong"), 1, *([see] if self.address() else []), across=True, gap=12))
+            self.note.addWidget(ui.Card(label(words, "strong"), *([see] if self.address() else []), across=True, gap=12))
             if self.draft.pictures:
                 self.note.addWidget(ui.Card(*self.reminder(), gap=10))
         elif d.state == "sending":

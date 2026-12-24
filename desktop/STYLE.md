@@ -181,7 +181,8 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
   the middle, the status icons and the power button. No name stands beside the falcon.
 - The dock floats at the bottom with the icons in color, without names. It makes room for a window
   that needs its place, and can stand at the left or right.
-- The Start menu shows every app at once in a grid, without groups. Its field is small.
+- The Start menu has the search over its full width, the groups at the left with line icons, and four
+  apps in a row. It opens with the pinned ones and keeps its size whatever it shows.
 - Whatever opens from the bar stands a little away from it, with four round corners.
 - A notification has the app's icon at the left, and a line that shows how long it stays. Send yours
   with the hint `desktop-entry`, or it doesn't stay in the list behind the bell.

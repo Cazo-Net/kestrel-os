@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Break a small Debian system with bad updates in QEMU, and go back.
 
-    sudo python3 undo_test.py --base DIR --work DIR [--encrypt] [--firmware uefi]
+    sudo python3 undo_test.py --base DIR --work DIR [--encrypt] [--firmware uefi] [--locked]
 
 DIR in --base is an unpacked Debian 13 with a kernel and GRUB; undo_base.sh makes it. A
 first virtual machine installs it on a virtual disk, laid out from the installer's own
 mount.conf, so nothing on this computer is mounted. The checks talk to the system through
-its guest agent, and to the boot menu through a serial line. install_test.py checks the
-full image.
+its guest agent, and to the boot menu through a serial line. With --locked, everything runs
+with the start menu locked, after a look at the lock itself. install_test.py checks the full image.
 """
 import argparse, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 
@@ -77,6 +77,9 @@ def make_disk(a):
     extra.mkdir()
     shutil.copytree(DESKTOP / "undo", extra / "undo")
     repository(extra / "system")
+    for path in ("etc/grub.d/46_valcon-lock", "usr/lib/valcon-settings/start-lock"):
+        (extra / "system" / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(DESKTOP / "settings/includes" / path, extra / "system" / path)
     # Stands in for the VPN block of valcon-privacy, which looks for the owner's choice early in the start.
     block = extra / "system/usr/lib/systemd/system/valcon-privacy-block.service"
     block.parent.mkdir(parents=True)
@@ -261,18 +264,79 @@ class VM(install_test.VM):
         self.qmp("system_reset")
         self.seen = ""
 
-    def choose_undo(self):
+    def choose_undo(self, first="Before "):
         """Pick the first entry under "Undo an update" in a boot menu that is on the screen."""
         time.sleep(3)
         for key in (b"\x0e", b"\x0e", b"\r"):  # down, down, enter
             self.serial.sendall(key)
             time.sleep(1)
-        self.expect("Before ")
+        self.expect(first)
         time.sleep(3)
         self.serial.sendall(b"\r")
 
+    def keys(self, *keys):
+        """Type slowly: GRUB drops what comes too fast."""
+        for key in keys:
+            self.serial.sendall(key)
+            time.sleep(1)
+
     def undo_list(self):
         return json.loads(self.sh("valcon-undo list --json")[1])
+
+
+def locked(vm, check):
+    """Lock the start menu, try to change an entry, and let a start fail."""
+    rc, code = vm.sh("/usr/lib/valcon-settings/start-lock on")
+    check("The start menu locks, and gives a code of 12 digits", rc == 0 and re.fullmatch(r"\d{12}", code), code)
+    vm.sh("valcon-undo save works; update-grub")
+    rc, out = vm.sh("stat -c %a /boot/grub/grub.cfg /etc/valcon-start/lock; grep -c panic=10 /boot/grub/grub.cfg")
+    check("Only an administrator can read the lock, and a new menu keeps it", out.startswith("600\n600\n") and int(out.split()[2]) > 1, out)
+    vm.restart()
+    check("A locked system starts without a code", not vm.wait_up())
+    vm.settled()
+
+    vm.sh("grub-editenv /boot/grub/grubenv set valcon_starting=1; sync")     # the menu shows itself, for longer
+    vm.restart()
+    vm.expect("Advanced options")
+    time.sleep(3)
+    for name, keys in (("change an entry", (b"e",)), ("open the command line", (b"c",))):
+        vm.seen = ""
+        vm.keys(*keys)
+        asked = vm.expect("Enter username:", "setparams", "Minimal BASH", timeout=20) == "Enter username:"
+        vm.keys(b"1", b"\r", *(b"%d" % n for n in (1, 2, 3)), b"\r")
+        vm.expect("Advanced options")       # the menu comes back
+        time.sleep(3)
+        check(f"Nobody can {name} with a wrong code", asked and "setparams" not in vm.seen and "Minimal BASH" not in vm.seen, vm.seen.strip()[-200:])
+    vm.seen = ""
+    vm.keys(b"\x0e", b"\x0e", b"\r")
+    vm.expect("Before ", "works")
+    time.sleep(3)
+    vm.seen = ""
+    vm.keys(b"e")
+    check("Nor in the menu of earlier systems", vm.expect("Enter username:", "setparams", timeout=20) == "Enter username:")
+    vm.keys(b"1", b"\r", *(bytes([n]) for n in code.encode()), b"\r")
+    check("With the code it opens", vm.expect("setparams", timeout=30))
+    vm.crash()
+    vm.expect("Advanced options")
+    vm.keys(b"\r")
+    vm.unlock()
+    vm.wait_agent()
+    vm.settled()
+
+    # A start that finds no system.
+    vm.sh("sed -i 's/ root=[^ ]*/ root=UUID=00000000-0000-0000-0000-000000000000/' /boot/grub/grub.cfg; sync")
+    vm.restart()
+    vm.unlock()
+    check("A start that fails restarts the computer and opens no console",
+          vm.expect("Rebooting automatically due to panic", "(initramfs)", timeout=300).startswith("Rebooting"))
+    vm.expect("Valcon did not start? Undo an update", timeout=120)
+    vm.choose_undo("works")
+    vm.unlock()
+    vm.wait_agent()
+    rc, out = vm.sh("cat /var/lib/valcon-undo/last.json; ls /etc/valcon-start/lock; grep -c 'password_pbkdf2 1' /boot/grub/grub.cfg")
+    check("Going back repairs it without the code, and the menu stays locked", rc == 0 and '"ok": true' in out and out.endswith("1"), out)
+    vm.settled()
+    vm.sh("for n in $(valcon-undo list | awk '{print $1}'); do valcon-undo delete $n; done")
 
 
 def main():
@@ -281,6 +345,7 @@ def main():
     p.add_argument("--work", type=pathlib.Path, required=True)
     p.add_argument("--encrypt", action="store_true")
     p.add_argument("--firmware", choices=("bios", "uefi"), default="bios")
+    p.add_argument("--locked", action="store_true", help="lock the start menu first")
     p.add_argument("--keep-disk", action="store_true", help="use the disk an earlier run made")
     a = p.parse_args()
     a.base, a.work = a.base.resolve(), a.work.resolve()
@@ -305,6 +370,9 @@ def main():
 
         found = vm.undo_list()
         check("Undo is available, and installing the system saved nothing", found["available"] and not found["points"], found)
+
+        if a.locked:
+            locked(vm, check)
 
         # An unwanted update, undone from inside the running system. A snapshot leaves out the subvolume of a container.
         vm.sh("mkdir -p /var/lib/machines; btrfs subvolume create /var/lib/machines/box; echo before > /var/lib/machines/box/x")
@@ -468,10 +536,10 @@ ls /mnt | grep -c @new; ls /mnt/@undo | wc -l; umount /mnt; ls /boot/valcon-undo
         if vm and vm.proc.poll() is None:
             vm.proc.kill()
             vm.proc.wait()
-    name = "undo" + ("-encrypted" if a.encrypt else "") + ("-uefi" if a.firmware == "uefi" else "")
+    name = "undo" + ("-encrypted" if a.encrypt else "") + ("-uefi" if a.firmware == "uefi" else "") + ("-locked" if a.locked else "")
     (HERE / "results" / f"{name}.json").write_text(json.dumps(
         {"firmware": a.firmware, "encrypted": a.encrypt, "accelerator": "kvm" if install_test.KVM else "tcg (no KVM)",
-         "seconds": round(time.time() - started), "checks": checks}, indent=2) + "\n")
+         "locked": a.locked, "seconds": round(time.time() - started), "checks": checks}, indent=2) + "\n")
     failed = [c for c in checks if not c["passed"]]
     print(f"{len(checks) - len(failed)} of {len(checks)} checks passed")
     return 1 if failed else 0

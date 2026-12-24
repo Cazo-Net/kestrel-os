@@ -390,6 +390,27 @@ private:
     bool m_stale = true;
 };
 
+// A timer that also runs while nothing on the desktop moves. QML's own Timer belongs to the animations: right
+// after login it stood still until the first menu opened.
+class Clock : public QTimer
+{
+    Q_OBJECT
+    Q_PROPERTY(bool running READ isActive WRITE setRunning)
+
+public:
+    explicit Clock(QObject *parent = nullptr)
+        : QTimer(parent)
+    {
+    }
+
+    void setRunning(bool running)
+    {
+        if (running != isActive()) {
+            running ? start() : stop();
+        }
+    }
+};
+
 class ValconSystemPlugin : public QQmlExtensionPlugin
 {
     Q_OBJECT
@@ -397,6 +418,7 @@ class ValconSystemPlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
+        qmlRegisterType<Clock>(uri, 1, 0, "Clock");
         qmlRegisterType<Line>(uri, 1, 0, "Line");
         qmlRegisterType<Load>(uri, 1, 0, "Load");
         qmlRegisterType<Work>(uri, 1, 0, "Work");

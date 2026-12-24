@@ -1,7 +1,6 @@
 [Unit]
 Description=Notice when this computer joins a network
 PartOf=graphical-session.target
-After=graphical-session.target
 
 [Path]
 PathChanged=/run/NetworkManager/devices

@@ -1,258 +1,100 @@
-"""The startup animation: a falcon of light comes out of the dark, lights the Valcon mark and
-circles it, and the radar's sweep is its wake.
+"""The startup's picture: the Valcon mark in the middle of a black screen, small and flat. While the
+computer works, bright points draw the falcon's outline, and light fills it from the feathers to the
+beak. Then it fades, and everything repeats after ROUND pictures.
 
-moving(t, shape) is what moves at t seconds, as brightness from 0 to 1, without what the shape of
-the mark hides. The falcon arrives from -ARRIVAL to 0 and draws the radar on its way. At 0 it
-passes the front and lights the mark, and for IGNITION seconds a wave of light runs outwards. From
-then on it circles, and everything repeats after LOOP seconds. radar() and mark() are the parts
-that stay.
-
-The shutdown shows how it leaves: it passes the front once more at LEAVE, and after DEPARTURE nothing of it is left.
+Scene.mark is the falcon in full light. It stands still wherever the computer waits for the user.
+Scene.light(number) is one picture of the animation. The first one shows the falcon at rest, as the
+start menu does before the boot screen comes. Both are brightness from 0 to 1.
 """
-import io
-import subprocess
+import pathlib
+import re
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
-from falcon import TIPS, falcon, turned
-
-WIDTH, HEIGHT = 1200, 640      # of the picture; its middle is the middle of the screen
-CENTRE_X, CENTRE_Y = 600, 352  # of the radar
-RADIUS = 350                   # of the radar in pixels; the unit of all lengths below
-MARK_Y, MARK_WIDTH = 246, 246
-NAME_Y = 622                   # of the middle of the letters below it all
-CAMERA_ANGLE, CAMERA_DISTANCE = .40, 3.6
-FALCON = .46
-ARRIVAL, IGNITION, LOOP, BEATS = 1.92, .8, 2.4, 5
-TURN = 2 * np.pi / LOOP        # radians per second
-ON_CIRCLE = .6                 # seconds before 0 when the falcon joins the circle
-FRONT = -np.pi / 2
-LEAVE, DEPARTURE = 2 * LOOP, 1.6  # the shutdown: when the falcon passes the front for the last time, and when its trail is gone
-OFF_CIRCLE, FLIGHT = .35, 1.57    # seconds after LEAVE when it leaves the circle, and its flight from there
-
-random = np.random.default_rng(3)
-sin, cos = np.sin(CAMERA_ANGLE), np.cos(CAMERA_ANGLE)
+WIDTH, HEIGHT = 400, 360       # of the picture; its middle is the middle of the screen
+MARK_Y, MARK_WIDTH = 110, 132  # of the mark's middle
+NAME_Y = 325                   # of the middle of the field for a passphrase, and of the login screen's
+PER_SECOND, ROUND = 50, 120
+AWAKE = 88                     # The picture that looks like the mark, just before the light fades.
+FULL, REST = .60, .14          # Brightness: at the first a pixel has the accent color.
+DRAWN, FILLED, FADES = 1.05, 1.40, 1.85  # When the outline is complete, the light at the beak, and its end, in seconds
+FINE = 4                       # Everything is drawn so many times as large, and then made smaller.
 
 
-def project(points):
-    """Pixels and nearness of points in space."""
-    x, y, z = points[:, :3].T
-    near = CAMERA_DISTANCE / (CAMERA_DISTANCE + y * cos - z * sin)
-    return CENTRE_X + x * near * RADIUS, CENTRE_Y - (z * cos + y * sin) * near * RADIUS, near
+def outlines(svg):
+    """The mark's shapes as lists of points. It has only straight lines and Bézier curves with absolute places."""
+    shapes = []
+    for path in re.findall(r'<path[^>]* d="([^"]+)"', pathlib.Path(svg).read_text()):
+        points = []
+        for command, numbers in re.findall(r"([MLHVC])([^A-Z]*)", path):
+            values = [float(number) for number in re.findall(r"-?[\d.]+", numbers)]
+            if command == "H":
+                points += [(x, points[-1][1]) for x in values]
+            elif command == "V":
+                points += [(points[-1][0], y) for y in values]
+            elif command == "C":
+                for i in range(0, len(values), 6):
+                    a, b, c, d = np.array([*points[-1], *values[i:i + 6]]).reshape(4, 2)
+                    points += [tuple((1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d)
+                               for t in np.linspace(0, 1, 25)[1:]]
+            else:
+                points += zip(values[::2], values[1::2])
+        shapes.append(np.array(points + points[:1]))
+    return shapes
 
 
-def nearness(points):
-    return project(points)[2]
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
 
 
-def on_radar(radius, angle):
-    return np.column_stack(np.broadcast_arrays(radius * np.cos(angle), radius * np.sin(angle), 0.))
+def brightness(picture):
+    return np.asarray(picture.resize((WIDTH, HEIGHT), Image.LANCZOS), np.float32) / 255
 
 
-def plot(x, y, strength):
-    """A picture of points of light, each spread over the four pixels around it."""
-    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
-    fx, fy = x - x0, y - y0
-    light = np.zeros(WIDTH * HEIGHT)
-    for dx, dy, share in ((0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)):
-        column, row = x0 + dx, y0 + dy
-        seen = (column >= 0) & (column < WIDTH) & (row >= 0) & (row < HEIGHT)
-        light += np.bincount((row * WIDTH + column)[seen], (strength * share)[seen], WIDTH * HEIGHT)
-    return light.reshape(HEIGHT, WIDTH)
+class Scene:
+    def __init__(self, svg):
+        shapes = outlines(svg)
+        least, most = np.concatenate(shapes).min(0), np.concatenate(shapes).max(0)
+        scale = MARK_WIDTH / (most - least)[0]
+        height = (most - least)[1] * scale
+        corner = np.array([(WIDTH - MARK_WIDTH) / 2, round(MARK_Y - height / 2)])
+        self.shapes = [((points - least) * scale + corner) * FINE for points in shapes]
+        self.lengths = [np.r_[0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))] for points in self.shapes]
 
+        big = Image.new("L", (WIDTH * FINE, HEIGHT * FINE))
+        for points in self.shapes:
+            ImageDraw.Draw(big).polygon([tuple(point) for point in points], 255)
+        self.mark = brightness(big) * FULL
+        # The way of the light: 0 at the lowest feather and 1 at the beak.
+        y, x = np.mgrid[0:HEIGHT, 0:WIDTH]
+        self.way = (.86 * (x - corner[0]) + .5 * (corner[1] + height - y)) / (.86 * MARK_WIDTH + .5 * height)
 
-def blurred(a, radius):
-    """Three box blurs, which come close to a Gaussian one."""
-    size = 2 * radius + 1
-    for axis in (0, 1) * 3:
-        total = np.pad(a, [(radius + 1, radius) if k == axis else (0, 0) for k in (0, 1)]).cumsum(axis)
-        count = a.shape[axis]
-        a = (np.take(total, range(size, size + count), axis) - np.take(total, range(count), axis)) / size
-    return a
+    def outline(self, begin, end, width):
+        """The part of the outline between two places from 0 to 1. Each shape is drawn from two sides at once."""
+        big = Image.new("L", (WIDTH * FINE, HEIGHT * FINE))
+        for points, lengths in zip(self.shapes, self.lengths):
+            for side in (0, .5):
+                places = (side + np.linspace(begin, end, 400) / 2) * lengths[-1]
+                line = zip(np.interp(places, lengths, points[:, 0]), np.interp(places, lengths, points[:, 1]))
+                ImageDraw.Draw(big).line(list(line), 255, width, joint="curve")
+        return big
 
-
-def glow(light, scale, radius):
-    small = light.reshape(HEIGHT // scale, scale, WIDTH // scale, scale).mean((1, 3))
-    return np.asarray(Image.fromarray(blurred(small, radius).astype(np.float32)).resize((WIDTH, HEIGHT), Image.BILINEAR))
-
-
-# Where the line of sight through each pixel meets the radar, as distance and angle.
-_row, _column = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
-_across, _up = (_column - CENTRE_X) / RADIUS, (CENTRE_Y - _row) / RADIUS
-_y = _up * CAMERA_DISTANCE / np.maximum(CAMERA_DISTANCE * sin - _up * cos, .05)
-_x = _across * (CAMERA_DISTANCE + _y * cos) / CAMERA_DISTANCE
-AWAY, ANGLE = np.hypot(_x, _y), np.arctan2(_y, _x)
-DISC = np.clip((1 - AWAY) * 60, 0, 1) * (.35 + .65 * np.minimum(AWAY, 1) ** 1.5) * (.55 + .45 * np.clip((1 - _y) / 2, 0, 1))
-EDGE = np.clip(np.minimum(np.minimum(_column, WIDTH - 1 - _column) / 150, np.minimum(_row, HEIGHT - 1 - _row) / 60), 0, 1)
-EDGE = EDGE * EDGE * (3 - 2 * EDGE)  # Everything fades to black before the picture ends.
-
-
-def radar_lines():
-    """The rings and marks of the radar as rows of distance, angle and brightness."""
-    rows = []
-    for radius, light in ((1, .62), (.68, .26), (.36, .22)):
-        angle = np.linspace(0, 2 * np.pi, int(3000 * radius))
-        rows.append(np.column_stack(np.broadcast_arrays(radius, angle, light)))
-    for k in range(120):
-        end, light = (1.06, .8) if k % 10 == 0 else (1.035, .38)
-        rows.append(np.column_stack(np.broadcast_arrays(np.linspace(1.015, end, int((end - 1) * 380)), k * np.pi / 60, light)))
-    for k in range(4):
-        rows.append(np.column_stack(np.broadcast_arrays(np.linspace(.36, 1, 220), (k + .5) * np.pi / 2, .12)))
-    return np.concatenate(rows)
-
-
-LINES = radar_lines()
-CONTACTS = ((.62, 2.2, 1), (.83, 4.4, .8), (.48, 5.6, .7), (.78, .7, .9))  # distance, angle, brightness
-CLOUD = random.normal(0, .0072, (160, 2))
-SPARKS = 300
-SPARK_BIRTH = random.random(SPARKS) * LOOP
-SPARK_LIFE = .4 + random.random(SPARKS) * .8
-SPARK_SPEED = random.normal(0, 1, (SPARKS, 3)) * [.16, .16, .10] + [0, 0, .10]
-SPARK_PLACE = random.random((SPARKS, 1))
-SPARK_LIGHT = .5 + random.random(SPARKS) * 1.6
-
-
-def _arrival():
-    """A curve from far away onto the circle, with the circle's speed at its end."""
-    angle = FRONT - TURN * ON_CIRCLE
-    join, heading = np.array([np.cos(angle), np.sin(angle), 0]), np.array([-np.sin(angle), np.cos(angle), 0])
-    return np.array([[2.6, 11.5, -1.95], [-.2, 6.2, -.55], join - heading * TURN * (ARRIVAL - ON_CIRCLE) / 3 + [-.1, 0, .1], join])
-
-
-COME = _arrival()
-
-
-def _departure():
-    """A curve from the circle up and away over the edge of the picture, with the circle's speed at its start."""
-    angle = FRONT + TURN * OFF_CIRCLE
-    leave, heading = np.array([np.cos(angle), np.sin(angle), 0]), np.array([-np.sin(angle), np.cos(angle), 0])
-    return np.array([leave, leave + heading * TURN * FLIGHT / 3, [.6, 4.5, 1.3], [-1.6, 11.5, 5.2]])
-
-
-GO = _departure()
-
-
-def place(t):
-    if t > LEAVE + OFF_CIRCLE:
-        s = (t - LEAVE - OFF_CIRCLE) / FLIGHT
-        return np.array([(1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3]) @ GO + [0, 0, .02]
-    if t >= -ON_CIRCLE:
-        angle = FRONT + TURN * t
-        return np.array([np.cos(angle), np.sin(angle), .02])
-    s = (t + ARRIVAL) / (ARRIVAL - ON_CIRCLE)
-    return np.array([(1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3]) @ COME + [0, 0, .02]
-
-
-def bird(t):
-    here = place(t)
-    x, y, z = place(t + .012) - here
-    far = max(np.clip((-t - ON_CIRCLE) / (ARRIVAL - ON_CIRCLE), 0, 1),
-              np.clip((t - LEAVE - OFF_CIRCLE) / FLIGHT, 0, 1))
-    angle = FRONT + TURN * t
-    points = falcon(t * BEATS / LOOP, .70 + .30 * np.sin(angle + .3) + .25 * far)
-    roll = -(.70 - .12 * np.sin(angle)) * (1 - far) ** .7  # It leans into the turn, more in front.
-    points[:, :3] = turned(points[:, :3], np.arctan2(y, x), np.arctan2(z, np.hypot(x, y)), roll) * FALCON + here
-    return points
-
-
-_ends = {}
-
-
-def ends(t):
-    """Both wing tips and the tail at a time, on steps of 1/96 s."""
-    step = round(t * 96)
-    if step not in _ends:
-        points = bird(step / 96)[:, :3]
-        _ends[step] = np.array([points[TIPS[0]], points[TIPS[1]], points[-30]])
-    return _ends[step]
-
-
-def spread(points):
-    """Let points of light glow."""
-    return points * .60 + glow(points, 2, 1) * .75 + glow(points, 4, 3) + glow(points, 8, 5) * .95
-
-
-def finish(light):
-    """Brightness from any amount of light. Everything fades to black before the picture ends."""
-    return 1 - np.exp(-1.25 * EDGE * light)
-
-
-def radar():
-    x, y, _ = project(on_radar(LINES[:, 0], LINES[:, 1]))
-    return finish(spread(plot(x, y, LINES[:, 2] * .45)) + .052 * DISC)
-
-
-def mark(svg):
-    """The shape of the Valcon mark, how bright it is before and after it is lit, and the glow around it."""
-    png = subprocess.run(["rsvg-convert", "-w", str(MARK_WIDTH * 5), svg], check=True, capture_output=True).stdout
-    mark = Image.open(io.BytesIO(png)).getchannel("A")
-    mark = mark.crop(mark.getbbox())
-    height = round(MARK_WIDTH * mark.height / mark.width)
-    shape = Image.new("L", (WIDTH, HEIGHT))
-    shape.paste(mark.resize((MARK_WIDTH, height), Image.LANCZOS), (CENTRE_X - MARK_WIDTH // 2, MARK_Y - height // 2))
-    shape = np.asarray(shape, np.float32) / 255
-    top = np.clip((MARK_Y + height / 2 - _row) / height, 0, 1)
-    dark = shape * (.05 + .05 * top + .42 * (1 - blurred(shape, 2)))
-    lit = np.minimum(shape * (.56 + .10 * top + .40 * (1 - blurred(shape, 5))), 1)
-    return shape, dark, lit, (blurred(shape, 4) * .16 + blurred(shape, 11) * .22 + blurred(shape, 24) * .30) * (1 - shape)
-
-
-def moving(t, shape, ignite=False):
-    places, lights = [], []  # points in space and how bright they are
-
-    def shine(place, light):
-        places.append(place[:, :3])
-        lights.append(np.broadcast_to(light, len(place)))
-
-    angle = FRONT + TURN * t
-    drawn = np.inf if t >= 0 else (t + ON_CIRCLE) * TURN  # How much of the radar the falcon has drawn yet.
-    left = np.clip((LEAVE + DEPARTURE - .1 - t) / 1.1, 0, 1)   # The radar goes out while the falcon leaves.
-    since = np.mod(angle - ANGLE, 2 * np.pi)
-    sweep = left * (.50 * np.exp(-since / .48) + .12 * np.exp(-since / 1.1)) * DISC * np.clip((drawn - since) / .5, 0, 1)
-    if drawn > 0:  # The lines light up behind the falcon.
-        since = np.mod(angle - LINES[:, 1], 2 * np.pi)
-        light = LINES[:, 2] * ((.45 if t < 0 else 0) + 1.6 * np.exp(-since / .5)) * (since < drawn) * left
-        seen = light > .01
-        shine(on_radar(LINES[seen, 0], LINES[seen, 1]), light[seen])
-    for radius, where, strength in CONTACTS:
-        since = np.mod(angle - where, 2 * np.pi)
-        if since < min(drawn, 4.5):
-            strength *= np.exp(-since / 1.3) * min(1, since * 6) * left
-            shine(on_radar(radius, where) + np.pad(CLOUD, [(0, 0), (0, 1)]), strength * .8)
-            shine(on_radar(radius, where) + on_radar(.03 + .10 * min(1, since / 1.6), np.linspace(0, 2 * np.pi, 220)), strength * .5)
-    if ignite:
-        for lag, strength in ((0, 1), (.07, .45)):
-            age = t - lag
-            if age > 0:
-                radius = 2.1 * (1 - np.exp(-age / .34))
-                shine(on_radar(radius, np.linspace(0, 2 * np.pi, 4400)), 1.5 * strength * np.exp(-age / .19))
-                sweep += .52 * strength * np.exp(-age / .18) * np.exp(-((AWAY - radius) / .16) ** 2)
-        sweep += .7 * np.exp(-t / .14) * np.exp(-(AWAY / .55) ** 2)
-
-    # Trails of light behind the wing tips and the tail.
-    ago = np.linspace(0, .75, 73)
-    path = np.array([ends(t - a) for a in ago])
-    fine = np.linspace(0, len(ago) - 1, 1500)
-    for k, strength in enumerate((1, 1, .5)):
-        trail = np.column_stack([np.interp(fine, range(len(ago)), path[:, k, axis]) for axis in range(3)])
-        shine(trail, .6 * strength * nearness(trail) * (1 - fine / fine[-1]) ** 1.6)
-    # Sparks from the wings.
-    age = np.mod(t - SPARK_BIRTH, LOOP)
-    alive = (age < SPARK_LIFE) & (t - age > -ARRIVAL)
-    if alive.any():
-        born = np.array([ends(t - a) for a in age[alive]])
-        old, share = age[alive][:, None], SPARK_PLACE[alive]
-        spark = born[:, 0] * share + born[:, 1] * (1 - share) + SPARK_SPEED[alive] * old * (1 - .3 * old)
-        light = SPARK_LIGHT[alive] * (1 - age[alive] / SPARK_LIFE[alive]) ** 1.3 * nearness(spark) * .7
-        for dx, dz in ((0, 0), (.002, 0), (0, .002), (.002, .002)):
-            shine(spark + [dx, 0, dz], light)
-    # The falcon, paler in the distance.
-    body = bird(t)
-    shine(body, body[:, 3] * .44 * np.clip((nearness(body) - .28) / .5, .25, 1.15))
-
-    places, lights = np.concatenate(places), np.concatenate(lights)
-    x, y, _ = project(places)
-    far = places[:, 1] > 0
-    behind, front = (spread(plot(x[k], y[k], lights[k])) for k in (far, ~far))
-    return finish((behind + .95 * sweep) * (1 - shape) + front)
+    def light(self, number):
+        seconds = number / PER_SECOND
+        drawn = smooth(seconds / DRAWN)
+        fade = 1 - smooth((seconds - FADES) / (ROUND / PER_SECOND - FADES))
+        past = 1.4 * smooth((seconds - DRAWN + .1) / (FILLED - DRAWN + .1)) - .1 - self.way
+        lit = np.clip(past / .05, 0, 1)
+        glow = .4 * lit * np.exp(-np.maximum(past, 0) / .12)
+        picture = self.mark / FULL * (REST + (FULL - REST) * lit * fade + glow)
+        if drawn > 0:
+            # Half of its width is outside the falcon, so it goes once the light is there.
+            stays = 1 - smooth((seconds - FILLED + .1) / .3)
+            picture = np.maximum(picture, brightness(self.outline(0, drawn, 6)) * FULL * stays)
+        if 0 < drawn < 1:
+            points = self.outline(max(drawn - .1, 0), drawn, 9)
+            picture = np.maximum(picture, brightness(points) * .95)
+            picture += .35 * brightness(points.resize((WIDTH, HEIGHT)).filter(ImageFilter.GaussianBlur(3)))
+        return np.clip(picture, 0, 1)

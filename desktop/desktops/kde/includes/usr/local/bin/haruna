@@ -1,0 +1,14 @@
+#!/bin/sh
+# The video player shows its picture with OpenGL. On a computer without 3D graphics, valcon-graphics.sh asks
+# programs to draw without OpenGL, and the player then stays empty. OpenGL on the processor works for it, with
+# mpv's light way to scale: the usual one takes most of the processor there and draws a dark grid over the film.
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/mpvqt/mpvqt.conf
+light='# Written by Valcon while there are no 3D graphics
+profile=fast'
+if [ "$QT_QUICK_BACKEND" = software ]; then
+	unset QT_QUICK_BACKEND
+	[ -e "$conf" ] || { mkdir -p "${conf%/*}" && printf '%s\n' "$light" >"$conf"; }
+elif [ "$(cat "$conf" 2>/dev/null)" = "$light" ]; then
+	rm -f "$conf"
+fi
+exec /usr/bin/haruna "$@"

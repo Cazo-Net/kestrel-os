@@ -23,6 +23,26 @@ libclamav12 | - | - | built from the source listed for clamav
 libkf6svg6 | 9bf0d2a7626557b43c50821bab7d1960a73f8eb981ea892a64cb4a11277ed24b | kf6-ksvg_6.13.0.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-ksvg/kf6-ksvg_6.13.0.orig.tar.xz
 libkf6svg6 | 5eafd3d6bdbca990dc1e263521735df735bfd6ea6620bfe19e86ac4e67cea424 | kf6-ksvg_6.13.0-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-ksvg/kf6-ksvg_6.13.0-1.debian.tar.xz
 
+# KDE's KPipeWire with a fix, see desktop/desktops/kde/kpipewire/build.sh, which is also part of its
+# source.
+libkpipewirerecord6 | 624fda643619b546ea40cf552a4e378279978b71374342d842d8a590c4304ab5 | kpipewire_6.3.6.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kpipewire/kpipewire_6.3.6.orig.tar.xz
+libkpipewirerecord6 | 3a72ae758225d5aa7cdb06f96d0b177eae4bedeffbd54116c7b317d9c32d05f1 | kpipewire_6.3.6-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kpipewire/kpipewire_6.3.6-1.debian.tar.xz
+libkpipewire-data | - | - | built from the source listed for libkpipewirerecord6
+libkpipewire6 | - | - | built from the source listed for libkpipewirerecord6
+libkpipewiredmabuf6 | - | - | built from the source listed for libkpipewirerecord6
+qml6-module-org-kde-pipewire | - | - | built from the source listed for libkpipewirerecord6
+
+# KDE's programs with a window in Valcon's look, see desktop/desktops/kde/apps, which is also part
+# of their source.
+ark | f93a428c88226d61e5a632e0660391189731f80adb574825108015a07bb1051c | ark_25.04.3.orig.tar.xz | https://snapshot.debian.org/archive/debian-security/20261220T000000Z/pool/updates/main/a/ark/ark_25.04.3.orig.tar.xz
+ark | 1eae1fe28e29e17d1a14292b044694b3c7a3702d3a230efcc0e94fa1dd415f75 | ark_25.04.3-1+deb13u1.debian.tar.xz | https://snapshot.debian.org/archive/debian-security/20261220T000000Z/pool/updates/main/a/ark/ark_25.04.3-1+deb13u1.debian.tar.xz
+gwenview | 59bf9fc4a4be87260781ccb5872212484b697caa53fa0ee7e128bdb08eaf5e87 | gwenview_25.04.3.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/g/gwenview/gwenview_25.04.3.orig.tar.xz
+gwenview | c958261008f90badd1c06d181b6e970137c3517bc49e74837012802754d3c6fb | gwenview_25.04.3-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/g/gwenview/gwenview_25.04.3-1.debian.tar.xz
+kcalc | a3464ea18562f599e20b9ac304c4658756878609e37f9845a49f53e7f36e791e | kcalc_25.04.0.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kcalc/kcalc_25.04.0.orig.tar.xz
+kcalc | 2d91029d7edc72cc8bf7356616fbbfa417c531ea560b8bd14f7e30e8be75f68c | kcalc_25.04.0-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kcalc/kcalc_25.04.0-1.debian.tar.xz
+kde-spectacle | defcb1b2ea285be8c5d9c9ede389a6628e0bce5d99d0916ce9258655239ef160 | kde-spectacle_6.3.5.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kde-spectacle/kde-spectacle_6.3.5.orig.tar.xz
+kde-spectacle | 55b9779ba40c8198590329c20043d1762e0da21f740f208c174f1196b456ab3c | kde-spectacle_6.3.5-2.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kde-spectacle/kde-spectacle_6.3.5-2.debian.tar.xz
+
 # The attack surface tools, see desktop/tools. Their own source code comes from the sources/
 # folder that desktop/tools/build-packages.sh writes: pass it with --add. ZAP is under the
 # Apache licence, so only the parts below need their source: LGPL, GPL, CDDL and MPL libraries,

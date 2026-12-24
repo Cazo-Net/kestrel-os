@@ -166,8 +166,9 @@ class Scene(QWidget):
         p.setOpacity(full * (.2 if light < 1 else 1))
         p.drawPixmap(at, picture)
         if 0 < light < 1:
-            start = at.x() + width * .42
+            start = max(at.x() + width * .42, self.column.geometry().right())  # nobody would see it under the words
             end = start + (self.card.right() - start) * light
+            p.save()
             p.setOpacity(full)
             p.setClipRect(QRectF(self.card.left(), self.card.top(), end - self.card.left(), self.card.height()), Qt.ClipOperation.IntersectClip)
             p.drawPixmap(at, picture)
@@ -175,6 +176,14 @@ class Scene(QWidget):
             shine.setColorAt(0, surface.faint(tones.accent, 0))
             shine.setColorAt(1, surface.faint(tones.accent, .26))
             p.fillRect(QRectF(end - 26 * u, self.card.top(), 26 * u, self.card.height()), shine)
+            p.restore()
+        # The light ends where the words begin, or they are hard to read.
+        words, ground = self.column.geometry().right(), surface.mix(tones.top, tones.bottom, .5)
+        shade = QLinearGradient(words * .75, 0, words + 70 * u, 0)
+        shade.setColorAt(0, surface.faint(ground, .88))
+        shade.setColorAt(1, surface.faint(ground, 0))
+        p.setOpacity(1)
+        p.fillRect(QRectF(self.card.left(), self.card.top(), words + 70 * u - self.card.left(), self.card.height()), shade)
 
     def changeEvent(self, event):
         super().changeEvent(event)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draw the start menu, a theme for GRUB and the first thing Valcon shows.
 
-Normally nobody sees the menu itself. GRUB only shows the dark mark, in the place where the boot
-screen will light it. The picture names no key for the menu, because GRUB has read the keys when it
+Normally nobody sees the menu itself. GRUB only shows the mark, in the place where the boot
+screen shows it too. The picture names no key for the menu, because GRUB has read the keys when it
 appears. GRUB's letters are coarse, and with Secure Boot it even falls back to its built-in thin
 ones, so each entry that is known beforehand has its text as part of its icon. When an installed
 system has an entry that nobody knows, /etc/grub.d/45_valcon lets GRUB write all of them.
@@ -22,11 +22,11 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from PIL import Image, ImageDraw
 
 import scene
-from pictures import HERE, INK, SAIRA, font, levels, name, ramp, together
+from pictures import HERE, INK, SAIRA, font, levels, ramp
 
 THEMES = {path.stem: tomllib.loads(path.read_text())["ui"]["accent"] for path in sorted((HERE.parent / "themes").glob("*.toml"))}
 ACCENT = THEMES["dark"]
-SHAPE, DARK, LIT, HALO = scene.mark(sys.argv[1])
+SCENE = scene.Scene(sys.argv[1])
 QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
 ROW, WIDTH, GAP, ROWS = 62, 556, 4, 8
 EDGE, CORNER = 6, 16          # what GRUB does not stretch of the chosen row
@@ -130,19 +130,19 @@ def colored(light, accent):
 
 
 def first_picture(size, accent):
-    """The dark mark, where the boot screen begins with it."""
+    """The falcon at rest, where the boot screen shows it."""
     picture = Image.new("RGB", size)
     x, y = (size[0] - scene.WIDTH) // 2, (size[1] - scene.HEIGHT) // 2
-    picture.paste(colored(DARK, accent), (x, y))
+    picture.paste(colored(SCENE.light(0), accent), (x, y))
     return picture.quantize(255)
 
 
 def falcon():
-    """The scene that the boot screen ends with, a little smaller."""
-    picture = Image.new("RGBA", (scene.WIDTH, 676), "black")
-    picture.paste(colored(together(scene.radar() * (1 - SHAPE), LIT, HALO), ACCENT), (0, 0))
-    picture.alpha_composite(name(), ((scene.WIDTH - 440) // 2, scene.NAME_Y - 22))
-    return picture.crop((200, 80, 1000, 676)).convert("RGB").resize((576, 429), Image.LANCZOS)
+    """The mark, beside the menu."""
+    picture, mark = Image.new("RGB", (576, 429), "black"), colored(SCENE.mark, ACCENT)
+    x, y = (picture.width - mark.width) // 2, picture.height // 2 - scene.MARK_Y
+    picture.paste(mark, (x, y))
+    return picture
 
 
 def theme(words, folder=""):

@@ -1,19 +1,17 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.extras as PlasmaExtras
-import org.kde.plasma.plasmoid
-import org.kde.plasma.private.kicker as Kicker
 import com.cazonet.valcon as Valcon
-import com.cazonet.valcon.system as System
 
 // One application in the launcher: its icon with the name below. The chosen one lies on a lit card.
+// What it needs only when used (menu, dragging) belongs to the sheet, once for all of them.
 MouseArea {
     id: tile
 
     required property int index
     required property var model
+    property var entry: model
     readonly property bool isEntry: true
-    readonly property string app: String(model.favoriteId ?? "").replace(/^applications:/, "")
+    readonly property string app: String(entry.favoriteId ?? "").replace(/^applications:/, "")
     readonly property bool chosen: sheet.current === tile
 
     signal started()
@@ -29,9 +27,9 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     preventStealing: true
     onContainsMouseChanged: if (containsMouse && sheet.pointing) sheet.current = tile
-    onClicked: mouse => mouse.button === Qt.RightButton ? menu.open(mouse.x, mouse.y) : start()
+    onClicked: mouse => mouse.button === Qt.RightButton ? sheet.menu(tile, mouse.x, mouse.y) : start()
     Accessible.role: Accessible.MenuItem
-    Accessible.name: model.display ?? ""
+    Accessible.name: entry.display ?? ""
 
     // It can be dragged to the desktop.
     property point from
@@ -40,12 +38,11 @@ MouseArea {
         if (sheet.pointing) {
             sheet.current = tile;
         }
-        if (pressed && from.x >= 0 && drag.isDrag(from.x, from.y, mouse.x, mouse.y)) {
+        if (pressed && from.x >= 0 && sheet.drag.isDrag(from.x, from.y, mouse.x, mouse.y)) {
             from = Qt.point(-1, -1);
-            drag.startDrag(tile, model.url, model.decoration);
+            sheet.drag.startDrag(tile, entry.url, entry.decoration);
         }
     }
-    Kicker.DragHelper { id: drag; dragIconSize: 48 }
 
     Loader {
         anchors { fill: parent; margins: 3 }
@@ -59,13 +56,13 @@ MouseArea {
         Behavior on y { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
         width: 48
         height: width
-        source: tile.model.decoration
+        source: tile.entry.decoration
         roundToIconSize: false
         animated: false
     }
     Text {
         anchors { top: parent.top; topMargin: 65; left: parent.left; right: parent.right; margins: 7 }
-        text: tile.model.display ?? ""
+        text: tile.entry.display ?? ""
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
@@ -75,27 +72,5 @@ MouseArea {
         color: Kirigami.Theme.textColor
         renderType: Text.NativeRendering
         font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 0.98; weight: Font.Medium }
-    }
-
-    PlasmaExtras.Menu {
-        id: menu
-        visualParent: tile
-        PlasmaExtras.MenuItem {
-            visible: tile.app.length > 0
-            text: i18n("Add to the desktop")
-            icon: "user-desktop"
-            onClicked: tile.toDesktop()
-        }
-        PlasmaExtras.MenuItem {
-            // The applications of the bar are kept by the widget com.cazonet.valcon.tasks.
-            readonly property var bar: System.Shell.kept
-            readonly property string address: `applications:${tile.app}`
-            readonly property bool kept: bar?.launchers.includes(address) ?? false
-            visible: Boolean(bar) && tile.app.length > 0
-            text: kept ? i18n("Remove from the dock") : i18n("Keep in the dock")
-            icon: kept ? "window-unpin" : "window-pin"
-            onClicked: bar.launchers = kept ? bar.launchers.filter(known => known !== address)
-                                                          : [...bar.launchers, address]
-        }
     }
 }

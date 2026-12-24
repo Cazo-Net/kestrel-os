@@ -149,9 +149,9 @@ fi
 mkdir -p "$c/packages.chroot"
 cp "$out"/clamav/*.deb "$c/packages.chroot/"
 
-# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, and the phone
-# link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
-for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
+# Parts of KDE that Valcon builds with fixes: the library for the shapes of the bars, the one that
+# records the screen, and the phone link. See the build.sh of each. They are kept in output-desktop/, and built again when a fix changes.
+for part in "$here/desktops/$desktop/ksvg" "$here/desktops/$desktop/kpipewire" "$here/settings/kdeconnect"; do
 	[ -d "$part" ] || continue
 	name=$(basename "$part")
 	if ! (cd "$part" && sha256sum *) | cmp -s - "$out/$name/built-from"; then
@@ -162,6 +162,25 @@ for part in "$here/desktops/$desktop/ksvg" "$here/settings/kdeconnect"; do
 		(cd "$part" && sha256sum *) > "$out/$name/built-from"
 		rm -rf "$work/$name"
 	fi
+	cp "$out/$name"/*.deb "$c/packages.chroot/"
+done
+
+# KDE's programs with a window in Valcon's look, see desktops/kde/apps/README.md. Kept and built again like the parts above.
+for part in "$here/desktops/$desktop"/apps/*/; do
+	[ -d "$part" ] || continue
+	name=$(basename "$part")
+	rm -rf "$work/kde-apps"
+	mkdir "$work/kde-apps"
+	cp -r "$part" "$here/desktops/$desktop/apps/build.sh" "$here/apps/native/shared/look.h" "$here/apps/native/shared/look.cpp" \
+		"$here/desktops/kde/frame/shape.h" "$work/kde-apps/"
+	(cd "$work/kde-apps" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$work/kde-apps.sum"
+	if ! cmp -s "$work/kde-apps.sum" "$out/$name/built-from"; then
+		rm -rf "$out/$name"
+		in_builder "sh kde-apps/build.sh $name /work/kde-apps/debs"
+		mv "$work/kde-apps/debs" "$out/$name"
+		mv "$work/kde-apps.sum" "$out/$name/built-from"
+	fi
+	rm -rf "$work/kde-apps" "$work/kde-apps.sum"
 	cp "$out/$name"/*.deb "$c/packages.chroot/"
 done
 

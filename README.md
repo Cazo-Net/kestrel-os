@@ -75,6 +75,8 @@ These files are by others and keep their own licenses:
 - `desktop/desktops/kde/includes/usr/share/valcon/krohnkite-LICENSE`: the MIT license of
   Krohnkite, which the build downloads.
 - `desktop/desktops/kde/ksvg/*.patch`: changes to KDE's KSvg, under its license, the LGPL 2 or later.
+- `desktop/desktops/kde/kpipewire/*.patch`: a change to KDE's KPipeWire, under its license, the LGPL 2.1 or 3.
+- `desktop/desktops/kde/apps/*/window.patch`: changes to KDE's programs, each under the license of its program.
 - `desktop/settings/kdeconnect/*.patch`: changes to KDE Connect, under its license, the GPL 2 or 3.
 - `desktop/recon/x11/*.patch`: changes to xwayland-satellite, under its license, the MPL 2.0.
 - `desktop/tests/results/`: screenshots, which also show programs and icons by others.

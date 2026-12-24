@@ -5,17 +5,22 @@ import os
 import pathlib
 import re
 
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMessageBox
+
 from pages.about import first
 from pages.security import firewall, lock_after, ports, strict
 from pages.updates import RESTART, by_itself, checked, live, waiting
-from system import has, read_bool, run
-from widgets import Page, Row, button
+from system import as_root, has, read_bool, run
+from widgets import Page, Row, Switch, button
 
 EFI = pathlib.Path("/sys/firmware/efi")
 SECURE = EFI / "efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 WEAKNESSES = pathlib.Path("/sys/devices/system/cpu/vulnerabilities")
-SHIPPED_KEY = "/etc/valcon-disk/key"     # a ready-made machine is not encrypted yet while it is there
+SHIPPED_KEY = "/etc/valcon-disk/key"     # a ready-made machine without encryption: its key lies beside the lock
 LOGIN = (pathlib.Path("/usr/lib/sddm/sddm.conf.d"), pathlib.Path("/etc/sddm.conf.d"), pathlib.Path("/etc/sddm.conf"))
+LOCKER = "/usr/lib/valcon-settings/start-lock"
+LOCKED = pathlib.Path("/etc/valcon-start/lock")
 OLD = 14    # days without a look for updates
 GOOD, INFO, CARE = "shield-check", "info-circle", "alert-triangle"
 
@@ -25,15 +30,14 @@ GOOD, INFO, CARE = "shield-check", "info-circle", "alert-triangle"
 def disk():
     if live():
         return INFO, "Valcon runs from a stick, and the stick is not encrypted. Valcon Storage keeps your files on it encrypted.", None
-    if os.path.exists(SHIPPED_KEY):
-        return CARE, "Not encrypted yet. Whoever has this disk can read everything on it.", None
     source = run("findmnt", "-nvro", "SOURCE", "/", check=False)
     kinds = run("lsblk", "-nrso", "TYPE", source, check=False).split() if source.startswith("/dev/") else []
     if not kinds:
         return INFO, "This computer doesn't tell whether its disk is encrypted.", None
-    if "crypt" in kinds:
+    if "crypt" in kinds and not os.path.exists(SHIPPED_KEY):
         return GOOD, "Encrypted. Without your password nobody can read this disk.", None
-    return CARE, "Not encrypted. Whoever has this disk can read everything on it. Encryption is chosen while installing Valcon.", None
+    # The owner's own choice, so it is said and not warned about.
+    return INFO, "Not encrypted. Whoever has this disk can read everything on it. Encryption is chosen while setting up Valcon.", None
 
 
 def virtual():
@@ -176,10 +180,34 @@ class Safety(Page):
         for title, _check in CHECKS:       # so that the search finds them before the first look
             self.rest.row(title)
 
-    def load(self):
-        return look()
+        card = self.card("Start menu")
+        self.menu = card.row("Lock the start menu", "", Switch(), words="grub boot password code bootloader kernel options console")
+        self.menu.control.chosen.connect(self.turn_menu)
 
-    def show_state(self, found):
+    def load(self):
+        return {"found": look(), "menu": os.path.exists("/usr/sbin/update-grub") and not live(), "locked": LOCKED.exists()}
+
+    def turn_menu(self, on):
+        if on and not self.sure("Lock the start menu?", "Valcon makes a code of 12 digits. Whoever wants to change how this computer starts then needs it, "
+                                "you too. Valcon starts as before, and going back to before an update needs no code.", "Lock"):
+            return self.refresh()
+        self.do(lambda: as_root(LOCKER, "on" if on else "off"), self.show_code if on else None)
+
+    def show_code(self, code):
+        """Shown once. Valcon itself keeps only a hash of it."""
+        box = QMessageBox(QMessageBox.Icon.Information, "Valcon Settings", f"Write down this code: {' '.join(code[at:at + 4] for at in range(0, 12, 4))}", parent=self)
+        box.setInformativeText("It is not shown again. The start menu asks for a name and a password: the name is 1, the password is the code, "
+                               "without spaces. If you lose it, turn the lock off and on again here.")
+        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.exec()
+
+    def show_state(self, state):
+        found = state["found"]
+        self.menu.set_available(state["menu"])
+        self.menu.control.show_value(state["locked"])
+        self.menu.set_note("Changing how this computer starts needs your code. Someone who can start it from a USB stick gets around that: "
+                           "close that way with a password in the setup of the computer." if state["locked"] else
+                           "Anyone at this computer can change how it starts. With the lock that needs a code.")
         care = [each for each in found if each[1] == CARE]
         self.whole.title.setText("Nothing needs your attention" if not care else "One thing needs your attention" if len(care) == 1 else
                                  f"{len(care)} things need your attention")
