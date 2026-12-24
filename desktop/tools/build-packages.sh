@@ -381,15 +381,15 @@ build_meta() {
 			bloodhound) run="konsole -e bloodhound" ;;
 			msfconsole) run="konsole -e msfconsole" ;;
 			wireshark) continue ;;   # Debian ships its own GUI launcher, org.wireshark.Wireshark.desktop
-			hashcat) run="konsole --hold -e valcon-hashcat --version" ;;
-			john) run="konsole --hold -e john" ;;
-			*) run="konsole --hold -e $name --help" ;;
+			hashcat) run="konsole -e valcon-tool-window valcon-hashcat --version" ;;
+			john) run="konsole -e valcon-tool-window john" ;;
+			*) run="konsole -e valcon-tool-window $name --help" ;;
 		esac
 		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=valcon-tool-%s\nCategories=X-Valcon-%s;\n' \
 			"$name" "$purpose" "$run" "$name" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
 	done < "$here/tools.list"
 	# Helper and one-click-install scripts.
-	for s in valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
+	for s in valcon-tool-window valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
 		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
 	done
 	# Maltego's licence does not allow others to distribute it.
