@@ -125,7 +125,7 @@ def main():
         check("It turns itself on for a server with the right key", rc == 0 and "Enabled: yes" in vm.sh(f"cat {SOURCE}")[1], out[-200:])
         rc, out = vm.sh("apt list --upgradable 2>/dev/null | grep ^valcon", user=USER)
         waiting = {l.split("/")[0] for l in out.splitlines()}
-        check("The update is offered", waiting == {n for n in offered if n in old}, " ".join(sorted(waiting)))
+        check("The update is offered", waiting == {n for n, v in offered.items() if old.get(n, v) != v}, " ".join(sorted(waiting)))
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
         vm.wait_text("valcon-archive-keyring", "Install", timeout=60)
         time.sleep(3 * SLOW)
