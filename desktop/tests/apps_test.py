@@ -319,7 +319,7 @@ def traffic(vm, check):
     vm.key("ctrl", "r")
     rc, out = vm.run("sleep 2; stat -c %a ~/.local/share/valcon-monitor/traffic; cat ~/.local/share/valcon-monitor/traffic/*.csv")
     rows = [r for r in csv.reader(out.split("\n")[1:]) if r[1:2] == ["curl"]]
-    got = sum(int(r[-2]) for r in rows)
+    got = sum(int(r[-4]) for r in rows)
     check("Traffic: a download by a program that has ended is counted right", rows and size < got < size * 1.06, f"{got:,} of {size:,} bytes. {out}")
     check("Traffic: the name in a TLS greeting is shown", any(r[4] == "shop.example.org" for r in rows))
     check("Traffic: recordings are private", out.startswith("700"))
