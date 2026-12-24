@@ -22,14 +22,26 @@ def product(path):
         return ""
     try:
         data = os.read(fd, START) if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+        names = os.pread(fd, START, resources(data))
     except OSError:
         return ""
     finally:
         os.close(fd)
     if data[:2] != b"MZ":
         return ""
-    found = re.search("ProductName\0".encode("utf-16-le") + rb"(?:\0\0){0,2}((?:(?!\0\0)..){2,80})\0\0", data, re.S)
+    name = re.compile("ProductName\0".encode("utf-16-le") + rb"(?:\0\0){0,2}((?:(?!\0\0)..){2,80})\0\0", re.S)
+    found = name.search(names) or name.search(data)
     return found[1].decode("utf-16-le", "replace").strip() if found else ""
+
+
+def resources(data):
+    """Where a program's names and icons begin in its file, or 0."""
+    pe = int.from_bytes(data[60:64], "little")
+    table = pe + 24 + int.from_bytes(data[pe + 20:pe + 22], "little")
+    for at in range(table, table + 40 * min(96, int.from_bytes(data[pe + 6:pe + 8], "little")), 40):
+        if data[at:at + 5] == b".rsrc":
+            return int.from_bytes(data[at + 20:at + 24], "little")
+    return 0
 
 
 def words(name):
@@ -39,7 +51,7 @@ def words(name):
         return ["nvidia", "driver"]
     name = re.sub(r"\s*\(\d+\)$", "", name)  # downloaded twice
     name = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=\d)(?=[A-Z][a-z])", " ", name)
-    found = [w for w in re.split(r"[\s_\-+()\[\],®™©]+|\.(?!net\b)", name.lower()) if w]
+    found = [w for w in re.split(r"[\s_\-()\[\],®™©]+|(?<!\+)\+(?!\+)|\.(?!net\b)", name.lower()) if w]
     while found and found[0] in ("install", "installer", "setup", "windows"):
         found.pop(0)
     clean = []

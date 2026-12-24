@@ -1,0 +1,68 @@
+#!/usr/bin/python3 -I
+"""Programs for Windows. Valcon Store and the Start menu call this; each program runs apart from your files.
+
+    valcon-windows open [--with-folder] FILE    run a program or an installer
+    valcon-windows open --update APP FILE       run an installer that updates an app
+    valcon-windows start APP NUMBER             run a program that an installer has added
+    valcon-windows list                         what is here
+    valcon-windows add                          get Windows support
+    valcon-windows remove APP | --all           delete an app, or Windows support with all apps
+"""
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps import addon
+from valcon_windows import apps, support
+
+
+def say(**what):
+    print(json.dumps(what), flush=True)
+
+
+def work(job):
+    """Do something that takes a while, and say how far it is, as the store's other helpers do."""
+    def told(text):
+        if text.startswith("%% "):
+            say(percent=min(99, int(float(text.split()[1]) * 100)))
+    addon.say = told
+    addon.show_progress()
+    try:
+        job()
+    except (addon.Problem, OSError) as error:
+        say(error=str(error))
+        return 1
+    say(done=True)
+    return 0
+
+
+def main(words):
+    match words:
+        case ["add"]:
+            return work(support.add)
+        case ["remove", "--all"]:
+            return work(apps.remove_all)
+        case ["remove", key]:
+            return work(lambda: apps.App(key).remove())
+        case ["list"]:
+            for app in apps.apps():
+                print(app.key, app.name, app.known.get("way", ""), sep="\t")
+            return 0
+        case ["open", *how, path] if how in ([], ["--with-folder"]):
+            job = lambda: apps.open_file(path, bool(how))
+        case ["open", "--update", key, path]:
+            job = lambda: apps.open_file(path, into=key)
+        case ["start", key, number] if number.isdigit():
+            job = lambda: apps.start(key, int(number))
+        case _:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+    try:
+        return job()
+    except (addon.Problem, OSError) as error:
+        apps.tell("This program can't run here", str(error))
+        return 1
+
+
+sys.exit(main(sys.argv[1:]))

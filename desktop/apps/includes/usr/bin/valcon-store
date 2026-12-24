@@ -18,6 +18,11 @@ def whole(what):
 if not sys.argv[1:2] or not sys.argv[1].startswith("--find="):
     sys.argv[1:] = ["--open=" + os.fsencode(whole(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
+if sys.argv[1:] and sys.argv[1].lower().endswith((".exe", ".msi")):
+    from valcon_windows import apps
+    if apps.opens_at_once(sys.argv[1].removeprefix("--open=")):   # this program ran here before
+        os.execv("/usr/bin/valcon-windows", ["valcon-windows", "open", sys.argv[1].removeprefix("--open=")])
+
 from valcon_apps import single, ui
 from valcon_store.window import Window
 
