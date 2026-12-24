@@ -1,0 +1,2013 @@
+diff --git a/app/CMakeLists.txt b/app/CMakeLists.txt
+index 50eb881..5a4e642 100644
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -8,6 +8,12 @@ include_directories(
+     )
+ 
+ set(gwenview_SRCS
++    ../valcon/look.cpp
++    ../valcon/look.h
++    ../valcon/parts.cpp
++    ../valcon/parts.h
++    ../valcon/starthero.cpp
++    ../valcon/starthero.h
+     abstractcontextmanageritem.cpp
+     alignwithsidebarwidgetaction.cpp
+     configdialog.cpp
+@@ -97,6 +103,7 @@ file(GLOB ICONS_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/../icons/*-apps-gwenview.png")
+ ecm_add_app_icon(gwenview_SRCS ICONS ${ICONS_SRCS})
+ 
+ add_executable(gwenview ${gwenview_SRCS})
++target_include_directories(gwenview PRIVATE ../valcon)
+ 
+ target_link_libraries(gwenview
+     KF6::ItemModels
+diff --git a/app/browsemainpage.cpp b/app/browsemainpage.cpp
+index a42eca8..a723a8d 100644
+--- a/app/browsemainpage.cpp
++++ b/app/browsemainpage.cpp
+@@ -105,7 +105,7 @@ struct BrowseMainPagePrivate : public Ui_BrowseMainPage {
+         mFilePlacesModel = new KFilePlacesModel(q);
+         mUrlNavigator = new KUrlNavigator(mFilePlacesModel, QUrl(), mUrlNavigatorContainer);
+         mUrlNavigatorContainer->setAutoFillBackground(true);
+-        mUrlNavigatorContainer->setBackgroundRole(QPalette::Mid);
++        mUrlNavigatorContainer->setBackgroundRole(QPalette::Window);
+         mUrlNavigatorContainer->setContentsMargins(mUrlNavigator->style()->pixelMetric(QStyle::PM_LayoutLeftMargin),
+                                                    mUrlNavigator->style()->pixelMetric(QStyle::PM_LayoutTopMargin),
+                                                    mUrlNavigator->style()->pixelMetric(QStyle::PM_LayoutRightMargin),
+@@ -120,8 +120,8 @@ struct BrowseMainPagePrivate : public Ui_BrowseMainPage {
+         mFullScreenToolBar2->setVisible(false);
+         mFullScreenToolBar->setAutoFillBackground(true);
+         mFullScreenToolBar2->setAutoFillBackground(true);
+-        mFullScreenToolBar->setBackgroundRole(QPalette::Mid);
+-        mFullScreenToolBar2->setBackgroundRole(QPalette::Mid);
++        mFullScreenToolBar->setBackgroundRole(QPalette::Window);
++        mFullScreenToolBar2->setBackgroundRole(QPalette::Window);
+ 
+         // Thumbnail slider
+         QObject::connect(mThumbnailSlider, &ZoomSlider::valueChanged, mThumbnailView, &ThumbnailView::setThumbnailWidth);
+diff --git a/app/filtercontroller.cpp b/app/filtercontroller.cpp
+index 6ca9b18..5d0050e 100644
+--- a/app/filtercontroller.cpp
++++ b/app/filtercontroller.cpp
+@@ -28,7 +28,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include <QLabel>
+ #include <QLineEdit>
+ #include <QPainter>
+-#include <QPainterPath>
+ #include <QTimer>
+ #include <QToolButton>
+ 
+@@ -39,9 +38,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ 
+ // Local
+ #include "gwenview_app_debug.h"
++#include "look.h"
+ #include <chrono>
+ #include <lib/flowlayout.h>
+-#include <lib/paintutils.h>
+ 
+ using namespace std::chrono_literals;
+ 
+@@ -278,13 +277,6 @@ void ImageDimensionsWidget::applyImageDimensions()
+ class FilterWidgetContainer : public QFrame
+ {
+ public:
+-    FilterWidgetContainer()
+-    {
+-        QPalette pal = palette();
+-        pal.setColor(QPalette::Window, pal.color(QPalette::Highlight));
+-        setPalette(pal);
+-    }
+-
+     void setFilterWidget(QWidget *widget)
+     {
+         auto closeButton = new QToolButton;
+@@ -295,8 +287,8 @@ public:
+         closeButton->setIconSize(QSize(size, size));
+         connect(closeButton, &QAbstractButton::clicked, this, &QObject::deleteLater);
+         auto layout = new QHBoxLayout(this);
+-        layout->setContentsMargins(2, 2, 2, 2);
+-        layout->setSpacing(2);
++        layout->setContentsMargins(10, 6, 6, 6);
++        layout->setSpacing(6);
+         layout->addWidget(widget);
+         layout->addWidget(closeButton);
+     }
+@@ -305,13 +297,7 @@ protected:
+     void paintEvent(QPaintEvent *) override
+     {
+         QPainter painter(this);
+-        painter.setRenderHint(QPainter::Antialiasing);
+-        const QPainterPath path = PaintUtils::roundedRectangle(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6);
+-
+-        const QColor color = palette().color(QPalette::Highlight);
+-        painter.fillPath(path, PaintUtils::alphaAdjustedF(color, 0.5));
+-        painter.setPen(color);
+-        painter.drawPath(path);
++        Look::card(&painter, rect(), 10, 0, 0, .08);
+     }
+ };
+ 
+@@ -324,8 +310,8 @@ FilterController::FilterController(QFrame *frame, SortedDirModel *dirModel)
+     mFilterWidgetCount = 0;
+ 
+     mFrame->hide();
+-    auto layout = new FlowLayout(mFrame);
+-    layout->setSpacing(2);
++    auto layout = new FlowLayout(mFrame, 6);
++    layout->setSpacing(8);
+ 
+     addAction(i18nc("@action:inmenu", "Filter by Name"), SLOT(addFilterByName()), QKeySequence(Qt::CTRL | Qt::Key_I));
+ 
+diff --git a/app/fullscreencontent.cpp b/app/fullscreencontent.cpp
+index 6729c7f..28e3fc4 100644
+--- a/app/fullscreencontent.cpp
++++ b/app/fullscreencontent.cpp
+@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include <QEvent>
+ #include <QLabel>
+ #include <QMenu>
++#include <QPainter>
+ #include <QTimer>
+ #include <QToolButton>
+ #include <QWidgetAction>
+@@ -40,19 +41,37 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ 
+ // Local
+ #include "gwenview_app_debug.h"
++#include "look.h"
+ #include <gvcore.h>
+ #include <lib/document/documentfactory.h>
+ #include <lib/eventwatcher.h>
+ #include <lib/fullscreenbar.h>
+ #include <lib/gwenviewconfig.h>
+ #include <lib/imagemetainfomodel.h>
+-#include <lib/shadowfilter.h>
+ #include <lib/slideshow.h>
+-#include <lib/stylesheetutils.h>
+ #include <lib/thumbnailview/thumbnailbarview.h>
+ 
+ namespace Gwenview
+ {
++/** Around the bar, and between its edge and what is in it */
++static const int OUTSIDE = 10, INSIDE = 8;
++static const int AROUND = OUTSIDE + 2 * INSIDE;
++
++/** The bar is a card that floats above the picture. */
++class FullScreenCard : public QWidget
++{
++protected:
++    void paintEvent(QPaintEvent *) override
++    {
++        QPainter painter(this);
++        painter.setRenderHint(QPainter::Antialiasing);
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(palette().color(QPalette::Active, QPalette::Window));
++        painter.drawRoundedRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5), 14, 14);
++        Look::card(&painter, rect(), 14, 0);
++    }
++};
++
+ /**
+  * A widget which behaves more or less like a QToolBar, but which uses real
+  * widgets for the toolbar items. We need a real widget to be able to position
+@@ -117,15 +136,14 @@ void FullScreenContent::init(KActionCollection *actionCollection, QWidget *autoH
+     mAutoHideContainer = new FullScreenBar(autoHideParentWidget);
+     mAutoHideContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+     auto layout = new QVBoxLayout(mAutoHideContainer);
+-    layout->setContentsMargins(0, 0, 0, 0);
++    layout->setContentsMargins(OUTSIDE, OUTSIDE, OUTSIDE, 0);
+     layout->setSpacing(0);
+ 
+     EventWatcher::install(autoHideParentWidget, QEvent::Resize, this, SLOT(adjustSize()));
+ 
+     // mContent
+-    mContent = new QWidget;
++    mContent = new FullScreenCard;
+     mContent->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+-    mContent->setAutoFillBackground(true);
+     EventWatcher::install(mContent, QEvent::Show, this, SLOT(updateCurrentUrlWidgets()));
+     layout->addWidget(mContent);
+ 
+@@ -147,7 +165,6 @@ void FullScreenContent::init(KActionCollection *actionCollection, QWidget *autoH
+     addAction(QStringLiteral("rotate_left"));
+     addAction(QStringLiteral("rotate_right"));
+ #undef addAction
+-    mToolBarShadow = new ShadowFilter(mToolBar);
+ 
+     // mInformationLabel
+     mInformationLabel = new QLabel;
+@@ -161,9 +178,6 @@ void FullScreenContent::init(KActionCollection *actionCollection, QWidget *autoH
+     const int infoContainerTopMargin = 6;
+     const int infoContainerBottomMargin = 2;
+     mInformationContainer->setContentsMargins(6, infoContainerTopMargin, 6, infoContainerBottomMargin);
+-    mInformationContainer->setAutoFillBackground(true);
+-    mInformationContainer->setBackgroundRole(QPalette::Mid);
+-    mInformationContainerShadow = new ShadowFilter(mInformationContainer);
+     auto hLayout = new QHBoxLayout(mInformationContainer);
+     hLayout->setContentsMargins(0, 0, 0, 0);
+     hLayout->addWidget(mInformationLabel);
+@@ -174,6 +188,9 @@ void FullScreenContent::init(KActionCollection *actionCollection, QWidget *autoH
+     mThumbnailBar->setThumbnailScaleMode(ThumbnailView::ScaleToSquare);
+     auto delegate = new ThumbnailBarItemDelegate(mThumbnailBar);
+     mThumbnailBar->setItemDelegate(delegate);
++    mThumbnailBar->setFrameShape(QFrame::NoFrame);
++    mThumbnailBar->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
++    mThumbnailBar->viewport()->setAutoFillBackground(false);
+     mThumbnailBar->setSelectionMode(QAbstractItemView::ExtendedSelection);
+     // Calculate minimum bar height to give mInformationLabel exactly two lines height
+     const int lineHeight = mInformationLabel->fontMetrics().lineSpacing();
+@@ -190,7 +207,6 @@ void FullScreenContent::init(KActionCollection *actionCollection, QWidget *autoH
+     mRightToolBar->addAction(mOptionsAction, Qt::ToolButtonFollowStyle);
+     mRightToolBar->addStretch();
+     mRightToolBar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+-    mRightToolBarShadow = new ShadowFilter(mRightToolBar);
+ 
+     updateLayout();
+ 
+@@ -297,7 +313,7 @@ void FullScreenContent::updateLayout()
+         mRightToolBar->setDirection(QBoxLayout::TopToBottom);
+ 
+         auto layout = new QHBoxLayout(mContent);
+-        layout->setContentsMargins(0, 0, 0, 0);
++        layout->setContentsMargins(INSIDE, INSIDE, INSIDE, INSIDE);
+         layout->setSpacing(0);
+         QVBoxLayout *vLayout;
+ 
+@@ -318,50 +334,25 @@ void FullScreenContent::updateLayout()
+         mInformationContainer->setMaximumWidth(mToolBar->sizeHint().width());
+         const int barHeight = qMax(GwenviewConfig::fullScreenBarHeight(), mMinimumThumbnailBarHeight);
+         mThumbnailBar->setFixedHeight(barHeight);
+-        mAutoHideContainer->setFixedHeight(barHeight);
++        mAutoHideContainer->setFixedHeight(barHeight + AROUND);
+ 
+         mInformationLabel->setAlignment(Qt::AlignTop);
+         mDocumentCountLabel->setAlignment(Qt::AlignBottom | Qt::AlignRight);
+-
+-        // Shadows
+-        mToolBarShadow->reset();
+-        mToolBarShadow->setShadow(ShadowFilter::RightEdge, QColor(0, 0, 0, 64));
+-        mToolBarShadow->setShadow(ShadowFilter::BottomEdge, QColor(255, 255, 255, 8));
+-
+-        mInformationContainerShadow->reset();
+-        mInformationContainerShadow->setShadow(ShadowFilter::LeftEdge, QColor(0, 0, 0, 64));
+-        mInformationContainerShadow->setShadow(ShadowFilter::TopEdge, QColor(0, 0, 0, 64));
+-        mInformationContainerShadow->setShadow(ShadowFilter::RightEdge, QColor(0, 0, 0, 128));
+-        mInformationContainerShadow->setShadow(ShadowFilter::BottomEdge, QColor(255, 255, 255, 8));
+-
+-        mRightToolBarShadow->reset();
+-        mRightToolBarShadow->setShadow(ShadowFilter::LeftEdge, QColor(0, 0, 0, 64));
+-        mRightToolBarShadow->setShadow(ShadowFilter::BottomEdge, QColor(255, 255, 255, 8));
+     } else {
+         mRightToolBar->setDirection(QBoxLayout::RightToLeft);
+ 
+         auto layout = new QHBoxLayout(mContent);
+-        layout->setContentsMargins(0, 0, 0, 0);
++        layout->setContentsMargins(INSIDE, INSIDE, INSIDE, INSIDE);
+         layout->setSpacing(0);
+         layout->addWidget(mToolBar);
+         layout->addWidget(mInformationContainer);
+         layout->addWidget(mRightToolBar);
+ 
+         mInformationContainer->setMaximumWidth(QWIDGETSIZE_MAX);
+-        mAutoHideContainer->setFixedHeight(mToolBar->sizeHint().height());
++        mAutoHideContainer->setFixedHeight(mToolBar->sizeHint().height() + AROUND);
+ 
+         mInformationLabel->setAlignment(Qt::AlignVCenter);
+         mDocumentCountLabel->setAlignment(Qt::AlignVCenter | Qt::AlignRight);
+-
+-        // Shadows
+-        mToolBarShadow->reset();
+-
+-        mInformationContainerShadow->reset();
+-        mInformationContainerShadow->setShadow(ShadowFilter::LeftEdge, QColor(0, 0, 0, 64));
+-        mInformationContainerShadow->setShadow(ShadowFilter::RightEdge, QColor(0, 0, 0, 32));
+-
+-        mRightToolBarShadow->reset();
+-        mRightToolBarShadow->setShadow(ShadowFilter::LeftEdge, QColor(255, 255, 255, 8));
+     }
+ }
+ 
+@@ -413,7 +404,7 @@ void FullScreenContent::updateSlideShowIntervalLabel()
+ void FullScreenContent::setFullScreenBarHeight(int value)
+ {
+     mThumbnailBar->setFixedHeight(value);
+-    mAutoHideContainer->setFixedHeight(value);
++    mAutoHideContainer->setFixedHeight(value + AROUND);
+     GwenviewConfig::setFullScreenBarHeight(value);
+ }
+ 
+@@ -465,14 +456,12 @@ void FullScreenContent::showOptionsMenu()
+     QPoint pos;
+     QWidget *button = mOptionsAction->associatedWidgets().constFirst();
+     Q_ASSERT(button);
+-    qCWarning(GWENVIEW_APP_LOG) << button << button->geometry();
+     if (QApplication::isRightToLeft()) {
+         pos = button->mapToGlobal(button->rect().bottomLeft());
+     } else {
+         pos = button->mapToGlobal(button->rect().bottomRight());
+         pos.rx() -= menu.sizeHint().width();
+     }
+-    qCWarning(GWENVIEW_APP_LOG) << pos;
+     menu.exec(pos);
+ }
+ 
+@@ -480,7 +469,6 @@ void FullScreenContent::setFullScreenMode(bool fullScreenMode)
+ {
+     Q_UNUSED(fullScreenMode);
+     updateContainerAppearance();
+-    setupThumbnailBarStyleSheet();
+ }
+ 
+ void FullScreenContent::setDistractionFreeMode(bool distractionFreeMode)
+@@ -509,42 +497,6 @@ void FullScreenContent::slotViewModeActionToggled(bool value)
+     updateContainerAppearance();
+ }
+ 
+-void FullScreenContent::setupThumbnailBarStyleSheet()
+-{
+-    const QPalette pal = mGvCore->palette(GvCore::NormalPalette);
+-    const QPalette fsPal = mGvCore->palette(GvCore::FullScreenPalette);
+-    QColor bgColor = fsPal.color(QPalette::Normal, QPalette::Base);
+-    QColor bgSelColor = pal.color(QPalette::Normal, QPalette::Highlight);
+-    QColor bgHovColor = pal.color(QPalette::Normal, QPalette::Highlight);
+-
+-    // Darken the select color a little to suit dark theme of fullscreen mode
+-    bgSelColor.setHsv(bgSelColor.hue(), bgSelColor.saturation(), (bgSelColor.value() * 0.8));
+-
+-    // Calculate hover color based on background color in case it changes (matches ViewMainPage thumbnail bar)
+-    bgHovColor.setHsv(bgHovColor.hue(), (bgHovColor.saturation() / 2), ((bgHovColor.value() + bgColor.value()) / 2));
+-
+-    QString genCss =
+-        "QListView {"
+-        "  background-color: %1;"
+-        "}";
+-    genCss = genCss.arg(StyleSheetUtils::rgba(bgColor));
+-
+-    QString itemSelCss =
+-        "QListView::item:selected {"
+-        "  background-color: %1;"
+-        "}";
+-    itemSelCss = itemSelCss.arg(StyleSheetUtils::rgba(bgSelColor));
+-
+-    QString itemHovCss =
+-        "QListView::item:hover:!selected {"
+-        "  background-color: %1;"
+-        "}";
+-    itemHovCss = itemHovCss.arg(StyleSheetUtils::rgba(bgHovColor));
+-
+-    QString css = genCss + itemSelCss + itemHovCss;
+-    mThumbnailBar->setStyleSheet(css);
+-}
+-
+ void FullScreenContent::updateDocumentCountLabel()
+ {
+     const int current = mThumbnailBar->currentIndex().row() + 1;
+diff --git a/app/fullscreencontent.h b/app/fullscreencontent.h
+index 54fbdb6..81604ae 100644
+--- a/app/fullscreencontent.h
++++ b/app/fullscreencontent.h
+@@ -40,7 +40,6 @@ namespace Gwenview
+ {
+ class FullScreenBar;
+ class FullScreenToolBar;
+-class ShadowFilter;
+ class SlideShow;
+ class GvCore;
+ class ThumbnailBarView;
+@@ -101,9 +100,6 @@ private:
+     QLabel *mInformationLabel;
+     QLabel *mDocumentCountLabel;
+     QWidget *mInformationContainer;
+-    ShadowFilter *mToolBarShadow;
+-    ShadowFilter *mRightToolBarShadow;
+-    ShadowFilter *mInformationContainerShadow;
+     Document::Ptr mCurrentDocument;
+     QPointer<ImageMetaInfoDialog> mImageMetaInfoDialog;
+     QPointer<FullScreenConfigWidget> mConfigWidget;
+@@ -116,7 +112,6 @@ private:
+     void createOptionsAction();
+     void updateContainerAppearance();
+     void updateLayout();
+-    void setupThumbnailBarStyleSheet();
+ };
+ 
+ } // namespace
+diff --git a/app/gvcore.cpp b/app/gvcore.cpp
+index e6bd796..cb47515 100644
+--- a/app/gvcore.cpp
++++ b/app/gvcore.cpp
+@@ -213,105 +213,20 @@ struct GvCorePrivate {
+ 
+     void adjustDefaultFullScreenPalette()
+     {
+-        // The Fullscreen palette by default does not use the system color scheme, and therefore uses an 'accent' color
+-        // of blue. So for every color group/role combination that uses the accent color, we use a muted version of the
+-        // Normal palette. We also use the normal HighlightedText color so it properly contrasts with Highlight.
++        // Pictures are looked at in the dark. A dark theme stays as it is, and with a light one
++        // Valcon's dark colors are used, with the theme's own accent.
+         const QPalette normalPal = mPalettes[GvCore::NormalPalette];
+-        QPalette fullscreenPal = mPalettes[GvCore::FullScreenPalette];
+-
+-        // Colors from the normal palette (source of the system theme's accent color)
+-        const QColor normalToolTipBase = normalPal.color(QPalette::Normal, QPalette::ToolTipBase);
+-        const QColor normalToolTipText = normalPal.color(QPalette::Normal, QPalette::ToolTipText);
+-        const QColor normalHighlight = normalPal.color(QPalette::Normal, QPalette::Highlight);
+-        const QColor normalHighlightedText = normalPal.color(QPalette::Normal, QPalette::HighlightedText);
+-        const QColor normalLink = normalPal.color(QPalette::Normal, QPalette::Link);
+-        const QColor normalActiveToolTipBase = normalPal.color(QPalette::Active, QPalette::ToolTipBase);
+-        const QColor normalActiveToolTipText = normalPal.color(QPalette::Active, QPalette::ToolTipText);
+-        const QColor normalActiveHighlight = normalPal.color(QPalette::Active, QPalette::Highlight);
+-        const QColor normalActiveHighlightedText = normalPal.color(QPalette::Active, QPalette::HighlightedText);
+-        const QColor normalActiveLink = normalPal.color(QPalette::Active, QPalette::Link);
+-        const QColor normalDisabledToolTipBase = normalPal.color(QPalette::Disabled, QPalette::ToolTipBase);
+-        const QColor normalDisabledToolTipText = normalPal.color(QPalette::Disabled, QPalette::ToolTipText);
+-        // Note: Disabled Highlight missing as they do not use the accent color
+-        const QColor normalDisabledLink = normalPal.color(QPalette::Disabled, QPalette::Link);
+-        const QColor normalInactiveToolTipBase = normalPal.color(QPalette::Inactive, QPalette::ToolTipBase);
+-        const QColor normalInactiveToolTipText = normalPal.color(QPalette::Inactive, QPalette::ToolTipText);
+-        const QColor normalInactiveHighlight = normalPal.color(QPalette::Inactive, QPalette::Highlight);
+-        const QColor normalInactiveHighlightedText = normalPal.color(QPalette::Inactive, QPalette::HighlightedText);
+-        const QColor normalInactiveLink = normalPal.color(QPalette::Inactive, QPalette::Link);
+-
+-        // Colors of the fullscreen palette which we will be modifying
+-        QColor fullScreenToolTipBase = fullscreenPal.color(QPalette::Normal, QPalette::ToolTipBase);
+-        QColor fullScreenToolTipText = fullscreenPal.color(QPalette::Normal, QPalette::ToolTipText);
+-        QColor fullScreenHighlight = fullscreenPal.color(QPalette::Normal, QPalette::Highlight);
+-        QColor fullScreenLink = fullscreenPal.color(QPalette::Normal, QPalette::Link);
+-        QColor fullScreenActiveToolTipBase = fullscreenPal.color(QPalette::Active, QPalette::ToolTipBase);
+-        QColor fullScreenActiveToolTipText = fullscreenPal.color(QPalette::Active, QPalette::ToolTipText);
+-        QColor fullScreenActiveHighlight = fullscreenPal.color(QPalette::Active, QPalette::Highlight);
+-        QColor fullScreenActiveLink = fullscreenPal.color(QPalette::Active, QPalette::Link);
+-        QColor fullScreenDisabledToolTipBase = fullscreenPal.color(QPalette::Disabled, QPalette::ToolTipBase);
+-        QColor fullScreenDisabledToolTipText = fullscreenPal.color(QPalette::Disabled, QPalette::ToolTipText);
+-        QColor fullScreenDisabledLink = fullscreenPal.color(QPalette::Disabled, QPalette::Link);
+-        QColor fullScreenInactiveToolTipBase = fullscreenPal.color(QPalette::Inactive, QPalette::ToolTipBase);
+-        QColor fullScreenInactiveToolTipText = fullscreenPal.color(QPalette::Inactive, QPalette::ToolTipText);
+-        QColor fullScreenInactiveHighlight = fullscreenPal.color(QPalette::Inactive, QPalette::Highlight);
+-        QColor fullScreenInactiveLink = fullscreenPal.color(QPalette::Inactive, QPalette::Link);
+-
+-        // Adjust the value of the normal color so it's not too dark/bright, and apply to the respective fullscreen color
+-        fullScreenToolTipBase.setHsv(normalToolTipBase.hue(), normalToolTipBase.saturation(), (127 + 2 * normalToolTipBase.value()) / 3);
+-        fullScreenToolTipText.setHsv(normalToolTipText.hue(), normalToolTipText.saturation(), (127 + 2 * normalToolTipText.value()) / 3);
+-        fullScreenHighlight.setHsv(normalHighlight.hue(), normalHighlight.saturation(), (127 + 2 * normalHighlight.value()) / 3);
+-        fullScreenLink.setHsv(normalLink.hue(), normalLink.saturation(), (127 + 2 * normalLink.value()) / 3);
+-        fullScreenActiveToolTipBase.setHsv(normalActiveToolTipBase.hue(),
+-                                           normalActiveToolTipBase.saturation(),
+-                                           (127 + 2 * normalActiveToolTipBase.value()) / 3);
+-        fullScreenActiveToolTipText.setHsv(normalActiveToolTipText.hue(),
+-                                           normalActiveToolTipText.saturation(),
+-                                           (127 + 2 * normalActiveToolTipText.value()) / 3);
+-        fullScreenActiveHighlight.setHsv(normalActiveHighlight.hue(), normalActiveHighlight.saturation(), (127 + 2 * normalActiveHighlight.value()) / 3);
+-        fullScreenActiveLink.setHsv(normalActiveLink.hue(), normalActiveLink.saturation(), (127 + 2 * normalActiveLink.value()) / 3);
+-        fullScreenDisabledToolTipBase.setHsv(normalDisabledToolTipBase.hue(),
+-                                             normalDisabledToolTipBase.saturation(),
+-                                             (127 + 2 * normalDisabledToolTipBase.value()) / 3);
+-        fullScreenDisabledToolTipText.setHsv(normalDisabledToolTipText.hue(),
+-                                             normalDisabledToolTipText.saturation(),
+-                                             (127 + 2 * normalDisabledToolTipText.value()) / 3);
+-        fullScreenDisabledLink.setHsv(normalDisabledLink.hue(), normalDisabledLink.saturation(), (127 + 2 * normalDisabledLink.value()) / 3);
+-        fullScreenInactiveToolTipBase.setHsv(normalInactiveToolTipBase.hue(),
+-                                             normalInactiveToolTipBase.saturation(),
+-                                             (127 + 2 * normalInactiveToolTipBase.value()) / 3);
+-        fullScreenInactiveToolTipText.setHsv(normalInactiveToolTipText.hue(),
+-                                             normalInactiveToolTipText.saturation(),
+-                                             (127 + 2 * normalInactiveToolTipText.value()) / 3);
+-        fullScreenInactiveHighlight.setHsv(normalInactiveHighlight.hue(),
+-                                           normalInactiveHighlight.saturation(),
+-                                           (127 + 2 * normalInactiveHighlight.value()) / 3);
+-        fullScreenInactiveLink.setHsv(normalInactiveLink.hue(), normalInactiveLink.saturation(), (127 + 2 * normalInactiveLink.value()) / 3);
+-
+-        // Apply the modified colors to the fullscreen palette
+-        fullscreenPal.setColor(QPalette::Normal, QPalette::ToolTipBase, fullScreenToolTipBase);
+-        fullscreenPal.setColor(QPalette::Normal, QPalette::ToolTipText, fullScreenToolTipText);
+-        fullscreenPal.setColor(QPalette::Normal, QPalette::Highlight, fullScreenHighlight);
+-        fullscreenPal.setColor(QPalette::Normal, QPalette::Link, fullScreenLink);
+-        fullscreenPal.setColor(QPalette::Active, QPalette::ToolTipBase, fullScreenActiveToolTipBase);
+-        fullscreenPal.setColor(QPalette::Active, QPalette::ToolTipText, fullScreenActiveToolTipText);
+-        fullscreenPal.setColor(QPalette::Active, QPalette::Highlight, fullScreenActiveHighlight);
+-        fullscreenPal.setColor(QPalette::Active, QPalette::Link, fullScreenActiveLink);
+-        fullscreenPal.setColor(QPalette::Disabled, QPalette::ToolTipBase, fullScreenDisabledToolTipBase);
+-        fullscreenPal.setColor(QPalette::Disabled, QPalette::ToolTipText, fullScreenDisabledToolTipText);
+-        fullscreenPal.setColor(QPalette::Disabled, QPalette::Link, fullScreenDisabledLink);
+-        fullscreenPal.setColor(QPalette::Inactive, QPalette::ToolTipBase, fullScreenInactiveToolTipBase);
+-        fullscreenPal.setColor(QPalette::Inactive, QPalette::ToolTipText, fullScreenInactiveToolTipText);
+-        fullscreenPal.setColor(QPalette::Inactive, QPalette::Highlight, fullScreenInactiveHighlight);
+-        fullscreenPal.setColor(QPalette::Inactive, QPalette::Link, fullScreenInactiveLink);
+-
+-        // Since we use an adjusted version of the normal highlight color, we need to use the normal version of the
+-        // text color so it contrasts
+-        fullscreenPal.setColor(QPalette::Normal, QPalette::HighlightedText, normalHighlightedText);
+-        fullscreenPal.setColor(QPalette::Active, QPalette::HighlightedText, normalActiveHighlightedText);
+-        fullscreenPal.setColor(QPalette::Inactive, QPalette::HighlightedText, normalInactiveHighlightedText);
+-
+-        mPalettes[GvCore::FullScreenPalette] = fullscreenPal;
++        if (normalPal.color(QPalette::Active, QPalette::Window).lightness() < 128) {
++            mPalettes[GvCore::FullScreenPalette] = normalPal;
++            mFullScreenPaletteName.clear();
++            return;
++        }
++        QPalette &pal = mPalettes[GvCore::FullScreenPalette];
++        for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
++            pal.setColor(group, QPalette::Highlight, normalPal.color(QPalette::Active, QPalette::Highlight));
++            pal.setColor(group, QPalette::HighlightedText, normalPal.color(QPalette::Active, QPalette::HighlightedText));
++            pal.setColor(group, QPalette::Accent, normalPal.color(QPalette::Active, QPalette::Accent));
++        }
+     }
+ };
+ 
+diff --git a/app/main.cpp b/app/main.cpp
+index 415b0bd..3d98f91 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -179,7 +179,7 @@ int main(int argc, char *argv[])
+     QApplication app(argc, argv);
+     KLocalizedString::setApplicationDomain("gwenview");
+     QScopedPointer<KAboutData> aboutData(Gwenview::createAboutData(QStringLiteral("gwenview"), /* component name */
+-                                                                   i18n("Gwenview") /* display name */
++                                                                   i18n("Image Viewer") /* display name */
+                                                                    ));
+     aboutData->setShortDescription(i18n("An Image Viewer"));
+ 
+diff --git a/app/mainwindow.cpp b/app/mainwindow.cpp
+index 450f5c3..c304530 100644
+--- a/app/mainwindow.cpp
++++ b/app/mainwindow.cpp
+@@ -18,6 +18,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
+ */
+ #include "mainwindow.h"
++#include "parts.h"
+ #include <config-gwenview.h>
+ 
+ // Qt
+@@ -32,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include <QMenuBar>
+ #include <QMouseEvent>
+ #include <QPushButton>
++#include <QScreen>
+ #include <QShortcut>
+ #include <QSplitter>
+ #include <QStackedWidget>
+@@ -56,7 +58,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include <KLinkItemSelectionModel>
+ #include <KLocalizedString>
+ #include <KMessageBox>
+-#include <KMessageWidget>
+ #include <KProtocolManager>
+ #include <KRecentFilesAction>
+ #include <KStandardShortcut>
+@@ -184,7 +185,7 @@ struct MainWindow::Private {
+     BrowseMainPage *mBrowseMainPage = nullptr;
+     StartMainPage *mStartMainPage = nullptr;
+     SideBar *mSideBar = nullptr;
+-    KMessageWidget *mSharedMessage = nullptr;
++    Message *mSharedMessage = nullptr;
+     QStackedWidget *mViewStackedWidget = nullptr;
+     FullScreenContent *mFullScreenContent = nullptr;
+     SaveBar *mSaveBar = nullptr;
+@@ -254,7 +255,7 @@ struct MainWindow::Private {
+         // Right side of splitter
+         mContentWidget = new QWidget(mCentralSplitter);
+ 
+-        mSharedMessage = new KMessageWidget(mContentWidget);
++        mSharedMessage = new Message(mContentWidget);
+         mSharedMessage->setVisible(false);
+ 
+         mSaveBar = new SaveBar(mContentWidget, q->actionCollection());
+@@ -355,6 +356,7 @@ struct MainWindow::Private {
+     {
+         mStartMainPage = new StartMainPage(parent, mGvCore);
+         connect(mStartMainPage, &StartMainPage::urlSelected, q, &MainWindow::slotStartMainPageUrlSelected);
++        connect(mStartMainPage, &StartMainPage::openRequested, q, &MainWindow::openFile);
+         connect(mStartMainPage, &StartMainPage::recentFileRemoved, [this](const QUrl &url) {
+             mFileOpenRecentAction->removeUrl(url);
+         });
+@@ -1101,6 +1103,8 @@ MainWindow::MainWindow()
+         ratingMenu->menuAction()->setVisible(false);
+     }
+ #endif
++    // Large enough for a picture. The size that the user gave the window last takes its place.
++    resize(QSize(1200, 820).boundedTo(screen()->availableSize() * .9));
+     setAutoSaveSettings();
+ #ifdef Q_OS_OSX
+     qApp->installEventFilter(this);
+@@ -2007,7 +2011,7 @@ void MainWindow::preloadNextUrl()
+ // Set a sane initial window size
+ QSize MainWindow::sizeHint() const
+ {
+-    return KXmlGuiWindow::sizeHint().expandedTo(QSize(1020, 700));
++    return KXmlGuiWindow::sizeHint().expandedTo(QSize(1200, 820));
+ }
+ 
+ void MainWindow::showEvent(QShowEvent *event)
+diff --git a/app/savebar.cpp b/app/savebar.cpp
+index aa50689..d9ae637 100644
+--- a/app/savebar.cpp
++++ b/app/savebar.cpp
+@@ -30,10 +30,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ // KF
+ #include <KActionCollection>
+ #include <KLocalizedString>
+-#include <KMessageWidget>
+ 
+ // Local
+ #include "gwenview_app_debug.h"
++#include "parts.h"
+ #include "lib/document/documentfactory.h"
+ #include "lib/gwenviewconfig.h"
+ #include "lib/memoryutils.h"
+@@ -43,18 +43,18 @@ namespace Gwenview
+ struct SaveBarPrivate {
+     SaveBar *q = nullptr;
+     KActionCollection *mActionCollection = nullptr;
+-    KMessageWidget *mSaveMessage = nullptr;
+-    KMessageWidget *mTooManyChangesMessage = nullptr;
++    Message *mSaveMessage = nullptr;
++    Message *mTooManyChangesMessage = nullptr;
+     QAction *mSaveAllAction = nullptr;
+     QUrl mCurrentUrl;
+ 
+     void createTooManyChangesMessage()
+     {
+-        mTooManyChangesMessage = new KMessageWidget;
++        mTooManyChangesMessage = new Message;
+         mTooManyChangesMessage->setIcon(QIcon::fromTheme(QStringLiteral("dialog-warning")));
+         mTooManyChangesMessage->setText(i18n("You have modified many images. To avoid memory problems, you should save your changes."));
+         mTooManyChangesMessage->setCloseButtonVisible(false);
+-        mTooManyChangesMessage->setPosition(KMessageWidget::Position::Header);
++        mTooManyChangesMessage->setPosition(KMessageWidget::Position::Inline);
+     }
+ 
+     void updateTooManyChangesFrame(const QList<QUrl> &list)
+@@ -123,8 +123,8 @@ SaveBar::SaveBar(QWidget *parent, KActionCollection *actionCollection)
+ {
+     d->q = this;
+     d->mActionCollection = actionCollection;
+-    d->mSaveMessage = new KMessageWidget();
+-    d->mSaveMessage->setPosition(KMessageWidget::Position::Header);
++    d->mSaveMessage = new Message();
++    d->mSaveMessage->setPosition(KMessageWidget::Position::Inline);
+     d->mSaveMessage->setCloseButtonVisible(false);
+     d->mSaveMessage->setObjectName(QStringLiteral("saveBarWidget"));
+ 
+diff --git a/app/sidebar.cpp b/app/sidebar.cpp
+index 714136a..77dc25e 100644
+--- a/app/sidebar.cpp
++++ b/app/sidebar.cpp
+@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include <QIcon>
+ #include <QLabel>
+ #include <QMenu>
++#include <QPainter>
+ #include <QStyle>
+ #include <QStyleOptionTab>
+ #include <QToolButton>
+@@ -33,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include <KIconLoader>
+ 
+ // Local
++#include "look.h"
+ #include <lib/gwenviewconfig.h>
+ #include <lib/signalblocker.h>
+ 
+@@ -91,15 +93,13 @@ SideBarGroup::SideBarGroup(const QString &title)
+     d->mContainer = nullptr;
+     d->mTitleLabel = new QLabel(this);
+     d->mTitleLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+-    QFont font(d->mTitleLabel->font());
+-    font.setPointSizeF(font.pointSizeF() + 1);
+-    d->mTitleLabel->setFont(font);
++    d->mTitleLabel->setFont(Look::font(Look::Strong));
+     d->mTitleLabel->setText(title);
+     d->mTitleLabel->setVisible(!d->mTitleLabel->text().isEmpty());
+ 
+     auto layout = new QVBoxLayout(this);
+     layout->addWidget(d->mTitleLabel);
+-    layout->setContentsMargins(0, 0, 0, 0);
++    layout->setContentsMargins(12, 10, 12, 12);
+     clear();
+ }
+ 
+@@ -108,6 +108,12 @@ SideBarGroup::~SideBarGroup()
+     delete d;
+ }
+ 
++void SideBarGroup::paintEvent(QPaintEvent *)
++{
++    QPainter painter(this);
++    Look::card(&painter, rect(), 12, 0);
++}
++
+ void SideBarGroup::addWidget(QWidget *widget)
+ {
+     widget->setParent(d->mContainer);
+diff --git a/app/sidebar.h b/app/sidebar.h
+index bab7a1a..1d345ce 100644
+--- a/app/sidebar.h
++++ b/app/sidebar.h
+@@ -42,6 +42,9 @@ public:
+     void addAction(QAction *);
+     void clear();
+ 
++protected:
++    void paintEvent(QPaintEvent *event) override;
++
+ private:
+     SideBarGroupPrivate *const d;
+ };
+diff --git a/app/startmainpage.cpp b/app/startmainpage.cpp
+index 3b891e4..3e88c7e 100644
+--- a/app/startmainpage.cpp
++++ b/app/startmainpage.cpp
+@@ -23,8 +23,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include <config-gwenview.h>
+ 
+ // Qt
++#include <QDir>
++#include <QFileInfo>
+ #include <QListView>
+ #include <QMenu>
++#include <QStandardPaths>
+ 
+ #ifdef GTK_WORKAROUND_BROKE_IN_KF5_PORT
+ #include <QPlastiqueStyle>
+@@ -39,6 +42,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ 
+ // Local
+ #include "gwenview_app_debug.h"
++#include "look.h"
++#include "starthero.h"
+ #include <gvcore.h>
+ #include <lib/dialogguard.h>
+ #include <lib/flowlayout.h>
+@@ -115,21 +120,27 @@ struct StartMainPagePrivate : public Ui_StartMainPage {
+         if (index.isValid()) {
+             view->setCurrentIndex(index);
+         }
++        // What the page is for, as long as nothing was opened
++        auto none = Look::label(i18n("Folders and pictures that you open appear here."), Look::Normal, true);
++        none->setAlignment(Qt::AlignCenter);
++        auto layout = new QVBoxLayout(view->viewport());
++        layout->addWidget(none);
++        none->setAttribute(Qt::WA_TransparentForMouseEvents);
++        const auto update = [view, none] {
++            none->setVisible(view->model()->rowCount() == 0);
++        };
++        QObject::connect(view->model(), &QAbstractItemModel::rowsInserted, none, update);
++        QObject::connect(view->model(), &QAbstractItemModel::rowsRemoved, none, update);
++        QObject::connect(view->model(), &QAbstractItemModel::modelReset, none, update);
++        update();
+     }
+ };
+ 
+-static void initViewPalette(QAbstractItemView *view, const QColor &fgColor)
++/** The cards show through the lists that lie on them. */
++static void clearBackground(QAbstractItemView *view)
+ {
+-    QWidget *viewport = view->viewport();
+-    QPalette palette = viewport->palette();
+-    palette.setColor(viewport->backgroundRole(), Qt::transparent);
+-    palette.setColor(QPalette::WindowText, fgColor);
+-    palette.setColor(QPalette::Text, fgColor);
+-
+-    // QListView uses QStyledItemDelegate, which uses the view palette for
+-    // foreground color, while KFilePlacesView uses the viewport palette.
+-    viewport->setPalette(palette);
+-    view->setPalette(palette);
++    view->setFrameShape(QFrame::NoFrame);
++    view->viewport()->setAutoFillBackground(false);
+ }
+ 
+ static bool styleIsGtkBased()
+@@ -160,6 +171,11 @@ StartMainPage::StartMainPage(QWidget *parent, GvCore *gvCore)
+ #endif
+     }
+     setFrameStyle(QFrame::NoFrame);
++    connect(d->mHero, &StartHero::openRequested, this, &StartMainPage::openRequested);
++    connect(d->mHero, &StartHero::picturesRequested, this, [this] {
++        const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
++        Q_EMIT urlSelected(QUrl::fromLocalFile(QFileInfo::exists(pictures) ? pictures : QDir::homePath()));
++    });
+ 
+     // Bookmark view
+     d->mBookmarksModel = new KFilePlacesModel(this);
+@@ -224,20 +240,13 @@ void StartMainPage::slotTagViewClicked(const QModelIndex &index)
+ 
+ void StartMainPage::applyPalette(const QPalette &newPalette)
+ {
+-    QColor fgColor = newPalette.text().color();
+-
+-    QPalette pal = palette();
+-    pal.setBrush(backgroundRole(), newPalette.base());
+-    pal.setBrush(QPalette::Button, newPalette.base());
+-    pal.setBrush(QPalette::WindowText, fgColor);
+-    pal.setBrush(QPalette::ButtonText, fgColor);
+-    pal.setBrush(QPalette::Text, fgColor);
+-    setPalette(pal);
+-
+-    initViewPalette(d->mBookmarksView, fgColor);
+-    initViewPalette(d->mTagView, fgColor);
+-    initViewPalette(d->mRecentFoldersView, fgColor);
+-    initViewPalette(d->mRecentFilesView, fgColor);
++    // The page follows the desktop's theme. Only pictures have a background of the user's choice.
++    Q_UNUSED(newPalette)
++    clearBackground(d->mBookmarksView);
++    clearBackground(d->mTagView);
++    clearBackground(d->mRecentFoldersView);
++    clearBackground(d->mRecentFilesView);
++    d->mHistoryDisabledLabel->setForegroundRole(QPalette::PlaceholderText);
+ }
+ 
+ void StartMainPage::slotListViewActivated(const QModelIndex &index)
+diff --git a/app/startmainpage.h b/app/startmainpage.h
+index 144421a..b9e9c0a 100644
+--- a/app/startmainpage.h
++++ b/app/startmainpage.h
+@@ -55,6 +55,7 @@ Q_SIGNALS:
+     void urlSelected(const QUrl &url);
+     void recentFileRemoved(const QUrl &url);
+     void recentFilesCleared();
++    void openRequested();
+ 
+ public Q_SLOTS:
+     void loadConfig();
+diff --git a/app/startmainpage.ui b/app/startmainpage.ui
+index f411106..296349c 100644
+--- a/app/startmainpage.ui
++++ b/app/startmainpage.ui
+@@ -20,24 +20,23 @@
+    <enum>QFrame::Sunken</enum>
+   </property>
+   <layout class="QHBoxLayout" name="horizontalLayout">
+-   <property name="leftMargin">
+-    <number>0</number>
+-   </property>
+-   <property name="topMargin">
+-    <number>0</number>
+-   </property>
+-   <property name="rightMargin">
+-    <number>0</number>
+-   </property>
+-   <property name="bottomMargin">
+-    <number>0</number>
+-   </property>
+-   <property name="spacing">
+-    <number>0</number>
+-   </property>
++   <property name="leftMargin"><number>24</number></property><property name="topMargin"><number>24</number></property><property name="rightMargin"><number>24</number></property><property name="bottomMargin"><number>24</number></property><property name="spacing"><number>0</number></property>
+    <item>
+-    <layout class="QVBoxLayout" name="verticalLayout_4">
+-     <item>
++    <widget class="QWidget" name="mPage">
++     <property name="maximumSize"><size><width>1280</width><height>16777215</height></size></property>
++     <layout class="QVBoxLayout" name="mPageLayout">
++      <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>14</number></property>
++      <item>
++       <widget class="Gwenview::StartHero" name="mHero" native="true"/>
++      </item>
++      <item>
++       <layout class="QHBoxLayout" name="mCardsLayout" stretch="1,0">
++        <property name="spacing"><number>14</number></property>
++        <item>
++         <widget class="Card" name="mHistoryCard" native="true">
++          <layout class="QVBoxLayout" name="verticalLayout_4">
++           <property name="leftMargin"><number>10</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>10</number></property><property name="spacing"><number>0</number></property>
++           <item>
+       <widget class="QLabel" name="mHistoryDisabledLabel">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+@@ -52,8 +51,8 @@
+         <set>Qt::AlignHCenter|Qt::AlignTop</set>
+        </property>
+       </widget>
+-     </item>
+-     <item>
++           </item>
++           <item>
+       <widget class="QTabWidget" name="mHistoryWidget">
+        <property name="currentIndex">
+         <number>0</number>
+@@ -70,7 +69,7 @@
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+-          <number>0</number>
++          <number>6</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+@@ -96,7 +95,7 @@
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+-          <number>0</number>
++          <number>6</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+@@ -114,17 +113,17 @@
+         </layout>
+        </widget>
+       </widget>
+-     </item>
+-    </layout>
+-   </item>
+-   <item>
+-    <widget class="QFrame" name="separator">
+-     <property name="frameShape">
+-      <enum>QFrame::VLine</enum>
+-     </property>
+-    </widget>
+-   </item>
+-   <item>
++           </item>
++          </layout>
++         </widget>
++        </item>
++        <item>
++         <widget class="Card" name="mPlacesCard" native="true">
++          <property name="minimumSize"><size><width>230</width><height>0</height></size></property>
++          <property name="maximumSize"><size><width>300</width><height>16777215</height></size></property>
++          <layout class="QVBoxLayout" name="mPlacesLayout">
++           <property name="leftMargin"><number>10</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>10</number></property><property name="spacing"><number>0</number></property>
++           <item>
+     <widget class="QTabWidget" name="mPlacesTagsWidget">
+      <property name="sizePolicy">
+       <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
+@@ -158,7 +157,7 @@
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+-        <number>0</number>
++        <number>6</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+@@ -197,11 +196,30 @@
+        </item>
+       </layout>
+      </widget>
++    </widget>
++           </item>
++          </layout>
++         </widget>
++        </item>
++       </layout>
++      </item>
++     </layout>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <customwidgets>
++  <customwidget>
++   <class>Card</class>
++   <extends>QWidget</extends>
++   <header>look.h</header>
++   <container>1</container>
++  </customwidget>
++  <customwidget>
++   <class>Gwenview::StartHero</class>
++   <extends>QWidget</extends>
++   <header>starthero.h</header>
++  </customwidget>
+   <customwidget>
+    <class>KFilePlacesView</class>
+    <extends>QListView</extends>
+diff --git a/app/viewmainpage.cpp b/app/viewmainpage.cpp
+index e8efc07..0dfa163 100644
+--- a/app/viewmainpage.cpp
++++ b/app/viewmainpage.cpp
+@@ -56,12 +56,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include <lib/gvdebug.h>
+ #include <lib/gwenviewconfig.h>
+ #include <lib/mimetypeutils.h>
+-#include <lib/paintutils.h>
+ #include <lib/semanticinfo/sorteddirmodel.h>
+ #include <lib/slidecontainer.h>
+ #include <lib/slideshow.h>
+ #include <lib/statusbartoolbutton.h>
+-#include <lib/stylesheetutils.h>
+ #include <lib/thumbnailview/thumbnailbarview.h>
+ #include <lib/zoommode.h>
+ #include <lib/zoomwidget.h>
+@@ -138,7 +136,7 @@ struct ViewMainPagePrivate {
+     {
+         mToolContainer = new SlideContainer;
+         mToolContainer->setAutoFillBackground(true);
+-        mToolContainer->setBackgroundRole(QPalette::Mid);
++        mToolContainer->setBackgroundRole(QPalette::Window);
+         //--
+         mStatusBarContainer = new QWidget;
+         mStatusBarContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+@@ -215,61 +213,6 @@ struct ViewMainPagePrivate {
+         mSynchronizer = new DocumentViewSynchronizer(&mDocumentViews, q);
+     }
+ 
+-    void setupThumbnailBarStyleSheet()
+-    {
+-        QPalette pal = mGvCore->palette(GvCore::NormalViewPalette);
+-        mThumbnailBar->setPalette(pal);
+-        Qt::Orientation orientation = mThumbnailBar->orientation();
+-        QColor bgColor = pal.color(QPalette::Normal, QPalette::Base);
+-        QColor bgSelColor = pal.color(QPalette::Normal, QPalette::Highlight);
+-        QColor bgHovColor = pal.color(QPalette::Normal, QPalette::Highlight);
+-
+-        // Avoid dark and bright colors
+-        bgColor.setHsv(bgColor.hue(), bgColor.saturation(), (127 + 3 * bgColor.value()) / 4);
+-
+-        // Hover uses lighter/faded version of select color. Combine with bgColor to adapt to different backgrounds
+-        bgHovColor.setHsv(bgHovColor.hue(), (bgHovColor.saturation() / 2), ((bgHovColor.value() + bgColor.value()) / 2));
+-
+-        QColor leftBorderColor = PaintUtils::adjustedHsv(bgColor, 0, 0, qMin(20, 255 - bgColor.value()));
+-        QColor rightBorderColor = PaintUtils::adjustedHsv(bgColor, 0, 0, -qMin(40, bgColor.value()));
+-        QColor borderSelColor = PaintUtils::adjustedHsv(bgSelColor, 0, 0, -qMin(60, bgSelColor.value()));
+-
+-        QString itemCss =
+-            "QListView::item {"
+-            "	background-color: %1;"
+-            "	border-left: 1px solid %2;"
+-            "	border-right: 1px solid %3;"
+-            "}";
+-        itemCss = itemCss.arg(StyleSheetUtils::gradient(orientation, bgColor, 46),
+-                              StyleSheetUtils::gradient(orientation, leftBorderColor, 36),
+-                              StyleSheetUtils::gradient(orientation, rightBorderColor, 26));
+-
+-        QString itemSelCss =
+-            "QListView::item:selected {"
+-            "	background-color: %1;"
+-            "	border-left: 1px solid %2;"
+-            "	border-right: 1px solid %2;"
+-            "}";
+-        itemSelCss = itemSelCss.arg(StyleSheetUtils::gradient(orientation, bgSelColor, 56), StyleSheetUtils::rgba(borderSelColor));
+-
+-        QString itemHovCss =
+-            "QListView::item:hover:!selected {"
+-            "  background-color: %1;"
+-            "  border-left: 1px solid %2;"
+-            "  border-right: 1px solid %3;"
+-            "}";
+-        itemHovCss = itemHovCss.arg(StyleSheetUtils::gradient(orientation, bgHovColor, 56),
+-                                    StyleSheetUtils::rgba(leftBorderColor),
+-                                    StyleSheetUtils::rgba(rightBorderColor));
+-
+-        QString css = itemCss + itemSelCss + itemHovCss;
+-        if (orientation == Qt::Vertical) {
+-            css.replace(QLatin1String("left"), QLatin1String("top")).replace(QLatin1String("right"), QLatin1String("bottom"));
+-        }
+-
+-        mThumbnailBar->setStyleSheet(css);
+-    }
+-
+     DocumentView *createDocumentView()
+     {
+         DocumentView *view = mDocumentViewContainer->createView();
+@@ -379,7 +322,7 @@ struct ViewMainPagePrivate {
+     void applyPalette(bool fullScreenMode)
+     {
+         mDocumentViewContainer->applyPalette(mGvCore->palette(fullScreenMode ? GvCore::FullScreenViewPalette : GvCore::NormalViewPalette));
+-        setupThumbnailBarStyleSheet();
++        mThumbnailBar->setPalette(mGvCore->palette(GvCore::NormalViewPalette));
+     }
+ 
+     void updateDocumentCountLabel()
+@@ -464,7 +407,7 @@ void ViewMainPage::loadConfig()
+     Qt::Orientation orientation = GwenviewConfig::thumbnailBarOrientation();
+     d->mThumbnailSplitter->setOrientation(orientation == Qt::Horizontal ? Qt::Vertical : Qt::Horizontal);
+     d->mThumbnailBar->setOrientation(orientation);
+-    d->setupThumbnailBarStyleSheet();
++    d->mThumbnailBar->setPalette(d->mGvCore->palette(GvCore::NormalViewPalette));
+     d->mThumbnailBar->setVisible(GwenviewConfig::thumbnailBarIsVisible());
+     d->mToggleThumbnailBarAction->setChecked(GwenviewConfig::thumbnailBarIsVisible());
+ 
+diff --git a/color-schemes/fullscreen.colors b/color-schemes/fullscreen.colors
+index 0245ee1..400ed7f 100644
+--- a/color-schemes/fullscreen.colors
++++ b/color-schemes/fullscreen.colors
+@@ -1,95 +1,138 @@
+ [ColorEffects:Disabled]
+-ColorAmount=-0.8
++Color=56,56,56
++ColorAmount=0
+ ColorEffect=0
+ ContrastAmount=0.65
+ ContrastEffect=1
+-IntensityAmount=0.25
++IntensityAmount=0.1
+ IntensityEffect=2
+ 
+ [ColorEffects:Inactive]
+-Color=0,0,0
+-ColorAmount=0.025
+-ColorEffect=2
+-ContrastAmount=0.4
+-ContrastEffect=2
+-IntensityAmount=0
+-IntensityEffect=0
++Enable=false
+ 
+ [Colors:Button]
+-BackgroundAlternate=66,65,64
+-BackgroundNormal=64,63,62
+-DecorationFocus=39,94,160
+-DecorationHover=87,129,176
+-ForegroundActive=150,191,240
+-ForegroundInactive=120,119,117
+-ForegroundLink=80,142,216
+-ForegroundNegative=232,88,72
+-ForegroundNeutral=192,162,95
+-ForegroundNormal=232,230,227
+-ForegroundPositive=120,183,83
+-ForegroundVisited=142,121,165
++BackgroundNormal=26,30,35
++BackgroundAlternate=19,21,24
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
++
++[Colors:Complementary]
++BackgroundNormal=12,14,17
++BackgroundAlternate=19,21,24
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
++
++[Colors:Header]
++BackgroundNormal=15,17,20
++BackgroundAlternate=12,14,17
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
++
++[Colors:Header][Inactive]
++BackgroundNormal=12,14,17
++BackgroundAlternate=15,17,20
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
+ 
+ [Colors:Selection]
+-BackgroundAlternate=22,68,120
+-BackgroundNormal=24,72,128
+-DecorationFocus=39,94,160
+-DecorationHover=87,129,176
+-ForegroundActive=150,191,240
+-ForegroundInactive=81,119,166
+-ForegroundLink=80,142,216
+-ForegroundNegative=232,88,72
+-ForegroundNeutral=192,162,95
+-ForegroundNormal=255,255,255
+-ForegroundPositive=120,183,83
+-ForegroundVisited=142,121,165
++BackgroundNormal=255,154,31
++BackgroundAlternate=255,154,31
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=10,11,13
++ForegroundInactive=84,54,18
++ForegroundActive=10,11,13
++ForegroundLink=10,11,13
++ForegroundVisited=84,54,18
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
+ 
+ [Colors:Tooltip]
+-BackgroundAlternate=17,51,86
+-BackgroundNormal=16,48,80
+-DecorationFocus=39,94,160
+-DecorationHover=87,129,176
+-ForegroundActive=150,191,240
+-ForegroundInactive=120,119,117
+-ForegroundLink=80,142,216
+-ForegroundNegative=232,88,72
+-ForegroundNeutral=192,162,95
+-ForegroundNormal=196,209,224
+-ForegroundPositive=120,183,83
+-ForegroundVisited=142,121,165
++BackgroundNormal=12,14,17
++BackgroundAlternate=19,21,24
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
+ 
+ [Colors:View]
+-BackgroundAlternate=36,35,35
+-BackgroundNormal=32,31,31
+-DecorationFocus=39,94,160
+-DecorationHover=87,129,176
+-ForegroundActive=150,191,240
+-ForegroundInactive=120,119,117
+-ForegroundLink=80,142,216
+-ForegroundNegative=232,88,72
+-ForegroundNeutral=192,162,95
+-ForegroundNormal=212,210,207
+-ForegroundPositive=120,183,83
+-ForegroundVisited=142,121,165
++BackgroundNormal=12,14,17
++BackgroundAlternate=18,20,23
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
+ 
+ [Colors:Window]
+-BackgroundAlternate=52,51,50
+-BackgroundNormal=48,47,47
+-DecorationFocus=39,94,160
+-DecorationHover=87,129,176
+-ForegroundActive=150,191,240
+-ForegroundInactive=120,119,117
+-ForegroundLink=80,142,216
+-ForegroundNegative=232,88,72
+-ForegroundNeutral=192,162,95
+-ForegroundNormal=224,222,219
+-ForegroundPositive=120,183,83
+-ForegroundVisited=142,121,165
++BackgroundNormal=12,14,17
++BackgroundAlternate=19,21,24
++DecorationFocus=255,154,31
++DecorationHover=255,154,31
++ForegroundNormal=221,226,231
++ForegroundInactive=141,150,159
++ForegroundActive=255,154,31
++ForegroundLink=122,176,240
++ForegroundVisited=141,150,159
++ForegroundNegative=255,123,123
++ForegroundNeutral=255,154,31
++ForegroundPositive=134,217,147
+ 
+ [General]
+-Name=Obsidian Coast
++ColorScheme=ValconDark
++Name=Valcon Dark
++
++[KDE]
++contrast=4
+ 
+ [WM]
+-activeBackground=19,47,80
+-activeForeground=255,255,255
+-inactiveBackground=64,63,62
+-inactiveForeground=128,127,125
++activeBackground=15,17,20
++activeBlend=221,226,231
++activeForeground=221,226,231
++inactiveBackground=15,17,20
++inactiveBlend=185,192,199
++inactiveForeground=185,192,199
+diff --git a/lib/CMakeLists.txt b/lib/CMakeLists.txt
+index a5df52a..d11f32b 100644
+--- a/lib/CMakeLists.txt
++++ b/lib/CMakeLists.txt
+@@ -41,6 +41,10 @@ include_directories(
+     )
+ 
+ set(gwenviewlib_SRCS
++    ../valcon/look.cpp
++    ../valcon/look.h
++    ../valcon/parts.cpp
++    ../valcon/parts.h
+     bcg/bcgimageoperation.cpp
+     bcg/bcgtool.cpp
+     bcg/bcgwidget.cpp
+@@ -273,6 +277,7 @@ kconfig_add_kcfg_files(gwenviewlib_SRCS
+     )
+ 
+ add_library(gwenviewlib SHARED ${gwenviewlib_SRCS})
++target_include_directories(gwenviewlib PRIVATE ../valcon)
+ generate_export_header(gwenviewlib BASE_NAME gwenviewlib)
+ set_target_properties(gwenviewlib PROPERTIES VERSION ${LIBGWENVIEW_VERSION} SOVERSION 5)
+ if (WIN32)
+diff --git a/lib/crop/croptool.cpp b/lib/crop/croptool.cpp
+index 639fb8c..65f4cf6 100644
+--- a/lib/crop/croptool.cpp
++++ b/lib/crop/croptool.cpp
+@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ #include "croptool.h"
+ 
+ // Qt
++#include <QApplication>
+ #include <QDialogButtonBox>
+ #include <QGraphicsSceneMouseEvent>
+ #include <QPainter>
+@@ -263,9 +264,8 @@ void CropTool::paint(QPainter *painter)
+ 
+     static const QColor outerColor = QColor::fromHsvF(0, 0, 0, 0.5);
+     // For some reason nothing gets drawn if borderColor is not fully opaque!
+-    // static const QColor borderColor = QColor::fromHsvF(0, 0, 1.0, 0.66);
+     static const QColor borderColor = QColor::fromHsvF(0, 0, 1.0);
+-    static const QColor fillColor = QColor::fromHsvF(0, 0, 0.75, 0.66);
++    const QColor fillColor = QApplication::palette().color(QPalette::Active, QPalette::Highlight);
+ 
+     const QRegion outerRegion = QRegion(imageRect) - QRegion(rect);
+     for (const QRect &outerRect : outerRegion) {
+diff --git a/lib/documentview/messageview.ui b/lib/documentview/messageview.ui
+index a7504c1..3f7846c 100644
+--- a/lib/documentview/messageview.ui
++++ b/lib/documentview/messageview.ui
+@@ -41,7 +41,7 @@
+     </spacer>
+    </item>
+    <item row="1" column="1" colspan="2">
+-    <widget class="KMessageWidget" name="mMessageWidget">
++    <widget class="Gwenview::Message" name="mMessageWidget">
+      <property name="sizePolicy">
+       <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+        <horstretch>0</horstretch>
+@@ -90,9 +90,9 @@
+  </widget>
+  <customwidgets>
+   <customwidget>
+-   <class>KMessageWidget</class>
++   <class>Gwenview::Message</class>
+    <extends>QFrame</extends>
+-   <header location="global">kmessagewidget.h</header>
++   <header>parts.h</header>
+    <container>1</container>
+   </customwidget>
+  </customwidgets>
+diff --git a/lib/documentview/videoviewadapter.cpp b/lib/documentview/videoviewadapter.cpp
+index 0c93cdb..cbc5c29 100644
+--- a/lib/documentview/videoviewadapter.cpp
++++ b/lib/documentview/videoviewadapter.cpp
+@@ -116,11 +116,9 @@ struct VideoViewAdapterPrivate {
+         // Timestamps
+         mCurrentTime = new QLabel(QStringLiteral("--:--"));
+         mCurrentTime->setAttribute(Qt::WA_TranslucentBackground);
+-        mCurrentTime->setStyleSheet(QStringLiteral("QLabel { color : white; }"));
+         mCurrentTime->setAlignment(Qt::AlignCenter);
+         mRemainingTime = new QLabel(QStringLiteral("--:--"));
+         mRemainingTime->setAttribute(Qt::WA_TranslucentBackground);
+-        mRemainingTime->setStyleSheet(QStringLiteral("QLabel { color : white; }"));
+         mRemainingTime->setAlignment(Qt::AlignCenter);
+         QObject::connect(mMediaObject, &Phonon::MediaObject::stateChanged, q, &VideoViewAdapter::updateTimestamps);
+         QObject::connect(mMediaObject, &Phonon::MediaObject::tick, q, &VideoViewAdapter::updateTimestamps);
+diff --git a/lib/hud/hudbutton.cpp b/lib/hud/hudbutton.cpp
+index eef21a9..c13161e 100644
+--- a/lib/hud/hudbutton.cpp
++++ b/lib/hud/hudbutton.cpp
+@@ -50,8 +50,7 @@ struct HudButtonPrivate {
+     HudButton *q = nullptr;
+     QAction *mAction = nullptr;
+ 
+-    QPalette mDarkPalette;
+-    QPixmap mLightIcon;
++    QIcon mIcon;
+     KIconLoader::Group mIconGroup;
+     QString mText;
+ 
+@@ -63,7 +62,7 @@ struct HudButtonPrivate {
+         const int padding = renderInfo.padding;
+         QSize minInnerSize = constraint.toSize() - QSize(2 * padding, 2 * padding);
+ 
+-        if (!mLightIcon.isNull()) {
++        if (!mIcon.isNull()) {
+             const int size = KIconLoader::global()->currentSize(mIconGroup);
+             info->iconRect = QRect(padding, padding, size, qMax(size, minInnerSize.height()));
+             minInnerSize.rwidth() -= size;
+@@ -98,9 +97,6 @@ HudButton::HudButton(QGraphicsItem *parent)
+     d->mAction = nullptr;
+     d->mIsDown = false;
+ 
+-    // Palette to use for generating light icon. All we need is a light foreground.
+-    d->mDarkPalette = palette();
+-    d->mDarkPalette.setColor(QPalette::WindowText, Qt::white);
+     d->mIconGroup = KIconLoader::Small;
+ 
+     setCursor(Qt::ArrowCursor);
+@@ -114,12 +110,7 @@ HudButton::~HudButton()
+ 
+ void HudButton::setIcon(const QIcon &icon)
+ {
+-    // Since the HUD is always drawn with a dark theme, we need to make sure
+-    // the icon is light, in order to contrast. We then cache this light icon
+-    // to avoid setting a custom palette on KIconLoader repeatedly.
+-    KIconLoader::global()->setCustomPalette(d->mDarkPalette);
+-    d->mLightIcon = icon.pixmap(KIconLoader::global()->currentSize(d->mIconGroup));
+-    KIconLoader::global()->resetPalette();
++    d->mIcon = icon;
+     updateGeometry();
+ }
+ 
+@@ -147,8 +138,10 @@ void HudButton::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
+     LayoutInfo info;
+     d->initLayoutInfo(&info, size());
+ 
+-    if (!d->mLightIcon.isNull()) {
+-        painter->drawPixmap(info.iconRect.topLeft(), d->mLightIcon);
++    if (!d->mIcon.isNull()) {
++        // drawn anew each time, so that it follows the theme
++        const int size = KIconLoader::global()->currentSize(d->mIconGroup);
++        d->mIcon.paint(painter, QRect(info.iconRect.topLeft(), QSize(size, size)));
+     }
+     if (!d->mText.isEmpty()) {
+         painter->setPen(renderInfo.textPen);
+diff --git a/lib/hud/hudtheme.cpp b/lib/hud/hudtheme.cpp
+index dcbcae6..b9a2a28 100644
+--- a/lib/hud/hudtheme.cpp
++++ b/lib/hud/hudtheme.cpp
+@@ -22,7 +22,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include <hud/hudtheme.h>
+ 
+ // Qt
+-#include <QMap>
++#include <QApplication>
++#include <QPalette>
+ 
+ // KF
+ 
+@@ -32,105 +33,49 @@ namespace Gwenview
+ {
+ namespace HudTheme
+ {
+-struct RenderInfoSet {
+-    QMap<HudTheme::State, HudTheme::RenderInfo> infos;
+-};
+-
+-static QLinearGradient createGradient()
+-{
+-    QLinearGradient gradient(0, 0, 0, 1.);
+-    gradient.setCoordinateMode(QGradient::ObjectBoundingMode);
+-    return gradient;
+-}
+-
++// The buttons and sliders that lie on a picture. They follow the desktop's theme and stand on a plate
++// that lets only little of the picture through, so that they can be read on any picture.
+ RenderInfo renderInfo(WidgetType widget, State state)
+ {
+-    static QMap<WidgetType, RenderInfoSet> renderInfoMap;
+-    if (renderInfoMap.isEmpty()) {
+-        QLinearGradient gradient;
+-
+-        // Button, normal
+-        RenderInfo button;
+-        button.borderRadius = 5;
+-        button.borderPen = QPen(QColor::fromHsvF(0, 0, .25, .8));
+-        gradient = createGradient();
+-        gradient.setColorAt(0, QColor::fromHsvF(0, 0, .34, .66));
+-        gradient.setColorAt(0.5, QColor::fromHsvF(0, 0, 0, .66));
+-        button.bgBrush = gradient;
+-        button.padding = 6;
+-        button.textPen = QPen(QColor(0xcc, 0xcc, 0xcc));
+-        renderInfoMap[ButtonWidget].infos[NormalState] = button;
+-
+-        // Button, over
+-        RenderInfo overButton = button;
+-        overButton.bgBrush = gradient;
+-        overButton.borderPen = QPen(QColor(0xcc, 0xcc, 0xcc));
+-        renderInfoMap[ButtonWidget].infos[MouseOverState] = overButton;
+-
+-        // Button, down
+-        RenderInfo downButton = button;
+-        gradient = createGradient();
+-        gradient.setColorAt(0, QColor::fromHsvF(0, 0, .12));
+-        gradient.setColorAt(0.6, Qt::black);
+-        downButton.bgBrush = gradient;
+-        downButton.borderPen = QPen(QColor(0x44, 0x44, 0x44));
+-        renderInfoMap[ButtonWidget].infos[DownState] = downButton;
+-
+-        // Frame
+-        RenderInfo frame;
+-        gradient = createGradient();
+-        gradient.setColorAt(0, QColor::fromHsvF(0, 0, 0.1, .6));
+-        gradient.setColorAt(.6, QColor::fromHsvF(0, 0, 0, .6));
+-        frame.bgBrush = gradient;
+-        frame.borderPen = QPen(QColor::fromHsvF(0, 0, .4, .6));
+-        frame.borderRadius = 8;
+-        frame.textPen = QPen(QColor(0xcc, 0xcc, 0xcc));
+-        renderInfoMap[FrameWidget].infos[NormalState] = frame;
+-
+-        // CountDown
+-        RenderInfo countDownWidget;
+-        countDownWidget.bgBrush = QColor::fromHsvF(0, 0, .5);
+-        countDownWidget.borderPen = QPen(QColor::fromHsvF(0, 0, .8));
+-        renderInfoMap[CountDown].infos[NormalState] = countDownWidget;
+-
+-        // SliderWidgetHandle
+-        RenderInfo sliderWidgetHandle = button;
+-        sliderWidgetHandle.borderPen = QPen(QColor(0x66, 0x66, 0x66));
+-        sliderWidgetHandle.borderRadius = 7;
+-        renderInfoMap[SliderWidgetHandle].infos[NormalState] = sliderWidgetHandle;
+-
+-        // SliderWidgetHandle, over
+-        sliderWidgetHandle = overButton;
+-        sliderWidgetHandle.borderPen = QPen(QColor(0xcc, 0xcc, 0xcc));
+-        sliderWidgetHandle.borderRadius = 7;
+-        renderInfoMap[SliderWidgetHandle].infos[MouseOverState] = sliderWidgetHandle;
+-
+-        // SliderWidgetHandle, down
+-        sliderWidgetHandle = downButton;
+-        sliderWidgetHandle.borderRadius = 7;
+-        renderInfoMap[SliderWidgetHandle].infos[DownState] = sliderWidgetHandle;
+-
+-        // SliderWidgetGroove
+-        RenderInfo sliderWidgetGroove = button;
+-        sliderWidgetGroove.borderPen = QPen(QColor(0x66, 0x66, 0x66));
+-        gradient = createGradient();
+-        gradient.setColorAt(0, Qt::black);
+-        gradient.setColorAt(1, QColor(0x44, 0x44, 0x44));
+-        sliderWidgetGroove.bgBrush = gradient;
+-        sliderWidgetGroove.borderRadius = 3;
+-        renderInfoMap[SliderWidgetGroove].infos[NormalState] = sliderWidgetGroove;
+-
+-        // SliderWidgetGroove, over
+-        RenderInfo overSliderWidgetGroove = sliderWidgetGroove;
+-        overSliderWidgetGroove.borderPen = QPen(QColor(0xcc, 0xcc, 0xcc));
+-        renderInfoMap[SliderWidgetGroove].infos[MouseOverState] = overSliderWidgetGroove;
+-    }
+-    const RenderInfo normalInfo = renderInfoMap[widget].infos.value(NormalState);
+-    if (state == NormalState) {
+-        return normalInfo;
+-    } else {
+-        return renderInfoMap[widget].infos.value(state, normalInfo);
++    const QPalette palette = QApplication::palette();
++    const QColor accent = palette.color(QPalette::Active, QPalette::Highlight);
++    const QColor text = palette.color(QPalette::Active, QPalette::WindowText);
++    const auto faint = [](QColor color, float opacity) {
++        color.setAlphaF(opacity);
++        return color;
++    };
++    const bool over = state != NormalState, down = state == DownState;
++
++    RenderInfo info;
++    info.textPen = QPen(text);
++    switch (widget) {
++    case FrameWidget:
++        info.bgBrush = faint(palette.color(QPalette::Active, QPalette::Window), .9f);
++        info.borderPen = QPen(faint(text, .16f));
++        info.borderRadius = 12;
++        break;
++    case ButtonWidget:
++        info.bgBrush = down ? faint(accent, .35f) : faint(text, over ? .14f : .06f);
++        info.borderPen = QPen(over ? faint(accent, .8f) : faint(text, .14f));
++        info.borderRadius = 8;
++        info.padding = 6;
++        break;
++    case CountDown:
++        info.bgBrush = accent;
++        info.borderPen = QPen(faint(text, .5f));
++        break;
++    case SliderWidgetHandle:
++        info.bgBrush = down ? accent.darker(115) : over ? accent.lighter(115) : accent;
++        info.borderPen = QPen(faint(palette.color(QPalette::Active, QPalette::Window), .6f));
++        info.borderRadius = 7;
++        break;
++    case SliderWidgetGroove:
++        info.bgBrush = faint(text, .18f);
++        info.borderPen = QPen(faint(text, over ? .4f : .1f));
++        info.borderRadius = 3;
++        break;
+     }
++    return info;
+ }
+ 
+ } // HudTheme namespace
+diff --git a/lib/thumbnailview/dragpixmapgenerator.cpp b/lib/thumbnailview/dragpixmapgenerator.cpp
+index 18a55c9..d22cba6 100644
+--- a/lib/thumbnailview/dragpixmapgenerator.cpp
++++ b/lib/thumbnailview/dragpixmapgenerator.cpp
+@@ -99,15 +99,11 @@ DragPixmap generate(const QList<QPixmap> &pixmaps, int totalCount)
+         rect.moveBottom(out.pix.height() - padding - 1);
+ 
+         // Background
+-        QColor bg1 = QApplication::palette().color(QPalette::Highlight);
+-        QColor bg2 = PaintUtils::adjustedHsv(bg1, 0, 0, -50);
+-        QLinearGradient gradient(0, rect.top(), 0, rect.bottom());
+-        gradient.setColorAt(0, bg1);
+-        gradient.setColorAt(1, bg2);
+-        painter.setBrush(gradient);
++        const QColor bg1 = QApplication::palette().color(QPalette::Highlight);
++        painter.setBrush(bg1);
+         painter.setPen(bg1);
+         painter.translate(-.5, -.5);
+-        painter.drawRoundedRect(rect.adjusted(-padding, -padding, padding, padding), padding, padding);
++        painter.drawRoundedRect(rect.adjusted(-padding, -padding, padding, padding), rect.height() / 2., rect.height() / 2.);
+ 
+         // Foreground
+         painter.setPen(QApplication::palette().color(QPalette::HighlightedText));
+diff --git a/lib/thumbnailview/previewitemdelegate.cpp b/lib/thumbnailview/previewitemdelegate.cpp
+index 3b6e4fd..9d07bcd 100644
+--- a/lib/thumbnailview/previewitemdelegate.cpp
++++ b/lib/thumbnailview/previewitemdelegate.cpp
+@@ -30,7 +30,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include <QHash>
+ #include <QHoverEvent>
+ #include <QPainter>
+-#include <QPainterPath>
+ #include <QParallelAnimationGroup>
+ #include <QPointer>
+ #include <QPropertyAnimation>
+@@ -52,7 +51,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include "archiveutils.h"
+ #include "gwenview_lib_debug.h"
+ #include "itemeditor.h"
+-#include "paintutils.h"
++#include "parts.h"
+ #include "thumbnailview.h"
+ #include "timeutils.h"
+ #include "tooltipwidget.h"
+@@ -60,14 +59,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ #include "../semanticinfo/semanticinfodirmodel.h"
+ #endif
+ 
+-// Define this to be able to fine tune the rendering of the selection
+-// background through a config file
+-// #define FINETUNE_SELECTION_BACKGROUND
+-#ifdef FINETUNE_SELECTION_BACKGROUND
+-#include <QDir>
+-#include <QSettings>
+-#endif
+-
+ // #define DEBUG_DRAW_BORDER
+ // #define DEBUG_DRAW_CURRENT
+ 
+@@ -77,24 +68,11 @@ namespace Gwenview
+  * Space between the item outer rect and the content, and between the
+  * thumbnail and the caption
+  */
+-const int ITEM_MARGIN_DELEGATE = 5;
+-
+-/** How darker is the border line around selection */
+-const int SELECTION_BORDER_DARKNESS = 140;
+-const int FOCUS_BORDER_DARKNESS = 200;
+-
+-/** Radius of the selection rounded corners, in pixels */
+-const int SELECTION_RADIUS = 5;
++const int ITEM_MARGIN_DELEGATE = 8;
+ 
+ /** Space between the item outer rect and the context bar */
+ const int CONTEXTBAR_MARGIN = 1;
+ 
+-/** How dark is the shadow, 0 is invisible, 255 is as dark as possible */
+-const int SHADOW_STRENGTH_DELEGATE = 128;
+-
+-/** How many pixels around the thumbnail are shadowed */
+-const int SHADOW_SIZE_DELEGATE = 4;
+-
+ static KFileItem fileItemForIndexThumbnailView(const QModelIndex &index)
+ {
+     Q_ASSERT(index.isValid());
+@@ -114,10 +92,6 @@ struct PreviewItemDelegatePrivate {
+      */
+     mutable QHash<QString, QString> mElidedTextCache;
+ 
+-    // Key is height * 1000 + width
+-    using ShadowCache = QHash<int, QPixmap>;
+-    mutable ShadowCache mShadowCache;
+-
+     PreviewItemDelegate *q;
+     QPointer<ThumbnailView> mView;
+     QWidget *mContextBar;
+@@ -165,7 +139,7 @@ struct PreviewItemDelegatePrivate {
+         // Center bar, except if only showing SelectionAction.
+         const int posX = mContextBarActions == PreviewItemDelegate::SelectionAction ? 0 : (rect.width() - mContextBar->width()) / 2;
+         const int thumbnailPixHeight = qRound(thumbnailPix.height() / thumbnailPix.devicePixelRatio());
+-        const int posY = qMax(CONTEXTBAR_MARGIN, mThumbnailSize.height() - thumbnailPixHeight - mContextBar->height());
++        const int posY = qMax(CONTEXTBAR_MARGIN, (mThumbnailSize.height() - thumbnailPixHeight) / 2 - mContextBar->height());
+         mContextBar->move(rect.topLeft() + QPoint(posX, posY));
+         mContextBar->show();
+     }
+@@ -268,66 +242,6 @@ struct PreviewItemDelegatePrivate {
+         mSaveButton->show();
+     }
+ 
+-    void drawBackground(QPainter *painter, const QRect &rect, const QColor &bgColor, const QColor &borderColor) const
+-    {
+-        int bgH, bgS, bgV;
+-        int borderH, borderS, borderV, borderMargin;
+-#ifdef FINETUNE_SELECTION_BACKGROUND
+-        QSettings settings(QDir::homePath() + "/colors.ini", QSettings::IniFormat);
+-        bgH = settings.value("bg/h").toInt();
+-        bgS = settings.value("bg/s").toInt();
+-        bgV = settings.value("bg/v").toInt();
+-        borderH = settings.value("border/h").toInt();
+-        borderS = settings.value("border/s").toInt();
+-        borderV = settings.value("border/v").toInt();
+-        borderMargin = settings.value("border/margin").toInt();
+-#else
+-        bgH = 0;
+-        bgS = -20;
+-        bgV = 43;
+-        borderH = 0;
+-        borderS = -100;
+-        borderV = 60;
+-        borderMargin = 1;
+-#endif
+-        painter->setRenderHint(QPainter::Antialiasing);
+-
+-        QRectF rectF = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
+-
+-        QPainterPath path = PaintUtils::roundedRectangle(rectF, SELECTION_RADIUS);
+-
+-        QLinearGradient gradient(rectF.topLeft(), rectF.bottomLeft());
+-        gradient.setColorAt(0, PaintUtils::adjustedHsv(bgColor, bgH, bgS, bgV));
+-        gradient.setColorAt(1, bgColor);
+-        painter->fillPath(path, gradient);
+-
+-        painter->setPen(borderColor);
+-        painter->drawPath(path);
+-
+-        painter->setPen(PaintUtils::adjustedHsv(borderColor, borderH, borderS, borderV));
+-        rectF = rectF.adjusted(borderMargin, borderMargin, -borderMargin, -borderMargin);
+-        path = PaintUtils::roundedRectangle(rectF, SELECTION_RADIUS);
+-        painter->drawPath(path);
+-    }
+-
+-    void drawShadow(QPainter *painter, const QRect &rect) const
+-    {
+-        const QPoint shadowOffset(-SHADOW_SIZE_DELEGATE, -SHADOW_SIZE_DELEGATE + 1);
+-
+-        const auto dpr = painter->device()->devicePixelRatioF();
+-        int key = qRound((rect.height() * 1000 + rect.width()) * dpr);
+-
+-        ShadowCache::Iterator it = mShadowCache.find(key);
+-        if (it == mShadowCache.end()) {
+-            QSize size = QSize(rect.width() + 2 * SHADOW_SIZE_DELEGATE, rect.height() + 2 * SHADOW_SIZE_DELEGATE);
+-            QColor color(0, 0, 0, SHADOW_STRENGTH_DELEGATE);
+-            QPixmap shadow = PaintUtils::generateFuzzyRect(size * dpr, color, qRound(SHADOW_SIZE_DELEGATE * dpr));
+-            shadow.setDevicePixelRatio(dpr);
+-            it = mShadowCache.insert(key, shadow);
+-        }
+-        painter->drawPixmap(rect.topLeft() + shadowOffset, it.value());
+-    }
+-
+     void drawText(QPainter *painter, const QRect &rect, const QColor &fgColor, const QString &fullText) const
+     {
+         QFontMetrics fm = mView->fontMetrics();
+@@ -695,7 +609,6 @@ void PreviewItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
+     QPixmap thumbnailPix = d->mView->thumbnailForIndex(index, &fullSize);
+     QSize thumbnailSize = thumbnailPix.size() / thumbnailPix.devicePixelRatio();
+     const KFileItem fileItem = fileItemForIndexThumbnailView(index);
+-    const bool opaque = !thumbnailPix.hasAlphaChannel();
+     const bool isDirOrArchive = ArchiveUtils::fileItemIsDirOrArchive(fileItem);
+     QRect rect = option.rect;
+     const bool selected = option.state & QStyle::State_Selected;
+@@ -710,71 +623,16 @@ void PreviewItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
+     painter->drawRect(rect);
+ #endif
+ 
+-    // Select color group
+-    QPalette::ColorGroup cg;
+-
+-    if ((option.state & QStyle::State_Enabled) && (option.state & QStyle::State_Active)) {
+-        cg = QPalette::Normal;
+-    } else if ((option.state & QStyle::State_Enabled)) {
+-        cg = QPalette::Inactive;
+-    } else {
+-        cg = QPalette::Disabled;
+-    }
+-
+-    // Select colors
+-    QColor bgColor, borderColor, fgColor;
++    const QColor fgColor = viewport->palette().color(viewport->foregroundRole());
+ 
+-    fgColor = viewport->palette().color(viewport->foregroundRole());
+-
+-    if (selected || underMouse) {
+-        bgColor = option.palette.color(cg, QPalette::Highlight);
+-
+-        if (hasFocus) {
+-            borderColor = bgColor.darker(FOCUS_BORDER_DARKNESS);
+-        } else {
+-            borderColor = bgColor.darker(SELECTION_BORDER_DARKNESS);
+-        }
+-    } else {
+-        bgColor = viewport->palette().color(viewport->backgroundRole());
+-        if (hasFocus) {
+-            borderColor = fgColor;
+-        } else {
+-            borderColor = bgColor.lighter(200);
+-        }
+-    }
++    drawPlate(painter, rect.adjusted(3, 3, -3, -3), option.palette, selected, underMouse, hasFocus);
+ 
+     // Compute thumbnailRect
+-    QRect thumbnailRect = QRect(rect.left() + (rect.width() - thumbnailSize.width()) / 2,
+-                                rect.top() + (thumbnailHeight - thumbnailSize.height()) + ITEM_MARGIN_DELEGATE,
+-                                thumbnailSize.width(),
+-                                thumbnailSize.height());
+-
+-    // Draw background
+-    const QRect backgroundRect = thumbnailRect.adjusted(-ITEM_MARGIN_DELEGATE, -ITEM_MARGIN_DELEGATE, ITEM_MARGIN_DELEGATE, ITEM_MARGIN_DELEGATE);
+-    if (selected) {
+-        d->drawBackground(painter, backgroundRect, bgColor, borderColor);
+-    } else if (underMouse) {
+-        painter->setOpacity(0.2);
+-        d->drawBackground(painter, backgroundRect, bgColor, borderColor);
+-        painter->setOpacity(1.);
+-    } else if (opaque) {
+-        d->drawShadow(painter, thumbnailRect);
+-    }
+-
+-    // Draw thumbnail
+-    if (opaque) {
+-        painter->setPen(borderColor);
+-        painter->setRenderHint(QPainter::Antialiasing, false);
+-        QRect borderRect = thumbnailRect.adjusted(-1, -1, 0, 0);
+-        painter->drawRect(borderRect);
+-    } else if (hasFocus && !selected) {
+-        painter->setPen(option.palette.color(cg, QPalette::Highlight));
+-        painter->setRenderHint(QPainter::Antialiasing, false);
+-        QLine underLine = QLine(thumbnailRect.bottomLeft(), thumbnailRect.bottomRight());
+-        underLine.translate(0, 3);
+-        painter->drawLine(underLine);
+-    }
+-    painter->drawPixmap(thumbnailRect.left(), thumbnailRect.top(), thumbnailPix);
++    const QRect thumbnailRect = QRect(rect.left() + (rect.width() - thumbnailSize.width()) / 2,
++                                      rect.top() + (thumbnailHeight - thumbnailSize.height()) / 2 + ITEM_MARGIN_DELEGATE,
++                                      thumbnailSize.width(),
++                                      thumbnailSize.height());
++    drawPicture(painter, thumbnailRect, thumbnailPix, option.palette);
+ 
+     // Draw modified indicator
+     bool isModified = d->mView->isModified(index);
+diff --git a/lib/thumbnailview/thumbnailbarview.cpp b/lib/thumbnailview/thumbnailbarview.cpp
+index a0dd983..b539629 100644
+--- a/lib/thumbnailview/thumbnailbarview.cpp
++++ b/lib/thumbnailview/thumbnailbarview.cpp
+@@ -41,7 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Cambridge, MA 02110-1301, USA
+ // Local
+ #include "gwenview_lib_debug.h"
+ #include "gwenviewconfig.h"
+-#include "lib/paintutils.h"
++#include "parts.h"
+ 
+ namespace Gwenview
+ {
+@@ -56,22 +56,11 @@ const int SMOOTH_SCROLL_DURATION = 250;
+  */
+ const int ITEM_MARGIN = 5;
+ 
+-/** How dark is the shadow, 0 is invisible, 255 is as dark as possible */
+-const int SHADOW_STRENGTH = 127;
+-
+-/** How many pixels around the thumbnail are shadowed */
+-const int SHADOW_SIZE = 4;
+-
+ struct ThumbnailBarItemDelegatePrivate {
+-    // Key is height * 1000 + width
+-    using ShadowCache = QMap<int, QPixmap>;
+-    mutable ShadowCache mShadowCache;
+-
+     ThumbnailBarItemDelegate *q = nullptr;
+     ThumbnailView *mView = nullptr;
+     QToolButton *mToggleSelectionButton = nullptr;
+ 
+-    QColor mBorderColor;
+     QPersistentModelIndex mIndexUnderCursor;
+ 
+     void setupToggleSelectionButton()
+@@ -93,24 +82,6 @@ struct ThumbnailBarItemDelegatePrivate {
+         QToolTip::showText(pos, fullText, mView);
+     }
+ 
+-    void drawShadow(QPainter *painter, const QRect &rect) const
+-    {
+-        const QPoint shadowOffset(-SHADOW_SIZE, -SHADOW_SIZE + 1);
+-
+-        const auto dpr = painter->device()->devicePixelRatioF();
+-        int key = qRound((rect.height() * 1000 + rect.width()) * dpr);
+-
+-        ShadowCache::Iterator it = mShadowCache.find(key);
+-        if (it == mShadowCache.end()) {
+-            QSize size = QSize(rect.width() + 2 * SHADOW_SIZE, rect.height() + 2 * SHADOW_SIZE);
+-            QColor color(0, 0, 0, SHADOW_STRENGTH);
+-            QPixmap shadow = PaintUtils::generateFuzzyRect(size * dpr, color, qRound(SHADOW_SIZE * dpr));
+-            shadow.setDevicePixelRatio(dpr);
+-            it = mShadowCache.insert(key, shadow);
+-        }
+-        painter->drawPixmap(rect.topLeft() + shadowOffset, it.value());
+-    }
+-
+     bool hoverEventFilter(QHoverEvent *event)
+     {
+         QModelIndex index = mView->indexAt(event->position().toPoint());
+@@ -158,8 +129,6 @@ ThumbnailBarItemDelegate::ThumbnailBarItemDelegate(ThumbnailView *view)
+     // others do not (Plastique, Cleanlooks...)
+     view->viewport()->setAttribute(Qt::WA_Hover);
+ 
+-    d->mBorderColor = PaintUtils::alphaAdjustedF(QColor(Qt::white), 0.65);
+-
+     connect(view, &ThumbnailView::selectionChangedSignal, [this]() {
+         d->updateToggleSelectionButton();
+     });
+@@ -203,32 +172,22 @@ void ThumbnailBarItemDelegate::paint(QPainter *painter, const QStyleOptionViewIt
+     QSize thumbnailSize = thumbnailPix.size() / thumbnailPix.devicePixelRatio();
+     QRect rect = option.rect;
+ 
+-    QStyleOptionViewItem opt = option;
+-    const QWidget *widget = opt.widget;
+-    QStyle *style = widget ? widget->style() : QApplication::style();
+     if (isSelected && !isCurrent) {
+         // Draw selected but not current item backgrounds with some transparency
+         // so that the current item stands out.
+-        painter->setOpacity(.33);
++        painter->setOpacity(.5);
+     }
+-    style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
++    drawPlate(painter, rect.adjusted(1, 1, -1, -1), option.palette, isSelected, option.state & QStyle::State_MouseOver, isCurrent);
+     painter->setOpacity(1);
+ 
+     // Draw thumbnail
+     if (!thumbnailPix.isNull()) {
+         QRect thumbnailRect = QRect(rect.left() + (rect.width() - thumbnailSize.width()) / 2,
+-                                    rect.top() + (rect.height() - thumbnailSize.height()) / 2 - 1,
++                                    rect.top() + (rect.height() - thumbnailSize.height()) / 2,
+                                     thumbnailSize.width(),
+                                     thumbnailSize.height());
+ 
+-        if (!thumbnailPix.hasAlphaChannel()) {
+-            d->drawShadow(painter, thumbnailRect);
+-            painter->setPen(d->mBorderColor);
+-            painter->setRenderHint(QPainter::Antialiasing, false);
+-            QRect borderRect = thumbnailRect.adjusted(-1, -1, 0, 0);
+-            painter->drawRect(borderRect);
+-        }
+-        painter->drawPixmap(thumbnailRect.left(), thumbnailRect.top(), thumbnailPix);
++        drawPicture(painter, thumbnailRect, thumbnailPix, option.palette);
+ 
+         // Draw busy indicator
+         if (d->mView->isBusy(index)) {
+diff --git a/lib/thumbnailview/tooltipwidget.cpp b/lib/thumbnailview/tooltipwidget.cpp
+index 9aa1236..0179ff0 100644
+--- a/lib/thumbnailview/tooltipwidget.cpp
++++ b/lib/thumbnailview/tooltipwidget.cpp
+@@ -85,19 +85,12 @@ QSize ToolTipWidget::sizeHint() const
+ 
+ void ToolTipWidget::paintEvent(QPaintEvent *)
+ {
+-    QColor bg2Color = palette().color(QPalette::Highlight);
+-    QColor bg1Color = KColorScheme::shade(bg2Color, KColorScheme::LightShade, 0.2);
+-
+-    QLinearGradient gradient(QPointF(0.0, 0.0), QPointF(0.0, height()));
+-    gradient.setColorAt(0.0, bg1Color);
+-    gradient.setColorAt(1.0, bg2Color);
+-
+     QPainter painter(this);
+     painter.setRenderHint(QPainter::Antialiasing);
+     painter.setOpacity(d->mOpacity);
+     QPainterPath path = PaintUtils::roundedRectangle(rect(), RADIUS);
+-    painter.fillPath(path, gradient);
+-    painter.setPen(palette().color(QPalette::HighlightedText));
++    painter.fillPath(path, palette().color(QPalette::Active, QPalette::ToolTipBase));
++    painter.setPen(palette().color(QPalette::Active, QPalette::ToolTipText));
+     painter.drawText(rect().adjusted(HMARGIN, 0, -HMARGIN, 0), 0 /* flags */, d->mText);
+ }
+ 
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 538446f..172c873 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -9,6 +9,7 @@ add_custom_target(buildtests)
+ 
+ add_subdirectory(auto)
+ add_subdirectory(manual)
++add_subdirectory(valcon)
+ 
+ add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --verbose)
+ add_dependencies(check buildtests)
