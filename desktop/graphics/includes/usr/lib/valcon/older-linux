@@ -1,0 +1,64 @@
+#!/usr/bin/python3 -I
+"""Keep the older Linux up to date, the one that the start menu offers when the newest doesn't work.
+
+usage: older-linux [daily]        "daily" does nothing when the owner has switched automatic updates off
+
+Each version of a kernel is a Debian package with a name of its own. The newest Linux follows from
+linux-image-amd64, but nothing brings a newer 6.12, so its known holes would stay open for good.
+"""
+import os
+import re
+import subprocess
+import sys
+
+import apt
+import apt_pkg
+
+NAME = re.compile(r"linux-image-6\.12\.\d+\+deb13(\.\d+)?-amd64")
+
+
+def choose(kernels, running):
+    """(package to install or None, packages to remove) from [(name, installed version, offered version)]."""
+    newer = lambda one, other: apt_pkg.version_compare(one, other) > 0
+    have = [(name, installed) for name, installed, _offered in kernels if installed]
+    if not have:      # the owner removed it, or this Valcon never had it
+        return None, []
+    best, version = None, None
+    for name, installed, offered in kernels:
+        for found in (installed, offered):
+            if found and (version is None or newer(found, version)):
+                best, version = name, found
+    if any(name == best for name, _installed in have):
+        new = None     # a new build under the same name is an ordinary update
+    else:
+        new = best
+    return new, sorted(name for name, _installed in have if name not in (best, f"linux-image-{running}"))
+
+
+def offered(package):
+    """The version that Debian offers, or None. After going back, apt leaves out what was undone."""
+    found = package.candidate
+    return found.version if found and any(o.origin == "Debian" and o.trusted for o in found.origins) else None
+
+
+def main():
+    if os.geteuid():
+        sys.exit("older-linux: only root can do this")
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
+    apt_pkg.init_config()
+    if sys.argv[1:] == ["daily"] and apt_pkg.config.find_i("APT::Periodic::Unattended-Upgrade", 0) == 0:
+        return 0
+    if os.path.isdir("/run/live/medium"):
+        return 0
+    kernels = [(p.shortname, p.installed.version if p.installed else None, offered(p))
+               for p in apt.Cache() if NAME.fullmatch(p.shortname)]
+    new, old = choose(kernels, os.uname().release)
+    if not new and not old:
+        return 0
+    return subprocess.run(["apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "--purge",
+                           "install", *([new] if new else []), *(f"{name}-" for name in old)], stdin=subprocess.DEVNULL).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
