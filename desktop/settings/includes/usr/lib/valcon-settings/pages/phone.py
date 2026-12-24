@@ -1,6 +1,7 @@
 """The phone link: KDE Connect, only in the networks that the user chose. The service phone-link starts and stops it."""
 import pathlib
 
+import cables
 from PySide6.QtWidgets import QFileDialog
 
 from pages.network import nm
@@ -21,31 +22,41 @@ EXTRAS = (("clipboard", "Shared clipboard", "What you copy on one is ready to pa
 
 
 def networks():
-    """[(name, uuid, chosen)] of the Wi-Fi and cable networks that this computer is in."""
+    """[(name, uuid, chosen, router)] of the Wi-Fi and cable networks that this computer is in. Wi-Fi has the router False."""
     found = []
-    for name, uuid, kind in nm("-f", "NAME,UUID,TYPE", "connection", "show", "--active"):
+    for name, uuid, kind, device in nm("-f", "NAME,UUID,TYPE,DEVICE", "connection", "show", "--active"):
         if kind in ("802-11-wireless", "802-3-ethernet"):
-            found.append((name, uuid, run("nmcli", "-g", "connection.zone", "connection", "show", uuid) == ZONE))
+            used = run("nmcli", "-g", "connection.zone", "connection", "show", uuid) == ZONE
+            router = kind == "802-3-ethernet" and cables.router(device)
+            found.append((name, uuid, used and (router is False or router in cables.chosen().get(uuid, ())), router))
     return found
 
 
-def choose(uuid, on):
-    """The firewall zone stays with the network, and opens the phone link's ports on it alone."""
-    run("nmcli", "connection", "modify", uuid, "connection.zone", ZONE if on else "")
+def choose(uuid, on, router=False):
+    """The firewall zone stays with the network, and opens the phone link's ports on it alone. All cable networks
+    share one connection, so for those the router is remembered too."""
+    if on and router is not False and not router:
+        raise Failed("This network has no router that answers, so Valcon could not recognize it again.")
+    left = router is not False and not on and cables.choose(uuid, router, False)
+    run("nmcli", "connection", "modify", uuid, "connection.zone", ZONE if on or left else "")
+    if on and router:       # last, because the user can refuse the question for a password before it
+        cables.choose(uuid, router, True)
 
 
 def turn(on, here):
     if on:
         owner_agrees()
-        if not any(chosen for _name, _uuid, chosen in here):
-            for _name, uuid, _chosen in here:
-                choose(uuid, True)
+        if not any(chosen for _name, _uuid, chosen, _router in here):
+            for _name, uuid, _chosen, router in here:
+                if router is False or router:
+                    choose(uuid, True, router)
         run("systemctl", "--user", "enable", "--now", UNIT)
         return
     run("systemctl", "--user", "disable", "--now", UNIT)
     for uuid in run("nmcli", "-g", "UUID", "connection", "show").split():
         if run("nmcli", "-g", "connection.zone", "connection", "show", uuid, check=False) == ZONE:
             choose(uuid, False)
+    cables.FILE.unlink(missing_ok=True)
 
 
 def device(phone, method, *args):
@@ -77,10 +88,10 @@ def phones():
     return sorted(found, key=lambda p: (p["pairState"] != PAIRED, not p["isReachable"], p["name"].lower()))
 
 
-def allow_here(uuid, on):
+def allow_here(uuid, on, router):
     if on:
         owner_agrees()
-    choose(uuid, on)
+    choose(uuid, on, router)
 
 
 class Phone(Page):
@@ -106,7 +117,7 @@ class Phone(Page):
 
     def show_state(self, state):
         on, strict, here = state["on"], state["strict"], state["here"]
-        chosen = [name for name, _uuid, chosen in here if chosen]
+        chosen = [name for name, _uuid, chosen, _router in here if chosen]
         self.link.control.show_value(on)
         self.link.control.setEnabled(on or not strict)
         self.link.set_note("Closed while security mode is on." if strict else
@@ -118,10 +129,10 @@ class Phone(Page):
             return
         self.shown = live, state
         rows = []
-        for name, uuid, used in here if live else ():
+        for name, uuid, used, router in here if live else ():
             switch = Switch(name)
             switch.show_value(used)
-            switch.chosen.connect(lambda on, u=uuid: self.do(lambda: allow_here(u, on)))
+            switch.chosen.connect(lambda on, u=uuid, r=router: self.do(lambda: allow_here(u, on, r)))
             rows.append(Row(name, "Phones and computers in this network can find this one." if used else
                             "The link is closed here. Allow it at home, not in a café or at a client.", switch))
         self.places.replace_rows(rows)
