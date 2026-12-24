@@ -95,7 +95,7 @@ __valcon_prompt() {
 
 	# The names stay variables here, because they must never run as commands.
 	local accent=93 off='\[\e[0m\]' failed= who=
-	[ $EUID != 0 ] || accent=91 who='root '
+	[ $EUID != 0 ] || accent=31 who='root '
 	[ -z "${SSH_CONNECTION:-}" ] || who='\u@\h '
 	[ $status = 0 ] || failed=91
 	if [ $label ]; then
