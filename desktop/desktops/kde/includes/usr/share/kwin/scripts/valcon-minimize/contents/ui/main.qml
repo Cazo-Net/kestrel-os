@@ -84,14 +84,14 @@ Window {
         anchors.fill: parent
         light: Kirigami.Theme.highlightColor
     }
-    // At most an eighth of the way for each picture, so that a slow computer shows a motion too.
+    // At most a sixth of the way for each picture, so that a slow computer shows a motion too.
     FrameAnimation {
         id: motion
         property real to
         property real done
-        readonly property real duration: (to === 1 ? 0.76 : 0.62) * Kirigami.Units.longDuration / 150
+        readonly property real duration: (to === 1 ? 0.5 : 0.4) * Kirigami.Units.longDuration / 150
         onTriggered: {
-            done = Math.min(1, done + Math.min(frameTime / duration, 0.125));
+            done = Math.min(1, done + Math.min(frameTime / duration, 1 / 6));
             flow.progress = to === 1 ? done : 1 - done;
             if (done === 1) {
                 stage.finish();
