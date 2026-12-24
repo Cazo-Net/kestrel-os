@@ -21,7 +21,7 @@ list() {
 	while read -r file; do
 		case $file in
 			# Not in an image, in a package of its own, or in ready-made disks alone.
-			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | */build-packages.list) continue ;;
+			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
