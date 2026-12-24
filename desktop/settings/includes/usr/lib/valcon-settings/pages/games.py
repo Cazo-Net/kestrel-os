@@ -7,7 +7,7 @@ from system import Failed, later, open_app
 from widgets import Choice, Page, Row, Segments, Switch, button
 
 sys.path += [folder for folder in ("/usr/lib/valcon-apps", "/usr/lib/valcon-gaming") if folder not in sys.path]
-frames, games, library, sandboxed = map(later, ("frames", "games", "library", "sandboxed"))
+can_run, frames, games, library, sandboxed = map(later, ("can_run", "frames", "games", "library", "sandboxed"))
 
 TOOL = "/usr/bin/valcon-gaming"
 LIMITS = (0, 30, 60, 120, 144)
@@ -43,6 +43,8 @@ class Games(Page):
         self.other.control.chosen.connect(lambda app: app and self.do(lambda: library.choose(app, True)))
         card.row("A file", "It can open your files, like any program that you start.", button("Choose", self.add), words="add appimage program")
         card = self.card("Steam and more")
+        card.row("Does my game run?", "Look up a game that you play online. Its anti-cheat decides.",
+                 button("Look up", lambda: self.do(lambda: open_app(TOOL, "can-run"))), words="anti-cheat easy battleye fortnite valorant refuse linux")
         self.steam = card.row("Steam", "", button("", lambda: self.do(lambda: open_app(TOOL, "steam"))), words="valve store")
         card.row("Epic, GOG, Battle.net and GeForce NOW", "They run in an account of their own.",
                  button("Open", lambda: self.do(lambda: open_app(TOOL, "window"))), words="heroic nvidia separate account")
@@ -57,11 +59,12 @@ class Games(Page):
     def load(self):
         mine, others = library.games()
         limit, counter = frames.hud()
+        trouble = {game.key: words for game in mine if game.kind == "steam" and (words := can_run.in_a_word(game.key))}
         return {"mode": games.game_mode(), "message": games.message(), "active": games.active(), "limit": limit, "counter": counter,
-                "games": mine, "others": others, "steam": sandboxed.STEAM.ready()}
+                "games": mine, "trouble": trouble, "others": others, "steam": sandboxed.STEAM.ready()}
 
-    def row_of(self, game):
-        where = {"steam": "In Steam", "own": "You added it", "menu": ""}[game.kind]
+    def row_of(self, game, trouble):
+        where = {"steam": f"In Steam. {trouble}." if trouble else "In Steam", "own": "You added it", "menu": ""}[game.kind]
         both = QWidget()
         line = QHBoxLayout(both)
         line.setContentsMargins(0, 0, 0, 0)
@@ -89,5 +92,5 @@ class Games(Page):
         self.other.control.show_value("")
         if state["games"] != getattr(self, "shown", None):  # a button that is being pressed stays where it is
             self.shown = state["games"]
-            self.games.replace_rows([self.row_of(game) for game in self.shown] or
+            self.games.replace_rows([self.row_of(game, state["trouble"].get(game.key)) for game in self.shown] or
                                     [Row("No games yet", "What you install in Steam or Valcon Store shows up here.", icon="device-gamepad-2")])
