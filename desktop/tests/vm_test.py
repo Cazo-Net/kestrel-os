@@ -254,6 +254,13 @@ def main():
                 open_disk(start)
             vm.wait_agent()
             check(f"Start {start} asks for the password and opens the desktop", log_in(6 + 2 * start))
+        # The check that can stand still in a slow machine is off at every start, also from the entries for going back.
+        starts = vm.sh("journalctl -q --no-pager -o cat -k -b all | grep '^Command line:'")[1].splitlines()
+        now = vm.sh("cat /proc/cmdline")[1]
+        entries = vm.sh("grep -h '^[[:space:]]*linux[[:space:]]' /boot/grub/grub.cfg /boot/valcon-undo/*/grub.cfg")[1].splitlines()
+        off = "tsc=nowatchdog"
+        check("Every start leaves out the kernel's check of its clocks", all(off in l for l in [now, *starts, *entries]) and entries,
+              f"{len(starts)} starts in the journal, {len(entries)} entries in the start menus")
         rc, out = vm.sh("journalctl -q --no-pager -o cat | grep '[t]o break ordering cycle' | sort | uniq -c")
         check("No service was left out because its order is a loop", not out, out)
         check("Files are still there after a restart", vm.sh("cat ~/kept.txt", user=USER)[1] == "kept")

@@ -1,0 +1,7 @@
+29ebd116f5254303a1c235a83a895932
+00:03.0 VGA compatible controller: Red Hat, Inc. Virtio 1.0 GPU (rev 01)
+	Subsystem: Red Hat, Inc. QEMU
+	Kernel driver in use: virtio-pci
+	Kernel modules: virtio_pci
+1280x800
+qemu
