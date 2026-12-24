@@ -31,7 +31,9 @@ Scans that the tester starts keep working, because outgoing traffic is not limit
 
 For everyone, also without the mode, this part of the image installs AppArmor with
 Debian's profiles, keeps programs from looking inside unrelated programs, hides kernel
-addresses, and stops programs from loading modules into the sound server.
+addresses, and stops programs from loading modules into the sound server. Old terminal drivers load only for
+root, and ICMP redirects, with which another computer in the network could pull traffic to itself, are ignored.
+io_uring stays open outside the mode until Steam and a game have been tried without it.
 
 ## It can't lock the owner out
 

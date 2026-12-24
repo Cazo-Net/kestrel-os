@@ -11,6 +11,8 @@
 # Some of their libraries have licences that require it from whoever gives out an image.
 # With TOOL arguments, only those packages are built.
 #
+# VERSION_SUFFIX is added to the version of valcon-tools, as in ../../packaging/build-packages.sh.
+#
 # CHECK_FLAWS=1 also looks for published security flaws in the Go programs and writes a
 # report for each one to OUTPUT_DIR/flaws/. FLAWS_DB replaces the address of Go's database.
 #
@@ -21,7 +23,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 1 ] || { sed -n '2,18s/^# \?//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,20s/^# \?//p' "$0"; exit 2; }
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 shift
@@ -439,7 +441,7 @@ build_meta() {
 			> "$root/usr/share/desktop-directories/valcon-$stage.directory"
 	done
 	purpose="Attack surface tools for Valcon OS" licence="see each package" homepage=
-	package tools "$(cat "$here/../../VERSION" | tr - '~')" "${depends#, }" "$root"
+	package tools "$(cat "$here/../../VERSION" | tr - '~')${VERSION_SUFFIX:-}" "${depends#, }" "$root"
 	rm -rf "$root"
 }
 

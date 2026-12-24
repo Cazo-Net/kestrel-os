@@ -593,6 +593,9 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - A chosen network is in the firewall zone `valcon-phone`, which opens KDE Connect's ports on that
   connection alone. In every other network, and in security mode, KDE Connect does not run
   (`settings/includes/usr/lib/valcon-settings/phone-link`).
+- NetworkManager uses one connection for all cable networks. So on a cable the link also remembers the
+  router's hardware address (`cables.py`), and stays closed behind any other router. Someone who copies
+  that address can pass for the chosen network; pairing still needs the same code on both sides.
 - Shared clipboard, touchpad, contacts, commands and unlocking are off for each new phone. The first
   two have a switch, the others are in KDE's own page.
 - `settings/kdeconnect/` builds Debian's KDE Connect with fixes. Without them pairing often hangs.
