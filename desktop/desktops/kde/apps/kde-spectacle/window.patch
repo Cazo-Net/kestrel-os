@@ -1,3 +1,16 @@
+diff --git a/desktop/spectacle.notifyrc b/desktop/spectacle.notifyrc
+index 750b8b6..22ab36d 100644
+--- a/desktop/spectacle.notifyrc
++++ b/desktop/spectacle.notifyrc
+@@ -1,7 +1,7 @@
+ [Global]
+ IconName=spectacle
+ DesktopEntry=org.kde.spectacle
+-Name=Spectacle
++Name=Screenshot
+ Name[ar]=لاقط الشاشة
+ Name[ast]=Spectacle
+ Name[az]=Spectacle
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
 index c95d17e..226969c 100644
 --- a/src/CMakeLists.txt
@@ -868,6 +881,19 @@ index 970f2c4..f2bedd4 100644
      corners.bottomLeftRadius: 0
      corners.bottomRightRadius: 0
      color: Qt.rgba(actionsColumnLabel.palette.window.r,
+diff --git a/src/Gui/ViewerWindow.cpp b/src/Gui/ViewerWindow.cpp
+index 71ce33b..23facad 100644
+--- a/src/Gui/ViewerWindow.cpp
++++ b/src/Gui/ViewerWindow.cpp
+@@ -97,7 +97,7 @@ void ViewerWindow::setMode(ViewerWindow::Mode mode)
+             setMaximumHeight(implicitHeight);
+         });
+     } else if (mode == Image) {
+-        setBackgroundColorRole(QPalette::Base);
++        setBackgroundColorRole(QPalette::Window);
+         QVariantMap initialProperties = {
+             // Set the parent in initialProperties to avoid having
+             // the parent and window be null in Component.onCompleted
 diff --git a/src/Main.cpp b/src/Main.cpp
 index 14a35c2..79ef92b 100644
 --- a/src/Main.cpp
