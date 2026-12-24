@@ -1,0 +1,12 @@
+[Unit]
+Description=Bring Epic's anti-cheat service up to date
+ConditionKernelCommandLine=lockdown=integrity
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/valcon-gaming anticheat --update
+Environment=HOME=/root
+Restart=on-failure
+RestartSec=2min

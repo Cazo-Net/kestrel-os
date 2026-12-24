@@ -52,6 +52,7 @@ class Case(unittest.TestCase):
         self.enterContext(mock.patch("windows.entry", return_value=None))
         self.checks = self.enterContext(mock.patch.object(anticheat, "checks", return_value=GOOD))
         self.strict = self.enterContext(mock.patch.object(anticheat, "strict", return_value=False))
+        self.served = self.enterContext(mock.patch.object(anticheat, "served", return_value=True))
 
     def tearDown(self):
         for place in HOME.iterdir():
@@ -96,6 +97,37 @@ class TestLook(Case):
         path = put("Downloads/setup.exe")
         path.write_bytes(program("Battlefield™ 6"))
         self.assertEqual(self.ask(path), ("no", "Battlefield 6"))
+
+    def test_the_installers_of_real_games(self):
+        """The names in these files are those of the real ones, on 24 December 2026."""
+        for name, title, wanted in (("RobloxPlayerInstaller.exe", "Roblox Bootstrapper", ("no", "Roblox")),
+                                    ("RobloxPlayerInstaller (1).exe", "", ("no", "Roblox")),
+                                    ("EAappInstaller.exe", "EA app", ("none", "")), ("MediaPlayer.exe", "Media Player", ("none", ""))):
+            path = put(f"Downloads/{name}")
+            path.write_bytes(program(title))
+            self.assertEqual(self.ask(path), wanted, name)
+
+    def test_the_installer_of_an_anticheat_alone(self):
+        verdict = can_run.ask(put("Downloads/FACEITInstaller_64.exe"))
+        self.assertEqual((verdict.answer, verdict.title), ("no", "FACEIT doesn't run on Linux"))
+        for name in ("EasyAntiCheat_EOS_Setup.exe", "easyanticheat_eos_setup"):
+            verdict = can_run.ask(put(f"Downloads/{name}"))
+            self.assertEqual((verdict.answer, verdict.title), ("unknown", "Easy Anti-Cheat comes with its games"))
+        path = put("big/thing/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe")  # with its game, the game counts
+        (HOME / "big/thing/EasyAntiCheat/Settings.json").write_text(json.dumps({"sandboxid": "fn"}))
+        self.assertEqual(self.ask(path), ("locked-start", "Fortnite"))
+
+    def test_a_game_made_with_unreal(self):
+        """The starter says nothing about the game, and the anti-cheat lies further down."""
+        top = "stuff/Wuthering Waves Game/"
+        starter = put(top + "Wuthering Waves.exe", top + "Engine/x", top + "Client/Binaries/Win64/Client-Win64-Shipping.exe",
+                      top + "Client/Binaries/Win64/AntiCheatExpert/ACE-Setup64.exe")
+        starter.write_bytes(program("BootstrapPackagedGame"))
+        for name in ("Wuthering Waves.exe", "Client/Binaries/Win64/Client-Win64-Shipping.exe", "Client/Binaries/Win64/AntiCheatExpert/ACE-Setup64.exe"):
+            self.assertEqual(self.ask(HOME / top / name), ("yes", "Wuthering Waves"), name)
+        real = put("stuff/Mystery/Engine/x", "stuff/Mystery/Client/Binaries/Win64/Client-Win64-Shipping.exe",
+                   "stuff/Mystery/Client/Binaries/Win64/BattlEye/BEService_x64.exe").parents[1] / "Client/Binaries/Win64/Client-Win64-Shipping.exe"
+        self.assertEqual(self.ask(real), ("unknown", "Mystery"))
 
     def test_a_game_that_nobody_knows(self):
         path = put("stuff/Mystery/Mystery.exe", "stuff/Mystery/BattlEye/BEService_x64.exe")
@@ -162,6 +194,8 @@ class TestJudge(Case):
         self.assertEqual((verdict.answer, verdict.missing, verdict.ways[0][0]), ("locked-start", [], "locked-start"))
         self.strict.return_value = True
         self.assertEqual([key for key, _ in self.judge("Fortnite").ways], ["heroic", "geforcenow"])
+        self.served.return_value = False
+        self.assertEqual(self.judge("Fortnite").ways[0], ["locked-start", "Get it and restart"])
         self.checks.return_value = [("Secure Boot", False, "Turn it on."), *GOOD[1:]]
         verdict = self.judge("Fortnite")
         self.assertEqual((verdict.missing, [key for key, _ in verdict.ways]), ([["Secure Boot", "Turn it on."]], ["geforcenow"]))
@@ -268,6 +302,7 @@ class TestWindow(Case):
     def test_the_restart_into_the_locked_start(self):
         self.open(put("Downloads/FortniteLauncher.exe"))
         self.shot("ready")
+        self.assertIn("anti-cheat service from Epic", self.reads())
         self.tool.write_text("#!/bin/sh\necho Not today\nexit 1\n")
         self.tool.chmod(0o755)
         self.press("Restart for it")
@@ -305,6 +340,13 @@ class TestWindow(Case):
         self.assertNotIn("Restart for it", self.reads())
         self.press("Open it")
         self.started.assert_called_once_with(str(self.tool), ["play", "geforcenow"])
+
+    def test_in_the_locked_start_it_says_what_heroic_needs(self):
+        self.strict.return_value = True
+        self.open(put("Downloads/FortniteLauncher.exe"))
+        self.assertIn("Fortnite can run now", self.reads())
+        self.assertIn("broken or denied anti-cheat", self.reads())
+        self.shot("now")
 
     def test_a_game_that_refuses_linux(self):
         self.open(put("Downloads/Install VALORANT.exe"))

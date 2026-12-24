@@ -1,0 +1,8 @@
+[Unit]
+Description=Look for a newer anti-cheat service in the start for strict anti-cheat
+
+[Timer]
+OnBootSec=30s
+
+[Install]
+WantedBy=timers.target

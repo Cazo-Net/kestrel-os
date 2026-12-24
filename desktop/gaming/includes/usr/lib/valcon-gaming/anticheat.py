@@ -4,6 +4,7 @@ import pathlib
 import re
 import struct
 import subprocess
+import tempfile
 
 from valcon_apps import addon
 from valcon_graphics import drivers
@@ -11,6 +12,11 @@ from valcon_graphics import drivers
 EPIC = "https://www.easy.ac/support/articles#linux-setup"
 # What Epic asks for on Debian. Debian's own core already has the rest.
 OPTIONS = "lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
+# Epic's own service. It starts when such a game does, and ends with it. Games install it through an administrator's password, which the
+# gaming account can't give, and Heroic's sandbox doesn't let them out. So Valcon does it for them. Epic changes the file at any time.
+SERVICE = "https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup"
+SERVED = pathlib.Path("/usr/local/bin/easyanticheat_eos")
+UPDATER = "valcon-anticheat.timer"  # looks for a newer one in each start of this kind
 ENTRY = pathlib.Path("/etc/grub.d/44_valcon-anticheat")
 NAME = "valcon-anticheat"  # what the start menu calls it by
 SYS = pathlib.Path("/sys")
@@ -84,19 +90,46 @@ def strict():
     return set(OPTIONS.split()) <= set(read(pathlib.Path("/proc/cmdline")).decode().split())
 
 
-def offer(data):
-    """Put the start in the start menu, and choose it for the next restart only."""
+def served():
+    """True if Epic's service is on this computer."""
+    return SERVED.exists()
+
+
+def serve(uid):
+    """Get Epic's service, or a newer one, and let this account use it."""
+    with tempfile.TemporaryDirectory(dir="/var/lib/valcon-gaming") as place:  # only root can open it
+        setup = pathlib.Path(place) / "easyanticheat_eos_setup"
+        addon.download(SERVICE, None, setup)
+        if setup.read_bytes()[:4] != b"\x7fELF":
+            raise addon.Problem("What came from Epic's server is not its anti-cheat service. Try again later.")
+        setup.chmod(0o700)
+        if not subprocess.run([setup, "verify-installation", "standalone", f"--uid={uid}"], capture_output=True).returncode:
+            return  # the newest one is here
+        if not subprocess.run(["systemctl", "--quiet", "is-active", "easyanticheat_eos.service"]).returncode:
+            raise addon.Problem("A game is using Epic's anti-cheat service. Close it first.")
+        addon.run(str(setup), "install", "standalone", f"--uid={uid}")
+
+
+def offer(data, state, uid):
+    """Get Epic's service, put the start in the start menu, and choose it for the next restart only."""
     if not pathlib.Path("/boot/grub/grub.cfg").exists():
         raise addon.Problem("This system doesn't start with Valcon's start menu.")
     if failed := [f"{name}: {text}" for name, good, text in checks() if not good]:
         raise addon.Problem("This computer doesn't qualify yet. " + " ".join(failed))
+    if not served():
+        state.save(anticheat_service=True)  # so it goes again with gaming
+    serve(uid)
+    addon.run("systemctl", "--quiet", "enable", UPDATER)
     addon.put(data / "boot-menu-anticheat", ENTRY)
     ENTRY.chmod(0o755)
     addon.run("update-grub")
     addon.run("grub-reboot", NAME)
 
 
-def withdraw():
+def withdraw(state):
+    subprocess.run(["systemctl", "--quiet", "disable", "--now", UPDATER])
+    if state.get("anticheat_service") and served() and subprocess.run([SERVED, "uninstall", "standalone"]).returncode:
+        addon.say(f"Epic's anti-cheat service could not be removed. Run: sudo {SERVED} uninstall standalone")
     if ENTRY.exists():
         ENTRY.unlink()
         if pathlib.Path("/boot/grub/grub.cfg").exists():
