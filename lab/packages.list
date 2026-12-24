@@ -1,0 +1,15 @@
+# The system
+passwd login systemd systemd-sysv systemd-resolved systemd-timesyncd udev dbus dbus-user-session libpam-systemd kmod
+live-boot live-boot-initramfs-tools initramfs-tools zstd xz-utils sudo ca-certificates curl iproute2 less nano procps
+linux-image-amd64/trixie-backports
+# The screen, windows and sound
+xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils openbox
+libgl1-mesa-dri libgl1 libegl1 libvulkan1 alsa-utils
+# The home screen
+python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 librsvg2-common
+fonts-inter fonts-roboto-unhinted fonts-liberation fonts-dejavu-mono adwaita-icon-theme shared-mime-info file xdg-utils
+# Linux apps
+pcmanfm mousepad lxterminal
+# What Wine opens by name
+libfreetype6 libfontconfig1 libxcursor1 libxi6 libxrandr2 libxinerama1 libxcomposite1 libxrender1 libxfixes3
+libgnutls30t64 libasound2t64 libasound2-plugins libunwind8 libudev1 libusb-1.0-0 libdbus-1-3

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Windows settings
+Comment=Which Windows the apps see
+Exec=wine winecfg.exe
+Icon=valcon-win-winecfg
+X-Valcon-Kind=windows

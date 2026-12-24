@@ -1,0 +1,13 @@
+#!/bin/sh
+# Linux packages are added in a terminal, so that one can see what happens.
+case $1 in
+apt) shift; echo "Adding $* from Debian ..."; echo
+	sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+deb) echo "Adding $2 ..."; echo
+	sudo apt-get update -q; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$2" ;;
+esac
+code=$?
+echo
+if [ $code = 0 ]; then echo "Done. The app is on the home screen."; else echo "That did not work (code $code)."; fi
+echo "Press Enter to close."
+read -r _
