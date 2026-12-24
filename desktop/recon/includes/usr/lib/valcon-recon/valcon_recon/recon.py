@@ -34,8 +34,8 @@ class Stage:
 FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the domain's names"),
          Stage("dns", "DNS", "dnsx", "looks up the address of each name")]
 SECOND = [Stage("ports", "Ports", "naabu", "connects to the most common ports of each host"),
-          Stage("services", "Services", "fingerprintx", "exchanges a few messages with each open port"),
-          Stage("web", "Web", "httpx", "requests the front page of each web server"),
+          Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
+          Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
@@ -177,12 +177,15 @@ class Recon:
             return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
         open_ports = [(h, p) for h in chosen for p in self.hosts[h]["ports"]]
-        if stage.key == "services":
-            return ["fingerprintx", "-l", TARGETS, "--json"], [scope.check(join(h, p)).text for h, p in open_ports]
-        web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         if stage.key == "web":
-            return ["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet], web
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet],
+                    [scope.check(join(h, p)).text for h, p in open_ports])
+        web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
+        if stage.key == "services":
+            # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
+            # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
+            return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", "-rl", rate, "-ni", "-dr", "-sr", "-sj", "-si", "5",
                  "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *quiet], web + rest)
 
@@ -350,9 +353,12 @@ class Recon:
         return [name]
 
     def on_web(self, r):
-        t = Target(r["input"])
-        name = self.own(Target(r["input"].split("://")[-1]).text.rsplit(":", 1)[0].strip("[]"))
+        t = Target(r["input"].split("://")[-1])
+        name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
         p = self.hosts[name]["ports"][str(t.port)]
+        p["service"] = "https" if r["scheme"] == "https" else "http"
+        p["tls"] = p["service"] == "https"
+        p["url"] = Target(f"{p['service']}://{join(name, t.port)}").text
         p["status"], p["title"] = int(r["status_code"]), line(r.get("title") or "", 160)
         p["product"] = line(r.get("webserver") or p.get("product") or "", 120)
         p["tech"] = [line(x, 60) for x in r.get("tech") or []][:20]

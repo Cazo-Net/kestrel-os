@@ -34,7 +34,7 @@ from valcon_recon import explain, recon as core, report, settings, space as spac
 
 app = QApplication.instance() or QApplication([])
 NAMES, DNS = core.FIRST
-PORTS, SERVICES, WEB, CHECKS = core.SECOND
+PORTS, WEB, SERVICES, CHECKS = core.SECOND
 
 
 class Base(unittest.TestCase):
@@ -161,6 +161,27 @@ class Scope(Base):
         r.approve({"www.example.com", "cdn.example.com", "x.example.com"}, "quick", "100")
         r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 443}))
         self.assertEqual([n for n, h in r.hosts.items() if h["ports"]], ["www.example.com", "cdn.example.com"])
+
+
+    def test_the_web_servers_are_found_first(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        for port in (22, 80, 443):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+        self.assertEqual(r.command(WEB)[1], ["www.example.com:22", "www.example.com:80", "www.example.com:443"])
+        for port, scheme in ((80, "http"), (443, "https")):
+            r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "scheme": scheme, "status_code": 200, "title": "Home"}))
+        self.assertEqual(r.hosts["www.example.com"]["ports"]["443"]["service"], "https")
+        argv, targets = r.command(SERVICES)
+        self.assertEqual((argv, targets), (["fingerprintx", "-l", core.TARGETS, "--json"], ["www.example.com:22"]))
+        self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "https://www.example.com:443", "www.example.com:22"])
+
+    def test_a_web_server_that_httpx_missed_is_still_checked(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 443}))
+        r.feed(SERVICES, json.dumps({"host": "www.example.com", "port": 443, "protocol": "https", "tls": True}))
+        self.assertEqual(r.command(CHECKS)[1], ["https://www.example.com:443"])
 
 
 class Isolation(Base):

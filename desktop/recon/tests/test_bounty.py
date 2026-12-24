@@ -258,7 +258,10 @@ class Keeping(Home):
         r.feed(core.FIRST[1], json.dumps({"host": "example.com", "a": ["93.184.216.34"]}))
         r.approve({"example.com"}, "quick", "100")
         r.feed(core.SECOND[0], json.dumps({"host": "example.com", "ip": "93.184.216.34", "port": 443}))
-        r.feed(core.SECOND[1], json.dumps({"host": "example.com", "port": 443, "protocol": "https", "tls": True}))
+        r.feed(core.SECOND[0], json.dumps({"host": "example.com", "ip": "93.184.216.34", "port": 22}))
+        r.feed(core.SECOND[1], json.dumps({"input": "example.com:443", "scheme": "https", "status_code": 200}))
+        argv, targets = r.command(core.SECOND[2])       # sends no header, so it must not ask a web server
+        self.assertEqual((argv[-1], targets), ("--fast", ["example.com:22"]))
         checks = pathlib.Path(self.home) / "checks"
         (checks / "http").mkdir(parents=True)
         for name, text in (("plain", "http:\n  - raw:\n"), ("mixed", "http:\n  - raw:\njavascript:\n  - code: |\n"), ("digest", "http:\n    digest-username: a\n"),
@@ -266,7 +269,7 @@ class Keeping(Home):
             (checks / f"http/{name}.yaml").write_text(text)
         self.addCleanup(mock.patch.stopall)
         mock.patch.object(core, "TEMPLATES", str(checks)).start()
-        for stage in core.SECOND[2:]:
+        for stage in (core.SECOND[1], core.SECOND[3]):
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
             self.assertEqual(argv[argv.index("-rl") + 1], "5")
