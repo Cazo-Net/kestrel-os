@@ -57,16 +57,21 @@ esac
 /usr/lib/valcon-apps/pyside-start || true    # without it, they start as before
 # Files that the image has in no package, such as the list of what opens what. Only where the owner has not changed or
 # deleted them: files.known has every content that Valcon gave them so far.
+# "placed" names those that an update already brought, so that one which came later than the image stays deleted, too.
+placed=/var/lib/valcon-system/placed
+mkdir -p "${placed%/*}"
+touch "$placed"
 (cd "$new/files" && find . -type f) | while read -r file; do
 	to=${file#.}
 	if [ -e "$to" ]; then
 		grep -qxF "$(sha256sum < "$to" | cut -d' ' -f1)  $to" "$new/files.known" || continue
 	else
-		! grep -qxF "image  $to" "$new/files.known" || continue
+		! grep -qxF "image  $to" "$new/files.known" && ! grep -qxF "$to" "$placed" || continue
 	fi
 	mkdir -p "$(dirname "$to")"
 	cp --preserve=mode "$new/files$to" "$to.valcon-new"
 	mv "$to.valcon-new" "$to"
+	grep -qxF "$to" "$placed" || echo "$to" >> "$placed"
 done
 # The names of KDE's programs in the Start menu.
 "$new/app-names" > /dev/null || true
