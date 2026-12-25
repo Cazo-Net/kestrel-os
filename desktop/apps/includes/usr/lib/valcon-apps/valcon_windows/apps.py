@@ -96,7 +96,15 @@ class App:
         """How to run a program with this name: what the user chose, how it ran the last time, or how its other versions ran."""
         if choice := self.known.get("choice"):
             return choice if choice == "Proton" else None if way == "Proton" else way
+        return self.own_way(name, way)
+
+    def own_way(self, name, way):
+        """The same, without what the user chose."""
         return way or learned().get(name) or ("Proton" if self.known.get("way") == "Proton" else None)
+
+    def counts(self, name, way):
+        """True if a run says something about what Valcon itself would choose. One that the user moved to the other Wine doesn't, so "best" can go back."""
+        return not self.known.get("choice") or self.proton == (self.own_way(name, way) == "Proton" or bool(self.known.get("proton")))
 
     def offers(self):
         """What the user can change about that: words of CHOICES, and how to say them."""
@@ -162,8 +170,12 @@ class App:
                 entry.write_text(text)
 
     def remove(self):
-        if ask(self, "here"):
-            raise Problem(f"{self.name} is open. Close it first.")
+        with held(self) as lock:
+            if not lock:
+                raise Problem(f"{self.name} is open. Close it first.")
+            self.delete()
+
+    def delete(self):
         for entry in MENU.glob(f"valcon-windows-{self.key}-*.desktop"):
             entry.unlink(missing_ok=True)
         for closed in self.place.glob("changes/work/*"):   # the kernel's own folder there has no rights at all
@@ -262,6 +274,37 @@ def ask(app, order):
     return True if answer else None
 
 
+@contextlib.contextmanager
+def held(app, order="here", tries=20):
+    """Hold the lock of this app, so that nothing else runs or changes it. Gives None if one that runs it already took the order."""
+    app.place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (app.place / "lock").open("a+") as lock:
+        for left in reversed(range(tries)):   # two clicks in a row: one of them runs it, and the other one asks that one
+            if ask(app, order):
+                yield None
+                return
+            with contextlib.suppress(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            lock.seek(0)
+            if lock.read():   # see layer()
+                raise Problem(f"Proton is still being downloaded for {app.name}, which opens when it is here.")
+            if left:
+                time.sleep(.25)
+        else:
+            raise Problem(f"{app.name} is still busy. Try again in a moment.")
+        lock.truncate(0)
+        yield lock
+
+
+def busy(app):
+    try:
+        with held(app, tries=1) as lock:
+            return not lock
+    except Problem:
+        return True
+
+
 told = []
 
 
@@ -305,7 +348,9 @@ def open_file(path, folder=False, into=None, key="", choice=None):
         raise Problem("Programs for Windows can't see this folder, because other files lie there too. Move the program into a folder of its own.")
     files = [*(k for k in app.known.get("files", []) if k not in (key, look.old_key(path))), key][-20:]
     alone = not look.installs(path)
-    if choice:
+    if choice and CHOICES[choice] != app.known.get("choice", ""):
+        if ask(app, "here"):
+            raise Problem(f"{app.name} is open. Close it first.")
         app.known["choice"] = CHOICES[choice]
     return run(app, {"path": f"{seal.FOLDER if folder else seal.FILE}/{path.name}", "way": app.way(product, app.known.get("way")),
                      "console": facts.get("console"), "icon": alone and not app.icon(0).exists()},
@@ -340,19 +385,24 @@ def choose(key, choice):
     app = App(key)
     if not app.known.get("worked"):
         raise Problem("There is no such app.")
-    if ask(app, "here"):
-        raise Problem(f"{app.name} is open. Close it first.")
-    app.save(choice=CHOICES[choice])
-    app.show()
+    with held(app, tries=4) as lock:   # not for long, because the store's window waits
+        if not lock:
+            raise Problem(f"{app.name} is open. Close it first.")
+        app = App(key)   # as the last run left it
+        app.save(choice=CHOICES[choice])
+        app.show()
 
 
-def layer(app, order):
+def layer(app, order, lock):
     """The Wine for this order. Proton is large, so it is only fetched once the first program needs it."""
     if order["way"] != "Proton":
         return support.ready()
     if not support.ready(proton=True):
         tell(f"Getting Proton for {app.name}", f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here.")
+        lock.write("proton")   # for held()
+        lock.flush()
         support.add_proton()
+        lock.truncate(0)
     return support.ready(proton=True)
 
 
@@ -372,24 +422,14 @@ def with_proton(app, title, text):
 
 
 def run(app, order, facts=None, file=None, folder=None):
-    if ask(app, order):
-        return 0
-    app.place.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (app.place / "lock").open("w") as lock:
-        for _ in range(20):   # two clicks in a row: one of them runs it, and the other one asks that one
-            with contextlib.suppress(BlockingIOError):
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            if ask(app, order):
-                return 0
-            time.sleep(.25)
-        else:
-            raise Problem(f"{app.name} is still closing. Try again in a moment.")
+    with held(app, order) as lock:
+        if not lock:
+            return 0
         if facts:
             app.save(**facts)
         FILES.mkdir(exist_ok=True)
         while order:
-            base, this = layer(app, order), order
+            base, this = layer(app, order, lock), order
             app.make(base)
             order = look_after(app, order, base, file, folder)
             if app.trouble and not order:
@@ -517,11 +557,14 @@ def heard(app, word, file, folder):
         word["way"] = "Proton" if app.proton else word["way"] if word["way"] != "Proton" else ""   # which of the two it is, is not for the program to say
     if word["event"] == "worked" and word["way"] in WAYS:
         if mine:
-            programs[number]["way"] = word["way"]
-            app.save(programs=programs)
-            learn(look.same_name(programs[number]["name"]), word["way"])
+            name = look.same_name(programs[number]["name"])
+            if app.counts(name, programs[number].get("way")):
+                programs[number]["way"] = word["way"]
+                app.save(programs=programs)
+                learn(name, word["way"])
         else:
-            learn(app.known.get("product"), word["way"])
+            if app.counts(app.known.get("product"), app.known.get("way")):
+                learn(app.known.get("product"), word["way"])
             keep(app, word, file, folder)
             pixels = base64.b64decode(word.get("icon") or "")
             if app.known.get("alone") and len(pixels) == 128 * 128 * 4:
@@ -557,7 +600,8 @@ def failed(app, title, text):
 
 
 def keep(app, word, file, folder):
-    app.save(worked=True, missing="", way=word["way"], file=str(file), folder=str(folder) if folder else None)
+    way = word["way"] if app.counts(app.known.get("product"), app.known.get("way")) else app.known.get("way") or ""
+    app.save(worked=True, missing="", way=way, proton=app.proton and app.known.get("proton", False), file=str(file), folder=str(folder) if folder else None)
 
 
 def on_overlay(place):
@@ -567,7 +611,7 @@ def on_overlay(place):
 
 def remove_all():
     """Windows support and every program in it. The folder "Windows" with the user's own files stays."""
-    if is_open := [app.name for app in (App(place.name) for place in APPS.glob("*")) if ask(app, "here")]:
+    if is_open := [app.name for app in (App(place.name) for place in APPS.glob("*")) if busy(app)]:
         raise Problem(f"{', '.join(is_open[:3])} is open. Close it first." if len(is_open) == 1 else f"{', '.join(is_open[:3])} are open. Close them first.")
     for place in list(APPS.glob("*")):
         App(place.name).remove()
