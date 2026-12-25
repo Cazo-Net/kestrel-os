@@ -26,7 +26,7 @@ from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
-from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
+from .recon import AGAIN, CAZO, FIRST, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name
 from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
@@ -1035,7 +1035,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.problem(e)
             return
         self.picked = ("host", "")
-        self.follow([AGAIN, *SECOND])
+        self.follow([AGAIN, *SECOND, LOOK])
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
@@ -1142,7 +1142,11 @@ class Window(ui.ThemeWatch, QMainWindow):
         r = self.recon
         found = r.unfinished(running=self.runner is not None or self.waiting())
         if found:
-            self.add(card(label("Not complete", "strong"), *[label(f"{a}: {b}", "muted") for a, b in found]))
+            parts = [label(f"{a}: {b}", "muted") for a, b in found]
+            if any(f"these servers {REFUSED}" in b for _, b in found):
+                parts.append(label("Scan again with fewer requests a second." if r.program else
+                                   "Ask the client to let this computer through, or scan again with fewer requests a second."))
+            self.add(card(label("Not complete", "strong"), *parts))
 
     def show_news(self):
         """What the scan before this one did not have, because that is where few have looked yet."""
@@ -1227,7 +1231,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         counts = r.counts()
         waiting = self.waiting()
         for s in STAGES:
-            running = (self.stage is s or self.stage is AGAIN and s.key == "dns") and self.runner is not None
+            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage is LOOK and s.key == "checks") and self.runner is not None
             done = r.done.get(s.key)
             state = "running" if running else "failed" if done not in (None, "done", "nothing to do", "stopped") else done or "idle"
             text = ("Running" + (f", {r.percent}%" if r.percent is not None else "") if running else

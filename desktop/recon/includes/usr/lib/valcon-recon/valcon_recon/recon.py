@@ -13,13 +13,13 @@ import re
 from dataclasses import dataclass
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import elsewhere, no_header, pace
+from valcon_ai.program import TEMPLATES, elsewhere, no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
 from . import bounty, findings
 from .findings import join
-from .space import TARGETS, nameservers
+from .space import BLOCKED, TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
@@ -27,6 +27,8 @@ LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
 NO_ANSWER = "the DNS servers gave no answer"
+REFUSED = "slowed or blocked the scan"
+REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
 # What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
 SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
@@ -45,9 +47,10 @@ FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the 
 SECOND = [Stage("ports", "Ports", "naabu", "connects to the most common ports of each host"),
           Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
           Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
-          Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses")]
+          Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
+LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
 DEPTHS = {   # what the last stage tries
     "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
@@ -131,6 +134,10 @@ class Recon:
         self.sources = []     # (requests, errors) of each public source
         self.lost = 0         # results of this stage that could not be read
         self.skipped = []     # web servers that stopped answering during the checks
+        self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
+        self.ended = "done"   # how the checks ended
+        self.asks = []        # the web servers whose front page is asked for again
+        self.unseen = ""      # why that didn't work
         self.at = None        # address -> the hosts that have it, once a port is reported
         self.indexed = []     # the issues that index() has seen
         self.parents = None, {}     # the scope, and what each host belongs under in it
@@ -220,10 +227,15 @@ class Recon:
             return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
         open_ports = [(h, p) for h in chosen for p in self.hosts[h]["ports"]]
-        if stage.key == "web":
-            if self.program:
-                rate = str(max(1, self.rate // 2))      # after a pause it sends up to twice its limit in a second
-            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet],
+        if stage.tool == "httpx" and self.program:
+            rate = str(max(1, self.rate // 2))      # after a pause it sends up to twice its limit in a second
+        if stage.key == "look":
+            fronts = {join(h, p): self.hosts[h]["ports"][p]["url"] for h, p in open_ports if "status" in self.hosts[h]["ports"][p]}
+            self.asks = [w for w in fronts if w not in self.blocked and w not in self.skipped]
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-pr", "http2", "-nfs", "-rl", rate, "-no-stdin", *header, *quiet],
+                    [scope.check(fronts[w]).text for w in self.asks])
+        if stage.key == "web":      # -pr http2 also finds servers that speak nothing else. All others still answer as before
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
@@ -232,8 +244,11 @@ class Recon:
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
         # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
+        # Redirects stay off. With -fhr it compares them with the Host header that a check sends, which can name another machine.
+        # -egm is for BLOCKED.
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(), "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
+                 "-t", TEMPLATES, "-t", BLOCKED, "-egm", "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM
 
@@ -468,9 +483,23 @@ class Recon:
         p["tech"] = [line(x, 60) for x in r.get("tech") or []][:20]
         return [name]
 
+    def on_look(self, r):
+        t = Target(r["input"].split("://")[-1])
+        name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
+        where, code = join(name, t.port), int(r["status_code"])
+        if where in self.asks:
+            self.asks.remove(where)
+            if code in REFUSALS and code != self.hosts[name]["ports"][str(t.port)]["status"]:
+                self.blocked[where] = 0
+        return []
+
     def on_checks(self, r):
         if "percent" in r and "template-id" not in r:
             self.percent = min(100, int(r["percent"]))
+            return []
+        if r["template-id"] == "valcon-blocked":
+            where = join(self.own(Target(r["host"].split("://")[-1]).host), r["port"])
+            self.blocked[where] = self.blocked.get(where, 0) + 1
             return []
         info = r["info"]
         known = info.get("classification") or {}
@@ -513,10 +542,32 @@ class Recon:
             result = "none of the public sources could be reached"
         if result == "done" and self.lost:
             result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
-        if result == "done" and stage.key == "checks" and self.skipped:
-            result = f"not every check ran, because these stopped answering: {line(', '.join(self.skipped), 300)}"
+        if stage.key == "checks":
+            self.ended = result
+            result = self.checked()
         self.done[stage.key] = result
+        if stage.key == "look":     # what it saw is about the checks
+            if result == "done":
+                self.skipped += self.asks
+            elif result != "nothing to do":
+                self.unseen = result
+            self.done["checks"] = self.checked()
         self.save()
+
+    def checked(self):
+        """How the checks ended, with every reason why they are not complete."""
+        if self.ended in ("stopped", "nothing to do"):
+            return self.ended
+        why = [] if self.ended == "done" else [self.ended]
+        if self.skipped:
+            why.append(f"not every check ran, because these stopped answering: {line(', '.join(self.skipped), 300)}")
+        if self.blocked:
+            most = sorted(self.blocked, key=lambda w: -self.blocked[w])
+            shown = [w + (f" ({n} request{'' if n == 1 else 's'})" if (n := self.blocked[w]) else "") for w in most[:20]]
+            why.append(f"these servers {REFUSED}, so weaknesses there can be missing: {', '.join(shown)}" + (f" and {len(most) - 20} more" if len(most) > 20 else ""))
+        if self.unseen:
+            why.append(f"it is not known if a server {REFUSED}: {self.unseen}")
+        return "; ".join(why) or "done"
 
     def unfinished(self, running=False):
         """What this scan did not do, or only in part: [(step, why)]."""
