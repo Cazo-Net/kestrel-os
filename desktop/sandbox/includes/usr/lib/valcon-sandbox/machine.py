@@ -201,7 +201,7 @@ class Machine:
         return lines[-1][:300] if lines else ""
 
     def _write(self, name, text):
-        with open(self.path(f"etc/{name}"), "w") as f:
+        with open(self.path(f"etc/{name}"), "w", encoding="utf-8", errors="surrogateescape") as f:    # a file's name can be any bytes
             f.write(text)
 
     def _share(self):

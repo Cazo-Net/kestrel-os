@@ -156,6 +156,9 @@ def browse(firefox, report, stopped=lambda: False, opened=lambda: None):
     except BlockingIOError:
         raise Failed("The private browser is already open.")
     SAVED.mkdir(parents=True, exist_ok=True)
+    if runtime := os.environ.get("XDG_RUNTIME_DIR"):
+        for left in pathlib.Path(runtime).glob("valcon-tor-*"):  # by a browser that was killed
+            shutil.rmtree(left, ignore_errors=True)
     # The profile stays in memory, and goes away with the session.
     folder = pathlib.Path(tempfile.mkdtemp(prefix="valcon-tor-", dir=os.environ.get("XDG_RUNTIME_DIR")))
     tor = None

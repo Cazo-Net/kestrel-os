@@ -10,6 +10,7 @@
 #include "terminal.h"
 
 #include <KApplicationTrader>
+#include <KDirNotify>
 #include <KFileItemActions>
 #include <KFileItemListProperties>
 #include <KFilePlacesModel>
@@ -31,6 +32,7 @@
 #include <KPropertiesDialog>
 #include <KProtocolManager>
 #include <KTerminalLauncherJob>
+#include <KUrlMimeData>
 #include <KUrlNavigator>
 #include <KWindowSystem>
 #include <QActionGroup>
@@ -64,6 +66,10 @@ static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
 static QList<Window *> s_windows;
 
+// What was cut and is being moved now
+static QPointer<KJob> s_moving;
+static QList<QUrl> s_moved;
+
 // The last thing that someone did, while it goes on. And that same job, when "Undo" waits for it
 static QPointer<KJob> s_latest, s_unwanted;
 
@@ -71,6 +77,21 @@ static QPointer<KJob> s_latest, s_unwanted;
 static bool hasTrash(const Pane *pane, const KFileItemListProperties &files)
 {
 	return !pane->isTrash() && files.isLocal();
+}
+
+/** Whether all these files are in this folder already. */
+static bool areIn(const QList<QUrl> &urls, const QUrl &folder)
+{
+	return !urls.isEmpty() && std::all_of(urls.begin(), urls.end(), [&folder](const QUrl &url) {
+		return KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash);
+	});
+}
+
+/** Copies beside their originals get a new name without a question, as in other file managers. */
+static void nameQuietly(KIO::CopyJob *copy)
+{
+	if (copy->operationMode() != KIO::CopyJob::Move)
+		copy->setAutoRename(true);
 }
 
 // A tab
@@ -407,6 +428,7 @@ QAction *Window::add(const QString &name, const QString &text, const QString &ic
 	});
 	if (files) {	// not while someone types in the terminal: Shift+Del there must not mean a file here
 		a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+		a->setAutoRepeat(false);	// a key held a little too long must not delete the next files, or paste again and again
 		m_tabs->addAction(a);
 	} else {
 		addAction(a);
@@ -1320,10 +1342,16 @@ void Window::open(const KFileItemList &items)
 	Notice *notice = pane()->notice();
 	if (items.size() > MANY) {
 		notice->offer(QStringLiteral("That opens %1 files at once.").arg(items.size()), QStringLiteral("Open them"), [this, items] {
-			openHere(items);
+			openAll(items);
 		});
 		return;
 	}
+	openAll(items);
+}
+
+void Window::openAll(const KFileItemList &items)
+{
+	Notice *notice = pane()->notice();
 	// A name can pretend to be harmless. Who sees that before the file opens, can still stop
 	for (const KFileItem &item : items) {
 		if (!item.isRegularFile())
@@ -1497,6 +1525,15 @@ QMenu *Window::menu(bool onFile)
 
 // Work on files. KIO does it, asks before it replaces something, and keeps it for "Undo"
 
+/** KIO tells the list of a search nothing about files that are gone. Delete there again, and it would be an error. */
+static void forgetGone()
+{
+	for (const Window *w : Window::all()) {
+		for (FolderModel *m : w->findChildren<FolderModel *>())
+			m->forgetGone();
+	}
+}
+
 void Window::latest(KJob *job)
 {
 	const auto offer = [] {
@@ -1506,6 +1543,7 @@ void Window::latest(KJob *job)
 	s_latest = job;
 	offer();
 	connect(job, &KJob::finished, qApp, [job, offer] {
+		forgetGone();
 		if (s_latest == job) {
 			s_latest = nullptr;
 			offer();
@@ -1569,38 +1607,41 @@ void Window::paste(const QUrl &folder)
 {
 	const QMimeData *data = QApplication::clipboard()->mimeData();
 	const QList<QUrl> from = data ? data->urls() : QList<QUrl>();	// none while it is empty
-	const bool beside = !from.isEmpty() && std::all_of(from.begin(), from.end(), [&folder](const QUrl &url) {
-		return KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash);
-	});
-	if (beside && KIO::isClipboardDataCut(data))
-		return;	// they are there already
+	const bool beside = areIn(from, folder), cut = !from.isEmpty() && KIO::isClipboardDataCut(data);
+	if (cut && (beside || (s_moving && s_moved == from)))
+		return;	// they are there already, or on their way
 	KIO::PasteJob *job = KIO::paste(data, folder);
-	if (beside) {
-		// Copies beside their originals get a new name without a question, as in other file managers
-		connect(job, &KIO::PasteJob::copyJobStarted, this, [](KIO::CopyJob *copy) {
-			copy->setAutoRename(true);
-		});
+	if (cut) {
+		s_moving = job;
+		s_moved = from;
 	}
+	if (beside)
+		connect(job, &KIO::PasteJob::copyJobStarted, this, &nameQuietly);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
+	p->expect();
 	connect(job, &KIO::PasteJob::itemCreated, this, [p](const QUrl &url) {
 		if (p)
-			p->chooseLater({url});
+			p->made(url);
 	});
 }
 
 void Window::drop(QDropEvent *event, const QUrl &folder)
 {
+	const bool beside = areIn(KUrlMimeData::urlsFromMimeData(event->mimeData()), folder);
 	KIO::DropJob *job = KIO::drop(event, folder);
+	if (beside)
+		connect(job, &KIO::DropJob::copyJobStarted, this, &nameQuietly);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
+	p->expect();
 	connect(job, &KIO::DropJob::itemCreated, this, [p](const QUrl &url) {
 		if (p)
-			p->chooseLater({url});
+			p->made(url);
 	});
 }
 
@@ -1611,7 +1652,11 @@ KJob *Window::erase(const QList<QUrl> &urls, Ask::DeletionType how)
 	if (how == Ask::Trash)
 		latest(job);
 	++m_erasing;
-	connect(job, &KJob::finished, this, [this] {
+	const QSet<QUrl> these(urls.begin(), urls.end());
+	m_leaving += these;
+	connect(job, &KJob::finished, this, [this, these] {
+		m_leaving -= these;
+		forgetGone();
 		if (!--m_erasing && !testAttribute(Qt::WA_DeleteOnClose))
 			deleteLater();
 	});
@@ -1630,7 +1675,12 @@ void Window::remove(bool forGood)
 	for (const QModelIndex &i : p->view()->selection()->selectedRows())
 		last = std::max(last, i.row());
 	const QUrl next = p->model()->item(p->model()->index(last + 1, 0)).url();
-	const QList<QUrl> urls = items.urlList();
+	QList<QUrl> urls = items.urlList();
+	urls.removeIf([this](const QUrl &url) {	// a key pressed twice, before the first time is done
+		return m_leaving.contains(url);
+	});
+	if (urls.isEmpty())
+		return;
 	KJob *job = erase(urls, forGood ? Ask::Delete : Ask::Trash);
 	connect(job, &KJob::result, this, [p, next, urls, job] {
 		if (!p || job->error() || !next.isValid())
@@ -1644,11 +1694,36 @@ void Window::remove(bool forGood)
 	job->start();
 }
 
+/** KIO stops at the first file whose place is taken, and would leave all others in the trash. So go on after that one. */
+static void putBack(QPointer<Pane> pane, KFileItemList items, int all, QStringList failed)
+{
+	KIO::RestoreJob *job = KIO::restoreFromTrash(items.urlList());
+	if (pane)
+		KJobWidgets::setWindow(job, pane->window());
+	QObject::connect(job, &KJob::result, qApp, [pane, items, all, failed](KJob *job) mutable {
+		if (job->error() == KIO::ERR_USER_CANCELED)
+			return;
+		if (job->error()) {
+			failed += job->errorString();
+			QList<QUrl> back;
+			while (items.size() > 1 && !items.first().localPath().isEmpty() && !QFileInfo(items.first().localPath()).isSymLink() && !QFileInfo::exists(items.first().localPath()))
+				back += items.takeFirst().url();
+			if (!back.isEmpty())	// KIO only says so when all went well
+				org::kde::KDirNotify::emitFilesRemoved(back);
+			items.removeFirst();
+		}
+		if (job->error() && !items.isEmpty())
+			putBack(pane, items, all, failed);
+		else if (pane && !failed.isEmpty())
+			pane->notice()->say(failed.size() == 1 ? failed.first() : QStringLiteral("%1 of %2 were not put back. The first one: %3").arg(QString::number(failed.size()), QString::number(all), failed.first()));
+	});
+}
+
 void Window::restore()
 {
-	KIO::RestoreJob *job = KIO::restoreFromTrash(chosenUrls());
-	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	const KFileItemList items = pane()->view()->chosen();
+	if (!items.isEmpty())
+		putBack(pane(), items, int(items.size()), {});
 }
 
 void Window::rename()
@@ -1677,9 +1752,14 @@ void Window::toOther(bool move)
 	if (other->isStart())
 		return;
 	const QUrl folder = other->folder();
+	const bool beside = areIn(urls, folder);
+	if (beside && move)
+		return;	// they are there already
 	KIO::CopyJob *job = move ? KIO::move(urls, folder) : KIO::copy(urls, folder);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	if (beside)
+		nameQuietly(job);
 	KIO::FileUndoManager::self()->recordCopyJob(job);
 	latest(job);
 }

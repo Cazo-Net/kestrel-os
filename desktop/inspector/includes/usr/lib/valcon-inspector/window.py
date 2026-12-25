@@ -31,11 +31,17 @@ class Work(QThread):
 
     def run(self):
         try:
-            self.done.emit(inspector.inspect(self.path, self.progress.emit))
+            self.done.emit(inspector.inspect(self.path, self.tell))
         except InspectorError as e:
             self.failed.emit(str(e))
         except Exception as e:
             self.failed.emit(f"The Inspector itself failed, so there is no report ({type(e).__name__}).")
+
+
+    def tell(self, text):
+        if self.isInterruptionRequested():      # copying a very large file, or waiting for another check, can take long
+            raise InspectorError("The inspection was stopped.")
+        self.progress.emit(text)
 
 
 class Update(QThread):

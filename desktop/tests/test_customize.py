@@ -103,6 +103,75 @@ class TestWindow(unittest.TestCase):
         self.assertIn(page.tool.KEYS["new-tab"][1], said.call_args[0][2])
         self.assertEqual(self.did, [])
 
+    def test_a_file_name_is_not_read_as_html(self):
+        shown = []
+        page = self.open("wallpapers")
+        with mock.patch.object(QMessageBox, "exec", lambda box: shown.append(box.textFormat())):
+            page.sure("Remove this picture?", "“<h1>big</h1>” goes to the trash", "Remove")
+        self.assertEqual(shown, [Qt.TextFormat.PlainText])
+
+    def test_the_picture_on_the_desktop_was_deleted(self):
+        self.window.state["wallpaper"] = home.name + "/.local/share/wallpapers/gone.jpg"
+        for name in self.window.kinds:
+            self.open(name).grab()
+        self.assertEqual(self.window.pages["wallpapers"].headline.text(), "Another picture")
+
+    def test_a_key_that_is_needed_to_type_is_refused(self):
+        page = self.open("terminal")
+        with mock.patch.object(QMessageBox, "information") as said:
+            page.change("key-copy", "A")
+        self.assertIn("to type in the terminal", said.call_args[0][2])
+        self.assertEqual(self.did, [])
+
+    def test_terminal_colors_that_came_or_broke_meanwhile(self):
+        folder = pathlib.Path(home.name, ".local/share/konsole")
+        folder.mkdir(parents=True, exist_ok=True)
+        broken = folder / "Broken.colorscheme"
+        broken.write_text("hello")
+        self.addCleanup(broken.unlink)
+        page = self.open("terminal")
+        self.assertIn("Broken", page.shades)
+        new = folder / "New.colorscheme"
+        new.write_text("[Color1]\nColor=1,2,3\n")
+        self.addCleanup(new.unlink)
+        values, changed, keys = page.now
+        self.window.state["terminal"] = values | {"colors": "New"}, changed, keys
+        page.show_state(self.window.state)
+        self.assertEqual(page.preview.headline.text(), "New")
+
+
+class TestChanges(unittest.TestCase):
+    """The commands behind the window, with a program of the test in their place."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.log, self.tool = pathlib.Path(folder.name, "log"), pathlib.Path(folder.name, "tool")
+        self.tool.write_text(f"#!/bin/sh\nsleep .3\necho $* >> {self.log}\n[ $1 != fail ]\n")
+        self.tool.chmod(0o755)
+        patch = mock.patch.object(customize.Window, "ask", lambda _window: None)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.window = customize.Window(customize_pages.PAGES)
+        self.addCleanup(self.window.deleteLater)
+
+    def test_closing_the_window_keeps_what_was_clicked(self):
+        for job in (("theme", "forest"), ("gaps", "4"), ("fail", "1"), ("gaps", "6")):
+            self.window.change(str(self.tool), *job)
+        with mock.patch.object(QMessageBox, "warning") as said:
+            self.window.close()
+            self.window.finish()
+        self.assertEqual(self.log.read_text().split("\n"), ["theme forest", "fail 1", "gaps 6", ""])
+        self.assertEqual(said.call_count, 1)
+
+    def test_a_command_that_does_not_start_does_not_block_the_next(self):
+        with mock.patch.object(QMessageBox, "warning") as said:
+            self.window.change("/nowhere/tool", "theme", "dark")
+            self.window.change(str(self.tool), "gaps", "4")
+            self.window.finish()
+        self.assertEqual(self.log.read_text(), "gaps 4\n")
+        self.assertIn("Try again", said.call_args[0][2])
+
 
 class TestFullDisk(unittest.TestCase):
     def test_reasons_are_words(self):

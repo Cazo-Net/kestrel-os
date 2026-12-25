@@ -86,14 +86,20 @@ def turn_on(service):
         raise SystemExit("Private lookups did not get through, so nothing was changed. Either there is no internet, "
                          "or this network lets only its own server answer.")
     run("systemctl", "enable", UNIT)
-    if run("nmcli", "connection", "show", CONNECTION).returncode:
+    said = run("nmcli", "connection", "show", CONNECTION)
+    if said.returncode:
         said = run("nmcli", "connection", "add", "type", "loopback", "ifname", "lo", "con-name", "Private name lookups",
                    "connection.uuid", CONNECTION, "ipv4.method", "manual", "ipv4.addresses", "127.0.0.1/8",
                    "ipv4.dns", ADDRESS, "ipv4.dns-priority", "-40")
-        said = said if said.returncode else run("nmcli", "--wait", "15", "connection", "up", CONNECTION)
-        if said.returncode:
-            turn_off()
+        if said.returncode and before is None:
+            stop()      # there is nothing of it in NetworkManager, so nothing of it may say that it is on
             raise SystemExit(f"NetworkManager did not accept it: {(said.stderr or said.stdout).strip()}")
+    # It can be there and off, for example after a click in the list of networks.
+    if not said.returncode and run("nmcli", "-g", "GENERAL.STATE", "connection", "show", CONNECTION).stdout.strip() != "activated":
+        said = run("nmcli", "--wait", "15", "connection", "up", CONNECTION)
+    if said.returncode:
+        turn_off()
+        raise SystemExit(f"NetworkManager did not accept it: {(said.stderr or said.stdout).strip()}")
 
 
 def stop():
@@ -103,7 +109,7 @@ def stop():
 
 def turn_off():
     run("nmcli", "connection", "delete", CONNECTION)   # first, so that names can be looked up all the time
-    if not run("nmcli", "connection", "show", CONNECTION).returncode:
+    if run("nmcli", "connection", "show", CONNECTION).returncode != 10:   # 10 says that it is gone, anything else does not
         raise SystemExit("NetworkManager did not go back to the network's own server.")
     stop()
 

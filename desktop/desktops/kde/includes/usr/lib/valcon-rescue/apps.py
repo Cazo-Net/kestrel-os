@@ -135,6 +135,10 @@ def entry(file):
 
 def title(file):
     """The app's name in the user's language."""
+    try:
+        locale.setlocale(locale.LC_MESSAGES, "")   # Python starts with English
+    except locale.Error:
+        pass
     e, language = entry(file), (locale.getlocale(locale.LC_MESSAGES)[0] or "").split(".")[0]
     return e.get(f"Name[{language}]") or e.get(f"Name[{language.split('_')[0]}]") or e.get("Name") or file.stem
 

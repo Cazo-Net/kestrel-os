@@ -8,6 +8,7 @@ opens ordinary connections, sends no exploits and logs in nowhere.
 import asyncio
 import contextlib
 import errno
+import fcntl
 import ipaddress
 import json
 import os
@@ -75,14 +76,21 @@ def neighbours():
     return found
 
 
+def has_neighbours(card):
+    """Whether a network card asks for hardware addresses. The end of a VPN does not, so only an answer from a port shows a device there."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        found = fcntl.ioctl(s, 0x8913, struct.pack("16sH14x", card.encode(), 0))   # SIOCGIFFLAGS
+    return not struct.unpack_from("H", found, 16)[0] & 0x80   # IFF_NOARP
+
+
 def local_networks(path="/proc/net/route"):
-    """Networks that this computer reaches without a router."""
+    """Networks that this computer reaches without a router, and where devices have hardware addresses."""
     found = []
     try:
         with open(path) as f:
             for row in list(f)[1:]:
                 part = row.split()
-                if part[1] != "00000000" and not int(part[3], 16) & 2:
+                if part[1] != "00000000" and not int(part[3], 16) & 2 and has_neighbours(part[0]):
                     where, mask = (ipaddress.ip_address(struct.pack("=I", int(part[i], 16))) for i in (1, 7))
                     found.append(ipaddress.ip_network(f"{where}/{mask}"))
     except (OSError, ValueError, IndexError):

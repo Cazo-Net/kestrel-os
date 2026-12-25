@@ -36,7 +36,7 @@ class Window(QWidget):
         self.setMinimumSize(600, 320)   # two windows fit side by side on a small screen, and three as well
         self.desktop = module(DESKTOP)
         self.desktop.themes = functools.cache(self.desktop.themes)      # they are part of the system, and every page asks for them often
-        self.asking = self.again = self.recolors = False
+        self.asking = self.again = self.recolors = self.closed = False
         self.jobs, self.running = [], None
         self.backdrop = None, None
         self.answered.connect(self.show_answers)
@@ -186,6 +186,7 @@ class Window(QWidget):
             return
         self.running = QProcess(self)
         self.running.finished.connect(self.finished)
+        self.running.errorOccurred.connect(lambda what: what == QProcess.ProcessError.FailedToStart and self.finished(1, None))
         tool, *words = self.jobs.pop(0)
         self.running.start(tool, words)
 
@@ -195,10 +196,17 @@ class Window(QWidget):
         self.running = None
         if self.jobs:
             self.start_next()
-        else:
+        elif not self.closed:
             self.ask()
         if code:
-            QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{said}")
+            QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{said or 'It stopped before it was done. Try again.'}")
+
+    def finish(self):
+        """After the window was closed. The end of this program would stop a change halfway and lose those that wait."""
+        self.closed = True
+        while job := self.running:
+            if not job.waitForFinished(-1) and job is self.running:
+                break
 
     # The desktop as a drawing
 
@@ -243,4 +251,6 @@ def main():
     window = Window(PAGES)
     window.open(sys.argv[1] if len(sys.argv) > 1 else "themes")
     window.show()
-    sys.exit(app.exec())
+    code = app.exec()
+    window.finish()
+    sys.exit(code)

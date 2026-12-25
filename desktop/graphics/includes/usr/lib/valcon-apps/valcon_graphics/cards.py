@@ -46,9 +46,12 @@ def name_in_list(place, vendor, device):
 def cards():
     found = []
     for place in sorted(pathlib.Path("/sys/bus/pci/devices").glob("*")):
-        if not (place / "class").read_text().startswith("0x03"):
-            continue
-        vendor, device = (int((place / part).read_text(), 16) for part in ("vendor", "device"))
+        try:
+            if not (place / "class").read_text().startswith("0x03"):
+                continue
+            vendor, device = (int((place / part).read_text(), 16) for part in ("vendor", "device"))
+        except OSError:
+            continue  # it was pulled out just now, as a card in a box of its own can be
         text = name_in_list(place, vendor, device)
         marketing = re.search(r"\[(.+)\]", text)  # such as "AD104 [GeForce RTX 4070]"
         maker = {NVIDIA: "NVIDIA ", AMD: "AMD ", INTEL: "Intel "}.get(vendor, "")

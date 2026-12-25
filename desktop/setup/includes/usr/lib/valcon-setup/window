@@ -19,7 +19,7 @@ import disk
 import rules
 import surface
 
-from PySide6.QtCore import QPointF, QProcess, QRectF, QSize, Qt
+from PySide6.QtCore import QEventLoop, QPointF, QProcess, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
@@ -71,6 +71,17 @@ def nmcli(*args):
         return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def finished_well(program, *args):
+    """Run something slow while the window goes on drawing."""
+    job, wait = QProcess(), QEventLoop()
+    job.finished.connect(wait.quit)
+    job.errorOccurred.connect(wait.quit)
+    job.start(program, args)
+    if job.state() != QProcess.ProcessState.NotRunning:
+        wait.exec()
+    return job.error() == QProcess.ProcessError.UnknownError and job.exitCode() == 0
 
 
 class Choice(surface.Reached, QAbstractButton):
@@ -359,10 +370,9 @@ class Network(Page):
             return "Type the password of this network.", self.password
         self.setup.busy("Connecting")
         extra = ["password", self.password.text()] if locked else []
-        result = subprocess.run(["nmcli", "--wait", "25", "device", "wifi", "connect", bssid, *extra],
-                                capture_output=True, text=True)
+        connected = finished_well("nmcli", "--wait", "25", "device", "wifi", "connect", bssid, *extra)
         self.setup.busy("")
-        if result.returncode:
+        if not connected:
             return "That did not connect. Check the password, or go on without a network.", self.password
 
 
@@ -668,9 +678,9 @@ class Setup(QWidget):
         self.error.clear()
 
     def busy(self, words):
-        self.next.setEnabled(not words)
+        for part in (self.next, self.back, self.stack):
+            part.setEnabled(not words)
         self.next.setText(words or self.stack.currentWidget().button)
-        QApplication.processEvents()
 
     def fail(self, words, field=None):
         self.error.setText(words)
@@ -685,6 +695,8 @@ class Setup(QWidget):
 
     def forward(self):
         page = self.stack.currentWidget()
+        if not self.next.isEnabled():
+            return  # it still works on the last answer
         if page is self.ready:
             return QApplication.exit()
         self.clear_error()
@@ -695,7 +707,7 @@ class Setup(QWidget):
         for page in self.pages:
             self.answers |= page.answers()
         if self.live and "next" not in self.answers:
-            self.answers["next"] = "install"
+            self.answers["next"] = "install" if WhatNext.asked_to_install() else "try"      # the last question was left out
         self.save()
 
     # Saving

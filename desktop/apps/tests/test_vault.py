@@ -601,6 +601,114 @@ class Accidents(Base):
             self.v.export(e["id"], f["id"], self.top / "out", lambda: True)
         self.assertEqual([p.name for p in self.top.iterdir() if "out" in p.name], [])
 
+    def full(self, *names):
+        """A disk on which these files no longer fit."""
+        real = store.write_whole
+
+        def write(path, pieces):
+            if path.name in names:
+                raise OSError(28, "No space left on device")
+            real(path, pieces)
+        return mock.patch.object(store, "write_whole", write)
+
+    def test_a_password_that_changed_is_not_called_unchanged(self):
+        """The new password counts from vault.json on. An error after that would send the user back to the old one."""
+        e = self.v.add("A")
+        self.v.write(e["id"], "A", "text")
+        with self.full("index", "index.old"):
+            self.v.change_password(GOOD, OTHER)
+            with self.assertRaises(OSError):
+                self.v.renew()
+        self.v.renew()
+        self.assertIn("Password changed", [r["event"] for r in self.again(OTHER).log()])
+        self.assertEqual((self.v.text(e["id"]), self.v.unfinished), ("text", False))
+
+    def test_a_file_that_keeps_its_old_key_is_told(self):
+        e = self.v.add("A")
+        big, small = (self.v.attach_bytes(e["id"], n, n.encode()) for n in ("big", "small"))
+        self.v.change_password(GOOD, OTHER)
+        with self.full(big["data"]), self.assertRaises(OSError):
+            self.v.renew()
+        with open(self.v.data / small["data"], "rb") as f:
+            next(store.unseal(self.v._keys[:1], self.v._bound(small["data"]), f))   # the others have the new one
+        self.assertTrue(self.v.unfinished)
+        self.v.renew()
+        self.assertEqual((self.v.unfinished, self.v.check()), (False, []))
+
+    def test_a_copy_that_was_saved_is_not_called_lost(self):
+        e = self.v.add("A")
+        f = self.v.attach_bytes(e["id"], "a", b"x")
+        with self.full("index", "index.old"):   # the vault's disk is full, the one for the copy is not
+            self.v.export(e["id"], f["id"], self.top / "copy")
+        self.assertEqual((self.top / "copy").read_bytes(), b"x")
+        self.v.write(e["id"], "A", "text")
+        self.assertEqual([r["event"] for r in self.again().log()].count("Copy saved outside the vault"), 1)
+
+    def test_a_disk_that_fails_after_the_list_was_written(self):
+        """The list on the disk is then the new one, so the text that it names has to stay."""
+        e = self.v.add("A")
+
+        def sync(folder):
+            synced.append(folder)
+            if synced.count(self.folder) == 2:   # after index.old comes index
+                raise OSError(5, "Input/output error")
+        synced = []
+        with mock.patch.object(store, "sync_folder", sync):
+            with contextlib.suppress(OSError):
+                self.v.write(e["id"], "A", "text")
+        self.assertEqual(self.again().check(), [])
+
+    def test_a_disk_that_does_not_keep_new_names(self):
+        """After a power cut the old files can be back. So no text is called saved, and the old key stays."""
+        e = self.v.add("A")
+        self.v.write(e["id"], "A", "one")
+        self.v.change_password(GOOD, OTHER)
+        real = store.sync_folder
+
+        def sync(folder):
+            if folder == self.v.data:
+                raise OSError(5, "Input/output error")
+            real(folder)
+        with mock.patch.object(store, "sync_folder", sync):
+            with self.assertRaises(OSError):
+                self.v.write(e["id"], "A", "two")
+            with self.assertRaises(OSError):
+                self.v.renew()
+        self.assertEqual((self.v.text(e["id"]), self.v.unfinished), ("one", True))
+        self.assertEqual(len(list(self.v.data.iterdir())), 1)
+        self.v.renew()
+        self.assertFalse(self.v.unfinished)
+
+    def test_the_check_goes_on_after_a_bad_place_on_the_disk(self):
+        e = self.v.add("A")
+        bad, _good = (self.v.attach_bytes(e["id"], n, b"x") for n in ("bad", "good"))
+        real = store.open_plain
+
+        def read(path):
+            f = real(path)
+            if path.name != bad["data"]:
+                return f
+            f.close()
+            return mock.MagicMock(read=mock.Mock(side_effect=OSError(5, "Input/output error")))
+        with mock.patch.object(store, "open_plain", read):
+            self.assertEqual(self.v.check(), ["bad"])
+        with self.assertRaises(store.Stopped):
+            self.v.check(lambda: True)
+
+    def test_too_little_memory_is_not_a_wrong_password(self):
+        self.v.close()
+        with mock.patch.object(store.argon, "kdf", side_effect=store.nacl.exceptions.RuntimeError("Unexpected failure in key derivation")):
+            with self.assertRaisesRegex(VaultError, "memory"):
+                Vault.open(self.folder, GOOD)
+        self.v = Vault.open(self.folder, GOOD)
+
+    def test_the_last_changed_is_first_in_every_time_zone(self):
+        with mock.patch.object(store, "now", side_effect=lambda: next(times)):
+            times = iter(["2026-10-25T02:50:00.000+02:00"] * 2 + ["2026-10-25T02:10:00.000+01:00"] * 2)   # when summer time ends
+            self.v.add("before")
+            self.v.add("after")
+        self.assertEqual([e["title"] for e in self.v.entries()], ["after", "before"])
+
     def test_threads(self):
         e = self.v.add("A")
         jobs = [threading.Thread(target=self.v.attach_bytes, args=(e["id"], f"{i}", os.urandom(1000))) for i in range(12)]
