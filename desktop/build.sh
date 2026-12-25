@@ -348,6 +348,9 @@ touch "$c/includes.chroot/var/lib/valcon/updates-auto-enabled"
 (cd "$c" && find includes.chroot hooks package-lists packages.chroot bootloaders \( -type f ! -name '*.gguf' -o -type l \) | LC_ALL=C sort |
 	tar -c --no-recursion --mtime=@0 --owner=0 --group=0 --numeric-owner -T - | sha256sum | cut -c1-64) > "$work/image-id"
 mv "$work/image-id" "$c/includes.chroot/usr/share/valcon/image-id"
+# The packed image only gives files that are newer than the commit its time. One that was kept from an earlier build,
+# such as the model, can be older and would bring a time of its own.
+find "$c/includes.chroot" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 
 # zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
 # for the size.
