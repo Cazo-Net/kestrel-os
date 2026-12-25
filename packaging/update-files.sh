@@ -49,6 +49,7 @@ list() {
 			desktop/apps/hooks/0540-apps.hook.chroot)    # dpkg makes the two indexes when an update brings their files
 				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
 				stop "$file" "an update only carries the indexes of the kinds of files" ;;
+			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;

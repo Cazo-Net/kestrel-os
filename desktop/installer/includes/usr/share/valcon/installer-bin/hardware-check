@@ -89,6 +89,7 @@ class Window(QDialog):
 
 def main():
     app = QApplication(sys.argv)
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     app.setDesktopFileName("io.calamares.calamares")
     app.setWindowIcon(QIcon.fromTheme("valcon-install"))
     window = Window()

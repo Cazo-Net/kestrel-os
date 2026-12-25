@@ -1,6 +1,7 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
 import contextlib
 import functools
+import locale
 import shutil
 import subprocess
 import sys
@@ -1192,6 +1193,7 @@ def main(argv=None):
     app = QApplication(argv[:1])
     surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")
     folder, bounty = None, argv[1:] == ["--bounty"]

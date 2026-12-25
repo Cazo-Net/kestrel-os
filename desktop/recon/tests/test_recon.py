@@ -5,6 +5,7 @@ The CAZO EASM check runs only where the valcon command is installed, against a f
 """
 import ipaddress
 import json
+import locale
 import os
 import pathlib
 import re
@@ -26,7 +27,7 @@ for part in ("ai", "recon", "apps"):
 sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
-from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QImage, QTextDocument  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.engagement import Engagement  # noqa: E402
@@ -34,6 +35,7 @@ from valcon_ai.scope import ScopeError  # noqa: E402
 from valcon_recon import drafts, explain, findings, recon as core, report, settings, space as spaces, window  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
+locale.setlocale(locale.LC_TIME, "C")      # as the window does it
 NAMES, DNS = core.FIRST
 PORTS, WEB, SERVICES, CHECKS = core.SECOND
 
@@ -285,6 +287,22 @@ class Results(Base):
         self.assertEqual(path.stat().st_mode & 0o077, 0)
         self.assertNotEqual(report.make(self.space, r, "", settings.DEFAULTS), path)
 
+    def test_arabic_and_hindi_are_shaped_and_the_rest_is_not(self):
+        def drawn(value, *steps):
+            doc = QTextDocument(value)
+            doc.setDefaultFont(report.plain_shapes(QFont("Inter")) if steps else QFont("Inter"))
+            for step in steps:
+                step(doc)
+            doc.size()      # lays it out
+            layout = doc.begin().layout()
+            return sorted(i for n in range(layout.lineCount()) for g in layout.lineAt(n).glyphRuns() for i in g.glyphIndexes())
+        for value in ("ملف (سر) مكشوف", "हिन्दी", "\U0001f600 (می\u200cشود)"):
+            self.assertEqual(drawn(value, report.shape), drawn(value), value)
+        self.assertNotEqual(drawn("ملف"), drawn("ملف", lambda doc: None))       # it does need shaping
+        self.assertEqual(drawn("(a) -> //", report.shape), drawn("(a) -> //", lambda doc: None))
+
+    def test_each_paragraph_finds_its_own_direction(self):
+        self.assertEqual(report.block("ملف <b>\nثان\n\nEnglish"), "<p>ملف &lt;b&gt;<br>ثان</p><p>English</p>")
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
     def test_every_section_and_finding_is_whole_wherever_the_pages_end(self):

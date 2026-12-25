@@ -31,10 +31,17 @@ static QFileSystemWatcher &watcher()
 
 static QHash<QString, int> s_watched;	// how many models show a folder
 
+/** Names are in the order of the user's language, also where Valcon's words are in English. */
+static QLocale alphabet()
+{
+	const QLocale own = QLocale::system().collation();
+	return own.language() == QLocale::C ? QLocale(QLocale::English) : own;	// C has no order for people
+}
+
 FolderModel::FolderModel(QWidget *window, QObject *parent)
 	: QAbstractTableModel(parent)
 	, m_lister(new KDirLister(this))
-	, m_collator(QLocale().language() == QLocale::C ? QLocale(QLocale::English) : QLocale())	// C has no order for people
+	, m_collator(alphabet())
 {
 	m_collator.setNumericMode(true);
 	m_collator.setCaseSensitivity(Qt::CaseInsensitive);

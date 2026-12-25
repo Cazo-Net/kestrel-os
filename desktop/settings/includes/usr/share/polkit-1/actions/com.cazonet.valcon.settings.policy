@@ -39,6 +39,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">typing</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.language">
+    <description>Make another language ready</description>
+    <message>Enter your password to get this language for the desktop, Firefox and the spelling.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">language</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.name">
     <description>Rename this computer</description>
     <message>Enter your password to give this computer another name.</message>
