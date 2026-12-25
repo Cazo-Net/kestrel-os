@@ -204,6 +204,8 @@ about 5,000 together.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, drawings, torrents, 3D prints,
   Blender files, saved mails, contacts and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- A web address saved on Windows (`.url`) opens in the browser, if it starts with http or https. For files that no app here can open
+  (shortcuts of Windows, OneNote, Access, Outlook's `.pst`, InDesign, `winmail.dat`), `valcon-other-file` says in a sentence what to do instead.
 - An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
   goes too, unless something else on the computer uses or recommends it.
 - If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.

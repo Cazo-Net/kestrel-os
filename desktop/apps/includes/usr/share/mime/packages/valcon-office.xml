@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- KDE finds no app for a kind of file whose name has capital letters, although the office suites name it. Under these names,
-     which count as the same, it does. The last kind is one that the system doesn't know. -->
+     which count as the same, it does. The kinds from KeePass on are those that the system doesn't know. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.ms-word.document.macroenabled.12">
     <comment>Word document with macros</comment>
@@ -59,5 +59,37 @@
   <mime-type type="application/x-keepass2">
     <comment>KeePass password file</comment>
     <glob pattern="*.kdbx"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-outlook">
+    <comment>Mail saved in Outlook</comment>
+    <sub-class-of type="application/x-ole-storage"/>
+    <glob pattern="*.msg"/>
+  </mime-type>
+  <mime-type type="application/x-valcon-outlook-data">
+    <comment>Outlook data file</comment>
+    <glob pattern="*.pst"/>
+    <glob pattern="*.ost"/>
+  </mime-type>
+  <mime-type type="application/onenote">
+    <comment>OneNote notebook</comment>
+    <glob pattern="*.one"/>
+    <glob pattern="*.onepkg"/>
+    <glob pattern="*.onetoc2"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-access">
+    <comment>Access database</comment>
+    <glob pattern="*.mdb"/>
+    <glob pattern="*.accdb"/>
+  </mime-type>
+  <mime-type type="application/x-indesign">
+    <comment>InDesign document</comment>
+    <glob pattern="*.indd"/>
+  </mime-type>
+  <!-- The key of a server or a certificate has the same ending as a presentation from a Mac. What is in it tells -->
+  <mime-type type="application/x-pem-key">
+    <comment>Key of a server or a certificate</comment>
+    <sub-class-of type="text/plain"/>
+    <magic priority="80"><match type="string" value="-----BEGIN " offset="0"/></magic>
+    <glob pattern="*.key" weight="80"/>
   </mime-type>
 </mime-info>
