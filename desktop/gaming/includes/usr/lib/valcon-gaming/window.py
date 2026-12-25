@@ -257,8 +257,9 @@ class Home(ProtonPages, Stage):
             self.launcher = gaming.LAUNCHERS.get(key, steam)
             self.game = None
             text = {"stopped": "stopped right after it started.", "failed": "ended with an error.",
+                    "missing": "could not start, because a part of Windows that it needs is missing.",
                     "memory": "ended. The computer ran out of memory. Close other programs before you try again."}.get(how)
-            if text and how != "memory" and shutil.disk_usage(proton.HOME).free < 10**9:
+            if text and how not in ("memory", "missing") and shutil.disk_usage(proton.HOME).free < 10**9:
                 text += " The disk is almost full. Make room, then try again."
             self.show_state(f"{self.opens()} {text}" if text else "")
 
