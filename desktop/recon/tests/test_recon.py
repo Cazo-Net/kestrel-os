@@ -4,6 +4,7 @@
 The CAZO EASM check runs only where the valcon command is installed, against a fake server on this machine.
 """
 import ipaddress
+import datetime
 import json
 import locale
 import os
@@ -389,6 +390,32 @@ class Results(Base):
         self.assertNotIn("Unconfirmed", words)
         del r.done["checks"]
         self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
+
+    def test_a_scan_that_was_cut_off_still_gives_a_report_that_says_so(self):
+        r = self.with_issue()
+        path = sorted(self.space.runs_dir.glob("[0-9]*-*.json"))[-1]
+        record = json.loads(path.read_text())
+        del record["ended"]     # the computer went off during this run
+        path.write_text(json.dumps(record | {"result": "not finished"}))
+        self.assertIn(report.day(datetime.date.today()), report.period(self.space, r))
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertIn("not finished", text)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Tested</td>")
+        r.done["ports"] = "stopped"
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Tested in part</td>")
+        self.assertIn("Ports: stopped", text)
+        self.assertIn("We tested 1 host in part for", report.draft(self.space, r))
+        del r.done["ports"]
+        self.assertIn("Not tested", report.body(self.space, r, "", settings.DEFAULTS))
+
+    def test_the_report_names_what_the_scan_left_out(self):
+        r = self.with_issue()
+        r.hosts["www.example.com"]["many"] = True
+        r.hosts["silent.example.com"] = dict(r.hosts["www.example.com"], state="unknown", chosen=False, ports={}, many=False)
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        for part in ("Not complete", "DNS: no answer for 2 names", "silent.example.com</td>", "Ports: www.example.com answered on 60 ports or more", "443 and more"):
+            self.assertIn(part, text)
 
 
 class Findings(Base):
