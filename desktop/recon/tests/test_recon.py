@@ -480,12 +480,31 @@ class Findings(Base):
             step = findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' -d '{body}' 'https://a.test/'"})
             self.assertEqual(step, f"1. Run: curl -X 'POST' -d '{covered}' 'https://a.test/'")
             self.assertEqual(drafts.held(step), [])
+        for body in ("login&password=Hu#nter", "f:user=a&password=Hu#nter", 'data={"password":"Hu&nter"}', "u=mysql://r:Hu&nter@db", "token:Hu&nter", "a b=1&password=Hu#nter", "user=a;password=Hu#n=ter&x=1",
+                     "next=/l?password=Hu#nter", "f:password=Hu&x=1", '{"a":1}&password=Hu#nter', "pwd=/Hunter", "password =Hu#nter", "<a><password>Hu&nter</password></a>",
+                     'form-data; name="password"\r\n\r\nHu&n"ter\nHunter\r\n--x\r\nkept', 'form-data; name="db_password"; x=y\nA: b\n\nHunter\n--x'):
+            step = findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' -d '{body}' 'https://a.test/'"})
+            self.assertNotRegex(step, "Hu|ter|pwd=/", body)
+            self.assertEqual(drafts.held(step), [], body)
+        for sent in ("-H 'Referer: https://a.test/?password=Hu\"nter&x=1' 'https://a.test/'", "'https://a.test/?debug&password=Hu\"nter&x=1'", "'https://a.test/?u=mysql://r:Hu&nter@db&x=1'", "'https://u:Hu?n&ter@a.test/?x=1'"):
+            step = findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' {sent}"})
+            self.assertNotRegex(step, "Hu|ter", sent)
+            self.assertEqual(drafts.held(step), [], sent)
+            self.assertIn("x=1'", step)
+        for body in ("a=1&b=c:d&e=http://a.test:80/?x=y&m=a@b.test", '{"a":"b&c"}', "login&user=a", "x"):
+            self.assertIn(f"'{body}'", findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' -d '{body}' 'https://a.test/'"}))
+        for text, covered in (("db:\n  password: |\n    Hunter\n\n    2024\n  user: a\n", "db:\n  password: ********\n********\n  user: a\n"), ("- secret: >-\n    Hunter\nb: 1", "- secret: ********\n********\nb: 1")):
+            self.assertEqual(drafts.held(text), ["a password or key"])
+            self.assertEqual((drafts.mask(text), drafts.held(covered)), (covered, []))
         step = findings.first_step({"at": "https://a.test/", "repeat": "curl -X 'GET' -H 'X-A: b' 'https://a.test/?password=Hu\"nter&u=1'"})
         self.assertEqual(step, "1. Run: curl -X 'GET' -H 'X-A: b' 'https://a.test/?password=********&u=1'")
         self.assertEqual(drafts.held("DB_PASSWORD=********&2024"), ["a password or key"])
         began = time.monotonic()
         drafts.held("\n" * 48000)
         drafts.mask("password" + "\n" * 48000)
+        for part in (" password: |\n", "form-data; name=password\n", "form-data; name=a", "password:", "password=a&", "- ", " "):
+            drafts.mask(part * (48000 // len(part)))
+            drafts.mask_body(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
     def test_one_finding_can_be_in_several_places(self):
@@ -522,6 +541,8 @@ class Findings(Base):
         first, own = findings.every(self.space)
         self.assertEqual((findings.doubts(first, r), findings.doubts(own, r)), ([], []))
         self.assertIn("how to fix it", findings.doubts(own | {"fix": " "}, r)[0])
+        self.assertIn("how to repeat it", findings.doubts(own | {"steps": "", "proof": "x"}, r)[0])
+        self.assertEqual(findings.doubts(own | {"steps": "", "proof": "x", "severity": "info"}, r), [])
         for secret in ("DB_PASSWORD=hunter22", '"api_key": "abcd1234"', "Cookie: sid=1", "Authorization: Bearer abcdefgh1234"):
             self.assertIn("Cover it", " ".join(findings.doubts(own | {"proof": secret}, r)), secret)
         self.assertEqual(findings.doubts(own | {"proof": drafts.mask("DB_PASSWORD=hunter22\nAPP_KEY=base64:bGFi")}, r), [])
@@ -891,6 +912,21 @@ class Window(Base):
                 w.recon.add_issue(gone | {"shown": later})
             self.assertEqual(([i["reported"] for i in w.recon.issues], len(w.space.findings()), w.unsaved), ([True], 1, {}))
             w.recon.out_of_report(findings.put(w.space, findings.every(w.space)[0]["id"], None))
+
+    def test_a_second_result_that_came_while_the_form_was_open_is_not_confirmed(self):
+        self.with_issue()
+        w = self.open(None)
+        first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
+        second = first | {"shown": ["another"]}
+        w.confirm(w.recon.issues[0])
+        self.texts_of(w)["Why it matters"].setPlainText("Only here.")
+        w.recon.add_issue(second)
+        w.recon.issues.clear()      # a new scan
+        self.button(w, "Add it").click()
+        w.recon.add_issue(second)
+        self.assertEqual([i["reported"] for i in w.recon.issues], [False])
+        w.recon.add_issue(first)
+        self.assertEqual([i["reported"] for i in w.recon.issues], [False, True])
 
     def test_a_finding_that_is_too_long_stays_in_the_form(self):
         w = self.open(None)

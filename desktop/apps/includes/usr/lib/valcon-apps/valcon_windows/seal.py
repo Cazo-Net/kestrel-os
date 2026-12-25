@@ -107,18 +107,18 @@ def screen_key():
     return str(copy)
 
 
-def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False):
+def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False, net=None):
     """The command that runs argv behind the seal.
 
     home is this program's own home folder. file is shown alone, or with everything in folder. What the program writes
-    into that folder goes to changes, or is forgotten, but never into the user's folder.
+    into that folder goes to changes, or is forgotten, but never into the user's folder. net is the folder with Microsoft's .NET.
     """
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so this can't be done safely")
     args = [bwrap, "--unshare-user", "--unshare-all", "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
             "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-            "--ro-bind", str(support / "wine"), "/wine", "--bind", str(home), HOME]
+            "--ro-bind", str(support / "wine"), "/wine", "--ro-bind-try", str(net or "/nowhere"), "/dotnet", "--bind", str(home), HOME]
     for link in ("bin", "sbin", "lib", "lib64"):
         args += ["--symlink", f"usr/{link}", f"/{link}"]
     for name in ETC:

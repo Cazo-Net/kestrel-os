@@ -204,6 +204,9 @@ about 5,000 together.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
   Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
+  goes too, unless something else on the computer uses or recommends it.
+- If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
@@ -256,6 +259,9 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
 - The installer of a newer version offers to update the app that is here, which keeps its settings.
 - If a program can't start because a file is missing, you are told which one.
+- **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
+  10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
+- A program that only unpacks itself, as "portable" ones do, appears in the Start menu too.
 - Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
 
 **My apps** in the store lists these programs, and removes each with all that it wrote. Removing

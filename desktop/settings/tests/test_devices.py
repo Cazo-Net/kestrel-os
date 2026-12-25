@@ -94,6 +94,14 @@ class Printers(unittest.TestCase):
     def test_search_goes_off_in_security_mode_too(self):
         self.assertEqual(self.switched("off", cable=True, masked=True), ["--remove-service=mdns", "disable", "is-enabled"])
 
+    def test_the_switch_shows_what_comes_back_after_security_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            link = pathlib.Path(folder, "avahi-daemon.service")
+            with mock.patch.object(printers, "AVAHI", link):
+                self.assertFalse(printers.looking())
+                link.symlink_to("/nowhere")
+                self.assertTrue(printers.looking())
+
     def test_the_way_to_a_network_printer_is_named(self):
         page = printers.Printers(mock.Mock(modules=()))
         for look, said in ((True, ""), (False, "For a printer on the network, turn on the switch below first.")):

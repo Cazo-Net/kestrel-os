@@ -10,8 +10,11 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import signal
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -130,6 +133,52 @@ def run(home, stop, fill):
     return state["worked"]
 
 
+def running(name):
+    """Whether this app is open. Flatpak's own tool says so, because its library crashes Python with that question."""
+    told = subprocess.run(["/usr/bin/flatpak", "ps", "--columns=application"], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    return name in told.stdout.split()
+
+
+def close(name):
+    """End an app before it is removed. Without its files it could only crash, and flatpak would trip over what is still in use."""
+    subprocess.run(["/usr/bin/flatpak", "kill", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    until = time.monotonic() + 10
+    while running(name) and time.monotonic() < until:
+        time.sleep(.1)
+
+
+def command(name):
+    """How the app's own menu entry starts it, which is not always what "flatpak run" does by itself."""
+    plain = ["/usr/bin/flatpak", "run", name]
+    c = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
+    try:
+        c.read(catalog.FLATPAK / f"exports/share/applications/{name}.desktop", encoding="utf-8")
+        words = shlex.split(c.get("Desktop Entry", "Exec", fallback=""))
+    except (configparser.Error, ValueError):
+        return plain
+    words = [w for w in words if not re.fullmatch("%[a-zA-Z]|@@u?", w)]
+    return words if words[:2] == plain[:2] and name in words else plain
+
+
+def launch(name, patience=10):
+    """Start an app, and watch its first seconds. Returns why it didn't start, or nothing. It runs on without the store."""
+    for _ in range(4):
+        with tempfile.TemporaryFile() as told:
+            app = subprocess.Popen(command(name), stdout=subprocess.DEVNULL, stderr=told, stdin=subprocess.DEVNULL, start_new_session=True, cwd=pathlib.Path.home())
+            try:
+                code = app.wait(patience)
+            except subprocess.TimeoutExpired:
+                return ""
+            told.seek(0)
+            lines = told.read().decode(errors="replace").strip().splitlines()
+        if not code:
+            return ""  # another window of it was open, and took over
+        if not any("merge-dirs" in line for line in lines):
+            break
+        time.sleep(.3)  # Debian's flatpak gives up when another app starts at the same moment (flatpak issue 6783)
+    return next((line.removeprefix("error: ") for line in reversed(lines) if line.startswith("error: ")), "It ended right after the start.")
+
+
 def permissions(text):
     """What an app may reach outside its own space, from its metadata. Returns [[is it broad, words]]."""
     c = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
@@ -163,11 +212,19 @@ def main(argv):
     stop = Gio.Cancellable()
     signal.signal(signal.SIGTERM, lambda *_: stop.cancel())
     job, refs, source = argv[0], argv[1:], None
+    closing = refs[:1] == ["--close"]
+    refs = refs[closing:]
     if refs[:1] == ["--from"]:  # Valcon's own file about another place, with that place's key
         source, refs = refs[1], refs[2:]
     try:
         if any(not REF.fullmatch(r) for r in refs):
             raise ValueError("This is not the name of an app on Flathub")
+        if job == "launch":
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)  # the store closes; the app stays
+            if why := launch(refs[0].split("/")[1]):
+                raise ValueError(why)
+            say(done=True)
+            return 0
         home = connect(source)
         if job == "refresh":
             home.update_appstream_full_sync("flathub", "x86_64", None, stop)
@@ -180,8 +237,16 @@ def main(argv):
         elif job == "install":
             place = pathlib.Path(source).stem if source else "flathub"
             run(home, stop, lambda t: [t.add_install(place, r, None) for r in refs])
+            for r in map(Flatpak.Ref.parse, refs):  # flatpak says "already installed" too when an old removal stopped halfway
+                home.get_installed_ref(r.get_kind(), r.get_name(), r.get_arch(), r.get_branch(), None)
             say(done=True)
         elif job == "remove":
+            if open_ones := [n for r in refs if running(n := r.split("/")[1])]:
+                if not closing:
+                    say(error="It is still open. What you haven't saved in it is lost when it is closed.", open=True)
+                    return 1
+                for n in open_ones:
+                    close(n)
             run(home, stop, lambda t: [t.add_uninstall(r) for r in refs])
             unused = [r.format_ref() for r in home.list_unused_refs(None, stop)]
             if unused:

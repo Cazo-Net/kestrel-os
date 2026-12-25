@@ -289,7 +289,7 @@ def look_after(app, order, base, file, folder):
     """Keep the seal open while the app runs, and write down what comes out of it. Returns an order that came when it was closing."""
     waiting = []
     changes = app.place / "changes" if folder and not on_overlay(app.place) else None
-    command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True)
+    command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True, net=support.net())
     place, opened = door(app), order["path"]
     place.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as knocks, seal.start(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as sealed:
@@ -332,6 +332,10 @@ def look_after(app, order, base, file, folder):
                     word = json.loads(line)
                     if word["event"] == "took" and waiting:
                         waiting.pop(0)
+                    elif word["event"] == "needs":
+                        got = get_net(app, str(word["kind"]), int(word["version"]), word["late"])
+                        sealed.stdin.write(json.dumps({"got": got}).encode() + b"\n")
+                        sealed.stdin.flush()
                     else:
                         heard(app, word, file, folder)
             with contextlib.suppress(subprocess.TimeoutExpired):
@@ -342,6 +346,22 @@ def look_after(app, order, base, file, folder):
     if waiting and sealed.returncode > 0:   # the seal itself could not be made
         raise Problem("Something in Windows support is broken. Remove it in Valcon Store under My apps, and open the file again.")
     return waiting[0] if waiting and sealed.returncode == 0 else None
+
+
+def get_net(app, kind, wanted, late):
+    """A program needs .NET. True if that is here now. It is only ever the one that support.py names, whatever the program says."""
+    if not (versions := support.net_missing(kind, wanted)):
+        return False
+    tell(f"Getting .NET for {app.name}", f"Microsoft's own, {support.NET_MB * len(versions)} MB. This is needed only once.")
+    try:
+        for version in versions:
+            support.add_net(kind, version)
+    except (Problem, OSError) as error:
+        tell(".NET could not be fetched", f"{app.name} needs it. {error}")
+        return False
+    if late:
+        tell(".NET is here", "Open the program again.")
+    return True
 
 
 def heard(app, word, file, folder):

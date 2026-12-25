@@ -25,6 +25,17 @@ WAYS = {"Windows 10": (None, {}), "Windows 7": ("win7", {}), "Windows XP": ("win
 MENUS = ("users/*/AppData/Roaming/Microsoft/Windows/Start Menu", "ProgramData/Microsoft/Windows/Start Menu", "users/*/Desktop")
 HELPERS = re.compile(r"unins|setup|install|redist|dotnet|crash|report|updat|readme|read me|manual|website|web site|license|on the web|release notes|documentation|\bhelp\b|\bfaq\b", re.I)
 SERVICES = {b"services", b"winedevice", b"plugplay", b"svchost", b"explorer", b"rpcss", b"tabtip", b"conhost", b"wineboot", b"spoolsv"}
+NO_NET = re.compile(r"aka\.ms/dotnet-core-applaunch\?([\w.&=-]+)")   # the address that a program made with .NET names if it doesn't find it
+NOT_PROGRAMS = {".chm", ".hlp", ".htm", ".html", ".ini", ".log", ".md", ".pdf", ".rtf", ".txt", ".url"}
+# /dotnet is empty until a program needs it. Newer versions also run what was made for older ones. Without .NET's own window about errors, one is noticed here.
+NET_WAY = {"DOTNET_ROOT": r"Z:\dotnet\x64", "DOTNET_ROOT_X86": r"Z:\dotnet\x86", "DOTNET_ROOT(x86)": r"Z:\dotnet\x86", "DOTNET_ROLL_FORWARD": "Major",
+           "DOTNET_DISABLE_GUI_ERRORS": "1"}
+FONTS = {"Inter": ("Segoe UI", "Segoe UI Light", "Segoe UI Semilight", "Segoe UI Semibold", "Trebuchet MS", "Corbel", "Candara"),
+         "Noto Sans": ("Verdana", "Lucida Sans Unicode", "Lucida Grande"), "Carlito": ("Calibri",), "Caladea": ("Cambria", "Constantia"),
+         "Cascadia Mono": ("Consolas", "Lucida Console"), "Liberation Sans": ("Arial", "Microsoft Sans Serif", "Franklin Gothic Medium"),
+         "Liberation Serif": ("Times New Roman", "Georgia", "Palatino Linotype"), "Liberation Mono": ("Courier New",), "Comic Neue": ("Comic Sans MS",),
+         "Noto Sans CJK JP": ("MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Yu Gothic"), "Noto Sans CJK KR": ("Malgun Gothic", "Gulim"),
+         "Noto Sans CJK SC": ("Microsoft YaHei", "Microsoft YaHei UI", "SimSun", "SimHei"), "Noto Sans CJK TC": ("Microsoft JhengHei", "MingLiU", "PMingLiU")}
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}   # what every Windows has
 
 
@@ -44,8 +55,7 @@ def prepare():
         setting(r"HKCU\Control Panel\Desktop", name, value, kind)
     for name in ("MS Shell Dlg", "MS Shell Dlg 2"):
         setting(r"HKLM\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes", name, "Inter")
-    for name, ours in (("Segoe UI", "Inter"), ("Verdana", "Noto Sans"), ("Calibri", "Carlito"), ("Cambria", "Caladea"), ("Consolas", "Cascadia Mono")):
-        setting(r"HKCU\Software\Wine\Fonts\Replacements", name, ours)
+    fonts()
     subprocess.run(["wineserver", "-w"])
     # What a program saves in "Documents" or "Downloads" lands in the folder that the user sees too.
     for name in ("Documents", "Downloads"):
@@ -56,6 +66,18 @@ def prepare():
             place.rmdir()
         place.symlink_to(HOME / "Files")
     return 0
+
+
+def fonts():
+    """Fonts that every Windows has, and what stands in for them. Some programs refuse to start without one, and others draw boxes."""
+    if (note := HOME / ".fonts").exists() and note.read_text() == repr(FONTS):
+        return
+    lines = [f'"{name}"="{ours}"' for ours, names in FONTS.items() for name in names]
+    file = HOME / "fonts.reg"
+    file.write_text("\n".join(["REGEDIT4", "", r"[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]", *lines, ""]))
+    if not wine("regedit", "/S", str(file)):
+        note.write_text(repr(FONTS))
+    file.unlink()
 
 
 def running():
@@ -108,6 +130,7 @@ class Screen:
 class Starter:
     def __init__(self):
         self.screen, self.lock, self.told, self.known = Screen(), threading.Lock(), threading.Lock(), None
+        self.answers, self.getting = queue.Queue(), threading.Lock()
 
     def say(self, **what):
         with self.told:
@@ -124,16 +147,32 @@ class Starter:
             setting(r"HKCU\Control Panel\Desktop", "LogPixels", dpi, "REG_DWORD")
             note.write_text(str(dpi))
 
+    def lacks_net(self):
+        """The kind (x64 or x86) and version of .NET that a program looked for last and did not find, or None."""
+        found = NO_NET.findall(LOG.read_text("utf-8", "replace")[-100000:])
+        facts = dict(part.partition("=")[::2] for part in found[-1].split("&")) if found else {}
+        version = (facts.get("framework_version") or facts.get("apphost_version") or "").partition(".")[0]
+        return (facts.get("arch", ""), int(version)) if version.isdecimal() else None
+
+    def get_net(self, lacks, late=False):
+        """Have .NET fetched. True once it is here. late: the program is not started again by itself."""
+        with self.getting:
+            self.say(event="needs", kind=lacks[0], version=lacks[1], late=late)
+            return self.answers.get()
+
     def attempt(self, command, environment, folder, worked):
         """Start it. True if it worked, so if it showed a window, ended well or ran for a while."""
-        before, others, began, seen = self.windows(), running(), time.monotonic(), False
+        before, others, began, seen, asked = self.windows(), running(), time.monotonic(), False, False
         with LOG.open("ab") as log:
-            program = subprocess.Popen(command, cwd=folder, env={**os.environ, **environment}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+            program = subprocess.Popen(command, cwd=folder, env={**os.environ, **NET_WAY, **environment}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
             # Many programs only start another one and end.
             while program.poll() is None or not seen and running() - others:
                 if not seen and self.windows() - before:
                     seen = True
                     worked()
+                if seen and not asked and (lacks := self.lacks_net()):   # an installer often opens its program at the end
+                    asked = True
+                    self.get_net(lacks, late=True)
                 time.sleep(.3)
         return seen or program.returncode == 0 or time.monotonic() - began > EARLY
 
@@ -164,42 +203,70 @@ class Starter:
             if self.attempt(command, more, os.path.dirname(path), worked):
                 worked()
                 return
+            for _ in range(2):   # it may name another version once there is one
+                if not (lacks := self.lacks_net()) or not self.get_net(lacks):
+                    break
+                LOG.write_bytes(b"")
+                if self.attempt(command, more, os.path.dirname(path), worked):
+                    worked()
+                    return
+            if self.lacks_net():   # no other way helps
+                break
         missing = re.findall(r"Library (\S+) \(which is needed by [^\n]*not found", LOG.read_text("utf-8", "replace")[-100000:])
+        if lacks := self.lacks_net():
+            missing = [f".NET {lacks[1]}"]
         self.say(event="failed", program=order.get("program"), tried=ways, missing=missing[-1:])
 
     def programs(self, thorough=False):
-        """Say what installers have put into the Start menu, when that changed. thorough: or else the largest programs."""
+        """Say what installers have put into the Start menu, when that changed. thorough: or else the largest programs of the topmost folder."""
         files = {}
         for file in sorted(file for menu in MENUS for folder in DRIVE.glob(menu) for file in folder.rglob("*.lnk")):
-            if not HELPERS.search(file.stem):
+            if not HELPERS.search(file.stem) and not only_a_document(file):
                 files.setdefault(file.stem, file)
+        # Discord's and many other installers (Squirrel) keep a starter here. They fail to add shortcuts if the maker's name ends with a dot.
+        files = files or {file.stem: file for updater in DRIVE.glob("users/windows/AppData/Local/*/Update.exe") if any(updater.parent.glob("app-*"))
+                          for file in updater.parent.glob("*.exe") if file != updater and not HELPERS.search(file.stem)}
         if not files and thorough:
-            found = [file for folder in DRIVE.glob("Program Files*") for file in folder.rglob("*.exe") if file.is_file() and not HELPERS.search(file.stem)
-                     and not OWN.intersection(part.lower() for part in file.relative_to(DRIVE).parts)]
-            files = {file.stem: file for file in sorted(found, key=lambda file: -file.stat().st_size)[:3]}
+            # Portable programs unpack themselves beside their own file, which nobody sees outside.
+            found = [file for folder in (*DRIVE.glob("Program Files*"), DRIVE / "users/windows/AppData/Local/Programs", HOME / "open")
+                     for file in folder.rglob("*.exe") if file.is_file() and not file.is_symlink() and not HELPERS.search(file.stem) and file.parent != HOME / "open"
+                     and not OWN.intersection(part.lower() for part in file.relative_to(folder).parts)]
+            top = min((len(file.parts) for file in found), default=0)
+            files = {file.stem: file for file in sorted(found, key=lambda file: -file.stat().st_size) if len(file.parts) == top}
+            files = dict(list(files.items())[:3])
         if (now := sorted(map(str, files.values()))) != self.known and (now or self.known):
             self.known = now
-            self.say(event="programs", programs=[{"name": name, "path": str(file.relative_to(DRIVE)), "icon": icon(file)} for name, file in list(files.items())[:40]])
+            self.say(event="programs", programs=[{"name": name, "path": os.path.relpath(file, DRIVE), "icon": icon(file)} for name, file in list(files.items())[:40]])
 
 
 def target(data):
-    """The program that a shortcut starts, and the file with its icon (Microsoft's MS-SHLLINK)."""
+    """What a shortcut opens, or an empty text, and the file with its icon, if it names one (Microsoft's MS-SHLLINK)."""
     flags, at = struct.unpack_from("<I", data, 20)[0], 76
     if flags & 1:
         at += 2 + struct.unpack_from("<H", data, at)[0]
-    found = []
+    opens = picture = ""
     if flags & 2:
         size, _header, kinds, _volume, base = struct.unpack_from("<5I", data, at)
         if kinds & 1:
-            found.append(data[at + base:data.index(b"\0", at + base)].decode("cp1252", "replace"))
+            opens = data[at + base:data.index(b"\0", at + base)].decode("cp1252", "replace")
         at += size
     for bit in (4, 8, 16, 32, 64):
         if flags & bit:
             count, wide = struct.unpack_from("<H", data, at)[0], 2 if flags & 128 else 1
             if bit == 64:
-                found.insert(0, data[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace").rstrip("\0"))
+                picture = data[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace").rstrip("\0")
             at += 2 + count * wide
-    return found
+    return opens, picture
+
+
+def only_a_document(shortcut):
+    """True if it opens a folder or a manual. The Start menu of Valcon is for programs."""
+    try:
+        path, _picture = target(shortcut.read_bytes())
+        place = on_disk(path)
+    except (OSError, ValueError, struct.error):
+        return False
+    return os.path.splitext(path)[1].lower() in NOT_PROGRAMS or place is not None and place.is_dir()
 
 
 def on_disk(path):
@@ -258,7 +325,7 @@ def icon(file):
     from PySide6.QtCore import QBuffer, QByteArray, Qt
     from PySide6.QtGui import QImage, QImageReader
     try:
-        sources = [on_disk(path) for path in target(file.read_bytes())] if file.suffix.lower() == ".lnk" else [file]
+        sources = [on_disk(path) for path in reversed(target(file.read_bytes()))] if file.suffix.lower() == ".lnk" else [file]
     except (OSError, ValueError, struct.error):
         return ""
     for source in filter(None, sources):
@@ -285,8 +352,10 @@ def main():
 
     def listen():
         for line in sys.stdin:
-            orders.put(json.loads(line))
+            order = json.loads(line)
+            starter.answers.put(order["got"]) if "got" in order else orders.put(order)
     threading.Thread(target=listen, daemon=True).start()
+    fonts()
     starter.look_of_text()
     working, first = [], True
     while first or working or not orders.empty():

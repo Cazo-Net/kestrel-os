@@ -6,6 +6,7 @@ import re
 import stat
 from dataclasses import dataclass
 
+import can_run
 from valcon_apps.addon import Problem
 
 HOME = pathlib.Path.home()
@@ -112,10 +113,8 @@ def values(text, word):
 
 
 def read(path):
-    try:
-        return path.read_text(errors="replace")
-    except OSError:  # Steam replaces its files while they are read, and a drive can go away
-        return ""
+    """What is in this file of Steam's, or "". Games can write into Steam's folder, so it may be anything."""
+    return can_run.small(path, 1 << 20)
 
 
 def libraries():
