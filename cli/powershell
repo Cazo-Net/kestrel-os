@@ -20,6 +20,8 @@ install)
 	[ ! -x /usr/bin/pwsh ] || { echo "PowerShell is installed already. Start it with: pwsh"; exit 0; }
 	umask 022
 	trap 'rm -f "$source" "$pin" "$quiet"; echo "PowerShell was not installed." >&2; exit 1' EXIT
+	# Without this, Ctrl+C would end the shell with no clean-up.
+	trap 'exit 130' INT TERM HUP
 	cat > "$pin" <<-END
 		Package: *
 		Pin: origin packages.microsoft.com
@@ -41,13 +43,17 @@ install)
 	echo "# Without this, PowerShell reports to Microsoft how it is used.
 export POWERSHELL_TELEMETRY_OPTOUT=1" > "$quiet"
 	apt update
+	# Stopping apt in the middle can leave it half installed.
+	trap '' INT TERM HUP
 	apt install --no-remove powershell
 	trap - EXIT
 	echo "PowerShell is installed. Start it with: pwsh"
 	echo "Log out and in once before that, so that it does not report to Microsoft how it is used."
 	;;
 remove)
-	apt purge powershell
+	trap '' INT TERM HUP
+	# After an installation that broke off, apt may not know the package, and the files still have to go.
+	if dpkg-query -W powershell >/dev/null 2>&1; then apt purge powershell; fi
 	rm -f "$source" "$pin" "$quiet"
 	# Its lists would stay behind.
 	rm -f /var/lib/apt/lists/packages.microsoft.com_*

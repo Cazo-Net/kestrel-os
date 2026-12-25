@@ -157,4 +157,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     if os.geteuid():
         sys.exit("This needs administrator rights.")
-    COMMANDS[name, len(args)](*args)
+    try:
+        COMMANDS[name, len(args)](*args)
+    except KeyboardInterrupt:       # Ctrl+C in "valcon update"
+        sys.exit(130)
