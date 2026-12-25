@@ -158,7 +158,7 @@ class Scope:
 
         Returns {name: its addresses} of the names that were looked up, so that the scan can be held to them.
         """
-        checked = {}
+        checked, lost = {}, {}
         nets = [n for n in (parse_host(e) for e in self.exclude if not e.startswith("*.")) if is_net(n)]
         for text in targets if nets else []:
             host = Target(text).host
@@ -167,6 +167,7 @@ class Scope:
             try:
                 found = socket.getaddrinfo(host, None)
             except (OSError, UnicodeError):
+                lost[host] = True   # a scanner asks DNS itself, later, and nobody would check what it is told then
                 continue
             for *_, where in found:
                 address = ipaddress.ip_address(where[0].split("%")[0])
@@ -174,6 +175,9 @@ class Scope:
                 if any(address.version == n.version and address in n for n in nets):
                     raise ScopeError(f"{host} points to {address}, which is excluded")
                 checked.setdefault(host, {})[str(address)] = True
+        if lost:
+            raise ScopeError(f"{', '.join(list(lost)[:10])}{' and others' if len(lost) > 10 else ''}: DNS gives no address now, so "
+                             "it can't be checked against the excluded addresses. Leave it out")
         return {host: list(found) for host, found in checked.items()}
 
     @staticmethod

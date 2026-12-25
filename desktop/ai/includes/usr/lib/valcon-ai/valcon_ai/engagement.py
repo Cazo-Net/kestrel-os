@@ -142,20 +142,43 @@ class Workspace:
         except FileExistsError:
             raise OSError(f"run {number} was started in another window in the meantime. Start this one again") from None
 
-    def list_file(self, number, part=""):
-        return self.runs_dir / f"{number:03d}-targets{part}.txt"
+    def list_file(self, number):
+        return self.runs_dir / f"{number:03d}-targets.txt"
 
-    def hosts_file(self, number, pins, part=""):
+    def hosts_file(self, number, pins):
         """Write the addresses that names were found at. The scanners read /etc/hosts before they ask DNS. With this in its
         place they only contact the addresses that were checked, also when a name starts to point elsewhere during the scan."""
-        path = self.runs_dir / f"{number:03d}-hosts{part}.txt"
+        path = self.runs_dir / f"{number:03d}-hosts.txt"
         lines = ["127.0.0.1 localhost", "::1 localhost", *(f"{address} {name}" for name, found in pins.items() for address in found)]
         path.write_text("\n".join(lines) + "\n")
         return path
 
+    def address_list(self, number, targets, pins):
+        """Give naabu one checked address for each name, as it scans only one. It asks DNS also about names in the hosts file."""
+        first = {name: min(found, key=lambda a: (":" in a, a)) for name, found in pins.items() if found}
+        names = {}
+        for t in targets:
+            names.setdefault(first.get(t, t), []).append(t)
+        self.list_file(number).write_text("\n".join(names) + "\n")
+        return names
+
+    @staticmethod
+    def named(output, names):
+        """Put the names back into what naabu printed."""
+        out = []
+        for text in output.split("\n"):
+            try:
+                r = json.loads(text) if text.startswith("{") else None
+                found = names.get(r["ip"] if r else text.rpartition(":")[0], [])
+            except (ValueError, KeyError, TypeError):
+                found = []
+            out += [json.dumps({**r, "host": n}) if r else f"{n}:{text.rpartition(':')[2]}" for n in found] or [text]
+        return "\n".join(out)
+
     def run(self, number, argv, targets, timeout, pins=None):
         """Run an approved scan without a shell, and keep its output. pins are the addresses of names, to hold the scan to."""
         self.claim(number, targets)
+        names = self.address_list(number, targets, pins) if pins and Path(argv[0]).name == "naabu" else {}
         # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
@@ -165,7 +188,11 @@ class Workspace:
             address = next((a for found in pins.values() for a in found if ":" not in a), None) or next(iter(pins.values()))[0]
             held = [argv[0], *(["-6"] if ":" in address else []), "--ip", address, *argv[1:]]
         held = sandbox.with_hosts(held, self.hosts_file(number, pins)) if pins else argv
-        return self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
+        record = self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
+        if names:
+            path = self.runs_dir / record["output"]
+            path.write_text(self.named(path.read_text(errors="replace"), names))
+        return record
 
     def closed(self, path):
         """Whether a file belongs to another client than the one that is open."""

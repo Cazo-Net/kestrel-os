@@ -216,6 +216,8 @@ class Recon:
                     [scope.check(h).text for h in chosen])
         open_ports = [(h, p) for h in chosen for p in self.hosts[h]["ports"]]
         if stage.key == "web":
+            if self.program:
+                rate = str(max(1, self.rate // 2))      # after a pause it sends up to twice its limit in a second
             return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
@@ -226,7 +228,7 @@ class Recon:
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
         # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), "-nc", "-duc"], web + rest)
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM
 
@@ -398,17 +400,17 @@ class Recon:
         return "live"
 
     def on_ports(self, r):
-        name = self.own(r.get("host") or r["ip"])
-        port = str(int(r["port"]))
-        # Names that share an address are scanned once, and the result carries only one of them.
+        port, address = str(int(r["port"])), str(ipaddress.ip_address(r["ip"]))
+        # Names are scanned by their address, those that share one only once.
         if self.at is None:
             self.at = {}
             for n, h in self.hosts.items():
                 for a in h["addresses"]:
                     self.at.setdefault(a, []).append(n)
-        same = [n for n in self.at.get(str(r.get("ip")), []) if self.testable(n)]
-        changed = list(dict.fromkeys([name, *same]))
-        for n in changed:
+        same = [n for n in self.at.get(address, []) if self.testable(n)]
+        if not same or address in self.hosts and self.testable(address):    # an address that is approved as such, not as part of a network
+            same = list(dict.fromkeys([*same, self.own(address)]))
+        for n in same:
             h = self.hosts[n]
             if len(h["ports"]) >= SHOWN_PORTS:
                 h["many"] = True
@@ -416,7 +418,7 @@ class Recon:
             h["ports"].setdefault(port, {})
             if r.get("cdn"):
                 h["cdn"] = line(r.get("cdn-name") or "yes", 40)
-        return changed
+        return same
 
     def on_services(self, r):
         name = self.own(r.get("host") or r["ip"])

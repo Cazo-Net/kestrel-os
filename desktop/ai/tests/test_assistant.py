@@ -747,7 +747,21 @@ class BoundaryTest(unittest.TestCase):
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("203.0.113.9", 0))]):
             self.assertRaisesRegex(ScopeError, "points to 203.0.113.9", s.check_addresses, ["https://example.com/x"])
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("198.51.100.1", 0))]):
-            s.check_addresses(["example.com"])
+            self.assertEqual(s.check_addresses(["example.com"]), {"example.com": ["198.51.100.1"]})
+        with mock.patch("socket.getaddrinfo", side_effect=OSError):     # the scanner would ask again, and nobody would check the answer
+            self.assertRaisesRegex(ScopeError, "example.com: DNS gives no address", s.check_addresses, ["example.com"])
+            self.assertEqual(Scope("X", "P", ["example.com"]).check_addresses(["example.com"]), {})
+
+    def test_naabu_gets_addresses_and_the_output_has_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            e = Engagement.create(pathlib.Path(folder) / "x", "X", "P", ["example.com", "*.example.com", "198.51.100.0/24"], [])
+            pins = {"example.com": ["2001:db8::1", "198.51.100.1"], "www.example.com": ["198.51.100.1"], "six.example.com": ["2001:db8::2"]}
+            names = e.address_list(1, [*pins, "198.51.100.8/29"], pins)
+            self.assertEqual(e.list_file(1).read_text(), "198.51.100.1\n2001:db8::2\n198.51.100.8/29\n")
+            self.assertEqual(e.named("198.51.100.1:80\n2001:db8::2:443\n198.51.100.9:22\n[INF] Done: 3\n", names),
+                             "example.com:80\nwww.example.com:80\nsix.example.com:443\n198.51.100.9:22\n[INF] Done: 3\n")
+            self.assertEqual(json.loads(e.named('{"ip":"2001:db8::2","port":443}', names)), {"ip": "2001:db8::2", "port": 443, "host": "six.example.com"})
+            self.assertEqual(e.named('{"ip":', names), '{"ip":')
 
 
 class LoginTest(unittest.TestCase):

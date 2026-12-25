@@ -1097,32 +1097,35 @@ class Large(Screen):
         self.addCleanup(setattr, w, "runner", None)
 
     def test_scanners_are_held_to_thousands_of_addresses(self):
-        # naabu, httpx and nuclei read 4096 lines of the hosts file. They would ask DNS for the names after them, and go wherever it says.
         count = 5000
         r = core.Recon(self.space)
         r.begin()
         for i in range(count):
-            r.add_host(f"h{i}.example.com").update(state="live", chosen=True, addresses=[f"9.0.{i // 250}.{i % 250 + 1}", f"2606:2800::{i + 1:x}"])
+            r.add_host(f"h{i}.example.com").update(state="live", chosen=True, addresses=[f"2606:2800::{i + 1:x}", f"9.0.{i // 250}.{i % 250 + 1}"])
         _, targets = r.command(PORTS)
-        record = self.space.run(1, ["cat", "/etc/hosts", spaces.TARGETS], targets, 60)
+        record = self.space.run(1, ["sh", "-c", f"cat /etc/hosts {spaces.TARGETS}; echo $HF_LOAD_ALL"], targets, 60)
         self.assertEqual((record["result"], record["targets"]), ("exit 0", targets))
-        seen, tested = {}, []
-        for part in self.space.output(1).split("127.0.0.1 localhost\n")[1:]:
-            lines = part.splitlines()
-            pins = [text.split() for text in lines if " " in text]
-            self.assertLess(len(pins) + 1, 4096)
-            seen |= {name: [a for a, n in pins if n == name] for name in {n for _, n in pins[:3]}}
-            here = [text for text in lines if " " not in text]
-            self.assertLessEqual({t for t in here if t.startswith("h")}, {n for _, n in pins})
-            tested += here
-        self.assertEqual(sorted(tested), sorted(targets))
-        self.assertTrue(all(found == r.hosts[name]["addresses"] for name, found in seen.items() if name != "localhost"))
+        seen = self.space.output(1).splitlines()
+        self.assertEqual(seen[2:2 * count + 2], [f"{a} {n}" for n in targets for a in r.hosts[n]["addresses"]])
+        self.assertEqual(seen[2 * count + 2:], [*targets, "true"])       # or they read only 4096 names, and ask DNS for the rest
 
-    def test_a_part_that_fails_makes_the_run_fail(self):
-        self.space.pins = {f"h{i}.example.com": [f"9.0.{i // 250}.{i % 250 + 1}"] for i in range(5000)}
-        code = f"import sys; first = 'h0.example.com' in open({spaces.TARGETS!r}).read().split(); print(first); sys.exit(3 * first)"
-        self.assertEqual(self.space.run(1, ["python3", "-c", code], list(self.space.pins), 60)["result"], "exit 3")
-        self.assertEqual(self.space.output(1).split(), ["True", "False"])
+    def test_naabu_gets_addresses(self):
+        """It asks DNS also about names in the hosts file, and scans what it answers too."""
+        r = self.scan({"a.example.com": ["93.184.216.34", "2606:2800::1"], "b.example.com": ["93.184.216.34"], "six.example.com": ["2606:2800::2"]})
+        r.approve({"a.example.com", "b.example.com", "six.example.com"}, "quick", "100")
+        _, targets = r.command(PORTS)
+        self.assertEqual(self.space.address_list(1, targets, self.space.pins),
+                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::2": ["six.example.com"]})
+        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::2\n")
+        for ip, names in (("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
+            self.assertEqual(r.feed(PORTS, json.dumps({"host": ip, "ip": ip, "port": 443})), names)
+
+    def test_an_address_with_a_name_is_tested_once(self):
+        r = self.scan({"a.example.com": ["198.51.100.1"]})      # in a network that is approved too
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "198.51.100.1", "ip": "198.51.100.1", "port": 80})), ["a.example.com"])
+        self.assertNotIn("198.51.100.1", r.hosts)
+        r.add_host("198.51.100.1").update(state="live", chosen=True)        # approved as such: its web server can show another site
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "198.51.100.1", "ip": "198.51.100.1", "port": 80})), ["a.example.com", "198.51.100.1"])
 
     def test_the_scope_is_not_read_again_for_each_name(self):
         scope = self.space.scope
