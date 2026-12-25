@@ -655,6 +655,8 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own
     QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Valcon Editor, the same
 
+    sudo python3 ../tests/backup_power_test.py --system DIR --work DIR   # power cuts during and after a backup and a restore
+
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so
 nothing real is scanned. `../tests/apps_test.py` boots the image in QEMU, runs them there and

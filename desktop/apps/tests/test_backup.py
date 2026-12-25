@@ -514,6 +514,17 @@ class TestTrouble(Case):
         repo.create("x", [str(HOME)], [], "{}", lambda m: seen.append(borg.borg_runs()))
         self.assertTrue(any(seen), seen)    # on a slow computer the last messages are read after Borg has ended
 
+    def test_notes_on_this_computer_that_a_power_cut_damaged(self):
+        repo, c = self.backed_up()
+        for name in ("config", "chunks", "files", "README"):
+            for empty in (b"", bytes(3000)):     # what is left of a file that was not written out
+                for f in (HOME / ".cache/borg").glob(f"*/{name}*"):
+                    f.write_bytes(empty)
+                repo.archives()
+                worker.back_up(repo, c)
+        self.assertEqual(self.restored(repo)["failed"], [])
+        self.assertTrue(repo.archives())
+
     def test_a_full_disk_ends_the_backup_at_once(self):
         repo, c = self.backed_up()
         said = json.dumps({"type": "log_message", "levelname": "WARNING", "msgid": "BackupOSError",

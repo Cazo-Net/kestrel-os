@@ -201,6 +201,7 @@ def hold(folder):
 def bring_back(repo, archive, paths, new_folder, staging, note):
     warnings = [text for _, text in repo.extract(archive["name"], paths, staging, note)]
     result = {"restored": 0, "beside": [], "failed": [], "warnings": warnings}
+    os.sync()   # a file is on the disk before it takes the place of another one, also after a power cut
     files, old_home = staging / "files", archive["home"].strip("/")
     home = files / old_home if old_home else None
     if home and home.resolve() != home:   # a crafted backup could point elsewhere
@@ -215,6 +216,7 @@ def bring_back(repo, archive, paths, new_folder, staging, note):
         put_outside(child, home, top if new_folder else Path("/"), result)
     if home and home.is_dir():
         fill(home, top, result)
+    os.sync()   # what is reported as restored stays, also after a power cut
     return result | {"folder": str(top)}
 
 

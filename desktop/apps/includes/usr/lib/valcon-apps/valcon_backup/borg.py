@@ -21,6 +21,7 @@ from .settings import CONFIG, HOME
 
 # Borg's modes in which the server or disk sees nothing of the content. The others are refused.
 ENCRYPTED = ("repokey", "keyfile")
+NOTES = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "borg"   # what Borg knows about each backup, to be faster
 FULL = "There is not enough free space for the backup. Leave out large folders, or use a larger disk."
 KEEP = ("--keep-within=2d", "--keep-daily=14", "--keep-weekly=8", "--keep-monthly=24")
 SAY = {
@@ -72,6 +73,10 @@ class BorgError(Exception):
     def __init__(self, text, kind=""):
         super().__init__(text)
         self.kind = kind
+
+
+class NotesDamaged(BorgError):
+    """Not the backup is damaged, but what Borg notes about it in ~/.cache on this computer. It can make that again."""
 
 
 class Stopped(Exception):
@@ -146,7 +151,7 @@ class Repo:
 
         Borg removes them only while no program has the number that is in them, and would wait in vain for the others.
         """
-        folders = [*(Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "borg").glob("*")]
+        folders = [*NOTES.glob("*")]
         if self.on_disk:
             folders.append(Path(self.address))
         left = [f / name for f in folders for name in ("lock.exclusive", "lock.roster") if os.path.lexists(f / name)]
@@ -201,6 +206,14 @@ class Repo:
 
         Returns the warnings, each with Borg's name for it. Raises BorgError when Borg could not do it, and Stopped after stop().
         """
+        how = {"archive": archive, "cwd": cwd, "line": line, "note": note, "within": within, **settings}
+        try:
+            return self._run(command, *args, **how)
+        except NotesDamaged:   # a power cut during a backup, or up to half a minute after it, does this
+            self._run("delete", "--cache-only", archive=None)
+            return self._run(command, *args, **how)
+
+    def _run(self, command, *args, archive, cwd="/", line=None, note=None, within=(), **settings):
         self.unlock()
         read, write = os.pipe()
         os.write(write, self.passphrase.encode())
@@ -268,6 +281,8 @@ class Repo:
         if not hopeless and (code in (0, 1) or 100 <= code <= 127):
             return warnings
         error = (hopeless or [self.explain(errors, [t for t in other if t] + [w for _, w in warnings if w.startswith("Remote: ")])])[0]
+        if any(f"{NOTES}/" in m for _, m in errors) and error.kind == DAMAGED:
+            raise NotesDamaged(str(error), error.kind)
         if self._away(error):
             raise BorgError("The disk was disconnected before the end.", "Disconnected")
         if error.kind.startswith("ConnectionClosed") and "ssh: " not in str(error):
