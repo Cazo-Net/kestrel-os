@@ -397,6 +397,9 @@ class Chat:
         if name != "command" and not re.sub(r"^WARNING: sonic.*", "", output, flags=re.M).strip():  # what a part of nuclei says on every start
             result += (f"\nIt printed no result. {name} also ends like this when it could not reach the targets, so this does not show "
                        "that nothing is there or that nothing is wrong. Say that to the user.")
+        elif name == "nuclei":
+            result += ("\nnuclei does not say when a server blocks or slows its requests, and then it misses weaknesses. Tell the user that "
+                       "this list may not be complete, and that Valcon Recon names such servers.")
         if name == "command" and not output.strip():
             result += ("\nIt printed nothing. That can mean that there is nothing, or that the command was wrong. Check the command "
                        "itself: if it was wrong, call run_command again with a corrected one.")

@@ -429,6 +429,12 @@ class ChatTest(unittest.TestCase):
         self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
         self.assertNotIn("could not reach the targets", self.model.seen[-1][-1]["content"])
 
+    def test_nucleis_results_are_not_called_complete(self):
+        self.tool("nuclei", "echo '[test-check] [http] [low] http://www.example.com'")
+        self.answers = [True]
+        self.chat(("run_tool", {"tool": "nuclei", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("this list may not be complete", self.model.seen[-1][-1]["content"])
+
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")
         self.answers = [True, True]
