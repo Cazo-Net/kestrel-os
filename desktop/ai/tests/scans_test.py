@@ -15,6 +15,7 @@ import itertools
 import os
 import pathlib
 import re
+import shutil
 import socket
 import socketserver
 import ssl
@@ -84,7 +85,10 @@ class Web(socketserver.StreamRequestHandler):
             if self.server.tls:
                 secure = self.server.tls.wrap_socket(self.request, server_side=True)
                 self.rfile, self.wfile = secure.makefile("rb"), secure.makefile("wb", 0)
+            unsized = False       # the last request had a body, but didn't say how long
             while (first := self.rfile.readline(65537)).strip():
+                if unsized and not re.search(rb" HTTP/[0-9.]+\r?\n$", first):
+                    return            # this is that body, not a request
                 headers = [h.decode("latin1").strip() for h in iter(self.rfile.readline, b"\r\n") if h]
                 requests.append((time.time(), first.decode("latin1").strip(), headers))
                 values = dict(h.lower().split(": ", 1) for h in headers if ": " in h)
@@ -93,6 +97,7 @@ class Web(socketserver.StreamRequestHandler):
                         self.rfile.read(size + 2)
                     self.rfile.readline()
                 self.rfile.read(int(values.get("content-length", 0)))
+                unsized = first.startswith((b"POST ", b"PUT ", b"PATCH ")) and not {"content-length", "transfer-encoding"} & set(values)
                 path = (first.split() + [b"", b""])[1].decode("latin1").split("?")[0]
                 body = PAGES.get(path) or (b"<title>One</title>" + path.encode() if path.startswith("/many/") else None)
                 status = "302 Found\r\nLocation: https://elsewhere.test/" if path == "/away" else "200 OK" if body else "404 Not Found"
@@ -146,6 +151,10 @@ def start():
     if not os.path.exists("/.dockerenv") or len(os.listdir("/sys/class/net")) > 1:
         raise SystemExit("Run this in a container that has no network")
     d = tempfile.mkdtemp()
+    if ROOT.is_dir():      # nuclei reads these from the system, where they can be older than the tree or missing
+        for name, source in ((program.BLOCKED, ROOT.parent.parent / "recon/includes"), (program.LEFT_OUT, ROOT)):
+            os.makedirs(os.path.dirname(name), exist_ok=True)
+            shutil.copyfile(f"{source}{name}", name)
 
     def run(*a):
         subprocess.run(a, check=True, capture_output=True)
