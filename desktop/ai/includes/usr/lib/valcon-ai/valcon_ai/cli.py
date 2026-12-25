@@ -232,7 +232,7 @@ def look_command(args):
     setting = "undo" if args.action_name == "undo" else args.setting
     change = changer.plan(setting, " ".join(getattr(args, "value", [])))
     changer.apply(change)
-    say(f"Done: {change.title}")
+    say(f"Done: {change.words}")
     if setting not in ("undo", "settings"):
         say("Undo it with: valcon-ai undo")
 

@@ -5,7 +5,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.private.taskmanager as TaskManagerApplet
 import org.kde.taskmanager as TaskManager
 
-// The menus of an entry in the dock: its windows, and everything else one can do with it.
+// The menus of an entry of the bar: its windows, and everything else one can do with it.
 Item {
     id: actions
 

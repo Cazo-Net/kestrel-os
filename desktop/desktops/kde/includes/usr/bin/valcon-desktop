@@ -10,8 +10,8 @@
   valcon-desktop tiling on|off|toggle
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
-  valcon-desktop dock bottom|left|right
-  valcon-desktop dock-hiding none|autohide|dodgewindows
+  valcon-desktop dock bottom|left|right   where the bar stands
+  valcon-desktop dock-hiding none|autohide|dodgewindows   when the bar hides
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status

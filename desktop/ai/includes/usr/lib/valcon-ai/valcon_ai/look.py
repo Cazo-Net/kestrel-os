@@ -101,6 +101,11 @@ class Change:
     title: str          # "theme: light"
     commands: list      # argument lists
 
+    @property
+    def words(self):
+        """The title for people: what the settings call a dock is the bar."""
+        return self.title.replace("dock-hiding: ", "hiding the bar: ").replace("dock: ", "place of the bar: ")
+
 
 class Look:
     def __init__(self, folder, run=run):
