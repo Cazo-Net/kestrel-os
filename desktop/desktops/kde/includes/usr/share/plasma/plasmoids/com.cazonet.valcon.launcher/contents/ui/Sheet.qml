@@ -20,6 +20,11 @@ import com.cazonet.valcon.system as System
 FocusScope {
     id: sheet
 
+    // In Arabic, Hebrew, Persian and Urdu everything stands the other way round, as in the bar.
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
+
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
     readonly property int margin: 14
@@ -32,6 +37,7 @@ FocusScope {
     readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
     readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
     property Item current      // the entry that Enter starts
+    onCurrentChanged: if (current) search.Accessible.announce(current.Accessible.name)     // the focus stays in the search
     property int group: -1     // whose applications show, see Group.qml. -1: the first page, with the pinned ones
     property var pinned: []    // the pinned applications that are installed
     property var known: []     // the names of all applications
@@ -83,8 +89,9 @@ FocusScope {
     // The entry that lies next to the current one in the direction of a key.
     function move(dx, dy) {
         pointing = false;
+        const toGroups = mirrored ? 1 : -1;     // the way to the groups: they are at the start
         const inGroups = Boolean(current?.visible && current.isGroup);
-        if (inGroups && dx <= 0) {     // Up and down open the groups on the way.
+        if (inGroups && dx !== -toGroups) {     // Up and down open the groups on the way.
             const next = Math.max(0, Math.min(names.count - 1, group + dy));
             current = groups.item(next);
             group = next;
@@ -100,7 +107,7 @@ FocusScope {
             }
             if (item.isEntry) {
                 const at = item.mapToItem(sheet, item.width / 2, item.height / 2);
-                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 + at.x;
+                const ahead = from ? (at.x - from.x) * dx + (at.y - from.y) * dy : at.y * 4 - at.x * toGroups;
                 const aside = from ? Math.abs((at.x - from.x) * dy) + Math.abs((at.y - from.y) * dx) : 0;
                 if ((ahead > 1 || !from) && ahead + aside * 3 < least) {
                     least = ahead + aside * 3;
@@ -117,7 +124,7 @@ FocusScope {
             current = best;
             if (group >= 0) pages.show(best);
             else if (best.app) pins.show(best);
-        } else if (dx < 0 && from && group >= 0) {
+        } else if (dx === toGroups && from && group >= 0) {
             current = groups.item(group);
         }
     }
@@ -230,11 +237,10 @@ FocusScope {
             visible: groups.visible
             number: -1
             text: i18n("Back")
-            line: "arrow-left"
+            line: sheet.mirrored ? "arrow-right" : "arrow-left"
         }
         Rectangle {
-            anchors { top: parent.top; bottom: foot.top; topMargin: 1 }
-            x: sheet.beside + 6
+            anchors { top: parent.top; bottom: foot.top; topMargin: 1; left: parent.left; leftMargin: sheet.beside + 6 }
             width: 1
             visible: groups.visible
             color: sheet.line
@@ -252,7 +258,7 @@ FocusScope {
             // Beside the applications, in the menu's edge: over them it would cross the names in the last column.
             PC3.ScrollBar.vertical: PC3.ScrollBar {
                 parent: pages.parent
-                x: pages.x + pages.width - 2
+                x: sheet.mirrored ? pages.x - width + 2 : pages.x + pages.width - 2
                 y: pages.y
                 height: pages.height
                 visible: pages.visible && pages.interactive
@@ -378,6 +384,7 @@ FocusScope {
                     id: name
                     anchors { left: face.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     text: user.fullName || user.loginName
+                    horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Kirigami.Theme.textColor
@@ -433,8 +440,8 @@ FocusScope {
                 width: Math.round(parent.width * 0.565) + 10
                 height: 42
                 focus: true
-                leftPadding: 46
-                rightPadding: 14
+                leftPadding: sheet.mirrored ? 14 : 46
+                rightPadding: sheet.mirrored ? 46 : 14
                 font { pointSize: sheet.size * 1.04; weight: Font.Normal }
                 placeholderText: i18n("Search apps, files and settings")
                 text: launcher.query
@@ -450,8 +457,7 @@ FocusScope {
                     color: Qt.alpha(Kirigami.Theme.textColor, 0.03)
                     border { width: 1; color: Qt.alpha(Kirigami.Theme.textColor, 0.22) }
                     Valcon.LineIcon {
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
                         width: 19
                         height: 19
                         line: "search"

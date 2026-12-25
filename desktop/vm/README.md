@@ -34,9 +34,10 @@ VirtualBox takes only one of them into its list. For a second machine, clone the
 
 The disk is the same for everyone, so it holds no account and no secret. At the first start,
 [the setup](../setup/README.md) asks for the language, the keyboard, the time zone, a name and
-a password. It makes the owner's account, encrypts the disk with that password unless the
-owner turns that off, and then gives Valcon the whole disk. After that the machine asks for the
-password at every start.
+a password. It makes the owner's account and gives Valcon the whole disk. If the owner turns
+encryption on, which is off at first, it encrypts the disk with that password before. The machine
+then asks for the password at every start. [Without encryption](../setup/README.md#encryption-of-a-ready-made-machine)
+the disk opens by itself.
 
 Encrypting writes the second partition once, which takes minutes and makes the disk's file
 grow to that partition's size. That is why the partition starts small. `includes/` holds what

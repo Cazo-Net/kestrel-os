@@ -87,7 +87,7 @@ class Updates(Page):
     name, title, icon, again = "updates", "Updates", "view-refresh-symbolic", 0
     also = ("update",)
     note = "New versions of the system and its programs."
-    words = "upgrade security patch version software undo go back rollback"
+    words = "upgrade security patch version software undo go back rollback system restore"
 
     def build(self):
         card = self.card()

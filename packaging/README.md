@@ -32,7 +32,8 @@ system gets the next `valcon-system` all the same, and these packages when `~val
 `valcon-undo allow`.
 
 The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
-`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed. That
+`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed, and so is
+the program between the boot screen and the desktop (`startup/boot-end.c`). That
 needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
 as the image. A new part needs a line in `update-files.sh`.
 
@@ -43,6 +44,10 @@ the four packages with it, and put them into `OUT`. `update-files.sh` stops unti
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
 to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
 way of its own in `valcon-system.postinst`, or a package of its own.
+
+A file that the image has in no package, such as `/etc/xdg/mimeapps.list`, needs one line in `update-files.sh` that gives
+it a `path` in `$files_in`. The update then puts it in place, but only where its content is one that Valcon gave it
+before. A file that the owner changed or deleted stays that way.
 
 ## Test it
 

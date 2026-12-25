@@ -48,6 +48,9 @@ for plugin in rescue games screenshot screencast; do
 done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
+# The hook 9910-valcon-qml compiles the bars' QML files with this and then deletes it.
+mkdir -p "$out/usr/lib/valcon-build"
+cp /usr/lib/qt6/libexec/qmlcachegen /usr/lib/*/libQt6QmlCompiler.so.6 "$out/usr/lib/valcon-build/"
 
 # The loading screen speaks Wayland. Its protocols' licence goes with every copy.
 protocols="$part/startup/protocols"

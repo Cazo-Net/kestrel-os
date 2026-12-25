@@ -1,8 +1,10 @@
 """Windows support: Wine, and Mono for programs that need .NET. The user gets it with one click, and it is not a part of the image.
+Proton, which is Wine with many repairs for games, comes later and only for programs that don't run in Wine.
 
 It lies in the user's own folder, so nothing here needs the administrator's password. Both come from their makers on GitHub
 and are checked. Wine is the version of winehq.org, built by Kron4ek so that it runs 32-bit programs without a 32-bit Linux.
 """
+import fcntl
 import os
 import pathlib
 import shutil
@@ -22,6 +24,14 @@ WINE = ("https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0
 MONO = ("https://github.com/wine-mono/wine-mono/releases/download/wine-mono-10.4.1/wine-mono-10.4.1-x86.tar.xz",
         "a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb")
 DOWNLOAD_MB = 113
+# GE-Proton, the same as Valcon Gaming's in proton.py there. Only the Wine in it is used, behind the same seal, without its container and scripts.
+PROTON_VERSION = "GE-Proton11-19"
+PROTON = (f"https://github.com/GloriousEggroll/proton-ge-custom/releases/download/{PROTON_VERSION}/{PROTON_VERSION}-x86_64.tar.gz",
+          "84f8a906b3bf0597489050ddc709f205ba13668debeb412e26c921675b877f9f")
+PROTON_MB = 599
+# What only games need, and what only 32-bit Linux needs. Without all of wine/i386-unix it doesn't start.
+PROTON_LEAVES = ("files/lib/i386-linux-gnu", "files/lib/wine/d7vk", "files/lib/wine/nv*", "files/lib/wine/icu", "files/share/default_pfx", "files/share/fonts",
+                 "files/share/soundfonts", "files/share/espeak-ng-data", "files/share/libtashkeel_model.ort")
 # Microsoft's .NET for the programs that need it, which are many of the newer ones. It is free software (MIT), and nuget.org is where Microsoft
 # offers its parts one by one. Programs made for .NET 3 to 8 run with version 8, although Microsoft ended its support in November 2026: HandBrake
 # breaks with version 10. That one is for programs made for .NET 9 and 10.
@@ -38,14 +48,15 @@ NET = {
                    "windowsdesktop": "8b43130f8aebc6da6b376b9bc6daaf37594be0b3a22e26a28172f19d69dbf467"},
 }
 NET_MB = 78   # each of these, about
-FREE_GB = 2.5
+FREE_GB, PROTON_FREE_GB = 2.5, 4
 TAG = "Signature: 8a477f597d28d172789f06886806bc55\n# Valcon can fetch this again, so backups leave it out.\n"
 
 
-def ready():
-    """The folder with Wine and an untouched Windows, or None. An older version works until the new one is there."""
-    found = sorted(folder.parent for folder in PLACE.glob("support-*/home"))
-    return next((folder for folder in found if folder.name == f"support-{VERSION}"), found[-1] if found else None)
+def ready(proton=False):
+    """The folder with Wine, or with Proton's, and an untouched Windows, or None. An older version works until the new one is there."""
+    kind, version = ("proton", PROTON_VERSION) if proton else ("support", VERSION)
+    found = sorted(folder.parent for folder in PLACE.glob(f"{kind}-*/home"))
+    return next((folder for folder in found if folder.name == f"{kind}-{version}"), found[-1] if found else None)
 
 
 def add():
@@ -70,16 +81,45 @@ def add():
         tell(.75, "Unpacking")
         unpack(file, wine / "share/wine/mono")
         file.unlink()
-        tell(.82, "Preparing Windows")
-        (new / "home").mkdir()
-        code = seal.start(seal.command(new, new / "home", [*seal.INSIDE, "prepare"]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL).wait()
-        if code or not all((new / "home/.wine" / part).is_file() for part in ("system.reg", "drive_c/windows/syswow64/kernel32.dll")):
-            raise Problem("Windows support could not be prepared.")
-        target = PLACE / f"support-{VERSION}"
-        shutil.rmtree(target, ignore_errors=True)
-        new.rename(target)
-    for other in PLACE.glob("support-*"):
+        prepare(new, "support", VERSION)
+
+
+def add_proton():
+    with (PLACE / "proton.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)   # two programs may need it at the same time
+        if not (old := ready(proton=True)) or old.name != f"proton-{PROTON_VERSION}":
+            fetch_proton()
+
+
+def fetch_proton():
+    if shutil.disk_usage(PLACE).free < PROTON_FREE_GB * 10**9:
+        raise Problem(f"Proton needs {PROTON_FREE_GB} GB of free disk space.")
+    with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
+        new = pathlib.Path(new) / "support"
+        (new / "wine").mkdir(parents=True)
+        (new / "CACHEDIR.TAG").write_text(TAG)
+        file = new / "download"
+        with span(0, .75):
+            download(*PROTON, file)
+        tell(.75, "Unpacking")
+        top = f"{PROTON_VERSION}-x86_64/"
+        unpack(file, new / "wine", "--strip-components=2", *(f"--exclude={top}{part}" for part in PROTON_LEAVES), f"{top}files")
+        file.unlink()
+        prepare(new, "proton", PROTON_VERSION)
+
+
+def prepare(new, kind, version):
+    """Make the untouched Windows for this Wine, and put both in place of the version before."""
+    tell(.82, "Preparing Windows")
+    (new / "home").mkdir()
+    code = seal.start(seal.command(new, new / "home", [*seal.INSIDE, "prepare"]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL).wait()
+    if code or not all((new / "home/.wine" / part).is_file() for part in ("system.reg", "drive_c/windows/syswow64/kernel32.dll")):
+        raise Problem("Windows support could not be prepared.")
+    target = PLACE / f"{kind}-{version}"
+    shutil.rmtree(target, ignore_errors=True)
+    new.rename(target)
+    for other in PLACE.glob(f"{kind}-*"):
         if other != target:
             shutil.rmtree(other, ignore_errors=True)
 

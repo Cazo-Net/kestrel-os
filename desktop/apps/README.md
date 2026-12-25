@@ -201,9 +201,11 @@ about 5,000 together.
   Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
   says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
   only when you press its button. "Inspect this file" opens Valcon Inspector.
-- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
-  Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
+- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, drawings, torrents, 3D prints,
+  Blender files, saved mails, contacts and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- A web address saved on Windows (`.url`) opens in the browser, if it starts with http or https. For files that no app here can open
+  (shortcuts of Windows, OneNote, Access, Outlook's `.pst`, InDesign, `winmail.dat`), `valcon-other-file` says in a sentence what to do instead.
 - An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
   goes too, unless something else on the computer uses or recommends it.
 - If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.
@@ -257,6 +259,11 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **It looks before it starts.** The store sees whether a program needs files that lie beside it, and says so.
 - **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
+- **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
+  start in Wine in any way. If Proton is not here yet, a message asks first, because it is 599 MB (about 2 GB on the disk). What worked is remembered here too.
+- **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
+  My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
+  its settings and files when it changes. The first start after a change takes some seconds longer.
 - The installer of a newer version offers to update the app that is here, which keeps its settings.
 - If a program can't start because a file is missing, you are told which one.
 - **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
@@ -288,7 +295,10 @@ What the seal does not cover:
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
 the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
-`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
+Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
+most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Valcon Gaming](../gaming/README.md).
+
+`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine and Proton,
 `apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
 made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
@@ -300,7 +310,8 @@ that one is kept up to date. The file itself can be used too:
 
 - **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
   of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
-  What it saves in Downloads or Documents lies in `~/Apps` too. Files there lose the right to be run while such a program is open.
+  What it saves in Downloads or Documents lies in `~/Apps` too. Files there lose the right to be run while such a program is open,
+  and a program that leaves a trap there is closed.
 - **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
   later opens it the same way as the last time.
 - **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It
@@ -548,7 +559,8 @@ folders for all other programs.
 
 - **This computer** is the first page: how much space is free, your folders with what they
   hold, all disks with how full they are, and the files that you opened not long ago. A click
-  on a disk that is not connected yet connects it.
+  on a disk that is not connected yet connects it. A stick from another Linux computer belongs to that
+  computer's administrator: **Allow changes** makes it yours, after your password.
 - **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
   Delete, Order and View. A narrow window shows them without words, and what has no room left is
   in the menu of the right mouse button.
@@ -563,6 +575,9 @@ folders for all other programs.
 - **Search** is always in the top right corner. It finds names below the folder, or in your
   whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- **Connect to a network folder** (in the menu, and on the page Network) opens a folder that Windows or a home server shares, by
+  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers. Where
+  their name isn't found, the IPv4 address works. "Remember password" is still true after the next login.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
@@ -589,10 +604,13 @@ details and the search are Valcon's own.
 
 - **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
   knows. The items are counted beside the window, so a slow disk doesn't hold it up.
-- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
+- **Small pictures** of photos, PDFs and films, the covers of songs, books and comics, and the pictures that office
+  documents have of their first page, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.
+- **Network folders:** KDE looks for a password of a Windows folder under the user's name on this computer, so with another name on
+  Windows it asked each time. `files/network.cpp` keeps the name for each computer (in `~/.config/valcon/files.conf`), never the password.
 - Names, and the text in the details, are shown as they are. Characters that would change the
   direction of a name are made visible.
 - The name of a folder never becomes a command: the terminal gets it in quotes, and not at all

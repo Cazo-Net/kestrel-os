@@ -1,5 +1,6 @@
 """The targets that a client has approved, and the check that every command must pass."""
 import datetime
+import functools
 import ipaddress
 import re
 import socket
@@ -16,6 +17,7 @@ class ScopeError(Exception):
     """A target that is malformed or not approved."""
 
 
+@functools.lru_cache(1 << 16)     # each check of a target reads every entry of the scope again
 def parse_host(text):
     """Return an address, a network or a lower-case host name."""
     text = text.strip().lower()
@@ -56,8 +58,8 @@ class Target:
                 raise ScopeError(f"{text!r} is not a valid web address")
             self.text = f"{url.scheme.lower()}://{self._netloc()}{rest}"
         else:
-            m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\]:(\d{1,5})|([^:/]+):(\d{1,5})", text)
-            if m:
+            m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?|([^:/]+):(\d{1,5})", text)
+            if m and (m[2] or m[4]):
                 self.port = int(m[2] or m[4])
                 if not 0 < self.port < 65536:
                     raise ScopeError(f"{text!r} has an invalid port")
@@ -121,7 +123,7 @@ class Scope:
             if not all(isinstance(v, list) and all(isinstance(t, str) for t in v) for v in lists):
                 raise ScopeError("targets and exclude must be lists of text")
             return cls(str(data["client"]), str(data["authorisation"]), *lists, *dates)
-        except (tomllib.TOMLDecodeError, KeyError, ScopeError) as e:
+        except (ValueError, KeyError, ScopeError) as e:     # a ValueError is wrong TOML or no UTF-8
             raise ScopeError(f"{path}: {e if not isinstance(e, KeyError) else f'{e} is missing'}") from e
 
     def check_open(self, today=None):
@@ -156,7 +158,7 @@ class Scope:
 
         Returns {name: its addresses} of the names that were looked up, so that the scan can be held to them.
         """
-        checked = {}
+        checked, lost = {}, {}
         nets = [n for n in (parse_host(e) for e in self.exclude if not e.startswith("*.")) if is_net(n)]
         for text in targets if nets else []:
             host = Target(text).host
@@ -165,6 +167,7 @@ class Scope:
             try:
                 found = socket.getaddrinfo(host, None)
             except (OSError, UnicodeError):
+                lost[host] = True   # a scanner asks DNS itself, later, and nobody would check what it is told then
                 continue
             for *_, where in found:
                 address = ipaddress.ip_address(where[0].split("%")[0])
@@ -172,6 +175,9 @@ class Scope:
                 if any(address.version == n.version and address in n for n in nets):
                     raise ScopeError(f"{host} points to {address}, which is excluded")
                 checked.setdefault(host, {})[str(address)] = True
+        if lost:
+            raise ScopeError(f"{', '.join(list(lost)[:10])}{' and others' if len(lost) > 10 else ''}: DNS gives no address now, so "
+                             "it can't be checked against the excluded addresses. Leave it out")
         return {host: list(found) for host, found in checked.items()}
 
     @staticmethod

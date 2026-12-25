@@ -501,7 +501,7 @@ def set_performance(state):
 def reset():
     """All of it, also when a part can't be reset, such as a bar that does not answer."""
     problems = []
-    for step in (lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
+    for step in (bring_bar, lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
                  lambda: set_dock("bottom"), lambda: set_dock_hiding("none"),
                  lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme(DEFAULT), lambda: set_wallpaper("theme")):
         try:
@@ -512,6 +512,12 @@ def reset():
             problems.append(said(error))
     if problems:
         sys.exit("\n".join(dict.fromkeys(problems)))
+
+
+def bring_bar():
+    """The whole bar again, where the user has deleted a piece of it."""
+    if plasma("""print(%s.every(name => panels().some(p => p.widgets("com.cazonet.valcon." + name).length)));""" % json.dumps(PIECES)) == "false":
+        new_bar()
 
 
 def reset_tiling():
@@ -538,14 +544,22 @@ def renew():
     if older != "true":
         return   # the user has taken the applications away, or moved the new bar
     name = current_theme()
-    # Dark was the theme that Valcon started with.
-    set_theme(name if name in themes() and name != "dark" else DEFAULT)
+    # Dark was the theme that Valcon started with. Whoever chose it has it in the own settings.
+    own = ini(home("XDG_CONFIG_HOME", ".config") / "kdeglobals").get("KDE", "LookAndFeelPackage", fallback="")
+    set_theme(name if name in themes() and (name != "dark" or own == PREFIX + "dark") else DEFAULT)
     state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
     state.mkdir(parents=True, exist_ok=True)
     shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
+    new_bar()
+
+
+def new_bar():
+    """The bar that Valcon comes with, in place of the bars with its parts. What the user put into those comes along."""
     old = json.loads(plasma("""const own = ["panelspacer", "systemtray", "icontasks", "digitalclock", "marginsseparator"].map(name => "org.kde.plasma." + name);
-    const old = {launchers: [], favorites: [], widgets: []};
-    const list = (w, key) => (w.currentConfigGroup = ["General"], [].concat(w.readConfig(key, [])).join(",").split(",").filter(Boolean));
+    const old = {launchers: null, favorites: null, widgets: []};
+    // null: never changed, so the new bar's own come. An empty list stays empty.
+    const list = (w, key) => (w.currentConfigGroup = ["General"], w.readConfig(key, "?") === "?" ? null
+                              : [].concat(w.readConfig(key, [])).join(",").split(",").filter(Boolean));
     for (const p of panels()) {
         const apps = [...p.widgets("com.cazonet.valcon.tasks"), ...p.widgets("org.kde.plasma.icontasks")];
         const falcon = p.widgets("com.cazonet.valcon.launcher");
@@ -555,7 +569,7 @@ def renew():
         for (const w of falcon) {
             old.favorites = list(w, "favorites");
         }
-        if (apps.length || falcon.length) {
+        if (apps.length || falcon.length || p.widgets("com.cazonet.valcon.clock").length || p.widgets("com.cazonet.valcon.power").length) {
             old.widgets.push(...p.widgets().map(w => w.type).filter(type => !own.includes(type) && !type.startsWith("com.cazonet.valcon.")));
             p.remove();
         }
@@ -563,7 +577,7 @@ def renew():
     loadTemplate("com.cazonet.valcon.bar");
     print(JSON.stringify(old));"""))
     for widget, key in (("tasks", "launchers"), ("launcher", "favorites")):
-        if old[key]:
+        if old[key] is not None:
             dock("""const w = p.widgets("com.cazonet.valcon.%s")[0];
                 w.currentConfigGroup = ["General"];
                 w.writeConfig("%s", %s);""" % (widget, key, json.dumps(old[key])))

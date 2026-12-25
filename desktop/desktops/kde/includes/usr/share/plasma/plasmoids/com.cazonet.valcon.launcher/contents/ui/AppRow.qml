@@ -6,7 +6,7 @@ import com.cazonet.valcon as Valcon
 App {
     id: row
 
-    height: 60
+    height: Math.max(60, Math.ceil(sheet.size * 3.8))     // two lines of large letters need more
 
     Rectangle {
         anchors { fill: parent; topMargin: 1; bottomMargin: 1 }
@@ -15,8 +15,7 @@ App {
     }
     Kirigami.Icon {
         id: icon
-        x: 10
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
         width: 44
         height: 44
         source: row.entry.decoration
@@ -29,6 +28,7 @@ App {
             width: parent.width
             text: Valcon.Apps.name(row.app, row.entry.display ?? "")
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft     // also for a name in another script
             elide: Text.ElideRight
             color: Kirigami.Theme.textColor
             renderType: Text.NativeRendering
@@ -39,6 +39,7 @@ App {
             visible: text.length > 0
             text: Valcon.Apps.purpose(row.app, row.entry.description ?? "")
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft     // also for a name in another script
             elide: Text.ElideRight
             color: row.chosen ? Qt.alpha(Kirigami.Theme.textColor, 0.75) : Kirigami.Theme.disabledTextColor
             renderType: Text.NativeRendering

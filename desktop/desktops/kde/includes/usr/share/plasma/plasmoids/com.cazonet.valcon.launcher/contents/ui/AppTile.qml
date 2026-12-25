@@ -8,7 +8,7 @@ App {
     required property int index
     required property var model
     entry: model
-    height: 110
+    height: Math.max(110, sheet.size * 8.4)     // two lines of large letters need more
 
     Rectangle {
         anchors { fill: parent; margins: 3 }

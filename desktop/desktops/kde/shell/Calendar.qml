@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasmoid
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 PlasmaExtras.Representation {
     id: calendar
@@ -19,6 +20,7 @@ PlasmaExtras.Representation {
     readonly property var monthView: ({todayAuxilliaryText: ""})   // for the tooltip of Plasma's clock
     // How many days of the month before stand in the first week, which begins as in the user's region.
     readonly property int before: (first.getDay() - Qt.locale().firstDayOfWeek + 7) % 7
+    readonly property int weeks: Plasmoid.configuration.showWeekNumbers ? 34 : 0     // the width of the numbers of the weeks
     readonly property bool now: year === today.getFullYear() && month === today.getMonth()
     readonly property color soft: Qt.alpha(Kirigami.Theme.textColor, 0.75)
 
@@ -35,14 +37,19 @@ PlasmaExtras.Representation {
         month = today.getMonth();
     }
 
+    // The number of the week with this Thursday in it, as ISO 8601 counts them
+    function week(thursday) {
+        return 1 + Math.floor((Date.UTC(thursday.getFullYear(), thursday.getMonth(), thursday.getDate()) - Date.UTC(thursday.getFullYear(), 0, 1)) / 604800000);
+    }
+
     collapseMarginsHint: true
-    Layout.minimumWidth: 7 * cell + 40
+    Layout.minimumWidth: 7 * cell + weeks + 40
     Layout.maximumWidth: Layout.minimumWidth
     Layout.minimumHeight: content.implicitHeight + 40
     Layout.maximumHeight: Layout.minimumHeight
     focus: true
-    Keys.onLeftPressed: go(-1)
-    Keys.onRightPressed: go(1)
+    Keys.onLeftPressed: go(mirrored ? 1 : -1)
+    Keys.onRightPressed: go(mirrored ? -1 : 1)
     Keys.onUpPressed: go(-12)
     Keys.onDownPressed: go(12)
     Keys.onReturnPressed: home()
@@ -100,7 +107,7 @@ PlasmaExtras.Representation {
         spacing: 0
 
         Words {
-            text: Qt.formatDate(calendar.today, "dddd")
+            text: calendar.today.toLocaleDateString(Qt.locale(), "dddd")
             color: Kirigami.Theme.highlightColor
             font.weight: Font.DemiBold
         }
@@ -139,12 +146,12 @@ PlasmaExtras.Representation {
                 }
             }
             Step {
-                line: "chevron-left"
+                line: calendar.mirrored ? "chevron-right" : "chevron-left"
                 Accessible.name: i18n("Previous month")
                 onClicked: calendar.go(-1)
             }
             Step {
-                line: "chevron-right"
+                line: calendar.mirrored ? "chevron-left" : "chevron-right"
                 Accessible.name: i18n("Next month")
                 onClicked: calendar.go(1)
             }
@@ -152,6 +159,7 @@ PlasmaExtras.Representation {
 
         Grid {
             Layout.topMargin: 6
+            Layout.leftMargin: calendar.weeks
             columns: 7
             Repeater {
                 model: 7
@@ -164,6 +172,9 @@ PlasmaExtras.Representation {
                     text: Qt.locale().dayName((index + Qt.locale().firstDayOfWeek) % 7, Locale.ShortFormat)
                     color: calendar.soft
                     font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.88
+                    fontSizeMode: Text.HorizontalFit     // Arabic has no short names
+                    minimumPointSize: 6
+                    padding: 2
                 }
             }
             Repeater {
@@ -176,6 +187,14 @@ PlasmaExtras.Representation {
                     readonly property bool current: inside && calendar.now && when.getDate() === calendar.today.getDate()
                     width: calendar.cell
                     height: 38
+                    Words {
+                        visible: calendar.weeks > 0 && day.index % 7 === 0
+                        anchors { right: parent.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: visible ? calendar.week(new Date(calendar.year, calendar.month, 1 + day.index - calendar.before + (11 - Qt.locale().firstDayOfWeek) % 7)) : ""
+                        color: Kirigami.Theme.disabledTextColor
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.8
+                        Accessible.name: i18n("Week %1", text)
+                    }
                     Rectangle {
                         anchors.centerIn: parent
                         width: 34
@@ -186,7 +205,7 @@ PlasmaExtras.Representation {
                     }
                     Words {
                         anchors.centerIn: parent
-                        text: day.when.getDate()
+                        text: day.when.getDate().toLocaleString(Qt.locale(), "f", 0)
                         color: day.current ? Kirigami.Theme.highlightedTextColor
                              : !day.inside ? calendar.faint
                              : Qt.locale().weekDays.includes(day.when.getDay()) ? Kirigami.Theme.textColor : calendar.soft
@@ -210,6 +229,41 @@ PlasmaExtras.Representation {
                     elide: Text.ElideRight
                 }
                 Words { text: root.timeForZone(modelData, false) }
+            }
+        }
+
+        RowLayout {
+            Layout.topMargin: 12
+            spacing: 4
+            Repeater {
+                model: [[i18n("Calendar"), "Calendar"], [i18n("Alarms"), "Clock"], [i18n("Notes"), "notes"]]
+                MouseArea {
+                    id: opener
+                    required property var modelData
+                    implicitWidth: name.implicitWidth + 24
+                    implicitHeight: 34
+                    hoverEnabled: true
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: name.text
+                    Accessible.onPressAction: clicked(null)
+                    Keys.onReturnPressed: clicked(null)
+                    Keys.onSpacePressed: clicked(null)
+                    onClicked: {
+                        System.Shell.start("/usr/lib/valcon/day", [modelData[1]]);
+                        root.expanded = false;
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 10
+                        color: Qt.alpha(Kirigami.Theme.textColor, opener.containsMouse || opener.activeFocus ? 0.12 : 0.06)
+                    }
+                    Words {
+                        id: name
+                        anchors.centerIn: parent
+                        text: opener.modelData[0]
+                    }
+                }
             }
         }
     }

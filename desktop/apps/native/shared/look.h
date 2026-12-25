@@ -3,6 +3,7 @@
 #pragma once
 #include <QFrame>
 #include <QLabel>
+#include <QLocale>
 #include <QPalette>
 
 class QBoxLayout;
@@ -12,6 +13,10 @@ class QToolButton;
 namespace Look
 {
 enum Kind { Normal, Title, Heading, Strong, Note, Fixed };
+
+/** For a program whose words are English, whatever the language of the desktop: it stands from left to right, also in
+ *  Arabic or Hebrew, and there with the digits, units and months of English sentences. */
+void english(const QLocale &here = QLocale::system());
 
 /** Text from outside, such as a file's name. Characters that hide or reorder other ones become a visible mark. */
 QString shown(const QString &text);

@@ -7,6 +7,7 @@ tries and what is written down are real. What real programs do has to be tried i
 import json
 import os
 import pathlib
+import shutil
 import socket
 import struct
 import subprocess
@@ -27,7 +28,7 @@ LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-app
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
 from valcon_apps.addon import Problem
-from valcon_windows import apps, inside, look, seal, support
+from valcon_windows import apps, guard, inside, look, seal, support
 
 WINE = r'''#!/usr/bin/python3 -I
 """Plays Wine. What it does depends on the name of the program."""
@@ -44,6 +45,9 @@ if words[0] == "wineconsole":
 name = pathlib.Path(words[-1]).name
 if "only7" in name:
     sys.exit(0 if (home / "version").exists() and (home / "version").read_text() == "win7" else 1)
+if "onlyproton" in name:
+    if not os.path.isdir("/wine/lib/wine/i386-unix"): sys.exit(1)
+    (home / "Files/proton").write_text(" ".join(os.environ.get(n, "-") for n in ("WINEARCH", "WINEDLLPATH")) + " " + os.readlink(drive / "users/steamuser"))
 if "lonely" in name:
     print("0024:err:module:import_dll Library help.dll (which is needed by L\"Z:\\\\x.exe\") not found", file=sys.stderr); sys.exit(53)
 if "made for" in name and not os.path.exists("/dotnet/x64/host/fxr/" + ("8.0.34" if " 8" in name else "10.0.16")):
@@ -66,13 +70,26 @@ if "crash" in name and "VALCON_ROOM" not in os.environ:
     print("wine: Unhandled page fault on read access to 00122000 at address 7A501581", file=sys.stderr); sys.exit(5)
 if "saves" in name:
     (drive / "users/windows/Desktop").mkdir(parents=True, exist_ok=True)
-    for place in ("Desktop/picture.png", "Desktop/x.ini"): (drive / "users/windows" / place).write_text("x")
+    for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.url"):
+        (drive / "users/windows" / place).parent.mkdir(parents=True, exist_ok=True)
+        (drive / "users/windows" / place).write_text("x")
 if "link" in name:
     for asked in [subprocess.Popen(["xdg-open", "https://example.com/a?b=1"]) for n in range(20)]: asked.wait()
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
 if "trap" in name:
     trap = home / "Files/sub/letter.pdf.desktop"
-    trap.parent.mkdir(); trap.write_text("[Desktop Entry]"); trap.chmod(0o755)
+    trap.parent.mkdir(exist_ok=True); trap.write_text("# x\n[Desktop Entry]"); trap.chmod(0o755)
+    time.sleep(20)
+    (home / "Files/late").touch()
+if "tool" in name:
+    tool = home / "Files/tool.exe"
+    tool.write_text("MZ"); tool.chmod(0o755)
+    time.sleep(1)
+if "links" in name:
+    (home / "Files/photos").symlink_to("../.local/share/valcon-windows/apps")
+    (home / "Files/letter").symlink_to("/proc/self/root/etc/passwd")
+    (home / "Files/later").symlink_to("/proc/999999999/root/etc/passwd")
+    (home / "Files/good").symlink_to("hello")
 if "slow" in name:
     time.sleep(4)
 if "attack" in name:
@@ -137,6 +154,10 @@ class Base(unittest.TestCase):
         patch = mock.patch.object(apps, "tell", lambda title, text="", icon="": self.told.append((title, text)))
         patch.start()
         self.addCleanup(patch.stop)
+        ask = apps.with_proton   # the question whether to get it would wait for an answer
+        patch = mock.patch.object(apps, "with_proton", lambda app, title, text: ask(app, title, text) if support.ready(proton=True) else self.told.append((title, text)))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def file(self, name, folder=None, **how):
         path = (folder or self.downloads) / name
@@ -176,6 +197,13 @@ class TestLook(Base):
         for at in range(60, 420, 3):
             path.write_bytes(whole[:at] + b"\xff\xff\xff\xff" + whole[at + 4:])
             look.look(path), look.imports(path), look.product(path)
+
+    def test_what_is_an_installer(self):
+        for name, more, expected in (("thing.exe", b"Nullsoft", True), ("Thing Portable 1.2.exe", b"Nullsoft", False), ("ThingPortable_1.paf.exe", b"", True),
+                                     ("Thing-setup-portable.exe", b"", True), ("thing.exe", b"", False)):
+            path = self.downloads / name
+            path.write_bytes(program(more=more))
+            self.assertIs(look.installs(path), expected, name)
 
     def test_what_lies_beside(self):
         game = self.file("game.exe", HOME / "Games/One", needs=("KERNEL32.dll", "Help.dll"))
@@ -220,9 +248,8 @@ class TestApps(Base):
         entries = sorted(apps.MENU.iterdir())
         self.assertEqual(len(entries), 2)
         first = entries[0].read_text().split("\n")
-        self.assertEqual(sum(line.startswith("Exec=") for line in first), 1)
-        self.assertEqual(sum(line.startswith("[") for line in first), 1)
-        self.assertIn(f"Exec=/usr/bin/valcon-windows start {'a' * 24} 0", first)
+        self.assertEqual([line for line in first if line.startswith(("Exec=", "["))],
+                         ["[Desktop Entry]", f"Exec=/usr/bin/valcon-windows start {app.key} 0", "[Desktop Action proton]", f"Exec=/usr/bin/valcon-windows start --with proton {app.key} 0"])
         self.assertIn("TryExec=/usr/bin/valcon-windows", first)
         self.assertIn("Name=Back\\\\nslash", entries[1].read_text())
         app.got_programs([{"name": "Other", "path": "c.lnk", "icon": ""}])
@@ -244,7 +271,10 @@ class TestApps(Base):
             self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         self.assertFalse(apps.may_show_folder("/etc/a.exe"))
         (HOME / ".config").mkdir()   # a desktop in German
-        (HOME / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Heruntergeladenes"\nXDG_DOCUMENTS_DIR="$HOME/Data/Dokumente"\n')
+        (HOME / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Heruntergeladenes"\nXDG_DOCUMENTS_DIR="$HOME/Data/Dokumente"\n'
+                                                      f'XDG_MUSIC_DIR="/run/media/{HOME.name}/Disk/Music"\n')
+        self.assertFalse(apps.may_show_folder(f"/run/media/{HOME.name}/Disk/Music/a.exe"))
+        self.assertTrue(apps.may_show_folder(f"/run/media/{HOME.name}/Disk/Tools/a.exe"))
         for path, may in (("Heruntergeladenes/a.exe", False), ("Heruntergeladenes/One/a.exe", True), ("Data/Dokumente/a.exe", False), ("Data/a.exe", True)):
             self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         (HOME / "engagements/acme").mkdir(parents=True)
@@ -265,6 +295,16 @@ class TestApps(Base):
         apps.LEARNED.write_text("[")
         self.assertEqual(apps.learned(), {})
 
+    def test_wine_or_proton(self):
+        for n, (choice, way, learned, expected) in enumerate((("", None, None, None), ("", "Windows 7", "Proton", "Windows 7"), ("", None, "Proton", "Proton"), ("", "Proton", None, "Proton"),
+                                               ("Wine", "Proton", "Proton", None), ("Wine", "Windows 7", None, "Windows 7"), ("Proton", "Windows 7", None, "Proton"))):
+            with self.subTest(choice=choice, way=way, learned=learned), mock.patch.object(apps, "learned", lambda: {"tool": learned} if learned else {}):
+                self.assertEqual(self.app(f"{n:024x}", choice=choice).way("tool", way), expected)
+        app = self.app(way="Windows 10", product="tool")
+        app.proton = False
+        apps.heard(app, {"event": "worked", "way": "Proton"}, "x.exe", None)   # a program can't have itself moved there
+        self.assertEqual(app.known["way"], "Windows 10")
+
     def test_the_main_program_names_the_app(self):
         for product, names, main in (("peazip", ["Add to archive...", "PeaZip"], "PeaZip"), ("scribus", ["Scribus 1.6 (console)", "Scribus 1.6"], "Scribus 1.6"),
                                      ("", ["B", "A"], "B"), ("other", ["B", "A"], "B")):
@@ -279,7 +319,7 @@ class TestApps(Base):
         self.assertEqual(apps.of_file(path).key, app.key)
         with mock.patch.object(support, "ready", lambda: HOME):
             self.assertFalse(apps.opens_at_once(path))
-            with mock.patch.object(apps, "run", lambda app, order, base, facts, *more: app.save(**facts)):
+            with mock.patch.object(apps, "run", lambda app, order, facts, *more: app.save(**facts)):
                 apps.open_file(path)
             self.assertTrue(apps.opens_at_once(path))
         app = apps.App(app.key)
@@ -369,6 +409,25 @@ class TestInside(unittest.TestCase):
             self.assertFalse(inside.only_a_document(shortcut))
 
 
+    def test_what_single_programs_need(self):
+        """By the name of the file, or of the entry in the Start menu, and also when another way is tried."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, got = pathlib.Path(folder), []
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.quiet, starter.say = [], lambda **what: None
+            starter.attempt = lambda command, more, *rest: got.append(more) or ""
+            for name in ("GnuCash.lnk", "MuseScore4.exe", "other.exe"):
+                (place / name).touch()
+                with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"):
+                    starter.start({"path": place / name})
+            # They were found with Wine's own way to 3D and to letters.
+            with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"), mock.patch.object(inside, "proton", lambda: True):
+                starter.start({"path": place / "GnuCash.lnk"})
+        self.assertEqual(got.pop(), {})
+        self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
+                               *(more for _version, more in inside.WAYS.values())])
+
+
 class TestNet(Base):
     def test_which_version(self):
         for kind, wanted, versions in (("x64", 3, [8]), ("x64", 8, [8]), ("x86", 9, [8, 10]), ("x64", 11, []), ("arm64", 8, [])):
@@ -413,6 +472,56 @@ class TestSeal(Base):
             (base / "wine/bin" / name).chmod(0o755)
         if not pathlib.Path(seal.INSIDE[2]).exists():
             self.skipTest("needs Valcon's files in /usr/lib")
+
+    @staticmethod
+    def add_proton():
+        """The play Wine again, in the form that Proton has."""
+        shutil.copytree(support.ready(), base := support.PLACE / f"proton-{support.PROTON_VERSION}")
+        (base / "wine/lib/wine/i386-unix").mkdir(parents=True)
+
+    def test_proton_when_wine_fails(self):
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        with mock.patch.object(support, "add_proton") as get:   # it is large, so the user is asked
+            with mock.patch.object(apps, "with_proton", return_value=False) as ask:
+                apps.open_file(path)
+            ask.assert_called_once()
+            get.assert_not_called()
+            app = apps.of_file(path)
+            self.assertEqual((app.known["proton"], app.home.exists(), apps.apps()), (True, False, []))
+            with mock.patch.object(apps, "with_proton", return_value=True):
+                get.side_effect = self.add_proton
+                apps.open_file(path)
+            get.assert_called_once()
+        self.assertEqual((apps.FILES / "proton").read_text(), "wow64 /wine/lib/vkd3d:/wine/lib/wine windows")
+        self.assertEqual((apps.of_file(path).known["way"], apps.learned()), ("Proton", {"goodtool": "Proton"}))
+        self.told.clear()
+        apps.open_file(self.file("next onlyproton.exe", product="Good Tool 2.0", subsystem=3))   # the next version starts right
+        self.assertEqual(self.told, [])
+        # By itself, now that Proton is here.
+        apps.open_file(other := self.file("other onlyproton.exe", product="Other 1.0", subsystem=3))
+        self.assertEqual(([title for title, *_ in self.told], apps.of_file(other).known["way"]), (["Trying Other 1.0 with Proton"], "Proton"))
+        # Nor does Proton run everything.
+        self.told.clear()
+        apps.open_file(self.file("quiet.exe"))
+        self.assertEqual([title for title, *_ in self.told], ["Trying quiet with Proton", "quiet closed again"])
+        apps.remove_all()
+        self.assertFalse(support.PLACE.exists())
+
+    def test_the_user_chooses_proton(self):
+        self.add_proton()
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        apps.open_file(path, choice="proton")
+        app = apps.of_file(path)
+        self.assertEqual((app.known["choice"], app.known["way"], list(app.offers())), ("Proton", "Proton", ["wine", "best"]))
+        entry = app.entry(0).read_text()
+        self.assertIn(f"\nActions=wine;best;\n\n[Desktop Action wine]\nName=Open with Wine from now on\nExec=/usr/bin/valcon-windows start --with wine {app.key} 0\n", entry)
+        apps.choose(app.key, "wine")
+        self.told.clear()
+        apps.start(app.key, 0)
+        self.assertEqual([title for title, *_ in self.told], ["Good Tool 1.0 did not start"])   # and it is not tried with Proton against the user's word
+        apps.choose(app.key, "best")
+        app = apps.of_file(path)
+        self.assertEqual((app.proton_next(), list(app.offers())), (True, ["wine"]))
 
     def test_a_program_that_attacks(self):
         listeners = []
@@ -488,7 +597,8 @@ class TestSeal(Base):
         apps.open_file(path)
         app = apps.of_file(path)
         self.assertEqual(self.told[0][0], "Good Paint 1.0 closed again")   # the play Wine shows no window
-        self.assertEqual((sorted(file.name for file in apps.FILES.iterdir()), apps.apps()), (["picture.png"], []))
+        self.assertEqual((sorted(file.name for file in apps.FILES.iterdir()), apps.apps()), (["Trip", "picture.png"], []))
+        self.assertTrue((apps.FILES / "Trip/day 1/photo.png").exists())
         app = apps.App(app.key)
         app.save(worked=True, file=str(path))
         app.show()
@@ -518,15 +628,139 @@ class TestSeal(Base):
         apps.open_file(path)
         self.assertEqual((apps.of_file(path).known["way"], apps.learned()), ("Windows 10", {}))
 
+    def test_the_guard(self):
+        """Folders without end don't stop it, and everybody hears of a trap, whoever finds it."""
+        folder, private, heard = HOME / "shared", HOME / "private", []
+        folder.mkdir()
+
+        def soon(what, expected):
+            end = time.monotonic() + 10
+            while what() != expected and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual(what(), expected)
+        guards = [guard.Guard(folder, private, lambda n=n: heard.append(n)) for n in range(3)]
+        (folder / "tool.exe").write_text("MZ")
+        (folder / "tool.exe").chmod(0o755)
+        soon(lambda: (folder / "tool.exe").stat().st_mode & 0o777, 0o644)
+        at = os.open(folder, os.O_RDONLY)
+        for _ in range(1100):
+            os.mkdir("d", dir_fd=at)
+            next, _old = os.open("d", os.O_RDONLY, dir_fd=at), os.close(at)
+            at = next
+        os.close(at)
+        time.sleep(.5)
+        self.assertEqual(heard, [])
+        deep = folder.joinpath(*"d" * 1100) / "deep.desktop"
+        deep.write_text("[Desktop Entry]")
+        deep.chmod(0o755)
+        soon(lambda: (deep.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        late = folder / "late.desktop"
+        late.write_text("[Desktop Entry]")
+        late.chmod(0o755)
+        soon(lambda: (late.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        for one in guards:
+            one.close()
+        guards = guard.Guard(folder, private, lambda: heard.append("again"))   # the next start works, and is not blamed
+        time.sleep(.2)
+        guards.close()
+        self.assertEqual(sorted(heard), [0, 1, 2])
+
+    def test_the_guard_and_folders_without_rights(self):
+        folder, private, heard = HOME / "shared", HOME / "private", []
+        for mode in (0, 0o100, 0o200, 0o300, 0o400, 0o444, 0o600):
+            inner = folder / oct(mode) / "inner"
+            inner.mkdir(parents=True)
+            for place in (inner, inner.parent):
+                (place / "x.desktop").write_text("[Desktop Entry]")
+                (place / "x.desktop").chmod(0o755)
+                place.chmod(mode)
+        shut = folder / "links"   # nothing can be deleted in it
+        shut.mkdir()
+        (shut / "out").symlink_to(private)
+        shut.chmod(0o500)
+        folder.chmod(0)
+        one = guard.Guard(folder, private, lambda: heard.append(1))
+        try:
+            files = list(folder.rglob("x.desktop"))
+            self.assertEqual((len(files), {file.stat().st_mode & 0o777 for file in files}), (14, {0o644}))
+            self.assertEqual((os.path.lexists(shut / "out"), heard), (False, []))
+            later = files[0].parent
+            files[0].chmod(0o755)
+            later.chmod(0o300)
+            end = time.monotonic() + 10
+            while not heard and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual((heard, files[0].stat().st_mode & 0o777), ([1], 0o644))
+        finally:
+            one.close()
+            subprocess.run(["chmod", "-R", "u+rwX", str(folder)], check=True)   # for whoever tidies up
+
+    def test_the_guard_and_very_deep_folders(self):
+        """Linux opens no name of more than 4096 signs, but two links can lead there."""
+        folder, private = HOME / "shared", HOME / "private"
+        folder.mkdir()
+        at, name = os.open(folder, os.O_RDONLY), "d" * 200
+        for _ in range(40):
+            os.mkdir(name, dir_fd=at)
+            inner, _old = os.open(name, os.O_RDONLY, dir_fd=at), os.close(at)
+            at = inner
+        file = os.open("x.desktop", os.O_WRONLY | os.O_CREAT, 0o755, dir_fd=at)
+        os.write(file, b"[Desktop Entry]")
+        os.fchmod(file, 0o755)
+        os.symlink(private / "not-there-yet", "link", dir_fd=at)
+        guard.Guard(folder, private, None).close()
+        self.assertNotIn("link", os.listdir(at))
+        self.assertEqual(os.fstat(file).st_mode & 0o777, 0o644)
+        os.close(file), os.close(at)
+
+    def test_the_guard_follows_no_link(self):
+        """Even if the shared folder itself becomes one."""
+        folder, private, mine, heard = HOME / "shared", HOME / "private", self.file("mine", HOME / "bin"), []
+        folder.mkdir()
+        mine.chmod(0o755)
+        one = guard.Guard(folder, private, lambda: heard.append(1))
+        folder.rename(HOME / "gone")
+        folder.symlink_to(HOME / "bin")
+        end = time.monotonic() + 10
+        while not heard and time.monotonic() < end:
+            time.sleep(.05)
+        one.close()
+        self.assertEqual((heard, mine.stat().st_mode & 0o777), ([1], 0o755))
+
+    def test_a_shared_folder_on_another_disk(self):
+        disk = HOME / "disk"
+        disk.mkdir()
+        apps.FILES.symlink_to(disk)
+        apps.open_file(self.file("tool.exe"))
+        self.assertEqual((disk / "tool.exe").stat().st_mode & 0o777, 0o644)
+
+    def test_fonts_with_the_same_name(self):
+        folder = HOME / "fonts"
+        for name in ("one/A.ttf", "two/A.ttf", "two/B.otf"):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).touch()
+        with mock.patch.object(seal, "FONTS", str(folder)):
+            links = [word for before, word in zip(seal.fonts(), seal.fonts()[1:]) if before == "--symlink"]
+        self.assertEqual(links, ["/fonts/one/A.ttf", "/fonts/two/B.otf"])
+
     def test_what_it_saves_can_not_run(self):
         apps.FILES.mkdir()
         mine = self.file("mine", HOME / "bin")
         mine.chmod(0o755)
         (apps.FILES / "to mine").symlink_to(mine)
         (apps.FILES / "folder").symlink_to(HOME / "bin")
+        apps.open_file(self.file("tool.exe"))
+        self.assertEqual((apps.FILES / "tool.exe").stat().st_mode & 0o777, 0o644)
+        self.assertNotIn("was closed", str(self.told))
         apps.open_file(self.file("trap.exe"))
+        self.assertIn("trap was closed", [title for title, _text in self.told])
+        self.assertFalse((apps.FILES / "late").exists())
         self.assertEqual((apps.FILES / "sub/letter.pdf.desktop").stat().st_mode & 0o777, 0o644)
         self.assertEqual(mine.stat().st_mode & 0o777, 0o755)
+        apps.open_file(self.file("links.exe"))
+        left = {path.name for path in apps.FILES.iterdir() if path.is_symlink()}
+        self.assertLessEqual(left, {"to mine", "folder", "good"})
+        self.assertLessEqual({"to mine", "folder"}, left)
 
     def test_without_landlock(self):
         with mock.patch.object(seal, "close_sockets_and_keys", side_effect=OSError(38, "Landlock")), self.assertRaisesRegex(Problem, "6.12"):

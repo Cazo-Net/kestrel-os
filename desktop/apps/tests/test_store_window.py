@@ -659,7 +659,8 @@ class TestWindow(unittest.TestCase):
                     self.w.come("open=/nowhere/part.stl")
                     self.assertIn(says, page().words)
             self.w.come("open=mailto:<b>me</b>@example.org")
-            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again.")
+            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again."
+                                           " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps.")
             self.assertFalse([b for b in page().findChildren(look.Pill) if "Inspect" in b.text()])
             self.w.come("open=/nowhere/letter.exe")
             self.assertIn("for Windows", page().words)
@@ -699,6 +700,17 @@ class TestWindow(unittest.TestCase):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
+    def test_start_an_app_for_windows(self):
+        for known, words in (({"programs": [{"name": "A"}]}, ["start", "a" * 24, "0"]), ({"alone": True, "file": "/x/a.exe"}, ["start", "a" * 24, "0"]),
+                             ({"file": "/x/a.exe"}, ["open", "/x/a.exe"])):
+            app = mock.Mock(key="a" * 24, known=known, first=0)
+            with mock.patch.object(window.for_windows, "App", return_value=app), mock.patch.object(window.QProcess, "startDetached") as start, \
+                    mock.patch.dict(os.environ):
+                os.environ.pop("VALCON_CLIENT", None)
+                LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
+            command, arguments = start.call_args[0]
+            self.assertEqual((command, arguments[-len(words) - 1:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", *words]))
+
     def test_run_a_program_for_windows(self):
         """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
         place = pathlib.Path(home.name) / "Games/One/Thing.exe"
@@ -720,12 +732,18 @@ class TestWindow(unittest.TestCase):
             self.w.come(f"open={place}")
             self.assertIn("“Thing_Data” beside it", said())
             self.assertEqual(self.pills(), ["Run it", "Inspect this file"])
-            with mock.patch.object(window.support, "ready", lambda: pathlib.Path("/x")):
+            with mock.patch.object(window.support, "ready", lambda proton=False: None if proton else pathlib.Path("/x")):
                 started.clear()
                 self.pill("Run it").click()
                 self.assertEqual(started[0][1][-5:], ["open", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app = window.for_windows.App(window.windows_file.key(place))
                 app.place.mkdir(parents=True)
+                app.save(proton=True)   # it did not run in Wine
+                self.w.come(f"open={place}")
+                self.assertIn("Proton is 599 MB", said())
+                started.clear()
+                self.pill("Run it with Proton").click()
+                self.assertEqual(started[0][1][-6:], ["open", "--with", "proton", "--key", window.windows_file.key(place), str(place)])
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])
                 self.w.come(f"open={place}")
                 self.assertEqual(self.pills(), ["Open Good <b>App</b>", "Install it again", "Inspect this file"])
@@ -735,6 +753,14 @@ class TestWindow(unittest.TestCase):
                 self.assertIn("Windows support", self.cards())
                 self.w.open_app(self.cards()["Good <b>App</b>"].item)
                 self.assertIn("Remove", self.pills())
+                # What runs it is the user's choice.
+                self.w.show_about()
+                self.pill("Open it with Proton from now on").click()
+                self.until(lambda: "Open it with what Valcon chooses from now on" in self.pills())
+                self.shot("windows-proton")
+                self.assertEqual(window.for_windows.App(app.key).known["choice"], "Proton")
+                self.pill("Open it with what Valcon chooses from now on").click()
+                self.until(lambda: "Open it with Proton from now on" in self.pills())
                 self.w.start_removing(self.w.item, self.w.item.offers[0])
                 self.wait()
                 self.assertEqual(self.log()[-1], f"windows remove {app.key}")

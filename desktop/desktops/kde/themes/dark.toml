@@ -22,9 +22,3 @@ cyan = "#86C2C8"
 
 [wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
 name = "Desert"
-# The first-start setup still draws its background with these, see setup/background.py.
-sky = ["#4E3734", "#B05D2D", "#F38E2C"]   # top, middle, horizon
-sun = ["#FFB52E", "#F4602A"]   # top, bottom
-hills = ["#5C3C30", "#25242F", "#111825", "#090F1A"]   # far to near
-lines = "#C2743A"
-falcon = "#0B101A"

@@ -193,13 +193,19 @@ def main():
         for box in w.side.findChildren(QCheckBox):      # the same file, as other checks saw it
             box.setChecked(box.isVisible() and "/.env" in box.toolTip())
         press("Add it")
-        check("One file is one finding", not [i for i in r.issues if i["at"].endswith("/.env") and not i["reported"]])
+        check("One file is one finding", not [i for i in r.issues if i["host"] == issue["host"] and i["at"].endswith("/.env") and not i["reported"]])
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
         opened = []
         w.open_file = opened.append
         w.report_button.click()
         if a.bounty:
             press("Make a PDF instead")
+        app.processEvents()
+        ticks = [b for b in w.side.findChildren(QCheckBox) if b.isVisible()]
+        if ticks:       # the report names a file with passwords, so a person has to look first
+            check("It asks to look at the report's lines first", not opened and ticks[0].text() == "I checked this")
+            ticks[0].setChecked(True)
+            press("Create PDF")
         shot("8-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"

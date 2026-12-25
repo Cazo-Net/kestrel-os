@@ -17,7 +17,9 @@ BOOT = pathlib.Path("/boot")
 SAVED = BOOT / "valcon-undo"
 MENU = BOOT / "grub/valcon-undo.cfg"
 GRUBENV = "/boot/grub/grubenv"
-PINS = "etc/apt/preferences.d/valcon-undo"
+# apt takes the first file that names a package, and valcon-linux.pref names Linux and the graphics parts.
+PINS = "etc/apt/preferences.d/00-valcon-undo"
+OLD_PINS = "etc/apt/preferences.d/valcon-undo"    # until 25 December 2026
 STATE = pathlib.Path("/var/lib/valcon-undo")
 RUN = pathlib.Path("/run/valcon-undo")
 UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
@@ -41,6 +43,8 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cup
                "etc/cron.deny", "var/lib/valcon-gaming/account-made",
                # The login screen has the colors of the desktop's theme.
                "usr/share/sddm/themes/valcon/theme.conf.user")
+# Each version of the older Linux is a package with a name of its own, see /usr/lib/valcon/older-linux.
+OLDER_LINUX = re.compile(r"linux-image-6\.12\.\d+\+deb13(\.\d+)?-amd64(:amd64)?")
 # A firewall that is on now stays on, and what doesn't listen on the network now stays quiet.
 FIREWALLS = ("firewalld", "netfilter-persistent", "nftables", "ufw")
 LISTENERS = ("avahi-daemon", "nmbd", "smbd", "ssh")
@@ -175,10 +179,11 @@ def planned():
 
 def blocked(root=pathlib.Path("/")):
     """Updates that were undone and must not return, as {(package, version)}."""
-    try:
-        return set(re.findall(r"^Package: (\S+)\nPin: version (\S+)$", (root / PINS).read_text(), re.M))
-    except OSError:
-        return set()
+    found = set()
+    for file in (PINS, OLD_PINS):
+        with contextlib.suppress(OSError):
+            found |= set(re.findall(r"^Package: (\S+)\nPin: version (\S+)$", (root / file).read_text(), re.M))
+    return found
 
 
 def write_menu(found):
@@ -412,13 +417,20 @@ def newer(a, b):
 def block(root, versions):
     """Refuse these versions, as {(package, version)}, as far as they are newer than what is installed."""
     now = installed(root)
-    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(versions) if n in now and newer(v, now[n])]
+    older = None  # the newest of the older Linux
+    for name, version in now.items():
+        if OLDER_LINUX.fullmatch(name) and (older is None or newer(version, older)):
+            older = version
+    # What an update replaced. None for a package that only came with the update: its owner may want it again.
+    before = {n: now.get(n) or (older if OLDER_LINUX.fullmatch(n) else None) for n, _ in versions}
+    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(versions) if before[n] and newer(v, before[n])]
     if lines:
         (root / PINS).parent.mkdir(exist_ok=True)
         write(root / PINS, "# Updates that were undone. Newer versions install as usual.\n"
               "# \"valcon-undo allow\" removes this file.\n\n" + "\n".join(lines))
     else:
         (root / PINS).unlink(missing_ok=True)
+    (root / OLD_PINS).unlink(missing_ok=True)
 
 
 def block_updates(old, new):
@@ -738,7 +750,8 @@ def main():
         return
     need_root()
     if a.command == "allow":
-        pathlib.Path("/", PINS).unlink(missing_ok=True)
+        for file in (PINS, OLD_PINS):
+            pathlib.Path("/", file).unlink(missing_ok=True)
         print("The updates that were undone can install again.")
         return
     available()

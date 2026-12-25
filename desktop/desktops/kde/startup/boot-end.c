@@ -398,7 +398,11 @@ int main(int arguments, char **argument)
 		/* A virtual machine may have been paused just now, and its clock then jumps. */
 		if (due > now() + 1)
 			due = now() + tick * step;
-		usleep(drawing ? (due - now()) * 1e6 > 0 ? (due - now()) * 1e6 : 0 : 2e5);
+		/* The clock is read once: a second look can come after the time that is due, and a pause below zero
+		   becomes one of 71 minutes, in which the boot screen's program and all that waits for it stand still. */
+		double pause = drawing ? due - now() : .2;
+		if (pause > 0)
+			usleep(pause * 1e6);
 	}
 
 	/* The mark alone waits behind everything that comes and goes from now on. */

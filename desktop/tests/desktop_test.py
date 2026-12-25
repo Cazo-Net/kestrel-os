@@ -254,10 +254,11 @@ def main():
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
         # These would take the processor away from the login screen. A Debian update can move them back.
+        # An installed system has eight: automatic updates are off in the live system.
         rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
                          "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
                          " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|thermald|udisks|unattended'")
-        check("Services that can wait start after the login screen", out.split() == ["active", "active", "8"], " ".join(out.split()))
+        check("Services that can wait start after the login screen", out.split() == ["active", "active", "7"], " ".join(out.split()))
         rc, out = vm.run("journalctl --user -b -o cat -u plasma-ksplash.service")
         check("The loading screen stays until the bars are there", rc == 0 and "Finished" in out and "bars came in time" not in out, out[-200:])
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
@@ -278,6 +279,8 @@ def main():
         rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
                          " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
         check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
+        rc, out = vm.run("grep '^x-scheme-handler/mailto=' /usr/share/applications/mimeinfo.cache")
+        check("Firefox and GTK apps know which app opens what", "valcon-store.desktop" in out, out)
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")

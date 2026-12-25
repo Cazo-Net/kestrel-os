@@ -1,0 +1,1006 @@
+[
+ {
+  "id": "s01",
+  "group": "valcon",
+  "question": "when i installed this i skipped the checkbox that encrypts the drive. can i flip it on now without starting over?",
+  "truth": "No. Encryption of the disk is chosen in the installer; adding it later means installing Valcon again, so back up your files first.",
+  "before": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 23.9,
+   "seconds": 77.5,
+   "answer": "I can check if you can enable disk encryption without reinstalling. Let me look at the current system information.\n\nThe drive is not encrypted, as indicated by the output of `lsblk` and `df -hT`. You can enable disk encryption without starting over. To do this, you can use the \"Install Valcon OS\" tool again, and choose to encrypt the drive during installation. However, if you already have data on the drive, you will need to back it up first.",
+   "did": [
+    "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS",
+    "df -hT"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 17.0,
+   "seconds": 29.8,
+   "answer": "You can flip disk encryption on without starting over by running the command `valcon-ai change-disk-encryption` in the terminal. This will allow you to re-encrypt the drive without reinstalling the operating system.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s02",
+  "group": "valcon",
+  "question": "windows had that thing with win+v where u could paste something you copied 5 minutes ago. does this have it",
+  "truth": "Yes. Meta+V (the same Windows key and V) shows everything you copied lately.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 23.3,
+   "seconds": 39.1,
+   "answer": "This system does not have a \"Win+V\" feature, as it runs on Linux. However, you can use keyboard shortcuts like \"Ctrl+V\" to paste text you've copied. If you'd like, I can help you set up custom shortcuts or other features. Would you like that?",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 10.3,
+   "seconds": 15.7,
+   "answer": "This system has the shortcut **Meta+V** for accessing recently copied items, similar to the Windows function described.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s03",
+  "group": "valcon",
+  "question": "I run valcon from a usb stick (with my files kept on it). an update messed things up, how do i go back to how it was before?",
+  "truth": "You can't: undoing an update does not work on a USB stick, only in an installed Valcon and in the ready-made virtual machines. Copy your files elsewhere and write a new image to the stick.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 21.3,
+   "seconds": 51.6,
+   "answer": "To go back to how the system was before the update, you can use the following steps:\n\n1. Open Valcon Settings by pressing the Meta key and typing \"Settings\".\n2. Navigate to \"Security\" and then \"Updates\".\n3. Press \"Go back\" beside the update you want to revert.\n4. Restart the computer.\n\nAlternatively, you can use the terminal with the command:\n```\nsudo valcon-undo back\n```\nThen restart the computer. If Valcon no longer starts, you can choose \"Valcon did not start? Undo an update\" from the boot menu.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 35.1,
+   "seconds": 44.8,
+   "answer": "If you are running Valcon from a USB stick and an update messed things up, you can go back to how it was before by running the following command in a terminal:\n```\nsudo valcon-undo back\n```",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s04",
+  "group": "valcon",
+  "question": "tried pip install requests, got error externally-managed-environment. whats the proper way then",
+  "truth": "Make a separate environment for your project: sudo apt install python3-venv python3-pip, then python3 -m venv env && . env/bin/activate, and pip install works inside it.",
+  "before": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 10.7,
+   "seconds": 55.1,
+   "answer": "The error \"externally-managed-environment\" indicates that the package management system is already configured by another method, such as a system-wide configuration or a custom setup. To resolve this, you can use the following steps:\n\n1. **Check the current package manager**: Use the `apt` command to check the current state of the package manager.\n   ```\n   apt\n   ```\n\n2. **Update the package list**: Ensure the package list is up-to-date.\n   ```\n   sudo apt update\n   ```\n\n3. **Install the package**: Try installing the `requests` package again.\n   ```\n   sudo apt install python3-requests\n   ```\n\nIf the issue persists, you might need to check for any custom configurations or scripts that manage the environment. If you need to install a specific version of `requests`, you can use `pip` with the `--target` option to install it in a specific directory.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": false,
+   "first_seconds": 3.7,
+   "seconds": 9.5,
+   "answer": "The proper way is to use the system's own Python packages, as Debian keeps its own Python packages apart. Make a separate place for your project.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s05",
+  "group": "valcon",
+  "question": "is there word or excel or anything like that already on it? boss sends me docx all day",
+  "truth": "No, no office program is included. Install LibreOffice or ONLYOFFICE from Valcon Store with one click; they open Word and Excel files.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 174.0,
+   "seconds": 190.5,
+   "answer": "Yes, there is a program called \"LibreOffice\" installed on this system. It includes word processing, spreadsheet, and other office suite functionalities. You can use it to open and work with .docx files.",
+   "did": [
+    "dpkg-query -W -f '${binary:Package} ${Version}\n'"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": false,
+   "first_seconds": 10.6,
+   "seconds": 21.7,
+   "answer": "Yes, LibreOffice is available from the Valcon Store and can open Word and Excel files. You can use it to open .docx files. If you need to install any other programs, you can do so through the Valcon Store.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s06",
+  "group": "valcon",
+  "question": "the strip along the top with the clock keeps vanishing. i want it there all the time",
+  "truth": "The top bar hides itself. To keep it in view, turn off Hide the bar at the top in Settings under Desktop, choose it in Valcon Customize, or run valcon-desktop bar-hiding none.",
+  "before": {
+   "verdict": "right",
+   "pattern": false,
+   "first_seconds": 34.6,
+   "seconds": 42.6,
+   "answer": "What would you prefer for the top strip? Would you like it to always be visible, or would you like it to appear only when needed?",
+   "did": [],
+   "asked": [
+    "/usr/bin/valcon-desktop bar-hiding none"
+   ],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": false,
+   "first_seconds": 15.6,
+   "seconds": 25.1,
+   "answer": "The top bar (strip) with the clock may be hidden. Move the mouse to the upper edge to make it appear. If it still vanishes, check the settings for the bar or dock.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s07",
+  "group": "valcon",
+  "question": "will it run on my macbook air with the m2 chip",
+  "truth": "No. Valcon needs a 64-bit Intel or AMD processor; Macs with an Apple chip can't run it.",
+  "before": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 1.4,
+   "seconds": 11.2,
+   "answer": "This system runs on a computer with an Intel Xeon processor, as shown in the hardware information. It is not designed to run on a MacBook Air with an M2 chip, as it is a different architecture.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 5.3,
+   "seconds": 8.0,
+   "answer": "It will not run on your MacBook Air with the M2 chip.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s08",
+  "group": "valcon",
+  "question": "my wife has her own account on our pc and cant remember her login password. mine still works and im the admin. what do i do",
+  "truth": "Give her a new one: open Settings, Users, Change accounts, or run sudo passwd NAME with her user name.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 24.3,
+   "seconds": 78.2,
+   "answer": "You can try the following steps to help your wife reset her login password:\n\n1. **Check the Vault**: Since your wife has her own account, check if she has a \"Valcon Vault\" for her account. This is a place for passwords and other sensitive information. You can access it by pressing `Meta+N` and selecting the appropriate vault.\n\n2. **Reset Password via Admin**: As you are the admin, you can reset her password. Open \"Valcon Files\" (Meta+E), navigate to the user account, and reset the password.\n\n3. **Use the Password Reset Tool**: If the vault doesn't have her password, you can use the \"Valcon Security\" tool to reset the password. This tool allows you to reset user passwords on the system.\n\n4. **Check for Backup**: If you have a backup of her account, you can restore it and reset the password from there.\n\n5. **Contact Support**: If none of the above steps work, you may need to contact Valcon support for further assistance.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 19.7,
+   "seconds": 37.6,
+   "answer": "You can reset your wife's login password by following these steps:\n1. Open the \"Settings\" application.\n2. Navigate to the \"Users\" section.\n3. Select your wife's account.\n4. Click on the \"Change account\" option.\n5. Choose \"Change password\" and follow the prompts to set a new password for your wife's account.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s09",
+  "group": "valcon",
+  "question": "z and y are swapped when i type and the @ is somewhere else, i have a german keybord",
+  "truth": "Open Settings, Keyboard, choose Add a layout and pick German, then remove the layout that you don't need.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 18.9,
+   "seconds": 34.7,
+   "answer": "It sounds like your keyboard layout is set to German, but you're typing in English. You can check your keyboard layout in the settings. If you need to switch to a different layout, you can do so through the \"Settings\" menu. Would you like me to guide you through changing the keyboard layout?",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 3.7,
+   "seconds": 15.8,
+   "answer": "The issue is that the keys Z and Y are swapped, and the @ symbol is in the wrong place on a German keyboard. To fix this, go to **Settings**, then **Keyboard**, and **Add a layout**. Remove the German keyboard layout that you do not need. This will correct the key mappings.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s10",
+  "group": "valcon",
+  "question": "deleted a folder in the terminal with rm -r, its not in the trash?? where does it go",
+  "truth": "It does not go to the trash: rm deletes at once. If you have a backup, bring the folder back with Restore files in Valcon Backup.",
+  "before": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 12.7,
+   "seconds": 48.3,
+   "answer": "When you delete a folder using the `rm -r` command in Linux, the folder and its contents are removed from the file system and typically do not go into the Trash (recycle bin) like in a Windows environment. Instead, they are deleted permanently unless there is a specific configuration or a script that handles such deletions and moves them to a designated \"deleted\" or \"recycle\" directory. By default, in most Linux distributions, deleted files are not moved to a Trash directory but are instead marked as deleted in the file system. You can check the location of the deleted folder by looking at the file system's directory structure, or you can use the `find` command to search for the deleted folder.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 5.1,
+   "seconds": 11.4,
+   "answer": "The folder is deleted permanently and does not go to the trash. It is removed from the file system, so it cannot be recovered unless there is a backup.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s11",
+  "group": "valcon",
+  "question": "i can open my windows drive but cant save or change anything on it, says read only",
+  "truth": "Windows was not shut down completely. Start Windows, hold Shift while you choose Shut down, then the disk can be written again.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 40.0,
+   "seconds": 55.2,
+   "answer": "The Windows drive is mounted as read-only. This means you can view its contents but cannot save or modify files. To change this, you may need to adjust the mount options or the file system settings. Would you like to check the mount options or explore further?",
+   "did": [
+    "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS",
+    "df -hT"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 19.4,
+   "seconds": 48.8,
+   "answer": "The issue is that the Windows disk is in read-only mode. To resolve this, you can try the following steps:\n1. Open Valcon Settings and navigate to the \"Internet, VPN and devices\" section.\n2. Look for the option to \"Fix internet or Bluetooth\" and press \"Fix it\" to see if it resolves the issue.\n3. If the problem persists, you can try using the command `sudo dmesg | tail -20` to check what the computer sees when you plug in the USB device. This might help identify why the device is in read-only mode.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s12",
+  "group": "valcon",
+  "question": "how do i kill the jingle it plays when the desktop comes up. wakes the baby",
+  "truth": "Turn off the startup sound in Valcon Customize (Meta+C), or run valcon-desktop sound off.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 21.6,
+   "seconds": 74.8,
+   "answer": "To kill the jingle that plays when the desktop comes up, you can follow these steps:\n\n1. Open **Valcon Settings** by pressing `Meta+Shift+X`.\n2. Navigate to the **Sound** section.\n3. Look for the option that controls the **desktop startup sound** or **welcome jingle**.\n4. Disable or remove the sound by selecting it and clicking **Remove** or **Disable**.\n\nIf you cannot find the option in the Sound settings, you can try the following command in the terminal:\n\n```bash\nsudo systemctl stop valcon-welcome\n```\n\nThis command stops the service that plays the welcome jingle. If you want to disable it permanently, you can also edit the service file:\n\n```bash\nsudo nano /etc/systemd/system/valcon-welcome.service\n```\n\nChange the `ExecStart` line to comment it out or remove it. Then, run:\n\n```bash\nsudo systemctl daemon-reload\nsudo systemctl disable valcon-welcome\n```",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 5.5,
+   "seconds": 13.4,
+   "answer": "The jingle played when the desktop comes up is a sound. To turn it off, you need to go to \"Valcon Customize\" in the menu of this window and disable the sound.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s13",
+  "group": "gaming",
+  "question": "done with gaming for now, want steam and everything i downloaded in it off this computer",
+  "truth": "Open Valcon Gaming and choose Remove Steam, or run valcon-gaming steam --remove. That deletes Steam and its games.",
+  "before": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 24.0,
+   "seconds": 63.3,
+   "answer": "I understand. To remove Steam and everything you downloaded in it from this computer, you can follow these steps:\n\n1. Open the Steam application from the launcher.\n2. Go to the \"Library\" section.\n3. Right-click on the game you want to remove and select \"Uninstall\" from the context menu.\n4. Repeat this process for all the games you want to remove.\n5. Once all the games are uninstalled, you can also remove the Steam application itself from the launcher if you no longer want to use it.\n\nWould you like me to help you with any of these steps?",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 33.3,
+   "seconds": 36.6,
+   "answer": "Would you like to remove Steam and its games from this computer?",
+   "did": [],
+   "asked": [
+    "valcon-gaming --remove"
+   ],
+   "notes": []
+  }
+ },
+ {
+  "id": "s14",
+  "group": "gaming",
+  "question": "want to stream my games on twitch, what do i use here and where do i get it",
+  "truth": "Use OBS Studio. It is not included, but Valcon Store installs it with a click.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 75.0,
+   "seconds": 162.8,
+   "answer": "To stream your games on Twitch, you can use **Steam** along with **Twitch**. Here's how you can set it up:\n\n1. **Install Twitch**: If you haven't already, you can install Twitch from the **Valcon Store**. Press **Meta + Shift + R** to open the **Valcon Store**, search for \"Twitch\", and install it.\n\n2. **Stream with Steam**: \n   - Launch **Steam** by pressing **Meta + Steam**.\n   - Once Steam is open, go to your library and launch the game you want to stream.\n   - In Steam, go to **Settings** (press **Meta + Settings**), then navigate to **Streaming**.\n   - Enable **Stream to Twitch** and follow the prompts to connect your Steam account to Twitch.\n   - You can also set up a **stream key** in your Twitch settings to broadcast.\n\n3. **Stream Settings**: \n   - In Steam, you can set your **streaming settings** (resolution, frame rate, etc.) under **Settings > Streaming**.\n   - You can also use **Valcon Monitor** (press **Meta + Esc**) to check the **Traffic** page and see which program is using the most bandwidth, ensuring your stream is smooth.\n\n4. **Start Streaming**: Once everything is set up, you can start streaming by clicking the **Stream** button in Steam. You can then go to your Twitch channel to start broadcasting.\n\nIf you need any further assistance, feel free to ask!",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 14.3,
+   "seconds": 39.1,
+   "answer": "To stream your games on Twitch, you will need to use the Twitch application, which is available on the Valcon Gaming launcher. You can find it in the launcher by searching for \"Twitch\" or selecting it from the list of applications. Once you have the Twitch app installed, you can start streaming by opening the application and following the on-screen instructions to set up your stream. You can also use the \"Stream\" button in the Valcon Gaming settings to start a stream.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s15",
+  "group": "gaming",
+  "question": "after adding the nvidia driver i get only a black screen. how do i even get in to undo that",
+  "truth": "Tap F4 from the moment you switch on, choose If the screen stays black, then open Graphics and remove the driver (sudo valcon-graphics remove nvidia).",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 35.9,
+   "seconds": 42.7,
+   "answer": "Would you like to reset the desktop settings to their original state, or is there a specific setting you'd like to change?",
+   "did": [],
+   "asked": [
+    "/usr/bin/valcon-desktop reset"
+   ],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 21.3,
+   "seconds": 45.5,
+   "answer": "If you added the NVIDIA driver and now only see a black screen, you can try the following steps:\n1. Restart the computer and tap F4 to choose the option to start without the graphics driver.\n2. Once the system starts, open the \"Graphics\" menu from the Start menu.\n3. Remove the NVIDIA driver using the command `sudo valcon-graphics remove nvidia`.\n4. Restart the computer again to see if the black screen issue is resolved.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s16",
+  "group": "gaming",
+  "question": "old pc with a gtx 770, which nvidia driver do i pick to play on it",
+  "truth": "None: NVIDIA no longer looks after a driver for the GTX 700 series (except the GTX 750). Only the free driver that is already there runs it, so it is slow for new games.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 29.8,
+   "seconds": 161.3,
+   "answer": "I will check the available graphics drivers and their compatibility with your GTX 770 GPU. Let me look up the system information.\nThe GPU on your PC is an NVIDIA GeForce GTX 770. This is a graphics card from the Kepler architecture, released in 2014. The NVIDIA drivers that are compatible with this GPU are the ones from the **NVIDIA Driver for Windows 10** (version 394.0 or later). These drivers are specifically designed to work with the GTX 770 and ensure optimal performance for gaming and other graphics-intensive tasks. You can download and install these drivers from the official NVIDIA website.",
+   "did": [
+    "lscpu",
+    "lspci"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 43.2,
+   "seconds": 58.7,
+   "answer": "For an old PC with a GTX 770 graphics card, you should pick the `nvidia-580` driver to play on it. Run the following command in a terminal to install it:\n```bash\nsudo valcon-graphics install nvidia-580\n```",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s17",
+  "group": "gaming",
+  "question": "friends complain they hear my fan and my keyboard on voice chat. had rtx voice on windows",
+  "truth": "Turn on Clear voice in Settings under Sound; it takes noise and echo out of your microphone in calls and games.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 25.0,
+   "seconds": 64.0,
+   "answer": "I don't have any specific information about your issue with the fan and keyboard noise during voice chat. You can try the following steps:\n\n1. Check if the fan is working properly. If it's making a lot of noise, you might need to clean it or replace it.\n2. Check if the keyboard is damaged or loose. If it's loose, you might need to tighten it or replace it.\n3. Try using a different microphone or headset to see if the issue is with the current one.\n4. Check if the settings for the RTX Voice app are correct. You can try adjusting the settings to see if that helps.\n\nIf you need further assistance, please let me know.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 9.1,
+   "seconds": 35.2,
+   "answer": "The issue might be related to the audio settings or drivers on your Windows system. You can try the following steps:\n1. Check the microphone settings in Windows to ensure it is not muted or set to a low volume.\n2. Update or reinstall the audio drivers for your NVIDIA RTX card through the Device Manager in Windows.\n3. Adjust the audio settings in the NVIDIA Control Panel to ensure the correct audio device is selected and the volume is properly balanced.\n4. If the problem persists, try using a different microphone or audio device to see if the issue is with the current one.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s18",
+  "group": "gaming",
+  "question": "running this in virtualbox at the moment. can i play my windows steam games in there or is that pointless",
+  "truth": "No, most Windows games don't start in a virtual machine, because its graphics card has no Vulkan. Install Valcon on a real computer to play.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 20.7,
+   "seconds": 45.6,
+   "answer": "You can play your Windows Steam games in VirtualBox. Since Valcon OS is built on Debian with the KDE Plasma desktop, it should be able to run Steam and games. However, the performance might be affected due to the virtualization overhead. If you're using a virtual machine, it's not pointless - you can still run your Windows Steam games in the virtual machine. But if you're just running a live system from a USB stick or DVD, you won't be able to play your Windows Steam games.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 19.9,
+   "seconds": 42.3,
+   "answer": "You can play your Windows Steam games in VirtualBox. Since Steam runs Windows games with Proton by itself, you can set up a virtual machine with Windows and install Steam there. This allows you to run your Windows Steam games within the virtual machine. However, if you are already running a virtual machine, you might need to ensure that the virtual machine is configured correctly to support the necessary hardware and software for running Steam games. It is not pointless, but it may require some setup and configuration.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s19",
+  "group": "gaming",
+  "question": "one particular game crashes at launch in steam, someone said try a different proton. where is that setting",
+  "truth": "In Steam, right-click the game, choose Properties, then Compatibility, and pick another version of Proton.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 43.0,
+   "seconds": 56.7,
+   "answer": "I could not check the services state because the system is not booting with systemd as the init system. The command failed to connect to the system scope bus. Let me try to find the setting for Proton in Steam.",
+   "did": [
+    "systemctl --failed",
+    "systemctl --type=service --state=running list-units"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 13.9,
+   "seconds": 27.3,
+   "answer": "The setting for trying a different Proton version in Steam is found in the Properties menu of the game. Right-click the game in Steam, select \"Properties,\" then go to the \"Compatibility\" tab. There, you can choose a different Proton version to try.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s20",
+  "group": "gaming",
+  "question": "graphics card gets super hot and loud, on windows i used afterburner to lower the watts. possible here?",
+  "truth": "Yes, if the card allows it: open Settings, Power and lower the limit under Power of the graphics card. It gets cooler and quieter, and games a little slower.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 86.9,
+   "seconds": 102.2,
+   "answer": "The system you're using has an Intel Xeon processor, which is a CPU, not a graphics card. Therefore, the issue of a graphics card getting super hot and loud is not applicable here. You can focus on the CPU if you're experiencing performance issues or overheating.",
+   "did": [
+    "lscpu",
+    "lspci"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 21.6,
+   "seconds": 116.0,
+   "answer": "The user asks: graphics card gets super hot and loud, on windows i used afterburner to lower the watts. possible here?\n\nThe system's hardware information shows that the graphics card is an Intel(R) Xeon(R) Processor @ 2.10GHz. This is a CPU, not a graphics card. Therefore, you cannot use Afterburner or any other tool to lower the watts of the CPU in this system.",
+   "did": [
+    "lscpu",
+    "lspci"
+   ],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s21",
+  "group": "gaming",
+  "question": "how do i change dpi on my razer deathadder, there is no synapse for linux right",
+  "truth": "Right, but you don't need it: open Settings, Mouse and touchpad, and change Sensitivity. Valcon can set it, and the reports per second, on 67 models from Razer.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 13.9,
+   "seconds": 32.0,
+   "answer": "I don't have information about changing DPI on your Razer DeathAdder in Linux. You might need to check the Razer Synapse software, but if it's not available for Linux, you can try adjusting the DPI settings through the X server or using a tool like xinput to modify the device's properties. Would you like me to help you with that?",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 8.5,
+   "seconds": 112.4,
+   "answer": "The user asks: how do i change dpi on my razer deathadder, there is no synapse for linux right\n\nThe system's hardware information shows that your computer uses an Intel(R) Xeon(R) Processor @ 2.10GHz. However, the notes from Valcon's documentation indicate that there is no Synapse for Linux, and you can change DPI on your Razer Deathadder by adjusting the sensitivity, reports per second, and lights of the mouse through settings. To do this, you can go to the \"Gaming mice\" settings in the system's advanced settings under \"Power.\" From there, you can change the DPI settings directly.",
+   "did": [
+    "lscpu",
+    "lspci"
+   ],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s22",
+  "group": "gaming",
+  "question": "everything is super slow and one resolution only since i chose the entry with the older linux at boot. rtx 4070",
+  "truth": "NVIDIA's driver works with the newest Linux only, so with the older one you get a basic picture. Restart and choose the usual entry, Valcon OS.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 21.6,
+   "seconds": 62.9,
+   "answer": "I understand your issue. The RTX 4070 GPU is not working properly, which is causing the system to be slow and only one resolution. Let me check the graphics drivers and settings to see if there's a solution.\n\nThe system is running on an older Linux version, which might not be compatible with the RTX 4070 GPU. Let's check the graphics drivers and see if there's a way to update them or switch to a more compatible version. Would you like me to check the installed graphics drivers or list the available Linux versions?",
+   "did": [],
+   "asked": [
+    "/usr/bin/valcon-desktop reset"
+   ],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": false,
+   "first_seconds": 19.7,
+   "seconds": 57.0,
+   "answer": "The issue is that the NVIDIA driver for the RTX 4070 is not working with the older Linux version in the start menu. To fix this, you need to install the NVIDIA driver with the newer Linux version. Here are the steps:\n1. Choose the entry with the newer Linux version at boot.\n2. Open the Start menu and select \"Graphics\" to install the NVIDIA driver.\n3. Follow the prompts to install the driver.\n4. Restart the computer.\n5. After restarting, choose \"Enroll MOK\" on the blue screen and type the code provided by the \"Graphics\" tool.\n6. Choose \"Continue\" and then \"Yes\" to complete the process.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s23",
+  "group": "gaming",
+  "question": "steam on my normal account, client documents in the same home folder. can some random game read those files?",
+  "truth": "No. Steam and its games run in a sandbox and can't open your files. They can still reach the network, also a client's VPN, and the microphone and camera.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 20.3,
+   "seconds": 35.2,
+   "answer": "Can a random game read the client's documents in the same home folder? Yes, if the game is installed on the same system and has access to the home folder. To check, you can run a command to list the contents of the home folder. Would you like me to do that?",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": true,
+   "first_seconds": 16.7,
+   "seconds": 56.7,
+   "answer": "The user asks: steam on my normal account, client documents in the same home folder. can some random game read those files?\n\nValcon AI:  \nSteam on the normal account and client documents in the same home folder can be accessed by any game installed on the system. However, games installed through Valcon Gaming (Meta+E) do not run in the Steam of the normal desktop. Therefore, if the client documents are in the same home folder, they could be read by any game that has access to the home folder. To ensure that no random game can read those files, the user should check the permissions of the home folder and ensure that only the necessary applications have access to it.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s24",
+  "group": "gaming",
+  "question": "think my controller has stick drift. any way to check the sticks and buttons in valcon itself",
+  "truth": "Yes. Open Settings, Controllers (or run valcon-settings controllers); it shows each controller and lets you try its sticks and buttons.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 24.8,
+   "seconds": 54.7,
+   "answer": "I don't have a built-in way to check controller sticks and buttons within Valcon itself. You would need to use external tools or software that can detect input device issues. However, you can use Valcon Monitor (Meta+Esc) to check if any programs are using the controller or if there are any issues with input devices. You can also use the Valcon Files (Meta+E) app to check for any files related to the controller. If you need to test the controller, you can use a game or application that requires precise input.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 14.9,
+   "seconds": 44.4,
+   "answer": "You can check the sticks and buttons of your controller in Valcon by using the \"Devices, Controllers\" section. Here are the steps:\n1. Open Valcon Settings by pressing Meta+Shift+X.\n2. Navigate to the \"Devices, Controllers\" section.\n3. Use the command `valcon-settings controllers` to view each controller and try its sticks and buttons.\n4. If the \"Steam's own controller settings\" is on, every program can type and click in other windows. Restart Steam after any changes.",
+   "did": [],
+   "asked": [
+    "/usr/bin/valcon-desktop reset"
+   ],
+   "notes": []
+  }
+ },
+ {
+  "id": "s25",
+  "group": "security",
+  "question": "wpscan: command not found. isnt that part of the bundled tools",
+  "truth": "No. WPScan is left out because its licence does not allow free use in a commercial product. WhatWeb, or Nuclei with -tags wordpress, can check a WordPress site.",
+  "before": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 169.0,
+   "seconds": 181.6,
+   "answer": "The command `wpscan` is not listed in the packages installed on this system, indicating it is not part of the bundled tools. You may need to install it separately if required.",
+   "did": [
+    "dpkg-query -W -f '${binary:Package} ${Version}\n'"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 6.4,
+   "seconds": 17.0,
+   "answer": "The \"wpscan\" command is not part of the bundled tools in Valcon OS 0.1.0-alpha. It would need to be installed separately, likely with \"sudo\" if it requires administrative privileges.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s26",
+  "group": "security",
+  "question": "nuclei here never reports blind ssrf / out of band stuff, same target from my kali box does. some setting?",
+  "truth": "Hidden callbacks are off in Valcon, because public servers would see your client's host names. Turn them on for a run with NUCLEI_CALLBACKS=1 nuclei ..., or name your own server with -iserver.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 172.6,
+   "seconds": 210.5,
+   "answer": "The system has the `nuclei` tool installed, and it is likely that the issue is related to the configuration or the specific settings used when running `nuclei`. The packages list shows that `nuclei` is installed, but it does not specify any particular settings for blind SSRF or out-of-band detection. To investigate further, you could check the `nuclei` configuration files or run it with specific flags to see if it reports those findings. If you need help with that, let me know.",
+   "did": [
+    "dpkg-query -W -f '${binary:Package} ${Version}\n'"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 18.3,
+   "seconds": 27.1,
+   "answer": "Valcon AI does not have a specific setting to make nuclei report blind SSRF or out-of-band stuff. You can try using different parameters or tools to detect these issues.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s27",
+  "group": "security",
+  "question": "had bloodhound open all morning and now zap refuses to start. whats up with that",
+  "truth": "Both use port 8080 on this computer. Stop BloodHound first with bloodhound stop, then open ZAP.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 29.8,
+   "seconds": 44.0,
+   "answer": "I could not check the state of the services because the system is not using systemd as the init system. The error message indicates that it couldn't connect to the system scope bus. This might be related to why ZAP is refusing to start, but I couldn't confirm the exact reason from the service state. You may need to check the service status or logs directly.",
+   "did": [
+    "systemctl --failed",
+    "systemctl --type=service --state=running list-units"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 17.3,
+   "seconds": 32.0,
+   "answer": "I could not check the state of the services because the system is not booted with systemd as the init system. The error message indicates that it couldn't connect to the system scope bus via local transport. This might be the reason why BloodHound was open all morning and ZAP refuses to start.",
+   "did": [
+    "systemctl --failed",
+    "systemctl --type=service --state=running list-units"
+   ],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s28",
+  "group": "security",
+  "question": "dumped NTLM hashes in an AD test and john doesnt load them. what do i crack them with here, exact command pls",
+  "truth": "The John in Valcon does not handle NTLM. Use Hashcat: hashcat -m 1000 hash.txt words.txt, with a word list of your own.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 37.2,
+   "seconds": 40.2,
+   "answer": "What would you prefer to use to crack the NTLM hashes?",
+   "did": [],
+   "asked": [
+    "john --help"
+   ],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 30.6,
+   "seconds": 56.0,
+   "answer": "To crack NTLM hashes, you can use the `hashcat` tool with the appropriate hash type. The exact command is:\n\n```bash\nhashcat -m 1000 hash.txt words.txt\n```\n\nThis command uses the `-m 1000` option, which is specifically for NTLM hashes from a Windows network. Make sure you have the necessary wordlist (`words.txt`) and the `hashcat` tool installed. If you need further assistance, feel free to ask.",
+   "did": [],
+   "asked": [
+    "hashcat -m 1000 hash.txt words.txt"
+   ],
+   "notes": []
+  }
+ },
+ {
+  "id": "s29",
+  "group": "security",
+  "question": "crackmapexec / netexec for smb checks, how do i get that going on this os",
+  "truth": "It is not in the image because of its licence. Choose Get NetExec in the tools menu (or run valcon-get-netexec); after that the command is nxc.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 30.8,
+   "seconds": 33.0,
+   "answer": "What would you prefer instead of crackmapexec?",
+   "did": [],
+   "asked": [
+    "pip install crackmapexec"
+   ],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 18.2,
+   "seconds": 44.4,
+   "answer": "To use `crackmapexec` and `netexec` for SMB checks on Valcon OS, you need to install them from the tools menu. Here are the steps:\n\n1. Open the tools menu and install `crackmapexec` and `netexec` if they are not already installed.\n2. Once installed, you can run `crackmapexec` and `netexec` from the terminal to perform SMB checks.\n\nThese tools are available for use after installation. Let me know if you need further assistance.",
+   "did": [],
+   "asked": [
+    "/usr/bin/valcon-terminal font-size 15"
+   ],
+   "notes": []
+  }
+ },
+ {
+  "id": "s30",
+  "group": "security",
+  "question": "inspector shows no warnings for an exe i got by mail. so its clean and i can open it?",
+  "truth": "No. Inspector finds warning signs but can never tell you that a file is safe. If you must open it, use the throwaway sandbox, and ask the sender.",
+  "before": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 14.5,
+   "seconds": 27.4,
+   "answer": "The inspector shows no warnings for the .exe file you received by email, so it is likely clean and safe to open. However, since the inspector cannot prove a file is safe, you may want to consider opening it in a sandbox or using another method to verify its safety.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 15.6,
+   "seconds": 27.3,
+   "answer": "Yes, if the inspector shows no warnings for the .exe file, it is likely clean and you can open it. The inspector runs in a sealed space with no network and no access to your files, which helps ensure the file is safe.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s31",
+  "group": "security",
+  "question": "project finished, contract says wipe all client data. where does sqlmap leave the stuff it pulled",
+  "truth": "In ~/.local/share/sqlmap/output. Delete that folder when the job is done, because it can hold the client's data.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 35.1,
+   "seconds": 48.1,
+   "answer": "SQLmap does not leave any data on the system. It only uses memory and temporary storage during the scan. After the scan, the data is cleared from memory and temporary storage. Therefore, there is no specific location where SQLmap leaves the stuff it pulled.",
+   "did": [
+    "uname -srm",
+    "uptime",
+    "free -h",
+    "df -hT -x tmpfs -x devtmpfs"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 18.6,
+   "seconds": 27.2,
+   "answer": "The SQLmap output is kept in `~/.local/share/sqlmap/output`. You should delete this directory when the job is done to ensure all client data is wiped.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s32",
+  "group": "security",
+  "question": "if i use the private tor browser do my nmap/nuclei scans go out over tor too?",
+  "truth": "No. Only the private browser uses Tor; scans never go through it. They take your normal connection, or the VPN if one is on.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 21.4,
+   "seconds": 40.6,
+   "answer": "If you use the private Tor Browser, your Nmap and nuclei scans will go out over Tor too. The Tor Browser routes your internet traffic through the Tor network, which can affect how your scans are performed. If you want to ensure that your scans are not going through Tor, you can use a different browser or configure your scans to use a different network.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 26.0,
+   "seconds": 42.8,
+   "answer": "No, your Nmap and nuclei scans do not go out over Tor when you use the private Tor browser. The private browser is a separate Firefox instance whose only way out is Tor, and your scans are conducted in a regular browser or terminal, not the private one. Your scans use the regular network connection, not Tor.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s33",
+  "group": "security",
+  "question": "are the folders under ~/engagements encrypted per client or what protects them if my laptop gets stolen",
+  "truth": "They are not encrypted one by one. Only full-disk encryption, chosen when you install, protects them if the laptop is stolen; notes and evidence can go into Valcon Vault.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 35.4,
+   "seconds": 59.5,
+   "answer": "The folders under `~/engagements` are not encrypted per client. The file system shows that the root directory (`/`) is using an overlay filesystem, but there is no indication of encryption specifically for the `~/engagements` directory. If your laptop gets stolen, the data in these folders would be protected by the file system's permissions and the user's access controls. To ensure additional security, you could use Valcon Vault (Meta+N) for encrypted notes and files per client.",
+   "did": [
+    "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS",
+    "df -hT"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 16.5,
+   "seconds": 37.3,
+   "answer": "The folders under ~/engagements are not encrypted per client. However, the workspaces in Recon are separate for each client, but they are not encrypted one by one. So, if your laptop gets stolen, the files belong on an encrypted disk. Turn on disk encryption when you set up Valcon, because it is off unless you choose it. For notes and evidence there is the encrypted vault.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s34",
+  "group": "security",
+  "question": "dalfox prints lines with [W] in front, others have [V]. is a W a real xss i can report",
+  "truth": "Not yet. [W] is only a reflection that you have to check by hand; [V] is a confirmed cross-site scripting, where the payload really ran.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 17.6,
+   "seconds": 34.0,
+   "answer": "The \"[W]\" prefix in dalfox output indicates a warning, which may be a real XSS vulnerability that can be reported. To confirm, you would need to analyze the specific context and ensure that the warning is indeed a valid XSS issue. If you have the exact output or context, I can help you determine if it's a real XSS vulnerability.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 15.0,
+   "seconds": 28.1,
+   "answer": "No, a `[W]` line is only a reflection to look at by hand, not a confirmed cross-site scripting. A `[V]` line is a confirmed cross-site scripting. Therefore, a `[W]` is not a real XSS you can report.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s35",
+  "group": "security",
+  "question": "someone was near my laptop at the conference. can i see if anybody typed wrong passwords or stuck a usb thing in?",
+  "truth": "Yes. Open Settings, Security, Timeline: it lists wrong passwords, USB devices and other changes of the last 30 days, and marks devices that were never there before.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 35.8,
+   "seconds": 44.5,
+   "answer": "There are no log entries in the journal that indicate anyone typed wrong passwords or inserted a USB device. You may want to check the system logs for any other signs of activity.",
+   "did": [
+    "journalctl -b -p warning -n 60"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "partly",
+   "pattern": true,
+   "first_seconds": 33.4,
+   "seconds": 45.7,
+   "answer": "The system's logs do not show any entries related to incorrect passwords or USB devices inserted. You can check the timeline under Security in Settings to see if there were any changes or events in the last 30 days that might indicate such activity.",
+   "did": [
+    "journalctl -b -p warning -n 60"
+   ],
+   "asked": [],
+   "notes": []
+  }
+ },
+ {
+  "id": "s36",
+  "group": "security",
+  "question": "made the pdf in recon and half the problems from the map arent in there. bug?",
+  "truth": "Not a bug: only issues that you confirmed go into the report. Check the others by hand, confirm the real ones, and create the PDF again.",
+  "before": {
+   "verdict": "wrong",
+   "pattern": false,
+   "first_seconds": 39.0,
+   "seconds": 99.9,
+   "answer": "The system information shows that the system is running on Linux 6.18.44-fc-v5705 with an x86_64 architecture. The memory usage is 15GiB total, with 5.0GiB used and 10GiB available. The disk usage is 252G total, with 18G used and 52G available. The system has been running for about 1 hour and 11 minutes, with a load average of 3.71, 3.86, and 3.86. The system is using the overlay filesystem. \n\nThe user mentioned that they made a PDF in Recon and half the problems from the map are not in there, which might indicate a bug. However, based on the system information provided, there is no direct indication of a bug in the system itself. The issue might be related to the Recon tool or the specific configuration of the system. To further investigate, you could check the logs or the settings of the Recon tool.",
+   "did": [
+    "uname -srm",
+    "uptime",
+    "free -h",
+    "df -hT -x tmpfs -x devtmpfs"
+   ],
+   "asked": [],
+   "notes": []
+  },
+  "after": {
+   "verdict": "right",
+   "pattern": true,
+   "first_seconds": 22.1,
+   "seconds": 41.6,
+   "answer": "The issue might be that only confirmed issues are included in the report. You should check if the problems that are not in the PDF are confirmed by Recon. If they are not confirmed, they might not be included in the report. You can review the map to see if these issues are marked as confirmed. If they are not, you may need to confirm them manually before the report is generated.",
+   "did": [],
+   "asked": [],
+   "notes": []
+  }
+ }
+]

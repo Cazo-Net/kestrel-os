@@ -325,7 +325,7 @@ class Home(ProtonPages, Stage):
             ("", "Most Windows games that you play alone do. Online shooters depend on their anti-cheat, and an update can change it."),
             Link("Look up a game's anti-cheat", partial(QProcess.startDetached, TOOL, ["can-run"])), Link("How well any game runs", partial(browse, all_games)), Link("News about anti-cheat", partial(browse, anticheat_list)),
             "Online shooters that run on Linux", ("", "Choose one to see it in Steam."), *parts,
-            "Online shooters that refuse Linux", ("", ", ".join(shooters.REFUSE) + ". No setting changes that, and tricks get accounts banned."),
+            "Online shooters that don't run on Linux", ("", ", ".join(shooters.REFUSE) + ". No setting changes that, and tricks get accounts banned."),
             Link("Ways to play Fortnite and Call of Duty", partial(self.turn_to, GEFORCENOW))])
 
     def open_in_steam(self, link, then):

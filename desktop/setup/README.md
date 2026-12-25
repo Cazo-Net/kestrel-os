@@ -72,9 +72,10 @@ A forgotten password can't be recovered.
 
 ## Languages
 
-`languages.tsv` lists them. The choice applies to KDE's programs, dates and numbers. The setup
-itself and Valcon's own apps are in English so far, and so is Firefox. Languages without a font
-in the image are left out.
+`languages.tsv` lists them, for the setup and for Valcon Settings. The choice applies to KDE's programs,
+dates and numbers. The setup itself and Valcon's own apps are in English so far, from left to right.
+Languages without a font in the image are left out. Firefox needs a package for each language: choosing one
+in Valcon Settings installs it with the spelling, and after the setup a small message at the first login says so.
 
 For keyboards with another script, such as Arabic or Russian, the US layout comes first, because
 user names, passwords and commands need its letters. Alt+Shift changes between the two.

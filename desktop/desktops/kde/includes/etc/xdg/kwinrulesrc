@@ -16,6 +16,17 @@ sizerule=3
 wmclass=^kcm
 wmclassmatch=3
 
+# KDE asks for the password of a server or a disk from a program in the background. Such a window
+# opens behind the one that waits for it, and nobody sees why nothing happens.
+[3]
+Description=Questions for a password come to the front
+above=true
+aboverule=3
+fsplevel=0
+fsplevelrule=2
+wmclass=^org\\.kde\\.(kiod6|kded6)$
+wmclassmatch=3
+
 [General]
-count=2
-rules=1,2
+count=3
+rules=1,2,3

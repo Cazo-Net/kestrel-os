@@ -34,7 +34,7 @@ class Sound(Page):
     name, title, icon, again = "sound", "Sound", "audio-volume-high-symbolic", 3
     also = ("audio", "volume", "microphone")
     note = "Speakers, microphones and the volume of each program."
-    words = "audio volume speaker microphone mute music"
+    words = "audio volume speaker microphone mute music mixer"
     fix = ("No sound?", "silent quiet speakers headphones", fixes.sound)
     more = (("kcm_pulseaudio", "Channels, balance and device details"), ("kcm_soundtheme", "Notification sounds"))
 

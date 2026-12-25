@@ -492,7 +492,8 @@ void FileView::resizeEvent(QResizeEvent *event)
 /** Where it is narrow, the names need the room more than the other columns do. */
 void FileView::fitColumns()
 {
-	const int letter = fontMetrics().averageCharWidth(), room = m_table->viewport()->width();
+	const int letter = fontMetrics().averageCharWidth();
+	const int room = m_table->viewport()->width() - (m_table->isColumnHidden(FolderModel::Where) ? 0 : letter * 30);
 	const struct {
 		int column, least;
 	} last[] = {{FolderModel::Kind, 95}, {FolderModel::Modified, 62}, {FolderModel::Size, 38}};
@@ -542,6 +543,7 @@ void FileView::setShowPictures(bool show)
 void FileView::setShowWhere(bool show)
 {
 	m_table->setColumnHidden(FolderModel::Where, !show);
+	fitColumns();
 }
 
 // What is chosen
@@ -563,18 +565,18 @@ KFileItem FileView::current() const
 
 void FileView::choose(const QList<QUrl> &urls)
 {
-	QItemSelection all;
-	QModelIndex first;
-	for (const QUrl &url : urls) {
-		const QModelIndex i = m_model->find(url);
-		if (!i.isValid())
-			continue;
-		all.select(i, i.siblingAtColumn(FolderModel::Columns - 1));
-		if (!first.isValid())
-			first = i;
-	}
-	if (!first.isValid())
+	const QList<int> rows = m_model->rows(urls);
+	if (rows.isEmpty())
 		return;
+	QModelIndex first;
+	for (int i = 0; i < urls.size() && !first.isValid(); ++i)
+		first = m_model->find(urls[i]);
+	QItemSelection all;	// neighbors in one piece: Qt is slow with thousands of them
+	for (int from = 0, to = 0; from < rows.size(); from = ++to) {
+		while (to + 1 < rows.size() && rows[to + 1] == rows[to] + 1)
+			++to;
+		all.select(m_model->index(rows[from], 0), m_model->index(rows[to], FolderModel::Columns - 1));
+	}
 	selection()->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
 	selection()->select(all, QItemSelectionModel::ClearAndSelect);
 	view()->scrollTo(first);

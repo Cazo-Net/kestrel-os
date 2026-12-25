@@ -9,6 +9,7 @@ extra-cmake-modules
 g++
 libavcodec-dev
 libavformat-dev
+libkf6archive-dev
 libkf6coreaddons-dev
 libkf6dbusaddons-dev
 libkf6guiaddons-dev

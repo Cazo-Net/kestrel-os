@@ -71,7 +71,7 @@ def works():
 class About(Page):
     name, title, icon, again = "about", "About Valcon", "help-about-symbolic", 0
     also = ("info", "hostname", "version")
-    words = "name version processor memory graphics hardware model serial license cazo credits"
+    words = "name version processor memory graphics hardware model serial license cazo credits system information specs"
 
     def build(self):
         self.column.addWidget(self.hero())
@@ -81,7 +81,7 @@ class About(Page):
         card.row("Source code and problems", SOURCE.removeprefix("https://"), button("Open", lambda: self.visit(SOURCE)), words="github bug report issue")
 
         card = self.card("This computer")
-        self.host = card.row("Name", "Type a new one and press Enter. Other devices on the network may see it.", QLineEdit(), words="hostname rename")
+        self.host = card.row("Name", "Type a new one and press Enter. Other devices on the network may see it.", QLineEdit(), words="hostname rename computer")
         self.host.control.setMinimumWidth(220)
         self.host.control.setMaxLength(63)
         self.host.control.returnPressed.connect(self.rename)
@@ -89,7 +89,7 @@ class About(Page):
         self.facts = []
         card.row("Copy these details", "To send them to someone who helps you.", button("Copy", self.copy), words="support clipboard")
         card.row("Every part of this computer", "Disks, memory, USB, graphics, sound and network, in full.",
-                 button("Open", lambda: self.do(lambda: open_app("kinfocenter"))), words="hardware usb pci devices details info center")
+                 button("Open", lambda: self.do(lambda: open_app("kinfocenter"))), words="hardware usb pci devices details info center device manager")
         self.check = card.row("Check this computer's parts", "What works with Valcon and what doesn't. Nothing is changed or sent.",
                               button("Check", self.check_parts), words="hardware test driver wifi sound camera bluetooth touchpad compatible")
         self.checked = self.card("What works")

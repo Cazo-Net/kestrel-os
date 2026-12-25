@@ -10,6 +10,10 @@ class PlacesModel : public KFilePlacesModel
 public:
 	using KFilePlacesModel::KFilePlacesModel;
 	QVariant data(const QModelIndex &index, int role) const override;
+	/** The mounted disk in this folder, as udisks names it, if it can be taken out and this folder is its first one. */
+	QString removable(const QUrl &folder) const;
+	/** What went wrong with a disk, without the words of the tools that said it. */
+	static QString plain(const QString &message);
 };
 
 class Places : public KFilePlacesView
@@ -20,7 +24,7 @@ public:
 
 Q_SIGNALS:
 	/** A disk is about to be taken out, so nothing may stay open there. */
-	void leaving(const QUrl &url);
+	void leaving(const QUrl &url, const QString &name);
 
 protected:
 	void changeEvent(QEvent *event) override;

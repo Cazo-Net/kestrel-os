@@ -96,7 +96,9 @@ public:
 	Hero()
 		: m_open(new QPushButton(QStringLiteral("Open your files")))
 	{
-		setFixedHeight(HERO);
+		// Large letters need more than the picture does.
+		const int needed = 18 + QFontMetrics(large()).height() + fontMetrics().height() + 28 + m_open->sizeHint().height() + 24;
+		setFixedHeight(std::max(HERO, needed));
 		m_open->setDefault(true);
 		m_open->setFocusPolicy(Qt::StrongFocus);
 		auto *across = Look::row(0);
@@ -135,21 +137,26 @@ protected:
 		}
 		p.restore();
 		const int wide = std::min(380, width() - 64);
-		QFont large = Look::font(Look::Title);
-		large.setPointSizeF(QApplication::font().pointSizeF() * 2.1);
-		p.setFont(large);
+		p.setFont(large());
 		p.setPen(Look::over(1));
-		const int line = QFontMetrics(large).height();
+		const int line = p.fontMetrics().height();
 		p.drawText(QRect(32, 18, wide, line), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, words());
 		if (m_space.size <= 0)
 			return;
 		p.setFont(QApplication::font());
 		p.setPen(quiet());
-		p.drawText(QRect(32, 18 + line, wide, 22), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, QStringLiteral("of %1 on this computer").arg(Look::size(m_space.size)));
-		drawBar(&p, QRectF(32, 18 + line + 32, wide, 6), 1 - qreal(m_space.free) / qreal(m_space.size));
+		const int small = std::max(22, p.fontMetrics().height());
+		p.drawText(QRect(32, 18 + line, wide, small), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, QStringLiteral("of %1 on this computer").arg(Look::size(m_space.size)));
+		drawBar(&p, QRectF(32, 18 + line + small + 10, wide, 6), 1 - qreal(m_space.free) / qreal(m_space.size));
 	}
 
 private:
+	static QFont large()
+	{
+		QFont font = Look::font(Look::Title);
+		font.setPointSizeF(QApplication::font().pointSizeF() * 2.1);
+		return font;
+	}
 	QPushButton *const m_open;
 	Space m_space;
 };
@@ -163,7 +170,7 @@ public:
 	{
 		setText(name);
 		setAccessibleName(name);
-		setFixedHeight(disk ? 86 : 72);
+		setFixedHeight(std::max(disk ? 86 : 72, 2 * fontMetrics().height() + (disk ? 38 : 24)));
 		setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	}
 	void say(const QString &note, qreal full = -1)
@@ -220,7 +227,7 @@ public:
 		setText(Look::plain(item.name()));
 		setAccessibleName(text());
 		setAccessibleDescription(m_folder);
-		setFixedHeight(44);
+		setFixedHeight(std::max(44, fontMetrics().height() + 12));
 		setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	}
 
@@ -235,7 +242,7 @@ protected:
 			if (reached())
 				p.strokePath(path, QPen(palette().color(QPalette::Highlight), 1));
 		}
-		m_icon.paint(&p, QRect(10, 8, 28, 28));
+		m_icon.paint(&p, QRect(10, (height() - 28) / 2, 28, 28));
 		const int left = 50, half = (width() - left - 14) * 6 / 10;
 		p.setFont(font());
 		p.setPen(Look::over(1));
@@ -461,6 +468,7 @@ void Start::build()
 	fill();
 
 	QList<QUrl> recent = KRecentDocument::recentUrls();
+	std::reverse(recent.begin(), recent.end());	// KDE's list begins with the oldest
 	recent.removeIf([](const QUrl &url) {
 		return !url.isLocalFile();
 	});

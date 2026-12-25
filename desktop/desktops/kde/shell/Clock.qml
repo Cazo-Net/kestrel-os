@@ -24,6 +24,9 @@ MouseArea {
     readonly property string timeFormatWithSeconds: twelve ? "h:mm:ss ap" : "HH:mm:ss"
     readonly property var dateFormatter: time => Qt.formatDate(time, Qt.locale(), Locale.ShortFormat)
 
+    // Most of the world puts the day before the month.
+    readonly property string dayFormat: /^[^d]*M/.test(Qt.locale().dateFormat(Locale.ShortFormat)) ? "ddd, MMM d" : "ddd d MMM"
+
     property bool wasExpanded
 
     Layout.minimumHeight: vertical ? content.implicitHeight + 32 : -1
@@ -75,7 +78,8 @@ MouseArea {
     Component {
         id: wide
         Line {
-            text: Qt.formatDate(main.now, "ddd, MMM d") + "   " + Qt.formatTime(main.now, main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
+            text: main.now.toLocaleDateString(Qt.locale(), main.dayFormat) + "   "
+                + main.now.toLocaleTimeString(Qt.locale(), main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
             font {
                 family: Kirigami.Theme.defaultFont.family
                 pointSize: Kirigami.Theme.defaultFont.pointSize
@@ -111,7 +115,7 @@ MouseArea {
                 }
             }
             Line {
-                text: (main.twelve ? Qt.formatTime(main.now, "AP") + "\n" : "") + Qt.formatDate(main.now, "d MMM")
+                text: (main.twelve ? main.now.toLocaleTimeString(Qt.locale(), "AP") + "\n" : "") + main.now.toLocaleDateString(Qt.locale(), "d MMM")
                 horizontalAlignment: Text.AlignHCenter
                 color: Kirigami.Theme.disabledTextColor
                 font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85 }

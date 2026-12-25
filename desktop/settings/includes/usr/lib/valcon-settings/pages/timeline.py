@@ -110,7 +110,7 @@ class Timeline(Page):
     name, title, icon, again = "timeline", "Timeline", "view-history-symbolic", 0
     also = ("history", "changes")
     note = "What changed on this computer in the last 30 days."
-    words = "history log changes installed updated removed plugged usb device when password failed events"
+    words = "history log changes installed updated removed plugged usb device when password failed event viewer"
 
     def build(self):
         self.filter = self.card().row("Show", "", Choice(KINDS))

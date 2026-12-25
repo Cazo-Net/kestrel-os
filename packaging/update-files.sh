@@ -16,6 +16,9 @@ base=2732c4b20387f1b7fefd95c3c47703d6249d931f
 git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 	{ echo "update-files.sh needs the history back to $base: git fetch --unshallow" >&2; exit 1; }
 kde=desktop/desktops/kde
+files_in=/usr/share/valcon-system/files
+kept=$(mktemp)
+trap 'rm -f "$kept"' EXIT
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
 
 # Is a file, which no update can carry, again as it was in the image, or gone again? Then nothing is missing.
@@ -28,10 +31,20 @@ taken_back() {
 }
 
 # KDE's programs with Valcon's look are packages of their own, and only a higher number brings a new one to a computer.
+# So the number has to be newer than the last change of the file.
 kde_programs() {
-	number=$(git -C "$top" show "$base:$kde/apps/build.sh" | grep '^version=')
-	! grep -qxF "$number" "$top/$kde/apps/build.sh" ||
+	raised=$(git -C "$top" log -1 --format=%H -G '^version=' "$base..HEAD" -- "$kde/apps/build.sh")
+	[ -n "$raised" ] && git -C "$top" diff --quiet "$raised" HEAD -- "$1" ||
 		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
+}
+
+# Every content that Valcon gave a file so far, as "SHA256  PATH", and "image  PATH" when the image has the file.
+known() {
+	! git -C "$top" cat-file -e "$base:$2" 2>/dev/null || echo "image  $1"
+	for commit in "$base" $(git -C "$top" rev-list --full-history "$base..HEAD" -- "$2"); do
+		git -C "$top" cat-file -e "$commit:$2" 2>/dev/null || continue
+		echo "$(git -C "$top" show "$commit:$2" | sha256sum | cut -d' ' -f1)  $1"
+	done | LC_ALL=C sort -u
 }
 
 list() {
@@ -41,11 +54,15 @@ list() {
 		case $file in
 			desktop/*/includes/*.md) path=${file#desktop/*/includes} ;;    # the knowledge of Valcon AI
 			# Not in an image, in a package of its own, or in ready-made disks alone.
-			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
+			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/ai/handbook.py | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/security/hooks/08[12]0-valcon-*.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/apps/hooks/0540-apps.hook.chroot)    # dpkg makes the two indexes when an update brings their files
+				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
+				stop "$file" "an update only carries the indexes of the kinds of files" ;;
+			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;
@@ -54,15 +71,30 @@ list() {
 					cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the start of thermald" ;;
 			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/desktops/kde/hooks/9910-valcon-qml.hook.chroot) continue ;;    # an installed system compiles at the first login
+			desktop/desktops/kde/prepare.sh | desktop/common/hooks/0900-valcon-fast-boot.hook.chroot)    # for that hook, and for live systems
+				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" > "$kept"
+				git -C "$top" show "$base:$file" | cmp -s - "$kept" && continue
+				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
-			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open)
-				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst puts them in place
+			# The image has these in no package, or in the place of a file of Debian's. valcon-system.postinst puts them
+			# in place where the owner has not changed them, see known().
+			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open | desktop/ai/includes/etc/valcon-ai/config.toml | \
+				$kde/includes/etc/skel/.config/okularpartrc | $kde/includes/etc/xdg/haruna/haruna.conf | $kde/includes/etc/xdg/kde.org/krecorder.conf | \
+				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/usr/local/bin/haruna)
+				path=$files_in/${file#*/includes/} ;;
+			$kde/shell/LockScreen.qml) path=$files_in/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml ;;
+			$kde/shell/Clock.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/DigitalClock.qml ;;
+			$kde/shell/Calendar.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/CalendarView.qml ;;
+			$kde/home/*.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.home/contents/ui/${file##*/} ;;
+			$kde/hooks/0630-valcon-app-names.hook.chroot) path=/usr/share/valcon-system/app-names ;;    # valcon-system.postinst runs it
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
+			$kde/startup/boot-end.c) echo "+boot-end"; continue ;;
 			desktop/apps/native/shared/look.*) kde_programs "$file"; echo "+desktop/apps/native"; continue ;;
 			desktop/apps/native/*) echo "+desktop/apps/native"; continue ;;
 			$kde/frame/shape.h) kde_programs "$file"; printf '+%s\n' desktop/apps/native $kde/decoration $kde/style; continue ;;
@@ -92,7 +124,7 @@ list() {
 }
 
 if [ "$1" = --needs ]; then
-	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools')
+	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!*build-packages.list' ':!desktop/tools')
 	printf '%s\n' "$added" | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
 	exit 0
 fi
@@ -124,6 +156,14 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
 		continue
 	fi
+	if [ "$path" = +boot-end ]; then     # as in prepare.sh, but without drawing the pictures
+		cp -r "$top/$kde/startup" "$1.startup"
+		(cd "$top/$kde/startup" && python3 -Bc 'import generate; print(generate.header())' . "$top/desktop/art/logo.svg" .) > "$1.startup/scene.h"
+		mkdir -p "$1/usr/libexec"
+		cc -O2 -Wall -Wextra -s -o "$1/usr/libexec/valcon-boot-end" "$1.startup/boot-end.c" -lpng -lX11 -lXfixes
+		rm -r "$1.startup"
+		continue
+	fi
 	if [ "$path" != "${path#+}" ]; then     # the same way as desktop/build.sh and prepare.sh; needs both build-packages.list
 		part=${path#+}
 		mkdir -p "$1.compile"
@@ -137,4 +177,7 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	fi
 	mkdir -p "$1$(dirname "$path")"
 	cp -P --preserve=mode "$top/$file" "$1$path"
+	case $path in
+		$files_in/*) known "${path#"$files_in"}" "$file" >> "$1$files_in.known" ;;
+	esac
 done

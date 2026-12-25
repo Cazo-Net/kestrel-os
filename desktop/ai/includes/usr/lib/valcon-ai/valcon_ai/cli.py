@@ -7,7 +7,7 @@ import termios
 import threading
 from pathlib import Path
 
-from . import config, library, look
+from . import card, config, library, look
 from .chat import PERSONAL, Chat
 from .engagement import HOME, Engagement, create
 from .model import Model, ModelError
@@ -140,7 +140,9 @@ def change(settings, key, text):
     else:
         config.save(key, value)
         settings[key] = value
-    say(f"{config.ABOUT[key][0]}: {config.model_title(value) if key == 'model' else value}")
+    say(f"{config.ABOUT[key][0]}: {config.model_title(value) if key == 'model' else config.shown(value)}")
+    if key == "graphics_card" and value and (why := card.missing()):
+        say(why)
     return "restart" if key in config.RESTART else True
 
 
@@ -151,7 +153,7 @@ def show_effort(settings):
 
 def show_settings(settings):
     for key, (title, about) in config.ABOUT.items():
-        say(f"  {key} = {settings[key]}\n      {title}: {about}")
+        say(f"  {key} = {config.shown(settings[key])}\n      {title}: {about}")
     say(f"Change one with: valcon-ai set KEY VALUE, or /set KEY VALUE in a chat.\nThey are kept in {config.USER}")
 
 
@@ -319,6 +321,8 @@ def converse(settings, engagement, question=None):
             except BaseException:
                 model.close()
                 raise
+            if model.note or model.place:
+                say(line(model.note or f"The model runs on {model.place}."))
         except (config.ConfigError, ModelError) as e:
             if worked is None:
                 raise

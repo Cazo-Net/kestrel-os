@@ -137,8 +137,11 @@ def beside(path):
 
 def installs(path):
     """True if the file seems to be an installer, by its name or by the program that made it."""
-    if str(path).lower().endswith(".msi") or re.search(r"setup|install", f"{os.path.basename(path)} {windows.product(path)}", re.I):
+    name = f"{os.path.basename(path)} {windows.product(path)}"
+    if str(path).lower().endswith((".msi", ".paf.exe")) or re.search(r"setup|install", name, re.I):
         return True
+    if re.search("portable", name, re.I):   # some are packed with the same tools as installers
+        return False
     try:
         start, _size = read(path, 2 << 20)
     except OSError:

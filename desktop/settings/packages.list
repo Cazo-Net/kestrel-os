@@ -24,12 +24,14 @@ wireplumber
 upower
 power-profiles-daemon
 ddcutil
-# Printers
+# Printers. The page adds a printer by its address with ipptool, and shows what waits with python3-cups
 cups
+cups-ipp-utils
 cups-pk-helper
 ipp-usb
 libnss-mdns
 print-manager
+python3-cups
 system-config-printer
 # Printers that need a driver, mostly older ones, set themselves up when they are plugged in
 foomatic-db-compressed-ppds
@@ -62,6 +64,8 @@ colord
 colord-kde
 # Accessibility: screen reader
 orca
+# KDE turns the screen reader on with gsettings
+libglib2.0-bin
 speech-dispatcher
 speech-dispatcher-espeak-ng
 # Notifications from scripts
@@ -83,6 +87,8 @@ ratbagd
 python3-evdev
 # On-screen keyboard
 maliit-keyboard
+# It is a program of Qt 5 and ends at once without this
+qtwayland5
 # Info Center: the programs that its pages read the hardware with
 aha
 clinfo

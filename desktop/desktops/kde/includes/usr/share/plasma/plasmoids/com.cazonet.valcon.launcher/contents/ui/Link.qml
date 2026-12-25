@@ -17,7 +17,7 @@ MouseArea {
         action();
     }
 
-    height: 42
+    height: Math.max(42, Math.ceil(sheet.size * 2.6))
     hoverEnabled: true
     onContainsMouseChanged: if (containsMouse && sheet.pointing) sheet.current = link
     onPositionChanged: if (sheet.pointing) sheet.current = link
@@ -32,8 +32,7 @@ MouseArea {
     }
     Valcon.LineIcon {
         id: icon
-        x: 16
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
         width: 20
         height: 20
         line: link.line
@@ -43,6 +42,7 @@ MouseArea {
         anchors { left: icon.right; leftMargin: 14; right: arrow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
         text: link.text
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         elide: Text.ElideRight
         color: Kirigami.Theme.textColor
         renderType: Text.NativeRendering
@@ -54,7 +54,7 @@ MouseArea {
         width: 18
         height: 18
         visible: link.leads
-        line: "chevron-right"
+        line: sheet.mirrored ? "chevron-left" : "chevron-right"
         color: Kirigami.Theme.textColor
     }
 }

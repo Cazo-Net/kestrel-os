@@ -275,7 +275,7 @@ class Keeping(Home):
         for stage in (core.SECOND[1], core.SECOND[3]):
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
-            self.assertEqual(argv[argv.index("-rl") + 1], "5" if stage.key == "web" else "1")
+            self.assertEqual(argv[argv.index("-rl") + 1], "2" if stage.key == "web" else "1")
         self.assertEqual(argv[argv.index("-rld") + 1], "200ms")
         self.assertEqual(argv[argv.index("-ept") + 1], "tcp,javascript,websocket")   # Nuclei can't put the header in these
         out = argv[argv.index("-et") + 1].split(",")

@@ -1,5 +1,6 @@
 """Valcon Settings: one window for everything on the computer that can be set."""
 import functools
+import locale
 import os
 import sys
 
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry, Scroll, tell_when_the_disk_is_full
+from surface import beside, Entry, Scroll, tell_when_the_disk_is_full
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -71,7 +72,8 @@ class Window(QWidget):
         side.addLayout(bottom)
         self.left = QWidget()
         self.left.setLayout(side)
-        self.left.setFixedWidth(236)
+        self.wide_left = max(beside(ICONS), beside([self.label.text()], 86))
+        self.left.setFixedWidth(self.wide_left)
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
@@ -131,12 +133,12 @@ class Window(QWidget):
 
     def edge(self):
         """The free room at both sides of a page, so that it stays in the middle of a wide window."""
-        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else 237) - WIDE) // 2)
+        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else self.wide_left + 1) - WIDE) // 2)
 
     def fit(self):
         """In a narrow window the list shows only its icons, and the search moves above the page."""
         edge = self.edge()
-        self.left.setFixedWidth(60 if self.narrow else 236)
+        self.left.setFixedWidth(60 if self.narrow else self.wide_left)
         self.label.setVisible(not self.narrow)
         self.bottom.setContentsMargins(6 if self.narrow else 14, 0, 6 if self.narrow else 12, 0)
         self.head.setContentsMargins(edge, 12 if self.narrow else 24, edge, 0)
@@ -206,7 +208,9 @@ class Window(QWidget):
 
     def open(self, name):
         """Open a page by its name, or search for the words when there is no such page."""
-        kind = self.kinds.get(name) or next((k for k in self.kinds.values() if name in k.also), None)
+        kinds = list(self.kinds.values())
+        kind = self.kinds.get(name) or next((k for k in kinds if name in k.also), None) \
+            or len(name) > 2 and next((k for k in kinds if any(each.startswith(name) for each in (k.name, *k.also))), None)
         if kind:
             self.leave_search()
             self.show_page(kind.name)
@@ -290,6 +294,7 @@ def main():
     app.setDesktopFileName("valcon-settings")
     app.setWindowIcon(QIcon.fromTheme("valcon-settings", QIcon.fromTheme("preferences-system")))
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
     bus = QDBusConnection.sessionBus()
     if bus.isConnected() and not bus.registerService(SERVICE):

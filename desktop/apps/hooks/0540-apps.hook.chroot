@@ -11,3 +11,6 @@ if ldd /usr/bin/valcon-files /usr/bin/valcon-editor valcon-picture valcon-termin
 	echo "Valcon's own apps: a library is missing in the image" >&2
 	exit 1
 fi
+# Two indexes from before Valcon's own files came: which kinds of files there are, and what opens them.
+update-mime-database /usr/share/mime
+update-desktop-database /usr/share/applications

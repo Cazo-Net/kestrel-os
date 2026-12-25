@@ -108,7 +108,7 @@ class Languages(unittest.TestCase):
                 self.assertRaises(InterruptedError, apply["save_region"], {"language": locale, "zone": "UTC", "layout": "us"})
                 chosen = [line for line in file.read_text().splitlines() if line[0] != "#"]
                 self.assertEqual([line.replace(".UTF-8", "") for line in chosen], [f"{locale} UTF-8"])
-                self.assertEqual(did, [("locale-gen",), ("update-locale", f"LANG={locale}.UTF-8")])
+                self.assertEqual(did, [("locale-gen",), ("update-locale", f"LANG={locale}.UTF-8", "LC_PAPER", "LC_MEASUREMENT")])
 
 
 class Storage(unittest.TestCase):

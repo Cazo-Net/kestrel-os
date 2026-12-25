@@ -145,7 +145,7 @@ class Energy(Page):
         self.past = self.card("History")
         what = self.past.row("Show", "", Choice((("charge", "Charge"), ("rate", "Power use"))), words="graph chart")
         self.span = Choice(SPANS)
-        self.span.setAccessibleName("Time span")
+        self.span.setAccessibleDescription("Time span")
         what.line.addWidget(self.span)
         self.what = what.control
         for choice in (self.what, self.span):

@@ -9,7 +9,9 @@ from widgets import Choice, Page, Row, Switch, button
 
 HOME = pathlib.Path.home()
 CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
-DATA = [pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"), pathlib.Path("/usr/local/share"), pathlib.Path("/usr/share")]
+OWN = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+DATA = [OWN, *(place / "exports/share" for place in (OWN / "flatpak", pathlib.Path("/var/lib/flatpak"))),   # apps from Flathub
+        pathlib.Path("/usr/local/share"), pathlib.Path("/usr/share")]
 # Title, the types that one choice covers, and the category that keeps odd candidates out of the list.
 KINDS = (("Web browser", ("x-scheme-handler/https", "x-scheme-handler/http", "text/html"), "WebBrowser"),
          ("Email", ("x-scheme-handler/mailto",), "Email"),
@@ -40,7 +42,9 @@ def programs():
     return {name: details for name, details in found.items() if details.get("Type") == "Application" and details.get("Hidden") != "true"}
 
 
-def fits(details, types, category):
+def fits(name, details, types, category):
+    if name.startswith("valcon-webmail-"):
+        return category == "Email"
     if category:
         return category in details.get("Categories", "").split(";") and details.get("NoDisplay") != "true"
     return types[0] in details.get("MimeType", "").split(";") and details.get("NoDisplay") != "true"
@@ -83,7 +87,7 @@ class Apps(Page):
     name, title, icon, again = "apps", "Apps", "view-grid-symbolic", 0
     also = ("default-apps", "startup-apps")
     note = "What opens your files and links, and what starts by itself."
-    words = "default applications programs browser email startup autostart"
+    words = "default applications programs browser email startup autostart installed"
     more = (("kcm_filetypes", "Every file type"), ("kcm_componentchooser", "More default programs"), ("kcm_autostart", "Add programs and scripts to the start"),
             ("kcm_solid_actions", "When a device is connected"), ("kcm_plasmasearch", "What the launcher searches"),
             ("kcm_krunnersettings", "Search window"), ("kcmspellchecking", "Spelling"), ("kcm_desktoppaths", "Folders for downloads and documents"))
@@ -92,14 +96,15 @@ class Apps(Page):
         card = self.card("Default programs")
         self.defaults = []
         for title, types, category in KINDS:
-            row = card.row(title, "", Choice(), words="default open with")
+            row = card.row(title, "", Choice(), words="default open with gmail outlook webmail" if category == "Email" else "default open with")
             row.control.chosen.connect(lambda v, t=types: self.do(lambda: set_default(t, v)))
             self.defaults.append((row, types, category))
         self.terminal = card.row("Terminal", "", Choice(), words="default console shell")
         self.terminal.control.chosen.connect(lambda v: self.do(lambda: self.set_terminal(v)))
         self.start = self.card("Start with the desktop")
         card = self.card()
-        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="menu", advanced=True)
+        card.row("Add or remove apps", "Your apps are under Updates in the store. Open one to remove it.", button("Open", lambda: self.do(lambda: open_app("valcon-store"))), words="uninstall programs install store features")
+        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="start menu", advanced=True)
 
     def set_terminal(self, name):
         write("kdeglobals", "General", "TerminalService", name)
@@ -115,7 +120,7 @@ class Apps(Page):
     def show_state(self, state):
         self.installed = state["programs"]
         for (row, types, category), now in zip(self.defaults, state["now"]):
-            options = [(name, d.get("Name", name)) for name, d in self.installed.items() if fits(d, types, category)]
+            options = [(name, d.get("Name", name)) for name, d in self.installed.items() if fits(name, d, types, category)]
             row.control.set_options(sorted(options, key=lambda option: option[1].lower()))
             row.control.show_value(now or None, self.installed.get(now, {}).get("Name", now))
             row.set_available(options)
