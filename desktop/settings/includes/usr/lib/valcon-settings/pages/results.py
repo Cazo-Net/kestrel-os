@@ -44,4 +44,4 @@ class Results(Page):
         for _fit, title, where, icon, go in hits[:25]:
             self.list.row(title, where, button("Open", go), icon=icon)
         self.list.arrange()
-        self.say("" if hits else f"No setting matches “{words.strip()}”.")
+        self.say("" if hits or self.window_.builder.isActive() else f"No setting matches “{words.strip()}”.")

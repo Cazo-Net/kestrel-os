@@ -88,6 +88,7 @@ class TestWindow(unittest.TestCase):
         self.w = window.Window()
         self.w.show()
         self.addCleanup(self.close)
+        self.wait(lambda: self.w.devices)       # it looks for cameras once it is on the screen
 
     def close(self):
         self.w.camera = None

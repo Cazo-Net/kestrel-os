@@ -1,4 +1,5 @@
 """The assistant's window."""
+import functools
 import queue
 import sys
 from pathlib import Path
@@ -11,8 +12,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDia
 
 from . import config
 from .chat import Chat
-from .cli import HOME, create
-from .engagement import Engagement
+from .engagement import HOME, Engagement, create
 from .model import Model, ModelError
 from .scope import ScopeError
 from .settings_page import SettingsPage, surface, ui
@@ -212,11 +212,9 @@ class Window(QWidget):
         bar = self.scroll.verticalScrollBar()
         bar.valueChanged.connect(lambda v: setattr(self, "follow", v >= bar.maximum() - 30))
         bar.rangeChanged.connect(lambda _, top: self.follow and bar.setValue(top))
-        self.settings_page = SettingsPage(settings, lambda: self.worker.model)
-        self.settings_page.effort_changed.connect(self.show_effort)
         self.start_page = self.make_start()
         self.pages = QStackedWidget()
-        for page in (self.start_page, self.scroll, self.settings_page):
+        for page in (self.start_page, self.scroll):
             self.pages.addWidget(page)
         body.addWidget(self.pages, 1)
 
@@ -313,8 +311,19 @@ class Window(QWidget):
 
     # Settings, and loading the model again after a change to it
 
+    @functools.cached_property
+    def settings_page(self):
+        """Built when it is first needed."""
+        page = SettingsPage(self.settings, lambda: self.worker.model)
+        page.effort_changed.connect(self.show_effort)
+        self.pages.addWidget(page)
+        return page
+
+    def in_settings(self):
+        return self.pages.currentWidget() not in (self.start_page, self.scroll)
+
     def toggle_settings(self):
-        if self.pages.currentWidget() is self.settings_page:
+        if self.in_settings():
             self.close_settings()
         else:
             self.open_settings()
@@ -335,7 +344,7 @@ class Window(QWidget):
             self.restart()
 
     def show_settings_button(self):
-        back = self.pages.currentWidget() is self.settings_page
+        back = self.in_settings()
         self.settings_button.icon_name = "arrow-left" if back else "settings"
         self.settings_button.setToolTip("Back" if back else "Settings and models")
         self.settings_button.setAccessibleName("Back" if back else "Settings and models")
@@ -660,7 +669,8 @@ class Window(QWidget):
 
     def closeEvent(self, event):
         self.hide()
-        self.settings_page.stop()
+        if "settings_page" in vars(self):
+            self.settings_page.stop()
         self.worker.finish()
         event.accept()
 

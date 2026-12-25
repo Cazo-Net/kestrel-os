@@ -229,7 +229,7 @@ class Window(Base):
     def setUp(self):
         super().setUp()
         from PySide6.QtWidgets import QApplication
-        from valcon_ai import cli
+        from valcon_ai import engagement
         from valcon_recon import client
         self.client, self.app = client, QApplication.instance() or QApplication([])
         self.space.close()
@@ -240,7 +240,7 @@ class Window(Base):
             real(space, screen=False)
             space.screen = space.launch(["sh", "-c", "echo ready; exec cat"])
         self.told = []
-        for where, name, new in ((client, "HOME", self.root), (cli, "HOME", self.root), (sealed.Sealed, "open", without_screen), (client, "Desk", mock.MagicMock()),
+        for where, name, new in ((client, "HOME", self.root), (engagement, "HOME", self.root), (sealed.Sealed, "open", without_screen), (client, "Desk", mock.MagicMock()),
                                  (client, "forget_clipboard", mock.MagicMock()), (client.ui, "tell", lambda *a: self.told.append(a[1])),
                                  (client.ui, "ask", lambda *a, **k: True)):
             p = mock.patch.object(where, name, new)

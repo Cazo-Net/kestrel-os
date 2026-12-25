@@ -143,7 +143,7 @@ def main():
         old = versions()
         own_files = "find /usr/lib/valcon* -type f ! -name '*.pyc' | sort"
         files = vm.sh(own_files)[1]
-        rc, out = vm.sh("apt list --upgradable 2>/dev/null | grep ^valcon", user=USER)
+        rc, out = vm.sh("apt list --upgradable 2>/dev/null | grep /", user=USER)
         waiting = {l.split("/")[0] for l in out.splitlines()}
         check("The update is offered", waiting == {n for n, v in offered.items() if old.get(n, v) != v}, " ".join(sorted(waiting)))
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")

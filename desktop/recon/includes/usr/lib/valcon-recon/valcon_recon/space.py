@@ -11,7 +11,7 @@ from valcon_ai.sandbox import PATH
 
 HOME = "/home/tester"           # the home folder that a tool sees
 TARGETS = "/tmp/targets.txt"    # and where it finds its targets
-# What the form for a new client asks, with an example of each. The order is that of valcon_ai.cli.create.
+# What the form for a new client asks, with an example of each. The order is that of valcon_ai.engagement.create.
 FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
           ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
           ("First day", "2027-01-31, optional"), ("Last day", "2027-01-31, optional"))

@@ -383,7 +383,6 @@ class Page(QWidget):
             self.show_state(state)
         if self.stale:
             self.refresh()
-        self.window_.build_rest()
 
     def say(self, words=""):
         self.message.setText(words)

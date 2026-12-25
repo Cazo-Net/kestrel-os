@@ -9,7 +9,7 @@ from PySide6.QtCore import QSocketNotifier, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit, QMainWindow, QStackedWidget
 
-from valcon_ai.cli import HOME, create
+from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 from valcon_apps import single, ui

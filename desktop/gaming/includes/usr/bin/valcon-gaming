@@ -4,20 +4,26 @@
 Nothing here runs until the user asks for it. Every change that the gaming mode makes to the system is written to STATE before it
 is made, so that `remove` can undo a finished install or one that was cut short.
 """
+import os
+import sys
+
+WINDOW = "/usr/lib/valcon-gaming/window.py"
+if __name__ == "__main__" and sys.argv[1:] == ["window"]:
+    # Before the rest loads, because the window loads it again.
+    os.execv("/usr/bin/python3", ["python3", "-I", WINDOW])
+
 import argparse
 import dataclasses
 import errno
 import getpass
 import html
 import json
-import os
 import pathlib
 import platform
 import pwd
 import shutil
 import signal
 import subprocess
-import sys
 import time
 
 sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
@@ -45,7 +51,6 @@ STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
 # Root's own note that this add-on made the account. It can't be kept in the account's home
 # folder, where a game could delete it.
 MADE = STATE.with_name("account-made")
-WINDOW = "/usr/lib/valcon-gaming/window.py"
 DESKTOP_WINDOW = "/usr/lib/valcon-gaming/steam_window.py"  # on the user's own desktop
 CAN_RUN_WINDOW = "/usr/lib/valcon-gaming/can_run_window.py"
 TERMS = "https://store.steampowered.com/subscriber_agreement/"
