@@ -110,6 +110,13 @@ reach a computer only with an update of Valcon. To make the list again:
 This driver refuses to sleep unless its own services tell it first, and NVIDIA's packages leave those
 off. `nvidia-580-sleep.conf` turns them on. The newer driver doesn't need them.
 
+### A laptop's second card on battery
+
+NVIDIA's driver switches an idle card off by itself only from the RTX 30 on. On a laptop with a GTX 16 or RTX 20,
+Valcon adds `nvidia-battery.conf`, which asks the driver for the same. The laptop's firmware must support it, or the
+driver ignores it. `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` says `suspended` while the card is off;
+the address can differ. This was read in the driver's code and never tried on a laptop.
+
 ## When something goes wrong
 
 If a driver can't be downloaded or built, everything that was added is removed again. An
