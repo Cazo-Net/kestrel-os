@@ -195,6 +195,8 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
   Firefox's own window only, never a web page.
 - Motion belongs to something the user did: an icon hops at the pointer while its app opens, and
   a minimized window flows into its icon. Nothing moves by itself.
+- The names below the icons on the desktop stand on a small plate in the color of the theme, so they
+  are readable on every picture.
 - Apps on the desktop are links in `~/Desktop`. Don't put any there by yourself.
 - The desktop file needs `Name`, `Comment`, `Icon`, `Categories` and `Keywords`. The launcher
   finds an app by its name and keywords. List the pages or tasks people look for as `Actions`,
