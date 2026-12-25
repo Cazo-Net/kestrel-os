@@ -1,8 +1,8 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 import surface
 import system
@@ -114,17 +114,11 @@ class Tabs(Segments):
     """The pages of a group, side by side, with light on the open one."""
 
     def __init__(self):
-        super().__init__(())
-        self.room = 28      # around the words of each tab
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        super().__init__((), room=28)
 
     def set_options(self, options):
-        measure = QFontMetrics(QApplication.font())
-        self.options = list(options)
-        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
-        self.at = -1
+        super().set_options(options)
         self.setVisible(len(self.options) > 1)
-        self.updateGeometry()
 
     def set_room(self, room):
         open_one = self.value() if self.at >= 0 else None
@@ -389,7 +383,6 @@ class Page(QWidget):
             self.show_state(state)
         if self.stale:
             self.refresh()
-        self.window_.build_rest()
 
     def say(self, words=""):
         self.message.setText(words)

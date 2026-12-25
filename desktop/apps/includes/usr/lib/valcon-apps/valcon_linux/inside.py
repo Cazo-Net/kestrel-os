@@ -1,20 +1,25 @@
 #!/usr/bin/python3 -I
-"""The part behind the seal. As xdg-open it hands a web page out, and with "facts" it tells the name and the icon of an unpacked program.
+"""The part behind the seal. As xdg-open it hands a web page out, and with "facts" it tells the name and the icon of an unpacked
+program, or with "name" only the first.
+With "run" it starts one and stays until everything that it started is over. Programs without the seal are started like that too.
 
 Everything it says is treated as hostile outside, because the program could say the same.
 """
 import base64
 import configparser
+import ctypes
 import json
 import os
 import pathlib
+import signal
 import socket
+import subprocess
 import sys
 
 ROOT, SIZE = pathlib.Path("/app/squashfs-root"), 128
 
 
-def facts():
+def facts(icon_too=True):
     said, icon = {}, ""
     entry = next(iter(sorted(ROOT.glob("*.desktop"))), None)
     if entry:
@@ -22,11 +27,14 @@ def facts():
         file.optionxform = str
         try:
             file.read_string(entry.read_text(errors="replace"))
-            said = {"name": file.get("Desktop Entry", "Name", fallback=""), "about": file.get("Desktop Entry", "Comment", fallback="")}
+            said = {"name": file.get("Desktop Entry", "Name", fallback=""), "about": file.get("Desktop Entry", "Comment", fallback=""),
+                    "terminal": file.get("Desktop Entry", "Terminal", fallback="").strip().lower() == "true"}
             icon = file.get("Desktop Entry", "Icon", fallback="")
         except (configparser.Error, OSError):
             pass
     print(json.dumps(said), flush=True)
+    if not icon_too:
+        return
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PySide6.QtCore import QRect, QSize, Qt
     from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPainter
@@ -45,6 +53,20 @@ def facts():
     del app
 
 
+def run(path):
+    """Many programs start another one and end. That one becomes a child of this process, and is waited for too."""
+    signal.signal(signal.SIGINT, lambda *_: None)   # Ctrl+C is meant for the program
+    ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)   # PR_SET_CHILD_SUBREAPER
+    first, code = subprocess.Popen([path]).pid, 1
+    while True:
+        try:
+            ended, status = os.wait()
+        except ChildProcessError:
+            return code if code >= 0 else 0 if code == -signal.SIGTERM else 128 - code
+        if ended == first:
+            code = os.waitstatus_to_exitcode(status)
+
+
 def ask(link):
     with socket.socket(socket.AF_UNIX) as door:
         door.settimeout(5)
@@ -53,8 +75,10 @@ def ask(link):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["facts"]:
-        facts()
+    if sys.argv[1:] in (["facts"], ["name"]):
+        facts(sys.argv[1] == "facts")
+    elif len(sys.argv) == 3 and sys.argv[1] == "run":
+        sys.exit(run(sys.argv[2]))
     elif len(sys.argv) == 2 and sys.argv[1].startswith(("https://", "http://")):
         ask(sys.argv[1])
     else:

@@ -22,7 +22,7 @@ class Printers(Page):
     def build(self):
         self.list = self.card()
         card = self.card()
-        card.row("Add a printer", "", button("Add", lambda: self.do(lambda: open_module("kcm_printer_manager"))), words="new install")
+        self.add = card.row("Add a printer", "", button("Add", lambda: self.do(lambda: open_module("kcm_printer_manager"))), words="new install")
         self.look = card.row("Look for printers on the network", "Finds printers and scanners by themselves. While it is on, "
                              "other devices on the network can see this computer's name.", Switch(), words="discover wifi airprint avahi mdns")
         self.look.control.chosen.connect(lambda on: self.do(lambda: as_admin("discovery", "on" if on else "off")))
@@ -34,6 +34,7 @@ class Printers(Page):
 
     def show_state(self, state):
         self.look.control.show_value(state["look"])
+        self.add.set_note("" if state["look"] else "For a printer on the network, turn on the switch below first.")
         self.scan.set_available(state["scan"])
         if state["printers"] != self.shown:
             self.shown = state["printers"]

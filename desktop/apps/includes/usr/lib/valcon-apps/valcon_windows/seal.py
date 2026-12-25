@@ -37,6 +37,9 @@ def kernel_filters():
     rules.add_rule(seccomp.ERRNO(errno.ENOSYS), "clone3")   # its options can't be read here, and programs then use clone
     new_user = 0x10000000
     rules.add_rule(refuse, "clone", seccomp.Arg(0, seccomp.MASKED_EQ, new_user, new_user))
+    # Memory without a name is what programs share with the X server, which can't see it from out there. Mesa finds that out too late, and its windows
+    # stay black. When it can't be had at all, everything takes the way without it.
+    rules.add_rule(refuse, "shmget", seccomp.Arg(0, seccomp.MASKED_EQ, 0xFFFFFFFF, 0))
     for code in (0x5412, 0x541C):   # TIOCSTI and TIOCLINUX type into a terminal
         rules.add_rule(refuse, "ioctl", seccomp.Arg(1, seccomp.MASKED_EQ, 0xFFFFFFFF, code))
     for family in range(max(FAMILIES)):
@@ -58,12 +61,15 @@ def kernel_filters():
 
 
 def start(command, **options):
-    """Start a command from below with all of the seal."""
+    """Start a command from below with all of the seal.
+
+    bubblewrap gets no environment either: it stays as the first process inside, where the program can read what it was started with.
+    """
     at, files = command.index("--"), kernel_filters()
     numbers = [file.fileno() for file in files]
     try:
         return subprocess.Popen([*command[:at], *(word for n in numbers for word in ("--add-seccomp-fd", str(n))), *command[at:]],
-                                pass_fds=numbers, preexec_fn=close_sockets_and_keys, **options)
+                                pass_fds=numbers, preexec_fn=close_sockets_and_keys, env={}, **options)
     finally:
         for file in files:
             file.close()

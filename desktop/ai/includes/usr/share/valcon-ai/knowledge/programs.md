@@ -8,3 +8,4 @@ Double-click the file in Valcon Files. Valcon Store shows the same app from its 
 - Programs that run are in the Start menu, and in the store under My apps, where you remove them.
 - Drivers for Windows, the newest Microsoft Office and Adobe's programs do not work. LibreOffice, from the store, opens Word and Excel files. A game with strict protection against cheating may not run: Valcon Gaming says so.
 To ask in a terminal what a file is and what would open it: valcon-open --explain FILE
+A program that lies in a client's folder (home, work or inbox) opens only in that client's workspace, in Client mode. To use it outside, copy it out first.

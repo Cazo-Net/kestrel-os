@@ -11,6 +11,7 @@ from .scope import Scope, ScopeError, is_net, matches
 from .text import clean, defuse, line
 from .tools import hosts_in
 
+HOME = Path.home() / "engagements"
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 # What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
 FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
@@ -257,7 +258,7 @@ class Engagement(Workspace):
     def report(self, summary, system):
         """Write a new draft report and return its path. Facts come from the records only."""
         s = self.scope
-        found = sorted(self.findings(), key=lambda f: SEVERITIES.index(f["severity"]))
+        found = sorted(self.findings(), key=lambda f: (bool(f.get("fixed")), SEVERITIES.index(f["severity"])))
 
         def code(text):
             fence = "`" * (max((len(m) for m in re.findall(r"`+", text)), default=0) + 1)
@@ -280,12 +281,17 @@ class Engagement(Workspace):
             out += [f"### {i}. {plain(f['title'])}", "", f"- Severity: {f['severity']}", f"- Target: {code(f['target'])}",
                     f"- Evidence (run {f['run']}): {code(f['evidence'])}" if f["run"] else "- Found by hand", ""]
             # Valcon Recon keeps more about a finding than the assistant does.
-            out += [f"- Also at: {', '.join(code(t) for t in f['also'])}", ""] if f.get("also") else []
+            more = [f"- Fixed. Tested again on {line(f['fixed'])[:10]}"] if f.get("fixed") else []
+            more += [f"- Also at: {', '.join(code(t) for t in f['also'])}"] if f.get("also") else []
+            more += [f"- Pictures: {', '.join(code(f'screenshots/{line(n)}') for n in f['pictures'])}"] if f.get("pictures") else []
+            out[-1:] = [*more, ""]
             for key, name in (("about", "What is wrong."), ("impact", "Impact."), ("steps", "How to repeat it."), ("fix", "How to fix it.")):
                 out += [f"**{name}** {plain(f[key])}", ""] if f.get(key) else []
             if f.get("proof"):
                 fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", f["proof"])), default=0))
                 out += ["**Proof.**", "", fence, f["proof"], fence, ""]
+            if f.get("refs"):
+                out += ["**References.**", "", *(f"- {plain(r.strip())}" for r in f["refs"].split("\n") if r.strip()), ""]
         out += ["## Commands run", "", "| Run | Started | Tool | Targets | Result |", "| --- | --- | --- | --- | --- |"]
         for r in self.runs():
             if not r["targets"]:
@@ -301,3 +307,21 @@ class Engagement(Workspace):
                 return path
             except FileExistsError:
                 n += 1
+
+
+def create(name, client, permission, targets, exclude, *dates):
+    """Make a client folder from text that the user typed. The command and all windows use this."""
+    name = name.strip()
+    if not name or Path(name).name != name or name.startswith("."):
+        raise ScopeError("Use a plain folder name, without slashes.")
+    if not client.strip() or not permission.strip():
+        raise ScopeError("The client name and the written permission are both needed.")
+    if (HOME / name / "scope.toml").exists():
+        raise ScopeError(f"{name} already has a scope. Edit {HOME / name / 'scope.toml'} to change it.")
+    days = []
+    for text in dates:
+        try:
+            days.append(datetime.date.fromisoformat(text.strip()) if text.strip() else None)
+        except ValueError:
+            raise ScopeError(f"{text!r} is not a date like 2027-01-31") from None
+    return Engagement.create(HOME / name, client.strip(), permission.strip(), targets.split(), exclude.split(), *days)

@@ -11,23 +11,29 @@ from system import Failed
 
 INPUT = pathlib.Path("/sys/class/input")
 USB = pathlib.Path("/sys/bus/usb/devices")
+HID = pathlib.Path("/sys/bus/hid/devices")
 RULE = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")     # "admin" writes it
 # Microsoft's adapters for its own radio. Linux has no driver for them.
 ADAPTERS = {"02e6", "02f9", "02fe", "091e"}
-MICROSOFT, NINTENDO = 0x045E, 0x057E
+# Nintendo's controllers for the Switch 2, right and left Joy-Con, Pro and GameCube. Linux 7.3 has no driver for them.
+SWITCH_2 = {"2066", "2067", "2069", "2073"}
+NINTENDO = 0x057E
+# These drivers name the left and the upper button by their place. All others, also Linux' general one, go by the letters X and Y.
+BY_PLACE = ("playstation", "sony", "nintendo", "wiimote")
 
 
 @dataclasses.dataclass
 class Controller:
     path: str           # its file in /dev/input
     name: str
-    way: str            # "Bluetooth" or "cable"
+    way: str            # "Bluetooth" or "USB", which is a cable or the controller's own receiver
     uniq: str           # its Bluetooth address, if it says one
     battery: str        # in words, or ""
     shakes: bool        # it can vibrate
     gamepad: bool       # sticks and buttons in the usual places, or a wheel, a flight stick and the like
-    swapped: bool       # Linux has the left and the upper button the other way round for Xbox
+    swapped: bool       # its driver has the left and the upper button the other way round
     letters: str        # the words on the right, lower, left and upper button
+    mouse: bool         # it moves the mouse until its Start button is held
     rows: tuple         # how many rows its axes and its buttons fill, where nothing has a usual place
 
 
@@ -45,21 +51,22 @@ def charge(device):
 def describe(path, node):
     """What is known about one input device, or None if it isn't a controller."""
     keys, axes = node.capabilities().get(ecodes.EV_KEY, []), dict(node.capabilities().get(ecodes.EV_ABS, []))
-    gamepad = ecodes.BTN_SOUTH in keys
-    if ecodes.ABS_X not in axes or not (gamepad or ecodes.BTN_TRIGGER in keys):
+    gamepad = ecodes.BTN_SOUTH in keys or ecodes.BTN_DPAD_UP in keys   # a left Joy-Con only has the cross
+    # A right Joy-Con has no left stick, and Nintendo's old controllers only have a cross.
+    if not {ecodes.ABS_X, ecodes.ABS_RX, ecodes.ABS_HAT0X} & set(axes) or not (gamepad or ecodes.BTN_TRIGGER in keys):
         return None
     place = INPUT / pathlib.Path(path).name / "device"
     if "/devices/virtual/input/" in str(place.resolve()):
         return None   # made by a program, such as Steam's copy of each controller
     device = place / "device"
-    maker = node.info.vendor
     driver = (device / "driver").resolve().name
     return Controller(
         path=path, name=node.name.removeprefix("Sony Interactive Entertainment "),
-        way="Bluetooth" if node.info.bustype == ecodes.BUS_BLUETOOTH else "cable", uniq=node.uniq.lower(), battery=charge(device),
+        way="Bluetooth" if node.info.bustype == ecodes.BUS_BLUETOOTH else "USB", uniq=node.uniq.lower(), battery=charge(device),
         shakes=ecodes.FF_RUMBLE in node.capabilities().get(ecodes.EV_FF, []), gamepad=gamepad,
-        swapped=driver == "xpad" or maker == MICROSOFT,
-        letters="○✕□△" if driver in ("playstation", "sony") else "ABYX" if maker == NINTENDO else "BAXY",
+        swapped=driver not in BY_PLACE,
+        letters="○✕□△" if driver in ("playstation", "sony") else "ABYX" if driver == "nintendo" or node.info.vendor == NINTENDO else "BAXY",
+        mouse=driver == "hid-steam" and ecodes.ABS_HAT1X in axes,   # the Steam Controller of 2026 and the Steam Deck
         rows=((min(len(plain(axes)), 8) + 3) // 4, (min(len(keys), 30) + 14) // 15))
 
 
@@ -81,6 +88,10 @@ def connected():
 def silent(found, paired):
     """Names of the controllers that Bluetooth calls connected although no program can read them."""
     heard = {c.uniq for c in found}
+    # Valve's say a serial number instead of their address, and Linux takes them off the list while Steam uses them.
+    for file in HID.glob("*:28DE:*/uevent"):
+        with contextlib.suppress(OSError):
+            heard |= {line[9:].lower() for line in file.read_text().splitlines() if line.startswith("HID_UNIQ=")}
     return [d.get("Alias") or "Controller" for d in paired
             if d.get("Connected") and d.get("Icon") == "input-gaming" and d.get("Address", "").lower() not in heard]
 
@@ -91,10 +102,19 @@ def usb(name):
             yield file.parent, file.read_text().strip()
 
 
+def plugged(maker, products):
+    found = dict(usb("idProduct"))
+    return any(one == maker and found.get(place) in products for place, one in usb("idVendor"))
+
+
 def adapter():
     """Is Microsoft's own wireless adapter plugged in?"""
-    products = dict(usb("idProduct"))
-    return any(maker == "045e" and products.get(place) in ADAPTERS for place, maker in usb("idVendor"))
+    return plugged("045e", ADAPTERS)
+
+
+def switch_2():
+    """Is a controller for the Switch 2 plugged in?"""
+    return plugged("057e", SWITCH_2)
 
 
 def held_back():
@@ -129,9 +149,11 @@ class State:
         self.at = {code: info.value for code, info in self.axes.items()}
         self.down = set(node.active_keys())
         # Two ways are common: the right stick on RX and RY with the triggers on Z and RZ, or the stick on Z and RZ.
+        # Triggers of Android's kind are on BRAKE and GAS, and those of Valve's controllers on HAT2Y and HAT2X.
         usual = ecodes.ABS_RX in self.axes and ecodes.ABS_RY in self.axes
         self.right = (ecodes.ABS_RX, ecodes.ABS_RY) if usual else (ecodes.ABS_Z, ecodes.ABS_RZ)
-        self.pulls = (ecodes.ABS_Z, ecodes.ABS_RZ) if usual else (ecodes.ABS_BRAKE, ecodes.ABS_GAS)
+        ways = (ecodes.ABS_HAT2Y, ecodes.ABS_HAT2X), (ecodes.ABS_BRAKE, ecodes.ABS_GAS), (ecodes.ABS_Z, ecodes.ABS_RZ)
+        self.pulls = next((way for way in ways if way[0] in self.axes and way != self.right), ways[0])
 
     def take(self, event):
         if event.type == ecodes.EV_ABS:
@@ -160,9 +182,10 @@ class State:
 
     def cross(self):
         """The pressed directions of the cross: -1, 0 or 1 to the right and down."""
-        across = self.at.get(ecodes.ABS_HAT0X, 0) or (ecodes.BTN_DPAD_RIGHT in self.down) - (ecodes.BTN_DPAD_LEFT in self.down)
-        along = self.at.get(ecodes.ABS_HAT0Y, 0) or (ecodes.BTN_DPAD_DOWN in self.down) - (ecodes.BTN_DPAD_UP in self.down)
-        return across, along
+        if ecodes.BTN_DPAD_UP in self.keys:     # then HAT0 is something else, such as the left touchpad of Valve's
+            return ((ecodes.BTN_DPAD_RIGHT in self.down) - (ecodes.BTN_DPAD_LEFT in self.down),
+                    (ecodes.BTN_DPAD_DOWN in self.down) - (ecodes.BTN_DPAD_UP in self.down))
+        return self.at.get(ecodes.ABS_HAT0X, 0), self.at.get(ecodes.ABS_HAT0Y, 0)
 
     def faces(self):
         """Are the right, lower, left and upper button pressed?"""

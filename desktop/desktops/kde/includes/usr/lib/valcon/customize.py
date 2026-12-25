@@ -1,5 +1,6 @@
 """The window of Valcon Customize. valcon-desktop and valcon-terminal do the work; this only calls them."""
 import dataclasses
+import functools
 import importlib.machinery
 import importlib.util
 import sys
@@ -34,6 +35,7 @@ class Window(QWidget):
         self.resize(1160, 780)
         self.setMinimumSize(600, 320)   # two windows fit side by side on a small screen, and three as well
         self.desktop = module(DESKTOP)
+        self.desktop.themes = functools.cache(self.desktop.themes)      # they are part of the system, and every page asks for them often
         self.asking = self.again = self.recolors = False
         self.jobs, self.running = [], None
         self.backdrop = None, None
@@ -69,9 +71,6 @@ class Window(QWidget):
         whole.addWidget(line)
         whole.addWidget(self.stack, 1)
         self.menu.currentRowChanged.connect(lambda number: self.show_page(pages[number].name))
-        # The window opens with one page. The others follow while the user looks at it.
-        self.builder = QTimer(self, interval=0)
-        self.builder.timeout.connect(self.build_next)
 
     # Pages
 
@@ -82,10 +81,6 @@ class Window(QWidget):
             page.set_edge(self.edge())
             self.stack.addWidget(page.area)
         return self.pages[name]
-
-    def build_next(self):
-        missing = next((name for name in self.kinds if name not in self.pages), None)
-        self.page(missing) if missing else self.builder.stop()
 
     def open(self, name):
         self.menu.setCurrentRow(list(self.kinds).index(name) if name in self.kinds else 0)
@@ -153,8 +148,6 @@ class Window(QWidget):
         self.show_state()
         if self.again:
             self.ask()
-        if self.isVisible() and len(self.pages) < len(self.kinds):
-            self.builder.start()
 
     def show_state(self):
         page = self.open_page()

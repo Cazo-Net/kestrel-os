@@ -1,0 +1,2 @@
+// Programs in Python with Qt open sooner; renew that after an update of Qt. See pyside-start.
+DPkg::Post-Invoke { "[ ! -x /usr/lib/valcon-apps/pyside-start ] || /usr/lib/valcon-apps/pyside-start || true"; };

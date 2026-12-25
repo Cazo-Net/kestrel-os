@@ -10,7 +10,6 @@ sys.path += [folder for folder in ("/usr/lib/valcon-apps", "/usr/lib/valcon-gami
 can_run, frames, games, library, sandboxed = map(later, ("can_run", "frames", "games", "library", "sandboxed"))
 
 TOOL = "/usr/bin/valcon-gaming"
-LIMITS = (0, 30, 60, 120, 144)
 
 
 def added(path):
@@ -27,13 +26,14 @@ class Games(Page):
     words = "gaming play steam proton epic fps frames game mode"
 
     def build(self):
+        self.monitors = []
         card = self.card("While you play")
         self.mode = card.row("Game mode", "", Switch(), words="automatic detect full power performance screen on backups wait")
         self.mode.control.chosen.connect(lambda on: self.do(lambda: games.set_game_mode(on)))
         self.notice = card.row("Say when it starts", "A small message that goes away by itself.", Switch(), words="notification popup show")
         self.notice.control.chosen.connect(lambda on: self.do(lambda: games.set_message(on)))
-        self.limit = card.row("Frame limit", "In frames a second, for games in Steam. It works at once.", Segments([(n, str(n) if n else "None") for n in LIMITS], room=22),
-                              words="fps hz")
+        self.limit = card.row("Frame limit", "", Segments([], room=22),
+                              words="fps hz steam frames a second")
         self.limit.control.chosen.connect(lambda n: self.do(lambda: frames.set_hud(n, frames.hud()[1])))
         self.counter = card.row("Frame counter", "For games in Steam. Right Shift + F12 shows and hides it.", Switch(), words="fps mangohud")
         self.counter.control.chosen.connect(lambda on: self.do(lambda: frames.set_hud(frames.hud()[0], on)))
@@ -60,7 +60,9 @@ class Games(Page):
         mine, others = library.games()
         limit, counter = frames.hud()
         trouble = {game.key: words for game in mine if game.kind == "steam" and (words := can_run.in_a_word(game.key))}
-        return {"mode": games.game_mode(), "message": games.message(), "active": games.active(), "limit": limit, "counter": counter,
+        self.monitors = frames.ask() or self.monitors  # KDE doesn't answer when it is busy
+        return {"mode": games.game_mode(), "message": games.message(), "active": games.active(), "limit": limit, "limits": frames.limits(self.monitors, limit),
+                "waits": max((m.speed for m in self.monitors if m.will_follow()), default=0), "counter": counter,
                 "games": mine, "trouble": trouble, "others": others, "steam": sandboxed.STEAM.ready()}
 
     def row_of(self, game, trouble):
@@ -83,7 +85,10 @@ class Games(Page):
                            "Starts and ends with each game: full power, the screen stays on, and backups wait.")
         self.notice.control.show_value(state["message"])
         self.notice.set_available(state["mode"])
+        self.limit.control.set_options([(n, str(n) if n else "None") for n in state["limits"]])
         self.limit.control.show_value(state["limit"])
+        self.limit.set_note("In frames a second, for games in Steam. " + (
+            f"Your screen can wait for each frame, but only below {state['waits']:.0f} Hz." if state["waits"] else "It works at once."))
         self.counter.control.show_value(state["counter"])
         self.steam.set_note("Opens like any app." if state["steam"] else "It comes straight from Valve, a 2 GB download.")
         self.steam.control.setText("Open" if state["steam"] else "Get Steam")

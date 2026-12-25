@@ -3,6 +3,7 @@ import contextlib
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ HOME = pathlib.Path.home()
 STEAM = HOME / ".steam/debian-installation"  # where Debian's steam-installer puts it
 READY = HOME / ".local/state/valcon/steam-ready"
 COMMAND = "/usr/games/steam"
+FULL = 500 * 10**6  # bytes that are free on a disk that was too full
 QUIET = "/usr/lib/valcon-gaming/quiet"  # has a zenity that opens no boxes, but writes down what Steam says
 UNPACKED = 3.4  # how much bigger Steam's files are than the download
 MUCH = 5_000_000  # bytes a minute, less than any download that is worth waiting for, and more than Steam writes while it waits
@@ -26,6 +28,13 @@ MUCH = 5_000_000  # bytes a minute, less than any download that is worth waiting
 def ready(folder=None):
     """True once Steam is complete. From then on it keeps itself up to date."""
     return READY.exists() and ((folder or STEAM) / "steam.sh").exists()
+
+
+def command():
+    """What starts Steam. Debian's script is only for the first time: up to 1.0.0.83~ds-3 it looks for two files that Steam's
+    64-bit client can lack. Then it asks at every start to install Steam again, and needs the network for it."""
+    whole = all((STEAM / part).exists() for part in ("steam.sh", "ubuntu12_32/steam", "deb-installer/version"))
+    return [str(STEAM / "steam.sh"), "-nominidumps", "-nobreakpad"] if whole else [COMMAND]  # as that script does it
 
 
 def running():
@@ -86,12 +95,15 @@ class Download:
 
 def run(links):
     """Open Steam and wait until it ends. Each game has the computer to itself while it runs."""
-    return look_after(subprocess.Popen(fastest(COMMAND, *links)), games, Download().look)
+    return look_after(subprocess.Popen(fastest(*command(), *links)), games, Download().look)
 
 
 def fetch(**how):
     """Download Steam without its own windows: Debian's installer gets a small part, and that part gets the rest."""
     say("\n== Getting Steam")
+    if not how and not (STEAM / "deb-installer/version").exists():
+        # Debian's script writes that file last. Without this one, it unpacks everything again and not only what is missing.
+        (STEAM / "steam.sh").unlink(missing_ok=True)
     # Steam's old part first gets its new version, and that one gets the 64-bit client. The last round finds nothing new.
     for start, end in ((0, .5), (.5, 1), (1, 1), (1, 1)):
         with span(start, end):
@@ -102,15 +114,15 @@ def fetch(**how):
     raise Problem("Steam does not finish its update. Try again later.")
 
 
-def update(command=None, folder=None):
-    """Let Steam update itself once. True if it found something to update. folder is where the command puts it."""
-    command, folder = command or [COMMAND], folder or STEAM
+def update(start=None, folder=None):
+    """Let Steam update itself once. True if it found something to update. start is the command, and folder is where it puts Steam."""
+    start, folder = start or command(), folder or STEAM
     log = folder / "logs/bootstrap_log.txt"
     seen = log.stat().st_size if log.exists() else 0
     says = tempfile.NamedTemporaryFile("r")
     environment = {**os.environ, "PATH": f"{QUIET}:{os.environ['PATH']}", "STEAM_SAYS": says.name}
     environment.pop("DISPLAY", None)  # In spite of -textmode, the 64-bit client shows its progress in a grey window.
-    process = subprocess.Popen([*command, "-textmode", "-exitsteam"], env=environment, stdin=subprocess.DEVNULL,
+    process = subprocess.Popen([*start, "-textmode", "-exitsteam"], env=environment, stdin=subprocess.DEVNULL,
                                start_new_session=True)
     started, updated, size, wrong = False, False, 0, ""
     try:
@@ -150,7 +162,8 @@ def update(command=None, folder=None):
     if wrong or not started:
         reason = says.read().strip()
         say(reason)
-        raise Problem(wrong or " ".join(reason.partition("\n\n")[0].split())
+        full = "The disk is full. Make some room and try again." if shutil.disk_usage(HOME).free < FULL else ""
+        raise Problem(wrong or " ".join(reason.partition("\n\n")[0].split()) or full
                       or "Valve's download did not arrive. Check your connection and try again.")
     return updated
 

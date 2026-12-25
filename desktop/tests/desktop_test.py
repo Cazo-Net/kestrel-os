@@ -5,7 +5,7 @@ Boots through the ISO's own GRUB menu, picks the serial console entry, waits for
 Plasma session, checks it over the serial console, takes screenshots of the real virtual
 display and powers off. No host disk is attached. Results go to tests/results/.
 """
-import argparse, json, os, pathlib, re, shlex, socket, subprocess, sys, tempfile, time
+import argparse, base64, json, os, pathlib, re, shlex, socket, subprocess, sys, tempfile, textwrap, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 TOP = HERE.parent.parent
@@ -257,7 +257,7 @@ def main():
         rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
                          "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
                          " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|thermald|udisks|unattended'")
-        check("Services that can wait start after the login screen", out.split() == ["active", "active", "7"], " ".join(out.split()))
+        check("Services that can wait start after the login screen", out.split() == ["active", "active", "8"], " ".join(out.split()))
         rc, out = vm.run("journalctl --user -b -o cat -u plasma-ksplash.service")
         check("The loading screen stays until the bars are there", rc == 0 and "Finished" in out and "bars came in time" not in out, out[-200:])
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.
@@ -482,6 +482,19 @@ def main():
         vm.screenshot("performance")
         rc, out = vm.run("valcon-desktop performance on >/dev/null; valcon-desktop performance off >/dev/null" + state)
         check("Performance mode puts the settings back", out == before, out.replace("\n", "; "))
+
+        # What small programs load when they open. The script goes over the serial line in short pieces.
+        vm.key("shift")
+        vm.run("rm -f /tmp/start.b64")
+        for piece in textwrap.wrap(base64.b64encode((HERE / "start_session.py").read_bytes()).decode(), 1000):
+            vm.run(f"echo {piece} >> /tmp/start.b64")
+        rc, out = vm.run("base64 -d /tmp/start.b64 > /tmp/start_session.py && systemd-run --user --quiet --pipe --wait"
+                         " python3 /tmp/start_session.py 2>/tmp/start.err", 900)
+        for line in out.splitlines():
+            if line.startswith("{"):
+                found = json.loads(line)
+                check(found["check"], found["passed"], found["detail"])
+        check("The look at what programs load came to its end", rc == 0, "" if rc == 0 else vm.run("tail -4 /tmp/start.err")[1][-300:])
 
         # A job that was started by a timer stands in for a running backup.
         quiet = "systemctl --user is-active valcon-quiet.service"

@@ -457,6 +457,15 @@ class ChatTest(unittest.TestCase):
         for part in ("Draft.", "Old Apache \\| \\<b\\>", "`[Apache/2.4.49]`", "One serious problem.", "PO-1", "| 1 |"):
             self.assertIn(part, report)
 
+    def test_the_draft_has_what_recon_keeps_about_a_finding(self):
+        f = {"title": "Repaired", "severity": "critical", "target": "www.example.com", "run": 0, "evidence": "", "impact": "Bad.", "fix": "",
+             "fixed": "2027-01-04T10:00:00+01:00", "refs": "CWE-22\nhttps://a.test/x", "pictures": ["one.png"]}
+        self.e.write_findings([f, f | {"title": "Open", "severity": "low", "fixed": "", "refs": "", "pictures": []}])
+        text = self.e.report("Summary.", "6.12").read_text()
+        for part in ("- Fixed. Tested again on 2027-01-04", "- CWE-22\n- https://a.test/x", "`screenshots/one.png`"):
+            self.assertEqual(text.count(part), 1, part)
+        self.assertLess(text.index("1. Open"), text.index("2. Repaired"))
+
     def test_inspector_wording_and_evidence_are_kept_apart(self):
         report = {"file": {"sha256": "ab" * 32}, "summary": {"text": "Warning signs."}, "facts": [{"label": "Type", "value": "script"}],
                   "findings": [{"level": "high", "title": "Runs a download", "meaning": "It can install things.",
