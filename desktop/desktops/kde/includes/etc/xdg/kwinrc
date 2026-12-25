@@ -19,6 +19,9 @@ screenedgeEnabled=false
 # has no such effect, the script valcon-minimize does it.
 squashEnabled=false
 magiclampEnabled=true
+# valcon-size does both, also when the size changes on the way.
+maximizeEnabled=false
+fullscreenEnabled=false
 
 # A hidden bar shows at the first touch of the screen edge. With a pushback it takes
 # a longer push, which a virtual machine's pointer cannot give.

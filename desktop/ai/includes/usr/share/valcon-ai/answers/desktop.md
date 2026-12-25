@@ -23,8 +23,8 @@ Yes, to the left or the right side, and back to the bottom. Valcon's settings ca
 
 ## The bar disappears. How do I keep it visible?
 Keywords: bar hides, dock hides, bar gone, dock gone, bar vanishes, keep bar, always show bar, taskbar disappears, taskbar hidden, pin the bar, always on top, autohide off
-Move the pointer to that edge of the screen and it comes back.
-To keep it, open Customize (Meta+C), Bar, and choose Always under "When it shows". Windows then leave room for it. In a terminal: `valcon-desktop dock-hiding none`.
+It makes room for a window of full size (the arrow up in its title), so that the app has the whole screen. Move the pointer to that edge of the screen and it comes back; it also stays while a normal window is in front.
+To always keep it, open Customize (Meta+C), Bar, and choose Always under "When it shows". Windows then leave room for it. In a terminal: `valcon-desktop dock-hiding none`.
 If it doesn't come back at all, `valcon-desktop reset` brings the whole bar again, with the rest of the look that Valcon came with.
 
 ## Add or remove an app in the bar

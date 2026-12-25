@@ -12,7 +12,7 @@
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
   valcon-desktop dock bottom|left|right   where the bar stands
-  valcon-desktop dock-hiding none|autohide|dodgewindows   when the bar hides
+  valcon-desktop dock-hiding none|autohide|dodgewindows   when the bar hides. The last: below a window of full size
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status
@@ -531,7 +531,7 @@ def reset():
     """All of it, also when a part can't be reset, such as a bar that does not answer."""
     problems = []
     for step in (bring_bar, lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
-                 lambda: set_dock("bottom"), lambda: set_dock_hiding("none"),
+                 lambda: set_dock("bottom"), lambda: set_dock_hiding("dodgewindows"),
                  lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme(DEFAULT), lambda: set_wallpaper("theme", everywhere=True)):
         try:
             step()

@@ -175,6 +175,7 @@ desktop with it.
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop dock left         # bottom, left or right
     valcon-desktop dock-hiding autohide   # show the bar only at the edge
+    valcon-desktop dock-hiding dodgewindows   # the default: it makes room only for a window of full size
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -456,6 +457,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: bringing out all three pieces of a hidden bar together and hiding them again, fitting a dialog that is larger than the screen, showing Okular's slides on the projector, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/effects/` | The motion of a window to its new place and size, with 3D |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |

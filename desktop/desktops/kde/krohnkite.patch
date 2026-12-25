@@ -33,6 +33,9 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
 At the edge of a display, "move left", "right", "up" and "down" did nothing, so no key brought a tile to
 another display. Let it go on to the one on that side, as KWin does with a window that isn't one.
 
+The bar gives its room to a window of full size. Tiles behind that window, and the window itself on its
+way back, then took that room and lost it again at once. Keep the room that they had until then.
+
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
 @@ -1267,6 +1267,21 @@
@@ -186,7 +189,15 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          });
          this.connect(client.interactiveMoveResizeStepped, (geometry) => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.interactiveMoveResizeStepped, "eventFired", `window: caption:${client.caption} internalID:${client.internalId},interactiveMoveResizeStepped:${geometry}`, { winClass: [`${client.resourceClass}`] });
-@@ -1601,6 +1692,14 @@
+@@ -1570,6 +1661,7 @@
+             window.window.maximized =
+                 mode > 0 ? true : false;
+             this.control.onWindowMaximizeChanged(this, window);
++            this.checkArea();
+         });
+         this.connect(client.minimizedChanged, () => {
+             LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.minimizedChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId},minimized:${client.minimized}`, { winClass: [`${client.resourceClass}`] });
+@@ -1601,6 +1693,14 @@
                      this.control.onWindowResizeOver(this, window);
              }
          });
@@ -201,7 +212,47 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          this.connect(client.outputChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.outputChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId} output: ${client.output.name}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "screen=" + client.output.name);
-@@ -1804,10 +1903,11 @@
+@@ -1668,13 +1768,30 @@
+             path += "#" + desktopName;
+         return KWinSurface.getHash(path);
+     }
++    static room(workspace, output, desktop) { // the bar gives its room away only while a window has the full size
++        const area = toRect(workspace.clientArea(0, output, desktop));
++        const { x, y, width, height } = output.geometry;
++        const key = [output.name, desktop.id, x, y, width, height].join();
++        const windows = workspace.stackingOrder.filter((w) => w.output === output);
++        const full = windows.some((w) => w.maximizeMode === 3 && !w.minimized && (w.desktops.length === 0 || w.desktops.indexOf(desktop) >= 0));
++        const last = KWinSurface.rooms[key];
++        if (last && full && !windows.some((w) => w.dock && !w.hidden)) {
++            last.time = Date.now();
++            return last.area;
++        }
++        if (last && !full && Date.now() - last.time < 800) // it takes its room back a moment later
++            return last.area;
++        if (!full)
++            KWinSurface.rooms[key] = { area, time: 0 };
++        return area;
++    }
+     constructor(output, activity, desktop, workspace) {
+         this.id = KWinSurface.generateId(output.name, activity, desktop.id);
+         this.ignore =
+             KWINCONFIG.ignoreActivity.indexOf(activity) >= 0 ||
+                 KWINCONFIG.ignoreScreen.indexOf(output.name) >= 0 ||
+                 KWINCONFIG.ignoreVDesktop.indexOf(desktop.name) >= 0;
+-        this.workingArea = toRect(workspace.clientArea(0, output, desktop));
++        this.workingArea = KWinSurface.room(workspace, output, desktop);
+         this.output = output;
+         this.activity = activity;
+         this.desktop = desktop;
+@@ -1691,6 +1808,7 @@
+             ")");
+     }
+ }
++KWinSurface.rooms = {};
+ class KWinWindow {
+     static generateID(w) {
+         return w.internalId.toString();
+@@ -1804,10 +1922,11 @@
                  this.window.keepAbove = true;
              else if (windowLayer === 0)
                  this.window.keepBelow = true;
@@ -214,7 +265,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          }
          if (geometry !== undefined) {
              geometry = this.adjustGeometry(geometry);
-@@ -2074,10 +2174,12 @@
+@@ -2074,10 +2193,12 @@
              if (window.floatGeometry.height > workingArea.height) {
                  window.floatGeometry.height = workingArea.height;
              }
@@ -231,7 +282,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
              this.engine.arrange(ctx);
          }
      }
-@@ -2388,6 +2490,8 @@
+@@ -2388,6 +2509,8 @@
              this.resizeTile(window, dir, step);
      }
      arrange(ctx) {
@@ -240,7 +291,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          ctx.screens.forEach((srf) => {
              this.arrangeScreen(ctx, srf);
          });
-@@ -2450,7 +2554,7 @@
+@@ -2450,7 +2573,7 @@
      enforceSize(ctx, window) {
          if (window.tiled && !window.actualGeometry.equals(window.geometry))
              ctx.setTimeout(() => {
@@ -249,7 +300,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
                      window.commit();
              }, 10);
      }
-@@ -2529,6 +2633,8 @@
+@@ -2529,6 +2652,8 @@
          const neighbor = this.getNeighborByDirection(ctx, window, dir);
          if (neighbor)
              this.windows.swap(window, neighbor);
@@ -258,7 +309,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
      }
      moveFloat(window, dir) {
          const srf = window.surface;
-@@ -4004,6 +4110,11 @@
+@@ -4004,6 +4129,11 @@
          this.primarySize = 1;
          this.ratio = 0.5;
      }
@@ -270,7 +321,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
      adjust(area, tiles, basis, delta, gap) {
          const basisIndex = tiles.indexOf(basis);
          if (basisIndex < 0)
-@@ -4022,6 +4133,7 @@
+@@ -4022,6 +4152,7 @@
              else {
                  delta = this.secondary.adjust(area, tiles.slice(this.primarySize), basis, delta, gap);
              }
@@ -278,7 +329,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
              this.ratio = LayoutUtils.adjustAreaHalfWeights(area, this.reversed ? 1 - this.ratio : this.ratio, gap, this.reversed ? 1 - targetIndex : targetIndex, delta, this.horizontal);
              if (this.reversed)
                  this.ratio = 1 - this.ratio;
-@@ -4054,7 +4166,8 @@
+@@ -4054,7 +4185,8 @@
          }
          else {
              const reversed = this.reversed;
@@ -288,7 +339,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
              const [area1, area2] = LayoutUtils.splitAreaHalfWeighted(area, ratio, gap, this.horizontal);
              const result1 = this.primary.apply(reversed ? area2 : area1, tiles.slice(0, this.primarySize), gap);
              const result2 = this.secondary.apply(reversed ? area1 : area2, tiles.slice(this.primarySize), gap);
-@@ -4063,8 +4176,11 @@
+@@ -4063,8 +4195,11 @@
      }
  }
  class StackLayoutPart {
@@ -301,7 +352,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          weights.forEach((weight, i) => {
              tiles[i].weight = weight * tiles.length;
          });
-@@ -4072,8 +4188,7 @@
+@@ -4072,8 +4207,7 @@
          return new RectDelta(delta.east, delta.west, idx === tiles.length - 1 ? delta.south : 0, idx === 0 ? delta.north : 0);
      }
      apply(area, tiles, gap) {
@@ -311,7 +362,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
      }
  }
  class RotateLayoutPart {
-@@ -4081,6 +4196,10 @@
+@@ -4081,6 +4215,10 @@
          this.inner = inner;
          this.angle = angle;
      }
@@ -322,7 +373,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
      adjust(area, tiles, basis, delta, gap) {
          switch (this.angle) {
              case 0:
-@@ -4097,7 +4216,9 @@
+@@ -4097,7 +4235,9 @@
                  delta = new RectDelta(delta.north, delta.south, delta.east, delta.west);
                  break;
          }
@@ -332,7 +383,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          switch (this.angle) {
              case 0:
                  delta = delta;
-@@ -4127,7 +4248,9 @@
+@@ -4127,7 +4267,9 @@
                  area = new Rect(area.y, area.x, area.height, area.width);
                  break;
          }
@@ -342,7 +393,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
          switch (this.angle) {
              case 0:
                  return innerResult;
-@@ -4157,6 +4280,23 @@
+@@ -4157,6 +4299,23 @@
      }
  }
  class LayoutUtils {
@@ -366,7 +417,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
      static splitWeighted([begin, length], weights, gap) {
          gap = gap !== undefined ? gap : 0;
          const n = weights.length;
-@@ -4241,6 +4381,7 @@
+@@ -4241,6 +4400,7 @@
          return LayoutUtils.calculateWeights(parts);
      }
  }
@@ -374,7 +425,7 @@ another display. Let it go on to the one on that side, as KWin does with a windo
  class MonocleLayout {
      constructor() {
          this.description = "Monocle";
-@@ -4702,12 +4843,21 @@
+@@ -4702,12 +4862,21 @@
              }
          }
      }

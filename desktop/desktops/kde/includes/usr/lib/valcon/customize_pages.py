@@ -325,7 +325,7 @@ class Bars(Live):
         self.part("When it shows")
         self.pictures("dock-hiding", 180, 3, (
             ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280)),
-            ("dodgewindows", "Makes room", "For windows, then at the edge", dict(windows=1, dock_hides=False, wide=1280)),
+            ("dodgewindows", "Makes room", "For a window of full size", dict(windows=1, dock_hides=False, wide=1280)),
             ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer=True, wide=1280))))
         self.rows(Row("What is in it", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
 
