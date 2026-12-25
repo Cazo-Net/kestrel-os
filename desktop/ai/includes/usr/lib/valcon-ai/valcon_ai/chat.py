@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import knowledge, logs, look, program, system, tools
+from . import games, knowledge, logs, look, program, system, tools
 from .engagement import SEVERITIES, Workspace
 from .scope import ScopeError
 from .text import clean, defuse, excerpt, line
@@ -110,6 +110,9 @@ def functions(engagement):
     if tools.installed("valcon-inspect"):
         found.append(function("inspect_file", "Check whether a file looks dangerous, without opening it. For any suspicious file, "
                               "attachment or download, use this and not read_file.", ["path"], path=text))
+    if tools.installed("valcon-open"):
+        found.append(function("check_program", "Say what a downloaded program, installer or game file is, whether it runs here and which part of "
+                              "Valcon runs it, without opening it.", ["path"], path=text))
     if not engagement:
         return found
     found.append(
@@ -186,7 +189,7 @@ class Chat:
                 self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
                             "model's memory and can be wrong. Check https://nvd.nist.gov.")
         known = "\n\n".join(filter(None, [knowledge.lookup(question, knowledge.FOLDER, before), *map(knowledge.cve, knowledge.cves(question)[:3]),
-                                          self.outside(question)]))
+                                          games.notes(question), self.outside(question)]))
         content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember, and "
                    f"copy menu names, shortcuts and commands exactly. Use only the notes that fit the question:\n{known}\n\n"
                    f"The question: {question}") if known else question
@@ -271,7 +274,8 @@ class Chat:
             if not isinstance(args, dict):
                 raise ValueError("the arguments must be an object")
             handlers = {"system_info": self.system_info, "manual": self.manual, "read_file": self.read_file,
-                        "change_look": self.change_look, "run_command": self.run_command, "read_run": self.read_run, "inspect_file": self.inspect_file}
+                        "change_look": self.change_look, "run_command": self.run_command, "read_run": self.read_run, "inspect_file": self.inspect_file,
+                        "check_program": self.check_program}
             if self.engagement:
                 handlers |= {"run_tool": self.run_tool, "add_finding": self.add_finding}
             if name in handlers:
@@ -499,6 +503,28 @@ class Chat:
         self.ui.say(f"Full report: valcon-inspect {shlex.quote(str(path))}")
         return (self.untrusted("Evidence from the file", "\n".join(shown)) + "\nValcon Inspector's verdict:\n" + "\n".join(verdict)
                 + "\nPass on this verdict and say what was not checked. Never call a file safe, and advise not to open it if there is any finding.")
+
+    def check_program(self, args):
+        """Ask valcon-open what a file is. With --json it only looks. Its answer can hold names from the file."""
+        path = self.may_read(str(args["path"]))
+        if path is None:
+            return DECLINED
+        if not path.is_file():
+            raise ValueError(f"there is no file {line(path)}")
+        self.ui.ran(f"valcon-open --explain {line(path)}")
+        self.space.log("checked", path=str(path))
+        try:
+            p = subprocess.run(["/usr/bin/valcon-open", "--json", str(path)], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            raise ValueError("looking at the file took too long") from None
+        if p.returncode:
+            raise ValueError(f"the file could not be looked at: {line(p.stderr.decode(errors='replace'))}")
+        told = json.loads(p.stdout)
+        runs = {True: "It can run here.", False: "It does not run here."}.get(told["runs"], "Valcon cannot say for sure that it runs here.")
+        if not told["side"]:
+            runs = "It is not a program."
+        return (self.untrusted("What Valcon says about the file", f"{told['what']}\n{told['how']}") + f"\nValcon's verdict: {runs} "
+                "This does not say that the file is safe. Never suggest a way around a game's anti-cheat.")
 
     def change_look(self, args):
         setting, value = str(args["setting"]), str(args.get("value") or "")
