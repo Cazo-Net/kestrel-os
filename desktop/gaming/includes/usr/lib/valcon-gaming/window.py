@@ -1,9 +1,11 @@
 """The Valcon Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
 the place to start from: it gets Steam, Heroic, GeForce NOW and what runs Windows games, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
 import pathlib
+import shutil
 import sys
 from functools import partial
 
@@ -251,9 +253,14 @@ class Home(ProtonPages, Stage):
 
     def come_to(self, page):
         if not self.job:
-            self.launcher = gaming.LAUNCHERS.get(page.removesuffix("-stopped"), steam)
+            key, _, how = page.partition("-")
+            self.launcher = gaming.LAUNCHERS.get(key, steam)
             self.game = None
-            self.show_state(f"{self.opens()} stopped right after it started." if page.endswith("-stopped") else "")
+            text = {"stopped": "stopped right after it started.", "failed": "ended with an error.",
+                    "memory": "ended. The computer ran out of memory. Close other programs before you try again."}.get(how)
+            if text and how != "memory" and shutil.disk_usage(proton.HOME).free < 10**9:
+                text += " The disk is almost full. Make room, then try again."
+            self.show_state(f"{self.opens()} {text}" if text else "")
 
     def ask_monitor(self):
         self.asking.start()
@@ -269,8 +276,9 @@ class Home(ProtonPages, Stage):
         self.looking.stop()
         name, streams, number = self.launcher.NAME, self.launcher is GEFORCENOW, self.launcher.running()
         if number and not self.watch:
-            self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
-            self.watch.activated.connect(self.launcher_ended)
+            with contextlib.suppress(ProcessLookupError):  # it has ended since
+                self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
+                self.watch.activated.connect(self.launcher_ended)
         if self.launcher is proton:
             return self.show_windows_games(problem, bool(number))
         if number:
@@ -383,10 +391,11 @@ class Home(ProtonPages, Stage):
             return Strip(card_fact(), self.monitor_fact(), fact("Connection", "25 Mbit/s", "For 1080p at 60 frames a second"),
                          fact("Plans", "By country", "Not every country has a free one"))
         limit, shown = frames.hud()
-        speed = round(self.monitor.speed) if self.monitor else 60
-        usual = {number for number in (30, 60, 120, speed) if number <= speed and (number > 30 or speed <= 75)}
+        limits = [n for n in frames.limits([self.monitor] if self.monitor else [], limit) if n]
+        if len(limits) > 3 and limit != 30:
+            limits.remove(30)  # there is no room for more
         picks = [Pick("None", "No limit", not limit, partial(self.set_frames, 0))]
-        picks += [Pick(str(n), f"{n} frames a second", n == limit, partial(self.set_frames, n)) for n in sorted(usual | {limit} - {0})]
+        picks += [Pick(str(n), f"{n} frames a second", n == limit, partial(self.set_frames, n)) for n in limits]
         other = Field("90", size=(54, 28))
         other.setAccessibleName("Another limit, in frames a second")
         other.setValidator(QIntValidator(10, 1000, other))
@@ -407,7 +416,7 @@ class Home(ProtonPages, Stage):
         if round(monitor.fastest) > round(monitor.speed):
             more = Link(f"Use {monitor.fastest:.0f} Hz", lambda: monitor.use_fastest() and self.ask_monitor())
         elif monitor.follows is not None:
-            more = Switch("Wait for each frame", monitor.follows, monitor.follow)
+            more = Switch("Wait for each frame", monitor.follows, lambda on: monitor.follow(on) and self.ask_monitor())
             more.setToolTip("Variable refresh: the monitor shows each frame of a full-screen game when it is ready.")
         else:
             more = Words("Its highest speed", "note")

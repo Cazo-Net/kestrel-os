@@ -4,6 +4,7 @@
 #   update-files.sh DIR      copy them to DIR
 #   update-files.sh --list   only name them, as "PATH<tab>FILE IN THE REPOSITORY"
 #   update-files.sh --needs  name the packages that were added to the image since then
+#   update-files.sh --built  name the packages of KDE that app-start/build.sh builds, as "NAME VERSION"
 #
 # A file that was changed once stays in the list for good, also when a later commit takes the
 # change back: dpkg deletes a file that is missing from the next version of its package.
@@ -14,16 +15,37 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 base=2732c4b20387f1b7fefd95c3c47703d6249d931f
 git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 	{ echo "update-files.sh needs the history back to $base: git fetch --unshallow" >&2; exit 1; }
+kde=desktop/desktops/kde
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
 
+# Is a file, which no update can carry, again as it was in the image, or gone again? Then nothing is missing.
+taken_back() {
+	if [ -e "$top/$1" ]; then
+		git -C "$top" show "$base:$1" 2>/dev/null | cmp -s - "$top/$1"
+	else
+		! git -C "$top" cat-file -e "$base:$1" 2>/dev/null
+	fi
+}
+
+# KDE's programs with Valcon's look are packages of their own, and only a higher number brings a new one to a computer.
+kde_programs() {
+	number=$(git -C "$top" show "$base:$kde/apps/build.sh" | grep '^version=')
+	! grep -qxF "$number" "$top/$kde/apps/build.sh" ||
+		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
+}
+
 list() {
-	git -C "$top" log --no-renames --format= --name-only -c "$base..HEAD" -- desktop | LC_ALL=C sort -u |
+	changed=$(git -C "$top" log --no-renames --format= --name-only -c "$base..HEAD" -- desktop) || exit 1
+	printf '%s\n' "$changed" | LC_ALL=C sort -u |
 	while read -r file; do
 		case $file in
+			desktop/*/includes/*.md) path=${file#desktop/*/includes} ;;    # the knowledge of Valcon AI
 			# Not in an image, in a package of its own, or in ready-made disks alone.
 			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/security/hooks/08[12]0-valcon-*.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;
@@ -31,15 +53,29 @@ list() {
 				git -C "$top" show "$base:$file" | sed 's/switcheroo-control udisks2/switcheroo-control thermald udisks2/; s/= 7 \]/= 8 ]/' |
 					cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the start of thermald" ;;
+			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
-			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.*)
+			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
-			desktop/installer/includes/usr/share/valcon/hardware.py) continue ;;    # only for a Valcon that isn't installed yet
+			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open)
+				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst puts them in place
+			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
+			desktop/apps/native/shared/look.*) kde_programs "$file"; echo "+desktop/apps/native"; continue ;;
+			desktop/apps/native/*) echo "+desktop/apps/native"; continue ;;
+			$kde/frame/shape.h) kde_programs "$file"; printf '+%s\n' desktop/apps/native $kde/decoration $kde/style; continue ;;
+			$kde/frame/frame.h) printf '+%s\n' $kde/decoration $kde/style; continue ;;
+			$kde/x11pid.h) printf '+%s\n' $kde/games $kde/rescue; continue ;;
+			$kde/decoration/* | $kde/files/* | $kde/games/* | $kde/minimize/* | $kde/rescue/* | $kde/screencast/* | \
+				$kde/screenshot/* | $kde/style/* | $kde/system/*)
+				part=${file#$kde/}; echo "+$kde/${part%%/*}"; continue ;;
+			$kde/apps/*) kde_programs "$file"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
 			desktop/*/includes/*) path=${file#desktop/*/includes} ;;
-			*) stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
+			*) taken_back "$file" && continue
+				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 		esac
 		# A file that came and went between two images was never in one.
 		if [ ! -e "$top/$file" ]; then
@@ -49,16 +85,32 @@ list() {
 		# Debian's packages own the others, or the build changes them. An update could break those.
 		case $path in
 			/usr/*valcon*) printf '%s\t%s\n' "$path" "$file" ;;
-			*) stop "$file" "an update can only replace files of Valcon in /usr" ;;
+			*) taken_back "$file" && continue
+				stop "$file" "an update can only replace files of Valcon in /usr" ;;
 		esac
 	done
 }
 
 if [ "$1" = --needs ]; then
-	git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools' | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
+	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools')
+	printf '%s\n' "$added" | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
 	exit 0
 fi
-files=$(list | uniq)
+if [ "$1" = --built ]; then
+	build=$top/desktop/desktops/kde/app-start/build.sh
+	suffix=$(sed -n 's/.*(%s\(+~valcon[0-9]*\)).*/\1/p' "$build")
+	[ -n "$suffix" ] || stop "$build" "has no version of Valcon"
+	# Lines like: build SOURCE VERSION "CHANGE" PACKAGE...
+	sed -n ':a; /\\$/ { N; s/\\\n//; ba }; s/^build \([^ ]*\) \([^ ]*\) "[^"]*"/\2/p' "$build" |
+	while read -r version names; do
+		for name in $names; do echo "$name $version$suffix"; done
+	done
+	exit 0
+fi
+# A line that starts with + names what has to be compiled, once for all of its files.
+# Not "list | awk": a pipe would hide that list stopped, and half of the changes would be packed.
+files=$(list)
+files=$(printf '%s\n' "$files" | awk '!seen[$0]++')
 [ "$1" != --list ] || { printf '%s\n' "$files"; exit 0; }
 printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	[ -n "$path" ] || continue
@@ -70,6 +122,17 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	fi
 	if [ "$path" = +wallpapers ]; then    # they are drawn: python3-numpy, python3-pil and librsvg2-bin
 		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
+		continue
+	fi
+	if [ "$path" != "${path#+}" ]; then     # the same way as desktop/build.sh and prepare.sh; needs both build-packages.list
+		part=${path#+}
+		mkdir -p "$1.compile"
+		cp -r "$top/$kde/frame" "$top/$kde/x11pid.h" "$top/$part" "$1.compile/"
+		[ "$part" != desktop/apps/native ] || cp "$top/$kde/frame/shape.h" "$1.compile/native/shared/"
+		cmake -S "$1.compile/${part##*/}" -B "$1.compile/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr >/dev/null
+		cmake --build "$1.compile/build" --parallel
+		DESTDIR=$(realpath -m "$1") cmake --install "$1.compile/build" --strip
+		rm -r "$1.compile"
 		continue
 	fi
 	mkdir -p "$1$(dirname "$path")"

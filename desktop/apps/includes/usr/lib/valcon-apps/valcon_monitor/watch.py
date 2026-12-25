@@ -42,11 +42,11 @@ class Watch:
         self.waiting = []                     # findings that the user was not told about yet
         self.key, self.beats, self.known = secrets.token_hex(16), 0, {}    # fingerprint: when it was first there, in counted seconds
         self.changed = False
-        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             if self.FILE.stat().st_size < 10_000_000:
                 kept = json.loads(self.FILE.read_text())
                 key, beats, known = str(kept["key"]), int(kept["seconds"]), {str(k): int(v) for k, v in kept["known"].items()}
-                bytes.fromhex(key)
+                hashlib.blake2b(key=bytes.fromhex(key))   # whether it can be one
                 self.key, self.beats, self.known = key, beats, known
 
     @property

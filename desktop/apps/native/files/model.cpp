@@ -304,8 +304,13 @@ void FolderModel::add(const KFileItemList &items)
 {
 	std::vector<Entry> added;
 	added.reserve(items.size());
+	QSet<QUrl> there;	// what a search found comes a second time, if a file is deleted while it still runs
+	if (url().scheme() == QLatin1String("filenamesearch")) {
+		for (const Entry &e : m_entries)
+			there.insert(e.item.url());
+	}
 	for (const KFileItem &item : items) {
-		if (fits(item))
+		if (fits(item) && !there.contains(item.url()))
 			added.push_back(make(item));
 	}
 	if (added.empty())
@@ -386,6 +391,35 @@ void FolderModel::change(const QList<QPair<KFileItem, KFileItem>> &items)
 	if (!come.isEmpty())
 		add(come);
 	m_counting.start();
+}
+
+void FolderModel::renamed(const QUrl &from, const QUrl &to)
+{
+	const int r = url().scheme() == QLatin1String("filenamesearch") ? row(from) : -1;	// in a folder, KIO tells that itself, also on a server
+	if (r < 0)
+		return;
+	KFileItem now(to);
+	if (!to.isLocalFile()) {	// its address alone doesn't say that it is a folder, or how large
+		now = m_entries[r].item;
+		now.setUrl(to);
+	}
+	change({{m_entries[r].item, now}});
+}
+
+void FolderModel::forgetGone()
+{
+	if (url().scheme() != QLatin1String("filenamesearch"))
+		return;
+	KFileItemList left;
+	for (const Entry &e : m_entries) {
+		if (const QUrl &file = e.item.url(); file.isLocalFile() && !e.item.isSlow()) {
+			const QFileInfo info(file.toLocalFile());
+			if (!info.exists() && !info.isSymLink())
+				left.append(e.item);
+		}
+	}
+	if (!left.isEmpty())
+		remove(left);
 }
 
 void FolderModel::clear()

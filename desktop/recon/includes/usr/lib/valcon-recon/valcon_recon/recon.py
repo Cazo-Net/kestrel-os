@@ -4,16 +4,19 @@ A scan has two halves. The first looks names up, and touches only public sources
 Then the tester sees which hosts would be tested and approves the second half, which
 connects to them. Every target passes the scope check again just before its command runs.
 """
+import collections
 import datetime
 import ipaddress
 import json
 from dataclasses import dataclass
 
+from valcon_ai.engagement import Damaged
 from valcon_ai.program import no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
 from . import bounty, findings
+from .findings import join
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
@@ -71,6 +74,7 @@ class Recon:
 
     def __init__(self, space, rate=50):
         self.space = space
+        self.several = set()      # kinds of results of which there was ever more than one at a time
         self.program = bounty.load(space.folder)      # the rules of a bug bounty program, if this is one
         self.rate = self.program["rate"] if self.program else rate
         self.path = space.folder / "recon.json"
@@ -79,6 +83,8 @@ class Recon:
         if self.path.exists():
             saved = json.loads(self.path.read_text())
             self.started, self.hosts, self.issues = saved["started"], saved["hosts"], saved["issues"]
+            kinds = [tuple(findings.kind(i)) for i in self.issues]
+            self.several = {k for k, n in collections.Counter(kinds).items() if n > 1}
             self.done, self.left_out = saved["done"], saved["left_out"]
             self.asked = saved.get("asked")
 
@@ -226,8 +232,21 @@ class Recon:
             issue["severity"] = "info"
         same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
         if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
-            known = any(findings.origin(issue) in f.get("from", []) for f in self.space.findings())     # confirmed after an earlier scan
-            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": known})
+            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
+            kind = findings.kind(issue)
+            near = [i for i in self.issues if findings.kind(i) == kind]
+            if len(near) > 1:
+                self.several.add(tuple(kind))
+            if len(near) == 2:
+                findings.several(self.space, kind)
+            try:
+                found = self.space.findings()
+            except Damaged:     # the window says so. The scan's results are kept all the same
+                return
+            held = [i["id"] for f in found if "from" in f for i in findings.results(f, near)]       # confirmed after an earlier scan
+            old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
+            for i in near:      # a second result of a kind can change what the first one is
+                i["reported"] = i["id"] in held or i["reported"] and i["id"] in old
 
     def testable(self, name):
         h = self.hosts[name]
@@ -369,7 +388,7 @@ class Recon:
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
-            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 1000)})
+            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 4000)})
         return [name]
 
     def finish(self, stage, result):
@@ -452,10 +471,17 @@ class Recon:
         return [i for i in self.issues if i is not issue and not i["reported"] and
                 ((i["check"], i["title"]) == (issue["check"], issue["title"]) or page(i) == page(issue) and page(i)[1] not in ("", "/"))]
 
-    def to_report(self, issue, title, severity, impact, fix, also=(), **more):
-        """Record an issue as a finding, in the tester's words, after they have confirmed it. also is where else they confirmed it."""
-        output = " ".join(clean(self.space.output(issue["run"])).lower().split())
-        evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
+    def to_report(self, issue, title, severity, impact, fix, also=(), alone=False, **more):
+        """Record an issue as a finding, in the tester's words, after they have confirmed it.
+
+        also is where else they confirmed it. alone says whether it was the only one of its kind, for when a new scan has not found it yet.
+        """
+        output = self.space.output(issue["run"])
+        if issue["at"] in output and "\x1b" not in output:      # to clean a large output takes seconds
+            evidence = issue["at"]
+        else:
+            output = " ".join(clean(output).lower().split())
+            evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
                                             "run": issue["run"], "evidence": evidence})
         finding |= findings.words(more | {"impact": impact, "fix": fix})
@@ -463,22 +489,27 @@ class Recon:
         finding["also"] = [at for at in dict.fromkeys(i["at"] for i in also) if at != issue["at"]]
         for i in also:
             self.space.scope.check(join(i["host"], i["port"]))
-        finding["from"] = [findings.origin(i) for i in (issue, *also)]
+        here = any(findings.kind(i) == findings.kind(issue) for i in self.issues)
+        finding["from"] = [findings.source(findings.origin(i), alone and tuple(findings.kind(i)) not in self.several if i is issue and not here else findings.alone(i, self.issues)) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
         for i in (issue, *also):
             i["reported"] = True
+        self.confirmed(finding)
+
+    def confirmed(self, finding):
+        """Mark the issues of a finding. A new scan can have replaced the list since its form was opened."""
+        for i in findings.results(finding, self.issues):
+            i["reported"] = True
         self.save()
 
     def out_of_report(self, finding):
-        """Its issues are leads again."""
-        for i in self.issues:
-            if findings.origin(i) in finding.get("from", []):
+        """Its issues are leads again, and so is any other that no finding holds. finding is no longer in the list."""
+        rest = self.space.findings()
+        held = [i["id"] for f in rest for i in findings.results(f, self.issues)]
+        for i in findings.results(finding, self.issues):
+            if not any(i in findings.results(f, self.issues) and ("from" in f or f["title"] == i["title"]) for f in rest):
                 i["reported"] = False
+        for i in self.issues:
+            i["reported"] = i["reported"] and i["id"] in held
         self.save()
-
-
-def join(host, port):
-    if not port:
-        return host
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"

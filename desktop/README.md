@@ -220,7 +220,8 @@ needs a restart.
 
 To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
 report**. It writes one text file with the computer's parts, its crashes and the errors of the last
-seven days, without names, addresses and clients, and opens it. Nothing is sent.
+seven days, without names, addresses and clients, and opens it. Nothing is sent. **Check this
+computer's parts** on the same page shows what works and what doesn't, as the installer does.
 
 ## Welcome tour
 
@@ -363,7 +364,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/kpipewire/` | Builds KDE's KPipeWire library with a fix: ending a screen recording could hang, and the recording was lost |
 | `desktops/kde/apps/` | [KDE's programs in Valcon's look](desktops/kde/apps/README.md): Archive Manager, Calculator, Image Viewer, Screenshot |
 | `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
-| `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
+| `desktops/kde/icons/` | Writes the icon theme: icons of Valcon's own applications, the status bar and toolbars on top of Breeze. `brands/` has the official icons of the security tools |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
@@ -524,6 +525,12 @@ some room, on the disk part that undo leaves alone, and adds `resume=` to the st
 encrypted when the disk is. Before the computer turns off, `system-sleep/valcon-disks` puts away the
 partitions that another system could write to meanwhile. Linux forbids it while Secure Boot is on.
 
+With 5 % of battery left Plasma warns, and a minute later the computer sleeps, or hibernates if that is on. At 2 %
+UPower shuts it down or, with hibernation on, saves the memory to the disk and sleeps.
+
+Many laptops forget the charge limit that Plasma sets for the battery when they restart. `valcon-charge-limit.service`
+notes it at shutdown and sets it again.
+
 ### Gaming mice
 
 Devices, Mouse shows what a gaming mouse keeps in its own memory: sensitivity, reports per second and
@@ -561,6 +568,17 @@ Printers of the last ten years need no driver. For older ones the image has Debi
 download), and `system-config-printer-udev` sets a USB printer up when it is plugged in, with a message once it is
 ready. `settings/tests/usb_printer.py` plugs in a pretended one. Some printers have no free driver, such as
 Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which Valcon doesn't bring.
+`libsane-hpaio` scans with HP's all-in-one devices from before scanning without a driver.
+
+New USB printers are found through Avahi. While "Look for printers on the network" is off, Avahi runs only for them
+and stays inside the computer. `libnss-mdns` finds the addresses of printers on the network, which end in `.local`.
+
+### Sound on laptops with SoundWire
+
+Without a sound profile for its chips, such a laptop has neither speakers nor microphone, and Debian 13's
+`alsa-ucm-conf` doesn't know many chips since 2025. `common/includes/usr/share/alsa/ucm2/valcon-soundwire` has the
+profiles of a newer version, changed for Debian 13's sound library. `common/tests/test_sound_profiles.py` loads
+them for pretended sound cards. No real laptop has tried them.
 
 ### Clear voice
 
@@ -576,11 +594,13 @@ Devices, Controllers shows every game controller, wheel and flight stick with it
 lights up what is pressed, so a broken button or a drifting stick is seen at once, and a button makes it
 vibrate. The page also says why a controller does nothing: it is connected over Bluetooth but sends
 nothing, mostly because its own software is too old; it needs Microsoft's own wireless adapter, for which
-Linux has no driver of its own; or security mode keeps it off. Copies of a controller that Steam makes are left out.
+Linux has no driver of its own; it is for the Switch 2, which Linux 7.3 doesn't know either; or security mode keeps it off. The Steam
+Controller of 2026 moves the mouse until its Start button is held, and only Linux 7.3 knows it, not the older 6.12. Copies of a controller that Steam makes are left out.
 `settings/tests/uhid_pad.py` connects pretended controllers to a test machine.
 
 **Steam's own controller settings** is off at first. Turned on, it writes `share/valcon-settings/steam-controllers.rules` to `/etc/udev/rules.d`,
-so that the user at the screen may make virtual devices (`/dev/uinput`) and read Valve's, Sony's and Nintendo's controllers directly. Steam
+so that the user at the screen may make virtual devices (`/dev/uinput`) and talk directly to the controllers that the
+file names: Valve's, Sony's, Nintendo's and the usual ones of 8BitDo, Flydigi and HORI. Steam
 needs both for other buttons, motion and touchpads. The price: every program of that user can then type and click in other windows, so
 the switch says so and asks for the password. Turned off, the rights end at once, but a program that already opened a device keeps it until it closes.
 Security mode doesn't change this switch.
@@ -614,7 +634,8 @@ its text messages. It is off until the user turns it on, and then runs only in t
 ## Known gaps
 
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
+- Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
+  testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
@@ -636,7 +657,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - No real iPhone, foldable laptop or tablet was tried.
 - Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
-- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one. Steam's own controller settings were
+- Game controllers were tried with pretended ones for Xbox, PlayStation, 8BitDo and Steam, never with a real one. Steam's own controller settings were
   tried only up to the rights that Steam needs, never in Steam itself.
 - The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

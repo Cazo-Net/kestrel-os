@@ -56,17 +56,17 @@ def set_flight_mode(on):
 def networks():
     """Wi-Fi networks in range, the strongest point of each, the connected one first."""
     found = {}
-    for used, name, signal, security in nm("-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"):
+    for used, device, name, signal, security in nm("-f", "IN-USE,DEVICE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"):
         if not name:
             continue
-        here = {"name": name, "used": used == "*", "signal": int(signal or 0), "security": "" if security == "--" else security}
+        here = {"name": name, "used": used == "*", "device": device, "signal": int(signal or 0), "security": "" if security == "--" else security}
         if name not in found or (here["used"], here["signal"]) > (found[name]["used"], found[name]["signal"]):
             found[name] = here
     return sorted(found.values(), key=lambda n: (not n["used"], -n["signal"]))
 
 
 def saved():
-    return [dict(zip(("name", "uuid", "kind", "active"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show")]
+    return [dict(zip(("name", "uuid", "kind", "active", "device"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE,DEVICE", "connection", "show")]
 
 
 def join(name, password=None, hidden=False):
@@ -87,6 +87,24 @@ def join(name, password=None, hidden=False):
             raise Failed(f"The password for {name} is not right.") from None
         if password and "Timeout" in said:
             raise Failed(f"{name} did not let this computer in. Check the password.") from None
+        raise
+
+
+def known(state):
+    """{network: uuid} of the saved Wi-Fi networks. The one in use can be saved under another name than its own, so its
+    adapter tells which it is."""
+    mine = [row for row in state["saved"] if row["kind"] == "802-11-wireless"]
+    active = {row["device"]: row["uuid"] for row in mine if row["device"]}
+    return {row["name"]: row["uuid"] for row in mine} | {n["name"]: active[n["device"]] for n in state["range"] if n["used"] and n["device"] in active}
+
+
+def rejoin(name, uuid):
+    """Connect to a saved network."""
+    try:
+        run("nmcli", "--wait", "45", "connection", "up", uuid)
+    except Failed as problem:
+        if "ecrets were required" in str(problem):
+            raise Failed(f"The saved password for {name} is not right any more. Choose Forget beside it, then Connect, and type the new one.") from None
         raise
 
 
@@ -159,7 +177,9 @@ class Password(QDialog):
         row = Row("Show the password", control=show)
         box.addWidget(row)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        buttons.addButton("Connect", QDialogButtonBox.ButtonRole.AcceptRole)
+        go = buttons.addButton("Connect", QDialogButtonBox.ButtonRole.AcceptRole)
+        go.setEnabled(bool(name))
+        self.network.textChanged.connect(lambda typed: go.setEnabled(bool(typed)))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
@@ -202,7 +222,7 @@ class Network(Page):
                          Choice((("", "Standard"), ("stable", "Random, the same each time here"), ("random", "Random, new each time"),
                                  ("permanent", "The real one"))), words="mac random privacy tracking", advanced=True)
         self.mac.control.chosen.connect(lambda v: self.alter("802-11-wireless.cloned-mac-address", v))
-        self.dns = n.row("DNS servers", "Leave empty to use the network's own.", QLineEdit(), words="name server resolver", advanced=True)
+        self.dns = n.row("DNS servers", "Type them and press Enter. Leave it empty to use the network's own.", QLineEdit(), words="name server resolver", advanced=True)
         self.dns.control.setMinimumWidth(240)
         self.dns.control.setPlaceholderText("9.9.9.9, 1.1.1.1")
         self.dns.control.returnPressed.connect(self.set_dns)
@@ -273,15 +293,15 @@ class Network(Page):
                                       else "Not connected" for d in cables))
         self.range.set_available(state["wifi"])
         self.other.set_available(state["wifi"])
-        known = {row["name"]: row["uuid"] for row in state["saved"] if row["kind"] == "802-11-wireless"}
-        look = [(n["name"], n["used"], n["signal"] // 25, n["security"], n["name"] in known) for n in state["range"][:12]]
+        mine = known(state)
+        look = [(n["name"], n["used"], n["signal"] // 25, n["security"], n["name"] in mine) for n in state["range"][:12]]
         if look != self.shown:   # keep the rows, and the focus, while nothing changed
             self.shown = look
-            self.range.replace_rows([self.network_row(n, known.get(n["name"])) for n in state["range"][:12]])
+            self.range.replace_rows([self.network_row(n, mine.get(n["name"])) for n in state["range"][:12]])
         self.notice.control.show_value(not NOTICE_OFF.exists())
         self.names.control.show_value(state.get("names", "off"))
         self.dns.set_note("Not asked while private name lookups are on." if state.get("names", "off") != "off" else
-                          "Leave empty to use the network's own.")
+                          "Type them and press Enter. Leave it empty to use the network's own.")
         self.show_vpn(state)
         self.show_connection(state.get("now"))
         self.share.set_available(wireless)
@@ -308,22 +328,22 @@ class Network(Page):
 
     def join_network(self, name, security, uuid):
         if uuid:
-            self.do(lambda: run("nmcli", "--wait", "45", "connection", "up", uuid))
+            self.do(lambda: rejoin(name, uuid), wait=f"Connecting to {name}…")
         elif "802.1X" in security:   # a company network with a user name and a certificate
-            self.do(lambda: open_module("kcm_networkmanagement"))
-            self.say("Networks with a user name are set up in the window that opens: choose Wi-Fi under +.")
+            self.do(lambda: open_module("kcm_networkmanagement"),
+                    lambda _: self.say("Networks with a user name are set up in the window that opens: choose Wi-Fi under +."))
         elif security:
             dialog = Password(self, name)
             if dialog.exec():
-                self.say(f"Connecting to {name}…")
-                self.do(lambda: join(name, dialog.secret.text()))
+                self.do(lambda: join(name, dialog.secret.text()), wait=f"Connecting to {name}…")
         else:
-            self.do(lambda: join(name))
+            self.do(lambda: join(name), wait=f"Connecting to {name}…")
 
     def join_hidden(self):
         dialog = Password(self, "", ask_name=True)
-        if dialog.exec() and dialog.network.text():
-            self.do(lambda: join(dialog.network.text(), dialog.secret.text(), hidden=True))
+        if dialog.exec():
+            name = dialog.network.text()
+            self.do(lambda: join(name, dialog.secret.text(), hidden=True), wait=f"Connecting to {name}…")
 
     def show_vpn(self, state):
         rows = []
@@ -376,7 +396,9 @@ class Network(Page):
 
     def turn_hotspot(self, on):
         def start():
-            wireless = next(d["name"] for d in devices() if d["kind"] == "wifi")
+            wireless = next((d["name"] for d in devices() if d["kind"] == "wifi"), None)
+            if not wireless:
+                raise Failed("No Wi-Fi adapter was found.")
             if any(row["name"] == HOTSPOT for row in saved()):
                 run("nmcli", "--wait", "45", "connection", "up", HOTSPOT)
             else:   # NetworkManager makes up a password

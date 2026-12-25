@@ -1,6 +1,11 @@
 """Printers and scanners. CUPS prints; most printers of the last ten years need no driver."""
+import pathlib
+
 from system import as_admin, has, open_app, open_module, run
 from widgets import Page, Row, Switch, button
+
+
+AVAHI = pathlib.Path("/etc/systemd/system/multi-user.target.wants/avahi-daemon.service")   # there while the search is on
 
 
 def printers():
@@ -9,7 +14,8 @@ def printers():
 
 
 def looking():
-    return run("systemctl", "is-enabled", "avahi-daemon.service", check=False) == "enabled"
+    # systemctl would say "masked" in security mode, whatever comes back after it.
+    return AVAHI.is_symlink()
 
 
 class Printers(Page):
@@ -22,7 +28,7 @@ class Printers(Page):
     def build(self):
         self.list = self.card()
         card = self.card()
-        card.row("Add a printer", "", button("Add", lambda: self.do(lambda: open_module("kcm_printer_manager"))), words="new install")
+        self.add = card.row("Add a printer", "", button("Add", lambda: self.do(lambda: open_module("kcm_printer_manager"))), words="new install")
         self.look = card.row("Look for printers on the network", "Finds printers and scanners by themselves. While it is on, "
                              "other devices on the network can see this computer's name.", Switch(), words="discover wifi airprint avahi mdns")
         self.look.control.chosen.connect(lambda on: self.do(lambda: as_admin("discovery", "on" if on else "off")))
@@ -34,6 +40,7 @@ class Printers(Page):
 
     def show_state(self, state):
         self.look.control.show_value(state["look"])
+        self.add.set_note("" if state["look"] else "For a printer on the network, turn on the switch below first.")
         self.scan.set_available(state["scan"])
         if state["printers"] != self.shown:
             self.shown = state["printers"]

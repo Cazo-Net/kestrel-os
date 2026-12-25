@@ -24,6 +24,8 @@ def main(words):
                 return apps.open_file(path)
             case ["open", ("--apart" | "--with-my-files") as how, path]:
                 return apps.open_file(path, how == "--with-my-files")
+            case ["open", "--key", key, ("--apart" | "--with-my-files") as how, path]:   # from the store: only the file that it showed
+                return apps.open_file(path, how == "--with-my-files", key)
             case ["start", key]:
                 return apps.start(key)
             case ["list"]:

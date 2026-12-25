@@ -4,5 +4,5 @@ Type=Application
 Name=ZAP
 Exec=zaproxy
 TryExec=zaproxy
-Icon=/opt/zaproxy/zap.ico
+Icon=valcon-tool-zaproxy
 NoDisplay=true

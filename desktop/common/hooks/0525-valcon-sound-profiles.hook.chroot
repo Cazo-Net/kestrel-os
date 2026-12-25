@@ -1,0 +1,7 @@
+#!/bin/sh
+# Sound on laptops with SoundWire, see /usr/share/alsa/ucm2/valcon-soundwire/sof-soundwire.conf.
+set -e
+/usr/lib/valcon/sound-profiles
+for card in sof-soundwire amd-soundwire; do
+	grep -q valcon-soundwire /usr/share/alsa/ucm2/conf.d/$card/$card.conf
+done

@@ -10,12 +10,14 @@
 # valcon-system            what changed in Valcon's own files since the image of 24 December 2026.
 #                          The image brings those files without a package, so this is how an update
 #                          reaches a Valcon that is already installed. See update-files.sh.
+#                          It brings the packages of KDE that desktop/desktops/kde/app-start/build.sh
+#                          builds along. They have to be in OUTPUT_DIR already.
 #
 # VERSION_SUFFIX is added to the version, for example +1 for an update between releases.
 # Only then valcon-system is built: an image already has the files that it brings.
 # REPO_URL replaces the update server's address, for tests.
 set -eu
-[ $# = 2 ] || { sed -n '2,16s/^# \?//p' "$0"; exit 2; }
+[ $# = 2 ] || { sed -n '2,18s/^# \?//p' "$0"; exit 2; }
 top=$(cd "$(dirname "$0")/.." && pwd)
 keyring=$1
 mkdir -p "$2"
@@ -24,6 +26,17 @@ out=$(cd "$2" && pwd)
 update=${VERSION_SUFFIX:-} arch=all
 version=$(tr - '~' < "$top/VERSION")${VERSION_SUFFIX:-}
 url=${REPO_URL:-https://valcon.cazonet.org/apt}
+if [ -n "$update" ]; then
+	built=$(sh "$top/packaging/update-files.sh" --built)
+	[ -n "$built" ] || { echo "No packages found in app-start/build.sh" >&2; exit 1; }
+	echo "$built" | while read -r name v; do
+		[ -f "$out/${name}_${v#*:}_amd64.deb" ] ||
+			{ echo "$out has no $name $v. Build it with desktop/desktops/kde/app-start/build.sh" >&2; exit 1; }
+	done
+	# At least these versions, so that a later update from Debian can replace them. Not a must: after going back,
+	# valcon-undo refuses these versions, and the next update has to install without them.
+	built=$(echo "$built" | sed 's/\(.*\) \(.*\)/\1 (>= \2)/' | paste -sd, | sed 's/,/, /g')
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%ct)}"
@@ -42,6 +55,7 @@ Section: admin
 Priority: optional
 Homepage: https://valcon.cazonet.org
 ${2:+Depends: $2
+}${4:+Recommends: $4
 }Description: $3
 END
 	chmod -R u+rwX,go+rX,go-w "$work/$1"
@@ -110,11 +124,12 @@ printf '%s\n' /etc/apt/sources.list.d/valcon.sources /etc/apt/apt.conf.d/50valco
 # Every Valcon has the keyring, so this is what brings the package below to the ones that don't have it.
 package valcon-archive-keyring "gpgv, curl${update:+, valcon-system (= $version)}" "Valcon update server and its public key"
 
-install -Dm755 "$top/cli/valcon" "$work/valcon-cli/usr/bin/valcon"
-package valcon-cli "python3, ca-certificates" "Valcon command line: scan a domain through a CAZO server"
+sh "$top/cli/install.sh" "$work/valcon-cli"
+package valcon-cli "python3, ca-certificates" "The valcon command: control the whole system from the terminal"
 
 [ -n "$update" ] || exit 0
 sh "$top/packaging/update-files.sh" "$work/valcon-system"
 install -Dm755 "$top/packaging/valcon-system.postinst" "$work/valcon-system/DEBIAN/postinst"
+needs=$(sh "$top/packaging/update-files.sh" --needs)
 arch=amd64
-package valcon-system "python3$(sh "$top/packaging/update-files.sh" --needs | sed 's/^/, /' | tr -d '\n')" "Updates of Valcon's own apps and settings"
+package valcon-system "python3$(printf '%s' "$needs" | sed 's/^/, /' | tr -d '\n')" "Updates of Valcon's own apps and settings" "$built"

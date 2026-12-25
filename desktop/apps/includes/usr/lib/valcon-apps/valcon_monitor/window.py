@@ -1,5 +1,6 @@
 """The monitor's window: an overview, the live traffic, the programs, the network connections, and the processor."""
 import datetime
+import functools
 import html
 import os
 import re
@@ -19,7 +20,7 @@ from valcon_apps import ui
 from valcon_apps.ui import Card, box, button, label, plain
 from valcon_netscan.ports import KNOWN
 
-from . import ending, live, model, processor
+from . import ending, model
 from .chart import Chart, Key, Meter
 from .model import size
 from .rows import Role, Row, table
@@ -30,6 +31,11 @@ OVERVIEW, TRAFFIC, PROGRAMS, NETWORK, PROCESSOR = range(5)
 MEMORY = "memory"        # the programs, those with the most memory first
 SOON = 15                # seconds that a program may take to show its first window
 INSPECTOR = "/usr/bin/valcon-inspector"
+
+
+def now():
+    """Seconds that also pass while the computer sleeps, unlike those of time.monotonic()."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
 def percent(n):
@@ -45,7 +51,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.shown = None        # key of the program in the details
         self.rows, self.links = {}, {}
         self.groups, self.alone = {}, {}     # programs in the list, and the memory of those without a window
-        self.beat, self.at = 0, time.monotonic()
+        self.beat, self.at = 0, now()
         self.busy = False        # whether the processor has little time to spare
         self.tray = None
         self.told = []           # when the user was told about something while the window was closed
@@ -69,9 +75,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.no_window.toggled.connect(lambda: self.refresh())
         self.windows = Windows(lambda: self.pages.currentIndex() == PROGRAMS and self.refresh())
         self.pages = QStackedWidget()
-        self.traffic = live.Page(self)
-        self.processor = processor.Page()
-        for page in (self.make_overview(), self.traffic, self.make_programs(), self.make_network(), self.processor):
+        self.places = [ui.page(), ui.page()]     # of the traffic and the processor, which are built when they are first needed
+        self.places[0].setMinimumSize(781, 301)     # what the traffic needs, so that the window doesn't grow when it comes
+        for page in (self.make_overview(), self.places[0], self.make_programs(), self.make_network(), self.places[1]):
             self.pages.addWidget(page)
         self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.no_window, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
                                       self.pages, gap=0))
@@ -79,14 +85,28 @@ class Window(ui.ThemeWatch, QMainWindow):
         for i in range(len(PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, lambda i=i: self.tabs.setCurrentIndex(i))
         QShortcut(QKeySequence("Ctrl+F"), self, self.find)
-        for keys, action in (("Ctrl+R", self.traffic.toggle_record), ("Ctrl+S", self.traffic.save_table), ("Ctrl+H", self.traffic.toggle_history)):
-            QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and action())
+        for keys, action in (("Ctrl+R", "toggle_record"), ("Ctrl+S", "save_table"), ("Ctrl+H", "toggle_history")):
+            QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and getattr(self.traffic, action)())
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.escape)
         self.clock = QTimer(self, interval=1000)
         self.clock.timeout.connect(self.tick)
         self.programs.look()
         self.open(next((a.removeprefix("--") for a in sys.argv[1:]), ""))
         self.turn(self.tabs.currentIndex())
+
+    @functools.cached_property
+    def traffic(self):
+        from . import live
+        page = live.Page(self)
+        self.places[0].layout().addWidget(page)
+        return page
+
+    @functools.cached_property
+    def processor(self):
+        from . import processor
+        page = processor.Page()
+        self.places[1].layout().addWidget(page)
+        return page
 
     def open(self, page):
         if page == MEMORY:
@@ -102,7 +122,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search.selectAll()
 
     def search_changed(self):
-        self.traffic.search()
+        if "traffic" in vars(self):
+            self.traffic.search()
         self.refresh()
 
     def escape(self):
@@ -111,6 +132,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search.clear()
 
     def turn(self, i):
+        if i in (TRAFFIC, NETWORK):
+            self.traffic    # build it
         self.pages.setCurrentIndex(i)
         self.search.setVisible(i not in (OVERVIEW, PROCESSOR))
         self.everything.setVisible(i in (PROGRAMS, NETWORK))
@@ -142,7 +165,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def tick(self):
         if not self.windowHandle().isExposed():
             return   # minimized
-        before, self.at = self.at, time.monotonic()
+        before, self.at = self.at, now()
         if self.at - before > 3:   # it was hidden or asleep, and the charts have no gaps to show that
             for chart in self.charts:
                 chart.values.clear()
@@ -224,18 +247,18 @@ class Window(ui.ThemeWatch, QMainWindow):
             for w, n in zip(self.values[name], amounts):
                 w.setText(size(n, "/s"))
         if self.beat % 5 == 1:
-            heat = model.temperature()
-            self.values["Processor"][1].setText(f"{model.CORES} core{'s' * (model.CORES > 1)}" + (f"  ·  {heat:.0f} °C" if heat else ""))
+            heat, cores = model.temperature(), len(self.processor.processor.cores)
+            self.values["Processor"][1].setText(f"{cores} core{'s' * (cores > 1)}" + (f"  ·  {heat:.0f} °C" if heat else ""))
         if self.beat % 10 == 1:
             self.fill_disks()
 
     def fill_disks(self):
         ui.clear(self.disks)
-        for place, used, total in model.storage()[:4]:
+        for place, free, total in model.storage()[:4]:
             meter = Meter()
-            meter.set(used / total)
+            meter.set(1 - free / total)
             name = {"/": "System", str(Path.home()): "Home"}.get(place, os.path.basename(place) or place)
-            self.disks.addLayout(box(box(label(plain(name, 40), wrap=False), 1, label(f"{size(total - used)} free of {size(total)}", muted=True, wrap=False),
+            self.disks.addLayout(box(box(label(plain(name, 40), wrap=False), 1, label(f"{size(free)} free of {size(total)}", muted=True, wrap=False),
                                          across=True), meter, gap=4))
 
     def fill_overview(self):
@@ -446,6 +469,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not found:
             return
         title, main, all_ = found
+        if not any(p.mine for p in all_):   # the key works on every row
+            ui.tell(self, f"{plain(title, 60)} cannot be ended here", "It belongs to the system or to another user.")
+            return
         needed = [p for p in all_ if p.session]
         text = ("It is a part of your desktop. Ending it can close your session and everything in it." if any(p.exe for p in needed) else
                 "It calls itself a part of your desktop. If that is true, ending it can close your session and everything in it." if needed else
@@ -549,10 +575,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.open("programs")
         self.programs.look()
         self.fill_programs()
-        key = (p.uid, p.unit) if p.unit else (p.uid, p.pid)
-        if key not in self.rows:
+        if not p.mine:
             self.everything.setChecked(True)
-        if key in self.rows:
+        key = next((k for k, (_, _, all_) in self.groups.items() if any(q.pid == p.pid for q in all_)), None)   # a game has a row of its own
+        if key:
             self.tree.setCurrentItem(self.rows[key])
             self.tree.scrollToItem(self.rows[key])
 
@@ -601,12 +627,14 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.hide()
             event.ignore()
             return
-        self.traffic.end_record()
-        self.traffic.stop()
+        if "traffic" in vars(self):
+            self.traffic.end_record()
+            self.traffic.stop()
         self.windows.stop()
         super().closeEvent(event)
 
     def restyle(self):
-        self.traffic.restyle()
+        if "traffic" in vars(self):
+            self.traffic.restyle()
         for chart in self.charts:
             chart.update()

@@ -1,4 +1,5 @@
 """People who use this computer. Passwords and new accounts are KDE's own page, which asks for the owner's password."""
+import grp
 import os
 import pwd
 
@@ -11,14 +12,19 @@ READER = "net.reactivated.Fprint"
 
 def people():
     found = []
-    for path in call(ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS, "ListCachedUsers", system=True):
+    try:
+        paths = call(ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS, "ListCachedUsers", system=True)
+    except Failed:      # then at least the user's own account
+        paths = []
+    for path in paths:
         user = get_all(ACCOUNTS, path, f"{ACCOUNTS}.User", system=True)
         if not user["SystemAccount"]:
             found.append(user)
     mine = os.getuid()
     if not any(user["Uid"] == mine for user in found):
         me = pwd.getpwuid(mine)
-        found.append({"Uid": mine, "UserName": me.pw_name, "RealName": me.pw_gecos.split(",")[0], "AccountType": 0, "AutomaticLogin": False})
+        found.append({"Uid": mine, "UserName": me.pw_name, "RealName": me.pw_gecos.split(",")[0],
+                      "AccountType": int(grp.getgrnam("sudo").gr_gid in os.getgroups()), "AutomaticLogin": False})
     return sorted(found, key=lambda user: (user["Uid"] != mine, user["Uid"]))
 
 

@@ -1,0 +1,67 @@
+# What a tool's window shows when it opens from the Start menu, and "valcon-tools NAME":
+#
+#   tool|what it does|command
+#
+# Keep it to the two or three commands that a tester needs first, and try each of them.
+
+amass|Look for its subdomains (takes a while)|amass enum -d example.com
+amass|Show what the last search found|amass subs -names -ip -d example.com
+subfinder|List its subdomains|subfinder -d example.com
+subfinder|Save them for the next tool|subfinder -silent -d example.com -o names.txt
+dnsx|Show which names exist, with their addresses|dnsx -l names.txt -a -resp
+dnsx|Guess names from a list|dnsx -d example.com -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt
+gau|List addresses of its pages that public archives know|gau example.com
+gau|Include its subdomains|gau --subs example.com
+gitleaks|Search a repository with its whole history|gitleaks git FOLDER
+gitleaks|Search the files of any folder|gitleaks dir FOLDER
+gitleaks|Show each secret, and save a report|gitleaks git -v --report-path leaks.json FOLDER
+nmap|Find open ports among the 1000 most common|nmap example.com
+nmap|Identify the programs behind some ports|nmap -sV -p 22,80,443 example.com
+nmap|Check all ports|sudo nmap -sS -p- example.com
+naabu|Find open ports among the most common|naabu -host example.com
+naabu|Choose the ports, and scan slowly|naabu -host example.com -p 1-10000 -rate 100
+fingerprintx|Identify the service behind a port|fingerprintx -t example.com:22
+fingerprintx|Identify every open port|naabu -silent -host example.com | fingerprintx
+httpx|Identify a web server|httpx -u example.com -title -status-code -tech-detect
+httpx|Keep the names that have a website|httpx -l names.txt -o sites.txt
+httpx|Take a picture of the page|httpx -u example.com -screenshot
+gowitness|Take a picture of one page|gowitness scan single -u https://example.com
+gowitness|Take pictures of every site in a list|gowitness scan file -f sites.txt
+testssl|Check everything about its encryption (minutes)|testssl https://example.com
+testssl|Only check the versions and the certificate|testssl --protocols --server-defaults https://example.com
+katana|List the pages that it links to|katana -u https://example.com
+katana|Go deeper, and read its scripts|katana -u https://example.com -jc -d 5
+katana|Use a browser, for sites that need one|katana -u https://example.com -headless
+ffuf|Guess paths|ffuf -u https://example.com/FUZZ -w /usr/share/seclists/Discovery/Web-Content/common.txt
+ffuf|The same with 10 requests a second|ffuf -u https://example.com/FUZZ -w /usr/share/seclists/Discovery/Web-Content/common.txt -rate 10
+gobuster|Guess paths|gobuster dir -u https://example.com -w /usr/share/seclists/Discovery/Web-Content/common.txt
+gobuster|Guess subdomains|gobuster dns --domain example.com -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt
+dirsearch|Guess paths with its own list|dirsearch -u https://example.com
+dirsearch|Choose the file types, 10 requests a second|dirsearch -u https://example.com -e php,bak --max-rate 10
+nuclei|Run all checks (thousands of requests)|nuclei -u https://example.com
+nuclei|Only the serious ones|nuclei -u https://example.com -severity high,critical
+nuclei|Go slower, and save the results|nuclei -u https://example.com -rate-limit 10 -o found.txt
+whatweb|Name the technologies that the site uses|whatweb https://example.com
+whatweb|Look closer, and explain each result (slower)|whatweb -a 3 -v https://example.com
+wafw00f|Name the firewall|wafw00f https://example.com
+wafw00f|Look for more than one|wafw00f -a https://example.com
+arjun|Find hidden parameters in the address|arjun -u https://example.com/page
+arjun|In forms, 10 requests a second|arjun -u https://example.com/page -m POST --rate-limit 10
+dalfox|Test the parameters of one address|dalfox url "https://example.com/search?q=test"
+dalfox|Test every address in a list|dalfox file addresses.txt
+sqlmap|Test the parameters of one address|sqlmap -u "https://example.com/item?id=1"
+sqlmap|Don't ask questions, and list the databases|sqlmap -u "https://example.com/item?id=1" --batch --dbs
+sqlmap|Test a request saved from a proxy, such as ZAP|sqlmap -r request.txt
+john|Try the usual ways|john hashes.txt
+john|Try the 100,000 most common passwords|john --wordlist=/usr/share/seclists/Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt hashes.txt
+john|Show the passwords that it found|john --show hashes.txt
+hashcat|Name the kind of hash, with its number|hashcat --identify hashes.txt
+hashcat|Try a million passwords on Windows hashes (1000)|hashcat -m 1000 hashes.txt /usr/share/seclists/Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt
+hashcat|Show the passwords that it found|hashcat -m 1000 hashes.txt --show
+bloodhound|Start it, and open it in the browser|bloodhound
+zaproxy|Open its window|zaproxy
+zaproxy|Test a site, and save a report|zaproxy -cmd -quickurl https://example.com -quickout $PWD/report.html
+msfconsole|Start it|msfconsole
+msfconsole|Start it with a search|msfconsole -x "search type:exploit apache"
+wireshark|Open its window|wireshark
+wireshark|Capture 100 packets into a file|tshark -c 100 -w traffic.pcapng

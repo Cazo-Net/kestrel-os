@@ -5,12 +5,13 @@
   valcon-rescue desktop                       ask, then restart the bar and the desktop; apps stay open
 
 Meta+Shift+Q does the first for the active window, or the second when no app is active.
-Two more forms are only for systemd: "crashed" tells the user about a crash, and "layout"
-brings back a bar that keeps crashing. See desktop/desktops/kde/rescue/README.md in the source.
+Three more forms are only for Valcon itself: "crashed" tells the user about a crash, "game UNIT" why
+a game closed if memory ran out, and "layout" brings back a bar that keeps crashing. See desktop/desktops/kde/rescue/README.md in the source.
 """
 import html
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -24,6 +25,7 @@ CRASHES = {"ILL", "TRAP", "ABRT", "BUS", "FPE", "SEGV", "SYS"}
 # A program inside a sandbox reports the same as 128 and the number of the signal.
 CRASH_CODES = {"132", "133", "134", "135", "136", "139", "159"}
 OUT_OF_MEMORY = "fe6faa94e7774663a0da52717891d8ef"   # systemd's number for this message
+NO_MEMORY = "It needed more memory than this computer has left. Closing it kept everything else running."
 
 
 def systemctl(*args):
@@ -148,9 +150,9 @@ def expected(unit):
 
 def tell(head, text, again=None):
     """Show a message that stays until the user deals with it, and do what its button says."""
-    command = ["notify-send", "--app-name=Valcon", "--icon=dialog-warning", "--expire-time=0", "--wait"]
+    command = ["notify-send", "--app-name=Valcon", "--icon=dialog-warning", "--expire-time=0"]
     if again:
-        command.append("--action=again=Open again")
+        command += ["--wait", "--action=again=Open again"]
     # The text of a message can hold markup, and a name must not.
     answer = subprocess.run([*command, "--", head, html.escape(text, quote=False)], capture_output=True, text=True).stdout
     if again and "again" in answer.split():
@@ -168,6 +170,24 @@ def desktop_is_new():
     return inner is None or (inner - outer > 5 * ticks and now - inner < 30 * ticks)
 
 
+def ran_out(which):
+    """The units in which systemd has said that memory ran out, of the entries of its log that this picks."""
+    return subprocess.run(["journalctl", "--user", "--quiet", "--output=cat", "--output-fields=USER_UNIT", f"MESSAGE_ID={OUT_OF_MEMORY}", which],
+                          capture_output=True, text=True).stdout.split()
+
+
+def owner(unit):
+    """What all units of an app in Flatpak's sandbox have in common. Steam's own part starts each game in a new one."""
+    return re.sub(r"^(app-flatpak-.+)-\d+\.scope$", r"\1", unit)
+
+
+def game(unit):
+    """Run by game mode when a game has ended. The unit it was in, such as Steam's, often goes on, so that no unit has failed."""
+    time.sleep(1)   # systemd writes it down at the same moment
+    if owner(unit) in map(owner, ran_out("--since=-20s")) and (unit.endswith(".scope") or systemctl("is-active", unit) == "active"):
+        tell("The game was closed", NO_MEMORY)
+
+
 def crashed():
     """Run by systemd after an app's unit failed. MONITOR_* say which and how."""
     unit, result = os.environ.get("MONITOR_UNIT", ""), os.environ.get("MONITOR_SERVICE_RESULT", "")
@@ -181,16 +201,18 @@ def crashed():
         return
     if systemctl("is-active", "graphical-session.target") != "active":
         return   # the user is logging out
-    memory = result == "oom-kill" or status == "KILL" and subprocess.run(
-        ["journalctl", "--user", "--quiet", "--lines=1", "--output=cat", f"USER_INVOCATION_ID={run}", f"MESSAGE_ID={OUT_OF_MEMORY}"],
-        capture_output=True).stdout.strip()
+    memory = result == "oom-kill" or status == "KILL" and bool(ran_out(f"USER_INVOCATION_ID={run}"))
     name = apps.title(file)
     if memory:
-        head, text = f"{name} was closed", "It needed more memory than this computer has left. Closing it kept everything else running."
+        head, text = f"{name} was closed", NO_MEMORY
     elif desktop_is_new():
         head, text = f"{name} was closed", "The part of Valcon that draws the screen crashed and started again, and this app could not stay open."
     elif status in CRASHES or status in CRASH_CODES:
         head, text = f"{name} crashed", "It stopped because of a fault in the app. The rest of the computer is fine."
+    elif status == "127":  # this and 126 are what the shell says about a program that it can't start
+        head, text = f"{name} did not start", "A part that it needs is missing on this computer."
+    elif status == "126":
+        head, text = f"{name} did not start", "This computer can't run its file. It may be damaged, or made for another kind of computer."
     else:
         return
     # A crash within a minute of the last one adds nothing. Later ones get a new message, because
@@ -210,7 +232,9 @@ def layout():
         return   # it only crashed while it was asked to stop or restart
     config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
     mine = config / "plasma-org.kde.plasma.desktop-appletsrc"
-    kept = mine.with_name(mine.name + ".before-crash")
+    # One from an earlier day can be the user's own, and the one that crashes now the standard one.
+    names = (mine.with_name(f"{mine.name}.before-crash{n}") for n in ("", *(f"-{n}" for n in range(2, 1000))))
+    kept = next(name for name in names if not name.exists())
     tried = STATE / "layout-tried"
     reset = mine.exists() and not tried.exists()
     if reset:
@@ -235,6 +259,8 @@ def main(args):
         question(None)
     elif args == ["crashed"]:
         crashed()
+    elif args[:1] == ["game"] and len(args) == 2:
+        game(args[1])
     elif args == ["layout"]:
         layout()
     else:

@@ -4,11 +4,22 @@ set -e
 
 # The image compiles Valcon's Python files without a check of their age, so an old compiled file would
 # go on running in the place of the new source.
-dpkg -L valcon-system | sed -n 's|^\(/usr/lib/valcon.*\)/[^/]*\.py$|\1|p' | sort -u | while read -r folder; do
+dpkg -L valcon-system | sed -n 's|^\(/usr/[a-z]*/valcon.*\)/[^/]*\.py$|\1|p' | sort -u | while read -r folder; do
 	python3 -m compileall -q -f -l --invalidation-mode unchecked-hash "$folder"
 done
 
+# Laptops with a GTX 16 or RTX 20 and NVIDIA's driver from before 26 December 2026: the card may switch off while it is idle.
+# Before systemd reads its files again, as the driver 580 gets some for sleep.
+python3 -c 'import sys; sys.path.insert(0, "/usr/lib/valcon-apps"); from valcon_graphics import drivers; drivers.save_battery()' || true
+
+# The accounts of the Bluetooth and Wi-Fi services. They come first: without them, neither service would start again.
+# The message bus and udev have to look them up. The services change to them at their next start, normally with the
+# computer: a restart now would cut off the network and wireless keyboards.
+systemd-sysusers valcon-bluetooth.conf valcon-wifi.conf
 if [ -d /run/systemd/system ]; then
+	systemctl reload dbus.service || true
+	systemctl try-restart systemd-udevd.service || true
+	udevadm trigger --subsystem-match=misc --subsystem-match=hidraw || true
 	systemctl daemon-reload
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
@@ -22,6 +33,9 @@ fi
 # Systems from before the new wallpapers: the old ones go, and their names lead to new ones.
 [ ! -d /usr/share/wallpapers/ValconFeathers ] || /usr/lib/valcon/old-wallpapers
 
+# Two programs less that run as root for any user. It leaves the owner's own choices alone, so it can run each time.
+/usr/lib/valcon/fewer-setuid
+
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
 
@@ -33,8 +47,23 @@ if echo "cc70620ee5d2a33c56170fc2ca0dd26b18ccd8e0ccd1acc3360557270b48fd06  /etc/
 	cp "$new/valcon-firmware.pref" "$new/valcon-linux.pref" /etc/apt/preferences.d/
 	cp "$new/valcon-firmware.sources" /etc/apt/sources.list.d/
 fi
+# Programs in Python with Qt open sooner. apt has read its settings already, so this time pyside-start runs from here.
+[ -e /etc/apt/apt.conf.d/50valcon-pyside-start ] || cp "$new/50valcon-pyside-start" /etc/apt/apt.conf.d/
+/usr/lib/valcon-apps/pyside-start || true    # without it, they start as before
+# Systems from before 26 December 2026: programs downloaded for Linux open with Valcon, like those for Windows. The list
+# only where it is the image's own.
+if echo "070e10c1256c4deaf72d3d9b580fad0769820fca2c1246d8bbffdd150f2aa0b9  /etc/xdg/mimeapps.list" | sha256sum -c --status 2>/dev/null; then
+	install -m 644 "$new/mimeapps.list" /etc/xdg/mimeapps.list
+fi
+install -D -m 755 "$new/xdg-open" /usr/local/bin/xdg-open
 # Debian starts thermald before the login screen. See valcon-background.target.
 [ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
+
+# Steam's own controller settings, where they are switched on: the list of controllers may have grown.
+[ ! -e /etc/udev/rules.d/71-valcon-steam-controllers.rules ] || /usr/lib/valcon-settings/admin controllers on || true
+
+# Sound on laptops with SoundWire.
+/usr/lib/valcon/sound-profiles
 
 # Ready-made machines from before 24 December 2026, 08:17 UTC: leave out the kernel's check of its clocks, which can
 # stand still in the first second of a start on a very slow machine. See desktop/vm/setup-disk.sh.

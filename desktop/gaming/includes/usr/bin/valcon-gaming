@@ -4,18 +4,26 @@
 Nothing here runs until the user asks for it. Every change that the gaming mode makes to the system is written to STATE before it
 is made, so that `remove` can undo a finished install or one that was cut short.
 """
+import os
+import sys
+
+WINDOW = "/usr/lib/valcon-gaming/window.py"
+if __name__ == "__main__" and sys.argv[1:] == ["window"]:
+    # Before the rest loads, because the window loads it again.
+    os.execv("/usr/bin/python3", ["python3", "-I", WINDOW])
+
 import argparse
 import dataclasses
+import errno
 import getpass
+import html
 import json
-import os
 import pathlib
 import platform
 import pwd
 import shutil
 import signal
 import subprocess
-import sys
 import time
 
 sys.path[:0] = ["/usr/lib/valcon-apps", "/usr/lib/valcon-gaming"]
@@ -43,7 +51,6 @@ STATE = pathlib.Path("/var/lib/valcon-gaming/state.json")
 # Root's own note that this add-on made the account. It can't be kept in the account's home
 # folder, where a game could delete it.
 MADE = STATE.with_name("account-made")
-WINDOW = "/usr/lib/valcon-gaming/window.py"
 DESKTOP_WINDOW = "/usr/lib/valcon-gaming/steam_window.py"  # on the user's own desktop
 CAN_RUN_WINDOW = "/usr/lib/valcon-gaming/can_run_window.py"
 TERMS = "https://store.steampowered.com/subscriber_agreement/"
@@ -340,30 +347,46 @@ def playing():
     return bool(account()) and os.getuid() == account().pw_uid
 
 
+def out_of_memory():
+    """How many programs Linux has ended since the computer started because the memory was full."""
+    told = pathlib.Path("/proc/vmstat").read_text().split()
+    return int(told[told.index("oom_kill") + 1]) if "oom_kill" in told else 0
+
+
+def ending(launcher, code, started, killed):
+    """What the window has to say about how it ended. killed is what out_of_memory() said before."""
+    if not code:
+        return ""
+    if out_of_memory() > killed:
+        return "-memory"
+    if launcher is proton:  # before a game's first start, its small Windows is made, and that takes a while
+        started = time.monotonic() if proton.since is None else proton.since
+    if time.monotonic() - started < 20:
+        return "-stopped"
+    # Many games end with a number of their own although nothing is wrong.
+    return "-failed" * (launcher is proton and code in proton.CRASHED)
+
+
 def play(links):
     if playing():
         launcher = steam
         if links and (key := links[0].partition(":")[0]) in LAUNCHERS and key != steam.KEY:
             launcher, links = LAUNCHERS[key], links[links[0] == key:]
         elif steam.running():
-            sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
+            sys.exit(subprocess.run([*steam.command(), *links]).returncode)  # it only hands them over
         if not launcher.ready() or launcher is proton and not links:
             window(f"--{launcher.KEY}")  # it gets it first, or asks which game
+        if launcher in (HEROIC, GEFORCENOW) and launcher.showing():
+            sys.exit(launcher.hand_over(links))  # the "play" that opened it still waits for its end
         frames.prepare()
-        started = time.monotonic()
+        started, killed = time.monotonic(), out_of_memory()
         code = launcher.run(links)
-        stopped = bool(code and time.monotonic() - started < 20)
-        window(f"--{launcher.KEY}" + "-stopped" * stopped)
+        window(f"--{launcher.KEY}{ending(launcher, code, started, killed)}")
     if not load().get("finished"):
         raise Problem("The Gaming add-on is not installed.")
     if not account():
         window()  # it says how to get the account back
-    try:
-        lock_screen()
-    except Problem as problem:
-        if shutil.which("zenity"):  # the menu entry has no terminal to print to
-            subprocess.run(["zenity", "--error", "--text", str(problem)])
-        raise
+    lock_screen()
     # Show the login screen on a new display beside this one.
     seat = os.environ.get("XDG_SEAT_PATH", "/org/freedesktop/DisplayManager/Seat0")
     run("dbus-send", "--system", "--print-reply", "--dest=org.freedesktop.DisplayManager", seat,
@@ -388,12 +411,15 @@ def open_steam(links):
 
 def start(path):
     """Become a game that the user added in Settings. Game mode starts with it."""
-    if not os.access(path, os.X_OK):
+    if path.is_file() and not os.access(path, os.X_OK):
+        raise Problem(f"This file is not allowed to run as a program: {path}\nAdd the game again in Settings, under Games.")
+    if not path.is_file():
         raise Problem(f"The game is not there any more: {path}")
     if games.game_mode():
         start_unit("valcon-game", os.getpid())
     frames.prepare()
-    command = fastest(str(path))
+    # The shell ends with 127 if what loads the game is missing, such as Linux's 32-bit part, and valcon-rescue tells the user.
+    command = fastest("/bin/sh", "-c", 'exec "$0"', str(path))
     os.chdir(path.parent)
     os.execvp(command[0], command)
 
@@ -446,6 +472,13 @@ def read_password():
     if first != getpass.getpass("Type it again: "):
         raise Problem("The passwords are different. Nothing was changed.")
     return first
+
+
+def tell(text):
+    """Show what went wrong to who opened this from the menu, which has no terminal to print to."""
+    if sys.argv[1:2] and sys.argv[1] in ("play", "start", "steam") and not sys.stderr.isatty() and shutil.which("notify-send"):
+        subprocess.run(["notify-send", "--app-name=Valcon Gaming", "--icon=dialog-warning", "--expire-time=0", "--", "Valcon Gaming",
+                        html.escape(text, quote=False)])
 
 
 def main():
@@ -531,4 +564,10 @@ if __name__ == "__main__":
     try:
         main()
     except Problem as problem:
+        tell(str(problem))
         sys.exit(str(problem))
+    except OSError as error:
+        if error.errno != errno.ENOSPC:
+            raise
+        tell("The disk is full. Delete something, then try again.")
+        sys.exit("The disk is full.")

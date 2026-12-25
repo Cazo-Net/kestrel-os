@@ -94,6 +94,21 @@ def tool_count():
     return len([s for s in stages if s != "Data"])
 
 
+class Icon(QLabel):
+    """An icon, loaded when its page is first seen."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.name = name
+        self.setFixedSize(44, 44)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.name:
+            self.setPixmap(QIcon.fromTheme(self.name, QIcon.fromTheme("valcon")).pixmap(self.size(), self.devicePixelRatioF()))
+            self.name = ""
+
+
 class Door(surface.Reached, QAbstractButton):
     """A card that opens something, wherever one clicks on it."""
 
@@ -117,10 +132,7 @@ class Door(surface.Reached, QAbstractButton):
 
 def about(icon, title, text):
     """A picture, and a title with a sentence."""
-    picture = QLabel()
-    picture.setFixedSize(44, 44)
-    picture.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("valcon")).pixmap(picture.size(), picture.devicePixelRatioF()))
-    return ui.box(picture, 1), ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4)
+    return ui.box(Icon(icon), 1), ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4)
 
 
 def card(icon, title, text):
@@ -177,7 +189,13 @@ class Choice(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.picture = miniature.theme(theme, self.PICTURE, self.devicePixelRatioF())
+        self.theme, self.picture = theme, None
+
+    def showEvent(self, event):
+        """Draw the picture when it is first seen. The tour opens with another page."""
+        super().showEvent(event)
+        if self.picture is None:
+            self.picture = miniature.theme(self.theme, self.PICTURE, self.devicePixelRatioF())
 
     def sizeHint(self):
         return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)
@@ -333,6 +351,7 @@ class Tour(ui.ThemeWatch, QDialog):
             return
         self.running = QProcess(self)
         self.running.finished.connect(self.theme_set)
+        self.running.errorOccurred.connect(lambda what: what == QProcess.ProcessError.FailedToStart and self.theme_set(1, None))
         self.running.start(TOOL, ["theme", self.jobs.pop()])
 
     def theme_set(self, code, _status):
@@ -344,14 +363,20 @@ class Tour(ui.ThemeWatch, QDialog):
 
     def done(self, result):
         # Closing the window must not stop a theme halfway.
-        if self.running:
-            self.running.waitForFinished(20000)
+        # It goes away at once, and the last theme that was clicked still gets its turn.
+        self.hide()
+        while job := self.running:
+            if not job.waitForFinished(20000) and job is self.running:
+                break
         super().done(result)
 
 
 def tour():
-    SEEN.parent.mkdir(parents=True, exist_ok=True)
-    SEEN.touch()
+    try:
+        SEEN.parent.mkdir(parents=True, exist_ok=True)
+        SEEN.touch()
+    except OSError:
+        pass    # a full disk is no reason to keep the tour closed
     return Tour()
 
 

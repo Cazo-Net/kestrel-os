@@ -21,7 +21,8 @@ from valcon_windows import apps as for_windows
 from valcon_windows import look as windows_file
 from valcon_windows import support
 
-from . import catalog, devices, look, pictures, ratings, windows
+from . import catalog, devices, finding, look, pictures, ratings, trouble, windows
+from .debian import KEEP
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
@@ -34,6 +35,7 @@ GAMING = ways_to_run.GAMING
 DEVICES = [ROOT[0], "/usr/lib/valcon-apps/valcon_store/devices.py"]
 LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
+PART_OF_VALCON = Path("/usr/share/valcon-store/part-of-valcon")
 DAY = 86400
 TABS = ("Discover", "Create", "Develop", "Work", "Updates")
 FETCHING = "Still fetching the full list of apps. What it has shows up here by itself."
@@ -71,7 +73,7 @@ class Job:
 
     def __init__(self, argv, kind="", item=None, offer=None, then=None):
         self.argv, self.kind, self.item, self.offer, self.then = argv, kind, item, offer, then
-        self.percent, self.stopping, self.answer, self.process, self.rest = 0, False, {}, None, b""
+        self.percent, self.waiting, self.stopping, self.answer, self.process, self.rest = 0, False, False, {}, None, b""
 
     def can_stop(self):
         return self.argv[0] != ROOT[0] and self.kind == "install"  # apt must not be cut off halfway
@@ -96,11 +98,13 @@ class Window(QMainWindow):
         self.setMinimumSize(look.px(620), look.px(480))
         self.path = path
         self.catalog = catalog.Catalog(path)
-        self.picks, self.ratings = catalog.picks(), ratings.read()
+        self.picks, self.ratings, self.finder = catalog.picks(), ratings.read(), None
         self.awake = Awake("Valcon Store")
         self.queue, self.job, self.source, self.facts, self.icons, self.windows = [], None, {}, {}, {}, []
         self.updates, self.looked, self.leaving, self.sure, self.behind = None, False, False, False, []
         self.hero, self.head, self.shots, self.details, self.item = None, None, None, None, None
+        self.menu, self.packages, self.stays = finding.menu(PROGRAMS), None, {}
+        self.unknown, self.looking = "", False  # why nobody knows if there are updates, and whether the store is finding out
 
         self.find = look.Search()
         self.tabs = look.Tabs(TABS)
@@ -123,6 +127,8 @@ class Window(QMainWindow):
         self.typing.timeout.connect(self.search)
         self.unsure = QTimer(self, singleShot=True, interval=4000)
         self.unsure.timeout.connect(self.doubt)
+        self.later = QTimer(self, singleShot=True, interval=30_000)
+        self.later.timeout.connect(self.fetch)
         self.loader = pictures.Loader(self, lambda number, picture: self.shots and self.shots.came(number, picture))
         for keys, does in (("Ctrl+K", self.to_field), (QKeySequence.StandardKey.Find, self.to_field), (Qt.Key.Key_Escape, self.back), ("Alt+Left", self.back),
                            (Qt.Key.Key_PageDown, lambda: self.leaf(1)), (Qt.Key.Key_PageUp, lambda: self.leaf(-1))):
@@ -188,18 +194,26 @@ class Window(QMainWindow):
         have = catalog.Catalog.info(catalog.CACHE / "catalog.db")
         self.fetching = old or have.get("made_from") != catalog.stamp(catalog.sources())
         if self.fetching:
-            self.run(Job(["/usr/bin/nice", *WORKER, "refresh"], then=self.freshened))
+            self.fetch()
         self.look_for_updates()
         pictures.tidy()
+
+    def fetch(self):
+        self.later.stop()
+        self.fetching = True
+        self.run(Job(["/usr/bin/nice", *WORKER, "refresh"], then=self.freshened))
 
     def freshened(self, job):
         self.fetching = False
         if not job.answer.get("done"):
-            if self.place() == "search" and self.stack.currentWidget().words == FETCHING:
-                self.search()
+            self.later.start()  # the internet may not have been there yet
+            self.later.setInterval(min(2 * self.later.interval(), 600_000))
+            page = self.stack.currentWidget()
+            if self.place() == "search" and FETCHING in page.words:
+                self.open_installer(page.installer) if page.installer else self.search()
             return
         before = self.discover_keys()
-        self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
+        self.catalog, self.ratings, self.finder = catalog.Catalog(self.path), ratings.read(), None
         for page in (self.stack.currentWidget(), *self.behind):
             for shown in (*page.findChildren(look.Card), getattr(page, "head", None), getattr(page, "hero", None)):
                 if shown and shown.item:
@@ -213,14 +227,24 @@ class Window(QMainWindow):
             self.open_installer(page.installer) if page.installer else self.search()
 
     def look_for_updates(self):
-        if not self.looked and any(s == "flathub" for s, _ in self.installed):
-            self.looked = True
+        if self.looked or self.looking:
+            return
+        self.unknown = ""
+        if any(s == "flathub" for s, _ in self.installed):
+            self.looked = self.looking = True
             self.run(Job([*WORKER, "updates"], then=self.found_updates))
-        elif not self.looked:
+        else:
             self.updates = []
 
     def found_updates(self, job):
-        if job.answer.get("done"):
+        self.looking = False
+        if not self.looked:  # something has changed since this began
+            self.look_for_updates()
+            return
+        if not job.answer.get("done"):
+            self.unknown = "The internet can't be reached, so nobody knows if there are updates." if job.answer.get("offline") else \
+                f"Looking for updates didn't work. {trouble.words(job.answer)}"
+        else:
             # Runtimes that apps share count as one update of their own only when no app has one.
             every = job.answer["updates"]
             self.updates = [r for r in every if r.startswith("app/")] or every[:1]
@@ -239,7 +263,7 @@ class Window(QMainWindow):
                         found.add(("debian", name))
         except OSError:
             pass
-        found |= {("valcon", o["key"]) for o in self.picks["own"] if (PROGRAMS / f"{o['key']}.desktop").exists()}
+        found |= {("valcon", o["key"]) for o in self.menu}
         for base in (catalog.FLATPAK, Path("/var/lib/flatpak")):
             for active in base.glob("app/*/x86_64/*/active"):
                 found.add(("flathub", f"app/{active.parts[-4]}/x86_64/{active.parts[-2]}"))
@@ -266,7 +290,7 @@ class Window(QMainWindow):
             return {"key": f"windows:{key}", "name": name, "summary": summary, "about": about, "icon": icon, "launch": "", "kind": "desktop-application",
                     "categories": "", "shots": "", "offers": [{"source": "windows", "ref": key, "maker": "", "license": "", "free": None, "verified": None,
                                                               "homepage": "", "version": ""}]}
-        return [*(one(app.key, app.name, "A program for Windows", str(app.icon(0)) if app.icon(0).exists() else "") for app in for_windows.apps()),
+        return [*(one(app.key, app.name, "A program for Windows", str(app.icon(app.first)) if app.icon(app.first).exists() else "") for app in for_windows.apps()),
                 one("support", "Windows support", "Runs programs for Windows", WINDOWS_ICON, "Removing it also removes your programs for Windows with their settings. "
                     "Your folder “Windows” stays.")]
 
@@ -282,12 +306,14 @@ class Window(QMainWindow):
         """Get apps ready to be shown."""
         found = []
         for a in apps:
-            offers = a["offers"] if "offers" in a.keys() else [dict(o) for o in self.catalog.offers(a["id"])] if "id" in a.keys() else [
+            offers = a["offers"] if "offers" in a.keys() else [dict(o) for o in self.catalog.offers(a["key"])] if "id" in a.keys() else [
                 {"source": "debian", "ref": a["name"], "maker": "", "license": "", "free": 1, "verified": None, "homepage": "", "version": ""}]
+            if not offers:
+                continue  # the list was fetched again meanwhile, and doesn't have it any more
             own = next((o for o in self.picks["own"] if a["key"] in (o["key"], *o["apps"]) and ("valcon", o["key"]) in self.installed), None)
             if own and not self.has(offers):  # Valcon's own way brings the right driver along
                 offers = [{"source": "valcon", "ref": own["key"], "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
-                           "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
+                           "here": own.get("here"), "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
             item = Item(a, offers, self.icon(a), self.picks["names"].get(a["key"], ""), self.picks["words"].get(a["key"], ""))
             item.tag = "Windows" if offers and offers[0]["source"] == "windows" else "File" if offers and offers[0]["source"] in ("file", "package") else self.picks["tags"].get(a["key"], item.tag)
             item.rating = self.ratings.get(a["key"])
@@ -298,9 +324,12 @@ class Window(QMainWindow):
     def icon(self, app):
         path = app["icon"] or app["key"]
         if path not in self.icons:
-            pixmap = QPixmap(path) if path.startswith("/") and os.path.exists(path) else QPixmap()
+            pixmap = QPixmap(path) if path.startswith("/") and os.path.exists(path) else \
+                QIcon.fromTheme(path).pixmap(128, 128) if app["icon"] and not path.startswith("/") else QPixmap()
             if pixmap.isNull():
                 name = "utilities-terminal" if app["kind"] == "package" else app["name"].lower()
+                if app["kind"] == "package" and QIcon.hasThemeIcon(f"valcon-tool-{app['name']}"):
+                    name = f"valcon-tool-{app['name']}"     # a security tool: Debian has no icon for it, Valcon's theme does
                 pixmap = QIcon.fromTheme(name, QIcon.fromTheme("application-x-executable")).pixmap(128, 128)
             self.icons[path] = pixmap
         return self.icons[path]
@@ -381,7 +410,7 @@ class Window(QMainWindow):
 
     @staticmethod
     def title(text, *beside, large=False):
-        words = ui.label(text, wrap=False)
+        words = look.Line(text)
         words.setFont(look.type_(27 if large else 18, look.Weight.Bold if large else look.Weight.DemiBold))
         row = QHBoxLayout()
         row.addWidget(words)
@@ -424,7 +453,8 @@ class Window(QMainWindow):
         if name == "Discover" and self.hero:
             self.feature(self.turn)
         if name == "Updates":
-            self.looked = self.looked and self.updates is not None
+            if not self.looking:
+                self.looked = self.looked and self.updates is not None and not self.unknown
             self.look_for_updates()
 
     def fill_discover(self, page):
@@ -467,26 +497,60 @@ class Window(QMainWindow):
             if self.place() == "search":
                 self.back()
             return
-        found = self.catalog.search(text)
-        other = catalog.instead_of(text, self.picks["instead"])
-        note = "" if found or self.own(text) else self.nothing()
-        if other and not any(a["name"].lower().startswith(text.lower()) for a in found):  # "Visual Studio Code" isn't "Visual Studio"
-            use = self.catalog.by_keys(other["use"])
-            found = [*use, *(a for a in found if a["key"] not in {u["key"] for u in use})]
-            note = self.instead(other, use)
-        self.show_found(self.own(text) + found, note, look.Pill("Search every Debian package", self.search_debian))
+        if not self.finder or self.finder.catalog is not self.catalog:
+            self.finder = finding.Finder(self.catalog, self.picks, self.ratings, self.has_flathub())
+        if self.later.isActive() and self.later.interval() - self.later.remainingTime() > 5000 and not self.has_flathub():
+            self.fetch()  # someone needs the list now
+        found = self.finder.find(text, self.own())
+        note = " ".join(filter(None, (found.note, self.lacking(found))))
 
-    def nothing(self):
-        """Why a search found nothing: the image has only Debian's list, and Flathub's comes over the internet."""
-        if self.catalog.rows("SELECT 1 FROM offer WHERE source = 'flathub' LIMIT 1"):
-            return "Nothing has this name."
-        return FETCHING if self.fetching else "Nothing here has this name. Most apps need the internet to show up."
+        def ways():
+            if found.site:
+                yield look.Pill(f"Open {found.site}", lambda: QDesktopServices.openUrl(QUrl(f"https://{found.site}")))
+            yield look.Pill("Search every Debian package", self.search_debian)
+        self.show_found(found.apps, note, *ways())
+        self.add_package(text, found, note, ways)
+
+    def has_flathub(self):
+        return bool(self.catalog.rows("SELECT 1 FROM offer WHERE source = 'flathub' LIMIT 1"))
+
+    def lacking(self, found):
+        """Why a search found nothing or little: the image has only Debian's list, and Flathub's comes over the internet."""
+        if self.has_flathub():
+            return "" if found.apps or found.note else "Nothing has this name."
+        return FETCHING if self.fetching else "Most apps need the internet to show up." if found.apps else "Nothing here has this name. Most apps need the internet to show up."
+
+    def add_package(self, text, found, note, ways):
+        """Many tools for the terminal are in no list of apps, but Debian has a package with their name. Show that too."""
+        if not found.package:
+            return
+        page = self.stack.currentWidget()
+
+        def named(rows):
+            self.packages = set(rows)
+            look_for()
+
+        def look_for():
+            has = [o["ref"] for a in found.apps if "id" in a.keys() for o in self.catalog.offers(a["key"])]
+            if found.package in self.packages and found.package not in has and not any(a["key"] == f"valcon-{found.package}" for a in found.apps):
+                self.ask(["/usr/bin/apt-cache", "search", "--names-only", "--", f"^{re.escape(found.package)}$"], add)
+
+        def add(rows):
+            row = next((r.partition(" - ") for r in rows if r.startswith(f"{found.package} - ")), None)
+            if row and page is self.stack.currentWidget() and self.find.text().strip() == text:
+                found.apps.insert(found.sure, self.package(row[0], row[2]))
+                if found.guessed:  # nothing was misspelled
+                    found.apps, found.site = found.apps[:1], ""
+                self.show_found(found.apps, "" if found.guessed else " ".join(filter(None, (found.note, self.lacking(found)))), *ways())
+        if self.packages is None:
+            self.ask(["/usr/bin/apt-cache", "pkgnames"], named)
+        else:
+            look_for()
 
     @staticmethod
-    def instead(entry, apps):
-        """What to say about an app that the store doesn't have."""
-        lead = {0: "", 1: " This is the closest."}.get(len(apps), " These are the closest.")
-        return entry.get("why") or f"{entry['title']} isn't {'in the store' if entry.get('absent') else 'made for Linux'}.{lead}"
+    def package(name, summary):
+        """A Debian package that no list of apps has, in the form that apps of the catalog have."""
+        return {"key": f"package:{name}", "name": name, "summary": summary, "about": "", "icon": "", "launch": "", "kind": "package", "categories": "", "shots": ""}
 
     def openers(self, path):
         """The apps for a kind of file or link that nothing in Valcon opens."""
@@ -502,13 +566,15 @@ class Window(QMainWindow):
         needs, thing = self.openers(path), "file" if path.startswith("/") else "link"
         kind, name, found = ("opens", "", needs) if needs else windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
-        apps = self.own(entry["own"], key=True) if "own" in entry else []
+        apps = [o for o in self.own() if o["key"] == entry.get("own")]
         apps += self.catalog.by_keys(entry.get("use", []) if entry else found)
         if entry:
-            note = self.instead(entry, apps)
+            note = finding.instead(entry, apps)
         elif needs:
             note = f"{thing.capitalize()}s like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the {thing} again." if apps else \
                 FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
+        elif path.lower().endswith((".deb", ".appimage", ".flatpakref")):  # but nothing in it looks like that
+            note = f"This file is damaged. Download it again{', or get the app here' if kind == 'same' else ''}."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
         elif kind == "same":
@@ -532,16 +598,18 @@ class Window(QMainWindow):
         if guard := self.guarded(path):
             return guard, [look.Pill("See how to play it", lambda: self.play(path))]
         try:
+            key = windows_file.key(path)   # before it is read, so that a file that is exchanged later is refused
             app, old = for_windows.of_file(path), for_windows.older(path)
         except (OSError, ValueError):
             return "", []
         name, ways, says, only = os.path.basename(path), [], [], "itself and your folder “Windows”"
 
-        def way(words, *order, title=name, main=False):
+        def way(words, what, *order, title=name, main=False):
+            order = (what, *(("--key", key) if what == "open" else ()), *order)
             ways.append(look.Pill(words, lambda: self.run_windows(title, *order), main=main))
         if programs := app.known.get("programs"):
-            title = programs[0]["name"]
-            way(f"Open {title}", "start", app.key, "0", title=title, main=True)
+            title = app.name
+            way(f"Open {title}", "start", app.key, str(app.first), title=title, main=True)
             way("Install it again", "open", path)
             says.append("You have the Windows version already.")
         elif old:
@@ -577,15 +645,21 @@ class Window(QMainWindow):
 
     def play(self, path):
         """Let Valcon Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
+        try:
+            key = windows_file.key(path)
+        except OSError:
+            return
         job = QProcess(self)
         job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.run_windows(
-            os.path.basename(path), "open", *(["--with-folder"] if for_windows.may_show_folder(path) else []), path)))
+            os.path.basename(path), "open", "--key", key, *(["--with-folder"] if for_windows.may_show_folder(path) else []), path)))
         job.start(GAMING[0], [*GAMING[1:], path])
 
     @staticmethod
     def apart(*words):
-        """A program for Windows gets a unit of its own, so that it doesn't end with the store."""
-        return "/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--slice=app.slice", *WINDOWS, *words]
+        """A program gets a unit of its own, so that it doesn't end with the store. A client's workspace has no systemd, and ends its programs itself."""
+        if "VALCON_CLIENT" in os.environ:
+            return words[0], list(words[1:])
+        return "/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--expand-environment=no", "--slice=app.slice", *words]
 
     def run_windows(self, name, *words):
         """Run a program for Windows, and get what runs it before if that is missing."""
@@ -597,7 +671,7 @@ class Window(QMainWindow):
                 self.notice.say("Windows support couldn't be installed", ui.plain(job.answer["error"], 220), "Try again",
                                 self.again(lambda: self.run_windows(name, *words)), stay=True)
             elif not job or job.answer.get("done"):
-                QProcess.startDetached(*self.apart(*words))
+                QProcess.startDetached(*self.apart(*WINDOWS, *words))
                 self.notice.say(f"Opening {name}", "The first time takes a little longer." if words[0] == "open" else "")
         if support.ready():
             go()
@@ -607,6 +681,10 @@ class Window(QMainWindow):
     def open_linux(self, path, facts):
         """Someone opened a program that was downloaded for Linux, or one for a system that Valcon can't stand in for."""
         name, run, ways, says = os.path.basename(path), facts.get("run") if "stop" not in facts else "", [], []
+        try:   # before it is read, so that a file that is exchanged later is refused
+            key = for_linux.key_of(path) if run in ("appimage", "deb") else ""
+        except OSError:
+            return
         package = linux_file.package(path) if run == "deb" else {}
         if run == "flatpak":
             kind, _name, found = "same", "", [a["key"]] if (a := self.catalog.by_ref("flathub", f"app/{facts['app']}/x86_64/stable")) else []
@@ -629,18 +707,21 @@ class Window(QMainWindow):
         elif run == "flatpak" and not says:
             says.append(FETCHING if self.fetching else "The store doesn't have this app in its list.")
         if run == "appimage":
-            app = for_linux.of_file(path)
+            app = for_linux.App(key)
             says.append(f"The file itself can run here{' too' if better else ''}. It is kept apart: it sees only itself and your folder “Apps”. "
                         "With your files, it can do everything that you can.")
             if missing := app.known.get("missing"):
                 says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}, which is not here.")
-            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--apart", path), main=not better),
-                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--with-my-files", path))]
+            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--key", app.key, "--apart", path), main=not better),
+                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--key", app.key, "--with-my-files", path))]
         elif run == "deb":
             if package:
                 title = f"{ui.plain(package['package'], 60)} {ui.plain(package.get('version', ''), 30)}"
                 says.append(f"The file installs {title}. A package can change everything on this computer, so only install it if you trust where it is from.")
-                ways.append(look.Pill("Install this file", lambda: self.install_package(path, package["package"]), main=not better))
+                if launch := for_linux.packages().get(package["package"]):
+                    better = True
+                    ways.append(look.Pill("Open it", lambda: self.open_package(launch), main=True))
+                ways.append(look.Pill("Install this file", lambda: self.install_package(path, package["package"], key), main=not better))
             else:
                 says.append("This package is damaged. Download it again.")
         self.typing.stop()
@@ -649,11 +730,10 @@ class Window(QMainWindow):
         self.show_found(apps, " ".join(says), *ways, title=name, installer=path)
 
     def run_linux(self, name, *words):
-        """An AppImage gets a unit of its own, so that it doesn't end with the store."""
-        QProcess.startDetached("/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--slice=app.slice", *LINUX, *words])
+        QProcess.startDetached(*self.apart(*LINUX, *words))
         self.notice.say(f"Opening {ui.plain(name, 40)}", "The first time takes a little longer." if words[0] == "open" else "")
 
-    def install_package(self, path, name):
+    def install_package(self, path, name, key):
         if any(j and j.kind == "package" for j in (self.job, *self.queue)):
             return
         name = ui.plain(name, 40)
@@ -663,24 +743,37 @@ class Window(QMainWindow):
                 for_linux.remember(job.answer["package"])
                 self.read_installed()
                 launch = for_linux.packages().get(job.answer["package"])
-                self.notice.say(f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "", "Open" if launch else "", launch and self.again(
-                    lambda: QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])))
+                self.notice.say(f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "", "Open" if launch else "",
+                                launch and self.again(lambda: self.open_package(launch)))
+                if self.place() == "search" and self.stack.currentWidget().installer == path:   # now it offers to open the app
+                    self.open_installer(path)
             elif job.answer.get("error"):
-                self.notice.say(f"{name} couldn't be installed", ui.plain(job.answer["error"], 220), "Try again", self.again(lambda: self.install_package(path, name)), stay=True)
-        self.start(Job([*PACKAGE, path], "package", then=done))
-        self.notice.say(f"Installing {name}", "It asks for your password.")
+                self.notice.say(f"{name} couldn't be installed", trouble.words(job.answer), "" if job.answer.get("final") else "Try again",
+                                self.again(lambda: self.install_package(path, name, key)), stay=True)
+            else:
+                self.notice.leave()
+        self.start(Job([*PACKAGE, path, key], "package", then=done))
+        self.notice.say(f"Installing {name}", "It asks for your password.", stay=True)
 
-    def own(self, text, key=False):
-        """Valcon's own programs that this search is about, or the one with this key."""
+    @staticmethod
+    def open_package(launch):
+        QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])
+
+    def own(self):
+        """Valcon's own programs and the tools that it brings, in the form that apps of the catalog have."""
+        special = {o["key"]: o for o in self.picks["own"]}
+        known = {o["key"]: o for o in self.menu} | {k: {"key": k, "words": "", "kind_of": "", "icon": k, "launch": f"{k}.desktop"} for k in special if k not in {
+            o["key"] for o in self.menu}}
         icons = "/usr/share/icons/hicolor/scalable/apps"
-        return [{"key": o["key"], "name": o["name"], "summary": o["summary"], "about": "", "icon": f"{icons}/{o['key']}.svg", "launch": f"{o['key']}.desktop",
-                 "kind": "desktop-application", "categories": o["categories"], "shots": ""}
-                for o in self.picks["own"] if ("valcon", o["key"]) in self.installed
-                and (o["key"] == text if key else any(len(text) > 2 and n.startswith(text.lower()) for n in o["names"]))]
+        return [{**o, "name": s.get("name") or o["name"], "summary": s.get("summary") or o["summary"], "icon": f"{icons}/{k}.svg" if s else o["icon"], "about": "",
+                 "kind": "desktop-application", "categories": s.get("categories", "Security" if o["icon"].startswith("valcon-tool-") else "System"), "shots": "",
+                 "offers": [{"source": "valcon", "ref": k, "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
+                             "origin": "A part of Valcon."}]}
+                for k, o in known.items() if ("valcon", k) in self.installed and not ((s := special.get(k, {})).get("here") and self.catalog.by_keys(s["apps"]))]
 
     def show_found(self, apps, note, *below, title="", installer=""):
         page = look.Page("search")
-        page.words, page.installer = note, installer
+        page.words, page.installer, page.asked = note, installer, "" if installer else self.find.text().strip()
         page.add(8, self.title(f"“{ui.plain(title or self.find.text().strip(), 60)}”", large=True), 4)
         if note:
             page.add(self.note(note))
@@ -711,14 +804,15 @@ class Window(QMainWindow):
                 found = [l.split(" - ", 1) for l in rows if " - " in l]
                 word = text.lower()
                 found.sort(key=lambda l: (l[0] != word, not l[0].startswith(word), word not in l[0], l[0]))
-                apps = [{"key": f"package:{name}", "name": name, "summary": summary, "about": "", "icon": "", "launch": "", "kind": "package",
-                         "categories": "", "shots": ""} for name, summary in found[:300]]
+                apps = [self.package(name, summary) for name, summary in found[:300]]
                 self.show_found(apps, "Many of these are tools for the terminal." if apps else "Debian has nothing about this.")
         self.ask(["/usr/bin/apt-cache", "search", "--", *(re.escape(w) for w in text.split())], done)
 
     def first_result(self):
-        self.search()
         page = self.stack.currentWidget()
+        if self.typing.isActive() or page.tab != "search" or page.asked != self.find.text().strip():
+            self.search()
+            page = self.stack.currentWidget()
         if page.tab == "search" and page.grid.cards:
             self.open_app(page.grid.cards[0].item)
 
@@ -730,13 +824,15 @@ class Window(QMainWindow):
         QTimer.singleShot(0, lambda: page is self.stack.currentWidget() and page.verticalScrollBar().setValue(page.mine.geometry().top() - look.px(60)))
 
     def fill_updates(self, page):
+        self.read_installed()   # a program from a file starts apart from the store, which doesn't hear that it is here now
         ready = [r for r in self.updates or () if r.startswith("app/")]
         page.all = look.Pill("Update all", self.update_all, main=True)
         if not self.updates:
             page.all.hide()
         page.add(8, self.title("Updates", page.all, large=True), 4)
         busy = self.job and self.job.kind == "update" and not self.job.item
-        page.words = ("Updating your apps." if busy else "Looking for updates." if self.updates is None else "Everything is up to date." if not self.updates else
+        page.words = ("Updating your apps." if busy else self.unknown if self.unknown and not self.updates else
+                      "Looking for updates." if self.updates is None else "None of your apps gets its updates here." if not any(s == "flathub" for s, _ in self.installed) else "Everything is up to date." if not self.updates else
                       f"{len(ready)} {'apps have' if len(ready) > 1 else 'app has'} a new version." if ready else "Parts that your apps share have a new version.")
         page.add(self.note(page.words), 10)
         apps = {a["key"]: a for r in ready if (a := self.catalog.by_ref("flathub", r))}
@@ -801,9 +897,9 @@ class Window(QMainWindow):
         if job and job is not self.job:
             return "Waiting", 0., True, True
         if job:
-            words = "Stopping" if job.stopping else f"{job.percent} %" if job.percent else {"install": "Installing", "remove": "Removing", "update": "Updating"}[job.kind]
+            words = "Stopping" if job.stopping else "No internet" if job.waiting else f"{job.percent} %" if job.percent else {"install": "Installing", "remove": "Removing", "update": "Updating"}[job.kind]
             return words, job.percent / 100, job.can_stop() and not job.stopping, job.can_stop() and not job.stopping
-        if o["source"] == "valcon" and item.key != o["ref"]:
+        if o["source"] == "valcon" and item.key != o["ref"] and not o.get("here"):
             return "Set up", None, False, True
         if self.has([o]):
             if o["ref"] in (self.updates or ()):
@@ -830,11 +926,11 @@ class Window(QMainWindow):
             page.go.say(word, *rest, name=self.item.name)
             o = self.chosen(self.item)
             here = o["source"] != "valcon" and self.has([o]) and not self.job_of(self.item)
-            page.gone.setVisible(bool(here))
+            page.gone.setVisible(bool(here) and not self.needed(o))
             page.gone.say("Yes, remove it" if self.sure else "Remove", name=self.item.name)
         if page.tab == "Updates" and self.job and self.job.kind == "update" and not self.job.item:
             page.all.show()
-            page.all.say(f"{self.job.percent} %", self.job.percent / 100, enabled=False)
+            page.all.say("No internet" if self.job.waiting else f"{self.job.percent} %", self.job.percent / 100, enabled=False)
 
     def act(self, item):
         """The one button of an app: install, stop, update or open."""
@@ -844,13 +940,16 @@ class Window(QMainWindow):
         elif not self.has([o]):
             self.install(item, o)
         elif o["ref"] in (self.updates or ()):
-            self.start(Job([*WORKER, "update", o["ref"]], "update", item, o, self.changed))
+            self.update_app(item, o)
         else:
             self.launch(item, o)
 
     def install(self, item, o):
         argv = [*ROOT, "install", o["ref"]] if o["source"] == "debian" else [*WORKER, "install", o["ref"]]
         self.start(Job(argv, "install", item, o, self.changed))
+
+    def update_app(self, item, o):
+        self.start(Job([*WORKER, "update", o["ref"]], "update", item, o, self.changed))
 
     def remove(self):
         if not self.sure:  # a second click, so that a slip doesn't remove anything
@@ -862,27 +961,52 @@ class Window(QMainWindow):
         item, o = self.item, self.chosen(self.item)
         self.start_removing(item, o)
 
-    def start_removing(self, item, o):
+    def start_removing(self, item, o, *more):
         way = {"debian": ROOT, "package": ROOT, "windows": WINDOWS, "file": LINUX}.get(o["source"], WORKER)
-        self.start(Job([*way, "remove", "--all" if way is WINDOWS and o["ref"] == "support" else o["ref"]], "remove", item, o, self.changed))
+        self.start(Job([*way, "remove", *more, "--all" if way is WINDOWS and o["ref"] == "support" else o["ref"]], "remove", item, o, self.changed))
 
     def doubt(self):
         if self.sure:
             self.sure = False
             self.show_states()
 
+    def needed(self, o):
+        """True for an app that came with Valcon and can't go alone. None as long as apt is thinking about it."""
+        if o["source"] != "debian":
+            return False
+        if not self.stays:
+            try:
+                self.stays = dict.fromkeys(PART_OF_VALCON.read_text().split()) | dict.fromkeys(KEEP, True)
+            except OSError:
+                self.stays = {"": None}
+        name = o["ref"]
+        if name in self.stays and self.stays[name] is None:
+            self.stays[name] = True
+
+            def told(rows):
+                gone = {r.split()[1].partition(":")[0] for r in rows if r.startswith(("Remv ", "Purg "))}
+                self.stays[name] = not gone or bool((gone - {name}) & self.stays.keys())
+                if self.head and self.chosen(self.item)["ref"] == name:
+                    self.show_states()
+            self.ask(["/usr/bin/apt-get", "--simulate", "remove", "--", name], told)
+        return self.stays.get(name, False)
+
     def launch(self, item, o):
         if o["source"] == "flathub":
-            QProcess.startDetached("/usr/bin/flatpak", ["run", app_id(o["ref"])])
+            self.run(Job([*WORKER, "launch", o["ref"]], then=lambda job: self.launched(job, item, o)))
         elif o["source"] == "windows":
             app = for_windows.App(o["ref"])
-            QProcess.startDetached(*self.apart("start", app.key, "0") if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
+            QProcess.startDetached(*self.apart("start", app.key, str(app.first)) if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
         elif o["source"] == "file":
             self.run_linux(item.name, "start", o["ref"])
         else:
             program = o["ref"] if o["source"] == "valcon" else item.app["launch"].removesuffix(".desktop")
             QProcess.startDetached("/usr/bin/kstart", ["--application", program])
         self.notice.say(f"Opening {ui.plain(item.name, 40)}")
+
+    def launched(self, job, item, o):
+        if job.answer.get("error"):
+            self.notice.say(f"{ui.plain(item.name, 40)} didn't start", trouble.words(job.answer), "Try again", self.again(lambda: self.launch(item, o)), stay=True)
 
     # What is known about an app.
 
@@ -919,7 +1043,11 @@ class Window(QMainWindow):
                 self.got_facts(package, {"error": True})
                 return
             facts["version"] = re.sub(r"^\d+:|[+~](dfsg|ds|git|really|repack).*|-[^-]*$", "", said.get("Version", ""))
-            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package], listed)
+            self.ask(["/usr/bin/python3", "-I", str(HERE / "debian.py"), "wants", package], wanted)
+
+        def wanted(rows):
+            more = json.loads(rows[0])["wants"] if rows else []
+            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package, *more], listed)
 
         def listed(rows):
             sizes = [l.split()[2] for l in rows if l.startswith("'") and len(l.split()) > 2]
@@ -1042,13 +1170,13 @@ class Window(QMainWindow):
         self.redraw_updates()
 
     def updated(self, job):
-        self.updates, self.looked = None, False
+        self.updates, self.looked = None if job.answer.get("done") else self.updates, False
         self.look_for_updates()
         self.redraw_updates()
         if job.answer.get("done"):
             self.notice.say("Everything is up to date")
         elif job.answer.get("error"):
-            self.notice.say("The update didn't work", ui.plain(job.answer["error"], 220), "Try again", self.again(self.update_all), stay=True)
+            self.notice.say("The update didn't work", trouble.words(job.answer), "Try again", self.again(self.update_all), stay=True)
 
     def again(self, action):
         def go():
@@ -1059,7 +1187,7 @@ class Window(QMainWindow):
     def changed(self, job):
         """An install, an update or a removal is over, one way or the other."""
         self.read_installed()
-        self.updates, self.looked = None if job.kind == "update" else self.updates, False
+        self.updates, self.looked = None if job.kind == "update" and job.answer.get("done") else self.updates, False
         self.look_for_updates()
         name, answer = ui.plain(job.item.name, 40), job.answer
         if answer.get("done"):
@@ -1072,13 +1200,17 @@ class Window(QMainWindow):
                 self.notice.say(f"{name} is removed")
             else:
                 opens = self.opens(job.item, job.offer)
-                self.notice.say(f"{name} is up to date" if job.kind == "update" else f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "",
+                self.notice.say(f"{name} is up to date" if job.kind == "update" else f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready",
+                                "It works in the terminal." if job.item.app["kind"] == "package" and job.kind == "install" else "",
                                 "Open" if opens else "", self.again(lambda: self.launch(job.item, job.offer)))
+        elif answer.get("open"):
+            self.notice.say(f"{name} is still open", "What you haven't saved in it is lost when it is closed.", "Remove it anyway",
+                            self.again(lambda: self.start_removing(job.item, job.offer, "--close")), stay=True)
         elif answer.get("error"):
             again = {"install": lambda: self.install(job.item, job.offer), "remove": lambda: self.start_removing(job.item, job.offer),
-                     "update": lambda: self.act(job.item)}[job.kind]
+                     "update": lambda: self.update_app(job.item, job.offer)}[job.kind]
             self.notice.say({"install": f"{name} couldn't be installed", "remove": f"{name} couldn't be removed", "update": f"{name} couldn't be updated"}[job.kind],
-                            ui.plain(answer["error"], 220), "Try again", self.again(again), stay=True)
+                            trouble.words(answer), "" if answer.get("final") else "Try again", self.again(again), stay=True)
         self.redraw_updates()
         self.show_states()
 
@@ -1127,8 +1259,8 @@ class Window(QMainWindow):
                 word = json.loads(line)
             except ValueError:
                 continue
-            if "percent" in word:
-                job.percent = word["percent"]
+            if "percent" in word or "waiting" in word:
+                job.percent, job.waiting = word.get("percent", job.percent), word.get("waiting", False)
                 if job is self.job:
                     self.show_states()
             else:
@@ -1137,9 +1269,11 @@ class Window(QMainWindow):
     def finish(self, job, code):
         self.hear(job)
         # pkexec says 126 when the password box was closed, but with KDE's box it is 127 and these words.
-        dismissed = job.argv[0] == ROOT[0] and (code == 126 or code == 127 and b"Not authorized" in bytes(job.process.readAllStandardError()))
+        said = bytes(job.process.readAllStandardError()) if job.argv[0] == ROOT[0] else b""
+        dismissed = job.argv[0] == ROOT[0] and code == 126 or code == 127 and b"Not authorized" in said
         if not job.answer:
-            job.answer = {"stopped": True} if job.stopping or dismissed else {"error": "It stopped before it was finished."}
+            job.answer = {"stopped": True} if job.stopping or dismissed else {
+                "error": "No authentication agent" if b"No authentication agent" in said else "It stopped before it was finished."}
         if job is self.job:
             self.job = None
             self.awake.let_go()
@@ -1163,6 +1297,7 @@ class Window(QMainWindow):
 
     def come(self, page="", token=""):
         """The store was started again: one window, so that two never install at the same time."""
+        self.leaving = False
         if page.startswith("open=/") or page.startswith("open=") and self.openers(page[5:]):
             self.open_installer(page[5:])
         elif page.startswith("find="):
@@ -1178,6 +1313,7 @@ class Window(QMainWindow):
             event.ignore()
             return
         self.loader.close()
+        self.later.stop()
         for p in self.findChildren(QProcess):
             p.blockSignals(True)
             p.terminate()

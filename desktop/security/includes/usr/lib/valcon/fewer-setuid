@@ -1,0 +1,22 @@
+#!/bin/sh
+# Take root's rights from two programs that any user can start and that don't need them here. Run by the image
+# and by updates. dpkg keeps such a choice when it updates the package.
+#
+# A choice that the owner made with dpkg-statoverride stays. So this gives the rights back for good:
+#   sudo dpkg-statoverride --remove /usr/bin/ntfs-3g
+#   sudo dpkg-statoverride --update --add root root 4755 /usr/bin/ntfs-3g
+set -e
+
+plain() {
+	# The star also finds a choice for the old name of the same file, such as /bin/ntfs-3g.
+	dpkg-statoverride --list "*${1#/usr}" >/dev/null || dpkg-statoverride --update --add root root 0755 "$1"
+}
+
+# File managers mount through udisks, which is root already. Only a line in /etc/fstab that lets users
+# mount an NTFS disk by themselves needs it.
+awk '$1 !~ /^#/ && $3 ~ /ntfs|fuse|auto/ && $4 ~ /(^|,)(users?|owner|group)(,|$)/ {found = 1} END {exit !found}' /etc/fstab 2>/dev/null ||
+	plain /usr/bin/ntfs-3g
+
+# Only for logins that trust a whole computer in place of a user's key. SSH leaves them off.
+grep -Eqsi '^[[:space:]]*EnableSSHKeysign[[:space:]=]+"?yes' /etc/ssh/ssh_config /etc/ssh/ssh_config.d/*.conf ||
+	plain /usr/lib/openssh/ssh-keysign

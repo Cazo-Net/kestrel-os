@@ -20,14 +20,29 @@ FOLDER, PICTURES = "reports", "screenshots"
 SEVERITIES = ["critical", "high", "medium", "low"]
 LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the platform's form takes
 # What must not go to anyone: keys and sessions, which a copied request often holds. (what it is, how it looks)
-SECRETS = [("a cookie", re.compile(r"^\s*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
+SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
            ("a login header", re.compile(r"\bauthorization\s*:\s*(?:basic|bearer|token|digest)\s+[A-Za-z0-9._~+/=:-]{8,}", re.I)),
            ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
            ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
-           ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))]
-# A setting with a password or key, as in a file that a server gave away. A value of stars is covered already.
-VALUE = re.compile(r"""(\b[\w-]*(?:passw(?:or)?d|passwd|secret|token|api_?key|app_?key|private_?key)[\w-]*["']?\s*[:=]\s*["']?)([^\s"'*,;&]{4,})""", re.I)
-SECRETS.append(("a password or key", VALUE))
+           ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)"))]
+# A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
+# quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
+NAME = r"""(?:passw(?:or)?d|passphrase|(?:(?<![a-z])|db|user|root|admin|mail|smtp)pass(?![a-z])|pwd(?!\s*=\s*/)|secret|token|(?:api|app|access|private|encryption)[_-]?key)[\w-]{0,40}"""
+BLOCK, PART, QUOTED, QUERY, ELEMENT, BARE, LOGIN = VALUES = [re.compile(x, re.I) for x in (
+    # name: | with the value in the lines below, which stand further in
+    rf"""(?m:^)((?P<in>[^\S\n]*)(?:- )?\\?["']?[\w.-]{{0,99}}?{NAME}\\?["']?[^\S\n]*:[^\S\n]*[|>][^\n]*\n)(?P=in)[^\S\n]+\S[^\n]*(?:\n(?:[^\S\n]*\n)*(?P=in)[^\S\n]+\S[^\n]*)*""",
+    # a part of a form that is sent in parts: the value stands below an empty line
+    rf"""(\bform-data;[^\n]{{0,200}}?\bname=\\?["']?[\w.\[-]{{0,40}}?{NAME}\]?\\?["']?[^\n]*\n(?:[^\r\n]+\r?\n)*\r?\n)(?!\*+\r?(?:\n|$))(?:(?!\r?\n--)[\s\S])+""",
+    # name = "value", "name": "value", 'name' => 'value', ['name'] = 'value', define('name', 'value'), name="..." value="..."
+    rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
+    rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
+    rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
+    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|&[\w.%\[\]-]+=|$))(?!\\?["'])[^\s][^\n]*""",
+    r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
+# In a form, "&" ends a value. Not so after a colon. pwd is a password there, never a folder.
+AFTER_COLON = re.compile(rf"""({NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=?)[^\S\n]*)(?!\*+(?:[\s"'),;}}@&]|$))(?!\\?["'])[^\s][^\n]*""", re.I)
+FIELD = re.compile(rf"""({NAME.replace(r"(?!\s*=\s*/)", "")}[\w.%\[\]-]*\s*=).+""", re.I)
+SECRETS += [("a password or key", look) for look in VALUES]
 
 
 @dataclass
@@ -103,11 +118,26 @@ def from_issue(i):
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
 
 
+def held(text):
+    """The kinds of secrets that a text seems to hold."""
+    return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
+
+
+def mask_body(text):
+    """The same for what a request sends: a form, or an address with one. There, a value ends at the next & and nowhere else."""
+    if "\n" in text.rstrip("\r\n"):
+        return mask(text)
+    for look in (QUOTED, ELEMENT, LOGIN, AFTER_COLON):      # these can hold a & themselves
+        text = look.sub(r"\1********", text)
+    return "&".join(mask(FIELD.sub(r"\1********", part)) for part in text.split("&"))
+
+
 def mask(text):
     """Stars in place of the passwords and keys that a server gave away. A report travels, and they may still work."""
-    text = VALUE.sub(r"\1********", text)
+    for look in VALUES:
+        text = look.sub(r"\1********", text)
     for what, look in SECRETS:
-        if what != "a cookie" and look is not VALUE:      # a cookie's name says something, so the tester covers that by hand
+        if what != "a cookie" and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
             text = look.sub("********", text)
     return text
 
@@ -185,9 +215,7 @@ def check(d, program, scope, others=()):
     text = "\n".join((d.title, whole(d, program["key"]), *d.answers.values()))
     if (most := LONGEST.get(program["key"])) and len(text) > most:
         missing.append(f"A shorter text. {program['platform']} takes {most:,} characters")
-    for what, look in SECRETS:
-        if look.search(text):
-            hints.append(f"The text seems to hold {what}. Replace it with stars if it is real.")
+    hints += [f"The text seems to hold {what}. Replace it with stars if it is real." for what in held(text)]
     if a and a.most in SEVERITIES and d.severity in SEVERITIES and SEVERITIES.index(d.severity) < SEVERITIES.index(a.most):
         hints.append(f"The program accepts at most {a.most} for {line(a.text, 80)}.")
     if a and a.pays is False:

@@ -153,7 +153,8 @@ class Graphics(AddonCase):
         self.assertRegex(module, "signer: +DKMS")
         self.assertEqual(sh("ls -d /var/cache/valcon-*").stdout, "")
         sleep = sh("cat /etc/systemd/system/systemd-suspend.service.d/*").stdout  # this driver refuses to sleep without its own services
-        for service in re.search("^Wants=(nvidia-suspend.*)", sleep, re.M)[1].split():
+        sleep += sh("cat /etc/systemd/system/systemd-*hibernate.service.d/*").stdout
+        for service in " ".join(re.findall("^Wants=(nvidia-.*)", sleep, re.M)).split():
             self.assertTrue(pathlib.Path("/usr/lib/systemd/system", service).exists(), service)
         self.works(sh("which chvt fgconsole"))  # which these services need
         self.assertEqual(sh("apt-get -s autoremove | grep ^Remv; apt-get -s dist-upgrade | grep ^Inst").stdout, "")

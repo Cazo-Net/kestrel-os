@@ -52,8 +52,8 @@ class Safety(unittest.TestCase):
             self.assertIn("BIOS", s.secure_boot()[1])
 
     def test_updates(self):
-        now, restart = datetime.datetime.now(), self.folder / "restart"
-        with given(live=False), mock.patch.object(s, "RESTART", restart):
+        now = datetime.datetime.now()
+        with given(live=False, restart=False):
             with given(checked=now, waiting=[("a", "1", False)], by_itself=True):
                 self.assertEqual(s.updates()[0], s.GOOD)
             with given(checked=now, waiting=[("a", "1", True), ("b", "1", True)], by_itself=True):
@@ -62,8 +62,7 @@ class Safety(unittest.TestCase):
                 self.assertIn("for a while", s.updates()[1])
             with given(checked=now, waiting=[], by_itself=False):
                 self.assertEqual(s.updates()[0], s.CARE)
-            restart.touch()
-            with given(checked=now, waiting=[], by_itself=True):
+            with given(checked=now, waiting=[], by_itself=True, restart=True):
                 self.assertIn("restart", s.updates()[1])
 
     def test_login(self):

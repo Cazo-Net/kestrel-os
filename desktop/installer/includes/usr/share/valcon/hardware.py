@@ -1,7 +1,8 @@
-"""What works on this computer with Valcon, before anything is installed.
+"""What works on this computer with Valcon.
 
-The live system has the same kernel, drivers and firmware as an installed one, so what works
-here works there. This only reads: nothing is changed, saved or sent.
+The installer shows it before anything is installed: the live system has the same kernel, drivers
+and firmware as an installed one, so what works here works there. On an installed system Valcon
+Settings shows it, as an ordinary user. This only reads: nothing is changed, saved or sent.
 """
 import json
 import pathlib
@@ -21,7 +22,8 @@ QUIET = ("05", "06", "08", "0b", "0c05", "0780", "11", "12", "13")
 class Computer:
     """The places to look. Tests use a made-up root folder and made-up command output."""
 
-    def __init__(self, root="/", run=None):
+    def __init__(self, root="/", run=None, installed=False):
+        self.installed = installed
         self.root = pathlib.Path(root)
         self.run = run or self.command
         self.pci = self.read_pci()
@@ -74,8 +76,10 @@ def memory(c):
     if not kb:
         return "Memory", UNSURE, "Its size could not be read."
     size = int(kb[1]) * 1024 / GB
-    if size < LEAST_MEMORY:
+    if size < LEAST_MEMORY and not c.installed:
         return "Memory", FAILS, f"{size:.1f} GB. Valcon needs at least 2 GB."
+    if size < 3.6 and c.installed:
+        return "Memory", PARTLY, f"{size:.1f} GB. Slow with many programs open. 4 GB or more is better."
     if size < 3.6:
         return "Memory", PARTLY, f"{size:.1f} GB. Enough to install, but slow with many programs open. 4 GB or more is better."
     return "Memory", WORKS, f"{size:.0f} GB."
@@ -87,9 +91,15 @@ def disks(c):
     def is_live(part):  # the stick or disc that Valcon started from
         return "/run/live/medium" in (part.get("mountpoints") or []) or any(map(is_live, part.get("children", [])))
 
+    def about(d):
+        return f"{(d.get('model') or '').strip()}, {d['size'] / 1000**3:.0f} GB.".removeprefix(", ")
+
     found = [d for d in listed.get("blockdevices", [])
              if d["type"] == "disk" and not d["ro"] and d["size"] > 0 and not re.match(r"/dev/(zram|ram|fd)", d["name"])
              and not is_live(d)]
+    if c.installed:  # its health needs the administrator, and its size was enough
+        return [(f"Disk {d['name'].removeprefix('/dev/')}", WORKS, f"{about(d)} This check doesn't read its health.") for d in found] or [
+            ("Disk", UNSURE, "No disk could be read.")]
     if not found:
         if c.kind("0104"):
             return [("Disk", FAILS, "The computer hides its disk in RAID or Intel RST mode. In the BIOS setup, set the storage "
@@ -97,19 +107,17 @@ def disks(c):
         return [("Disk", FAILS, "No disk was found, so Valcon can't be installed on this computer.")]
     rows = []
     for d in found:
-        size = d["size"] / 1000**3
         title = f"Disk {d['name'].removeprefix('/dev/')}"
-        about = f"{(d.get('model') or '').strip()}, {size:.0f} GB.".removeprefix(", ")
         try:
             healthy = json.loads(c.run("sudo", "-n", "smartctl", "-H", "-j", d["name"]))["smart_status"]["passed"]
         except (ValueError, KeyError, TypeError):
             healthy = None
         if healthy is False:
-            rows.append((title, FAILS, f"{about} The disk reports that it is failing. Save its files and don't install on it."))
+            rows.append((title, FAILS, f"{about(d)} The disk reports that it is failing. Save its files and don't install on it."))
         elif d["size"] < SMALLEST_DISK * GB:
-            rows.append((title, FAILS, f"{about} Too small: Valcon needs {SMALLEST_DISK} GB."))
+            rows.append((title, FAILS, f"{about(d)} Too small: Valcon needs {SMALLEST_DISK} GB."))
         else:
-            rows.append((title, WORKS, f"{about} " + ("It reports that it is healthy." if healthy else "It doesn't report its health.")))
+            rows.append((title, WORKS, f"{about(d)} " + ("It reports that it is healthy." if healthy else "It doesn't report its health.")))
     if all(state == FAILS for _, state, _ in rows):
         return rows
     # A stick or a second disk that is too small is no reason to worry.
@@ -123,6 +131,8 @@ def wifi(c):
             place = switch.relative_to(c.root)
             if c.read(place / "type") == "wlan" and c.read(place / "hard") == "1":
                 return "Wi-Fi", UNSURE, "Found, but switched off by a key or a switch on the computer. Turn it on and check again."
+            if c.read(place / "type") == "wlan" and c.read(place / "soft") == "1":
+                return "Wi-Fi", UNSURE, "Found, but Wi-Fi is turned off or flight mode is on. Turn it on and check again."
         seen = {line for line in c.run("nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no").splitlines() if line}
         if seen:
             return "Wi-Fi", WORKS, f"It sees {len(seen)} network{'s' * (len(seen) != 1)} nearby."
@@ -150,10 +160,8 @@ def draws_in_software(c):
     return bool(re.search("llvmpipe|softpipe|Compositing Type: QPainter", told))
 
 
-OWN_DRIVER = " For fast games and 3D, add NVIDIA's own driver in the Graphics app after installing."
-
-
 def graphics(c):
+    own_driver = f" For fast games and 3D, add NVIDIA's own driver in the Graphics app{'' if c.installed else ' after installing'}."
     rows = []
     fast = set() if draws_in_software(c) else {p.resolve().name for p in c.list("sys/class/drm/renderD*/device")}
     left_out = "nomodeset" in c.read("proc/cmdline").split()  # "if the screen stays black" in the boot menu
@@ -162,21 +170,22 @@ def graphics(c):
         if not card["driver"]:
             state, text = PARTLY, f"Only a basic picture, without 3D: {why}."
             if card["name"].startswith("NVIDIA"):
-                text += OWN_DRIVER
+                text += own_driver
         elif card["driver"] == "nouveau":
-            state, text = PARTLY, "The picture works." + OWN_DRIVER
+            state, text = PARTLY, "The picture works." + own_driver
         elif card["slot"] in fast or any(name.startswith("virtio") for name in fast):
             state, text = WORKS, "With 3D."
         else:
             state, text = PARTLY, "The picture works, but without fast 3D."
         rows.append(("Graphics", state, f"{card['name']}. {text}"))
-    return rows or [("Graphics", UNSURE, "You can see this window, so the picture works. The card is unknown.")]
+    return rows or [("Graphics", UNSURE, "The picture works. The card is unknown.")]
 
 
 def sound(c):
     outputs = [line for line in c.read("proc/asound/pcm").splitlines() if "playback" in line]
     if any(not re.search("hdmi|displayport", line, re.I) for line in outputs):
-        return "Sound", UNSURE, "The driver works. Only you can hear whether the speakers do: play the test sound."
+        return "Sound", UNSURE, "The driver works. Only you can hear whether the speakers do: " + (
+            "test them on the Sound page." if c.installed else "play the test sound.")
     if outputs:
         return "Sound", PARTLY, "Only through a monitor or TV cable. No speakers or headphones were found."
     if devices := c.kind("0401", "0403"):
@@ -211,7 +220,8 @@ def laptop(c):
     if "touchpad" in c.read("proc/bus/input/devices").lower():
         rows.append(("Touchpad", WORKS, "Found."))
     else:
-        rows.append(("Touchpad", UNSURE, "None found by name. If it moves the pointer now, it will after installing."))
+        rows.append(("Touchpad", UNSURE, "None found by name. If it moves the pointer, it works." if c.installed else
+                     "None found by name. If it moves the pointer now, it will after installing."))
     return rows
 
 
@@ -251,12 +261,17 @@ def check(c=None):
         rows += found if isinstance(found, list) else [found] if found else []
     if missing := [name for name, state, _ in rows if state == MISSING]:
         rows = [r for r in rows if r[1] != MISSING]
-        rows.append(("Not found", UNSURE, f"{', '.join(missing)}. If this computer has one of these, Valcon has no driver for it."))
+        rows.append(("Not found", UNSURE, f"{', '.join(missing)}. If this computer has one of these, it is switched off or Valcon has no driver for it."))
     return sorted(rows, key=lambda r: (FAILS, PARTLY, UNSURE, WORKS).index(r[1]))
 
 
-def verdict(rows):
+def verdict(rows, installed=False):
     failed = [name for name, state, _ in rows if state == FAILS]
+    if installed:
+        partly = sum(state == PARTLY for _, state, _ in rows)
+        if failed:
+            return f"{len(failed)} thing{'s don' if len(failed) != 1 else ' doesn'}'t work"
+        return f"{partly} thing{' works' if partly == 1 else 's work'} only partly" if partly else "No faults found"
     if any(name == "Memory" for name in failed) or (
             any(n.startswith("Disk") for n in failed) and not any(n.startswith("Disk") and s == WORKS for n, s, _ in rows)):
         return "Valcon can't be installed on this computer as it is"

@@ -14,25 +14,58 @@ installed comes as packages, built from the same repository.
 
 On Debian 13, with the repository's whole history:
 
+    sh ../desktop/desktops/kde/app-start/build.sh "$PWD/OUT"          # as root in a container
     VERSION_SUFFIX=+1 ./build-packages.sh valcon-archive-keyring.pgp OUT
     VERSION_SUFFIX=+1 ../desktop/tools/build-packages.sh OUT tools    # as root in a container
 
 Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
-Monitor changed, the first command compiles it and needs `clang gcc make libbpf-dev`. When the wallpapers changed, it
-draws them, which takes about two minutes and needs `python3-numpy python3-pil librsvg2-bin`.
+Monitor changed, the second command compiles it and needs `clang gcc make libbpf-dev`.
+When the wallpapers changed, it draws them, which takes about two minutes and needs `python3-numpy python3-pil
+librsvg2-bin`.
+
+The first command builds the packages of KDE that open programs sooner; `update-files.sh --built` names them.
+`valcon-system` recommends at least these versions, so an update from Debian can still replace them. When a patch
+changes, count up `~valcon1` in that `build.sh`, or no installed system gets the change.
+
+After going back, `valcon-undo` refuses exactly the versions that were undone, these packages among them. Such a
+system gets the next `valcon-system` all the same, and these packages when `~valcon1` was counted up, or after
+`valcon-undo allow`.
+
+The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
+`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed. That
+needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
+as the image. A new part needs a line in `update-files.sh`.
+
+KDE's programs in `desktop/desktops/kde/apps` are packages of their own, and share `look.h`, `look.cpp` and `shape.h` with
+Valcon's apps. When one of these changes, raise the number after `~valcon` in `desktop/desktops/kde/apps/build.sh`, build
+the four packages with it, and put them into `OUT`. `update-files.sh` stops until the number is raised.
 
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
-to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a
+to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
 way of its own in `valcon-system.postinst`, or a package of its own.
 
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
+    tests/test_update_files.sh                          # update-files.sh stops at a change that an update can't carry
     ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
+    ../desktop/tests/update_test.py Valcon.vmdk OUT --before EARLIER    # the same, from the update before
 
-The second one installs the update from a server on this computer, restarts, and goes back to before it.
+The third one installs the update from a server on this computer, restarts, and goes back to before it.
 Without KVM it takes about an hour. Debian's servers stay out of it, so put
 the Debian packages that `update-files.sh --needs` names into `OUT` first.
+
+## Look for known holes
+
+Before each release, compare the image with the lists of known holes from osv.dev:
+
+    mount -o ro,loop filesystem.squashfs /mnt    # from the image's "live" folder
+    ./known-holes.py /mnt HOLES                  # keeps the lists in HOLES; a new folder gets new ones
+
+It names each Debian package and each library inside our own tools that has a hole with a repair. A new build brings
+Debian's repairs by itself. For a tool, raise its version in `tools.list`, or the library in `go-updates.list` or
+`zap-addons.list`, see [`../desktop/tools/README.md`](../desktop/tools/README.md). It compares versions only, so a hole
+can be in a part that Valcon doesn't use. `CHECK_FLAWS=1`, described there, says more about Go programs.
 
 ## Publish it
 

@@ -3,14 +3,19 @@ the file that was opened. It sees none of the user's other files, programs or pa
 
 What it shares with the rest is said in the README: the screen's X server, the sound and the network.
 """
+import contextlib
 import ctypes
 import errno
 import os
 import pathlib
+import re
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
+import threading
+import time
 
 import seccomp
 
@@ -24,6 +29,14 @@ DENIED = """acct add_key bpf delete_module fanotify_init finit_module fsconfig f
     io_uring_setup kexec_file_load kexec_load keyctl mount mount_setattr move_mount open_by_handle_at open_tree perf_event_open pivot_root quotactl
     request_key setns swapoff swapon syslog umount2 unshare userfaultfd vhangup""".split()
 FAMILIES = (socket.AF_UNIX, socket.AF_INET, socket.AF_INET6, socket.AF_NETLINK)
+DOOR = "/run/valcon/door"
+LINK = "/usr/lib/valcon-apps/valcon_windows/link.py"
+FONTS = "/usr/share/fonts"
+# Noto has a font for each script that was ever written, and Wine reads all of them at every start and lists them in every program. These are the
+# ones that people still write in every day.
+SCRIPTS = set("""Mono Symbols Symbols2 Math Arabic NaskhArabic NastaliqUrdu Hebrew Thai Devanagari Bengali Gurmukhi Gujarati Oriya Tamil Telugu Kannada
+    Malayalam Sinhala Armenian Georgian Ethiopic Khmer Lao Myanmar Thaana Tibetan CJK
+    KufiArabic Syriac NKo Tifinagh Mongolian Cherokee CanadianAboriginal""".split())
 LIBC = ctypes.CDLL(None, use_errno=True)
 
 
@@ -37,6 +50,9 @@ def kernel_filters():
     rules.add_rule(seccomp.ERRNO(errno.ENOSYS), "clone3")   # its options can't be read here, and programs then use clone
     new_user = 0x10000000
     rules.add_rule(refuse, "clone", seccomp.Arg(0, seccomp.MASKED_EQ, new_user, new_user))
+    # Memory without a name is what programs share with the X server, which can't see it from out there. Mesa finds that out too late, and its windows
+    # stay black. When it can't be had at all, everything takes the way without it.
+    rules.add_rule(refuse, "shmget", seccomp.Arg(0, seccomp.MASKED_EQ, 0xFFFFFFFF, 0))
     for code in (0x5412, 0x541C):   # TIOCSTI and TIOCLINUX type into a terminal
         rules.add_rule(refuse, "ioctl", seccomp.Arg(1, seccomp.MASKED_EQ, 0xFFFFFFFF, code))
     for family in range(max(FAMILIES)):
@@ -58,15 +74,57 @@ def kernel_filters():
 
 
 def start(command, **options):
-    """Start a command from below with all of the seal."""
+    """Start a command from below with all of the seal.
+
+    bubblewrap gets no environment either: it stays as the first process inside, where the program can read what it was started with.
+    """
     at, files = command.index("--"), kernel_filters()
     numbers = [file.fileno() for file in files]
     try:
         return subprocess.Popen([*command[:at], *(word for n in numbers for word in ("--add-seccomp-fd", str(n))), *command[at:]],
-                                pass_fds=numbers, preexec_fn=close_sockets_and_keys, **options)
+                                pass_fds=numbers, preexec_fn=close_sockets_and_keys, env={}, **options)
     finally:
         for file in files:
             file.close()
+
+
+def not_executable(folder):
+    """Take the right to be run from all files in the folder that programs share with the user. A file that looks like a document but starts
+    something would else run outside the seal. Only open folders are used, so a program can't put a link in the way."""
+    for _place, _folders, files, at in os.fwalk(folder):
+        for name in files:
+            try:
+                if not (mode := os.stat(name, dir_fd=at, follow_symlinks=False).st_mode) & 0o111 or not stat.S_ISREG(mode):
+                    continue
+                file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=at)
+            except OSError:
+                continue
+            try:
+                if stat.S_ISREG(mode := os.fstat(file).st_mode):
+                    os.fchmod(file, stat.S_IMODE(mode) & ~0o111)
+            except OSError:
+                pass
+            finally:
+                os.close(file)
+
+
+@contextlib.contextmanager
+def harmless(folder):
+    """What a program saves in this folder must not be able to run outside the seal. This looks after it now and then while the program runs, and at the end."""
+    over = threading.Event()
+
+    def watch():
+        pause = 0
+        while not over.wait(pause):
+            began = time.monotonic()
+            not_executable(folder)
+            pause = max(2, 50 * (time.monotonic() - began))
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        over.set()
+        not_executable(folder)
 
 
 def close_sockets_and_keys():
@@ -81,6 +139,23 @@ def close_sockets_and_keys():
     if f < 0 or LIBC.prctl(38, 1, 0, 0, 0) or LIBC.syscall(446, f, 0):
         raise OSError(ctypes.get_errno(), "Landlock")
     os.close(f)
+
+
+def needless(name):
+    """True for a font that programs for Windows are better off without: a rare script, or small pictures that Wine can't draw, and that end programs made
+    with Qt 5."""
+    script = re.match(r"Noto(?:Sans|Serif)?([A-Za-z0-9]*)", name)
+    return bool(script and script[1] and script[1] not in SCRIPTS)
+
+
+def fonts():
+    """Show a folder with links to the others in place of all fonts. Wine takes every file that it finds there, and no setting changes that."""
+    args = ["--ro-bind-try", FONTS, "/fonts", "--tmpfs", FONTS]
+    for folder, _folders, files in sorted(os.walk(FONTS)):
+        for name in sorted(files):
+            if name.lower().endswith((".ttf", ".otf", ".ttc")) and not needless(name):
+                args += ["--symlink", f"/fonts/{os.path.relpath(folder, FONTS)}/{name}", f"{FONTS}/{name}"]
+    return args if len(args) < 6000 else []   # bubblewrap takes 9000 words
 
 
 def screen_key():
@@ -101,24 +176,27 @@ def screen_key():
     return str(copy)
 
 
-def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False):
+def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False, net=None, door=None):
     """The command that runs argv behind the seal.
 
     home is this program's own home folder. file is shown alone, or with everything in folder. What the program writes
-    into that folder goes to changes, or is forgotten, but never into the user's folder.
+    into that folder goes to changes, or is forgotten, but never into the user's folder. net is the folder with Microsoft's .NET.
+    What it writes to the door is a wish to open a web page.
     """
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so this can't be done safely")
     args = [bwrap, "--unshare-user", "--unshare-all", "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
             "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-            "--ro-bind", str(support / "wine"), "/wine", "--bind", str(home), HOME]
+            "--ro-bind", str(support / "wine"), "/wine", "--ro-bind-try", str(net or "/nowhere"), "/dotnet", "--bind", str(home), HOME, *fonts()]
     for link in ("bin", "sbin", "lib", "lib64"):
         args += ["--symlink", f"usr/{link}", f"/{link}"]
     for name in ETC:
         args += ["--ro-bind-try", f"/etc/{name}", f"/etc/{name}"]
     environment = {"HOME": HOME, "USER": "windows", "LOGNAME": "windows", "PATH": "/wine/bin:/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8"),
-                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d"}
+                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d"}   # Wine has a console of its own. The ones that programs bring need more of Windows
+    if door:
+        args += ["--ro-bind", str(door), DOOR, "--ro-bind-try", LINK, "/usr/bin/xdg-open"]
     if shared:
         args += ["--bind", str(shared), SHARED]
     if folder and changes:

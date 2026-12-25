@@ -178,7 +178,11 @@ def open_page(command=None):
         browser = None
         try:
             if paused:
-                root("pause")   # comes back by itself after a while, whatever happens to this program
+                try:
+                    root("pause")   # comes back by itself after a while, whatever happens to this program
+                except browse.Failed:
+                    paused = vpn = None   # nothing was taken away, so nothing has to come back
+                    raise
             if vpn:
                 subprocess.run(["nmcli", "--wait", "20", "connection", "down", vpn], capture_output=True)
             (folder / "profile").mkdir()
@@ -198,12 +202,18 @@ def open_page(command=None):
         finally:
             if browser and browser.poll() is None:
                 browse.stop(browser)
+            missing = []
             if paused:
-                root("resume")
+                try:
+                    root("resume")
+                except browse.Failed:
+                    missing.append("The block did not come back yet. It does so by itself, ten minutes after it was paused.")
             if vpn:
                 back = subprocess.run([TOOL, "on", vpn], text=True, capture_output=True)
-                if back.returncode and said == "yes":
-                    raise browse.Failed(f"You are signed in, but the VPN did not come back: {back.stderr.strip()}")
+                if back.returncode:
+                    missing.append(f"The VPN did not come back: {' '.join(back.stderr.split())}")
+            if missing:
+                raise browse.Failed(" ".join([*(["You are signed in."] if said == "yes" else []), *missing]))
     return said
 
 

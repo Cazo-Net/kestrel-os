@@ -5,6 +5,8 @@ Needs a display and python3-pyside6.qtmultimedia. No camera is used: the picture
 """
 import os
 import pathlib
+import resource
+import shutil
 import sys
 import tempfile
 import time
@@ -88,6 +90,7 @@ class TestWindow(unittest.TestCase):
         self.w = window.Window()
         self.w.show()
         self.addCleanup(self.close)
+        self.wait(lambda: self.w.devices)       # it looks for cameras once it is on the screen
 
     def close(self):
         self.w.camera = None
@@ -159,8 +162,74 @@ class TestWindow(unittest.TestCase):
         self.with_picture()
         with mock.patch.object(window, "file_for", side_effect=OSError(28, "No space left on device")):
             self.w.photo()
-        self.assertEqual(self.said, [("The photo was not saved", "No space left on device")])
+        self.assertEqual(self.said, [("The photo was not saved", "The disk is full")])
         self.assertFalse(self.w.last.isVisible())
+
+    def test_a_photo_that_was_cut_off_is_not_called_saved(self):
+        """The last part of a file only reaches the disk when it is closed, and that can fail too."""
+        self.with_picture()
+        whole = pathlib.Path(home.name, "whole.jpg")
+        SCENE.save(str(whole), "JPEG", 92)
+        before = resource.getrlimit(resource.RLIMIT_FSIZE)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (whole.stat().st_size - 100, before[1]))
+        try:
+            self.w.photo()
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, before)
+            whole.unlink()
+        self.assertEqual([s[0] for s in self.said], ["The photo was not saved"])
+        self.assertEqual(list(pathlib.Path(home.name).rglob("Camera/*.jpg")), [])
+
+    def test_a_recording_that_cannot_begin_gives_the_window_back(self):
+        """The recorder then never says that it stopped, because it never began."""
+        self.with_picture()     # from no real camera, so the recorder has nothing to record
+        self.w.kind.choose(1)
+        self.w.press()
+        self.wait(lambda: self.said)
+        self.assertEqual(self.said[0][0], "The recording ended early")
+        self.assertFalse(self.w.recording() or self.w.saving)
+        self.assertEqual(self.w.time.text(), "")
+        self.assertTrue(self.w.shutter.isEnabled())
+
+    def test_a_folder_that_may_not_be_changed(self):
+        folder = pathlib.Path(window.QStandardPaths.writableLocation(window.QStandardPaths.StandardLocation.MoviesLocation), "Camera")
+        folder.mkdir(parents=True, exist_ok=True)
+        folder.chmod(0o500)
+        self.addCleanup(folder.chmod, 0o700)
+        self.with_picture()
+        self.w.record()
+        self.assertEqual(self.said, [("The video can't be saved", "You may not open or change that place")])
+        self.assertFalse(self.w.recording())
+
+    def test_no_video_begins_on_a_full_disk(self):
+        self.with_picture()
+        with mock.patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=5 << 20)):
+            self.w.record()
+        self.assertEqual(self.said, [("The video can't be saved", "The disk is full")])
+        self.assertFalse(self.w.recording())
+
+    def test_a_video_ends_before_the_disk_is_full(self):
+        """An MP4 gets its table of contents at the end. Without room for that, nothing of it plays."""
+        _source = self.record(1)
+        with mock.patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=5 << 20)):
+            self.wait(lambda: self.said)
+        self.assertIn("disk is almost full", self.said[0][1])
+        [video] = pathlib.Path(home.name).rglob("Camera/*.mp4")
+        self.addCleanup(video.unlink)
+        self.assertGreater(video.stat().st_size, 1000)
+        self.assertTrue(self.w.last.video)
+
+    def test_the_computer_stays_awake_for_a_video(self):
+        """Nobody touches the keyboard during a long one, and after 15 minutes KDE would put the computer to sleep."""
+        asked = []
+        with mock.patch("valcon_apps.awake.Awake.ask", lambda _self, method, *_a: asked.append(method) or 7):
+            _source = self.record(1)
+            self.assertEqual(asked, ["Inhibit"])
+            self.w.stop_recording()
+            self.wait(lambda: not self.w.recording())
+        self.assertEqual(asked, ["Inhibit", "UnInhibit"])
+        for p in pathlib.Path(home.name).rglob("Camera/*.mp4"):
+            p.unlink()
 
     def test_a_camera_without_a_picture_is_said_and_can_come_back(self):
         self.with_picture()

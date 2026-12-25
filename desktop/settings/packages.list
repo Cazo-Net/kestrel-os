@@ -28,6 +28,7 @@ ddcutil
 cups
 cups-pk-helper
 ipp-usb
+libnss-mdns
 print-manager
 system-config-printer
 # Printers that need a driver, mostly older ones, set themselves up when they are plugged in
@@ -69,6 +70,7 @@ libnotify-bin
 xdg-utils
 # Printing from programs, and scanners
 cups-client
+libsane-hpaio
 sane-airscan
 sane-utils
 skanpage

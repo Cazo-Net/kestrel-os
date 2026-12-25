@@ -22,9 +22,11 @@ not even what the key opens: the list must have the right shape before a name in
 for a file, and links are not followed.
 """
 import base64
+import contextlib
 import copy
 import ctypes
 import datetime
+import errno
 import fcntl
 import hashlib
 import itertools
@@ -32,6 +34,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import stat
 import threading
 import unicodedata
@@ -114,13 +117,19 @@ def check_password(password, name=""):
 
 def password_key(password, salt, ops, memory):
     text = unicodedata.normalize("NFC", password).encode()
-    return argon.kdf(SecretBox.KEY_SIZE, text, salt, opslimit=ops, memlimit=memory)
+    try:
+        return argon.kdf(SecretBox.KEY_SIZE, text, salt, opslimit=ops, memlimit=memory)
+    except nacl.exceptions.RuntimeError as e:   # it is a CryptoError too, as if the password was wrong
+        raise VaultError(f"There is not enough free memory for this vault, which needs {memory >> 20} MB. Close other programs and try again.") from e
 
 
 def sync_folder(folder):
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(fd)
+    except OSError as e:
+        if e.errno != errno.EINVAL:   # some file systems can't do this for a folder
+            raise
     finally:
         os.close(fd)
 
@@ -138,7 +147,8 @@ def write_whole(path, pieces):
     except BaseException:
         new.unlink(missing_ok=True)
         raise
-    sync_folder(path.parent)
+    with contextlib.suppress(OSError):   # the new file is in its place: with an error, the caller would undo only the rest
+        sync_folder(path.parent)
 
 
 def seal(key, name, pieces):
@@ -223,7 +233,7 @@ def check_place(folder):
 
 
 def is_vault(folder):
-    return (Path(folder) / "vault.json").is_file()
+    return os.path.isfile(Path(folder) / "vault.json")   # not Path.is_file, which raises an error in a folder that may not be opened
 
 
 class Vault:
@@ -269,13 +279,20 @@ class Vault:
             folder.mkdir(mode=0o700, parents=True)
         except FileExistsError:
             raise VaultError(f"There is already a folder called {folder.name}. Choose another name.") from None
-        (folder / "data").mkdir(mode=0o700)
-        keys = [secrets.token_bytes(SecretBox.KEY_SIZE)]
-        header = cls._header_for(keys, secrets.token_hex(16), password)
-        vault = cls(folder, keys, header, cls._take(folder))
-        # vault.json comes last: a folder without it is not a vault
-        vault._save(copy.deepcopy(vault._index), "Vault created")
-        vault._use(header, keys)
+        vault = None
+        try:
+            (folder / "data").mkdir(mode=0o700)
+            keys = [secrets.token_bytes(SecretBox.KEY_SIZE)]
+            header = cls._header_for(keys, secrets.token_hex(16), password)
+            vault = cls(folder, keys, header, cls._take(folder))
+            # vault.json comes last: a folder without it is not a vault
+            vault._save(copy.deepcopy(vault._index), "Vault created")
+            vault._use(header, keys)
+        except BaseException:   # such as a full disk. Nothing is in it yet, and the same name must work next time
+            if vault:
+                vault.close()
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
         return vault
 
     @staticmethod
@@ -367,7 +384,7 @@ class Vault:
         with self._busy:
             keys = [secrets.token_bytes(SecretBox.KEY_SIZE), *self._keys]
             self._use(self._header_for(keys, self._header["id"], new), keys)
-            self._save(copy.deepcopy(self._index), "Password changed")
+            self._record("Password changed")
 
     @property
     def unfinished(self):
@@ -376,7 +393,7 @@ class Vault:
 
     def renew(self, stopped=lambda: False):
         """Encrypt again what has an older key, then forget that key. It can end at any moment, and be called again."""
-        damaged = False
+        damaged, full = False, None
         for path in (*self.data.iterdir(), *self.folder.glob("index.kept-*")):
             name = "index" if path.parent == self.folder else path.name
             try:
@@ -388,15 +405,21 @@ class Vault:
             try:
                 with open_plain(path) as f:
                     write_whole(path, seal(self._keys[0], self._bound(name), until(stopped, unseal(self._keys, self._bound(name), f))))
-            except (OSError, Damaged):
+            except (OSError, Damaged) as e:
                 damaged = True   # it stays as it is, and so does its key
+                if isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT):
+                    full = e
             with self._busy:
                 if name in self._deleted:   # by the user, in the meantime
                     path.unlink(missing_ok=True)
         with self._busy:
             self._save(copy.deepcopy(self._index))   # index.old gets the new key too
             if not damaged:
+                for folder in (self.data, self.folder):
+                    sync_folder(folder)   # otherwise a power cut could bring back files that need the old key
                 self._use(self._header | {"older": []}, self._keys[:1])
+        if full:
+            raise full
 
     # The encrypted files
 
@@ -411,6 +434,11 @@ class Vault:
     def _write_data(self, pieces):
         name = secrets.token_hex(16)
         write_whole(self.data / name, seal(self._open_keys()[0], self._bound(name), pieces))
+        try:
+            sync_folder(self.data)   # no list names it yet, so here an error can still be told
+        except OSError:
+            (self.data / name).unlink(missing_ok=True)
+            raise
         return name
 
     def _read_data(self, name):
@@ -464,6 +492,15 @@ class Vault:
         self._index, self._kept, self._named = index, self._named, names
         self._delete(gone)
 
+    def _record(self, event, entry=None, file=None):
+        """Note something that has happened already. If the list cannot be saved now, the next change saves it."""
+        index = copy.deepcopy(self._index)
+        try:
+            self._save(index, event, entry, file)
+        except OSError:
+            if self._index is not index:
+                self._note(self._index, event, entry, file)
+
     def _delete(self, names):
         """Delete data that the lists no longer name. What they never named stays: it can belong to a newer version."""
         if self._aside or any(self.folder.glob("index.kept-*")):
@@ -486,7 +523,7 @@ class Vault:
         """Every entry, the last changed first."""
         with self._busy:
             self._open_keys()
-            return sorted(copy.deepcopy(self._index["entries"]), key=lambda e: e["changed"], reverse=True)
+            return sorted(copy.deepcopy(self._index["entries"]), key=lambda e: datetime.datetime.fromisoformat(e["changed"]).astimezone(), reverse=True)
 
     def log(self):
         with self._busy:
@@ -614,19 +651,19 @@ class Vault:
         except OSError as e:
             raise VaultError(f"The copy could not be saved: {e.strerror}.") from e
         with self._busy:
-            self._save(copy.deepcopy(self._index), "Copy saved outside the vault", entry, f)
+            self._record("Copy saved outside the vault", entry, f)
 
-    def check(self):
+    def check(self, stopped=lambda: False):
         """Read everything in the vault. Returns the names of what is damaged."""
         bad = []
         for entry in self.entries():
             for name, data, expected in ((entry["title"], entry["text"], None), *((f["name"], f["data"], f["sha256"]) for f in entry["files"])):
                 digest = hashlib.sha256()
                 try:
-                    for piece in self._read_data(data) if data else ():
+                    for piece in until(stopped, self._read_data(data)) if data else ():
                         digest.update(piece)
                     if expected and digest.hexdigest() != expected:
                         raise Damaged
-                except Damaged:
+                except (OSError, Damaged):
                     bad.append(name)
         return bad

@@ -25,7 +25,7 @@ _BY_ICON = {
     "color-filter": "Color filter",
     "cube": "Graphics driver",
     "device-gamepad-2": "Steam;Steam's own controller settings",
-    "cpu": "Processor; Every part of this computer; Kernel",
+    "cpu": "Processor; Every part of this computer; Kernel; Check this computer's parts",
     "device-desktop": "Main screen; Use this screen; Computer; Desktop; Mode",
     "device-desktop-off": "Turn off the screen after",
     "device-floppy": "Keep today's state; Partitions and formatting",

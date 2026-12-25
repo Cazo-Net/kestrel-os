@@ -3,10 +3,12 @@
 The picture is drawn with the processor, so it also shows where there is no 3D graphics.
 """
 import contextlib
+import errno
 import os
+import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QDateTime, QEvent, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QDateTime, QEvent, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter
 from PySide6.QtMultimedia import (QAudioInput, QCamera, QCameraDevice, QMediaCaptureSession, QMediaDevices, QMediaFormat, QMediaRecorder, QVideoFrame,
                                   QVideoSink)
@@ -14,11 +16,13 @@ from PySide6.QtWidgets import QAbstractButton, QComboBox, QMainWindow, QStackedW
 
 import surface
 from valcon_apps import ui
+from valcon_apps.awake import Awake
 from valcon_apps.ui import box, label
 
 USB_LOCK = Path("/var/lib/valcon-security/state.json")
 MAKER = Path("/sys/class/dmi/id/sys_vendor")
 WAIT = 8000         # a camera that shows nothing for so many milliseconds does not work
+SPARE = 100 << 20   # what a video leaves free. An MP4 gets its table of contents at the end, and nothing of it plays without that
 
 
 def best(formats):
@@ -35,6 +39,14 @@ def file_for(place, ending):
     folder.mkdir(parents=True, exist_ok=True)
     name = QDateTime.currentDateTime().toString("yyyy-MM-dd HH.mm.ss")
     return next(p for n in range(1, 1000) if not (p := folder / f"{name}{f' ({n})' if n > 1 else ''}.{ending}").exists())
+
+
+def is_full(folder):
+    """Whether the disk has no room for a video, or for more of it."""
+    try:
+        return shutil.disk_usage(folder).free < SPARE
+    except OSError:
+        return False
 
 
 def nothing_found():
@@ -173,17 +185,17 @@ class Window(QMainWindow):
         self.resize(960, 680)
         self.setMinimumSize(520, 400)
         self.camera, self.recorder, self.file, self.problem = None, None, "", ""
-        self.leaving = self.hidden = self.saving = False
+        self.leaving = self.hidden = self.saving = self.begun = False
+        self.awake = Awake("Valcon Camera")
         self.make()
-        self.session, self.sink = QMediaCaptureSession(), QVideoSink()
-        self.session.setVideoSink(self.sink)
-        self.sink.videoFrameChanged.connect(self.frame)
         self.late = QTimer(self, singleShot=True, interval=WAIT, timeout=self.nothing_comes)
         self.clock = QTimer(self, interval=500, timeout=self.show_time)
         self.settle = QTimer(self, singleShot=True, interval=700, timeout=lambda: self.seen(self.windowHandle().isExposed()))
-        self.devices = QMediaDevices(self)
-        self.devices.videoInputsChanged.connect(self.look)
-        self.look()
+        self.session = self.sink = self.devices = None
+        if any(Path("/dev").glob("video*")):
+            self.show_state()
+        else:
+            self.fail("No camera found", nothing_found())
 
     def make(self):
         self.picture = Picture()
@@ -202,6 +214,7 @@ class Window(QMainWindow):
         self.which.setAccessibleName("Camera")
         self.which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.which.setMinimumContentsLength(14)
+        self.which.hide()       # until there is a choice
         self.which.activated.connect(lambda _i: self.open(self.which.currentData()))
         self.kind = surface.Segments((("photo", "Photo"), ("video", "Video")), room=28)
         self.kind.setAccessibleName("What to take")
@@ -224,6 +237,15 @@ class Window(QMainWindow):
         self.setCentralWidget(page)
 
     # --- The camera
+
+    def begin(self):
+        """Load what works with cameras. That takes a moment, so the window is on the screen first."""
+        self.session, self.sink = QMediaCaptureSession(), QVideoSink()
+        self.session.setVideoSink(self.sink)
+        self.sink.videoFrameChanged.connect(self.frame)
+        self.devices = QMediaDevices(self)
+        self.devices.videoInputsChanged.connect(self.look)
+        self.look()
 
     def look(self):
         """Find the cameras. Keep the one that is open if it is still there."""
@@ -321,11 +343,15 @@ class Window(QMainWindow):
         image = self.picture.image.copy()
         try:
             path = file_for(QStandardPaths.StandardLocation.PicturesLocation, "jpg")
-            if not image.save(str(path), "JPEG", 92):
+            photo = QBuffer()
+            image.save(photo, "JPEG", 92)
+            try:
+                path.write_bytes(photo.data().data())   # Qt would not say when the last part does not fit on the disk
+            except OSError:
                 path.unlink(missing_ok=True)
-                raise OSError("The disk may be full.")
+                raise
         except OSError as e:
-            ui.tell(self, "The photo was not saved", e.strerror or str(e))
+            ui.tell(self, "The photo was not saved", surface.reason(e))
             return
         self.picture.blink()
         self.keep(path, image, False)
@@ -337,8 +363,12 @@ class Window(QMainWindow):
         kind.resolveForEncoding(QMediaFormat.ResolveFlags.RequiresVideo)
         try:
             path = file_for(QStandardPaths.StandardLocation.MoviesLocation, kind.mimeType().preferredSuffix() or "mp4")
+            if not os.access(path.parent, os.W_OK):
+                raise PermissionError(errno.EACCES, "Permission denied")
+            if is_full(path.parent):
+                raise OSError(errno.ENOSPC, "No space left on device")
         except OSError as e:
-            ui.tell(self, "The video can't be saved", e.strerror or str(e))
+            ui.tell(self, "The video can't be saved", surface.reason(e))
             return
         # Without a microphone the video has no sound, which is better than no video
         microphone = QMediaDevices.defaultAudioInput()
@@ -352,9 +382,11 @@ class Window(QMainWindow):
         self.session.setRecorder(self.recorder)
         self.first = self.picture.image.copy()
         self.trouble = ""
+        self.awake.hold("Recording a video")
         self.recorder.record()
-        self.clock.start()
-        self.show_state()
+        if self.recording():        # it can fail at once
+            self.clock.start()
+            self.show_state()
 
     def stop_recording(self):
         """Ask for the end. Writing what is left can take a moment on a slow computer."""
@@ -364,9 +396,11 @@ class Window(QMainWindow):
             self.time.setText("Saving…")
             self.show_state()
             self.recorder.stop()
+            if self.recorder and self.recorder.recorderState() == QMediaRecorder.RecorderState.StoppedState:
+                self.recorded(QMediaRecorder.RecorderState.StoppedState)    # it never began, so it does not say that it ended
 
     def not_recorded(self, _error, text):
-        self.trouble = text or "The recording ended by itself."
+        self.trouble = self.trouble or text or "The recording ended by itself."
         self.stop_recording()
 
     def recorded(self, state):
@@ -376,6 +410,7 @@ class Window(QMainWindow):
         path = Path(self.recorder.actualLocation().toLocalFile())
         self.recorder.deleteLater()
         self.recorder, self.saving = None, False
+        self.awake.let_go()
         self.clock.stop()
         self.time.setText("")
         if path.is_file() and path.stat().st_size:
@@ -413,6 +448,9 @@ class Window(QMainWindow):
         if self.recorder:
             s = self.recorder.duration() // 1000
             self.time.setText(f"{s // 60}:{s % 60:02}")
+            if is_full(Path(self.recorder.outputLocation().toLocalFile()).parent):
+                self.trouble = "The disk is almost full. The video until now is saved."
+                self.stop_recording()
 
     def show_state(self):
         """Fit all controls to what is possible now."""
@@ -437,6 +475,9 @@ class Window(QMainWindow):
         """Wayland never says that a window is minimized, only that nobody sees it any more."""
         if event.type() == QEvent.Type.Expose:
             self.settle.start()     # it says so for a moment also when the window only changes
+            if not self.begun:
+                self.begun = True
+                QTimer.singleShot(0, self, self.begin)      # after the window is drawn
         return super().eventFilter(watched, event)
 
     def seen(self, visible):

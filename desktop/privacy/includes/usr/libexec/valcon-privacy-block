@@ -115,7 +115,7 @@ def pause():
     temporary.rename(PAUSED)
     run("systemctl", "start", "valcon-privacy-watch.service")   # it ends the pause, whatever happens to the sign-in
     if run("systemctl", "is-active", "valcon-privacy-watch.service").returncode:
-        PAUSED.unlink()
+        PAUSED.unlink(missing_ok=True)   # systemd may have removed it with the folder
         raise SystemExit("The block can't be paused, because nothing would bring it back.")
     remove()
 
@@ -133,6 +133,9 @@ def apply():
     for _ in range(3):
         p = run("nft", "-f", "-", input=rules(state["endpoints"], devices()))
         if p.returncode == 0:
+            if wanted() is None or paused():    # "off" or "pause" came in between, and has removed only what was there before
+                remove()
+                apply()     # it can be wanted again since. Otherwise this does nothing
             return
     raise SystemExit(f"The block could not be loaded: {p.stderr.strip()}")
 

@@ -51,7 +51,7 @@ SPEC = {
     "tab-position": ("Position of the tab bar", ("top", "bottom")),
     "split-titles": ("Titles above split views", ("auto", "always", "never")),
     "scroll-bar": ("Scroll bar", ("hidden", "left", "right")),
-    "history": ("Lines to keep, or unlimited", lambda v: v == "unlimited" or v.isdigit() and 100 <= int(v) <= 1000000),
+    "history": ("Lines to keep, or unlimited", lambda v: v == "unlimited" or v.isascii() and v.isdigit() and 100 <= int(v) <= 1000000),
 }
 # Values that apply when the theme's profile does not say otherwise.
 FALLBACK = {"line-spacing": "0", "margin": "1", "opacity": "100", "blur": "off", "cursor": "block",
@@ -121,11 +121,48 @@ TAKEN = {
 } | {f"Alt+{n}": f"Go to tab {n or 10}" for n in range(10)}
 
 
-def ini(path):
+def ini(*files):
+    """KDE's settings from these files. What isn't a setting, such as the zeros that a power cut leaves, is passed over like KDE does."""
     parser = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
     parser.optionxform = str
-    parser.read(path)
+    for file in files:
+        try:
+            lines = [line.strip() for line in pathlib.Path(file).read_text(errors="replace").split("\n")]
+        except OSError:
+            continue
+        groups = [n for n, line in enumerate(lines) if re.match(r"\[.+\]", line)]
+        parser.read_string("\n".join(line for line in lines[groups[0] if groups else len(lines):] if re.match(r"\[.+\]|[^=]+=", line)))
     return parser
+
+
+def write(path, text):
+    """Write a settings file whole or not at all, so that a full disk leaves the old one."""
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".new")
+    try:
+        temporary.write_text(text, errors="surrogateescape")
+        if path.exists():
+            shutil.copymode(path, temporary)
+        temporary.replace(path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def color_code(value):
+    """One of KDE's colors, such as 255,136,0, as #FF8800. None if it is not a color."""
+    parts = re.match(r"(\d{1,3}), *(\d{1,3}), *(\d{1,3})", value)
+    if parts:
+        return "#" + "".join(f"{min(int(n), 255):02X}" for n in parts.groups())
+    return value.upper() if re.fullmatch("#[0-9A-Fa-f]{6}", value) else None
+
+
+def said(error):
+    """What went wrong with a file, in plain words."""
+    sys.path.insert(0, "/usr/lib/valcon")
+    from surface import reason   # only needed here, and slow to load
+    return f"{reason(error)}."
 
 
 def run(*command):
@@ -150,7 +187,7 @@ def saved():
     """What the user has changed, and nothing else."""
     values = {}
     if SETTINGS.exists():
-        for line in SETTINGS.read_text().splitlines():
+        for line in SETTINGS.read_text(errors="replace").splitlines():
             name, _, value = line.partition("=")
             try:
                 values[name.strip().lower().replace("_", "-")] = "".join(shlex.split(value, comments=True))
@@ -164,8 +201,8 @@ def wanted(mine=None):
     mine = saved() if mine is None else dict(mine)
     if not mine.keys() & {"colors", "accent"}:
         color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
-        if color:
-            mine["accent"] = "#" + "".join(f"{int(n):02X}" for n in color.split(",")[:3])
+        if color_code(color):
+            mine["accent"] = color_code(color)
     return mine
 
 
@@ -174,7 +211,7 @@ def valid(name, value):
     if callable(rule):
         return bool(rule(value))
     if isinstance(rule[0], int):
-        return value.isdigit() and rule[0] <= int(value) <= rule[1]
+        return value.isascii() and value.isdigit() and rule[0] <= int(value) <= rule[1]
     return value in rule
 
 
@@ -193,15 +230,18 @@ def defaults(theme=None):
 
 
 def color(scheme, group):
-    value = scheme.get(group, "Color", fallback="128,128,128")
-    return value.upper() if COLOR.match(value) else "#" + "".join(f"{int(n):02X}" for n in value.split(",")[:3])
+    return color_code(scheme.get(group, "Color", fallback="")) or "#808080"
 
 
 def scheme_values(name):
     """The parts of a color theme that can be changed one by one."""
     scheme = ini(schemes()[name])
+    try:
+        solid = max(0, min(1, scheme.getfloat("General", "Opacity", fallback=1)))
+    except ValueError:
+        solid = 1
     return {"background": color(scheme, "Background"), "text": color(scheme, "Foreground"), "accent": color(scheme, "Color3"),
-            "opacity": str(round(100 * scheme.getfloat("General", "Opacity", fallback=1))),
+            "opacity": str(round(100 * solid)),
             "blur": "on" if scheme.get("General", "Blur", fallback="false") == "true" else "off"}
 
 
@@ -229,18 +269,18 @@ def changed():
 def write_config(group, key, value):
     """Set one of Konsole's own settings. None takes the user's value away, so that the default in /etc/xdg counts."""
     if value is not None:
-        run("kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key, value)
+        saving = subprocess.run(["kwriteconfig6", "--file", "konsolerc", "--group", group, "--key", key, value], capture_output=True)
+        if saving.returncode:
+            sys.exit("The settings of the terminal can't be changed. Look whether you may write to konsolerc in your .config folder.")
         return
     path = (CONFIG / "konsolerc").resolve()   # kwriteconfig6 --delete would leave a mark that hides the default too
-    before, after, here = path.read_text().splitlines(True) if path.exists() else [], [], ""
+    before, after, here = path.read_text(errors="surrogateescape").splitlines(True) if path.exists() else [], [], ""
     for line in before:
         here = line.strip() if line.startswith("[") else here
         if here != f"[{group}]" or re.split(r"[\[=]", line)[0].strip() != key:
             after.append(line)
     if after != before:
-        temporary = path.with_suffix(".new")
-        temporary.write_text("".join(after))
-        temporary.replace(path)
+        write(path, "".join(after))
 
 
 def text_of(parser):
@@ -256,6 +296,8 @@ def apply(history=False):
     scheme_name, scheme_text = mine.get("colors", theme), ""
     if mine.keys() & {"background", "text", "accent", "opacity", "blur"}:
         scheme = ini(schemes()[scheme_name])
+        if not scheme.has_section("General"):
+            scheme.add_section("General")
         for name, groups in (("background", ("Background", "BackgroundIntense")),
                              ("text", ("Foreground", "ForegroundIntense")), ("accent", ("Color3", "Color3Intense"))):
             for group in groups if name in mine else ():
@@ -292,14 +334,14 @@ def apply(history=False):
     if scheme_text:
         # Konsole reads a color theme only once, so open terminals see a change only under a new name.
         scheme_name = f"{OWN}-{hashlib.sha256(scheme_text.encode()).hexdigest()[:6]}"
-        (DATA / f"{scheme_name}.colorscheme").write_text(scheme_text)
+        write(DATA / f"{scheme_name}.colorscheme", scheme_text)
     active = theme
     if profile.sections() or scheme_name != theme:
         active = OWN
         put("Appearance", "ColorScheme", scheme_name)
         put("General", "Name", active)
         put("General", "Parent", str(SYSTEM / f"{theme}.profile"))
-        (DATA / f"{active}.profile").write_text(text_of(profile))
+        write(DATA / f"{active}.profile", text_of(profile))
     write_config("Desktop Entry", "DefaultProfile", f"{active}.profile")
 
     for name, (group, key, words) in WINDOW.items():
@@ -373,8 +415,7 @@ def write_key(action, value):
     for old in part.findall(f"Action[@name='{action}']"):
         part.remove(old)
     ElementTree.SubElement(part, "Action", name=action, shortcut=value)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ElementTree.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
+    write(path, ElementTree.tostring(root, encoding="unicode", xml_declaration=True))
 
 
 def reset_keys():
@@ -385,12 +426,9 @@ def reset_keys():
 
 def save(values):
     history = values.get("history") != saved().get("history")
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     text = "# Written by valcon-terminal. Only what differs from the Valcon defaults is here.\n"
     text += "".join(f"{k.upper().replace('-', '_')}={shlex.quote(v)}\n" for k, v in sorted(values.items()))
-    temporary = SETTINGS.with_suffix(".new")
-    temporary.write_text(text)
-    temporary.replace(SETTINGS)
+    write(SETTINGS, text)
     apply(history)
 
 
@@ -417,6 +455,22 @@ def change(name, value):
     save(values)
 
 
+def normal(value):
+    """Keys the way Konsole writes them, so that the same ones are always the same text."""
+    held, key = re.fullmatch(r"((?:(?:Ctrl|Alt|Shift|Meta)\+)*)(.*)", value).groups()
+    return "".join(f"{each}+" for each in ("Meta", "Ctrl", "Alt", "Shift") if f"{each}+" in held) + (key.upper() if len(key) == 1 else key)
+
+
+def problem(name, value, now):
+    """Why an action can't have these keys, or nothing. now is what keys() says."""
+    if re.fullmatch(r"(Shift\+)?(.|Space|Return|Enter|Tab|Backtab|Backspace)|Del|Up|Down|Left|Right|Home|End|PgUp|PgDown|Ins|Esc", value):
+        return f"You need {value} to type in the terminal. Add Ctrl or Alt to it."
+    # An action can have more than one, with a semicolon between them.
+    used = [KEYS[n][1] for n, theirs in now.items() if value and n != name and value in map(normal, theirs.split("; "))]
+    used += [TAKEN[value]] if value in TAKEN else []
+    return f"{value} is already used for: {used[0]}" if used else ""
+
+
 def change_keys(name, value):
     if name not in KEYS:
         sys.exit(f"No action called {name}. Available: {', '.join(KEYS)}")
@@ -425,10 +479,9 @@ def change_keys(name, value):
         value = default
     elif value and not re.fullmatch(r"((Ctrl|Alt|Shift|Meta)\+)*([!-~]|[A-Z][A-Za-z0-9]{1,15})", value):
         sys.exit("Write the keys like Ctrl+Shift+T")
-    used = [KEYS[n][1] for n, v in keys().items() if value and v == value and n != name]
-    used += [TAKEN[value]] if value in TAKEN else []
-    if used:
-        sys.exit(f"{value} is already used for: {used[0]}")
+    value = normal(value)
+    if wrong := problem(name, value, keys()):
+        sys.exit(wrong)
     write_key(action, value)
 
 
@@ -454,4 +507,7 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except OSError as error:
+        sys.exit(said(error))
