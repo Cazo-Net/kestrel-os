@@ -22,6 +22,7 @@ TEMPLATES = Path("/usr/share/nuclei-templates")  # nuclei's checks describe thou
 ROOM = 2100   # characters of notes for one question; a computer without a graphics card reads about 130 a second
 PIECE = 1100  # the longest part of the handbook that goes along as one
 LEAST = 4.5   # below this score, a part has nothing to do with the question
+NEAR = 0.6   # a part goes along if its score is at least this share of the best one's
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
 INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
@@ -208,7 +209,7 @@ def lookup(question, folder=FOLDER, before="", room=ROOM):
     """Return the text of the parts that match a question best. The best one comes last, right before the question."""
     (ranked, weight), chosen = rank(question, folder, before), []
     for score, s in ranked:
-        if score < max(LEAST, ranked[0][0] * 0.45) or len(chosen) == 6:
+        if score < max(LEAST, ranked[0][0] * NEAR) or len(chosen) == 6:
             break
         body = fitting(s.body, weight)
         if len(body) > room and chosen:  # a shorter part further down would fit, but not the question

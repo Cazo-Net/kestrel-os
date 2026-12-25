@@ -192,8 +192,9 @@ class Chat:
                                           games.notes(question), self.outside(question)]))
         content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember.\n\n{known}\n\n"
                    "If these notes cover the question below, answer from them, with their exact menu names, shortcuts and commands, "
-                   "and do not mention the notes. Look at the computer only for what they leave open.\n\n"
-                   f"The question: {question}") if known else question
+                   "and do not mention the notes. Look at the computer only for what they leave open. "
+                   "If they do not say that Valcon has something, do not promise it.\n\n"
+                   f"The user asks: {question}") if known else question
         if self.settings["effort"] == "low":
             content += f"\n\n{QUICK}"
         self.messages.append({"role": "user", "content": content})
