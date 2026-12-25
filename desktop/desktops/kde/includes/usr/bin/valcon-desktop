@@ -545,7 +545,8 @@ def reset():
 
 def bring_bar():
     """The whole bar again, where the user has deleted a piece of it."""
-    if plasma("""print(%s.every(name => panels().some(p => p.widgets("com.cazonet.valcon." + name).length)));""" % json.dumps(PIECES)) == "false":
+    whole = ["com.cazonet.valcon." + name for name in (*PIECES, "tasks", "controls")] + ["org.kde.plasma.systemtray"]
+    if plasma("""print(%s.every(name => panels().some(p => p.widgets(name).length)));""" % json.dumps(whole)) == "false":
         new_bar()
 
 
