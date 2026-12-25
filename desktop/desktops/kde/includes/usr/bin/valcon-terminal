@@ -180,7 +180,7 @@ def desktop_theme():
     """The name of the terminal theme that belongs to the desktop theme."""
     package = run("kreadconfig6", "--file", "kdeglobals", "--group", "KDE", "--key", "LookAndFeelPackage")
     name = "Valcon" + package.rpartition(".")[2].capitalize()
-    return name if (SYSTEM / f"{name}.profile").exists() else "ValconDark"
+    return name if (SYSTEM / f"{name}.profile").exists() else "ValconPlume"
 
 
 def saved():
