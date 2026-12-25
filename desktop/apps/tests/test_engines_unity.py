@@ -175,6 +175,7 @@ class Install(AddonCase):
         self.maker.package("extra", "1")
         self.maker.sign()
         self.enterContext(mock.patch.object(addon, "is_live", return_value=False))
+        unity.refresh_entries()  # a list that any package with a menu entry writes again
         super().setUp()
 
     def gone(self):
