@@ -30,22 +30,6 @@ class Rules(unittest.TestCase):
             self.assertIn(layout, codes)
             self.assertIn(zone, zones)
 
-    def test_every_language_is_made(self):
-        """Debian lists some, such as Hindi, without ".UTF-8"."""
-        text = (HERE / "apply").read_text()
-        code = text[text.index("def save_region"):text.index('    run("update-locale"')]
-        with tempfile.TemporaryDirectory() as folder:
-            listed = pathlib.Path(folder, "locale.gen")
-            made = []
-            names = {"re": re, "Path": lambda _name: listed, "run": lambda *command: made.append(command)}
-            exec(code, names)
-            for locale, line in (("hi_IN", "hi_IN UTF-8"), ("ar_EG", "ar_EG.UTF-8 UTF-8")):
-                listed.write_text(f"# en_US.UTF-8 UTF-8\n# {locale} ISO-8859-6\n# {line}  \n# zu_ZA UTF-8\n")
-                names["save_region"]({"language": locale, "zone": ""})
-                self.assertIn(line, listed.read_text().splitlines())
-                self.assertIn("# zu_ZA UTF-8", listed.read_text().splitlines())
-            self.assertEqual(made, [("locale-gen",)] * 2)
-
     def test_other_scripts_keep_latin_letters(self):
         self.assertEqual(rules.keyboard("ara"), ("us,ara", rules.SWITCH))
         self.assertEqual(rules.keyboard("de"), ("de", ""))
@@ -124,7 +108,7 @@ class Languages(unittest.TestCase):
                 self.assertRaises(InterruptedError, apply["save_region"], {"language": locale, "zone": "UTC", "layout": "us"})
                 chosen = [line for line in file.read_text().splitlines() if line[0] != "#"]
                 self.assertEqual([line.replace(".UTF-8", "") for line in chosen], [f"{locale} UTF-8"])
-                self.assertEqual(did, [("locale-gen",), ("update-locale", f"LANG={locale}.UTF-8")])
+                self.assertEqual(did, [("locale-gen",), ("update-locale", f"LANG={locale}.UTF-8", "LC_PAPER", "LC_MEASUREMENT")])
 
 
 class Storage(unittest.TestCase):
