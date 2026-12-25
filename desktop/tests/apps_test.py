@@ -153,7 +153,7 @@ def backup_to_usb(vm, check):
     due = "sed -i 's/\"last\": [0-9.]*/\"last\": 5/' ~/.local/state/valcon-backup/state.json"
     vm.run(f"echo 'added later' > ~/Documents/later.txt; {due}")
     unplug()
-    corner = {"left": 1400, "bottom": 500}
+    corner = {"left": 1400, "bottom": 990}     # above the bar
     before = vm.rows(**corner)
     vm.run("systemctl --user start valcon-backup.service")
     shown = vm.wait_for_change(before, 20 * SLOW, **corner)   # it goes away after a few seconds
