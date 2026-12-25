@@ -285,7 +285,13 @@ class Chat:
             question, before = self.looked
             best = self.offered[int(number[1]) - 1]
         else:
-            best, self.offered = self.look_up(question, before)
+            try:
+                best, self.offered = self.always(question), []
+            except KeyboardInterrupt:
+                self.ui.say("(stopped)")
+                return True
+            if not best:
+                best, self.offered = self.look_up(question, before)
             if not best and self.offered:
                 if not self.model:
                     self.offered = []
@@ -312,6 +318,17 @@ class Chat:
         self.messages += [{"role": "user", "content": question}, {"role": "assistant", "content": told}]
         self.trim()
         return True
+
+    def always(self, question):
+        """The part whose name was typed, or the one that a guess must not replace, such as what to do after a phishing link."""
+        if len(question) > 600:
+            return None
+        if best := knowledge.exact(question, knowledge.FOLDER):
+            return best
+        for settled, possible, asked, title in knowledge.ALWAYS:
+            if settled.search(question) or (self.model and possible.search(question) and all(self.model.means(question, a) >= 0.5 for a in asked)):
+                return knowledge.exact(title, knowledge.FOLDER)
+        return None
 
     def goes_on(self, question):
         """Whether a question is about what was just said."""

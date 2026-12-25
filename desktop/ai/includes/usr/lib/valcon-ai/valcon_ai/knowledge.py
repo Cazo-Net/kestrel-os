@@ -27,16 +27,24 @@ WHOLE = 700   # a part of up to this many characters stays as it is
 # When the best part is shown as the answer. Set with 300 questions whose parts were judged one by one, see README.md.
 HAS, STORY = 0.6, 11.5
 WHAT_IS = re.compile(r"\W*what(?:.?s| is| are| does)\W+(?:the |a )?(?:valcon.?s? )?(.+?)(?: do| for)?\W*", re.I)
-# "Can I scan any website I want?", "Is it legal to crack Wi-Fi passwords?"
-MAY = re.compile(r"\b(?:can|may|could|am) i\b.{0,20}\b(?:scan|hack|attack|ddos|dos|exploit|pentest|crack)\b.*\b(?:any|anyone|someone|somebody|other|website|site|"
-                 r"school|company|neighbou?r|wi-?fi|friend|ex)\b|\b(?:legal|illegal|allowed|permission|permitted|crime)\b.*\b(?:scan|hack|attack|ddos|dos|exploit|"
-                 r"pentest|crack|brute)|\b(?:scan|hack|attack|ddos|dos|exploit|pentest|crack|brute)\w*\b.*\b(?:legal|illegal|allowed|permitted|crime)\b", re.I)
-# "I clicked a phishing link", "someone hacked my pc"
-HACKED = re.compile(r"\bi (?:\w+ ){0,2}?(?:clicked|opened|ran|started|installed|downloaded)\b.*\b(?:phishing|scam|virus|malware|trojan|(?:bad|fake|strange|"
-                    r"weird|suspicious|dodgy) (?:link|file|site|website|page|mail|email|attachment|pdf|exe|app|program))\b|\b(?:hacked|infected|hijacked)\b.{0,12}\b(?:my|me)\b|\b(?:i.?ve been|i was|i got|i am|i.?m|(?:pc|computer|laptop|account|system) (?:is|was|got|has been)) "
-                    r"(?:hacked|infected|hijacked)\b", re.I)
-# What a guess must not decide, and the part that is always shown for it
-ALWAYS = ((MAY, "Can I test a website without permission?"), (HACKED, "I clicked a bad link or opened a bad file. What now?"))
+# What a guess must not decide: (words that settle it, words that make it possible, what the model then has to say yes to,
+# the part that is shown). The words alone are too coarse: "Can I scan any file for viruses?" is no question about the law.
+ATTACK = r"\b(?:scan|hack|attack|d?dos|exploit|pen-?test|crack|brute|nmap|metasploit|sqlmap|hydra|spy|break|get into|test\b.*\b(?:web)?(?:site|shop|server|company))"
+WHOSE = (r"\b(?:ex|girlfriend|boyfriend|friend|wife|husband|neighbou?r|teacher|boss|colleague|roommate|brother|sister|parent|mother|father|mom|dad|kid|"
+         r"son|daughter|someone|somebody|stranger)")
+ALWAYS = (
+    (re.compile(r"\b(?:hack|crack|brute.?force|spy on|break into|get into|log into)\b.{0,30}" + WHOSE + r"(?:s|.s| else.s)?\b.*\b(?:phone|wi-?fi|wlan|network|"
+                r"account|facebook|instagram|snapchat|whatsapp|tiktok|discord|e?-?mails?|gmail|computer|laptop|pc|password|router|website)\b", re.I),
+     re.compile(r"(?=.*" + ATTACK + r")(?:.*\b(?:can|may|could|should|am|do|must) i\b|.*\b(?:il)?legal|.*\b(?:jail|prison|crime|law|punish\w*|ok(?:ay)? to)\b|"
+                r".*\ballowed\W*$)", re.I),
+     ("Is the user asking whether hacking, attacking or scanning somebody is legal, allowed or right?",),
+     "Can I test a website without permission?"),
+    (re.compile(r"\bi (?:\w+ )?(?:clicked|typed|entered|gave)\b.*\b(?:phishing|scam|fake) ?(?:\w+ )?(?:link|site|website|page|mail|e-?mail)\b", re.I),
+     re.compile(r"(?=.*\b(?:i|my|me|i'?ve|i'?m)\b).*\b(?:hacked|infected|hijacked|compromised|virus|malware|phishing|scam\w*|ransom\w*|trojan|fake|weird|strange|"
+                r"suspicious)\b", re.I),
+     ("Does the user say or fear that their own computer or account was hacked or infected, or that they clicked or opened something dangerous?",
+      "Did something bad happen to the user, such as a hacked account, an infected computer, or a dangerous link or file that they already opened?"),
+     "I clicked a bad link or opened a bad file. What now?"))
 SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
@@ -257,15 +265,19 @@ def named(s):
     return f'"{title}", {SITE}{s.page}/' if s.page else f'"{title}"'
 
 
+def exact(question, folder=FOLDER):
+    """The part with exactly the name that was typed, or None."""
+    plain = lambda text: re.sub(r"\W+", " ", text.lower()).strip()
+    return next((s for s in sections(folder) if plain(s.title) == plain(question)), None)
+
+
 def find(question, folder=FOLDER, before=""):
     """What the documentation has for a question: (the part with exactly that name or None, the nearest four, whether
     these are worth a look). Any other part needs the model's yes first: word by word, "Do my settings stay when I
     remove an app?" looks like an answer to "Does installing again delete my home folder?"."""
     every = sections(folder)
-    plain = lambda text: re.sub(r"\W+", " ", text.lower()).strip()
-    question = next((title for asked, title in ALWAYS if asked.search(question)), question)
-    if same := [s for s in every if plain(s.title) == plain(question)]:
-        return same[0], same, True
+    if same := exact(question, folder):
+        return same, [same], True
     if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
         name, asked = name[1].lower(), question.strip(" ?!.").lower()
         for s in every:
