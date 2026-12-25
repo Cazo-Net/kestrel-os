@@ -162,6 +162,9 @@ class Scene(QWidget):
         width = picture.width() / picture.devicePixelRatio()
         # The thing in the picture stands in its right half. A high card shows less of the dark that is beside it.
         at = QPointF(self.card.right() - width + max(0, (width - self.card.width()) * .18), self.card.top())
+        # The light ends where the words begin, or they are hard to read.
+        words = self.column.geometry().right()
+        picture = surface.dimmed(picture, words * .75 - at.x(), words + 70 * u - at.x(), .12)
         full = 1 if tones.dark else .8
         p.setOpacity(full * (.2 if light < 1 else 1))
         p.drawPixmap(at, picture)
@@ -173,13 +176,6 @@ class Scene(QWidget):
             p.setClipRect(QRectF(self.card.left(), self.card.top(), end - self.card.left(), self.card.height()), Qt.ClipOperation.IntersectClip)
             p.drawPixmap(at, picture)
             p.restore()
-        # The light ends where the words begin, or they are hard to read.
-        words, ground = self.column.geometry().right(), surface.mix(tones.top, tones.bottom, .5)
-        shade = QLinearGradient(words * .75, 0, words + 70 * u, 0)
-        shade.setColorAt(0, surface.faint(ground, .88))
-        shade.setColorAt(1, surface.faint(ground, 0))
-        p.setOpacity(1)
-        p.fillRect(QRectF(self.card.left(), self.card.top(), words + 70 * u - self.card.left(), self.card.height()), shade)
 
     def changeEvent(self, event):
         super().changeEvent(event)
