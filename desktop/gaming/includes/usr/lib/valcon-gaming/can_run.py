@@ -354,11 +354,11 @@ def judge(found):
         return Verdict(NO, f"{name} doesn't run on Linux", text + " No setting changes that. If the game has a part that you play alone, that part may still work.",
                        name, guards, [], elsewhere(name))
     if status == "planned":
-        text = "Its maker has said that Linux will come, but it is not there yet."
-    else:
-        parts = [f"{runs} of {total} games with {one}" for one in guards if (told := record().get(one)) for runs, total in [told]]
-        text = f"Each game's maker decides this. {listed(parts)} on the list run on Linux, and this one is not on it." if parts else \
-            f"It uses {guard}, and its maker decides if that runs on Linux. The list doesn't have it."
+        return Verdict(NO, f"{name} doesn't run on Linux yet", "Its maker has said that Linux will come. Until then, no setting makes it run online.",
+                       name, guards, [], elsewhere(name))
+    parts = [f"{runs} of {total} games with {one}" for one in guards if (told := record().get(one)) for runs, total in [told]]
+    text = f"Each game's maker decides this. {listed(parts)} on the list run on Linux, and this one is not on it." if parts else \
+        f"It uses {guard}, and its maker decides if that runs on Linux. The list doesn't have it."
     return Verdict(UNKNOWN, f"{name} may not run on Linux", text, name, guards, [], elsewhere(name))
 
 
