@@ -301,9 +301,14 @@ def on_battery(power=None):
 
 
 def take_ready(ready=None, archives=None):
-    """Give apt what the background downloaded. apt checks each file against the signed list before it uses it."""
+    """Give apt what the background downloaded. apt checked each file against the signed list when it downloaded it, and
+    only compares the size of a file that lies in its folder. So one that was damaged since, for example by a power
+    cut, is left out here if it can't be read as a package, and removed after an install that failed (see updates)."""
     ready, archives = ready or READY, archives or ARCHIVES
-    for package in ready.glob("*.deb"):
+    for package in sorted(ready.glob("*.deb")):
+        if run("dpkg-deb", "--info", str(package), check=False).returncode:
+            package.unlink(missing_ok=True)     # then it is downloaded again
+            continue
         try:
             half = archives / f".{package.name}.valcon"
             shutil.move(package, half)     # the folders may be on different disks
@@ -378,6 +383,8 @@ def updates(what):
             # An install that stopped halfway: finish what is unpacked, get what is missing, then go on.
             note_failed(run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False))
             note_failed(in_turn(*upgrade[:7], "--fix-broken", "--no-remove", "install"))     # an update never removes a program
+            # A downloaded file that was damaged on the disk since would fail again and again: apt keeps a file of the right size.
+            run("apt-get", "clean", check=False)
             if (done := in_turn(*upgrade)).returncode:
                 note(done)
                 sys.exit(plain(done, "Some updates may be installed already."))
