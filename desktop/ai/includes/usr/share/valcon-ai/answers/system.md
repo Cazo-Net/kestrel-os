@@ -11,12 +11,12 @@ Keywords: cancel installation, stop installer, abort, back out, changed my mind,
 Only after the summary, when you press Install and confirm. Until then you can go back or cancel, and nothing has changed. After that it can't be cancelled. Don't turn the computer off then: a power cut while it makes room can damage the Windows partition. So plug a laptop in, and have a backup.
 
 ## Can my computer run Valcon? What does it need?
-Keywords: requirements, minimum, specs, old laptop, old pc, how much ram, memory, gb, space, hardware, compatible, supported, mac, 64 bit, does it work on my computer
+Keywords: requirements, minimum, specs, old laptop, old pc, how much ram, memory, gb, space, hardware, compatible, supported, mac, 64 bit, does it work on my computer, how much space, disk space, free space, disk size, install size, storage needed
 It needs a 64-bit Intel or AMD processor. The installer asks for at least 2 GB of memory and a disk of 12 GB. Better are 4 GB, or 8 GB with the AI assistant, and 20 GB of disk. Macs with an Apple chip can't run it.
 To see which parts work, start Valcon from a stick and choose to install: "Check this computer" opens first, changes nothing, and has a "Not now" button. An installed Valcon has the same under Settings, System, About Valcon, "Check this computer's parts".
 
 ## Can I encrypt the disk later?
-Keywords: turn on encryption, encrypt after install, bitlocker for valcon, luks, full disk encryption, forgot to encrypt, add encryption, protect laptop, stolen, is my disk encrypted
+Keywords: turn on encryption, encrypt after install, bitlocker for valcon, luks, full disk encryption, forgot to encrypt, add encryption, protect laptop, stolen, is my disk encrypted, without reinstalling, reinstall, enable, switch on, installed already
 No. You choose it once, while you set Valcon up: "Encrypt system" in the installer, or "Encrypt the disk" at the first start of a ready-made machine. To add it later, back up your files and install again, which deletes what is on the disk.
 To see if yours is encrypted, open Valcon Settings, Security, Safety check, and look at "Disk". Until then, Valcon Vault can keep single files and notes encrypted.
 
@@ -63,7 +63,7 @@ With both on one computer, the start menu shows for 10 seconds at every start. P
 - Windows always first: put Windows at the top of the start order in the computer's firmware settings.
 
 ## Is there a factory reset?
-Keywords: reset everything, start over, restore defaults, clean install, fresh start, reinstall, reset pc, wipe computer, sell laptop, give away, default settings, new again, setup again
+Keywords: reset everything, start over, restore defaults, clean install, fresh start, reinstall, reset pc, wipe computer, sell laptop, give away, default settings, new again, setup again, factory settings, reset computer, reset my pc
 No button does that. Choose what you need:
 - Only the look: `valcon-desktop reset` brings back the colors, bar and dock that Valcon came with. Your files stay.
 - Programs and system settings: go back to an earlier state in Valcon Settings, Security, Updates.
@@ -102,7 +102,7 @@ So undo can't bring back a deleted document. For that you need Valcon Backup.
 
 ## Can I make a restore point myself?
 Keywords: system restore, create restore point, snapshot, save state, before i change something, checkpoint, btrfs snapshot, manual save, timeshift, wiederherstellungspunkt
-Yes. Open Valcon Settings, Security, Updates, turn on "Show advanced settings", and press "Keep" beside "Keep today's state". In a terminal: `sudo valcon-undo save "before my change"`.
+Yes. Open Valcon Settings, Security, Updates, turn on "Advanced settings", and press "Keep" beside "Keep today's state". In a terminal: `sudo valcon-undo save "before my change"`.
 It keeps the system and its settings, not your documents. Valcon also makes one by itself before each installation, update or removal with apt. It keeps the last 6, and one for each of 4 days before. When the disk gets full, the oldest go first.
 
 ## Undo says that it is not available
@@ -153,8 +153,8 @@ Valcon on the stick stays, and you can set up a new storage. This is also the on
 ## How do I format a USB stick or disk?
 Keywords: format usb, erase stick, fat32, exfat, ntfs, format drive, partition, disk management, diskpart, resize partition, new hard drive, clean usb, make stick usable again, formatieren
 Formatting deletes everything on it, and a mistake can't be undone. Look at the name and size twice.
-Open Valcon Settings, Devices, Storage, and turn on "Show advanced settings". Press "Open" beside "Partitions and formatting". KDE Partition Manager opens. Choose the disk at the side, then the partition. Changes happen only when you apply them.
-exFAT works in Valcon and in Windows. The disk that Valcon runs from can't be formatted this way.
+Open Valcon Settings, Devices, Storage, and turn on "Advanced settings". Press "Open" beside "Partitions and formatting". KDE Partition Manager opens. Choose the disk at the side, then the partition. Changes happen only when you apply them.
+exFAT works in Valcon and in Windows. Leave the disk that Valcon runs from alone.
 
 ## How do I remove a USB disk safely?
 Keywords: eject, safely remove hardware, unplug, unmount, take out usb, pull out stick, usb busy, disconnect drive, auswerfen, remove external drive, data lost on usb
@@ -170,7 +170,7 @@ Often yes. Try in this order:
 Without a backup, a file deleted for good is hard to get back. Then stop saving to that disk at once. `testdisk` from Debian brings tools for it, but nobody can promise a result. "Undo an update" does not bring files back.
 
 ## Does Valcon Backup save the whole system?
-Keywords: full backup, system image, clone disk, disk image, mirror, acronis, macrium, complete backup, are programs included, what is backed up, clonezilla, move to new disk
+Keywords: full backup, system image, clone disk, disk image, mirror, acronis, macrium, complete backup, are programs included, what is backed up, clonezilla, move to new disk, restore whole system, restore everything, new pc, new computer, new laptop, bare metal
 No. It copies your home folder: documents, pictures, settings of your apps. You can add folders with "Add folder". Programs, the system, caches and the trash are not in it. Other people on this computer need a backup of their own.
 On a new disk you install Valcon, then restore your home folder and get your apps again. An earlier system is kept by "Undo an update", but on the same disk, so it doesn't help when the disk breaks.
 
@@ -194,7 +194,7 @@ Beside other systems, the option is "Install beside Windows or another system", 
 Keywords: disk health, smart, chkdsk, scandisk, bad sectors, failing drive, damaged data, ssd health, check disk for errors, hard drive noise, corrupted files, scrub, festplatte defekt
 Back up your files first if you have doubts. Then open Valcon Settings, Devices, Storage.
 - "Look for damaged data", "Check now", reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. An installed Valcon does it once a month by itself. Valcon can't repair a damaged file, so bring it back from a backup.
-- With "Show advanced settings" on, "Disk health" shows what the disk says about itself.
+- With "Advanced settings" on, "Disk health" shows what the disk says about itself.
 `chkdsk` is for Windows disks only: run it in Windows.
 
 ## pip says "externally-managed-environment"

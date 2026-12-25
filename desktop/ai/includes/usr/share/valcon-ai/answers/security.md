@@ -7,7 +7,7 @@ Keywords: scope check terminal nmap by hand wrong address typo out of scope mist
 No. Only Valcon Recon, the assistant's scans and the network scanner check a target against the approved scope. In a terminal or a browser, also inside Client mode, a tool does exactly what you type. So look at the address and at every list of names before you press Enter. If the scope matters more than the freedom, start the scan from Recon.
 
 ## The client approved a new target. How do I add it?
-Keywords: add target change scope edit scope.toml extend new domain subdomain ip range end date extend dates client changed approval more hosts
+Keywords: add target change scope edit scope.toml extend new domain subdomain ip range end date extend dates client changed approval more hosts, out of scope error, says out of scope, target not approved, refused target, change the scope of a client
 Get the approval in writing first. Then open `~/engagements/NAME/scope.toml` with Valcon Editor, add the name to `targets`, for example `targets = ["example.com", "*.example.com"]`, and save. `*.example.com` covers the subdomains only, so list `example.com` too. Dates look like `end = 2027-01-31`.
 - In Recon, press "Scan again".
 - In a chat with the assistant, type `/scope`.
@@ -169,3 +169,86 @@ Hashcat. The John in Valcon is Debian's own version, which doesn't know NTLM.
 - NTLM hashes from a Windows network: `hashcat -m 1000 hashes.txt words.txt`
 - Put only the hash on each line, 32 characters. From a line such as `name:1001:LM:NT:::` that is the fourth part.
 Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials/`. Do this only with hashes from a test that you are allowed to do.
+
+## Archive a client when the job is done
+Keywords: archive client, close engagement, finish client, done with client, put away client, hide client, old client, store client, keep client after job, retire client
+Valcon has no archive button. A client's folder simply stays in `~/engagements` and is never scanned unless you open it in Recon or Client mode.
+To set one aside, close it everywhere, then move its folder out of `~/engagements` in Valcon Files; Recon and Client mode then stop listing it, and you can move it back later. For long-term keeping, copy the folder to encrypted storage, since the folder itself is not encrypted.
+To erase a client for good instead, delete its folder and empty the trash.
+
+## Will Recon touch anything outside the scope?
+Keywords: out of scope, outside scope, safe targets, scope enforced, hit wrong host, leak, third party, only approved, does recon stay in scope, excluded hosts, accidental scan
+No. Recon checks every target against the client's `scope.toml` before each command and reads the file again each time. Names that point to an excluded or private address are left out, and names not in the scope are never tested. The look-up phase only asks public sources and DNS.
+Two cautions: the headless browser steps that take screenshots can load pictures and scripts from other hosts a page links to. And in Client mode's own terminal and browser nothing checks the scope, so there you answer for every address.
+
+## Make a report with only the high findings
+Keywords: report only high, filter severity, exclude low findings, high only report, hide low findings, executive report, severity filter, just critical, remove findings from report
+Valcon's PDF has no severity filter: it includes every finding you confirmed, sorted most serious first. So to show only the serious ones, confirm and add only those, and leave the lower issues as leads.
+If low findings are already in, press **Report**, open each one and press **Take it out of the report**. That deletes its text, so save it elsewhere first; the issue stays in the list as a lead and you can add it again.
+The summary at the top is yours to word for managers.
+
+## Edit a finding that has the wrong severity
+Keywords: change severity, wrong severity, edit finding, fix cvss, lower severity, raise severity, reclassify, change critical to medium, edit report finding, adjust rating
+Change it in the finding itself; no data is lost. Press **Report**, open the finding, pick the right level in the **Severity** list, and press **Save it**. The report then sorts and counts it under the new level.
+For a bug bounty draft, open the report under **Reports** and change **How serious it is** there.
+The CVE, CWE and CVSS values a check reported are the author's and shown as they are. Valcon calculates no score, so the severity is yours to set.
+
+## Hashcat doesn't see my graphics card
+Keywords: hashcat no device, hashcat gpu not found, no opencl, hashcat cpu only, cuda, rocm, amd hashcat, nvidia hashcat, backend, no devices found, intel compute
+Hashcat reaches a card through the driver's compute support, so install the driver in **Graphics**.
+- NVIDIA: `sudo valcon-graphics install nvidia` (or `nvidia-580` for a GTX 750 to 1080) brings CUDA and OpenCL with it. Restart.
+- AMD: add **AMD's runtime** in **Graphics** (230 MB), which gives the card for computing. Restart.
+- Intel and cards without a driver: only the processor.
+Check with `hashcat -I`. With no card at all, run `valcon-hashcat-backend` once (about 600 MB) for the processor backend.
+
+## Crack a WPA handshake with Hashcat
+Keywords: wpa, wpa2, wifi password, handshake, hccapx, 22000, 2500, hcxtools, pmkid, aircrack, wifi crack, wpa handshake hashcat
+Only on a network whose owner authorised the test. Hashcat cracks a WPA or WPA2 handshake in mode 22000: `hashcat -m 22000 handshake.hc22000 words.txt`.
+First convert the capture to that format with `hcxpcapngtool`, from the `hcxtools` package, which Valcon does not include: `sudo apt install hcxtools`. Capturing the handshake needs monitor-mode tools such as `aircrack-ng`, also not included (`sudo apt install aircrack-ng`).
+Two password lists are in `/usr/share/seclists/Passwords/Common-Credentials`.
+
+## Set up Burp Suite with the browser
+Keywords: burp, burpsuite, portswigger, proxy, intercept, browser proxy, ca certificate, 8080, set up burp, burp browser, mitm, proxy certificate
+Valcon does not ship Burp Suite; its licence forbids that. Install it from Valcon Store or its maker's installer in your home folder or `/opt`, and its button then appears in Client mode.
+Easiest is Burp's own browser: in Burp open **Proxy**, **Intercept**, **Open Browser**, which is already pointed at Burp. To use your own Firefox instead, set its proxy to `127.0.0.1:8080` and install Burp's CA certificate from `http://burp`.
+ZAP also uses port 8080, so don't run both at once; give the second one another port.
+
+## Burp Suite or ZAP: which should I use?
+Keywords: burp vs zap, which proxy, caido, best web proxy, burp or zap, owasp zap, intercepting proxy, beginner proxy, compare burp zap, web app tool
+Start with ZAP: it is built into Valcon, free and open, and opens in Client mode with nothing to install.
+- ZAP: a full web proxy and scanner, ready at once.
+- Burp Suite: the common choice in the trade. Its licence means you install it yourself; Community is free, the scanner needs the paid Professional.
+- Caido: a lighter, newer proxy, installed with one click from the tools menu.
+All three open inside Client mode for the chosen client, and listen on port 8080, so run one at a time or change the port.
+
+## Connect to the client's VPN
+Keywords: vpn, wireguard, openvpn, connect vpn, client vpn, import vpn, ovpn, conf file, tunnel, vpn config, join client network, vpn file
+Click the shield in the bar to open Valcon Privacy, or run `valcon-privacy import FILE.conf`. Use the WireGuard or OpenVPN file that your client or provider gave you, then turn the VPN on.
+For a VPN that only reaches one client's network, the shield shows an exclamation mark; that is normal, because not all of your traffic goes through it.
+Work for one client at a time with such a VPN on, and disconnect it afterwards, since every workspace and game on this computer shares the network.
+
+## Capture traffic from my phone
+Keywords: phone traffic, capture phone, sniff phone, mobile traffic, wireshark phone, mitm phone, intercept phone app, android ios traffic, proxy phone, tap phone
+Wireshark and `tshark` capture only this computer's own network cards, not another device's. Valcon has no feature for a phone.
+To see a phone's web traffic, set the phone's proxy to this computer and run a proxy such as ZAP, Burp Suite or Caido, then install that proxy's certificate on the phone. Do this only with the owner's permission and in scope.
+To capture at the packet level, route the phone's connection through this computer (a shared connection), then capture that card in Wireshark.
+
+## Send evidence to the client safely
+Keywords: send evidence, share report, deliver findings, send findings, secure transfer, encrypt evidence, hand over report, send pdf securely, give client files, transfer report
+Encrypt it before it leaves your computer: Valcon has no function to send it, and the PDF report is not encrypted. In a terminal, in the folder with the files:
+`7z a -p -mhe=on report.7z report.pdf`
+It asks for a password. Use a long one, and tell it to the client in another way than the file, for example by phone. 7-Zip opens the file on Windows too.
+Ask the client first how they want to get it. A bug bounty report goes through the platform: in Recon, press **Send to HackerOne**.
+
+## Rename a client
+Keywords: rename client, change client name, edit client name, rename engagement, change folder name, client title, relabel client, fix client name, wrong client name
+Valcon has no rename button. The name you see is the `client` line in `~/engagements/NAME/scope.toml`; open that file in Valcon Editor, change it and save, and Recon and Client mode show the new name.
+The folder name (`NAME`) is separate. To change it, close the client in Recon, Client mode, the assistant and the vault, then rename the folder in Valcon Files. The scope, log, findings and reports stay inside it and move with it.
+In a chat with the assistant, type `/scope` to reload after an edit.
+
+## How do I capture network traffic on this computer?
+Keywords: wireshark, tshark, tcpdump, sniff, packet capture, pcap, record traffic, network card, interface, analyze packets, see what goes over the network
+With Wireshark from the Start menu: double-click the network card, and stop with the red square. In a terminal:
+- `tshark -D`: List the network cards.
+- `tshark -i eth0 -a duration:10 -w test.pcapng`: Capture 10 seconds on one of them into a file. Wireshark opens it.
+A capture can hold passwords and client data, so keep it with care. Capture other people's traffic only with permission.

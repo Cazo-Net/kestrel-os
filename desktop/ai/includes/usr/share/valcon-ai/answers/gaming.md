@@ -98,7 +98,7 @@ No. Drivers for Windows don't work here. Open **Graphics** from the applications
 You don't need GeForce Experience, AMD Adrenalin, DirectX or a driver finder.
 
 ## How do I update my graphics driver?
-Keywords: update driver, new nvidia driver, latest driver, driver version, mesa update, driver out of date, game needs newer driver, upgrade gpu driver, 580, amd driver update
+Keywords: update driver, new nvidia driver, latest driver, driver version, mesa update, driver out of date, game needs newer driver, upgrade gpu driver, 580, amd driver update, which driver am i using, what driver, current driver, check driver, nouveau or nvidia, am i on nvidia
 It is updated together with your other updates: Valcon Settings, **Security**, **Updates**. There is no separate updater.
 - NVIDIA GTX 16, RTX 20 and newer: updates come from NVIDIA with the others.
 - NVIDIA GTX 750 to GTX 1080: this driver has no updates of its own. A newer one comes only with an update of Valcon.
@@ -162,7 +162,7 @@ Turn off Steam Input for that game: in Steam, right-click the game, **Properties
 If you want to change buttons in Steam, or use motion and touchpads, turn on **Steam's own controller settings** in Valcon Settings, **Devices**, **Controllers**, and start Steam again. Know the price: while it is on, every program that you run, also a game, can type and click in your other windows. That is why it is off at first. Most games don't need it.
 
 ## Change DPI or turn off mouse acceleration
-Keywords: dpi, mouse sensitivity, polling rate, 1000hz, hz, mouse acceleration, enhance pointer precision, raw input, aim, gaming mouse, logitech, razer, g hub, synapse, mouse too fast
+Keywords: dpi, mouse sensitivity, polling rate, 1000hz, hz, mouse acceleration, enhance pointer precision, raw input, aim, gaming mouse, logitech, razer, g hub, synapse, mouse too fast, mouse lag, laggy mouse, mouse feels slow, input lag, mouse delay, sluggish mouse
 Open Valcon Settings, **Devices**, **Mouse and touchpad**.
 - Acceleration off: turn on **Show advanced settings**, then **Same speed however fast you move**.
 - **Sensitivity** (DPI) and **Reports per second** appear under **Kept in the mouse**, if Valcon knows your mouse. The mouse remembers them. More reports use more battery.
@@ -187,7 +187,7 @@ Press `Meta+Shift+Q` (the Windows key, Shift and Q) and confirm. It ends the gam
 There is no Ctrl+Alt+Del window as in Windows. `Meta+Esc` opens Valcon Monitor, which shows and ends programs.
 
 ## My backup is huge because of games
-Keywords: backup too big, backup full, backup slow, exclude games, steam in backup, save games backup, backup saves, leave out folder, external disk full, game saves, backup gaming account
+Keywords: backup too big, backup full, backup slow, exclude games, steam in backup, save games backup, backup saves, leave out folder, external disk full, game saves, backup gaming account, back up my saves, save my progress, savegames, where saves are kept, copy my saves
 Valcon Backup copies your home folder, and Steam's games lie in it. Leave them out: open Valcon Backup, press **Leave out a folder**, and choose this one. Its name begins with a dot, so it may be hidden: type the path.
 `~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common`
 Don't leave out all of Steam: the saves of many Windows games lie beside it, in `compatdata`. Steam can download the games again.
@@ -206,3 +206,69 @@ Blender needs the right part for your card. Open **Graphics** from the applicati
 - AMD RX 5000 and newer: get **AMD's runtime** there (230 MB), and restart.
 - Intel, and older AMD or NVIDIA cards: final renders use the processor. Valcon has no part that changes it.
 Get Blender in **Graphics** too. Debian's own version can't render on the card. Valcon's chooses the card at its first start. Not tried with a real card yet.
+
+## How do I install Steam?
+Keywords: install steam, get steam, add steam, set up steam, download steam, first time steam, steam setup, where is steam, play games, steam missing
+Choose **Steam** in the applications menu. The first time, **Valcon Gaming** opens and gets it with one click; after that Steam opens like any other app. It is a download of about 2 GB and needs 8 GB free. No part of Steam is in Valcon before you ask.
+- Steam and its games run in a sandbox and can't open your files.
+- For games on another drive, allow that drive under **App permissions** in Valcon Settings. Never allow your whole home folder, or Steam refuses to start.
+You don't need the separate gaming account for Steam.
+
+## Delete a game, or delete its saves
+Keywords: uninstall game, delete game, remove a game, keep saves, delete save, delete savegame, erase save, start over, reset progress, wipe save, cloud saves, steam cloud
+Copy the saves before you uninstall a game: only those in Steam Cloud are sure to come back. In Steam, open the game's **Properties**, **General**, and look if Steam Cloud keeps them. Then right-click the game, **Manage**, **Uninstall**. What you bought stays yours.
+**Deleting a save erases your progress in that game, with no undo.** Do it in the game's own menu. If Steam Cloud brings the old save back, turn the cloud off for that game first.
+Valcon has no button for either.
+
+## My controller works in Steam but not in other launchers
+Keywords: controller not working heroic, gamepad epic, controller outside steam, non steam game controller, battlenet controller, controller only in steam, joystick launcher, pad other games
+Steam brings its own controller support, so a pad that works there may do nothing in Heroic, Battle.net or a game you added as a file. Common controllers also work system-wide, over a cable or Bluetooth.
+If one is ignored outside Steam, add that game to Steam with **Games**, **Add a Non-Steam Game**, and start it from there, so Steam drives the controller.
+Turning on **Steam's own controller settings** in Valcon Settings, **Devices**, **Controllers** also helps, but then any program can type and click in your other windows.
+
+## Move my Steam library to another drive
+Keywords: move steam library, another drive, second disk, install games on ssd, steam storage, add drive, change install location, external drive games, move games, library folder
+First allow that drive for Steam, or Steam can't see it: open **App permissions** in Valcon Settings, choose **Steam**, and allow the drive. Never allow your whole home folder, because Steam then refuses to start.
+Then in Steam open **Settings**, **Storage**, use the drive menu, and **Add Drive**, picking a folder on it. To move a game you already have, open its **Properties**, **Installed Files**, **Move install folder**.
+New downloads can then go to either drive.
+
+## Stream games from this PC to my TV
+Keywords: steam remote play, stream to tv, steam link, play on tv, cast game, remote play, stream gameplay to television, couch, second screen, phone stream
+Steam Remote Play streams a game to the Steam Link app on your TV, phone or another computer on the same network. Valcon's firewall blocks the ports it needs, so open them first: Valcon Settings, **Security**, **Protection**, with the advanced settings on, and open UDP 27031 to 27036 and TCP 27036.
+Then sign in to the same Steam account on both, and choose the game on the TV.
+This was not tested on Valcon. For streaming to Twitch or a file, use OBS Studio instead.
+
+## Shader compiling takes forever at the start of a game
+Keywords: shaders compiling, compiling shaders, processing vulkan shaders, slow first launch, stutter new game, shader cache, long loading first time, building shaders, dxvk cache
+That is normal and happens once. A game or Steam builds each shader the first time it is needed and then keeps it on the disk, so later starts are smooth. The first minutes of a new game are always rougher while this runs.
+Valcon gives the driver a 10 GB store for finished shaders, where Debian's default is 1 GB, so they are kept and not built again. Let Steam finish its shader pre-caching before you play, and don't clear the cache.
+A faster processor or graphics card shortens it; nothing else does.
+
+## A game runs on the wrong GPU on my laptop
+Keywords: wrong gpu, integrated graphics, discrete gpu, prime, optimus, hybrid graphics, dri_prime, game on intel not nvidia, nvidia offload, laptop two cards, igpu, render offload
+On a laptop with two cards, Valcon already starts Steam, Heroic and Blender on the discrete card, as long as both drivers are installed. Open **Graphics** to check the card has its driver.
+If one game still uses the wrong card, force it with a launch option in Steam (right-click the game, **Properties**): for NVIDIA, `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%`; for AMD or Intel, `DRI_PRIME=1 %command%`.
+Valcon has no button to pick the card by hand.
+
+## Clear the shader cache without deleting my games
+Keywords: clear shader cache, delete shader cache, reset shaders, corrupt shaders, shadercache, free space shaders, rebuild shaders, stutter after update, broken shaders
+Deleting the shader cache loses only the compiled shaders, never your games or saves. A game stutters once while it builds them again, then runs as before.
+Valcon has no button for it. Each Steam game keeps its own `shadercache` folder under `steamapps`, so you can delete just that game's folder. Delete nothing beside it: `common` holds the games, and `compatdata` can hold their saves.
+In Steam, **Settings**, **Downloads** has **Clear Download Cache** for Steam's own cache.
+
+## Can I use FSR or DLSS to get more frames?
+Keywords: fsr, dlss, fidelityfx, upscaling, more fps, frame generation, nvidia dlss, amd fsr, xess, upscaler, boost fps, performance mode game
+These are settings inside each game, not a switch in Valcon. Turn on FSR, DLSS or XeSS in the game's own graphics options.
+- FSR works on any graphics card.
+- DLSS needs an NVIDIA RTX card with NVIDIA's driver installed from **Graphics**.
+- XeSS runs best on an Intel Arc card.
+Valcon has no system-wide upscaler, and its frame limit only caps frames, it does not add any. A game that offers none of these can't be made to use one here.
+
+## RGB keyboard or mouse lights in games
+Keywords: rgb, led lights, keyboard lights, mouse lights, razer, corsair, logitech, steelseries, icue, synapse, mystic light, openrgb, gaming gear colors, lighting
+Valcon has no built-in lighting control, but OpenRGB from Valcon Store sets the colours of many keyboards, mice and headsets. On the mouse and keyboard pages in Valcon Settings, **Devices**, a **Lights** row has a **Show app** button that opens it in the store.
+OpenRGB reaches gear connected over USB. The lights of memory modules and most mainboards need more and may not work. There is no iCUE, Synapse or Mystic Light here; the store points those names to OpenRGB too.
+
+## Which graphics card and driver do I have?
+Keywords: what gpu do i have, which driver am i using, check driver, driver version, nouveau or nvidia, am i on nvidia, show graphics card, current driver
+Open **Graphics** from the applications menu: it names your card and its driver. In a terminal, `valcon-graphics status` shows the same.

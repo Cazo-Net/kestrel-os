@@ -95,13 +95,13 @@ Valcon Settings (Meta+Shift+X), Devices, Keyboard, "Add a layout". Alt+Shift the
 - With Arabic or Russian, keep a US layout too: user names, passwords and commands need its letters.
 
 ## Change the language of Valcon
-Keywords: change language, system language, deutsch, español, français, italiano, translate, display language, english to german, language pack, firefox language, ui language
+Keywords: change language, system language, deutsch, español, français, italiano, translate, display language, english to german, language pack, firefox language, ui language, german, french, spanish, italian, menus, words on the screen
 Valcon Settings (Meta+Shift+X), System, Time and language, Language. Then log out and in again.
 Valcon's own apps, such as Settings, stay in English. KDE's programs, dates and numbers change. Firefox and the spelling need a download, which can take a few minutes, and Firefox shows the language from its second start on.
 This doesn't change the keyboard: do that under Devices, Keyboard. Only want other dates or units? Turn on Advanced settings, then "Other languages, numbers, money, paper size and units".
 
 ## How do I keep the computer from going to sleep?
-Keywords: disable sleep, never sleep, stay awake, screen turns off, keep screen on, standby, screensaver, long download, computer sleeps during download, caffeine, suspend off
+Keywords: disable sleep, never sleep, stay awake, screen turns off, keep screen on, standby, screensaver, long download, computer sleeps during download, caffeine, suspend off, screen goes black, goes dark, blank, after a few minutes, turns black, idle, timeout
 Valcon Settings (Meta+Shift+X), Power, Power and battery. Set "Sleep after" and "Turn off the screen after" to Never. "When plugged in" and "On battery" are set apart. Without a change, a computer that is plugged in turns off the screen after 10 minutes and sleeps after 15.
 For one long job in a terminal, put `valcon-quiet` in front of the command: the computer doesn't go to sleep by itself until it ends. Games and heavy scans do that already.
 
@@ -111,7 +111,7 @@ Not where others can reach the computer: whoever sits down has your files and op
 Valcon Settings (Meta+Shift+X), Security, Protection, "Lock the screen after": 1 to 30 minutes, or Never. Never asks for your password first. While security mode is on, it decides the time, and you can't change it here. Meta+L locks at once.
 
 ## Can I log in without a password?
-Keywords: automatic login, autologin, skip password, no password at start, log in automatically, remove password, sign in automatically, login screen off, pin, fingerprint login
+Keywords: automatic login, autologin, skip password, no password at start, log in automatically, remove password, sign in automatically, login screen off, pin, fingerprint login, without typing a password, every time, stop asking at login, no login, login, without password, passwordless, auto login, turn off password
 Yes, but then anyone who turns the computer on gets into your account. Don't do this on a laptop, or with files of a client.
 In Valcon Settings (Meta+Shift+X), turn on "Advanced settings" at the bottom left, then open Security, Users, "Login screen and automatic login".
 A finger can unlock the screen, where there is a reader, but not log you in.
@@ -122,7 +122,7 @@ The computer goes to sleep, if it can. Work that you didn't save stays open, but
 To change it, open Valcon Settings (Meta+Shift+X), turn on "Advanced settings" at the bottom left, then Power, Power and battery, "When the lid closes". Choose Do nothing, Lock the screen, Shut down or another action, for "When plugged in" and "On battery" each. "When the power button is pressed" is beside it.
 
 ## Sleep or hibernate is missing or doesn't work
-Keywords: hibernate missing, no sleep button, suspend not working, black screen after sleep, won't wake up, sleep greyed out, hibernation, suspend to disk, secure boot hibernate, virtual machine sleep
+Keywords: hibernate missing, no sleep button, suspend not working, sleep greyed out, hibernation, suspend to disk, secure boot hibernate, virtual machine sleep
 Save your work before you try it: hibernate was only tried in virtual machines, and a graphics driver can wake up with a black screen.
 - Hibernate is off at first. Turn on "Advanced settings", then Power, Power and battery, Hibernate. It needs an installed Valcon and Secure Boot off. It takes as much disk as you have memory, and 3 GB more.
 - On a disk without encryption, whoever has the disk could read what was open.
@@ -131,7 +131,7 @@ Save your work before you try it: hibernate was only tried in virtual machines, 
 ## Make the battery last longer
 Keywords: battery life, battery drains fast, save battery, power saver, charge limit, stop charging at 80, battery health, energy saving, laptop hot, battery wear
 Press Meta+X and click Power mode until it says "Saves power". In Valcon Settings, Power, you can also set shorter times for "Turn off the screen after" and "Sleep after", and see under Energy use what works hardest and how worn the battery is.
-To stop charging at 80 %, for example, turn on "Advanced settings", then Power and battery, "Every power option, with charge limit". Only some laptops allow a limit. Valcon hasn't been tried on a real laptop yet.
+To stop charging at 80 %, for example, turn on "Advanced settings", then Power and battery, "Every power option, with charge limit". Only some laptops allow a limit. None has been tried yet.
 
 ## Sound comes out of the wrong speakers
 Keywords: wrong output, headphones no sound, hdmi sound, sound from monitor, switch speakers, change audio device, output device, one app too loud, app volume, volume mixer, sound mixer
@@ -157,7 +157,7 @@ Put them in pairing mode first. Then open Valcon Settings (Meta+Shift+X), Networ
 - "This computer has no Bluetooth, or its driver is missing": only a Bluetooth adapter helps.
 
 ## How do I add a printer?
-Keywords: install printer, printer driver, wifi printer, network printer, usb printer, printer offline, hp printer, canon, epson, brother, printer ip address, test page, scan document, scanner
+Keywords: install printer, printer driver, wifi printer, network printer, usb printer, printer offline, hp printer, canon, epson, brother, printer ip address, test page, scan document, scanner, printer not found, printer missing, no printer, not detected
 With a cable: plug it in, and it appears by itself. On the network: Valcon Settings (Meta+Shift+X), Devices, Printers and scanners, turn on "Look for printers on the network". It can take a minute.
 - Not found? "Add a printer by its address". The printer's own menu shows the address, such as 192.168.1.20.
 - An older one that needs a driver: "Older printers and options".
@@ -165,7 +165,7 @@ With a cable: plug it in, and it appears by itself. On the network: Valcon Setti
 Some printers have no free driver and don't work. Security mode turns printing off.
 
 ## Give another person their own account
-Keywords: add user, new account, second user, family, child account, change password, new password, profile picture, change my name, guest, administrator, switch user, user accounts
+Keywords: add user, new account, second user, family, child account, profile picture, change my name, guest, administrator, switch user, user accounts, kid, son, daughter, children, wife, husband, own account, without admin rights, standard user, limited account, parental
 Yes. Valcon Settings (Meta+Shift+X), Security, Users, "Change accounts", Open. There you add a person, or change a name, picture or password. The list shows who is an administrator and who has a standard account.
 Don't make everyone an administrator: an administrator can change the whole computer. To change between people, lock the screen with Meta+L and choose "Switch User". Your look and shortcuts count for your account only.
 
@@ -186,7 +186,7 @@ Open the Start menu, type `tour` and press Enter. Or run `valcon-welcome`. You c
 It opens by itself only once for each user. If it comes at every start, Valcon runs without being installed and forgets everything at shutdown, your files too. Install it, or set up Valcon Storage on the USB stick.
 
 ## What is Valcon?
-Keywords: valcon os about operating system linux distribution distro kind of system who makes
+Keywords: valcon os about operating system linux distribution distro kind of system who makes, who made it, company, maker, developer, who is behind
 A desktop system for gaming, for penetration testing and bug bounty work with permission, and for daily work. CAZO NET makes it. It is built on Debian 13 with the KDE Plasma desktop, it is free, and its code is open. It is still an early version: Valcon Settings, About Valcon shows the one you have.
 
 ## What is Valcon Storage?

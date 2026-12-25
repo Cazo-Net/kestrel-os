@@ -89,6 +89,8 @@ GENERAL = re.compile(r"\W*(?:what(?:.?s| is| are| does)|how (?:does|do)|differen
 ABOUT = re.compile(r"\bvalcon\b|\bthis (?:os|distro|system|desktop)\b", re.I)
 EXPLAIN = re.compile(r"\W*(?:(?:please|can you|could you)\s+)?(?:explain|explain (?:it|this|that|more)|guess|answer anyway)(?:\s+please)?\W*", re.I)
 MORE = 'Not what you meant? Ask it in other words, or say "explain" in the chat: then the language model answers, slower and with mistakes.'
+GUESS = 'Or say "explain" in the chat: then the language model tries, slower and with mistakes.'
+PICK = re.compile(r"\W*(?:number |no\.? ?|#)?([1-4])\W*", re.I)
 MEMORY = ("This comes from the language model's own memory, not from Valcon's documentation or this computer. It can be wrong, so check it "
           "before you rely on it.")
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
@@ -151,6 +153,7 @@ class Chat:
         self.space = engagement or Workspace(personal)
         self.look = look.Look(personal)  # one undo list, whichever client folder is open
         self.looked = None  # the question that was answered from the documentation, without the model
+        self.offered = []  # the parts of the documentation to pick from by number
         self.said = ""  # what the user typed, to tell which files they named
         self.question = ""
         self.start()
@@ -167,7 +170,7 @@ class Chat:
         self.messages = [{"role": "system", "content": PROMPT.format(
             name=self.settings["name"], system=system.release(), summary=system.summary(), mode=mode,
             appearance=APPEARANCE if look.available() else "")}]
-        self.question, self.looked = "", None
+        self.question, self.looked, self.offered = "", None, []
 
     def warm(self):
         """Let the model read the instructions before the first question, which saves that wait."""
@@ -205,8 +208,8 @@ class Chat:
             before, self.question = self.question, question
             if self.documented(question, before):
                 return
-        self.looked = None
-        known_well = not GENERAL.fullmatch(question) and bool(knowledge.answer(question, knowledge.FOLDER, before))
+        self.looked, self.offered = None, []
+        known_well = not GENERAL.fullmatch(question) and bool(knowledge.find(question, knowledge.FOLDER, before)[0])
         for number in knowledge.cves(question)[:3]:
             if not knowledge.record(number):  # the model may answer from memory all the same
                 self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
@@ -274,11 +277,18 @@ class Chat:
 
     def documented(self, question, before=""):
         """Answer from the documentation, without the model. Returns whether that was possible."""
-        if not (told := self.look_up(question, before)):
-            return False
+        number = PICK.fullmatch(question)
+        if number and int(number[1]) <= len(self.offered):
+            question, before = self.looked
+            best = self.offered[int(number[1]) - 1]
+        else:
+            best, self.offered = self.look_up(question, before)
+            if not best and not self.offered:
+                return False
         self.looked = question, before
+        told = knowledge.shown(best, question, knowledge.FOLDER, before) if best else knowledge.unsure(self.offered)
         self.ui.stream(told)
-        self.ui.say(MORE)
+        self.ui.say(MORE if best else GUESS)
         self.messages += [{"role": "user", "content": question}, {"role": "assistant", "content": told}]
         self.trim()
         return True
@@ -288,17 +298,17 @@ class Chat:
         return any(m["role"] == "assistant" for m in self.messages) and len(question.split()) < 12 and bool(knowledge.THIS.search(question))
 
     def look_up(self, question, before):
-        """Valcon's own answer from its documentation, or nothing where the model is needed."""
+        """The part of the documentation that answers a question, or None and the ones that come nearest. Both are empty
+        where the model is needed."""
         files = any(p.is_file() for p in self.named(question)) or any(not knowledge.known(f, knowledge.FOLDER) for f in FILE.findall(question))
         if (WISH.match(question) or STATE.search(question) or files or len(question) > 600 or "\n" in question.strip()
-                or knowledge.cves(question) or self.outside(question) or games.notes(question)):
-            return ""
-        if self.goes_on(question):
-            return ""
-        if GENERAL.fullmatch(question) and not ABOUT.search(question) and not knowledge.titled(question, knowledge.FOLDER):
-            return ""
-        return knowledge.answer(question, knowledge.FOLDER, before) or (
-            knowledge.nearest(question, knowledge.FOLDER, before) if ABOUT.search(question) else "")
+                or knowledge.cves(question) or self.outside(question) or games.notes(question) or self.goes_on(question)):
+            return None, []
+        about = ABOUT.search(question)
+        if GENERAL.fullmatch(question) and not about and not knowledge.titled(question, knowledge.FOLDER):
+            return None, []
+        best, nearest, has = knowledge.find(question, knowledge.FOLDER, before)
+        return best, [] if best or not (has or about) else nearest
 
     def outside(self, question):
         """Tell the model at once which named hosts it may not scan, or it looks for a way around the refusal."""

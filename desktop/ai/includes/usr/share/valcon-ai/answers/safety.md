@@ -1,5 +1,5 @@
 ## Is a file from an e-mail or a download safe to open?
-Keywords: attachment, mail, email, invoice, download, safe, virus, suspicious file, open, check, scan, word, pdf, zip, strange sender, phishing, dangerous, inspect, trust
+Keywords: attachment, mail, email, invoice, download, safe, virus, suspicious file, open, check, scan, word, pdf, zip, strange sender, phishing, dangerous, inspect, trust, dont trust, untrusted, unknown file, open safely
 Nobody can promise that a file is safe, and a clean report doesn't prove it either. Look first, then open it apart from your files:
 - Ask the sender in another way, such as by phone, if you didn't expect it.
 - In Valcon Files, right-click it and choose Inspect with Valcon. A "Strong warning sign" means: don't open it.
@@ -62,7 +62,7 @@ Keywords: flathub, flatpak, app cannot open file, folder missing, permission den
 An app from Flathub may only use the folders that it was given. Open Valcon Settings, Security, App permissions, press Change beside the app, then Choose beside Another folder. Close the app and open it again. Reset takes back all your changes to that app. Windows programs that you run in Valcon see only the folder `Windows` in your home folder, so copy the files there.
 
 ## How do I put a password on a file or folder?
-Keywords: lock folder, encrypt file, password protect, hide files, private folder, secret, vault, bitlocker folder, usb encrypt, protect documents, secure
+Keywords: lock folder, encrypt file, password protect, hide files, private folder, secret, vault, bitlocker folder, usb encrypt, protect documents, secure, encryption, encrypt a folder, only one folder, single folder
 Use Valcon Vault (Meta+N). Make a vault with a password of at least 12 characters, then drop the files on its window. If you forget the password, everything in the vault is lost, and nobody can bring it back. Adding a file only copies it: the original stays where it was, readable. Delete it yourself, but on SSDs and USB sticks a deleted file is not always really gone. A normal folder can't get a password.
 
 ## Does Valcon remember my passwords?
@@ -100,7 +100,7 @@ Keywords: task manager, unknown process, suspicious process, what is running, ma
 Press Meta+Esc for Valcon Monitor, open Programs and choose it. You see where it comes from, how it was started and who it talks to. "Inspect its file" checks its file. "End" closes it, but what isn't saved in it is lost. Programs of the system can't be ended there, and with "Show system programs" you will see many: unknown doesn't mean bad. Malware with full rights can hide from any monitor.
 
 ## How do I send files to my phone?
-Keywords: phone, android, iphone, transfer photos, airdrop, quick share, kde connect, bluetooth, send file, whatsapp, sync, mobile, smartphone, phone link
+Keywords: phone, android, iphone, transfer photos, airdrop, quick share, kde connect, bluetooth, send file, whatsapp, sync, mobile, smartphone, phone link, from my phone, to the computer, to the pc, receive, get photos off, app for my phone, valcon app, phone app, app for phone, android app, iphone app, companion app
 With the phone link. It has not been tried with a real phone yet.
 1. Install KDE Connect on the phone. Both must be in the same network.
 2. Valcon Settings, Network, Phone: turn on Phone link, and leave it allowed only for your home network.
@@ -113,7 +113,7 @@ Keywords: network drive, shared folder, nas, smb, samba, windows share, server, 
 In Valcon Files, press Ctrl+L and type the address: `sftp://server/folder` for a server with SSH, or `smb://server/folder` for a Windows share or a NAS. Windows shares have not been tried yet. Careful: a server has no trash, so what you delete there is gone for good. The other way round, other computers can't open your folders: Valcon comes without a server for that, and its firewall refuses connections from outside.
 
 ## How do I uninstall an app?
-Keywords: uninstall, remove app, delete program, control panel, add or remove programs, get rid of, deinstall, my apps, clean up, windows program, appimage
+Keywords: uninstall, remove app, delete program, control panel, add or remove programs, get rid of, deinstall, my apps, clean up, windows program, appimage, completely, program, entirely, fully, delete a program
 Open Valcon Store, choose Updates and look under My apps. Click the app, press Remove, then Yes, remove it. For programs for Windows and for AppImages, what they keep in their own space is deleted too, so save your work first. Without a Remove button, Valcon needs the app. For a tool that you installed in the terminal, use `sudo apt remove NAME`.
 
 ## Can I use Microsoft Office or Photoshop?

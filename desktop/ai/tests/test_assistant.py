@@ -1111,7 +1111,8 @@ class SettingsTest(unittest.TestCase):
                     self.assertRegex(keywords, "^Keywords: ")
                     self.assertLessEqual(len(body.strip()), knowledge.WHOLE)
                     self.assertEqual(titles.count(title[3:]), 1)
-                    self.assertIn(body.strip(), knowledge.answer(title[3:], folder))
+                    best = knowledge.find(title[3:], folder)[0]
+                    self.assertIn(body.strip(), best and knowledge.shown(best, title[3:], folder) or "")
 
         class UI:
             def stream(self, text): told.append(text)
@@ -1123,6 +1124,9 @@ class SettingsTest(unittest.TestCase):
                                  ("What is client mode?", "[Ss]ealed"),
                                  ("What is Valcon Recon?", "Recon is the app"), ("First", None),
                                  ("does valcon have a parental control", "I don't know"),
+                                 ("Does an update delete my files?", None), ("How do I change my password?", "`passwd`"),
+                                 ("How do I delete a file for good?", "Shift\\+Delete"), ("How do I turn off updates?", "I don't know"),
+                                 ("How do I back up my files?", "With Valcon Backup"), ("How do I see my IP address?", "`ip -br a`"),
                                  ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
                                  ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),
                                  ("What is CVE-2021-44228?", None)):
@@ -1133,9 +1137,19 @@ class SettingsTest(unittest.TestCase):
                 self.assertEqual(len(fake.seen), 0 if answer else 1)
                 if answer:
                     self.assertRegex("".join(told), answer)
-                    self.assertIn(chat_module.MORE, said)
+                    self.assertIn(chat_module.GUESS if "I don't know" in answer else chat_module.MORE, said)
                     chat.ask("explain")  # now the model, with the same question
                     self.assertIn(question, fake.seen[0][-1]["content"])
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):  # pick one of the nearest
+            told, said, fake = [], [], FakeModel((None, "The model."))
+            chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
+            chat.ask("does valcon have a parental control")
+            second = re.search(r"^2\. \"([^\"]+)\"", "".join(told), re.M)[1]
+            chat.ask("2")
+            self.assertIn(f'From Valcon\'s documentation, "{second}"', told[-1])
+            self.assertEqual(fake.seen, [])
+            chat.ask("7")  # not on the list
+            self.assertEqual(len(fake.seen), 1)
         # What the model says from memory carries a warning
         with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
             for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):
