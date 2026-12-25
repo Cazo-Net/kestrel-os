@@ -61,9 +61,12 @@ tool() {
 
 # package NAME VERSION DEPENDS ROOT: make valcon-NAME from the files in ROOT
 package() {
-	local name=$1 version=$2 depends=$3 root=$4 clash=
+	local name=$1 version=$2 depends=$3 root=$4 clash= over=
 	# Debian has its own, older packages of these two, with the same command.
 	case $name in ffuf|gobuster) clash=$name ;; esac
+	# Systems from before 25 December 2026 have Debian's package of these. An update removes no
+	# packages, so ours only takes over the command.
+	case $name in gitleaks|sqlmap) over=$name ;; esac
 	mkdir -p "$root/DEBIAN"
 	{
 		echo "Package: valcon-$name"
@@ -73,6 +76,7 @@ package() {
 		echo "Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)"
 		[ -z "$depends" ] || echo "Depends: $depends"
 		[ -z "$clash" ] || printf 'Provides: %s\nConflicts: %s\nReplaces: %s\n' $clash $clash $clash
+		[ -z "$over" ] || echo "Replaces: $over"
 		echo "Section: net"
 		echo "Priority: optional"
 		echo "Homepage: ${homepage:-https://github.com/Cazo-Net/valcon-os}"
@@ -166,7 +170,8 @@ check_flaws() {
 save_source() {
 	mkdir -p "$out/sources"
 	rm -f "$out/sources/$1-"[0-9]*.tar.xz
-	(cd "$3" && go mod vendor)
+	# A raised library can leave checksums of the tests' own libraries missing.
+	(cd "$3" && { go mod vendor || { go list -mod=mod -deps -test ./... >/dev/null && go mod vendor; }; })
 	tar -C "$(dirname "$3")" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
 		--exclude=.git --exclude=node_modules --exclude=.complete \
 		-cf - "$(basename "$3")" | xz -T0 > "$out/sources/$1-$2.tar.xz"
@@ -190,7 +195,7 @@ own_dns() {
 }
 
 build_go() {
-	local name=$1 module sub dir root docs deps=libc6 revision=
+	local name=$1 module sub dir root docs deps=libc6 revision= flags=
 	tool "$name"
 	# "origin" is the module path plus the directory of the command inside it.
 	module=${origin%%/cmd/*}
@@ -198,6 +203,9 @@ build_go() {
 	dir=$work/src-$name root=$work/root-$name
 	docs=$root/usr/share/doc/valcon-$name
 	homepage=https://$(cut -d/ -f1-3 <<<"$module")
+
+	# Otherwise it doesn't know its version.
+	[ "$name" != gitleaks ] || flags="-X $module/version.Version=${version#v}"
 
 	go mod download -json "$module@$version" > "$work/$name.json"
 	[ "$(jq -r .Sum "$work/$name.json")" = "$pin" ] || die "$name $version does not match its pin"
@@ -207,7 +215,7 @@ build_go() {
 	(
 		cd "$dir"
 		fix_flaws "$sub"
-		go build -mod=readonly -ldflags='-s -w' -o "$root/usr/bin/$name" "$sub"
+		go build -mod=readonly -ldflags="-s -w $flags" -o "$root/usr/bin/$name" "$sub"
 		check_flaws "$name" "$sub"
 	)
 
@@ -218,6 +226,7 @@ build_go() {
 	version=${version#v}
 	case $name in
 		naabu) deps="$deps, libpcap0.8t64" ;;
+		gitleaks) deps="$deps, git" ;;
 		gowitness)
 			version=3.2.2    # the release that the pinned commit is tagged with
 			deps="$deps, chromium" ;;
@@ -256,6 +265,27 @@ build_seclists() {
 	# The largest lists would add hundreds of megabytes and take days to run.
 	find "$root" -type f -size +10M -printf 'left out: %P (%s bytes)\n' -delete
 	package seclists "$version" "" "$root"
+	rm -rf "$root"
+}
+
+build_sqlmap() {
+	local root=$work/root-sqlmap dir=/usr/share/valcon-sqlmap
+	checkout sqlmap
+	homepage=https://sqlmap.org
+	mkdir -p "$root$dir" "$root/usr/bin" "$root/usr/share/doc/valcon-sqlmap" "$root/DEBIAN"
+	cp -r "$src"/{data,extra,lib,plugins,tamper,thirdparty,sqlmap.py,sqlmapapi.py,sqlmapapi.yaml,sqlmap.conf} "$root$dir/"
+	cp "$src/LICENSE" "$src/doc/AUTHORS" "$src/doc/THIRD-PARTY.md" "$root/usr/share/doc/valcon-sqlmap/"
+	# Debian has no command "python".
+	grep -rlZ '^#!/usr/bin/env python$' "$root$dir" | xargs -0 sed -i '1s,.*,#!/usr/bin/python3,'
+	ln -s "$dir/sqlmap.py" "$root/usr/bin/sqlmap"
+	# Compiled once, or it would start slowly each time.
+	printf '#!/bin/sh\nset -e\npy3compile -p valcon-sqlmap %s\n' "$dir" > "$root/DEBIAN/postinst"
+	printf '#!/bin/sh\nset -e\npy3clean -p valcon-sqlmap %s\n' "$dir" > "$root/DEBIAN/prerm"
+	chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm"
+	package sqlmap "$version" "python3, python3-magic" "$root"
+	# The source of the compiled database functions that it includes.
+	save_git_source sqlmap-udfhack https://github.com/sqlmapproject/udfhack \
+		90b4f771681cc1fbc6cc8bc4189327ba9e5324c9
 	rm -rf "$root"
 }
 
@@ -468,7 +498,7 @@ apt-get install -y -qq --no-install-recommends golang-go gcc g++ make git ca-cer
 
 # The large downloads don't need the compiler, so they run beside the Go builds.
 jobs=()
-for name in zaproxy seclists nuclei_templates msfconsole bloodhound; do
+for name in zaproxy seclists sqlmap nuclei_templates msfconsole bloodhound; do
 	wanted "${name/_/-}" || continue
 	"build_$name" > "$work/$name.log" 2>&1 &
 	jobs+=("$!:$name")

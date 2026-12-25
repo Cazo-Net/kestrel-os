@@ -137,10 +137,11 @@ def tests(d):
         "hashcat": ("hashcat --version 2>&1", r"v?6\."),
         # gau only queries public archives, so without a network it can only be started.
         "gau": ("gau --version 2>&1; gau --help 2>&1", r"(?i)wayback|providers|v2\.\d"),
-        "gitleaks": (f"cd {d} && rm -rf gl && git -c init.defaultBranch=main init -q gl && cd gl && "
-                     f"printf 'aws_key = \"AKIAIOSFODNN7EXAMPLE\"\\n' > creds.txt && git add creds.txt && "
-                     f"git -c user.email=t@t -c user.name=t commit -q -m x && "
-                     f"gitleaks detect --no-banner -v 2>&1 || true", r"(?i)AKIA|secret|leak"),
+        # A made-up key, put together here so that no scanner reports this file.
+        "gitleaks": (f"rm -rf {d}/gl && git -c init.defaultBranch=main init -q {d}/gl && cd {d}/gl && "
+                     f"printf 'aws_key = \"%s%s\"\\n' AKIA Q3EGRT5XWZ7HJKLM > creds.txt && git add creds.txt && "
+                     f"git -c user.email=t@t -c user.name=t commit -q -m x && rm creds.txt && "
+                     f"gitleaks git --no-banner --no-color -v 2>&1", r"(?s)aws-access-token.*leaks found: 1"),
         # whatweb is Ruby, so start it from a folder with a planted "lib" whose code must not run.
         "whatweb": (f"mkdir -p {d}/wplanted/lib/digest && cd {d}/wplanted && printf 'STDERR.puts :PLANTED_CODE; exit!\\n' > lib/digest/sha2.rb && "
                     f"whatweb --color=never {URL} 2>&1", r"(?i)apache"),
