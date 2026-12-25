@@ -50,6 +50,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeView>
 #include <QToolButton>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
@@ -1233,6 +1234,9 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(w->pane()->view()->mode(), FileView::Details);
 		QCOMPARE(w->pane()->folder(), url(f()));
 		QCOMPARE(w->pane()->model()->index(0, FolderModel::Where).data().toString(), QString(f("deep/er")).replace(s_home, "~"));
+		w->resize(760, 600);	// beside another window the names stay readable
+		auto *table = qobject_cast<QTreeView *>(w->pane()->view()->view());
+		QTRY_VERIFY(table->columnWidth(FolderModel::Name) > 20 * w->fontMetrics().averageCharWidth());
 		QTest::keyClick(field, Qt::Key_Escape);
 		w.wait();
 		QCOMPARE(w->pane()->url(), url(f()));

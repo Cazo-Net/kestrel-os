@@ -487,7 +487,8 @@ void FileView::resizeEvent(QResizeEvent *event)
 /** Where it is narrow, the names need the room more than the other columns do. */
 void FileView::fitColumns()
 {
-	const int letter = fontMetrics().averageCharWidth(), room = m_table->viewport()->width();
+	const int letter = fontMetrics().averageCharWidth();
+	const int room = m_table->viewport()->width() - (m_table->isColumnHidden(FolderModel::Where) ? 0 : letter * 30);
 	const struct {
 		int column, least;
 	} last[] = {{FolderModel::Kind, 95}, {FolderModel::Modified, 62}, {FolderModel::Size, 38}};
@@ -537,6 +538,7 @@ void FileView::setShowPictures(bool show)
 void FileView::setShowWhere(bool show)
 {
 	m_table->setColumnHidden(FolderModel::Where, !show);
+	fitColumns();
 }
 
 // What is chosen
