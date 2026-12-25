@@ -220,8 +220,15 @@ class Repo:
         how = {"archive": archive, "cwd": cwd, "line": line, "note": note, "within": within, **settings}
         try:
             return self._run(command, *args, **how)
-        except NotesDamaged:   # a power cut during a backup, or up to half a minute after it, does this
-            self._run("delete", "--cache-only", archive=None)
+        except BorgError as error:
+            # A power cut during a backup, or up to half a minute after it, damages Borg's notes on this computer, and
+            # Borg doesn't always say that it was them. So make them again once. A check reads the whole backup, not them.
+            if error.kind != DAMAGED or command == "check" and not isinstance(error, NotesDamaged):
+                raise
+            try:
+                self._run("delete", "--cache-only", archive=None)
+            except BorgError:
+                raise error from None
             return self._run(command, *args, **how)
 
     def _run(self, command, *args, archive, cwd="/", line=None, note=None, within=(), **settings):

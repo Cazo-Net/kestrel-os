@@ -75,6 +75,7 @@ class Battery(unittest.TestCase):
         battery = {"type": "Battery", "status": "Discharging"}
         for expected, supplies in (
                 (False, {}),
+                (True, {"BAT0": battery, "mouse": {**battery, "scope": "Device", "online": "1"}}),
                 (True, {"BAT0": battery, "AC": {"type": "Mains", "online": "0"}}),
                 (False, {"BAT0": battery, "AC": {"type": "Mains", "online": "1"}}),
                 (False, {"BAT0": {**battery, "status": "Full"}}),

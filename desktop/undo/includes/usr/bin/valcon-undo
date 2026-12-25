@@ -613,12 +613,15 @@ def renew_caches(new):
 
 def finish_boot(number):
     """The last step of the initramfs: the start menu and kernels of the earlier system. A power cut can leave it undone."""
-    kept = SAVED / number
+    waiting, kept = BOOT / "grub/grub.cfg.valcon-undo", SAVED / number
+    if not (kept / "grub.cfg").exists():    # a note from long ago, of a point that is gone
+        return
     with contextlib.suppress(FileNotFoundError):
-        os.replace(BOOT / "grub/grub.cfg.valcon-undo", BOOT / "grub/grub.cfg")
+        waiting.replace(BOOT / "grub/grub.cfg")
     for pattern in KERNEL_FILES:
         for f in BOOT.glob(pattern):
-            if not (kept / f.name).exists():
+            # Never a kernel of this system. One without modules here belongs to the system that was left.
+            if not (kept / f.name).exists() and not pathlib.Path("/usr/lib/modules", f.name.partition("-")[2]).exists():
                 f.unlink()
 
 
@@ -643,7 +646,10 @@ def after_undo():
     report = {"ok": result.get("result") == "done", "error": result.get("error", ""), "problems": [],
               "interrupted": bool(grub_value("valcon_updating"))}
     if report["ok"]:
-        finish_boot(result["point"])
+        try:
+            finish_boot(result["point"])
+        except OSError as error:    # the owner's data matters more
+            print(f"finish_boot: {error}", file=sys.stderr)
         with disk() as top:
             old, new = top / "@undo" / str(int(result["old"])) / "root", top / "@"
             # An update that was only cut off is welcome to return.
@@ -658,9 +664,9 @@ def after_undo():
             info = json.loads((old.parent / "info.json").read_text())
             write(old.parent / "info.json", json.dumps({**info, "time": int(time.time())}), 0o600)
             run("btrfs", "property", "set", "-ts", str(old), "ro", "true")
-            if result.get("left"):  # an earlier try, which never got the owner's data
+            for number in result.get("left", "").split():  # earlier tries, which never got the owner's data
                 with contextlib.suppress(OSError, subprocess.CalledProcessError):
-                    delete(top, int(result["left"]))
+                    delete(top, int(number))
             write_menu(points(top))
             report["title"] = next((title(p) for p in points(top) if str(p["id"]) == result["point"]), "")
     STATE.mkdir(exist_ok=True)

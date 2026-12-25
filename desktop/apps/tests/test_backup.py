@@ -563,7 +563,8 @@ class TestTrouble(Case):
         for name in ("config", "chunks", "files", "README"):
             for empty in (b"", bytes(3000)):     # what is left of a file that was not written out
                 for f in (HOME / ".cache/borg").glob(f"*/{name}*"):
-                    f.write_bytes(empty)
+                    if f.is_file():
+                        f.write_bytes(empty)
                 repo.archives()
                 worker.back_up(repo, c)
         self.assertEqual(self.restored(repo)["failed"], [])

@@ -93,10 +93,10 @@ def on_battery(supplies=Path("/sys/class/power_supply")):
         except OSError:
             return ""
 
-    found = list(supplies.glob("*"))
+    found = [s for s in supplies.glob("*") if says(s, "scope") != "Device"]
     if any(says(s, "online") not in ("", "0") for s in found):
         return False
-    return any(says(s, "type") == "Battery" and says(s, "scope") != "Device" and says(s, "status") == "Discharging" for s in found)
+    return any(says(s, "type") == "Battery" and says(s, "status") == "Discharging" for s in found)
 
 
 def primaries(disk):

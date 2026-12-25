@@ -81,9 +81,11 @@ fi
 from=$old left=''
 if [ -f $current/var/lib/valcon-undo/result ]; then
 	while IFS='=' read -r key value; do
-		[ "$key" = old ] || continue
-		case $value in ''|*[!0-9]*) continue ;; esac
-		[ ! -d $top/@undo/$value/root ] || from=$value left=$old
+		case $value in ''|*[!0-9\ ]*) continue ;; esac
+		case $key in
+			old) [ ! -d "$top/@undo/$value/root" ] || from=$value left="$left $old" ;;
+			left) left="$left $value" ;;	# from still earlier tries
+		esac
 	done < $current/var/lib/valcon-undo/result
 fi
 for f in "$kernels"/*; do

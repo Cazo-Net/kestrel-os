@@ -29,6 +29,8 @@ def demo(folder, version):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"{version}\n" + "x" * dice.randrange(100, 30000) + "\n")
     (d / "boot").mkdir()
+    for kernel in (KERNEL, "6.13-demo")[:version]:
+        (d / f"usr/lib/modules/{kernel}").mkdir(parents=True)
     (d / f"boot/vmlinuz-{KERNEL}").write_text(f"{version}\n" + "k" * 3 * MIB)
     if version == 2:
         (d / "boot/vmlinuz-6.13-demo").write_text("2\n")
