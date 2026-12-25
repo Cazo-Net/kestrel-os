@@ -9,8 +9,6 @@ logged in, KDE goes by the one whose desktop is in front.
 import functools
 import sys
 
-from gi.repository import Gio, GLib
-
 SLEEP, SCREEN = "org.freedesktop.PowerManagement.Inhibit", "org.freedesktop.ScreenSaver"
 PLACES = {SLEEP: "/org/freedesktop/PowerManagement/Inhibit", SCREEN: "/ScreenSaver"}
 
@@ -18,6 +16,7 @@ PLACES = {SLEEP: "/org/freedesktop/PowerManagement/Inhibit", SCREEN: "/ScreenSav
 @functools.cache
 def bus():
     """One connection for the whole program, because KDE takes everything back when it closes."""
+    from gi.repository import Gio   # not above: loading it would hold up the start of every app that has an Awake
     return Gio.bus_get_sync(Gio.BusType.SESSION)
 
 
@@ -39,6 +38,8 @@ class Awake:
     def keep(self, why, until=None):
         """Hold until this file can be read or, without one, until the program is stopped. KDE's power service forgets
         who asked when it starts again, for example after a crash, so this asks it again then."""
+        from gi.repository import Gio, GLib
+
         def again(*_):
             self.number = None
             self.hold(why)
@@ -50,6 +51,7 @@ class Awake:
         loop.run()
 
     def ask(self, method, types, *values):
+        from gi.repository import Gio, GLib
         try:
             answer = bus().call_sync(self.what, PLACES[self.what], self.what, method, GLib.Variant(types, values), None,
                                      Gio.DBusCallFlags.NONE, 5000, None)

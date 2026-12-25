@@ -51,18 +51,18 @@ build() {
 	mv changelog.new debian/changelog
 	[ "$source" != plasma-integration ] ||
 		echo 'usr/lib/*/qt6/plugins/plasma-integration/*.so' >> debian/plasma-integration.install
-	# With -b, because packages of one source need each other in exactly their own version.
-	dpkg-buildpackage -b -us -uc
+	# The packages with only data, such as the wallpapers, stay Debian's own.
+	sed -i "s/^\(.*\(cursor-theme\|wallpaper\|-data\)\) (= [^)]*)/\1 (>= $version)/" debian/control
+	dpkg-buildpackage -B -us -uc
 	for package; do
 		cp ../"$package"_*.deb "$out/"
 	done
 }
 
 # Only the packages that Valcon has installed.
-build breeze 4:6.3.5-1 "Do not load Qt Quick into every program." \
-	breeze breeze-cursor-theme breeze-wallpaper kde-style-breeze kde-style-breeze-data kwin-style-breeze
+build breeze 4:6.3.5-1 "Do not load Qt Quick into every program." breeze kde-style-breeze kwin-style-breeze
 build plasma-integration 6.3.6-1 "Load the parts for files and for Qt Quick only where they are needed." \
 	plasma-integration
 build kf6-kiconthemes 6.13.0-2 "Load one picture plugin for an SVG icon, not all of them." \
-	libkf6iconthemes-data libkf6iconthemes6 libkf6iconwidgets6
+	libkf6iconthemes6 libkf6iconwidgets6
 ls -l "$out"
