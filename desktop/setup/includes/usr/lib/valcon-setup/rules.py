@@ -11,6 +11,8 @@ RULES = Path("/usr/share/X11/xkb/rules/evdev.lst")
 # so these come second, after the US layout, and Alt+Shift changes between the two.
 OTHER_SCRIPTS = set("af am ara bd bg brai bt by eg et ge gn gr il in iq ir kg kh kr kz la lk ma mk mm mn mv my np pk rs ru sy th tj tz ua uz".split())
 SWITCH = "grp:alt_shift_toggle"
+# The countries that print on Letter, as glibc lists them. All others use A4.
+LETTER = set("BO CA CL CO CR GT MX NI PA PH PR SV US VE".split())
 
 
 def languages():
@@ -35,6 +37,18 @@ def zones():
     names = {line.split("\t")[2] for line in Path("/usr/share/zoneinfo/zone.tab").read_text().splitlines()
              if not line.startswith("#")}
     return ["UTC", *sorted(names & zoneinfo.available_timezones())]
+
+
+def paper(language, zone):
+    """{setting: locale} for paper and units, where the country of the time zone has others than the country of the language.
+    Many people outside the United States choose English (United States), and their printer holds A4."""
+    lines = (line.split("\t") for line in Path("/usr/share/zoneinfo/zone.tab").read_text().splitlines() if not line.startswith("#"))
+    country = {line[2]: line[0] for line in lines}.get(zone)
+    if not country or (country in LETTER) == (language[-2:] in LETTER):
+        return {}
+    if country in LETTER:
+        return {"LC_PAPER": "en_US"}
+    return {"LC_PAPER": "en_DK", "LC_MEASUREMENT": "en_DK"}   # English with A4, meters and Celsius
 
 
 def user_name_from(name):

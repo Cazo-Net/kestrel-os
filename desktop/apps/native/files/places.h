@@ -10,6 +10,8 @@ class PlacesModel : public KFilePlacesModel
 public:
 	using KFilePlacesModel::KFilePlacesModel;
 	QVariant data(const QModelIndex &index, int role) const override;
+	/** What went wrong with a disk, without the words of the tools that said it. */
+	static QString plain(const QString &message);
 };
 
 class Places : public KFilePlacesView
