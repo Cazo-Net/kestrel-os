@@ -548,6 +548,8 @@ class TestWindow(unittest.TestCase):
                 self.assertIn("This file is damaged. Download it again.", self.words())
                 self.assertNotIn("knows no app", self.words())
                 self.assertEqual(self.pills(), ["Inspect this file"])
+        self.w.come(f"open={home.name}/zzgone.exe")   # of a file that is not there, nobody knows that much
+        self.assertNotIn("damaged", self.words())
         path = pathlib.Path(home.name) / "zzsetup.exe"   # and a real program of that name is still one
         path.write_bytes(PROGRAM)
         self.w.come(f"open={path}")
