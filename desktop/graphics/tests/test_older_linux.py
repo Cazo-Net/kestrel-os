@@ -75,5 +75,36 @@ class ModuleLists(unittest.TestCase):
         self.assertEqual(older.lists_lost("/nonexistent"), [])
 
 
+class Menu(unittest.TestCase):
+    """A power cut within a second after update-grub leaves the old start menu on the disk, while dpkg has the new
+    Linux as installed. Seen in a virtual machine: the next automatic updates left the menu without Linux 7.3.8."""
+
+    def boot(self, folder, menu, files):
+        (pathlib.Path(folder) / "grub").mkdir()
+        if menu is not None:
+            (pathlib.Path(folder) / "grub/grub.cfg").write_text(menu)
+        for name in files:
+            (pathlib.Path(folder) / name).write_text("x")
+
+    def test_a_kernel_with_its_initrd_that_the_menu_lacks(self):
+        old = "\tlinux\t/vmlinuz-6.12.122+deb13-amd64 root=UUID=1 ro quiet\n\tinitrd\t/initrd.img-6.12.122+deb13-amd64\n"
+        files = ["vmlinuz-6.12.122+deb13-amd64", "initrd.img-6.12.122+deb13-amd64", "vmlinuz-7.3.8+deb13-amd64", "initrd.img-7.3.8+deb13-amd64",
+                 "vmlinuz-7.4.1+deb13-amd64", "config-7.3.8+deb13-amd64"]      # 7.4.1 has no initrd yet: the menu must not start it
+        with tempfile.TemporaryDirectory() as folder:
+            self.boot(folder, old, files)
+            self.assertEqual(older.not_in_menu(folder), ["7.3.8+deb13-amd64"])
+
+    def test_a_complete_menu(self):
+        both = "linux /boot/vmlinuz-7.3.8+deb13-amd64 root=UUID=1 ro\nlinux /boot/vmlinuz-6.12.122+deb13-amd64 root=UUID=1 ro\n"
+        with tempfile.TemporaryDirectory() as folder:
+            self.boot(folder, both, ["vmlinuz-6.12.122+deb13-amd64", "initrd.img-6.12.122+deb13-amd64", "vmlinuz-7.3.8+deb13-amd64", "initrd.img-7.3.8+deb13-amd64"])
+            self.assertEqual(older.not_in_menu(folder), [])
+
+    def test_no_menu_of_grub(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.boot(folder, None, ["vmlinuz-7.3.8+deb13-amd64", "initrd.img-7.3.8+deb13-amd64"])
+            self.assertEqual(older.not_in_menu(folder), [])
+
+
 if __name__ == "__main__":
     unittest.main()
