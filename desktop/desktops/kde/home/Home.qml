@@ -127,11 +127,12 @@ Item {
         readonly property int edge: System.Shell.barScreen === Plasmoid.containment.screen ? System.Shell.hiddenBar : 0
         readonly property bool upright: edge === PlasmaCore.Types.LeftEdge || edge === PlasmaCore.Types.RightEdge
         visible: edge !== 0
-        x: edge === PlasmaCore.Types.RightEdge ? parent.width - width : upright ? 0 : (parent.width - width) / 2
-        y: edge === PlasmaCore.Types.BottomEdge ? parent.height - height : upright ? (parent.height - height) / 2 : 0
-        width: upright ? 5 : 200
-        height: upright ? 200 : 5
-        color: Kirigami.Theme.highlightColor
+        x: edge === PlasmaCore.Types.RightEdge ? parent.width - width - 4 : upright ? 4 : (parent.width - width) / 2
+        y: edge === PlasmaCore.Types.BottomEdge ? parent.height - height - 4 : upright ? (parent.height - height) / 2 : 4
+        width: upright ? 4 : 120
+        height: upright ? 120 : 4
+        radius: 2
+        color: Qt.alpha(home.ink, 0.45)
     }
 
     P5Support.DataSource {
