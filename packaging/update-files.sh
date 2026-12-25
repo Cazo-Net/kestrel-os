@@ -4,6 +4,7 @@
 #   update-files.sh DIR      copy them to DIR
 #   update-files.sh --list   only name them, as "PATH<tab>FILE IN THE REPOSITORY"
 #   update-files.sh --needs  name the packages that were added to the image since then
+#   update-files.sh --built  name the packages of KDE that app-start/build.sh builds, as "NAME VERSION"
 #
 # A file that was changed once stays in the list for good, also when a later commit takes the
 # change back: dpkg deletes a file that is missing from the next version of its package.
@@ -31,8 +32,10 @@ list() {
 				git -C "$top" show "$base:$file" | sed 's/switcheroo-control udisks2/switcheroo-control thermald udisks2/; s/= 7 \]/= 8 ]/' |
 					cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the start of thermald" ;;
+			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
-			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.*)
+			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
 			desktop/installer/includes/usr/share/valcon/hardware.py) continue ;;    # only for a Valcon that isn't installed yet
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
@@ -55,6 +58,17 @@ list() {
 
 if [ "$1" = --needs ]; then
 	git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools' | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
+	exit 0
+fi
+if [ "$1" = --built ]; then
+	build=$top/desktop/desktops/kde/app-start/build.sh
+	suffix=$(sed -n 's/.*(%s\(+~valcon[0-9]*\)).*/\1/p' "$build")
+	[ -n "$suffix" ] || stop "$build" "has no version of Valcon"
+	# Lines like: build SOURCE VERSION "CHANGE" PACKAGE...
+	sed -n ':a; /\\$/ { N; s/\\\n//; ba }; s/^build \([^ ]*\) \([^ ]*\) "[^"]*"/\2/p' "$build" |
+	while read -r version names; do
+		for name in $names; do echo "$name $version$suffix"; done
+	done
 	exit 0
 fi
 files=$(list | uniq)

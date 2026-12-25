@@ -12,11 +12,21 @@ Window {
     height: 44
     // Below the pointer, or above it at the lower edge, where the dock is.
     readonly property rect area: Workspace.virtualScreenGeometry
-    x: Math.min(Workspace.cursorPos.x + 14, area.x + area.width - width)
-    y: Workspace.cursorPos.y + (Workspace.cursorPos.y + 6 + height > area.y + area.height ? -height - 2 : 6)
+    property bool follows   // else every move of the pointer would place a window that nobody sees
+    readonly property point pointer: follows ? Workspace.cursorPos : Qt.point(0, 0)
+    x: Math.min(pointer.x + 14, area.x + area.width - width)
+    y: pointer.y + (pointer.y + 6 + height > area.y + area.height ? -height - 2 : 6)
     visible: false
     color: "transparent"
     flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+
+    function show(yes) {
+        if (yes) {
+            follows = true;     // first, so that it appears in the right place
+        }
+        visible = yes;
+        follows = yes;
+    }
 
     Component.onCompleted: {
         if (System.Shell.plain) {
@@ -32,13 +42,13 @@ Window {
             } else {
                 patience.stop();
             }
-            hopper.visible = patience.running;
+            hopper.show(patience.running);
         }
     }
     Timer {
         id: patience
         interval: 20000
-        onTriggered: hopper.visible = false
+        onTriggered: hopper.show(false)
     }
     Kirigami.Icon {
         id: icon

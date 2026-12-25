@@ -53,7 +53,6 @@ class Processor:
         # Intel names its two kinds of core
         self.small = threads_in(read(self.system / "devices/cpu_atom/cpus")) if (self.system / "devices/cpu_core/cpus").exists() else set()
         self.most = max((number(self.of(n, "cpufreq/cpuinfo_max_freq")) for n in self.threads), default=0) * 1000
-        psutil.cpu_percent(percpu=True)
 
     def of(self, n, what):
         return self.folder / f"cpu{n}" / what

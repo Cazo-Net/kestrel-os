@@ -1,4 +1,5 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
+import functools
 import shutil
 import subprocess
 import sys
@@ -10,12 +11,12 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QWidget)
 
-from valcon_ai.cli import HOME, create
+from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import bounty_page, drafts, explain, report, settings
-from .hunt_look import ReportRow
+# The pages about bug bounties and the report are loaded where they are used, because most starts of Recon don't need them.
+from . import explain, settings
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
@@ -92,11 +93,6 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_start())
         self.pages.addWidget(self.make_main())
-        self.bounty = bounty_page.Start(HOME)
-        self.bounty.left.connect(self.go_back)
-        self.bounty.opened.connect(self.begin_bounty)
-        self.bounty.resumed.connect(self.resume)
-        self.pages.addWidget(self.bounty)
         if folder:
             self.open(folder)
         else:
@@ -151,6 +147,17 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (ScopeError, OSError) as e:
             self.form_error.setText(clean(str(e)))
             self.form_error.show()
+
+    @functools.cached_property
+    def bounty(self):
+        """The pages about bug bounties, built when they are first needed."""
+        from .bounty_page import Start
+        page = Start(HOME)
+        page.left.connect(self.go_back)
+        page.opened.connect(self.begin_bounty)
+        page.resumed.connect(self.resume)
+        self.pages.addWidget(page)
+        return page
 
     def start_bounty(self):
         self.pages.setCurrentWidget(self.bounty)
@@ -273,8 +280,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowTitle("Valcon Recon")
         self.fill_start()
         if hunting:         # back to where it was opened
+            from .bounty_page import MINE
             self.pages.setCurrentWidget(self.bounty)
-            self.bounty.show_tab(bounty_page.MINE)
+            self.bounty.show_tab(MINE)
         else:
             self.pages.setCurrentIndex(0)
 
@@ -286,6 +294,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def write_about(self, i):
         """The report that an issue has already, or a new one that begins with what the scan said."""
+        from . import drafts
         new = drafts.from_issue(i)
         self.write(next((d for d in drafts.every(self.space.folder) if (d.issue, d.given) == (new.issue, new.given)), new))
 
@@ -297,6 +306,8 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_drafts(self):
         """The hunter's reports to this program."""
+        from . import drafts
+        from .hunt_look import ReportRow
         self.clear_panel()
         self.picked = ("drafts", None)
         self.add_back("Back", "")
@@ -496,11 +507,13 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def summary(self):
         """The tester's own summary, or one made from the records."""
+        from . import report
         path = self.space.folder / "summary.txt"
         own = path.read_text() if path.exists() else ""
         return own if own.strip() else report.draft(self.space, self.recon)
 
     def write_report(self):
+        from . import report
         try:
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
@@ -514,6 +527,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def show_report(self, path=None):
+        from . import report
         self.clear_panel()
         self.picked = ("report", None)
         brand, found = settings.load(), self.space.findings()
@@ -617,6 +631,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.boxes = {}
         self.allowed = None
         if program := self.recon.program:
+            from . import bounty_page
             self.add(label(bounty_page.read_on(program), "strong"))
             for part in bounty_page.rule_cards(program):
                 self.add(part)
@@ -726,6 +741,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_rules(self):
         """The rules of the bug bounty program, as they were when its scope was read."""
+        from . import bounty_page
         self.clear_panel()
         self.picked = ("rules", None)
         p = self.recon.program
@@ -746,6 +762,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_overview(self):
         r, issues = self.recon, self.recon.issues
         if r.program:
+            from . import drafts
             self.add(ui.box(surface.Button("The rules", self.show_rules, "book"), surface.Button("New report", lambda: self.write(drafts.Draft()), "plus"), 1, across=True, gap=10))
         if not r.started:
             self.add(label("Ready to scan", "heading"), ui.points(
@@ -780,6 +797,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         found, day = self.recon.news()
         if not found:
             return
+        from .hunt_look import ReportRow
         parts = [label(f"New since {day}", "heading")]
         for name in sorted(found, key=sort_name)[:20]:
             parts.append(ReportRow(name, ", ".join(found[name][:4]), self.recon.severity(name) or "", action=lambda n=name: self.pick(n)))
@@ -926,7 +944,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.read(last=True)
             self.recon.finish(self.stage, "stopped")
         self.explainer.close()
-        self.bounty.wait()
+        if "bounty" in vars(self):
+            self.bounty.wait()
         self.leave()
         event.accept()
 

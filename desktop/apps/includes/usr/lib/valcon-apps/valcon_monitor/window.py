@@ -1,5 +1,6 @@
 """The monitor's window: an overview, the live traffic, the programs, the network connections, and the processor."""
 import datetime
+import functools
 import html
 import os
 import re
@@ -19,7 +20,7 @@ from valcon_apps import ui
 from valcon_apps.ui import Card, box, button, label, plain
 from valcon_netscan.ports import KNOWN
 
-from . import ending, live, model, processor
+from . import ending, model
 from .chart import Chart, Key, Meter
 from .model import size
 from .rows import Role, Row, table
@@ -69,9 +70,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.no_window.toggled.connect(lambda: self.refresh())
         self.windows = Windows(lambda: self.pages.currentIndex() == PROGRAMS and self.refresh())
         self.pages = QStackedWidget()
-        self.traffic = live.Page(self)
-        self.processor = processor.Page()
-        for page in (self.make_overview(), self.traffic, self.make_programs(), self.make_network(), self.processor):
+        self.places = [ui.page(), ui.page()]     # of the traffic and the processor, which are built when they are first needed
+        self.places[0].setMinimumSize(781, 301)     # what the traffic needs, so that the window doesn't grow when it comes
+        for page in (self.make_overview(), self.places[0], self.make_programs(), self.make_network(), self.places[1]):
             self.pages.addWidget(page)
         self.setCentralWidget(ui.page(ui.page(self.tabs, 1, self.no_window, self.everything, self.search, across=True, margins=(12, 8, 12, 8), gap=16), ui.Line(),
                                       self.pages, gap=0))
@@ -79,14 +80,28 @@ class Window(ui.ThemeWatch, QMainWindow):
         for i in range(len(PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, lambda i=i: self.tabs.setCurrentIndex(i))
         QShortcut(QKeySequence("Ctrl+F"), self, self.find)
-        for keys, action in (("Ctrl+R", self.traffic.toggle_record), ("Ctrl+S", self.traffic.save_table), ("Ctrl+H", self.traffic.toggle_history)):
-            QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and action())
+        for keys, action in (("Ctrl+R", "toggle_record"), ("Ctrl+S", "save_table"), ("Ctrl+H", "toggle_history")):
+            QShortcut(QKeySequence(keys), self, lambda action=action: self.pages.currentIndex() == TRAFFIC and self.traffic.counter and getattr(self.traffic, action)())
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.escape)
         self.clock = QTimer(self, interval=1000)
         self.clock.timeout.connect(self.tick)
         self.programs.look()
         self.open(next((a.removeprefix("--") for a in sys.argv[1:]), ""))
         self.turn(self.tabs.currentIndex())
+
+    @functools.cached_property
+    def traffic(self):
+        from . import live
+        page = live.Page(self)
+        self.places[0].layout().addWidget(page)
+        return page
+
+    @functools.cached_property
+    def processor(self):
+        from . import processor
+        page = processor.Page()
+        self.places[1].layout().addWidget(page)
+        return page
 
     def open(self, page):
         if page == MEMORY:
@@ -102,7 +117,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search.selectAll()
 
     def search_changed(self):
-        self.traffic.search()
+        if "traffic" in vars(self):
+            self.traffic.search()
         self.refresh()
 
     def escape(self):
@@ -111,6 +127,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.search.clear()
 
     def turn(self, i):
+        if i in (TRAFFIC, NETWORK):
+            self.traffic    # build it
         self.pages.setCurrentIndex(i)
         self.search.setVisible(i not in (OVERVIEW, PROCESSOR))
         self.everything.setVisible(i in (PROGRAMS, NETWORK))
@@ -601,12 +619,14 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.hide()
             event.ignore()
             return
-        self.traffic.end_record()
-        self.traffic.stop()
+        if "traffic" in vars(self):
+            self.traffic.end_record()
+            self.traffic.stop()
         self.windows.stop()
         super().closeEvent(event)
 
     def restyle(self):
-        self.traffic.restyle()
+        if "traffic" in vars(self):
+            self.traffic.restyle()
         for chart in self.charts:
             chart.update()

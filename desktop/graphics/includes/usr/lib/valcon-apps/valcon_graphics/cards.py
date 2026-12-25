@@ -1,4 +1,5 @@
 """The graphics cards in this computer, and what each one needs."""
+import functools
 import pathlib
 import re
 import subprocess
@@ -34,15 +35,21 @@ class Card:
         return self.vendor in VIRTUAL
 
 
+@functools.cache
+def name_in_list(place, vendor, device):
+    """The name of a card in the system's list of devices. It is asked once, because a window looks at the cards several times."""
+    return subprocess.run(["udevadm", "info", "--query=property", "--property=ID_MODEL_FROM_DATABASE", "--value", place],
+                          capture_output=True, text=True).stdout.strip()
+
+
 def cards():
     found = []
     for place in sorted(pathlib.Path("/sys/bus/pci/devices").glob("*")):
         if not (place / "class").read_text().startswith("0x03"):
             continue
-        text = subprocess.run(["udevadm", "info", "--query=property", "--property=ID_MODEL_FROM_DATABASE", "--value", place],
-                              capture_output=True, text=True).stdout.strip()
-        marketing = re.search(r"\[(.+)\]", text)  # such as "AD104 [GeForce RTX 4070]"
         vendor, device = (int((place / part).read_text(), 16) for part in ("vendor", "device"))
+        text = name_in_list(place, vendor, device)
+        marketing = re.search(r"\[(.+)\]", text)  # such as "AD104 [GeForce RTX 4070]"
         maker = {NVIDIA: "NVIDIA ", AMD: "AMD ", INTEL: "Intel "}.get(vendor, "")
         found.append(Card(maker + (marketing[1] if marketing else text or "Graphics card"), vendor, device,
                           (place / "driver").resolve().name if (place / "driver").exists() else ""))

@@ -11,6 +11,7 @@ from .scope import Scope, ScopeError, is_net, matches
 from .text import clean, defuse, line
 from .tools import hosts_in
 
+HOME = Path.home() / "engagements"
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 # What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
 FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
@@ -285,3 +286,21 @@ class Engagement(Workspace):
                 return path
             except FileExistsError:
                 n += 1
+
+
+def create(name, client, permission, targets, exclude, *dates):
+    """Make a client folder from text that the user typed. The command and all windows use this."""
+    name = name.strip()
+    if not name or Path(name).name != name or name.startswith("."):
+        raise ScopeError("Use a plain folder name, without slashes.")
+    if not client.strip() or not permission.strip():
+        raise ScopeError("The client name and the written permission are both needed.")
+    if (HOME / name / "scope.toml").exists():
+        raise ScopeError(f"{name} already has a scope. Edit {HOME / name / 'scope.toml'} to change it.")
+    days = []
+    for text in dates:
+        try:
+            days.append(datetime.date.fromisoformat(text.strip()) if text.strip() else None)
+        except ValueError:
+            raise ScopeError(f"{text!r} is not a date like 2027-01-31") from None
+    return Engagement.create(HOME / name, client.strip(), permission.strip(), targets.split(), exclude.split(), *days)

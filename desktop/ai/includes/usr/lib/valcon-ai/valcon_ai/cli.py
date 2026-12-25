@@ -1,6 +1,5 @@
 """The valcon-ai command."""
 import argparse
-import datetime
 import os
 import shlex
 import sys
@@ -10,12 +9,12 @@ from pathlib import Path
 
 from . import config, library, look
 from .chat import PERSONAL, Chat
-from .engagement import Engagement
+from .engagement import HOME, Engagement, create
 from .model import Model, ModelError
 from .scope import ScopeError
 from .text import clean, line
 
-HOME = Path.home() / "engagements"
+
 def say(text="", end="\n"):
     print(clean(text), end=end, flush=True)
 
@@ -182,24 +181,6 @@ def show_scope(e):
         s.check_open()
     except ScopeError as err:
         say(f"  Nothing can run now: {err}")
-
-
-def create(name, client, permission, targets, exclude, *dates):
-    """Make a client folder from text that the user typed. The window uses this too."""
-    name = name.strip()
-    if not name or Path(name).name != name or name.startswith("."):
-        raise ScopeError("Use a plain folder name, without slashes.")
-    if not client.strip() or not permission.strip():
-        raise ScopeError("The client name and the written permission are both needed.")
-    if (HOME / name / "scope.toml").exists():
-        raise ScopeError(f"{name} already has a scope. Edit {HOME / name / 'scope.toml'} to change it.")
-    days = []
-    for text in dates:
-        try:
-            days.append(datetime.date.fromisoformat(text.strip()) if text.strip() else None)
-        except ValueError:
-            raise ScopeError(f"{text!r} is not a date like 2027-01-31") from None
-    return Engagement.create(HOME / name, client.strip(), permission.strip(), targets.split(), exclude.split(), *days)
 
 
 def new(name):
