@@ -72,8 +72,8 @@ PLACES = (
 # Where an old name stays, and why. Paths are from the top of the repository; a path that ends in / is a folder.
 LEFT = (
     NAMES, "scripts/app-names.py", "desktop/tests/test_names.py",
-    # The assistant's own texts, which its own work changes. Its entry and its window are done.
-    "desktop/ai/", "desktop/undo/includes/usr/share/valcon-ai/",
+    # Questions that people once asked the assistant, in their own words, and what it answered then.
+    "desktop/ai/tests/questions.json",
     "desktop/tools/",                                      # the tools' packages are renamed by other work
     # Only read while an image is built, and an update can't carry a change of them (packaging/update-files.sh).
     "packaging/", "desktop/desktops/kde/prepare.sh", "desktop/desktops/kde/light/generate.py", "desktop/desktops/kde/startup/generate.py",

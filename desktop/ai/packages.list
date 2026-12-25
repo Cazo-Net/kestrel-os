@@ -1,4 +1,4 @@
-# The Valcon AI assistant. Its model server, valcon-ai-runtime, is built by runtime/build.sh.
+# The Hakyon assistant. Its model server, valcon-ai-runtime, is built by runtime/build.sh.
 bubblewrap
 file
 libgomp1

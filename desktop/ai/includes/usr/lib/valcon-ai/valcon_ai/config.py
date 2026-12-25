@@ -50,8 +50,20 @@ def check(key, value):
         raise ConfigError(f"effort must be one of: {', '.join(EFFORTS)}")
 
 
+def app_names():
+    """What Valcon's apps are called and were called before: {"store": {"name": "Matjon", "word": "Store", "old": [...]}}.
+    The desktop brings the list. Without it nothing is renamed."""
+    for file in (Path("/usr/lib/valcon/names.json"), Path(__file__).resolve().parents[6] / "desktops/kde/includes/usr/lib/valcon/names.json"):
+        try:
+            return json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, IndexError):
+            continue
+    return {}
+
+
 def load(paths=(SYSTEM, USER)):
     config = dict(DEFAULTS)
+    before = app_names().get("ai", {}).get("old", [])
     for path in paths:
         try:
             values = tomllib.loads(path.read_text())
@@ -62,6 +74,9 @@ def load(paths=(SYSTEM, USER)):
         # "thinking" was the setting before effort existed.
         if "thinking" in values and values.pop("thinking") is True:
             values.setdefault("effort", "high")
+        # A file from before the assistant got its own name still has the old one, which nobody chose.
+        if values.get("name") in before:
+            del values["name"]
         for key, value in values.items():
             try:
                 check(key, value)

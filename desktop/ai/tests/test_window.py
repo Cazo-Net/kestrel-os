@@ -75,7 +75,7 @@ class WindowTest(unittest.TestCase):
 
     def start(self, *answers, slow=0):
         Scripted.answers, Scripted.slow = list(answers), slow
-        settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
+        settings = {"name": "Hakyon", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
                     "rate_limit": 50, "tool_timeout": 60, "free_memory": 10, "graphics_card": False}
         for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: pathlib.Path("x")),
                   mock.patch.object(config, "template_path", lambda n: None),

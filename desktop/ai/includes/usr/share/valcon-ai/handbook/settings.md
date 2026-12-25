@@ -1,6 +1,6 @@
 # Settings
 ## Find your way
-Press Meta+X for the quick panel: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Meta+Shift+X opens Valcon Settings with everything else.
+Press Meta+X for the quick panel: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Meta+Shift+X opens Settings with everything else.
 - Search first. Type what you want to change, such as "font" or "sleep". The search also finds advanced settings.
 - Some settings are hidden until you turn on Advanced settings at the bottom left. The tables below name them separately.
 - It asks for your password before it changes something for the whole computer.
@@ -41,7 +41,7 @@ Advanced: rotation, arranging several displays, HDR, night light by location, co
 - VPN of a company or university: Cisco AnyConnect, GlobalProtect, FortiClient, Ivanti, F5, IKEv2, L2TP, or a file
 - Share, beside the network in use: A code that phones read to join it
 - Live traffic: Which programs use the network, and how much
-- VPN: Opens Valcon Privacy
+- VPN: Opens Privacy
 - Sign in to a network: Opens the page of a hotel, train or café
 - No internet?: Fix it looks for the cause, repairs it, and tells you what it was
 - Slow internet?: Test says which part is slow, in about 15 seconds. It downloads up to 100 MB
@@ -176,5 +176,5 @@ Advanced: show seconds, set the clock by hand, formats for numbers, money and pa
 Advanced: press shortcut keys one after another, ignore short or repeated presses, move the pointer with the number pad.
 ### All settings
 `valcon-settings everything`. Every settings page that KDE Plasma has, from A to Z. Changes there count here too, and the other way round.
-## Valcon Customize
+## Customize
 Meta+C opens it. It shows each choice as a small picture of your desktop. `valcon-customize terminal` opens one of its pages: `themes`, `wallpapers`, `windows`, `bar`, `terminal`, `shortcuts`, `startup`, `performance` or `more`. Its commands are in the look.

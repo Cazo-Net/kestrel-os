@@ -1,4 +1,4 @@
-"""Valcon Gaming's own answer about the games that a question names. A small model would guess whether they run here.
+"""Gaming's own answer about the games that a question names. A small model would guess whether they run here.
 
 Many games have names that are usual words, such as Rust or Last Year. Those count only where the question is about playing them.
 """
@@ -43,7 +43,7 @@ def words(text):
 
 
 def gaming():
-    """Valcon Gaming's module, or None where it is not installed."""
+    """Gaming's module, or None where it is not installed."""
     sys.path += [f for f in FOLDERS if f not in sys.path]  # last, so that nothing there takes another module's place
     try:
         import can_run
@@ -116,7 +116,7 @@ def answer(name, can_run):
     if one:
         said = [f"The game {game.name}: {verdict.title}. Anti-cheat: {can_run.listed(game.guards) if game.guards else 'none known'}. {verdict.text}"]
         said += [f"Not met on this computer: {what}. {todo}" for what, todo in verdict.missing]
-        said += [f"Maybe not met on this computer: {what}. {text}" for what, text in getattr(verdict, "doubts", [])]      # an older Valcon Gaming has none
+        said += [f"Maybe not met on this computer: {what}. {text}" for what, text in getattr(verdict, "doubts", [])]      # an older Gaming has none
     else:
         said = ["Several games have this name, and each has its own answer. Say which ones run, and ask which one is meant."]
         said += [f"Don't run on Linux: {', '.join(game.name for game in fails)}."] if fails else []
@@ -130,12 +130,12 @@ def answer(name, can_run):
 
 
 def notes(question):
-    """What Valcon Gaming knows about the games in a question, or ""."""
+    """What Gaming knows about the games in a question, or ""."""
     try:
         if not (can_run := gaming()) or not (found := named(question, can_run)):
             return ""
-        return (f"Valcon Gaming's own answer, from a list that players keep, last changed on {can_run.known()[1]}. A game's update can change it. "
+        return (f"Gaming's own answer, from a list that players keep, last changed on {can_run.known()[1]}. A game's update can change it. "
                 "Pass it on as it is. There is no allowed way around an anti-cheat, so never suggest one.\n"
                 + "\n".join(answer(name, can_run) for name in found[:3]))
-    except Exception:  # a broken list or a missing part of Valcon Gaming must not stop the assistant
+    except Exception:  # a broken list or a missing part of Gaming must not stop the assistant
         return ""
