@@ -104,11 +104,8 @@ Item {
     }
 
     // The clock has to be readable on every picture, so its corner takes the color of the theme.
-    // The theme's own picture leaves room for it.
     Image {
-        readonly property var own: home.light ? /\/ValconLight\b/ : /\/Valcon(Dark|Arctic|Crimson|Forest|Violet)\b/
-        readonly property bool needed: Plasmoid.configuration.homeClock && root.wallpaper !== null
-                                       && !own.test(root.wallpaper.configuration.Image ?? "")
+        readonly property bool needed: Plasmoid.configuration.homeClock
         width: home.small ? 720 : 960
         height: width * 0.7
         sourceSize: Qt.size(width, height)

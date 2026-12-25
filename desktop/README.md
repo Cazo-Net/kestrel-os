@@ -87,7 +87,7 @@ undone with `valcon-desktop reset`. The window shows each choice as a small pict
 desktop with it.
 
     valcon-desktop theme forest      # plume, dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 23 that "valcon-desktop wallpaper" lists
+    valcon-desktop wallpaper blades   # one of the 11 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
@@ -355,7 +355,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
-| `desktops/kde/wallpapers/` | Draws the feathers of the theme Plume, and the wallpapers beside those that `themes/` draws |
+| `desktops/kde/wallpapers/` | Draws all wallpapers. `themes/*.toml` names the one of each theme, and `/usr/lib/valcon/old-wallpapers` the new one for each name from before |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |

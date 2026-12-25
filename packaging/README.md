@@ -18,7 +18,8 @@ On Debian 13, with the repository's whole history:
     VERSION_SUFFIX=+1 ../desktop/tools/build-packages.sh OUT tools    # as root in a container
 
 Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
-Monitor changed, the first command compiles it and needs `clang gcc make libbpf-dev`.
+Monitor changed, the first command compiles it and needs `clang gcc make libbpf-dev`. When the wallpapers changed, it
+draws them, which takes about two minutes and needs `python3-numpy python3-pil librsvg2-bin`.
 
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
 to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a

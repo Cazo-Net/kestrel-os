@@ -3,16 +3,20 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, its wallpapers
-(SVG) and a global theme that ties them together. To add a theme, add a .toml file. A theme whose
-[wallpaper] has only a name takes the picture of that name from wallpapers/generate.py.
+For every NAME.toml this writes a color scheme, a Konsole profile, colors for code and a global
+theme that ties them together. To add a theme, add a .toml file. Its wallpaper is the picture of that
+name from wallpapers/generate.py, which has to run before this.
 """
+import base64
+import io
 import json
 import pathlib
 import sys
 import tomllib
 
-from drawing import FALCON, HEIGHT, WIDTH, falcon_color, mix, rgb, scene, svg
+from PIL import Image
+
+from drawing import HEIGHT, WIDTH, falcon_color, mix, rgb, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -33,33 +37,15 @@ def toward_text(t, share):
     return mix(t["ui"]["window"], t["ui"]["text"], share)
 
 
-def line_falcon(t):
-    """The wallpaper with the theme's name: a falcon of lines, without the surrounding svg element."""
-    u, accent = t["ui"], falcon_color(t)
-    ground = mix(u["view"], "#000000", .4) if t["dark"] else mix(u["window"], u["text"], .04)
-    bright = mix(accent, "#FFFFFF", .38) if t["dark"] else mix(accent, "#000000", .12)
-    # One line for every 10 pixels of a full HD screen. Inside the falcon they are thicker, most of
-    # all at its body.
-    faint = "".join(f'<rect y="{y}" width="{WIDTH}" height="2"/>' for y in range(0, HEIGHT, 20))
-    thick = "".join(f'<rect y="{y}" width="{WIDTH}" height="{10.4 - 6.4 * abs(y - 800) / 1120:.1f}"/>'
-                    for y in range(0, HEIGHT, 20))
-    return f'''<defs>
-<linearGradient id="f" x1="1120" y1="0" x2="3500" y2="1520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{mix(accent, ground, .58)}"/><stop offset=".45" stop-color="{accent}"/><stop offset=".7" stop-color="{bright}"/><stop offset="1" stop-color="{mix(accent, ground, .46)}"/></linearGradient>
-<clipPath id="b"><path transform="translate(1120 -192) translate(0 1736) scale(1 -1)" d="{FALCON}"/></clipPath>
-</defs>
-<rect width="{WIDTH}" height="{HEIGHT}" fill="{ground}"/>
-<g fill="{mix(ground, u["text"], .06)}">{faint}</g>
-<g clip-path="url(#b)" fill="url(#f)">{thick}</g>
-'''
-
-
 def preview(t):
     """The theme's wallpaper with a simple drawing of the bar and a window."""
     u = t["ui"]
     apps = "".join(f'<rect x="{80 + i * 165}" y="1990" width="110" height="110" rx="30" fill="{falcon_color(t) if i == 0 else u["muted"]}"/>' for i in range(6))
     text = "".join(f'<rect x="1000" y="{900 + i * 150}" width="{w}" height="56" rx="16" fill="{c}"/>'
                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    ground = scene(t["wallpaper"]) if "sky" in t["wallpaper"] else line_falcon(t)
+    picture = io.BytesIO()
+    Image.open(OUT / f"wallpapers/Valcon{t['wallpaper']['name']}/contents/images/1920x1080.jpg").resize((960, 540), Image.Resampling.LANCZOS).save(picture, "PNG")
+    ground = f'<image width="{WIDTH}" height="{HEIGHT}" href="data:image/png;base64,{base64.b64encode(picture.getvalue()).decode()}"/>'
     bar = "".join(f'<rect x="{x}" y="1960" width="{w}" height="170" rx="46" fill="{u["window"]}" stroke="{toward_text(t, .2)}" stroke-width="6"/>'
                   for x, w in ((30, 1040), (1720, 400), (3310, 500)))
     return svg(ground + f'''{bar}
@@ -164,14 +150,7 @@ def main():
         write(f"color-schemes/{scheme}.colors", color_scheme(t, scheme))
         konsole(t, scheme)
         write(f"org.kde.syntax-highlighting/themes/{scheme}.theme", code(t))
-        light = t["wallpaper"]["name"]
-        drawings = [(scheme, f"Valcon {t['name']}", line_falcon(t))]
-        if "sky" in t["wallpaper"]:
-            drawings.append((f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"])))
-        for folder, title, drawing in drawings:
-            write(f"wallpapers/{folder}/contents/images/3840x2160.svg", svg(drawing))
-            write(f"wallpapers/{folder}/metadata.json", json.dumps({"KPlugin": {
-                "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": folder, "Name": title}}, indent=4) + "\n")
+        picture = f"Valcon{t['wallpaper']['name']}"
         package = f"plasma/look-and-feel/{ident}"
         write(f"{package}/metadata.json", json.dumps({
             "KPackageStructure": "Plasma/LookAndFeel",
@@ -192,7 +171,7 @@ Theme={icons}
 name=valcon-{slug}
 
 [Wallpaper]
-Image=Valcon{light}
+Image={picture}
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
@@ -204,7 +183,7 @@ theme=Valcon
 [KSplash]
 Theme={ident}
 """)
-        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", f"Valcon{light}"))
+        write(f"{package}/contents/layouts/org.kde.plasma.desktop-layout.js", layout.replace("@WALLPAPER@", picture))
         write(f"{package}/contents/previews/preview.svg", preview(t))
 
 

@@ -274,14 +274,15 @@ class Look:
         installed = {p.name.removeprefix("Valcon").lower(): p for p in WALLPAPERS.glob("*") if p.is_dir()}
         found = installed.get(ALIASES.get(word, word))
         if found:
-            return str(found)
+            return str(found.resolve())    # the name of an older picture is a link to a new one
         path = Path(value.strip().strip("'\"")).expanduser()
         if not path.is_absolute():
             path = Path.home() / path
         path = path.resolve()
+        names = sorted(name for name, p in installed.items() if not p.is_symlink())
         starts = PICTURES.get(path.suffix.lower())
         if not path.is_file():
-            raise ValueError(f"there is no picture {path}. Ask the user for its full path. Built in: {', '.join(sorted(installed))}")
+            raise ValueError(f"there is no picture {path}. Ask the user for its full path. Built in: {', '.join(names)}")
         with open(path, "rb") as f:
             head = f.read(64).lstrip()
         if not starts or not head.startswith(starts) or any(ord(c) < 32 for c in str(path)):

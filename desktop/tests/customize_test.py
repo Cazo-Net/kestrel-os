@@ -411,8 +411,8 @@ def main():
         """Wallpapers and the accent color."""
         vm.run("pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
-        check("Lists 21 wallpapers beside the theme's", out.split() == ["22", "theme"], out.replace("\n", " "))
-        for name in ("radar", "paper"):
+        check("Lists 11 wallpapers beside the theme's", out.split() == ["12", "theme"], out.replace("\n", " "))
+        for name in ("blades", "snow"):
             before = vm.rows()
             vm.run(f"valcon-desktop wallpaper {name}")
             changed = vm.wait_for_change(before, 30 * SLOW)

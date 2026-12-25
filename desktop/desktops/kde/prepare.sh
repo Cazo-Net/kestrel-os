@@ -6,10 +6,11 @@ set -eu
 part=$(dirname "$0")
 out=$1
 
+python3 "$part/wallpapers/generate.py" "$out"
+sh "$part/includes/usr/lib/valcon/old-wallpapers" "$out/usr/share/wallpapers"
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
-python3 "$part/wallpapers/generate.py" "$out"
 python3 "$part/terminal/symbols.py" "$out" art/logo.svg
 python3 "$part/fonts/generate.py" "$out" "$part/downloads/HankenGrotesk.ttf"
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
@@ -67,22 +68,10 @@ mkdir -p "$out/usr/share/doc/hanken-grotesk" "$out/usr/share/doc/saira"
 cp "$part/downloads/HankenGrotesk-OFL.txt" "$out/usr/share/doc/hanken-grotesk/copyright"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
-for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
-	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
+for f in "$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do
 	rsvg-convert "$f" -o "${f%.svg}.png"
-	# Most screens need only a quarter of the points. Opening the full picture there takes
-	# four times as long, at the login screen and again when the desktop starts.
-	case $f in */wallpapers/*) rsvg-convert -w 1920 "$f" -o "${f%/*}/1920x1080.png" ;; esac
 	rm "$f"
 done
-# Small versions, for the list in Valcon Customize.
-python3 -I - "$out" <<-'EOF'
-	import pathlib, sys
-	from PIL import Image
-	for picture in pathlib.Path(sys.argv[1]).glob("usr/share/wallpapers/*/contents/images/*.png"):
-	    small = Image.open(picture).convert("RGB").resize((640, 360), Image.Resampling.LANCZOS)
-	    small.save(picture.parent.parent / "screenshot.jpg", quality=88)
-EOF
 
 mkdir -p "$out/usr/share/kwin/scripts/krohnkite"
 python3 -m zipfile -e "$part/downloads/krohnkite.kwinscript" "$out/usr/share/kwin/scripts/krohnkite"

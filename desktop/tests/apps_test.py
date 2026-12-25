@@ -366,7 +366,7 @@ def copy_and_paste(vm, check):
 def files(vm, check):
     native_tests(vm, check, "Files", "files-test")
     copy_and_paste(vm, check)
-    vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; for w in /usr/share/wallpapers/Valcon*; do cp $w/contents/images/*.png ~/Pictures/Site/${w##*/}.png; done; "
+    vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; for w in /usr/share/wallpapers/Valcon*; do cp $w/contents/images/3840x2160.jpg ~/Pictures/Site/${w##*/}.jpg; done; "
            "cp /bin/true ~/Documents/invoice.pdf")
     vm.key("meta_l", "e")
     wait_for_window(vm, "Valcon")

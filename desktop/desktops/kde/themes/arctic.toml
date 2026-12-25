@@ -19,10 +19,5 @@ blue = "#74B8F4"
 magenta = "#B4A4F0"
 cyan = "#5CC8E6"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Frost"
-sky = ["#0B2233", "#1F5870", "#86C9DC"]   # top, middle, horizon
-sun = ["#F4FDFF", "#A9E4F4"]   # top, bottom
-hills = ["#3E7F96", "#1C4A5E", "#11313F", "#0A1F2B"]   # far to near
-lines = "#7FD6EC"
-falcon = "#08202C"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Summit"

@@ -19,8 +19,9 @@ blue = "#7AB0F0"
 magenta = "#C494EC"
 cyan = "#60C8D0"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Sunset"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Desert"
+# The first-start setup still draws its background with these, see setup/background.py.
 sky = ["#4E3734", "#B05D2D", "#F38E2C"]   # top, middle, horizon
 sun = ["#FFB52E", "#F4602A"]   # top, bottom
 hills = ["#5C3C30", "#25242F", "#111825", "#090F1A"]   # far to near

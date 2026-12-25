@@ -28,6 +28,7 @@ list() {
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
+			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
 			desktop/*/includes/*) path=${file#desktop/*/includes} ;;
 			*) stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
@@ -57,6 +58,10 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		cp -r "$top/desktop/apps/traffic" "$1.traffic"
 		make -s -C "$1.traffic" clean install DESTDIR="$1"
 		rm -r "$1.traffic"
+		continue
+	fi
+	if [ "$path" = +wallpapers ]; then    # they are drawn: python3-numpy, python3-pil and librsvg2-bin
+		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
 		continue
 	fi
 	mkdir -p "$1$(dirname "$path")"
