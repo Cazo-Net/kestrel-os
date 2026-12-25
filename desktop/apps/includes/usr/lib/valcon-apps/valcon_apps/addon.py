@@ -20,6 +20,26 @@ class Problem(Exception):
     """Something the user should read, without a traceback."""
 
 
+def plain(error):
+    """What to tell a person about something that went wrong. A Problem was written for people. What the system says about a file or a
+    disk was not: of that, a sentence that a person can act on is said, and the system's own words go to the log for whoever looks for the cause."""
+    if isinstance(error, Problem):
+        return str(error)
+    import errno
+    import sys
+    print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
+    code = getattr(error, "errno", None)
+    if code in (errno.ENOSPC, errno.EDQUOT):
+        return "The disk is full. Make room on it and try again."
+    if code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "A file or folder that is needed for this can't be opened or changed."
+    if code == errno.ENOENT:
+        return "A file that is needed for this is not there any more."
+    if code in (errno.EIO, errno.ESTALE, errno.ENODEV, errno.ENXIO):
+        return "The disk that holds the files did not answer. Is it still connected?"
+    return "Something went wrong. Try again."
+
+
 class Record(dict):
     """What an add-on changed. It is empty while the add-on is not installed."""
 

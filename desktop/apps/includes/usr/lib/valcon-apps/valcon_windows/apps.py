@@ -20,7 +20,7 @@ import threading
 import time
 
 from valcon_apps import progress
-from valcon_apps.addon import Problem, span, telling, waiting
+from valcon_apps.addon import Problem, plain, span, telling, waiting
 from valcon_store import windows
 
 from . import look, seal, support
@@ -433,7 +433,7 @@ def with_proton(app, lock, title, text):
         get_proton(app, lock, f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here." if asked else
                    f"It did not run in Wine. Proton is another way to run it: {support.PROTON_MB} MB, needed only once. {app.name} opens when it is here.")
     except (Problem, OSError) as error:
-        gave_up(app, "Proton could not be fetched", f"{app.name} did not run in Wine, and Proton is another way to run it. {error}")
+        gave_up(app, "Proton could not be fetched", f"{app.name} did not run in Wine, and Proton is another way to run it. {plain(error)}")
         return False
     return True
 
@@ -491,7 +491,7 @@ def followed(app, file):
             over = True
         except (Problem, OSError) as error:
             if not stopped(app):
-                write_down(app, CANT, str(error))
+                write_down(app, CANT, plain(error))
                 raise
         finally:
             if stopped(app) and not over:   # what run() does at its end
@@ -620,7 +620,7 @@ def get_net(app, kind, wanted, late):
                 with span(number / len(versions), (number + 1) / len(versions)):
                     support.add_net(kind, version)
     except (Problem, OSError) as error:
-        tell(".NET could not be fetched", f"{app.name} needs it. {error}")
+        tell(".NET could not be fetched", f"{app.name} needs it. {plain(error)}")
         return False
     finally:
         app.steps.say(step, way=way)   # the program goes on from where it was

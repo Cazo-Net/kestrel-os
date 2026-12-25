@@ -20,7 +20,7 @@ import threading
 import time
 
 from valcon_apps import progress, way
-from valcon_apps.addon import Problem
+from valcon_apps.addon import Problem, plain
 from valcon_windows.guard import Guard
 from valcon_windows.look import clean
 
@@ -284,7 +284,7 @@ def followed(app, file=None):
             raise
         except (Problem, OSError) as error:
             if not progress.stopped():
-                write_down(app, CANT, str(error))
+                write_down(app, CANT, plain(error))
             raise
         finally:
             if progress.stopped() and not app.known.get("worked"):
