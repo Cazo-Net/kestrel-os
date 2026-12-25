@@ -10,10 +10,15 @@
 
 github.com/andybalholm/brotli v1.2.7
 github.com/getkin/kin-openapi v0.149.0
+github.com/go-chi/chi/v5 v5.5.0
 github.com/go-git/go-git/v5 v5.19.2
 github.com/go-jose/go-jose/v4 v4.1.6
 github.com/gobwas/ws v1.6.0
 github.com/klauspost/compress v1.20.2
+github.com/labstack/echo/v4 v4.16.3
+github.com/mark3labs/mcp-go v1.5.1-0.20261109144041-2f5b9637ea84
+github.com/sirupsen/logrus v1.8.3
+github.com/valyala/fasthttp v1.70.0
 github.com/yuin/goldmark v1.7.17
 go.opentelemetry.io/otel/trace v1.47.0
 golang.org/x/crypto v0.60.0
