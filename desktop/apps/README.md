@@ -566,6 +566,9 @@ folders for all other programs.
 - **Search** is always in the top right corner. It finds names below the folder, or in your
   whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- **Connect to a network folder** (in the menu, and on the page Network) opens a folder that Windows or a home server shares, by
+  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers. Where
+  their name isn't found, the IPv4 address works. "Remember password" is still true after the next login.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
@@ -597,6 +600,8 @@ details and the search are Valcon's own.
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.
+- **Network folders:** KDE looks for a password of a Windows folder under the user's name on this computer, so with another name on
+  Windows it asked each time. `files/network.cpp` keeps the name for each computer (in `~/.config/valcon/files.conf`), never the password.
 - Names, and the text in the details, are shown as they are. Characters that would change the
   direction of a name are made visible.
 - The name of a folder never becomes a command: the terminal gets it in quotes, and not at all

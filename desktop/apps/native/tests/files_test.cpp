@@ -4,6 +4,7 @@
 #include "facts.h"
 #include "look.h"
 #include "model.h"
+#include "network.h"
 #include "pane.h"
 #include "places.h"
 #include "previews.h"
@@ -1768,6 +1769,22 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 				keys.insert(k.toString(), a->objectName());
 			}
 		}
+	}
+
+	void foldersOfOtherComputers()
+	{
+		QCOMPARE(Network::address(u" \\\\PC\\My photos#1 "_s), QUrl("smb://pc/My%20photos%231"));
+		QCOMPARE(Network::address("192.168.1.20/Photos"), QUrl("smb://192.168.1.20/Photos"));
+		QCOMPARE(Network::address("sftp://server/folder"), QUrl("sftp://server/folder"));
+		for (const char *wrong : {"", "\\\\", "a b\\c", "file:///etc", "https://example.com/", "javascript://x/", "smb://"})
+			QVERIFY2(Network::address(wrong).isEmpty(), wrong);
+		const QUrl plain("smb://pc/photos");
+		QCOMPARE(Network::withName(plain), plain);
+		Network::rememberName(QUrl("smb://ann%40home@pc/photos"));
+		QCOMPARE(Network::withName(QUrl("smb://pc/music")), QUrl("smb://ann%40home@pc/music"));
+		QCOMPARE(Network::withName(QUrl("smb://bob@pc/music")), QUrl("smb://bob@pc/music"));
+		QCOMPARE(Network::withName(QUrl("smb://other/music")), QUrl("smb://other/music"));
+		QCOMPARE(Network::withName(QUrl("smb:/")), QUrl("smb:/"));
 	}
 
 	void disksInPlainWords()

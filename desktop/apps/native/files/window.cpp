@@ -3,6 +3,7 @@
 #include "details.h"
 #include "facts.h"
 #include "look.h"
+#include "network.h"
 #include "places.h"
 #include "quick.h"
 #include "settings.h"
@@ -38,12 +39,14 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
@@ -52,6 +55,7 @@
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QProcess>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QSlider>
 #include <QStackedWidget>
@@ -483,6 +487,9 @@ void Window::buildActions()
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
 	});
+	add(s("connect"), s("Connect to a network folder …"), s("folder-remote"), {}, [this] {
+		connectFolder();
+	});
 	add(s("find"), s("Search"), s("edit-find"), {key("Ctrl+F")}, [this] {
 		if (pane()->isFinding() && !pane()->isSearch() && pane()->field()->hasFocus()) {
 			pane()->endSearch();
@@ -749,7 +756,7 @@ void Window::buildMenu()
 	order->addSeparator();
 	order->addAction(act("reverse"));
 	m_menu->addSeparator();
-	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "reload", "terminal-here", "", "quit"})
+	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "connect", "reload", "terminal-here", "", "quit"})
 		*name ? m_menu->addAction(act(name)) : (void)m_menu->addSeparator();
 	connect(m_menu, &QMenu::aboutToShow, this, [this] {
 		m_new->checkUpToDate();
@@ -925,12 +932,19 @@ void Window::connectPane(Pane *p)
 		}
 		if (p == pane())
 			moved();
-		p->setProperty("offered", false);
+		const bool overview = Network::isOverview(p->url());	// looking for computers takes long
+		if (overview)
+			offerChanges(p);
+		p->setProperty("offered", overview);
 	});
 	connect(p->model(), &FolderModel::listed, this, [this, p] {	// by then the disks are known, also in a new window
 		if (!p->property("offered").toBool())
 			offerChanges(p);
 		p->setProperty("offered", true);	// not again each time something changes in there
+		if (const QUrl url = p->url(); !m_keep.isEmpty() && url.host() == m_keep.host() && url.path() == m_keep.path()) {
+			m_keep.clear();
+			m_model->addPlace(p->title(), url.adjusted(QUrl::RemovePassword), QStringLiteral("folder-remote"));
+		}
 	});
 	m_fields->addWidget(p->field());
 	connect(p, &Pane::fileAsked, this, [this](const KFileItem &item) {
@@ -977,6 +991,12 @@ void Window::connectPane(Pane *p)
 void Window::offerChanges(QPointer<Pane> pane)
 {
 	const QUrl folder = pane->url();
+	if (Network::isOverview(folder)) {
+		pane->notice()->offer(QStringLiteral("You can open a shared folder by its address."), QStringLiteral("Connect"), [this] {
+			connectFolder();
+		});
+		return;
+	}
 	struct stat s;
 	const QByteArray path = QFile::encodeName(folder.toLocalFile());
 	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
@@ -1001,6 +1021,43 @@ void Window::offerChanges(QPointer<Pane> pane)
 			}
 		});
 	});
+}
+
+/** Valcon's firewall drops the answers with which computers of Windows show themselves, so there has to be a way by hand. */
+void Window::connectFolder()
+{
+	auto *dialog = new QDialog(this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(QStringLiteral("Connect to a network folder"));
+	auto *address = new QLineEdit;
+	address->setPlaceholderText(QStringLiteral("\\\\computer\\folder"));
+	address->setAccessibleName(QStringLiteral("Address of the folder"));
+	auto *hint = Look::label(QStringLiteral("Type the name of the computer and of the folder it shares. If the name isn't found, use the computer's number instead, "
+											"such as 192.168.1.20/Photos. Windows shows it in its settings under Network, as the IPv4 address."), Look::Normal, true);
+	hint->setWordWrap(true);
+	auto *keep = new QCheckBox(QStringLiteral("Keep it in the list on the left"));
+	keep->setChecked(true);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
+	ok->setText(QStringLiteral("Connect"));
+	ok->setEnabled(false);
+	connect(address, &QLineEdit::textChanged, ok, [ok](const QString &text) {
+		ok->setEnabled(!Network::address(text).isEmpty());
+	});
+	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	connect(dialog, &QDialog::accepted, this, [this, address, keep] {
+		const QUrl url = Network::address(address->text()).adjusted(QUrl::StripTrailingSlash);
+		m_keep = keep->isChecked() ? url : QUrl();
+		go(url);
+	});
+	auto *layout = new QVBoxLayout(dialog);
+	layout->addWidget(address);
+	layout->addWidget(hint);
+	layout->addWidget(keep);
+	layout->addWidget(buttons);
+	dialog->setMinimumWidth(460);
+	dialog->open();
 }
 
 // Tabs

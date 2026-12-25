@@ -87,6 +87,7 @@ private:
 	QAction *add(const QString &name, const QString &text, const QString &icon, const QList<QKeySequence> &keys, std::function<void()> then, bool files = false);
 	void connectPane(Pane *pane);
 	void offerChanges(QPointer<Pane> pane);
+	void connectFolder();
 	void apply(Pane *pane);
 	void eachPane(const std::function<void(Pane *)> &then);
 
@@ -144,6 +145,7 @@ private:
 	QTimer m_soon;
 	QUrl m_measured;
 	QString m_ejected;
+	QUrl m_keep;	// goes into the list of places once it has opened
 	bool m_wantsPlaces, m_wantsDetails, m_atStart = false;
 	int m_room = 0;	// that the buttons need with their words
 	int m_erasing = 0;	// jobs

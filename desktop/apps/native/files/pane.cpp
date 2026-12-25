@@ -1,6 +1,7 @@
 #include "pane.h"
 
 #include "look.h"
+#include "network.h"
 #include "previews.h"
 #include "start.h"
 #include "window.h"
@@ -118,6 +119,7 @@ Pane::Pane(KFilePlacesModel *places, QWidget *parent)
 	connect(m_model, &FolderModel::redirected, this, [this](const QUrl &url) {
 		if (m_at < 0)
 			return;
+		Network::rememberName(url);
 		m_stops[m_at].url = url;
 		Q_EMIT moved();
 	});
@@ -203,6 +205,8 @@ QString Pane::titleOf(const QUrl &url)
 		return QStringLiteral("Trash");
 	if (url.scheme() == QLatin1String("recentlyused"))
 		return url.path() == QLatin1String("/locations") ? QStringLiteral("Recent locations") : QStringLiteral("Recent files");
+	if (Network::isOverview(url))
+		return url.scheme() == QLatin1String("remote") ? QStringLiteral("Network") : QStringLiteral("Shared folders");
 	const QString name = url.adjusted(QUrl::StripTrailingSlash).fileName();
 	if (!name.isEmpty())
 		return Look::plain(name, 60);
@@ -225,7 +229,7 @@ void Pane::leave()
 
 void Pane::go(const QUrl &target, const QList<QUrl> &choose)
 {
-	const QUrl url = target.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments);
+	const QUrl url = Network::withName(target.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments));
 	if (!url.isValid() || url.isEmpty())
 		return;
 	if (url == this->url()) {
@@ -571,6 +575,8 @@ void Pane::say()
 		text = QStringLiteral("Nothing found");
 	} else if (!m_model->filter().isEmpty()) {
 		text = QStringLiteral("No name in this folder has “%1” in it").arg(Look::plain(m_model->filter(), 60));
+	} else if (m_at >= 0 && Network::isOverview(url())) {
+		text = QStringLiteral("No other computer shows itself here");
 	} else if (m_notice->isHidden() && m_at >= 0) {
 		text = isTrash() ? QStringLiteral("The trash is empty") : QStringLiteral("This folder is empty");
 	}
