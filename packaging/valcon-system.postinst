@@ -21,6 +21,10 @@ if [ -d /run/systemd/system ]; then
 	systemctl try-restart systemd-udevd.service || true
 	udevadm trigger --subsystem-match=misc --subsystem-match=hidraw || true
 	systemctl daemon-reload
+	# Debian's own update of one of them may have restarted it just before its account was there.
+	for unit in bluetooth.service wpa_supplicant.service; do
+		! systemctl -q is-failed $unit || { systemctl reset-failed $unit; systemctl start $unit || true; }
+	done
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
 
