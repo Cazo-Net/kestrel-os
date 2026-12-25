@@ -16,8 +16,9 @@ from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-# The pages about bug bounties and the report are loaded where they are used, because most starts of Recon don't need them.
-from . import explain, findings, settings
+# The pages about bug bounties and the finished report are loaded where they are used, because most starts of Recon don't need them.
+from . import drafts, explain, findings, settings
+from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
@@ -299,7 +300,6 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def write_about(self, i):
         """The report that an issue has already, or a new one that begins with what the scan said."""
-        from . import drafts
         new = drafts.from_issue(i)
         self.write(next((d for d in drafts.every(self.space.folder) if (d.issue, d.given) == (new.issue, new.given)), new))
 
@@ -311,8 +311,6 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_drafts(self):
         """The hunter's reports to this program."""
-        from . import drafts
-        from .hunt_look import ReportRow
         self.clear_panel()
         self.picked = ("drafts", None)
         self.add_back("Back", "")
@@ -533,7 +531,6 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_report(self, path=None):
         from . import report
-        from .hunt_look import ReportRow
         self.clear_panel()
         self.picked = ("report", None)
         brand, found = settings.load(), findings.ranked(self.space)
@@ -600,7 +597,6 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
-        from . import drafts
         shown = drafts.mask("\n".join(i["shown"]))
         refs = "\n".join([*i.get("numbers", []), *i["links"]])
         self.write_finding({"title": i["title"], "severity": i["severity"], "about": i["about"], "fix": i["fix"], "steps": findings.first_step(i), "proof": shown, "refs": refs}, issue=i)
@@ -921,7 +917,6 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_overview(self):
         r, issues = self.recon, self.recon.issues
         if r.program:
-            from . import drafts
             self.add(ui.box(surface.Button("The rules", self.show_rules, "book"), surface.Button("New report", lambda: self.write(drafts.Draft()), "plus"), 1, across=True, gap=10))
         if not r.started:
             self.add(label("Ready to scan", "heading"), ui.points(
@@ -956,7 +951,6 @@ class Window(ui.ThemeWatch, QMainWindow):
         found, day = self.recon.news()
         if not found:
             return
-        from .hunt_look import ReportRow
         parts = [label(f"New since {day}", "heading")]
         for name in sorted(found, key=sort_name)[:20]:
             parts.append(ReportRow(name, ", ".join(found[name][:4]), self.recon.severity(name) or "", action=lambda n=name: self.pick(n)))
