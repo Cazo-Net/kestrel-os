@@ -1039,6 +1039,8 @@ class SettingsTest(unittest.TestCase):
                                  ("uninstalling an app", "Valcon Store"),
                                  ("My train's wifi has no login page", "Sign in to a network"),
                                  ("sshd error from host " * 60 + "How do I take a screenshot?", "[Ss]creenshot"),
+                                 ("How do I open a terminal as administrator?", "valcon admin"),
+                                 ("can I install powershell", "valcon install powershell"),
                                  ("How do I confirm a SQL injection?", "sqlmap -r")):
             with self.subTest(question):
                 self.assertRegex(knowledge.lookup(question, folder), answer)
