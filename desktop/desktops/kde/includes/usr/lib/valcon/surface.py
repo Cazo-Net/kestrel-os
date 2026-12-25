@@ -409,7 +409,13 @@ class Tile(Reached, QAbstractButton):
 
 
 def badge(paint, box, icon, tones, on=False, size=19):
-    """A drawing on a small square of its own. on fills the square with the accent color."""
+    """A drawing on a small square of its own. on fills the square with the accent color.
+
+    A program by others has a QIcon, its own icon, in place of a drawing's name. It fills the square.
+    """
+    if isinstance(icon, QIcon):
+        icon.paint(paint, box.toAlignedRect())
+        return
     paint.setRenderHint(QPainter.RenderHint.Antialiasing)
     path = outline(box, 9, 9)
     if on:
