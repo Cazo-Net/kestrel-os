@@ -742,7 +742,8 @@ class Proton(ContainerCase):
         (fixes / "gamefixes-egs").mkdir(parents=True)
         (fixes / "gamefixes-egs/umu-1174180.py").touch()
         (fixes / "umu-database.csv").write_text("TITLE,STORE,CODENAME,UMU_ID\nRed Dead Redemption 2,none,none,umu-1174180\n"
-                                                "Red Dead Redemption 2,egs,Heather,umu-1174180\nGod of War Ragnarök,egs,45,umu-2322010\nShort\n")
+                                                "Red Dead Redemption 2,egs,Heather,umu-1174180\nGod of War Ragnarök,egs,45,umu-2322010\nShort\n"
+                                                "Middle-earth™: Shadow of War™,gog,1,umu-356190\n", encoding="utf-8")
 
     def pack(self, umu):
         """Serve small archives instead of the real ones, and return what would be asked for."""
@@ -791,6 +792,8 @@ class Proton(ContainerCase):
         self.have()
         self.assertEqual(self.proton.fixes("red dead  redemption 2"), ("umu-1174180", "egs"))  # where the fix is
         self.assertEqual(self.proton.fixes("God of War: Ragnarok"), ("umu-2322010", "egs"))
+        for name in ("Middle-earth: Shadow of War", "Middle-Earth™ Shadow of War™"):  # nobody types these signs
+            self.assertEqual(self.proton.fixes(name), ("umu-356190", "gog"))
         for name in ("Another game", "", "!"):
             self.assertEqual(self.proton.fixes(name), ("umu-default", "none"))
         for name, store in (("Battle.net", "battlenet"), ("EA app", "ea"), ("EAapp", "ea"), ("Ubisoft Connect", "ubisoft")):
@@ -799,7 +802,8 @@ class Proton(ContainerCase):
     def test_the_name_is_guessed_from_the_file(self):
         for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
                            "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
-                           "/a/Battle.net-Setup.exe": ("Battle.net", True)}.items():
+                           "/a/Battle.net-Setup.exe": ("Battle.net", True), "/a/Dead Space/bin/x64/ds.exe": ("Dead Space", False),
+                           "/a/Control/Binaries/Win64/Control-Win64-Shipping.exe": ("Control", False)}.items():
             self.assertEqual(self.proton.guess(file), told)
         file = self.home / "Downloads/AssaultCube_v1.3.0.2_LockdownEdition.exe"
         file.parent.mkdir()

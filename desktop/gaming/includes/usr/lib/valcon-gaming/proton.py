@@ -43,6 +43,7 @@ STORES = {"battlenet": "battlenet", "eaapp": "ea", "ubisoftconnect": "ubisoft"}
 # Programs that come with games but don't start them.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|report|update|helper|service|readme|manual|"
                      r"support|website|web site|license|eula|folder|app recovery", re.I)
+INNER = re.compile(r"bin|binaries|win(?:32|64|gdk)|x(?:86|64)|release|retail", re.I)  # folders inside a game's own
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
 
 
@@ -115,7 +116,7 @@ def fetch_battlenet():
 
 def plain(name):
     """A name without what people write differently: marks, spaces, and large or small letters."""
-    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name).casefold())
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name.replace("™", "")).casefold())  # it would become "tm"
 
 
 def fixes(name):
@@ -151,7 +152,8 @@ def guess(file):
     installs = file.suffix.lower() == ".msi" or bool(re.search(word, file.stem, re.I)) or made_by_an_installer(file)
     # A game that is installed already lies in a folder with its name, but not in one where downloads end up.
     own = installs or file.parent in (HOME, HOME / "Downloads", HOME / "Desktop")
-    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else file.parent.name
+    folder = next(folder.name for folder in file.parents if not INNER.fullmatch(folder.name))
+    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else folder
     name = re.sub(r"[ _]+", " ", re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)).strip(" -.")
     name = name or file.parent.name
     return name.title() if name.islower() else name, installs
