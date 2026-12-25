@@ -90,6 +90,8 @@ class Restart(unittest.TestCase):
                 self.assertTrue(updates.restart())
                 os.utime(library, (0, 0))                # from before this start
                 self.assertFalse(updates.restart())
+                os.utime(library, (2 ** 32, 2 ** 32))    # the clock was wrong then
+                self.assertFalse(updates.restart())
                 asked.touch()                            # a new Linux
                 self.assertTrue(updates.restart())
 

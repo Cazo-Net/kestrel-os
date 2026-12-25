@@ -189,7 +189,8 @@ def main():
         check(calm=False)
     else:
         remind()
-        if time.time() - load().get("finished", 0) > EVERY and not on_battery():
+        # A clock that was set back can have put the last check into the future.
+        if not 0 <= time.time() - load().get("finished", 0) <= EVERY and not on_battery():
             check(calm=True)
 
 

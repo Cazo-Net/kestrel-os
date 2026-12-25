@@ -87,6 +87,18 @@ class Watch(unittest.TestCase):
             subprocess.run(["sh", "-c", script], env={"PATH": f"{place}:/usr/bin:/bin"}, check=True, timeout=20)
             self.assertEqual((place / "log").read_text().count("told"), 2)
 
+    def test_a_clock_that_was_set_back(self):
+        with tempfile.TemporaryDirectory() as place:
+            place = pathlib.Path(place)
+            (place / "dbus-monitor").write_text('#!/bin/sh\nnow=$(/bin/date +%s)\necho "signal time=$((now + 90000)).5"\nsleep 1\necho "signal time=$((now + 1)).5"\n')
+            (place / "date").write_text(f"#!/bin/sh\n[ -e {place}/wrong ] || {{ touch {place}/wrong; exec /bin/date -d tomorrow +%s; }}\nexec /bin/date +%s\n")
+            (place / "tell").write_text(f"#!/bin/sh\necho told >> {place}/log\n")
+            for name in ("dbus-monitor", "date", "tell"):
+                (place / name).chmod(0o755)
+            script = (PROGRAM / "print-watch").read_text().replace("/usr/lib/valcon-settings/print-tell", str(place / "tell"))
+            subprocess.run(["sh", "-c", script], env={"PATH": f"{place}:/usr/bin:/bin"}, check=True, timeout=20)
+            self.assertEqual((place / "log").read_text().count("told"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
