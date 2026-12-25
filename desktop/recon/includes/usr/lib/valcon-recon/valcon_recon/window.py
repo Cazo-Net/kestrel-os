@@ -716,7 +716,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         """
         self.clear_panel()
         if key and not issue:
-            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone"))]}
+            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone") and key[:3] not in self.recon.several)]}
             self.unsaved[key] = f
         key = key or (tuple(findings.origin(issue)) if issue else number)
         self.picked = ("finding", key)
@@ -812,7 +812,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                     if number:
                         findings.put(self.space, number, new)
                     else:
-                        if key and sum(findings.kind(i) == list(key[:3]) for i in self.recon.issues) > 1:
+                        if key and key[:3] in self.recon.several:
                             new["from"] = [list(key)]
                         self.space.add_finding(new)
                         self.space.log("finding added", finding=new)

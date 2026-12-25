@@ -9,6 +9,7 @@ ieee-data
 libbpf1
 libloc-database
 libnotify-bin
+librsvg2-common
 libzxcvbn0
 openssh-client
 pkexec

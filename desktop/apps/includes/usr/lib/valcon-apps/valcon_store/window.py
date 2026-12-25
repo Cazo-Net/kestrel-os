@@ -22,6 +22,7 @@ from valcon_windows import look as windows_file
 from valcon_windows import support
 
 from . import catalog, devices, finding, look, pictures, ratings, trouble, windows
+from .debian import KEEP
 
 HERE = Path(__file__).parent
 WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
@@ -954,9 +955,9 @@ class Window(QMainWindow):
         item, o = self.item, self.chosen(self.item)
         self.start_removing(item, o)
 
-    def start_removing(self, item, o):
+    def start_removing(self, item, o, *more):
         way = {"debian": ROOT, "package": ROOT, "windows": WINDOWS, "file": LINUX}.get(o["source"], WORKER)
-        self.start(Job([*way, "remove", "--all" if way is WINDOWS and o["ref"] == "support" else o["ref"]], "remove", item, o, self.changed))
+        self.start(Job([*way, "remove", *more, "--all" if way is WINDOWS and o["ref"] == "support" else o["ref"]], "remove", item, o, self.changed))
 
     def doubt(self):
         if self.sure:
@@ -969,7 +970,7 @@ class Window(QMainWindow):
             return False
         if not self.stays:
             try:
-                self.stays = dict.fromkeys(PART_OF_VALCON.read_text().split())
+                self.stays = dict.fromkeys(PART_OF_VALCON.read_text().split()) | dict.fromkeys(KEEP, True)
             except OSError:
                 self.stays = {"": None}
         name = o["ref"]
@@ -986,7 +987,7 @@ class Window(QMainWindow):
 
     def launch(self, item, o):
         if o["source"] == "flathub":
-            QProcess.startDetached("/usr/bin/flatpak", ["run", app_id(o["ref"])])
+            self.run(Job([*WORKER, "launch", o["ref"]], then=lambda job: self.launched(job, item, o)))
         elif o["source"] == "windows":
             app = for_windows.App(o["ref"])
             QProcess.startDetached(*self.apart("start", app.key, "0") if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
@@ -996,6 +997,10 @@ class Window(QMainWindow):
             program = o["ref"] if o["source"] == "valcon" else item.app["launch"].removesuffix(".desktop")
             QProcess.startDetached("/usr/bin/kstart", ["--application", program])
         self.notice.say(f"Opening {ui.plain(item.name, 40)}")
+
+    def launched(self, job, item, o):
+        if job.answer.get("error"):
+            self.notice.say(f"{ui.plain(item.name, 40)} didn't start", trouble.words(job.answer), "Try again", self.again(lambda: self.launch(item, o)), stay=True)
 
     # What is known about an app.
 
@@ -1032,7 +1037,11 @@ class Window(QMainWindow):
                 self.got_facts(package, {"error": True})
                 return
             facts["version"] = re.sub(r"^\d+:|[+~](dfsg|ds|git|really|repack).*|-[^-]*$", "", said.get("Version", ""))
-            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package], listed)
+            self.ask(["/usr/bin/python3", "-I", str(HERE / "debian.py"), "wants", package], wanted)
+
+        def wanted(rows):
+            more = json.loads(rows[0])["wants"] if rows else []
+            self.ask(["/usr/bin/apt-get", "install", "--print-uris", "-qq", "--", package, *more], listed)
 
         def listed(rows):
             sizes = [l.split()[2] for l in rows if l.startswith("'") and len(l.split()) > 2]
@@ -1188,6 +1197,9 @@ class Window(QMainWindow):
                 self.notice.say(f"{name} is up to date" if job.kind == "update" else f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready",
                                 "It works in the terminal." if job.item.app["kind"] == "package" and job.kind == "install" else "",
                                 "Open" if opens else "", self.again(lambda: self.launch(job.item, job.offer)))
+        elif answer.get("open"):
+            self.notice.say(f"{name} is still open", "What you haven't saved in it is lost when it is closed.", "Remove it anyway",
+                            self.again(lambda: self.start_removing(job.item, job.offer, "--close")), stay=True)
         elif answer.get("error"):
             again = {"install": lambda: self.install(job.item, job.offer), "remove": lambda: self.start_removing(job.item, job.offer),
                      "update": lambda: self.update_app(job.item, job.offer)}[job.kind]

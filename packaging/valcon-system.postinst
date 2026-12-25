@@ -46,6 +46,9 @@ install -D -m 755 "$new/xdg-open" /usr/local/bin/xdg-open
 # Debian starts thermald before the login screen. See valcon-background.target.
 [ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
 
+# Steam's own controller settings, where they are switched on: the list of controllers may have grown.
+[ ! -e /etc/udev/rules.d/71-valcon-steam-controllers.rules ] || /usr/lib/valcon-settings/admin controllers on || true
+
 # Sound on laptops with SoundWire.
 /usr/lib/valcon/sound-profiles
 

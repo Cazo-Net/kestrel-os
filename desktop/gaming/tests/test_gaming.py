@@ -497,6 +497,16 @@ class Library(ContainerCase):
         (drive / "steamapps/appmanifest_40.acf").symlink_to(gone)  # can't be read
         self.assertEqual(sorted((game.key, game.name) for game in self.code.in_steam()), [("10", "Red Rock"), ("20", '"Glow" \\ Ball')])
 
+    def test_a_pipe_in_the_place_of_a_file_of_steam_does_not_stop_the_window(self):
+        self.code.STEAM.mkdir()
+        os.mkfifo(self.code.STEAM / "libraryfolders.vdf")
+        os.mkfifo(self.code.STEAM / "appmanifest_10.acf")
+        found = []
+        look = threading.Thread(target=lambda: found.append((self.code.libraries(), self.code.in_steam())), daemon=True)
+        look.start()
+        look.join(5)
+        self.assertEqual(found, [([self.code.STEAM], [])])
+
     def test_game_mode_is_said_once_for_all_programs_of_a_game(self):
         script(self.home / "busctl", f'echo "$@" >> {self.home}/said')
         self.enterContext(mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.home), PATH=f"{self.home}:{os.environ['PATH']}"))

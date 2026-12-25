@@ -40,6 +40,8 @@ if "slow" in "".join(refs): say(percent=10); time.sleep(3 if "short" in refs[0] 
 if "broken" in "".join(refs): say(error="<b>Something odd</b>"); sys.exit(1)
 if "refused" in "".join(refs): say(error="This app doesn't fit beside: chat", final=True); sys.exit(1)
 if job == "updates" and log.with_name("offline").exists(): say(error="No such ref", offline=True); sys.exit(1)
+if "unsaved" in "".join(refs) and job == "remove" and "--close" not in refs: say(error="It is still open.", open=True); sys.exit(1)
+if "failing" in "".join(refs) and job == "launch": say(error="no runtime"); sys.exit(1)
 if "failing" in "".join(refs) and job == "update": say(error="Hash sum mismatch"); sys.exit(1)
 if "dismissed" in "".join(refs): print("Error executing command as another user: Not authorized", file=sys.stderr); sys.exit(127)
 if "nobody" in "".join(refs): print("Error executing command as another user: No authentication agent found.", file=sys.stderr); sys.exit(127)
@@ -74,9 +76,12 @@ ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub
            entry("music", "Music", "flathub", "app/a.Music/x86_64/stable", False, False, ["Audio"], homepage="file:///etc/passwd", about="<b>bold</b> text"),
            entry("broken", "Broken"), entry("refused", "Refused"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
            entry("short", "Short", "flathub", "app/a.slowshort/x86_64/stable", True), entry("plain", "Plain"),
-           entry("failing", "Failing", "flathub", "app/a.failing/x86_64/stable", True), entry("frozen", "Frozen", "flathub", "app/a.frozen/x86_64/stable", True),
+           entry("open", "Open one", "flathub", "app/a.unsaved/x86_64/stable", True), entry("failing", "Failing", "flathub", "app/a.failing/x86_64/stable", True), entry("frozen", "Frozen", "flathub", "app/a.frozen/x86_64/stable", True),
            entry("org.openrgb.openrgb", "OpenRGB", "flathub", "app/org.openrgb.OpenRGB/x86_64/stable", True),
            *(entry(f"game{n}", f"Game {n:02}", categories=["Game"]) for n in range(25))]
+
+
+LAUNCH = window.Window.launch  # the tests put another one in its place
 
 
 class TestWindow(unittest.TestCase):
@@ -572,6 +577,25 @@ class TestWindow(unittest.TestCase):
         self.wait()
         self.assertIn("root remove chat", self.log())
         self.assertEqual(self.w.notice.words, "Chat is removed")
+
+    def test_remove_an_app_that_is_open(self):
+        self.w.installed = {("flathub", "app/a.unsaved/x86_64/stable")}
+        self.open("Open one")
+        self.pill("Remove").click()
+        self.pill("Yes, remove it").click()
+        self.wait()
+        self.assertEqual((self.w.notice.words, self.w.notice.pill.text()), ("Open one is still open", "Remove it anyway"))
+        self.w.notice.pill.click()
+        self.wait()
+        self.assertEqual(self.w.notice.words, "Open one is removed")
+        self.assertIn("flathub remove --close app/a.unsaved/x86_64/stable", self.log())
+
+    def test_an_app_that_does_not_start(self):
+        self.open("Failing")
+        LAUNCH(self.w, self.w.item, self.w.item.offers[0])
+        self.assertEqual(self.w.notice.words, "Opening Failing")
+        self.until(lambda: self.w.notice.words == "Failing didn't start")
+        self.assertEqual((self.w.notice.more, self.w.notice.pill.text()), ("no runtime", "Try again"))
 
     def test_closing_finishes_the_work(self):
         self.open("Short")
