@@ -17,6 +17,9 @@ STATUS = {"Supported": "runs", "Running": "runs", "Denied": "refuses", "Broken":
 LEAGUES = re.compile(r"\((FACEIT|ESEA|ESL|ESGPLAY|Esportal|ChallengerMode|GamersClub)\)")
 # What the notes say about a game that wants to check the whole start of the computer.
 LOCKED = re.compile(r"measured boot|kernel lockdown", re.I)
+# Notes that help nobody who wants to play: titles of guides, tests before the release, and tricks that can cost the account.
+USELESS = re.compile(r"guide|how to run|(recommended|requires?) (tweaks|workaround)|workaround for|files exist|(custom|patched) wine|proton build|enabled on|"
+                     r"unreleased|closed (beta|play)|open beta|in CBT|speculative|own risk|posing|SteamDeck=", re.I)
 SAME = {"Valve Anti-Cheat": "VAC", "Punkbuster": "PunkBuster", "EA anticheat": "EA Anti-Cheat", "Vanguard": "Riot Vanguard", "Uncheater": "UNCHEATER",
         "Crackproof": "CrackProof", "RICOCHET": "Ricochet"}
 
@@ -27,7 +30,9 @@ def entry(game):
     if status == "runs" and any(LOCKED.search(note[0]) for note in game["notes"]):
         status = "locked"
     guards = [SAME.get(name, name) for name in game["anticheats"] if name != "PlayStation Overlay"]
-    return [" ".join(game["name"].split()), status, guards, stores.get("steam", ""), (stores.get("epic") or {}).get("namespace", "")]
+    notes = [" ".join(note[0].split()) for note in game["notes"] if status in ("runs", "locked") and note[0].strip() and not USELESS.search(note[0])]
+    told = [" ".join(game["name"].split()), status, guards, stores.get("steam", ""), (stores.get("epic") or {}).get("namespace", "")]
+    return told + ([notes] if notes else [])
 
 
 def main(source):
@@ -35,7 +40,7 @@ def main(source):
     games = sorted((entry(game) for game in told if not LEAGUES.search(game["name"])), key=lambda game: game[0].casefold())
     changed = max(game["dateChanged"][:10] for game in told if game["dateChanged"])
     head = {"from": "https://areweanticheatyet.com", "copyright": "2021 Starz0r, Curve", "license": "MIT", "changed": changed,
-            "fields": ["name", "status", "anti-cheat", "number in Steam", "namespace at Epic"]}
+            "fields": ["name", "status", "anti-cheat", "number in Steam", "namespace at Epic", "notes, if there are any"]}
     lines = ",\n".join(json.dumps(game, ensure_ascii=False) for game in games)
     OUT.write_text(json.dumps(head, indent=1)[:-2] + ',\n "games": [\n' + lines + "\n]}\n")
     print(f"{len(games)} games, last change {changed}")

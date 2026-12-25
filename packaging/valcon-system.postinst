@@ -36,6 +36,9 @@ fi
 # Debian starts thermald before the login screen. See valcon-background.target.
 [ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
 
+# Laptops with a GTX 16 or RTX 20 and NVIDIA's driver from before 26 December 2026: the card may switch off while it is idle.
+python3 -c 'import sys; sys.path.insert(0, "/usr/lib/valcon-apps"); from valcon_graphics import drivers; drivers.save_battery()' || true
+
 # Ready-made machines from before 24 December 2026, 08:17 UTC: leave out the kernel's check of its clocks, which can
 # stand still in the first second of a start on a very slow machine. See desktop/vm/setup-disk.sh.
 if [ -z "$2" ] && [ -f /etc/default/grub.d/virtual-machine.cfg ] && [ ! -e /etc/default/grub.d/virtual-machine-clock.cfg ]; then

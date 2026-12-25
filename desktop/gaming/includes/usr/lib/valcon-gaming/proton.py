@@ -17,6 +17,7 @@ import tempfile
 import time
 import unicodedata
 
+import bridges
 from games import look_after, wine_servers
 from valcon_apps.addon import Problem, download, say, span, tell
 from valcon_apps.launch import fastest
@@ -59,7 +60,7 @@ def current():
 
 
 def environment(folder, number="umu-default", store="none"):
-    return {**os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
+    return {**bridges.environment(), **os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
 
 
 def fetch():

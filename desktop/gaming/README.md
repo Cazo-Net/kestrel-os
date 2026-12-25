@@ -14,6 +14,11 @@ account of its own for games. The image contains no part of Steam.
   away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
+- **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
+  monitor that can do it, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
+- **Frame limit** offers what fits your monitors. With variable refresh, the highest limit is three frames below the
+  monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
+  later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
 - If your graphics card needs another driver for games, Valcon Gaming has a button for it.
 - **Remove Steam** in the same window deletes it, its games and what only it needed.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
@@ -42,6 +47,29 @@ The sandbox leaves this open:
 - **Other programs that use X11.** Steam needs X11, where a program can watch the keys and windows of
   the others. Programs that use Wayland, as Valcon's own do, are safe from that.
 
+### What Valcon sets for games
+
+These two are on for everyone from the start of the computer, so they also help games in Steam on your own desktop, in Heroic, and other Windows programs.
+
+- **`ntsync`**, a part of Linux 7.3 that Debian makes and signs. With it the threads of a Windows game wait for each other as in Windows.
+  Valve's [Proton 11](https://github.com/ValveSoftware/wine/blob/proton_11.0/server/inproc_sync.c) and GE-Proton use it
+  by themselves when it is there. Every program on the computer can open it. Debian's Linux 6.12 doesn't have it, and
+  starts as usual. `PROTON_NO_NTSYNC=1 %command%` as a launch option in Steam leaves it out for one game.
+- **No brake for split locks.** Some games, such as [God of War](https://github.com/doitsujin/dxvk/issues/2938), use memory in a way that newer
+  processors report to Linux. Linux then [holds the game back on purpose](https://lwn.net/Articles/911219/), so that
+  one program can't slow down the others. Valcon turns that brake off
+  ([`split_lock_mitigate`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysctl/kernel.rst)), so a program on
+  this computer could use it to make the whole computer slow. It gives no access to anything. Security mode turns the brake on again.
+
+These two start with each login ([60-valcon-games.conf](includes/usr/lib/environment.d/60-valcon-games.conf)). They were not tried with a
+real graphics card:
+
+- **10 GB for finished shaders.** The graphics driver builds each shader of a game once and keeps it on the disk, but by default only
+  1 GB for all games together. When that is full, a game stutters again while it builds the lost ones anew. Drawn
+  by the processor, 150 shaders took 80 ms each the first time, 1.5 ms from the store, and 85 ms again when the store was too
+  small. It is a limit, so nothing is reserved. Steam uses stores of its own for its games when it prepares their shaders.
+- **The pointer on AMD cards** with variable refresh is drawn by the card again, as in newer versions of KDE.
+
 The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
 Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
 
@@ -66,7 +94,6 @@ no extra package source: just this small tool, the windows and the menu entries.
 | The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
 | Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
 | Debian's `mangohud` | It limits and counts the frames of games | Removed |
-| `/etc/modules-load.d/valcon-gaming.conf`, which loads Debian's `ntsync` with the computer | Threads of Windows games wait for each other faster. Linux 7.3 has it. Debian's 6.12 doesn't, and starts as usual | Removed |
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
@@ -93,7 +120,7 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
   in the middle.
 - **Monitor** shows how many frames a second the display runs at. KDE starts every display at
   its highest speed. If yours can wait for each frame of a game (variable refresh, FreeSync,
-  G-Sync Compatible), that is switched on once, for full-screen games.
+  G-Sync Compatible), you can switch that off and on here.
 - **Frame limit** and **Frame counter** work at once, also in a running game. `Right Shift` +
   `F12` shows and hides the counter. Both are the first lines of
   `~/.config/MangoHud/MangoHud.conf`; the rest of that file is yours. They work in games that
@@ -126,6 +153,11 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
   **Remove it** takes all of it away, also the saves in it. Each game also has an entry in the applications menu.
 - The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
   a game that hangs.
+
+- **Easy Anti-Cheat and BattlEye** need Valve's part for Linux beside Proton, if the game's maker allows Linux at all. Steam finds
+  it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
+  Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow
+  Linux, the window says that instead. See [bridges.py](includes/usr/lib/valcon-gaming/bridges.py).
 
 This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
 
@@ -167,6 +199,8 @@ in the list in Valcon Settings.
 
 - **The list** has 1,095 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
   players keep, so it can be wrong or late. The window shows its day. `make-anticheat-list` makes it again. Nothing is asked over the network.
+- **What players say about it** are their notes from the same list, such as "Works on the EVRIMA Branch". Some are years old. Notes about
+  tricks that can cost the account are left out. Where players say that only the copy from Steam runs, the window doesn't lead to Epic's.
 - **A file** is recognized by Steam's or Epic's note beside it, by its product name, or by its own. An anti-cheat that lies beside a game which is not on
   the list counts too: then the window says how many other games with it run. Files are only read, never started. In a folder with many
   programs, such as Downloads, the neighbors say nothing.
@@ -282,8 +316,15 @@ SHA-256. The user accepts Valve's terms with Valve.
 
 ## Not included
 
-- `steam-devices`, which some controllers need for extras such as motion. It lets any program
-  of the active user create virtual keyboards and mice. Common controllers work without it.
+- `steam-devices`. It lets any program of the active user create virtual keyboards and mice, so a game could type into other windows.
+  Who wants it anyway turns on **Steam's own controller settings** in Valcon Settings, **Controllers**. It is off at first.
+  Common controllers work without it, as Linux itself knows them. What is missing until then:
+  - **Steam's own controller settings**, such as other buttons or a stick as a mouse. Steam
+    [makes a virtual controller](https://github.com/flathub/com.valvesoftware.Steam/wiki) for that. If a controller does nothing in a
+    game, switch Steam Input off for that game: **Properties**, **Controller**.
+  - Extras such as motion and touchpads that Steam reads from the controller itself.
+  - Only half of the package, without the virtual devices, would be worse: Linux
+    [takes its own controller away](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-steam.c) when Steam opens Valve's Steam Controller directly.
 
 ## Test
 
@@ -301,7 +342,12 @@ installed, and closing a game that hangs. Small test programs drew with Direct3D
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
 started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
-big game, no sign-in and no graphics card** was tested. `ntsync` was loaded in Debian's 7.3.4 kernel in QEMU, not used by a game.
+big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
+GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on without it. No real game was measured with them.
+
+**The anti-cheats' parts for Linux** were tried on 25 December 2026 with the real umu-launcher, Valve's container and GE-Proton, and an empty folder in
+the place of Valve's part. Windows programs then had it among the folders where they look for their libraries, also from another disk. Without
+Valcon's help they didn't. The real parts need a Steam account to download, so **no game with an anti-cheat was played**.
 
 **Epic's anti-cheat service** 0.1.7 was tried on 24 December 2026 in QEMU, with Secure Boot, a virtual TPM and IOMMU, in the locked start of Debian's 7.3.8
 kernel. `valcon-gaming anticheat` got it from Epic. In the gaming account, and in a sandbox closed like Heroic's, Epic's program then said

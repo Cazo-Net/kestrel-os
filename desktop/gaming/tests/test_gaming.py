@@ -90,6 +90,8 @@ class Gaming(AddonCase):
 
         # Removal must not depend on anything in the account's home folder, where a game can delete it.
         self.assertEqual(sh("runuser -u gaming -- find /home/gaming -mindepth 1 -delete").returncode, 0)
+        # Add-ons from before 25 December 2026 also left this file, which Valcon has for everyone now.
+        pathlib.Path("/etc/modules-load.d/valcon-gaming.conf").write_text("ntsync\n")
         self.works(tool("remove", "--delete-games"))
         self.same_as(self.before)
 
@@ -221,11 +223,25 @@ class Gaming(AddonCase):
         first, second = frames.monitors(json.dumps({"outputs": outputs}))
         self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
         self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        self.assertEqual(frames.limits([]), [0, 30, 60])
+        self.assertEqual(frames.limits([second], 75), [0, 30, 60, 75])  # also one that the user typed
+        first.speed = first.fastest  # just below that, or it can't wait for the game, as it does from the next one on
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 141])
+        self.assertEqual(frames.limits([second, first]), [0, 30, 60, 120, 141])  # the faster one counts too
         frames.prepare()
-        frames.prepare()  # must not switch it on again, if the user switched it off
+        frames.follow_games()  # must not switch it on again, if the user switched it off
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 144])
         first.use_fastest()
         calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
         self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
+
+        frames.SEEN.unlink()
+        always = frames.Monitor("DP-1", 2560, 1440, 144, 144, "b", True)
+        with mock.patch.object(frames, "ask", return_value=[always]):
+            frames.follow_games()  # leaves a monitor alone that waits already, also outside of games
+        self.assertEqual((len((folder / "calls").read_text().splitlines()), frames.seen()), (len(calls) + 2, ["DP-1"]))
+        with mock.patch.object(frames.subprocess, "run", side_effect=subprocess.TimeoutExpired("kscreen-doctor", 5)):
+            self.assertEqual((frames.ask(), always.follow(True)), ([], False))  # KDE is too busy to answer
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
@@ -748,6 +764,77 @@ class Proton(ContainerCase):
         file.write_bytes(b'MZ name="Nullsoft.NSIS.exehead"')  # an installer that doesn't say so in its name
         self.assertEqual(self.proton.guess(file), ("AssaultCube", True))
 
+    def steam_has(self, *parts, state=4, library=None):
+        """Put Valve's parts for Linux of the anti-cheats where Steam does. A library is a folder for games on another disk."""
+        import bridges
+        steam = self.home / "steam"
+        self.enterContext(mock.patch.object(bridges.steam, "STEAM", steam))
+        self.enterContext(mock.patch.object(bridges, "HOME", self.home))
+        (steam / "steamapps").mkdir(parents=True, exist_ok=True)
+        (steam / "steamapps/libraryfolders.vdf").write_text(f'"libraryfolders"\n{{\n"0"\n{{\n"path"\t\t"{library or steam}"\n}}\n}}\n')
+        for bridge in bridges.BRIDGES:
+            if bridge.guard in parts:
+                place = (library or steam) / "steamapps/common" / f"Proton {bridge.guard} Runtime"
+                (place / bridge.inside).mkdir(parents=True)
+                (place.parents[1] / f"appmanifest_{bridge.number}.acf").write_text(
+                    f'"AppState"\n{{\n"appid"\t\t"{bridge.number}"\n"StateFlags"\t\t"{state}"\n"installdir"\t\t"{place.name}"\n}}\n')
+        return bridges
+
+    def test_proton_is_told_where_the_anti_cheats_parts_are(self):
+        self.have(f'echo "$PROTON_EAC_RUNTIME|$PROTON_BATTLEYE_RUNTIME|$PRESSURE_VESSEL_FILESYSTEMS_RO" >> {self.home}/told')
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        disk = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.steam_has()
+        self.proton.run([game.key])
+        self.steam_has("Easy Anti-Cheat")
+        self.proton.run([game.key])
+        shutil.rmtree(self.home / "steam")
+        self.steam_has("BattlEye", library=disk)
+        self.proton.run([game.key])
+        battleye = disk / "steamapps/common/Proton BattlEye Runtime"
+        self.assertEqual((self.home / "told").read_text().splitlines(), [
+            "||", f"{self.home}/steam/steamapps/common/Proton Easy Anti-Cheat Runtime||", f"|{battleye}|{battleye}"])
+        with mock.patch.dict(os.environ, PROTON_BATTLEYE_RUNTIME="/own"):  # what the user has set stays
+            self.assertEqual(self.proton.environment(game.folder)["PROTON_BATTLEYE_RUNTIME"], "/own")
+
+    def test_a_part_that_is_still_downloading_does_not_count(self):
+        bridges = self.steam_has("Easy Anti-Cheat", state=1026)
+        self.assertEqual(bridges.environment(), {})
+
+    def test_a_note_can_not_lead_out_of_steam_s_folder(self):
+        bridges = self.steam_has("Easy Anti-Cheat")
+        note = self.home / "steam/steamapps/appmanifest_1826330.acf"
+        for folder in ("..", "../../../elsewhere", "/etc"):
+            (self.home / "steam/steamapps/common" / folder / "v2/lib64").mkdir(parents=True, exist_ok=True) if folder[0] != "/" else None
+            note.write_text(f'"StateFlags" "4"\n"installdir" "{folder}"\n')
+            self.assertEqual(bridges.environment(), {})
+
+    def test_the_anti_cheat_of_a_game_is_found_far_from_its_launcher(self):
+        bridges = self.steam_has("BattlEye")
+        game = self.proton.add("Star Citizen", "/setup.exe", True)
+        inside = game.folder / "drive_c/Program Files/Roberts Space Industries"
+        for name in ("RSI Launcher/RSI Launcher.exe", "StarCitizen/LIVE/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"):
+            (inside / name).parent.mkdir(parents=True)
+            (inside / name).touch()
+        self.assertEqual([part.guard for part in bridges.missing(game.folder, inside / "RSI Launcher/RSI Launcher.exe")], ["Easy Anti-Cheat"])
+        other = self.home / "Other"  # it was never installed, but only unpacked
+        (other / "BattlEye").mkdir(parents=True)
+        (other / "Other.exe").write_bytes(b"MZ")
+        game = self.proton.add("Other", other / "Other.exe", False)
+        self.assertEqual([part.guard for part in bridges.used_by(game.folder, game.start)], ["BattlEye"])
+        self.assertEqual(bridges.missing(game.folder, game.start), [])
+
+    def test_a_large_game_does_not_hold_up_the_window(self):
+        bridges = self.steam_has()
+        game = self.proton.add("Large", "/large.exe", False)
+        for number in range(60):
+            (game.folder / f"drive_c/Large/{number}/a/b/c").mkdir(parents=True)
+        (game.folder / "drive_c/Large/z/BattlEye").mkdir(parents=True)
+        with mock.patch.object(bridges, "FOLDERS", 20), mock.patch.object(bridges.os, "scandir", wraps=os.scandir) as asked:
+            bridges.used_by(game.folder)
+        self.assertLessEqual(asked.call_count, 20)
+
     def test_a_game_is_installed_and_then_played(self):
         self.have(f"""echo "$1|$WINEPREFIX|$GAMEID|$STORE|$PWD" >> {self.home}/started
             menu="$WINEPREFIX/drive_c/users/steamuser/Desktop"; mkdir -p "$menu"; cd "$menu"
@@ -1222,6 +1309,37 @@ class Window(WindowCase):
         self.press("Remove it")
         self.assertFalse(game.folder.exists())
         self.assertIn("Add a game from its installer", self.reads())
+
+    def test_the_gaming_home_gets_an_anti_cheat_s_part_through_steam(self):
+        self.windows_games()
+        (self.place / "ready-proton").touch()
+        import bridges
+        missing = self.enterContext(mock.patch.object(bridges, "missing", return_value=[bridges.BRIDGES[0]]))
+        ready = self.enterContext(mock.patch.object(self.steam, "ready", return_value=False))
+        self.enterContext(mock.patch.object(self.steam, "running", return_value=None))
+        self.proton.add("Star Citizen", self.file, False)
+        self.window.come("proton")
+        self.assertIn("Star Citizen uses Easy Anti-Cheat.", self.reads())
+        self.press("Get it in Steam")
+        self.assertIn("Get Steam first. It brings Easy Anti-Cheat's part for Linux.", self.reads())
+        ready.return_value = True
+        self.answers()
+        self.window.come("proton")
+        self.press("Get it in Steam")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play steam://install/1826330")
+        self.answers()
+        self.window.come("proton")
+        self.press("Play without it")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton star-citizen")
+        missing.return_value = []
+        self.window.come("proton")
+        self.assertIn("Star Citizen is ready.", self.reads())
+        missing.return_value = [bridges.BRIDGES[1]]
+        self.proton.add("Destiny 2", self.file, False)
+        self.window.come("proton")
+        self.assertIn("Destiny 2 is ready. Its maker doesn't allow Linux online.", self.reads())
 
     def test_the_gaming_home_shows_which_shooters_run(self):
         self.go_home()

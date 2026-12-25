@@ -605,13 +605,18 @@ class Segments(Reached, QWidget):
     def __init__(self, options, room=32):
         """room is the space around the words of each."""
         super().__init__()
-        self.options = list(options)
-        self.at = -1
+        self.room = room
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_options(options)
+
+    def set_options(self, options):
+        self.options, self.at = list(options), -1
         measure = QFontMetrics(QApplication.font())
-        self.widths = [measure.horizontalAdvance(words) + room for _value, words in self.options]
+        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
+        self.updateGeometry()
+        self.update()
 
     def sizeHint(self):
         return QSize(sum(self.widths) + 2, 32)

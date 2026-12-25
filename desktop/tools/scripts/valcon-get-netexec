@@ -2,6 +2,37 @@
 # Install NetExec (the network execution tool, "nxc"). NetExec is free and open, but it
 # bundles third-party Windows helpers whose licences do not let Valcon redistribute them,
 # so it is installed from its own source instead of built into the image. Needs the internet.
-set -e
-echo "Installing NetExec from PyPI with pipx..."
-exec pkexec sh -c 'PIPX_HOME=/opt/valcon-netexec PIPX_BIN_DIR=/usr/local/bin pipx install netexec && echo "NetExec is installed. Run it with: nxc"'
+#
+# Everything is pinned, because it is installed for the whole system: the libraries by the
+# checksums in /usr/share/valcon-tools/netexec, and what comes from GitHub by its commit.
+set -eu
+version=1.6.0
+locks=/usr/share/valcon-tools/netexec
+home=/opt/valcon-netexec
+
+if [ "$(id -u)" != 0 ]; then
+	echo "Installing NetExec $version (about 200 MB, asks for your password)..."
+	exec pkexec /usr/bin/valcon-get-netexec
+fi
+umask 022
+rm -rf "$home" /usr/local/bin/nxc /usr/local/bin/nxcdb
+trap 'rm -rf "$home"; echo "NetExec was not installed. Is this computer online?" >&2' EXIT
+# Debian's python3-netifaces is used, because the one from PyPI needs a compiler.
+python3 -m venv --system-site-packages "$home"
+pip() { "$home/bin/python" -I -m pip --disable-pip-version-check --quiet --quiet "$@"; }
+echo "Downloading and checking its libraries. This takes a minute or two..."
+pip install --require-hashes --only-binary :all: -r "$locks/build.lock"
+pip install --require-hashes --no-deps --no-build-isolation -r "$locks/requirements.lock"
+echo "Downloading NetExec..."
+# Without this, the build looks for the version in NetExec's whole history.
+export POETRY_DYNAMIC_VERSIONING_BYPASS=$version
+pip install --no-deps --no-build-isolation \
+	"impacket @ git+https://github.com/fortra/impacket@0b1d15555abfcc71c9990b84e7a50d5008488107" \
+	"pynfsclient @ git+https://github.com/Pennyw0rth/NfsClient@4cefeb605c80a3369de3126016b77839149b8433" \
+	"netexec @ git+https://github.com/Pennyw0rth/NetExec@0642779621e8ceb6435f2a384af9d63016ed3552"
+# It makes its settings folder as soon as it is loaded; the user gets an own one.
+HOME=$home "$home/bin/python" -I -c "import nxc.netexec" >/dev/null
+rm -rf "$home/.nxc"
+trap - EXIT
+for name in nxc nxcdb; do ln -sf "$home/bin/$name" "/usr/local/bin/$name"; done
+echo "NetExec $version is installed. Open it with: nxc"

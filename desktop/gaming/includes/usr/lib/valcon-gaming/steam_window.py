@@ -25,8 +25,6 @@ from valcon_apps.job import Job
 from valcon_apps.ui import surface
 from valcon_graphics import cards, drivers
 
-LIMITS = (0, 30, 60, 120, 144)
-
 
 class Window(ui.ThemeWatch, QWidget):
     def __init__(self):
@@ -52,7 +50,7 @@ class Window(ui.ThemeWatch, QWidget):
         card = cards.fastest()
         needs = bool(drivers.for_games()) and not drivers.waiting()
         limit, shown = frames.hud()
-        self.limit = surface.Segments([(n, str(n) if n else "None") for n in sorted({*LIMITS, limit})], room=22)
+        self.limit = surface.Segments([(n, str(n) if n else "None") for n in frames.limits(frames.ask(), limit)], room=22)
         self.limit.show_value(limit)
         self.limit.chosen.connect(lambda n: frames.set_hud(n, frames.hud()[1]))
         counter = surface.Switch("Frame counter")

@@ -22,11 +22,12 @@ Count the suffix up with each update. `update-files.sh --list` names what will b
 Monitor changed, the second command compiles it and needs `clang gcc make libbpf-dev`.
 
 The first command builds the packages of KDE that open programs sooner; `update-files.sh --built` names them.
-`valcon-system` needs at least these versions, so an update from Debian can still replace them. When a patch
+`valcon-system` recommends at least these versions, so an update from Debian can still replace them. When a patch
 changes, count up `~valcon1` in that `build.sh`, or no installed system gets the change.
 
 After going back, `valcon-undo` refuses exactly the versions that were undone, these packages among them. Such a
-system gets the next `valcon-system` only when `~valcon1` was counted up too, or after `valcon-undo allow`.
+system gets the next `valcon-system` all the same, and these packages when `~valcon1` was counted up, or after
+`valcon-undo allow`.
 
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
 to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a

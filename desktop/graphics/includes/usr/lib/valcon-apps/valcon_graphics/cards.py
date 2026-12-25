@@ -9,7 +9,8 @@ NVIDIA, AMD, INTEL, VMWARE = 0x10de, 0x1002, 0x8086, 0x15ad
 VIRTUAL = {VMWARE, 0x80ee, 0x1234, 0x1af4, 0x1b36, 0x1414}  # then VirtualBox, QEMU and Hyper-V
 # NVIDIA's device numbers rise with each generation. Maxwell (GTX 750) needs its driver 580, and so does
 # everything up to Volta. The current driver starts with Turing (GTX 16, RTX 20).
-MAXWELL, TURING = 0x1340, 0x1e00
+MAXWELL, TURING, AMPERE = 0x1340, 0x1e00, 0x2200
+LAPTOPS = {"8", "9", "10", "14", "30", "31", "32"}  # DMI chassis types, tablets and 2-in-1s included
 # AMD's RDNA graphics, 10.1.0 in the kernel's notation. Blender renders on these and newer ones.
 FIRST_RENDERING = 100100
 
@@ -54,6 +55,12 @@ def cards():
         found.append(Card(maker + (marketing[1] if marketing else text or "Graphics card"), vendor, device,
                           (place / "driver").resolve().name if (place / "driver").exists() else ""))
     return found
+
+
+def stays_awake():
+    """True in a laptop with an NVIDIA card that switches off while it is idle, but only when its driver is told to."""
+    kind = pathlib.Path("/sys/class/dmi/id/chassis_type")
+    return kind.exists() and kind.read_text().strip() in LAPTOPS and any(c.nvidia and TURING <= c.device < AMPERE for c in cards())
 
 
 def fastest(found=None):

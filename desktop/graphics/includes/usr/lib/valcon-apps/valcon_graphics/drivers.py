@@ -68,6 +68,7 @@ NVIDIA_WARNINGS = (
     f"You need to restart the computer afterwards. {BLACK}",
     "You accept NVIDIA's terms with NVIDIA, not with CAZO NET.",
     "If a client's rules forbid closed software on this computer, don't add this.")
+BATTERY = "nvidia-battery.conf"  # only for laptops whose card needs it
 NVIDIA_TERMS = "https://www.nvidia.com/en-us/drivers/nvidia-license/"
 # nvidia-driver draws, for the desktop and games. nvidia-driver-cuda computes, for Blender.
 # openssl makes the key that signs the driver. dkms goes on without it, and Secure Boot refuses the result.
@@ -86,7 +87,7 @@ NVIDIA = Driver(
         *BUILT_HERE),
     warnings=NVIDIA_WARNINGS,
     terms=NVIDIA_TERMS,
-    files=files("nvidia", ("nvidia.sources", source("nvidia"))))
+    files=files("nvidia", ("nvidia.sources", source("nvidia")), (BATTERY, "/etc/modprobe.d/valcon-nvidia-battery.conf")))
 NVIDIA_580 = Driver(
     name="nvidia-580",
     title="NVIDIA's driver for older cards",
@@ -213,7 +214,8 @@ def install(driver, live=False, without_card=False):
         say(f"\n== Getting {driver.short}")
         addon.apt("update")
         for name, target in driver.files.items():
-            addon.put(DATA / name, target)
+            if name != BATTERY or cards.stays_awake():
+                addon.put(DATA / name, target)
         names = [*driver.packages]
         if driver.nvidia:
             names.append(CORE)  # the headers in Debian fit its newest kernel, so that has to come along
@@ -238,6 +240,13 @@ def install(driver, live=False, without_card=False):
         approve()
     else:
         say("Restart the computer to use it." + (f" {BLACK}" if driver.nvidia else ""))
+
+
+def save_battery():
+    """Give a driver from before 26 December 2026 the setting that a new one gets. Updates of Valcon call this."""
+    target = pathlib.Path(NVIDIA.files[BATTERY])
+    if NVIDIA.record().get("finished") and not target.exists() and cards.stays_awake():
+        addon.put(DATA / BATTERY, target)
 
 
 def next_core():
