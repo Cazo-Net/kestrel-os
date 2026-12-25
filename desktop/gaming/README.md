@@ -53,7 +53,7 @@ These two are on for everyone from the start of the computer, so they also help 
 - **No brake for split locks.** Some games, such as [God of War](https://github.com/doitsujin/dxvk/issues/2938), use memory in a way that newer
   processors report to Linux. Linux then [holds the game back on purpose](https://lwn.net/Articles/911219/), so that
   one program can't slow down the others. Valcon turns that brake off
-  ([`split_lock_mitigate`](https://www.kernel.org/doc/html/latest/admin-guide/sysctl/kernel.html#split-lock-mitigate-x86-only)), so a program on
+  ([`split_lock_mitigate`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysctl/kernel.rst)), so a program on
   this computer could use it to make the whole computer slow. It gives no access to anything. Security mode turns the brake on again.
 
 The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
