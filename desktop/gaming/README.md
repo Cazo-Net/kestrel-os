@@ -101,7 +101,7 @@ no extra package source: just this small tool, the windows and the menu entries.
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
-| A **Gaming mode** menu entry that locks the work desktop and then opens the login screen | The gaming mode is one click away, and nobody can use the open desktop meanwhile. If the desktop does not lock, the login screen does not open | Removed |
+| A hidden menu entry in place of the one from Debian's package, and the button **Go to the gaming account** in Valcon Gaming, which locks the work desktop and then opens the login screen | The menu shows Steam once. The gaming mode is one click away in Valcon Gaming, and nobody can use the open desktop meanwhile. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
 
 The packages for Steam are a download of 135 MB and take 540 MB. Steam itself downloads 1 GB

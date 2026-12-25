@@ -38,6 +38,7 @@ class Outside:
 
 class Launcher:
     OPEN = "play "  # the part of the command in front of the key
+    WINDOW = ""  # the class of its windows, where it differs from the entry's name: the bar finds the entry and its icon by it
 
     def __init__(self, key, name, app, comment, wanted, window, source=()):
         self.KEY, self.NAME, self.app, self.comment = key, name, app, comment
@@ -89,7 +90,8 @@ class Launcher:
         MENU.mkdir(parents=True, exist_ok=True)
         (MENU / f"{self.app}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName={self.NAME}\nComment={self.comment}\n"
-            f"Exec=valcon-gaming {self.OPEN}{self.KEY} %U\nIcon={self.app}\nCategories=Game;\nMimeType=x-scheme-handler/{self.KEY};\n")
+            f"Exec=valcon-gaming {self.OPEN}{self.KEY} %U\nIcon={self.app}\nCategories=Game;\nMimeType=x-scheme-handler/{self.KEY};\n"
+            + f"StartupWMClass={self.WINDOW}\n" * bool(self.WINDOW))
         say(f"\n{self.NAME} is ready.")
 
     def run(self, links):
