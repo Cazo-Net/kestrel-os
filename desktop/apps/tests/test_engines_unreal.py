@@ -4,6 +4,7 @@
 Epic gives the real file only to people who signed in. The ones here are small and made with its layout, so they say nothing
 about how the real editor runs.
 """
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -169,6 +170,25 @@ class Unreal(unittest.TestCase):
         (unreal.HOME / ".new-cut").mkdir()
         unreal.remove()
         self.assertFalse(unreal.HOME.exists())
+
+    def test_an_interruption_that_python_ignores(self):
+        """While a helper process starts, Python drops the exit that the signal raises."""
+        make(self.zip)
+        child = os.fork()
+        if not child:
+            def lost():
+                try:
+                    unreal.stop()
+                except SystemExit:
+                    pass
+            pool = concurrent.futures.ProcessPoolExecutor
+            try:
+                with mock.patch.object(concurrent.futures, "ProcessPoolExecutor", side_effect=lambda *a: lost() or pool(*a)):
+                    unreal.install()
+            finally:
+                os._exit(3)
+        os.waitpid(child, 0)
+        self.assertEqual([*unreal.HOME.iterdir()], [])
 
     def test_projects_of_the_user_are_never_removed(self):
         make(self.zip)
