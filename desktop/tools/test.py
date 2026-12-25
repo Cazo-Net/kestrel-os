@@ -167,6 +167,8 @@ def main():
         time.sleep(1)
         commands = tests(d)
         assert set(commands) == set(listed), f"tests and tools.list differ: {set(commands) ^ set(listed)}"
+        examples = {l.split("|")[0] for l in (here / "examples.list").read_text().splitlines() if l and l[0] != "#"}
+        assert examples == set(listed), f"examples.list and tools.list differ: {examples ^ set(listed)}"
         env = {**os.environ, "HOME": d, "TERM": "dumb"}
         for name in a.tool or listed:
             command, pattern = commands[name]
