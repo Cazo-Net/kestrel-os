@@ -26,6 +26,7 @@ from valcon_apps.addon import Problem
 from valcon_store import windows
 
 from . import look, seal, support
+from .guard import Guard
 
 APPS = support.PLACE / "apps"
 HOME = pathlib.Path.home()
@@ -351,16 +352,11 @@ def look_after(app, order, base, file, folder):
     except subprocess.SubprocessError:
         links.close()
         raise Problem("This Linux can't keep programs for Windows apart from the rest. It takes version 6.12 or newer, with Landlock.") from None
-    over = threading.Event()
 
-    def watch():
-        """What a program saves must not be able to run outside the seal."""
-        pause = 0
-        while not over.wait(pause):
-            began = time.monotonic()
-            seal.not_executable(FILES)
-            pause = max(2, 50 * (time.monotonic() - began))
-    threading.Thread(target=watch, daemon=True).start()
+    def trapped():
+        sealed.kill()
+        tell(f"{app.name} was closed", "It left something in your folder Windows that would have run without protection. That can't run any more.")
+    watch = Guard(FILES, support.PLACE, trapped)
     with socket.socket(socket.AF_UNIX) as knocks, sealed:
         knocks.bind(str(place))
         knocks.listen()
@@ -416,8 +412,7 @@ def look_after(app, order, base, file, folder):
             links.close()
             sealed.kill()
             sealed.wait()
-            over.set()
-            seal.not_executable(FILES)
+            watch.close()
     if sealed.returncode == NO_SCREEN:
         raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made

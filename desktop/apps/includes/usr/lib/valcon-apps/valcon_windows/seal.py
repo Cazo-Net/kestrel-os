@@ -10,7 +10,6 @@ import pathlib
 import re
 import shutil
 import socket
-import stat
 import subprocess
 import tempfile
 
@@ -83,26 +82,6 @@ def start(command, **options):
     finally:
         for file in files:
             file.close()
-
-
-def not_executable(folder):
-    """Take the right to be run from all files in the folder that programs share with the user. A file that looks like a document but starts
-    something would else run outside the seal. Only open folders are used, so a program can't put a link in the way."""
-    for _place, _folders, files, at in os.fwalk(folder):
-        for name in files:
-            try:
-                if not (mode := os.stat(name, dir_fd=at, follow_symlinks=False).st_mode) & 0o111 or not stat.S_ISREG(mode):
-                    continue
-                file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=at)
-            except OSError:
-                continue
-            try:
-                if stat.S_ISREG(mode := os.fstat(file).st_mode):
-                    os.fchmod(file, stat.S_IMODE(mode) & ~0o111)
-            except OSError:
-                pass
-            finally:
-                os.close(file)
 
 
 def close_sockets_and_keys():
