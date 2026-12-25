@@ -170,7 +170,8 @@ class Broken(unittest.TestCase):
     def test_quiet_for_an_hour_after_another_time_zone(self):
         """The window stays open while its own page Time and language sets the zone."""
         self.addCleanup(time.tzset)
-        with mock.patch.dict(os.environ, TZ="UTC"):
+        keep = lambda *said: config("plasmanotifyrc", f"[DoNotDisturb]\nUntil={said[-1]}\n")     # not every test system has KDE's program for it
+        with mock.patch.dict(os.environ, TZ="UTC"), mock.patch.object(notifications, "write", keep):
             time.tzset()
             os.environ["TZ"] = "Asia/Tokyo"     # 9 hours later
             done = []
