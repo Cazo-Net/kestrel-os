@@ -1,5 +1,6 @@
 """The targets that a client has approved, and the check that every command must pass."""
 import datetime
+import functools
 import ipaddress
 import re
 import socket
@@ -16,6 +17,7 @@ class ScopeError(Exception):
     """A target that is malformed or not approved."""
 
 
+@functools.lru_cache(1 << 16)     # each check of a target reads every entry of the scope again
 def parse_host(text):
     """Return an address, a network or a lower-case host name."""
     text = text.strip().lower()

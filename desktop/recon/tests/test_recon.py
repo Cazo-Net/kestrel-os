@@ -415,7 +415,7 @@ class Scripted:
     close = stop
 
 
-class Window(Base):
+class Screen(Base):
     def spin(self, until, seconds=10):
         end = time.time() + seconds
         while time.time() < end and not until():
@@ -439,6 +439,8 @@ class Window(Base):
         app.processEvents()
         return " | ".join(x.text() for x in w.side.findChildren(kind) if x.isVisible())
 
+
+class Window(Screen):
     def test_it_asks_before_it_connects(self):
         self.scan({"www.example.com": ["93.184.216.34"], "b.example.com": ["192.168.1.1"]})
         with mock.patch.object(window.QTimer, "singleShot") as later:   # a slow computer would be too late to look
@@ -539,6 +541,187 @@ class Window(Base):
             w.views.choose(i)
             self.assertFalse(w.grab().isNull())
         self.assertLess(time.time() - started, 5)
+
+
+class Counted(list):
+    looks = 0       # how often somebody went through all of it
+
+    def __iter__(self):
+        self.looks += 1
+        return super().__iter__()
+
+
+class Large(Screen):
+    """A company with thousands of hosts. These count the work, because how long it takes differs between computers."""
+
+    def company(self, count=1500, issues=0):
+        """A finished scan of that many hosts, each with an address of its own and one web server."""
+        r = self.scan({f"h{i}.example.com": [f"9.0.{i // 250}.{i % 250 + 1}"] for i in range(count)})
+        r.approve(set(r.hosts), "quick", "100")
+        for i in range(count):
+            r.feed(PORTS, json.dumps({"host": f"h{i}.example.com", "ip": f"9.0.{i // 250}.{i % 250 + 1}", "port": 443}))
+        for i in range(issues):
+            r.feed(CHECKS, self.issue(i))
+        for s in core.STAGES:
+            r.finish(s, "done")
+        return r
+
+    def issue(self, i):
+        return json.dumps({"template-id": "t", "host": f"h{i}.example.com", "port": "443", "matched-at": f"https://h{i}.example.com/",
+                           "info": {"name": "Something", "severity": "low"}})
+
+    def output(self, w, lines):
+        """Let the window believe that a tool runs and has printed this."""
+        w.runner, w.stage = mock.Mock(), CHECKS
+        w.source, w.rest, w.offset = self.space.runs_dir / "009-nuclei.txt", b"", 0
+        w.source.write_text("\n".join(lines))
+        self.addCleanup(setattr, w, "runner", None)
+
+    def test_scanners_are_held_to_thousands_of_addresses(self):
+        # naabu, httpx and nuclei read 4096 lines of the hosts file. They would ask DNS for the names after them, and go wherever it says.
+        count = 5000
+        r = core.Recon(self.space)
+        r.begin()
+        for i in range(count):
+            r.add_host(f"h{i}.example.com").update(state="live", chosen=True, addresses=[f"9.0.{i // 250}.{i % 250 + 1}", f"2606:2800::{i + 1:x}"])
+        _, targets = r.command(PORTS)
+        record = self.space.run(1, ["cat", "/etc/hosts", spaces.TARGETS], targets, 60)
+        self.assertEqual((record["result"], record["targets"]), ("exit 0", targets))
+        seen, tested = {}, []
+        for part in self.space.output(1).split("127.0.0.1 localhost\n")[1:]:
+            lines = part.splitlines()
+            pins = [text.split() for text in lines if " " in text]
+            self.assertLess(len(pins) + 1, 4096)
+            seen |= {name: [a for a, n in pins if n == name] for name in {n for _, n in pins[:3]}}
+            here = [text for text in lines if " " not in text]
+            self.assertLessEqual({t for t in here if t.startswith("h")}, {n for _, n in pins})
+            tested += here
+        self.assertEqual(sorted(tested), sorted(targets))
+        self.assertTrue(all(found == r.hosts[name]["addresses"] for name, found in seen.items() if name != "localhost"))
+
+    def test_a_part_that_fails_makes_the_run_fail(self):
+        self.space.pins = {f"h{i}.example.com": [f"9.0.{i // 250}.{i % 250 + 1}"] for i in range(5000)}
+        code = f"import sys; first = 'h0.example.com' in open({spaces.TARGETS!r}).read().split(); print(first); sys.exit(3 * first)"
+        self.assertEqual(self.space.run(1, ["python3", "-c", code], list(self.space.pins), 60)["result"], "exit 3")
+        self.assertEqual(self.space.output(1).split(), ["True", "False"])
+
+    def test_the_scope_is_not_read_again_for_each_name(self):
+        scope = self.space.scope
+        with mock.patch.object(ipaddress, "ip_network", wraps=ipaddress.ip_network) as read:
+            for i in range(500):
+                scope.check(f"new{i}.example.com")
+        self.assertLess(read.call_count, 600)       # once for each name, and at most once for each entry
+
+    def test_a_port_does_not_go_through_all_hosts(self):
+        r = self.company(50)
+
+        class Hosts(dict):
+            looks = 0
+
+            def items(self):
+                Hosts.looks += 1
+                return super().items()
+        r.hosts = Hosts(r.hosts)
+        for i in range(50):
+            self.assertEqual(r.feed(PORTS, json.dumps({"host": f"h{i}.example.com", "ip": f"9.0.0.{i + 1}", "port": 80})), [f"h{i}.example.com"])
+        self.assertLess(Hosts.looks, 3)
+        r.feed(DNS, json.dumps({"host": "h1.example.com", "a": ["9.0.0.1"]}))       # an address that changes is noticed
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "h0.example.com", "ip": "9.0.0.1", "port": 8080})), ["h0.example.com", "h1.example.com"])
+
+    def test_a_host_does_not_go_through_all_issues(self):
+        r = self.company(200, issues=100)
+        r.issues = Counted(r.issues)
+        for i in range(200):
+            r.feed(CHECKS, self.issue(i))
+            self.assertEqual(r.severity(f"h{i}.example.com"), "low")
+        self.assertEqual(len(r.issues), 200)
+        self.assertLess(r.issues.looks, 5)
+
+    def test_the_scan_before_is_read_once(self):
+        r = self.company(20)
+        r.started = "2026-12-01T10:00:00+01:00"
+        r.save()
+        r.begin()
+        r.done["dns"] = "done"
+        with mock.patch.object(core.json, "loads", wraps=json.loads) as read:
+            for _ in range(5):
+                self.assertEqual(r.news()[1], "2026-12-01")
+        self.assertEqual(read.call_count, 1)
+
+    def test_long_output_is_read_in_parts(self):
+        self.company()
+        w = self.open(None)
+        self.output(w, [self.issue(i) for i in range(1500)])
+        w.advance = mock.Mock()
+        with mock.patch.object(window, "PART", 5000), mock.patch.object(window, "MOMENT", 0):
+            self.assertFalse(w.read())
+            self.assertLess(len(w.recon.issues), 100)       # the window can look after the user now
+            w.on_ended({"result": "exit 0"})
+            w.advance.assert_not_called()
+            self.spin(lambda: w.advance.called)
+        self.assertEqual((len(w.recon.issues), w.recon.done["checks"]), (1500, "done"))
+
+    def test_a_slow_refresh_leaves_time_for_the_user(self):
+        self.company(20)
+        w = self.open(None)
+        self.output(w, [self.issue(1), ""])
+        with mock.patch.object(w, "refresh", side_effect=lambda *_: time.sleep(.1)) as shown:
+            w.read()
+            with open(w.source, "a") as f:
+                f.write(self.issue(2) + "\n")
+            w.read()
+            self.assertEqual(shown.call_count, 1)
+            w.again = 0     # later, without anything new
+            w.read()
+            self.assertEqual(shown.call_count, 2)
+
+    def test_the_reason_of_a_failure_is_at_the_end_of_a_long_output(self):
+        self.company(1)
+        w = self.open(None)
+        self.output(w, [self.issue(1)] * 20000 + ["[FTL] it broke", self.issue(2)])
+        with mock.patch.object(window, "clean", wraps=window.clean) as cleaned:
+            self.assertEqual(w.reason(), "[FTL] it broke")
+        self.assertLessEqual(len(cleaned.call_args_list[0].args[0]), 1 << 20)
+
+    def test_tables_work_out_only_what_is_on_screen(self):
+        self.company(issues=500)
+        w = self.open(None)
+        w.views.choose(1)
+        rows = w.hosts.model()
+        with mock.patch.object(rows, "texts", wraps=rows.texts) as made:
+            w.refresh()
+            self.assertFalse(w.grab().isNull())
+        self.assertLess(len({call.args[0][0] for call in made.call_args_list}), 200)
+        self.assertEqual(rows.rowCount(), len(w.recon.hosts))
+        w.hosts.selectRow(1400)
+        self.assertEqual(w.picked, ("host", rows.index(1400, 0).data()))
+        w.issues.selectRow(300)
+        self.assertEqual(w.picked[0], "issue")
+        w.recon.clear()     # a scan that starts again, before the table is filled anew
+        self.assertEqual(rows.index(0, 1).data(), "Can be tested")
+
+    def test_the_map_draws_only_what_can_be_seen(self):
+        self.company(issues=50)
+        w = self.open(None)
+        w.map.redraw()
+        with mock.patch.object(w.map, "draw_host", wraps=w.map.draw_host) as host, mock.patch.object(w.map, "draw_link") as link:
+            w.grab()
+            self.assertEqual((host.call_count, link.call_count), (0, 0))        # each is smaller than a pixel
+            self.assertGreaterEqual(len(w.map.dots), 1500)
+            w.map.zoom, w.map.shift = 1., window.QPointF(0, -w.map.reach)
+            w.map.redraw()
+            w.grab()
+            self.assertTrue(0 < host.call_count < 100, host.call_count)
+        w.map.refresh([n for n in w.recon.hosts])
+        self.assertLessEqual(len(w.map.busy), 400)
+        self.assertEqual(w.map.now, w.map.places)       # and none of them glide
+
+    def test_a_map_of_many_single_addresses_draws(self):
+        r = self.scan()
+        for i in range(500):
+            r.hosts[f"9.0.{i // 250}.{i % 250 + 1}"] = {"state": "live", "addresses": [], "ports": {}, "chosen": True}
+        r.save()
+        self.assertFalse(self.open(None).grab().isNull())
 
 
 if __name__ == "__main__":

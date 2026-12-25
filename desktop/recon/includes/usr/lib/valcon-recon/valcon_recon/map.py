@@ -5,8 +5,9 @@ double-click to fit it to the window. The Hosts table shows the same facts as te
 """
 import math
 import time
+from itertools import islice
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QStyle, QToolTip, QWidget
 
@@ -14,6 +15,8 @@ from .look import SEVERITY, glow, surface
 from .recon import sort_name
 
 WIDE = 1.45      # the map is wider than it is high, as windows are
+MANY = 400       # with more hosts than this, nothing glides, and from far away a host is only a point
+FAR = .1         # the zoom at which a host's name is about one pixel high
 STATES = {"live": "Can be tested", "found": "Not looked up yet", "gone": "No address", "private": "Points to a private address",
           "excluded": "Points to an excluded address", "large": "Too large to scan at once"}
 faint, mix = surface.faint, surface.mix
@@ -62,7 +65,7 @@ class Map(QWidget):
     def refresh(self, busy=None):
         """Work out where everything belongs, after a change."""
         if busy is not None:
-            self.busy = set(busy)
+            self.busy = set(islice(busy, MANY))     # more lights would tell nothing more
         groups = {}
         for name in self.hosts():
             groups.setdefault(self.recon.parent(name), []).append(name)
@@ -103,7 +106,7 @@ class Map(QWidget):
         for key, p in places.items():
             self.now.setdefault(key, QPointF(0, 0) if key[0] == "host" and not self.still else p)
         self.now = {k: v for k, v in self.now.items() if k in places}
-        if self.still or not self.isVisible():   # nothing moves before the window is on screen
+        if self.still or not self.isVisible() or len(places) > MANY:   # nothing moves before the window is on screen
             self.now = dict(places)
         if self.fitted:
             self.fit()
@@ -183,10 +186,22 @@ class Map(QWidget):
         glow(p, QPointF(), self.reach * 2.1, t.accent, .20 if t.dark else .16)
         self.draw_rings(p)
         self.dots = []
-        for a, b in self.links:
-            self.draw_link(p, a, b)
+        many = len(self.places) > MANY
+        far = many and self.zoom < FAR
+        if many:        # thousands of bent and shaded links take seconds. From far away they are one surface anyway.
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            p.setPen(QPen(faint(t.accent, .20), 0))
+            p.drawLines([QLineF(self.now[a], self.now[b]) for a, b in self.links[::len(self.links) // MANY + 1 if far else 1]])
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        else:
+            for a, b in self.links:
+                self.draw_link(p, a, b)
+        near = QRectF(-self.width() / 2, -self.height() / 2, self.width(), self.height()).translated(-self.shift)
+        near = QRectF(near.topLeft() / self.zoom, near.size() / self.zoom).adjusted(-200, -200, 200, 200)
+        if far:
+            self.draw_points(p)
         for key in self.places:
-            if key[0] == "host":
+            if key[0] == "host" and not far and (not many or near.contains(self.now[key])):
                 self.draw_host(p, key[1], self.now[key])
         for key in self.places:
             if key[0] == "root":
@@ -229,6 +244,19 @@ class Map(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(light, 1.2))
         p.drawPath(path)
+
+    def draw_points(self, p):
+        """Thousands of hosts, seen from far away. Those with the most serious reports lie on top."""
+        points = {rank: [] for rank in ("left out", None, *reversed(SEVERITY))}
+        for (kind, name), at in self.now.items():
+            if kind == "host":
+                h = self.recon.hosts[name]
+                points[self.recon.severity(name) or (None if h["state"] == "live" and h["chosen"] else "left out")].append(at)
+                self.dots.append((at, name))
+        for rank, places in points.items():
+            color = self.tones.quiet if rank == "left out" else QColor(SEVERITY[rank][0]) if rank else self.tones.accent
+            p.setPen(QPen(color, max(24, 3.2 / self.zoom), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawPoints(places)
 
     def draw_busy(self, p):
         """Lights that run to the hosts that are being tested now."""
@@ -300,7 +328,7 @@ class Map(QWidget):
             dot = at + way * 40
             p.setPen(QPen(faint(t.text, .20), 1))
             p.drawLine(at + way * 13, dot)
-            hit = next((i["severity"] for i in self.recon.issues if i["host"] == name and i["port"] == port), None)
+            hit = next((i["severity"] for i in self.recon.issues_of(name) if i["port"] == port), None)
             point = QColor(SEVERITY[hit][0]) if hit else t.accent if info.get("url") else t.quiet
             if hit or info.get("url"):
                 glow(p, dot, 11, point, .7)
@@ -376,14 +404,14 @@ class Map(QWidget):
     def tip(self, name):
         h = self.recon.hosts[name]
         ports = ", ".join(sorted(h["ports"], key=int)[:12])
-        issues = [i["severity"] for i in self.recon.issues if i["host"] == name]
+        issues = [i["severity"] for i in self.recon.issues_of(name)]
         found = ", ".join(f"{issues.count(s)} {s}" for s in SEVERITY if s in issues)
         rows = [name, STATES[h["state"]], ports and f"Open ports: {ports}", found and f"Reported: {found}"]
         return "\n".join(filter(None, rows))
 
     def closer(self, factor, spot=None):
         """Zoom, and keep what is under spot where it is. Without a spot, that is the middle."""
-        new = min(4.0, max(.05, self.zoom * factor))
+        new = min(4.0, max(min(.05, self.zoom), self.zoom * factor))
         spot = spot or QPointF()
         self.shift = spot - (spot - self.shift) * (new / self.zoom)
         self.zoom, self.fitted = new, False

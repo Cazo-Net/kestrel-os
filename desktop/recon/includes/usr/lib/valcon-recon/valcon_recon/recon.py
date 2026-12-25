@@ -5,6 +5,7 @@ Then the tester sees which hosts would be tested and approves the second half, w
 connects to them. Every target passes the scope check again just before its command runs.
 """
 import datetime
+import functools
 import ipaddress
 import json
 from dataclasses import dataclass
@@ -58,6 +59,7 @@ def without(network, excluded):
     return parts
 
 
+@functools.lru_cache(1 << 16)     # the window sorts all hosts at every change
 def sort_name(host):
     """Sort addresses by number and names by domain, then name."""
     try:
@@ -92,6 +94,10 @@ class Recon:
         self.numbers = {}     # stage -> run number
         self.percent = None
         self.answered = set()  # names that were looked up again after the approval
+        self.at = None        # address -> the hosts that have it, once a port is reported
+        self.indexed = []     # the issues that index() has seen
+        self.parents = None, {}     # the scope, and what each host belongs under in it
+        self.before = None, None    # the files of earlier scans, and the one that news() compares with
 
     def save(self):
         tmp = self.path.with_suffix(".new")
@@ -224,9 +230,22 @@ class Recon:
     def add_issue(self, issue):
         if issue["severity"] not in SEVERITIES:
             issue["severity"] = "info"
-        same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
-        if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
+        self.index()
+        if (issue["check"], issue["title"], issue["at"], tuple(issue["shown"])) not in self.known:
             self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
+
+    def index(self):
+        """Sort the issues that are new by host. To look through all issues for each host takes seconds in a large company."""
+        if self.indexed is not self.issues:
+            self.indexed, self.count, self.by_host, self.known = self.issues, 0, {}, set()
+        for i in self.issues[self.count:]:
+            self.by_host.setdefault(i["host"], []).append(i)
+            self.known.add((i["check"], i["title"], i["at"], tuple(i["shown"])))
+        self.count = len(self.issues)
+
+    def issues_of(self, name):
+        self.index()
+        return self.by_host.get(name, [])
 
     def testable(self, name):
         h = self.hosts[name]
@@ -263,6 +282,8 @@ class Recon:
             if not is_net(parse_host(name)):
                 raise ScopeError(name)
             self.hosts[name] = {"state": "live", "addresses": [name], "ports": {}, "chosen": True}  # found in a network
+            if self.at is not None:
+                self.at.setdefault(name, []).append(name)
         return name
 
     def on_names(self, r):
@@ -281,7 +302,7 @@ class Recon:
         name = self.own(r["host"])
         h = self.hosts[name]
         found = [ipaddress.ip_address(a) for a in (r.get("a") or []) + (r.get("aaaa") or [])]
-        h["addresses"] = [str(a) for a in found]
+        h["addresses"], self.at = [str(a) for a in found], None
         h["cname"] = [line(c, 253) for c in r.get("cname") or []]
         h["state"] = self.judge(found)
         h["chosen"] = h["state"] == "live"
@@ -317,7 +338,12 @@ class Recon:
         name = self.own(r.get("host") or r["ip"])
         port = str(int(r["port"]))
         # Names that share an address are scanned once, and the result carries only one of them.
-        same = [n for n, h in self.hosts.items() if r.get("ip") in h["addresses"] and self.testable(n)]
+        if self.at is None:
+            self.at = {}
+            for n, h in self.hosts.items():
+                for a in h["addresses"]:
+                    self.at.setdefault(a, []).append(n)
+        same = [n for n in self.at.get(str(r.get("ip")), []) if self.testable(n)]
         changed = list(dict.fromkeys([name, *same]))
         for n in changed:
             h = self.hosts[n]
@@ -388,18 +414,13 @@ class Recon:
         Only what both scans looked for in the same way is compared. Otherwise everything that the earlier scan
         didn't look for would seem to be new.
         """
-        old = None
-        for path in sorted(self.space.folder.glob("recon-2*.json"), reverse=True):
-            try:
-                saved = json.loads(path.read_text())
-                hosts, done, asked = dict(saved["hosts"]), dict(saved["done"]), saved.get("asked")
-                if done.get("dns") == "done":
-                    old = saved
-                    break
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
+        files = sorted(((p, p.stat().st_mtime_ns) for p in self.space.folder.glob("recon-2*.json")), reverse=True)
+        if self.before[0] != files:     # the window asks at every change, and to read a large scan takes a while
+            self.before = files, self.earlier(p for p, _ in files)
+        old = self.before[1]
         if not old or self.done.get("dns") != "done":
             return {}, ""
+        hosts, done, asked = old["hosts"], old["done"], old.get("asked")
         found = {}
         names = done.get("names") == self.done.get("names")
         same = {k: done.get(k) == "done" == self.done.get(k) and asked is not None and asked == self.asked for k in ("ports", "web", "checks")}
@@ -415,24 +436,42 @@ class Recon:
                     new += [f"New title: {p['title']}" for n, p in h["ports"].items()
                             if p.get("title") and "title" in before["ports"].get(n, {}) and before["ports"][n]["title"] != p["title"]]
                 if same["checks"]:
-                    new += [f"New: {i['title']}" for i in self.issues if i["host"] == name and i["check"] != "CAZO EASM" and (i["check"], i["title"], i["at"]) not in issues]
+                    new += [f"New: {i['title']}" for i in self.issues_of(name) if i["check"] != "CAZO EASM" and (i["check"], i["title"], i["at"]) not in issues]
             if new:
                 found[name] = new
         return found, str(old["started"])[:10]
 
+    @staticmethod
+    def earlier(paths):
+        """The first of these scans that can be read and has looked up all its names."""
+        for path in paths:
+            try:
+                saved = json.loads(path.read_text())
+                saved["hosts"], saved["done"] = dict(saved["hosts"]), dict(saved["done"])
+                if saved["done"].get("dns") == "done":
+                    return saved
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return None
+
     def severity(self, name):
         """The most serious severity reported for a host, or None."""
-        ranks = [SEVERITIES.index(i["severity"]) for i in self.issues if i["host"] == name]
+        ranks = [SEVERITIES.index(i["severity"]) for i in self.issues_of(name)]
         return SEVERITIES[min(ranks)] if ranks else None
 
     def parent(self, name):
         """The approved domain or network that a host belongs under."""
+        if self.parents[0] is not self.space.scope:
+            self.parents = self.space.scope, {}
+        if name in self.parents[1]:
+            return self.parents[1][name]
         host, best = parse_host(name), None
         for entry in self.space.scope.targets:
             base = entry.removeprefix("*.")
             if matches(host, entry) or (isinstance(host, str) and host == base):
                 if best is None or len(base) < len(best):
                     best = base
+        self.parents[1][name] = best or name
         return best or name
 
     def counts(self):
