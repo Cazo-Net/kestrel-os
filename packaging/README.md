@@ -43,6 +43,10 @@ the four packages with it, and put them into `OUT`. `update-files.sh` stops unti
 to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
 way of its own in `valcon-system.postinst`, or a package of its own.
 
+A file that the image has in no package, such as `/etc/xdg/mimeapps.list`, needs one line in `update-files.sh` that gives
+it a `path` in `$files_in`. The update then puts it in place, but only where its content is one that Valcon gave it
+before. A file that the owner changed or deleted stays that way.
+
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
