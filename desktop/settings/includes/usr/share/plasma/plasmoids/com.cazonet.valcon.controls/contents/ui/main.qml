@@ -190,7 +190,7 @@ PlasmoidItem {
             anchors.centerIn: parent
             // An upright bar has room for two side by side, in line with those of the system tray.
             columns: !root.upright ? icons.shown.length : icons.width < 3 * icons.size ? 1 : 2
-            rowSpacing: Kirigami.Units.largeSpacing
+            rowSpacing: columns === 1 ? icons.gap : Kirigami.Units.largeSpacing
             columnSpacing: root.upright ? 0 : icons.gap
             Repeater {
                 model: icons.shown

@@ -172,6 +172,21 @@ private:
     int m_progress = -1;
 };
 
+// The edge of the screen where one of Plasma's bars stands
+static Qt::Edge edgeOf(const QWindow *bar)
+{
+    switch (LayerShellQt::Window::get(const_cast<QWindow *>(bar))->exclusiveEdge()) {
+    case LayerShellQt::Window::AnchorLeft:
+        return Qt::LeftEdge;
+    case LayerShellQt::Window::AnchorTop:
+        return Qt::TopEdge;
+    case LayerShellQt::Window::AnchorRight:
+        return Qt::RightEdge;
+    default:
+        return Qt::BottomEdge;
+    }
+}
+
 // One piece of the bar. The pieces are bars of their own to Plasma, so this makes them act as one:
 //
 // - Each bar that keeps room free of windows would push the next one away from the edge, so only the piece with
@@ -285,19 +300,11 @@ private:
     {
         QList<Room *> pieces;
         for (Room *room : std::as_const(s_all)) {
-            if (m_bar && room->m_bar && room->m_bar->screen() == m_bar->screen() && room->edge() == edge()) {
+            if (m_bar && room->m_bar && room->m_bar->screen() == m_bar->screen() && edgeOf(room->m_bar) == edgeOf(m_bar)) {
                 pieces.append(room);
             }
         }
         return pieces;
-    }
-
-    Qt::Edge edge() const
-    {
-        const QRect bar = m_bar->geometry(), screen = m_bar->screen() ? m_bar->screen()->geometry() : QRect();
-        const bool upright = LayerShellQt::Window::get(m_bar)->exclusiveEdge() & (LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight);
-        return upright ? bar.center().x() < screen.center().x() ? Qt::LeftEdge : Qt::RightEdge
-                       : bar.center().y() < screen.center().y() ? Qt::TopEdge : Qt::BottomEdge;
     }
 
     /** Whether someone uses this piece: the pointer is on it or on its way, or a menu or a pop-up of it is open. */
@@ -355,7 +362,7 @@ private:
         if (!m_bar || !m_bar->screen()) {
             return;
         }
-        const Qt::Edge edge = this->edge();
+        const Qt::Edge edge = edgeOf(m_bar);
         const bool upright = edge == Qt::LeftEdge || edge == Qt::RightEdge;
         const QRect screen = m_bar->screen()->geometry();
         const int own = upright ? m_bar->y() : m_bar->x();
@@ -450,6 +457,24 @@ public:
         QDBusMessage message = QDBusMessage::createSignal(QStringLiteral("/com/cazonet/valcon/Edge"), QStringLiteral("com.cazonet.valcon.Edge"), QStringLiteral("touched"));
         message << screen;
         QDBusConnection::sessionBus().send(message);
+    }
+
+    /** The part of a screen that no bar takes. Plasma's answer has room for three bars where ours stands, one for each piece. */
+    Q_INVOKABLE QRectF freeRoom(const QRectF &plasmas, const QRectF &screen) const
+    {
+        int left = 0, top = 0, right = 0, bottom = 0;
+        const QWindowList windows = QGuiApplication::topLevelWindows();
+        for (const QWindow *bar : windows) {
+            if (bar->inherits("PanelView") && bar->isVisible() && bar->screen() && QRectF(bar->screen()->geometry()) == screen) {
+                const int room = bar->property("thickness").toInt() + (bar->property("floating").toBool() ? 12 : 0);     // as in plasma-style/generate.py
+                const Qt::Edge edge = edgeOf(bar);
+                int &side = edge == Qt::LeftEdge ? left : edge == Qt::TopEdge ? top : edge == Qt::RightEdge ? right : bottom;
+                side = std::max(side, room);
+            }
+        }
+        // Plasma leaves out the bars that hide.
+        return QRectF(0, 0, screen.width(), screen.height()).adjusted(std::min<qreal>(left, plasmas.left()), std::min<qreal>(top, plasmas.top()),
+            -std::min<qreal>(right, screen.width() - plasmas.right()), -std::min<qreal>(bottom, screen.height() - plasmas.bottom()));
     }
 
     /** The icon of an installed application, for its link on the desktop. Anything else has none here. */
