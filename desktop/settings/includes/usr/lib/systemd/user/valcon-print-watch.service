@@ -1,0 +1,8 @@
+[Unit]
+Description=Tell the user when a printer can't go on
+After=plasma-plasmashell.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/valcon-settings/print-watch
+Slice=background.slice

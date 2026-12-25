@@ -16,6 +16,7 @@ PROGRAM = PROGRAM if PROGRAM.exists() else pathlib.Path("/usr/lib/valcon-setting
 sys.path.insert(0, str(PROGRAM))
 sys.path.insert(1, "/usr/lib/valcon")   # the shared look
 sys.dont_write_bytecode = True
+import printing  # noqa: E402
 from pages import bluetooth, printers  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 from system import Failed  # noqa: E402
@@ -136,7 +137,7 @@ class Printers(unittest.TestCase):
     def test_troubles_in_plain_words(self):
         for state, message, reasons, said in (
                 (4, "Printing.", ["cups-waiting-for-job-completed", "media-empty-warning"], "Out of paper."), (3, "", "none", ""), (3, "", ["none"], ""),
-                (4, "The printer may not exist or is unavailable at this time.", ["none"], printers.SILENT), (4, "", ["offline-report"], printers.SILENT),
+                (4, "The printer may not exist or is unavailable at this time.", ["none"], printing.SILENT), (4, "", ["offline-report"], printing.SILENT),
                 (5, "", ["paused"], "Stopped after a fault."), (3, "", ["toner-low-warning", "cover-open-error"], "A cover is open.")):
             self.assertEqual(printers.trouble(state, message, reasons), said, reasons)
 

@@ -573,6 +573,8 @@ Valcon Settings shows what is wrong with a printer, what waits, and adds one by 
 can't: it asks for root's password, and root has none. So drivers and options open `system-config-printer`, which asks
 the owner. CUPS forgets a printer that it only found on the network. When the search is turned off, `admin discovery off`
 gives those in use a queue with their address (IPv4), which lasts until the router hands the printer another one.
+`lib/valcon-settings/print-watch` waits, with 5 MB, for something to be printed. Then `print-tell` looks at the printer until
+nothing waits, and tells the user when it is out of paper, doesn't answer or refuses.
 
 New USB printers are found through Avahi. While "Look for printers on the network" is off, Avahi runs only for them
 and stays inside the computer. `libnss-mdns` finds the addresses of printers on the network, which end in `.local`.

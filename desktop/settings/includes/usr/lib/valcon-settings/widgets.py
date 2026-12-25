@@ -287,7 +287,7 @@ class Page(QWidget):
         self.advanced = False
         self.cards = []
         self.jobs = 0
-        self.loading = self.stale = False
+        self.loading = self.stale = self.unread = False
         self.column = QVBoxLayout(self)
         self.set_edge(32)
         self.column.setSpacing(18)
@@ -379,7 +379,10 @@ class Page(QWidget):
             return
         if error:
             self.say(f"Some settings could not be read. {error}")
-        elif state is not None:
+        elif self.unread:
+            self.say()
+        self.unread = bool(error)
+        if state is not None:
             self.show_state(state)
         if self.stale:
             self.refresh()
