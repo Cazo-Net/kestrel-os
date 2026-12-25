@@ -14,9 +14,13 @@ export XDG_MENU_PREFIX=plasma-
 graphics=/etc/xdg/plasma-workspace/env/valcon-graphics.sh
 [ ! -e "$graphics" ] || . "$graphics"
 while [ ! -e $done ]; do
-	rm -f "$XDG_RUNTIME_DIR/$display" "$XDG_RUNTIME_DIR/$display.loaded"
+	rm -f "$XDG_RUNTIME_DIR/$display" "$XDG_RUNTIME_DIR/$display.loaded" "$XDG_RUNTIME_DIR/$display.shown"
 	"$here/window" $display &
 	window=$!
+	# KWin shows black until the window has drawn itself, which takes a slow computer seconds. The falcon of
+	# the startup stays lit in front of it until then. It waits for KWin by itself.
+	[ ! -x /usr/libexec/valcon-loading ] ||
+		WAYLAND_DISPLAY=$display /usr/libexec/valcon-loading --until "$XDG_RUNTIME_DIR/$display.shown" &
 	while [ ! -e "$XDG_RUNTIME_DIR/$display.loaded" ] && kill -0 $window; do sleep .05; done
 	kwin_wayland --no-lockscreen --no-global-shortcuts --socket $display --exit-with-session "tail --pid=$window -f /dev/null"
 	kill $window
