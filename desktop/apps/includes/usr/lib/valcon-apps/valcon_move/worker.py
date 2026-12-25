@@ -68,6 +68,8 @@ def main(what):
     order = json.load(sys.stdin)
     try:
         answer = {"look": look, "copy": copy}[what](order)
+        if files.gone(order["user"]):  # each folder then counts as one thing that can't be read, whatever was in it
+            answer = {"error": "The disk was disconnected before everything was read. Connect it again. What is copied already is not copied again."}
     except OSError as e:
         answer = {"error": "Valcon's disk is full." if e.errno in (28, 122) else e.strerror or str(e)}
     print("@ " + json.dumps(answer), flush=True)

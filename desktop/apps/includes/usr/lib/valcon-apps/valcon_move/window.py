@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, QThread, QUrl, Signal
+from PySide6.QtCore import QLocale, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMainWindow, QProgressBar, QStackedWidget
 
@@ -272,7 +272,10 @@ class Window(QMainWindow):
             event.ignore()
             if self.leaving or self.stack.currentWidget().isEnabled() and ui.ask(self, "Stop bringing your things over?", "What is copied already stays. You can go on later.", "Stop"):
                 self.leaving = True
-                self.stop()
+                if self.job.running():
+                    self.stop()
+                else:  # it ended during the question
+                    QTimer.singleShot(0, self, self.close)
             return
         if self.opening:
             self.opening.wait(1000)

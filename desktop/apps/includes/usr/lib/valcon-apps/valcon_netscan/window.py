@@ -188,18 +188,18 @@ class Window(ui.ThemeWatch, QMainWindow):
         net = self.net
         if not net:
             return
-        place, own = space.here(), space.own_addresses()
+        place, own = space.here(), space.own_addresses(space.networks(net.scope))
         self.gateway = place["gateway"] if place else ""
         self.own = own
         self.list.blockSignals(True)
         spot = self.list.verticalScrollBar().value()
         self.list.clear()
-        fresh = 0
+        fresh, silent = 0, "Did not answer" if self.complete() else "Not reached yet"
         for key, d in net.listed():
             ports = net.ports(d)
             gone, new = d["last"] != net.number, net.is_new(d)
             fresh += new
-            facts = [d["address"], "New" if new else "", "Did not answer" if gone else f"{len(ports)} open" if ports else ""]
+            facts = [d["address"], "New" if new else "", silent if gone else f"{len(ports)} open" if ports else ""]
             item = ui.row(self.name_of(d), "  ·  ".join(f for f in facts if f), looks_like(ports, d["address"] == self.gateway)[1], key)
             self.list.addItem(item)
             if key == self.shown:
@@ -222,6 +222,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                      or ("Router" if d["address"] == self.gateway else "") or (d["maker"] if not d["maker"].startswith("Private") else "")
                      or d["address"], 60)
 
+    def complete(self):
+        """Whether the latest scan came to its end. Before that, a device without an answer may not have been asked."""
+        return bool(self.net.scans) and self.net.scans[-1]["result"] == "done"
+
     def show_device(self, key):
         d = self.net.devices.get(key) if self.net else None
         editing = getattr(self, "label_field", None)
@@ -231,6 +235,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         ui.clear(self.details)
         if not d:
             words = ("Choose a device." if self.net and self.net.devices else "Looking for devices…" if self.engine else
+                     "No device answered. Check that this computer is connected to this network, then scan again." if self.net and self.complete() else
                      "Scan this network to see its devices. The scan opens connections and logs in nowhere.")
             self.details.addWidget(label(words, muted=True))
             return
@@ -254,7 +259,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             rows.append(row)
         if not rows:
             rows.append(surface.Row("No open ports found", "The device answered, but it offers nothing on the ports that were tried."
-                                    if d["last"] == self.net.number else "The device did not answer in the last scan.", icon="shield-check"))
+                                    if d["last"] == self.net.number else "The device did not answer in the last scan." if self.complete() else
+                                    "The latest scan has not reached this device.", icon="shield-check"))
         found = ui.page(label(f"{len(ports)} open port{'s' * (len(ports) != 1)}" if ports else "Open ports", "heading"), surface.Rows(*rows),
                         label("The kind of device is a guess from its ports. The scan does not test for weaknesses.", "note"), 1, gap=10)
         self.details.addWidget(ui.Sides(found, ui.page(label("About it", "heading"), about, 1, gap=10), (3, 2), least=720, gap=20))
@@ -334,7 +340,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                     part = min(1.0, m["done"] / max(1, m["of"]))
                     self.progress.setValue(int(200 * part if m["stage"] == "find" else 200 + 800 * part))
                 self.done |= m["kind"] == "done"
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
                 pass
 
     def ended(self, *_):
@@ -362,4 +368,6 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.stopped = True
             self.engine.kill()
             self.engine.waitForFinished(3000)
+        if editing := getattr(self, "label_field", None):   # a name that is still being typed
+            self.rename(self.shown, editing.text())
         event.accept()
