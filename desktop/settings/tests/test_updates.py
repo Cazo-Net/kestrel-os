@@ -47,7 +47,7 @@ class Waiting(unittest.TestCase):
     def apt(self, what="install", **answers):
         """Run "updates WHAT". Each kind of command gets its answers in turn, and the last one repeats. No answer is success."""
         def run(*command, **_more):
-            kind = ("list" if "update" in command else "finish" if "--configure" in command else "repair" if "--fix-broken" in command else
+            kind = ("clean" if "clean" in command else "list" if "update" in command else "finish" if "--configure" in command else "repair" if "--fix-broken" in command else
                     "download" if "-d" in command else "install" if "upgrade" in command else command[0])
             given = answers.get(kind, [""])
             answer = given[min(self.ran.count(kind), len(given) - 1)]
@@ -143,7 +143,7 @@ class Waiting(unittest.TestCase):
     def test_an_install_that_stops_halfway_is_repaired(self):
         broke = "E: Sub-process /usr/lib/valcon-undo/dpkg returned an error code (1)"
         self.apt(install=[broke, ""])
-        self.assertEqual(self.ran, ["list", "download", "install", "finish", "repair", "install"])
+        self.assertEqual(self.ran, ["list", "download", "install", "finish", "repair", "clean", "install"])     # clean: a damaged download
         self.assertRegex(self.failed(install=[broke]), "^One update could not be finished, also after a repair. Some updates may be installed already.")
 
     def test_words_that_valcon_does_not_know(self):
@@ -185,8 +185,9 @@ class Waiting(unittest.TestCase):
     def test_the_install_takes_what_the_background_downloaded(self):
         self.background()
         (self.ready / "a_2_all.deb").write_text("package")
+        (self.ready / "c_2_all.deb").write_text("damaged")
         (self.ready / "partial/b_2_all.deb").write_text("half")
-        self.apt()
+        self.apt(**{"dpkg-deb": ["", "dpkg-deb: error: 'c_2_all.deb' is not a Debian format archive"]})
         self.assertEqual(sorted(path.name for path in self.archives.iterdir()), ["a_2_all.deb"])
         self.assertEqual(sorted(path.name for path in self.ready.iterdir()), ["partial"])
 
