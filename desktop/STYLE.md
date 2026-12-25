@@ -103,6 +103,8 @@ below them what to do first.
   `Kirigami.Theme.fixedWidthFont` is empty, it is "JetBrains Mono".
 - Write labels in sentence case, name the thing the user gets, and leave out "please" and
   exclamation marks. A button says what it does: "Start scan", not "OK".
+- Quiet words have a contrast of at least 4.5 to 1. In QML that is `disabledTextColor`, or at least 75 % of the text
+  color where the ground is lit, such as on a chosen row.
 - Show text that comes from a file or the network as plain text (`Qt::PlainText`), never as HTML.
 
 ## Pages and rows
