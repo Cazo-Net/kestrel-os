@@ -36,7 +36,8 @@ taken_back() {
 # So the number has to be newer than the last change of the file.
 kde_programs() {
 	raised=$(git -C "$top" log -1 --format=%H -G '^version=' "$base..HEAD" -- "$kde/apps/build.sh")
-	[ -n "$raised" ] && git -C "$top" diff --quiet "$raised" HEAD -- "$1" ||
+	[ -n "$raised" ] && later=$(git -C "$top" log --no-merges --invert-grep --grep='^Image-Build-Only: yes$' --format=%h "$raised..HEAD" -- "$1") &&
+		[ -z "$later" ] ||
 		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
 }
 
