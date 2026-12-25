@@ -92,9 +92,13 @@ def period(space, recon):
     return first if first == last else f"{first} to {last}"
 
 
+def shown(space):
+    return [findings.printed(f) for f in findings.ranked(space)]
+
+
 def draft(space, recon):
     """A summary made from the records alone, for a tester who has not written one."""
-    found = findings.ranked(space)
+    found = shown(space)
     out = f"We tested {tested(recon)} for {line(space.scope.client)}. Dates of the test: {period(space, recon)}."
     if not found:
         return out + " We did not confirm any findings."
@@ -161,7 +165,7 @@ def full(f, shots):
 
 def body(space, recon, summary, brand, shots=None, pages=None):
     """The report after its cover, as the HTML that QTextDocument understands. pages says where each finding is, once that is known."""
-    s, found, pages = space.scope, findings.ranked(space), pages or {}
+    s, found, pages = space.scope, shown(space), pages or {}
     still = [f for f in found if not f.get("fixed")]
     again = len(still) < len(found)
     out = ["<h1>Summary</h1>", f"<p>{block(summary)}</p>" if summary.strip() else ""]

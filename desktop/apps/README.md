@@ -300,7 +300,7 @@ that one is kept up to date. The file itself can be used too:
 
 - **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
   of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
-  What it saves in Downloads or Documents lies in `~/Apps` too.
+  What it saves in Downloads or Documents lies in `~/Apps` too. Files there lose the right to be run while such a program is open.
 - **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
   later opens it the same way as the last time.
 - **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It

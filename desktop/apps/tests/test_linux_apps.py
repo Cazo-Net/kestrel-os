@@ -379,6 +379,11 @@ class TestApps(Base):
             self.assertTrue((apps.FILES / "late").exists())
             (apps.FILES / "late").unlink()
 
+    def test_saved_files_can_not_run_outside(self):
+        path = self.file("a.AppImage", appimage(RUN + "(home / 'Apps/new').write_text('#!/bin/sh'); (home / 'Apps/new').chmod(0o755)\n"))
+        self.assertEqual(apps.open_file(path), 0)
+        self.assertEqual(oct((apps.FILES / "new").stat().st_mode & 0o777), oct(0o644))
+
     def test_what_a_program_learns_about_its_user(self):
         path = self.file("a.AppImage", appimage(RUN + "import pwd, re\nwho = pwd.getpwuid(os.getuid())\n"
                          "saved = re.search('XDG_DOWNLOAD_DIR=\"(.*)\"', (home / '.config/user-dirs.dirs').read_text())[1]\n"

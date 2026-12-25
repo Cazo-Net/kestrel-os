@@ -33,10 +33,10 @@ def leads_out(name, at, place, private):
 
 
 class Guard:
-    """found is called when a program left something that would start outside."""
+    """private is the folder with the programs' own files. found is called when a program left something that would start outside."""
 
     def __init__(self, folder, private, found):
-        self.folder, self.private, self.found = folder, pathlib.Path(os.path.realpath(private)), found
+        self.folder, self.private, self.found = os.path.realpath(folder), pathlib.Path(os.path.realpath(private)), found
         self.over, self.end = threading.Event(), os.eventfd(0, os.EFD_CLOEXEC)
         self.news = LIBC.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)   # -1 if the user has too many: then it looks every two seconds
         self.look()   # what was there before is nobody's fault
@@ -81,8 +81,14 @@ class Guard:
         finally:
             os.close(file)
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.close()
+
     def close(self):
-        """After the seal is gone."""
+        """When the seal is gone."""
         self.over.set()
         os.eventfd_write(self.end, 1)
         self.thread.join()

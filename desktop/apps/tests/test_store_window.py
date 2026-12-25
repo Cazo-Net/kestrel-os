@@ -699,6 +699,17 @@ class TestWindow(unittest.TestCase):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
+    def test_start_an_app_for_windows(self):
+        for known, words in (({"programs": [{"name": "A"}]}, ["start", "a" * 24, "0"]), ({"alone": True, "file": "/x/a.exe"}, ["start", "a" * 24, "0"]),
+                             ({"file": "/x/a.exe"}, ["open", "/x/a.exe"])):
+            app = mock.Mock(key="a" * 24, known=known, first=0)
+            with mock.patch.object(window.for_windows, "App", return_value=app), mock.patch.object(window.QProcess, "startDetached") as start, \
+                    mock.patch.dict(os.environ):
+                os.environ.pop("VALCON_CLIENT", None)
+                LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
+            command, arguments = start.call_args[0]
+            self.assertEqual((command, arguments[-len(words) - 1:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", *words]))
+
     def test_run_a_program_for_windows(self):
         """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
         place = pathlib.Path(home.name) / "Games/One/Thing.exe"

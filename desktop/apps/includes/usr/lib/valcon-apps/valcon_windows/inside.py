@@ -129,11 +129,14 @@ def move(entry, files):
 
 
 def from_the_desktop():
-    """Many programs save on their "Desktop" at first, which nobody sees. Shortcuts and programs stay there."""
+    """Many programs save on their "Desktop" at first, which nobody sees. Shortcuts and programs stay there, and folders with nothing else."""
+    def saved(entry):
+        return entry.is_file() and not entry.is_symlink() and entry.suffix.lower() not in (".lnk", ".url", ".ini", ".exe")
     with contextlib.suppress(OSError):
         for entry in list((DRIVE / "users/windows/Desktop").iterdir()):
-            if entry.is_file() and not entry.is_symlink() and entry.suffix.lower() not in (".lnk", ".url", ".ini", ".exe"):
-                move(entry, HOME / "Files")
+            if saved(entry) or entry.is_dir() and not entry.is_symlink() and any(map(saved, entry.rglob("*"))):
+                with contextlib.suppress(OSError):   # one that can't be moved must not keep the others there
+                    move(entry, HOME / "Files")
 
 
 def settings():

@@ -26,6 +26,7 @@ import time
 from valcon_apps import way
 from valcon_apps.addon import Problem
 from valcon_windows.apps import clean, png
+from valcon_windows.guard import Guard
 
 from . import look, seal
 
@@ -313,15 +314,20 @@ def run(app):
                     said.append(line)
         if not terminal:
             threading.Thread(target=listen, daemon=True).start()
+
+        def trapped():
+            process.kill()
+            tell(f"{app.name} was closed", "It left something in your folder Apps that would have run without protection. That can't run any more.")
         try:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                process.wait(SETTLED)
-            if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
-                if not app.known.get("worked"):
-                    app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
-                app.show()
-                process.wait()
-                return 0
+            with contextlib.nullcontext() if everything else Guard(FILES, PLACE, trapped):
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    process.wait(SETTLED)
+                if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
+                    if not app.known.get("worked"):
+                        app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
+                    app.show()
+                    process.wait()
+                    return 0
         finally:
             if door:
                 door.close()

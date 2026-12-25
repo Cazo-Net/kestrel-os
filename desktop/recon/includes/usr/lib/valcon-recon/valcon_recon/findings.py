@@ -5,6 +5,7 @@ the newer parts.
 """
 import datetime
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -14,9 +15,11 @@ from valcon_ai.text import clean, line
 from valcon_apps import sandbox
 
 from .drafts import PICTURES, held, mask, mask_body
+from .drafts import to_look_at as to_look_at_in
 
 LONGEST = 8000      # characters in one text
 LAST = "findings.last"
+CHECKED = "findings.checked"        # which lines the tester has looked at before the report was made
 KINDS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")      # pictures that the report can show
 MOST = 1500         # pixels on the longer side of a picture in the report
 # What the tester writes: (key, its name, what belongs in it, the height of its field)
@@ -176,10 +179,45 @@ def missing(f):
     return out
 
 
+def printed(f):
+    """The finding as the report shows it. What the scan recorded, and the addresses, can't be changed by hand, so they are covered here."""
+    return f | {"target": mask_body(f["target"]), "also": [mask_body(at) for at in f.get("also", [])], "evidence": mask(f.get("evidence", ""))}
+
+
+def parts(f):
+    """All texts of a finding that the report shows: (name, text)."""
+    f = printed(f)
+    return [("Title", f["title"]), ("Where", "\n".join((f["target"], *f["also"]))), ("What the scan recorded", f["evidence"]), *((name, f.get(key, "")) for key, name, *_ in TEXTS)]
+
+
 def secrets(f):
     """The kinds of secrets that its texts seem to hold."""
-    text = "\n".join(str(f.get(k, "")) for k in ("title", "evidence", *(key for key, *_ in TEXTS)))
-    return held(text)
+    return held("\n".join(text for _, text in parts(f)))
+
+
+def to_look_at(space, recon, summary):
+    """The lines of a report that can hold something secret, for a person to look at: [(number of the finding or 0, title, [(name of the text, line)])]."""
+    rest = [("Summary", summary), ("How the steps ended", "\n".join(map(str, recon.done.values()))), ("Written permission", space.scope.authorisation)]
+    every_part = [(f["id"], f["title"], parts(f)) for f in every(space)] + [(0, "The rest of the report", rest)]
+    found = [(number, title, [(name, row) for name, text in texts for row in to_look_at_in(clean(text))]) for number, title, texts in every_part]
+    return [f for f in found if f[2]]
+
+
+def mark_of(looked):
+    return hashlib.sha256(json.dumps(looked, ensure_ascii=False).encode()).hexdigest()
+
+
+def is_checked(space, looked):
+    """Whether the tester has already looked at exactly these lines."""
+    try:
+        return not looked or (space.folder / CHECKED).read_text() == mark_of(looked)
+    except (OSError, ValueError):
+        return False
+
+
+def set_checked(space, looked):
+    (space.folder / CHECKED).write_text(mark_of(looked))
+    space.log("report checked for secrets", lines=sum(len(rows) for *_, rows in looked))
 
 
 def doubts(f, recon):

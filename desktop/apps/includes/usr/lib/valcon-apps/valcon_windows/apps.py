@@ -190,7 +190,7 @@ def named_folders():
         text = (HOME / ".config/user-dirs.dirs").read_text("utf-8", "replace")
     except OSError:
         return set()
-    return {(HOME / name).resolve() for name in re.findall(r'^XDG_\w+_DIR="\$HOME/([^"\n]+)"', text, re.M)}
+    return {(HOME / name).resolve() for name in re.findall(r'^XDG_\w+_DIR="(?:\$HOME(?=/)/)?([^"\n]+)"', text, re.M)}   # one on another disk has its whole path
 
 
 def may_show_folder(path):
@@ -356,8 +356,7 @@ def look_after(app, order, base, file, folder):
     def trapped():
         sealed.kill()
         tell(f"{app.name} was closed", "It left something in your folder Windows that would have run without protection. That can't run any more.")
-    watch = Guard(FILES, support.PLACE, trapped)
-    with socket.socket(socket.AF_UNIX) as knocks, sealed:
+    with socket.socket(socket.AF_UNIX) as knocks, sealed, Guard(FILES, support.PLACE, trapped):
         knocks.bind(str(place))
         knocks.listen()
 
@@ -412,7 +411,6 @@ def look_after(app, order, base, file, folder):
             links.close()
             sealed.kill()
             sealed.wait()
-            watch.close()
     if sealed.returncode == NO_SCREEN:
         raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made

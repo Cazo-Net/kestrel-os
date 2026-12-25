@@ -3,6 +3,7 @@ the file that was opened. It sees none of the user's other files, programs or pa
 
 What it shares with the rest is said in the README: the screen's X server, the sound and the network.
 """
+import contextlib
 import ctypes
 import errno
 import os
@@ -107,10 +108,11 @@ def needless(name):
 
 def fonts():
     """Show a folder with links to the others in place of all fonts. Wine takes every file that it finds there, and no setting changes that."""
-    args = ["--ro-bind-try", FONTS, "/fonts", "--tmpfs", FONTS]
+    args, seen = ["--ro-bind-try", FONTS, "/fonts", "--tmpfs", FONTS], set()
     for folder, _folders, files in sorted(os.walk(FONTS)):
         for name in sorted(files):
-            if name.lower().endswith((".ttf", ".otf", ".ttc")) and not needless(name):
+            if name.lower().endswith((".ttf", ".otf", ".ttc")) and name not in seen and not needless(name):   # two folders may have a font of the same name
+                seen.add(name)
                 args += ["--symlink", f"/fonts/{os.path.relpath(folder, FONTS)}/{name}", f"{FONTS}/{name}"]
     return args if len(args) < 6000 else []   # bubblewrap takes 9000 words
 
