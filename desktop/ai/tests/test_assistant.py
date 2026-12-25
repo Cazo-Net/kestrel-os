@@ -1013,6 +1013,8 @@ class SettingsTest(unittest.TestCase):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
         chapters = {s.title.split(",")[0] for s in knowledge.sections(folder)}
         self.assertGreater(len(chapters), 60)
+        titles = {s.title for s in knowledge.sections(folder)}
+        self.assertEqual([t for t in json.loads((folder.parent / "handbook/words.json").read_text()) if t not in titles], [])
         self.assertLess(max(len(s.body) for s in knowledge.sections(folder)), 1500)
         self.assertIn("Valcon Settings", knowledge.lookup("How do I change the theme?", folder))
         for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
@@ -1041,6 +1043,8 @@ class SettingsTest(unittest.TestCase):
                                  ("sshd error from host " * 60 + "How do I take a screenshot?", "[Ss]creenshot"),
                                  ("How do I open a terminal as administrator?", "valcon admin"),
                                  ("can I install powershell", "valcon install powershell"),
+                                 ("whats the ctrl alt del of this thing, my program hangs", r"Meta\+Shift\+Q"),
+                                 ("Win+Shift+S works, but where is the picture?", "Pictures/Screenshots"),
                                  ("How do I confirm a SQL injection?", "sqlmap -r")):
             with self.subTest(question):
                 self.assertRegex(knowledge.lookup(question, folder), answer)

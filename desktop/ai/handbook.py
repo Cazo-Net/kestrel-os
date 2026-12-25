@@ -5,6 +5,8 @@
 
 The folder has one index.html for each chapter. The website's pages are the source: correct a mistake there and run
 this again, and do not edit the files in handbook/ by hand. What the pages lack belongs in the notes in knowledge/.
+handbook/words.json has the words that people use for each part and that its text lacks, such as "snip". It is written by
+hand: when a title changes, change it there too.
 """
 import html.parser
 import pathlib

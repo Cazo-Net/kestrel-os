@@ -6,6 +6,7 @@ handbook.py makes. The parts that match a question best go to the model with it.
 """
 import difflib
 import functools
+import json
 import math
 import re
 import shutil
@@ -41,7 +42,7 @@ what when where which while who whole why will with without won work working wor
 MEANS = {
     "app": "program", "application": "program", "software": "program", "uninstall": "remove", "delete": "remove", "exe": "windows program",
     "msi": "windows program", "wine": "windows program", "hang": "frozen", "hung": "frozen", "froze": "frozen", "freeze": "frozen",
-    "unresponsive": "frozen", "stuck": "frozen", "crash": "frozen", "taskbar": "bar dock", "taskmanager": "monitor processor",
+    "unresponsive": "frozen", "stuck": "frozen", "crash": "frozen", "taskbar": "bar dock",
     "cpu": "processor", "ram": "memory", "gpu": "graphics card", "geforce": "nvidia card", "rtx": "nvidia card", "gtx": "nvidia card",
     "radeon": "amd card", "fps": "frame", "lag": "slow", "laggy": "slow", "stutter": "slow", "gamepad": "controller", "joystick": "controller",
     "xbox": "controller", "playstation": "controller", "cheat": "anticheat", "eac": "anticheat", "battleye": "anticheat", "vanguard": "anticheat",
@@ -57,6 +58,15 @@ MEANS = {
     "record": "video", "space": "disk full", "clean": "storage", "weird": "suspicious", "strange": "suspicious", "mail": "attachment",
     "email": "attachment", "dual": "beside windows", "dualboot": "beside windows", "alongside": "beside", "ssd": "drive disk", "pc": "computer", "laptop": "computer", "usb": "stick", "flashdrive": "stick", "encrypted": "encryption"}
 
+# What Windows calls it, for those who come from there
+CALLED = {"ctrl alt del": "frozen program", "ctrl alt delete": "frozen program", "task manager": "monitor processor", "snipping tool": "screenshot",
+          "win shift s": "screenshot", "print screen": "screenshot", "snip": "screenshot", "prtsc": "screenshot", "control panel": "settings",
+          "file explorer": "files", "recycle bin": "trash", "system restore": "undo", "restore point": "undo", "blue screen": "crash",
+          "command prompt": "terminal", "cmd": "terminal", "notepad": "editor", "windows defender": "malware", "bitlocker": "windows disk bitlocker",
+          "windows update": "updates", "microsoft store": "store", "phone link": "phone", "wallpaper engine": "wallpaper"}
+WINDOWS = re.compile(r"\b(?:" + "|".join(k.replace(" ", "[ +-]+") for k in CALLED) + r")\b")
+KEYS = re.compile(r"\b(?:ctrl|alt|shift|win|esc)\b")  # on every list of shortcuts, whatever that list is about
+
 
 def stem(word):
     """A word without its usual endings, so that "stutters" finds "stuttering"."""
@@ -70,8 +80,8 @@ MEANS |= {stem(w): m for w, m in MEANS.items() if stem(w) not in MEANS}  # also 
 
 
 def split(text):
-    text = text.lower()
-    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("task manager", "taskmanager"), ("wordlist", "word list"),
+    text = KEYS.sub(" ", WINDOWS.sub(lambda m: f" {CALLED[re.sub(r'[ +-]+', ' ', m[0])]} ", text.lower()))
+    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("wordlist", "word list"),
                      ("next to", "beside"), ("side by side", "beside")):
         text = text.replace(two, one)
     return [w for w in re.findall(r"[a-z0-9]+", re.sub(r"n't\b|'\w\b", "", text)) if (len(w) > 1 or w.isdigit()) and w not in COMMON]
@@ -95,10 +105,13 @@ def pairs(found):
     return [f"{a} {b}" for a, b in zip(found, found[1:])]
 
 
-def section(title, body, keywords="", above=""):
+def section(title, body, keywords="", above="", asked=None):
+    heads = frozenset(words(f"{title} {keywords}"))
     lines = [words(line) for line in [above, title, *body.splitlines()]]
     counts = Counter(w for line in lines for w in line + pairs(line))
-    return Section(f"{above}, {title}" if above else title, body, frozenset(words(f"{title} {keywords}")), counts, sum(map(len, lines)))
+    title = f"{above}, {title}" if above else title
+    counts.update(set(words((asked or {}).get(title, ""))))
+    return Section(title, body, heads, counts, sum(map(len, lines)))
 
 
 def pieces(text):
@@ -123,14 +136,19 @@ def sections(folder=FOLDER, handbook=None):
         keywords, body = (first[9:], rest) if first.startswith("Keywords:") else ("", body)
         if body.strip():
             found.append(section(title.lstrip("# "), body.strip(), keywords))
-    for path in sorted((handbook or folder.parent / "handbook").glob("*.md")):
+    handbook = handbook or folder.parent / "handbook"
+    try:  # what people say for it: {title: words}
+        asked = json.loads((handbook / "words.json").read_text())
+    except (OSError, ValueError):
+        asked = {}
+    for path in sorted(handbook.glob("*.md")):
         above = ""
         for block in re.split(r"^(?=##+ )", path.read_text(errors="replace"), flags=re.M)[1:]:
             head, _, body = block.partition("\n")
             title = head.lstrip("# ")
             if head.startswith("## "):
                 above = title
-            found += [section(title, part.strip(), above="" if title == above else above) for part in pieces(body)]
+            found += [section(title, part.strip(), above="" if title == above else above, asked=asked) for part in pieces(body)]
     return found
 
 

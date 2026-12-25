@@ -26,6 +26,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - When a question names a game that Valcon Gaming's list has, Valcon's own answer goes along with it (`games.py`): the anti-cheat, whether it
   runs, and the allowed ways to play. Names that are usual words, such as Rust, count only in a question about playing.
 - What a downloaded program is and what runs it, the assistant asks `valcon-open --json`. The file is not opened.
+- `handbook/words.json` has the words that people use for each part of the documentation and that its text lacks.
 - After each answer, Valcon looks up the names in it: its own commands, its shortcuts, and the Debian packages in an
   `apt install`. What does not exist is pointed out under the answer.
 
