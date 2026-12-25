@@ -3,7 +3,8 @@
 
   firewall on|off
   port allow|remove NUMBER[-NUMBER]/tcp|udp
-  discovery on|off           find printers and scanners on the network
+  discovery on|off [PRINTER]...  find printers and scanners on the network; off keeps these printers
+  printer add NAME ADDRESS|remove NAME|resume NAME
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
@@ -12,6 +13,7 @@
 import os
 import pathlib
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -23,6 +25,7 @@ AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
+NAME = r"[A-Za-z0-9][A-Za-z0-9_.@()+-]{0,126}"   # of a printer in CUPS
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
@@ -41,7 +44,8 @@ def both(*change):
             run("firewall-cmd", "--permanent", *zone, *change)
             run("firewall-cmd", *zone, *change)
         else:
-            run("firewall-offline-cmd", *zone, *change)
+            # Here --remove-service is an older option of its own, which goes with no zone.
+            run("firewall-offline-cmd", *zone, *(part.replace("--remove-service=", "--remove-service-from-zone=") for part in change))
 
 
 def firewall(state):
@@ -55,8 +59,59 @@ def port(change, number):
     both({"allow": "--add-port=", "remove": "--remove-port="}[change] + number)
 
 
-def discovery(state):
+def queue(name, uri):
+    """Give a printer that needs no driver a lasting queue. CUPS would leave a passing one of that name as it is, so that goes first."""
+    run("lpadmin", "-x", name, check=False)
+    return run("lpadmin", "-p", name, "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=false", "-D", name.replace("_", " "), "-E", check=False)
+
+
+def printer(change, name="", uri=""):
+    if not re.fullmatch(NAME, name, re.ASCII):
+        sys.exit("That is not the name of a printer.")
+    if change == "add":
+        if not re.fullmatch(r"ipps?://[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?/ipp/print", uri, re.ASCII):
+            sys.exit("That is not the address of a printer.")
+        known = run("lpstat", "-v", check=False).stdout
+        if f": {uri}\n" in known:
+            sys.exit("That printer is set up already.")
+        free = next(n for n in (name, *(f"{name}_{i}" for i in range(2, 100))) if f"device for {n}: " not in known)
+        if queue(free, uri).returncode:
+            sys.exit("The printer was found, but it could not be set up. It may need its own driver.")
+    elif change == "remove":
+        run("lpadmin", "-x", name)
+    else:
+        run("cupsenable", name)
+
+
+def keep(names):
+    """CUPS forgets printers that it only found on the network, and can't look up their names without the search. So write down where they are."""
+    lost = []
+    for name in names:
+        if not re.fullmatch(NAME, name, re.ASCII):
+            sys.exit("That is not the name of a printer.")
+        run("lpoptions", "-p", name, "-l", check=False)   # CUPS looks for it now
+        found = re.search(rf"^device for {re.escape(name)}: (ipps?)://([^/:]+)(?::(\d+))?(/\S*)$", run("lpstat", "-v", check=False).stdout, re.M)
+        if not found:
+            lost.append(name)
+            continue
+        if found[2] == "localhost":   # it has a cable, and is found without the network
+            continue
+        if run("lpstat", "-o", name, check=False).stdout.strip():
+            sys.exit("Something is still being printed. Try again when it is done.")
+        try:
+            address = socket.getaddrinfo(found[2], None, socket.AF_INET)[0][4][0]
+            if queue(name, f"{found[1]}://{address}:{found[3] or 631}{found[4]}").returncode:
+                lost.append(name)
+        except OSError:
+            lost.append(name)
+    if lost:
+        print(f"{', '.join(lost).replace('_', ' ')} did not answer, so Valcon could not keep it. To get it back, turn it on and let Valcon look again.")
+
+
+def discovery(state, *used):
     on = state == "on"
+    if not on:
+        keep(used)
     units = "avahi-daemon.socket", "avahi-daemon.service"
     run("systemctl", "enable" if on else "disable", *units)
     # New printers with a cable are found the same way, but only inside this computer (avahi-daemon.service.d/valcon.conf).
@@ -130,17 +185,18 @@ def controllers(state):
     run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=misc", "--sysname-match=uinput")
 
 
-COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
+COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", None): discovery, ("printer", None): printer,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
             ("typing", 1): typing, ("controllers", 1): controllers}
-VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
+VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"), "printer": ("add", "remove", "resume"),
           "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING),
           "controllers": ("on", "off")}
 
 if __name__ == "__main__":
     name, args = (sys.argv + [""])[1], sys.argv[2:]
-    if (name, len(args)) not in COMMANDS or args[0] not in VALUES[name]:
+    command = COMMANDS.get((name, len(args))) or COMMANDS.get((name, None))
+    if not command or not args or args[0] not in VALUES[name] or len(args) > 50:
         sys.exit(__doc__)
     if os.geteuid():
         sys.exit("This needs administrator rights.")
-    COMMANDS[name, len(args)](*args)
+    command(*args)
