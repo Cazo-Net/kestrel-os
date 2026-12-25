@@ -329,10 +329,9 @@ class Chat:
         now = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"], program.load(e.folder))
         if now != (argv, targets):
             raise ScopeError("the program's rules changed while the question was open. Suggest the scan again")
-        if not tools.TOOLS[name].passive:
-            e.scope.check_addresses(targets)
+        pins = {} if tools.TOOLS[name].passive else e.scope.check_addresses(targets)
         self.ui.ran(shlex.join(argv))
-        return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60))
+        return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60, pins))
 
     def bounty(self):
         """What the model has to know about a bug bounty program's rules, for the commands that it writes for the user."""

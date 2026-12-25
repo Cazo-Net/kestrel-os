@@ -126,13 +126,22 @@ class Workspace:
     def list_file(self, number):
         return self.runs_dir / f"{number:03d}-targets.txt"
 
-    def run(self, number, argv, targets, timeout):
-        """Run an approved scan without a shell, and keep its output."""
+    def hosts_file(self, number, pins):
+        """Write the addresses that names were found at. The scanners read /etc/hosts before they ask DNS. With this in its
+        place they only contact the addresses that were checked, also when a name starts to point elsewhere during the scan."""
+        path = self.runs_dir / f"{number:03d}-hosts.txt"
+        lines = ["127.0.0.1 localhost", "::1 localhost", *(f"{address} {name}" for name, found in pins.items() for address in found)]
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def run(self, number, argv, targets, timeout, pins=None):
+        """Run an approved scan without a shell, and keep its output. pins are the addresses of names, to hold the scan to."""
         self.list_file(number).write_text("\n".join(targets) + "\n")
         # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
-        return self._run(number, argv, argv, targets, timeout, cwd=self.runs_dir, env=env)
+        held = sandbox.with_hosts(argv, self.hosts_file(number, pins)) if pins else argv
+        return self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
 
     def closed(self, path):
         """Whether a file belongs to another client than the one that is open."""

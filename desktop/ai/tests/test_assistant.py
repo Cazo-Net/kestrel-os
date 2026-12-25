@@ -309,6 +309,16 @@ class ChatTest(unittest.TestCase):
         self.assertIn("can't be read", self.model.seen[-1][-1]["content"])
         self.assertEqual(len(self.e.runs()), 1)
 
+    def test_a_scan_is_held_to_the_checked_addresses(self):
+        self.e = Engagement.create(self.dir / "h", "Ex", "PO-3", ["example.com", "*.example.com"], ["203.0.113.8/29"])
+        self.tool("httpx", "cat /etc/hosts; id -u; [ -w . ] && echo writes")
+        now = [(2, 1, 6, "", ("93.184.216.34", 0))]
+        self.answers = [True]
+        with mock.patch("valcon_ai.scope.socket.getaddrinfo", lambda *a: now):
+            self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertEqual(self.e.output(1).splitlines()[2:], ["93.184.216.34 www.example.com", str(os.getuid()), "writes"])
+        self.assertEqual(pathlib.Path(self.e.runs()[0]["command"][0]).name, "httpx")
+
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")
         self.answers = [True, True]

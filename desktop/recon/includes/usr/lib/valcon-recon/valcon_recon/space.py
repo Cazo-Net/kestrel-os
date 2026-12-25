@@ -81,7 +81,7 @@ class Space(Engagement):
         for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl", "services", "protocols", "alternatives"):
             args += ["--ro-bind-try", os.path.realpath(f"/etc/{name}"), f"/etc/{name}"]
         if self.pins:
-            args += ["--ro-bind", str(self.hosts_file(number)), "/etc/hosts"]
+            args += ["--ro-bind", str(self.hosts_file(number, self.pins)), "/etc/hosts"]
         key = {"subfinder": KEYS, "valcon": API_KEY}.get(argv[0])
         # A command that gets a key starts with an empty home, so nothing that an earlier tool left there can reach the key.
         args += ["--tmpfs", HOME] if key else ["--bind", str(self.tool_home), HOME]
@@ -92,18 +92,8 @@ class Space(Engagement):
             args += ["--setenv", name, value]
         return [*args, "--chdir", "/tmp", "--", *argv]
 
-    def hosts_file(self, number):
-        return self.runs_dir / f"{number:03d}-hosts.txt"
-
     def run(self, number, argv, targets, timeout):
-        """Run an approved scan in the sandbox. The record shows the command without the sandbox.
-
-        The scanners look a name up in /etc/hosts before they ask DNS. So they only contact the addresses that were checked,
-        also when the name starts to point elsewhere during the scan.
-        """
-        if self.pins:
-            lines = ["127.0.0.1 localhost", "::1 localhost", *(f"{a} {name}" for name, found in self.pins.items() for a in found)]
-            self.hosts_file(number).write_text("\n".join(lines) + "\n")
+        """Run an approved scan in the sandbox. The record shows the command without the sandbox."""
         self.list_file(number).write_text("\n".join(targets) + "\n")
         quiet = shutil.which("valcon-quiet", path=PATH)  # pauses background work during the scan
         return self._run(number, [*([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)
