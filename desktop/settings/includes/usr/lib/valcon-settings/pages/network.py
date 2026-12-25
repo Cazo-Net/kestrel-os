@@ -56,17 +56,17 @@ def set_flight_mode(on):
 def networks():
     """Wi-Fi networks in range, the strongest point of each, the connected one first."""
     found = {}
-    for used, name, signal, security in nm("-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"):
+    for used, device, name, signal, security in nm("-f", "IN-USE,DEVICE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"):
         if not name:
             continue
-        here = {"name": name, "used": used == "*", "signal": int(signal or 0), "security": "" if security == "--" else security}
+        here = {"name": name, "used": used == "*", "device": device, "signal": int(signal or 0), "security": "" if security == "--" else security}
         if name not in found or (here["used"], here["signal"]) > (found[name]["used"], found[name]["signal"]):
             found[name] = here
     return sorted(found.values(), key=lambda n: (not n["used"], -n["signal"]))
 
 
 def saved():
-    return [dict(zip(("name", "uuid", "kind", "active"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show")]
+    return [dict(zip(("name", "uuid", "kind", "active", "device"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE,DEVICE", "connection", "show")]
 
 
 def join(name, password=None, hidden=False):
@@ -91,13 +91,11 @@ def join(name, password=None, hidden=False):
 
 
 def known(state):
-    """{network: uuid} of the saved Wi-Fi networks. One in use can be saved under another name than its own, which is only
-    certain while a single network and a single connection are left over: there can be two adapters, or a hotspot."""
+    """{network: uuid} of the saved Wi-Fi networks. The one in use can be saved under another name than its own, so its
+    adapter tells which it is."""
     mine = [row for row in state["saved"] if row["kind"] == "802-11-wireless"]
-    active = {row["name"]: row["uuid"] for row in mine if row["active"] == "yes"}
-    used = [n["name"] for n in state["range"] if n["used"]]
-    unnamed, left = [n for n in used if n not in active], [uuid for name, uuid in active.items() if name not in used]
-    return {row["name"]: row["uuid"] for row in mine} | active | (dict(zip(unnamed, left)) if len(unnamed) == len(left) == 1 else {})
+    active = {row["device"]: row["uuid"] for row in mine if row["device"]}
+    return {row["name"]: row["uuid"] for row in mine} | {n["name"]: active[n["device"]] for n in state["range"] if n["used"] and n["device"] in active}
 
 
 def rejoin(name, uuid):

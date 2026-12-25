@@ -80,6 +80,8 @@ ListView {
             id: hint
             width: parent.width
             leftPadding: 14
+            rightPadding: 14
+            horizontalAlignment: Text.AlignLeft
             text: i18n("Nothing found on this computer. Press ↓ and Enter to search the web.")
             elide: Text.ElideRight
             color: Kirigami.Theme.disabledTextColor
@@ -120,8 +122,7 @@ ListView {
         }
         Valcon.LineIcon {
             id: icon
-            x: 14
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
             width: 28
             height: 28
             line: list.offered ? "world" : Valcon.Apps.line(result.app)
@@ -132,6 +133,7 @@ ListView {
             anchors { left: icon.right; leftMargin: 16; right: kind.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
             Text {
                 width: parent.width
+                horizontalAlignment: Text.AlignLeft
                 text: result.model.display ?? ""
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
@@ -141,6 +143,7 @@ ListView {
             }
             Text {
                 width: parent.width
+                horizontalAlignment: Text.AlignLeft
                 visible: text.length > 0
                 text: result.model.description ?? ""
                 textFormat: Text.PlainText

@@ -208,7 +208,8 @@ QStringList Previews::sandbox(const QString &program)
 	const QString bwrap = QStringLiteral("/usr/bin/bwrap");
 	if (!QFile::exists(bwrap) || !QFile::exists(program))
 		return {};
-	QStringList c = {bwrap, QStringLiteral("--unshare-all"), QStringLiteral("--die-with-parent"), QStringLiteral("--new-session"), QStringLiteral("--cap-drop"),
+	// bubblewrap stays visible inside as process 1, so it starts without the user's environment too.
+	QStringList c = {QStringLiteral("/usr/bin/env"), QStringLiteral("-i"), bwrap, QStringLiteral("--unshare-all"), QStringLiteral("--die-with-parent"), QStringLiteral("--new-session"), QStringLiteral("--cap-drop"),
 		QStringLiteral("ALL"), QStringLiteral("--clearenv"), QStringLiteral("--dev"), QStringLiteral("/dev"), QStringLiteral("--proc"), QStringLiteral("/proc"),
 		QStringLiteral("--tmpfs"), QStringLiteral("/tmp")};
 	const auto show = [&c](const QString &path, const QString &how = QStringLiteral("--ro-bind-try")) {
@@ -271,6 +272,7 @@ QPixmap Previews::get(const KFileItem &item, int size, int page)
 
 void Previews::forget()
 {
+	m_misses = 0;	// a few broken files in one folder must not cost the pictures in all others
 	for (const Wish &w : std::as_const(m_wishes))
 		m_waiting.remove(w.key);
 	m_wishes.clear();

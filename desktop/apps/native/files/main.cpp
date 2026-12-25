@@ -1,4 +1,5 @@
 /* Valcon Files: one process for all its windows, so that the second one opens at once. */
+#include "look.h"
 #include "quiet.h"
 #include "service.h"
 #include "window.h"
@@ -44,6 +45,7 @@ int main(int argc, char **argv)
 	app.setApplicationName(QStringLiteral("valcon-files"));
 	app.setApplicationDisplayName(QStringLiteral("Valcon Files"));
 	app.setDesktopFileName(QStringLiteral("valcon-files"));
+	Look::english();
 	QCommandLineParser parser;
 	describe(parser);
 	parser.process(app);

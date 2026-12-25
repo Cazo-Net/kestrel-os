@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Link
+Name=Presentation...
+Comment=Enter a name for the presentation:
+Icon=x-office-presentation
+URL=/usr/share/valcon/templates/presentation.pptx

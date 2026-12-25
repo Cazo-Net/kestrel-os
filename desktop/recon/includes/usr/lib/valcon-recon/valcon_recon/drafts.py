@@ -5,9 +5,13 @@ knows. The hunter says how the bug works and what it is good for, because no sca
 """
 import datetime
 import difflib
+import html
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
+from itertools import islice
+from urllib.parse import unquote
 
 from valcon_ai.scope import ScopeError, Target, matches, parse_host
 from valcon_ai.text import clean, line
@@ -43,6 +47,14 @@ BLOCK, PART, QUOTED, QUERY, ELEMENT, BARE, LOGIN = VALUES = [re.compile(x, re.I)
 AFTER_COLON = re.compile(rf"""({NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=?)[^\S\n]*)(?!\*+(?:[\s"'),;}}@&]|$))(?!\\?["'])[^\s][^\n]*""", re.I)
 FIELD = re.compile(rf"""({NAME.replace(r"(?!\s*=\s*/)", "")}[\w.%\[\]-]*\s*=).+""", re.I)
 SECRETS += [("a password or key", look) for look in VALUES]
+
+# The patterns above miss some forms, whatever they are. So this one only finds the lines that a person has to look at, and is broad on purpose:
+# a word for something secret, without asking what follows, and stars, which can also have replaced too little or too much.
+LOOK = re.compile(r"""\*{4}|(?<!by)(?<!com)pass(?!ed\b|es\b|ing\b|ive|age|enger|port)|(?:kenn|pass)wort|contrase|senha|parola|mot[ ]de[ ]passe|пароль|كلمة[ ](?:ال)?(?:مرور|سر)|密码|パスワード|비밀번호
+    |pwd|psk|\bpin\b|\botp\b|secret|token|credential|\bcreds?\b|key\W{0,8}[:=]|[_-]key|(?:api|access|private|encryption)[ ]?key|cookie|sess(?:ion)?[ _-]?id|bearer|jwt
+    |authori[sz]ation|\bauth\b|auth[_-]|\bhash|\bsalt\b|signature|\bsig=|community|[$][\w-]{1,12}[$]|\bAKIA|\bAIza|\beyJ|\bbasic\s+[\w+/=]{6}
+    |(?<![a-z])(?:pw|pswd|mdp|clave)(?![a-z])|(?<![0-9a-f])[0-9a-f]{32}
+    |(?<!\S)(?:-u|--user|--proxy-user)\b|(?<!\S)-p[^\s\d]|[^\s/:@]{1,60}[:/][^\s/@]{1,200}@|//[^\s/@]{1,200}@""", re.I | re.X)
 
 
 @dataclass
@@ -121,6 +133,25 @@ def from_issue(i):
 def held(text):
     """The kinds of secrets that a text seems to hold."""
     return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
+
+
+def to_look_at(text):
+    """The lines of a text that can hold something secret, each with the lines below it where the value can stand: the next three, or the whole table."""
+    lines, found, table = text.split("\n"), set(), 0
+    for _, look in SECRETS:      # these also know keys that no word tells
+        for m in look.finditer(text):
+            first = text.count("\n", 0, m.start())
+            found.update(range(first, first + m[0].count("\n") + 1))
+    for n, row in enumerate(lines):
+        # also as a browser or a server reads it: &quot;password&quot;, p%61ssword, and letters that only look like others
+        if any(LOOK.search(unicodedata.normalize("NFKC", x)) for x in dict.fromkeys((row, html.unescape(row), unquote(row), unquote(html.unescape(row))))):
+            found.update([n, *islice((k for k in range(n + 1, len(lines)) if lines[k].strip()), 3)])
+            between = next((x for x in ("|", "\t", ";", ",", "  ") if x in row.strip()), None)
+            table = max(table, n + 1)
+            while between and table < len(lines) and (between in lines[table].strip() or re.fullmatch(r"[\s+|=:-]+", lines[table]) and lines[table].strip()):
+                table += 1
+            found.update(range(n, table))
+    return [lines[n] for n in sorted(found) if lines[n].strip()]
 
 
 def mask_body(text):

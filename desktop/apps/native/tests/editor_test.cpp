@@ -35,6 +35,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
@@ -534,6 +535,57 @@ private Q_SLOTS:
 		QVERIFY(Disk::room(f("new.txt"), 2));
 		QVERIFY(!Disk::room(f("a.txt"), qint64(1) << 60));
 		QVERIFY(Disk::room(u"/proc/version"_s, 2));	// says nothing about its size
+		for (const QStorageInfo &disk : QStorageInfo::mountedVolumes()) {	// a CD is full, but that is not why
+			if (disk.isReadOnly())
+				QVERIFY2(Disk::room(disk.rootPath() + "/a.txt", 2), qPrintable(disk.rootPath()));
+		}
+		// Some texts of Windows need twice the room, and two characters for the end of a line
+		QByteArray text("\xff\xfe");
+		for (int i = 0; i < 1000; ++i)
+			text += "a\0\r\0\n\0"_ba;
+		write(f("windows.txt"), text);
+		Shown w({{url(f("windows.txt"))}});
+		w.write("1");
+		QVERIFY(w->save(w->document()));
+		QCOMPARE(QFileInfo(f("windows.txt")).size(), text.size() + 2);
+		QVERIFY2(Disk::size(w->document()) >= text.size(), qPrintable(QString::number(Disk::size(w->document()))));
+		w->document()->clear();
+		QCOMPARE(Disk::size(w->document()), 0);
+		QVERIFY(Disk::room(f("a.txt"), 0));
+		w->document()->setModified(false);
+	}
+
+	void aFileThatIsNotTextAsks()
+	{
+		Folder f;
+		const QByteArray picture("\x89PNG\r\n\x1a\n\0\xff\r\r\n", 14);
+		write(f("a.png"), picture);
+		Shown w({{url(f("a.png"))}});
+		w.write("1");
+		press(QMessageBox::Cancel);
+		QVERIFY(!w->save(w->document()));
+		QVERIFY2(s_asked.contains("not only text"), qPrintable(s_asked));
+		QCOMPARE(read(f("a.png")), picture);
+		press(QMessageBox::Save);
+		QVERIFY(w->save(w->document()));
+		w.write("2");
+		QVERIFY(w->save(w->document()));	// once is enough
+		QVERIFY(read(f("a.png")).startsWith("12"));
+		// The editor cuts very long lines, so what it would save is not what is in the file
+		const QByteArray line = "{\"a\": \"" + QByteArray(30'000, 'x') + "\"}\n";
+		write(f("long.json"), line);
+		w->open({url(f("long.json"))});
+		QVERIFY(!w->document()->isReadWrite());
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		answer([&](QDialog *files) {
+			files->findChild<QLineEdit *>()->setText(f("copy.json"));
+			press(QMessageBox::Cancel);
+			files->accept();
+		});
+		QVERIFY(!w->saveAs(w->document()));
+		QVERIFY2(s_asked.contains("differs"), qPrintable(s_asked));
+		QVERIFY(!QFile::exists(f("copy.json")));
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
 	}
 
 	void aFileOfTheSystemNeedsThePassword()
@@ -577,6 +629,86 @@ private Q_SLOTS:
 		QVERIFY(w->close(d, w->side()));
 	}
 
+	void whatHappensWhileThePasswordIsAsked_data()
+	{
+		QTest::addColumn<QString>("what");
+		for (const char *what : {"write", "close a text", "close the others", "close a window"})
+			QTest::newRow(what) << what;
+	}
+	void whatHappensWhileThePasswordIsAsked()
+	{
+		if (!geteuid())
+			QSKIP("root may write everywhere");
+		Authority polkit;
+		if (!polkit.works)
+			QSKIP("A desktop asks for the real password");
+		QFETCH(QString, what);
+		Folder f;
+		for (const char *name : {"a.txt", "hosts", "z.txt"})
+			write(f(QString(name)), "a\n");
+		QVERIFY(!chmod(qPrintable(f("hosts")), 0400));
+		Shown other({{url(f("z.txt"))}});
+		// The last one is opened first, and is saved first
+		Shown w(what == "write" ? QList<Target>{{url(f("hosts"))}, {url(f("a.txt"))}} : QList<Target>{{url(f("a.txt"))}, {url(f("hosts"))}});
+		const auto text = [&](const char *name) -> Document * {
+			for (Document *d : w->documents()) {
+				if (d->url() == url(f(QString(name))))
+					return d;
+			}
+			return nullptr;
+		};
+		const auto may = [&] {
+			return !chmod(qPrintable(f("hosts")), 0600);
+		};
+		text("a.txt")->insertText({0, 0}, "1");
+		text("hosts")->insertText({0, 0}, "1");
+		if (what == "write") {
+			// The first text is saved already, and what comes now would be lost
+			polkit.then = [&] {
+				text("a.txt")->insertText({0, 0}, "2");
+				press(QMessageBox::Cancel);
+				return may();
+			};
+			press(QMessageBox::Save);
+			QVERIFY(!w.w->close());
+			QCOMPARE(text("a.txt")->text(), u"21a\n"_s);
+			QVERIFY(text("a.txt")->isModified());
+			text("a.txt")->setModified(false);
+		} else if (what == "close a window") {
+			polkit.then = [&] {
+				other.w->close();
+				return QTest::qWaitFor([&] {
+					return other.w.isNull();
+				}) && may();
+			};
+			press(QMessageBox::Save);
+			w.run("quit");
+			QTRY_VERIFY(w.w.isNull());
+		} else {
+			polkit.then = [&] {
+				w->discard(text("a.txt"));
+				return may();
+			};
+			if (what == "close a text") {
+				w.run("save-all");
+			} else {
+				w->side()->bar()->moveTab(w->side()->documents().indexOf(text("hosts")), 0);
+				w->open({url(f("new.txt"))});
+				Q_EMIT w->side()->menuAsked(text("new.txt"), {});
+				QAction *others = nullptr;
+				for (QAction *a : w->findChildren<QAction *>()) {
+					if (a->text() == "Close the others")
+						others = a;
+				}
+				QVERIFY(others);
+				press(QMessageBox::Save);
+				others->trigger();
+			}
+			QVERIFY(!text("a.txt"));
+		}
+		QTRY_COMPARE(read(f("hosts")), "1a\n"_ba);
+	}
+
 	void saveAs()
 	{
 		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
@@ -617,6 +749,31 @@ private Q_SLOTS:
 		QCOMPARE(w.text(), u"mine one\ntwo\n"_s);	// what someone wrote stays
 		QVERIFY(w->document()->isModified());
 		QCOMPARE(read(f("log.txt")), "three\n"_ba);
+	}
+
+	void anotherFileTakesItsPlace_data()
+	{
+		QTest::addColumn<bool>("gone");
+		QTest::newRow("at once") << false;
+		QTest::newRow("after the old one went") << true;
+	}
+	void anotherFileTakesItsPlace()
+	{
+		QFETCH(bool, gone);
+		Folder f;
+		write(f("a.txt"), "one\n");
+		Shown w({{url(f("a.txt"))}});
+		write(f("new"), "two\n");	// as git does it, sed, and most editors
+		if (gone) {
+			QVERIFY(QFile::remove(f("a.txt")));
+			QTest::qWait(500);
+		}
+		QVERIFY(!::rename(qPrintable(f("new")), qPrintable(f("a.txt"))));
+		QTRY_COMPARE_WITH_TIMEOUT(w.text(), u"two\n"_s, 5000 * s_slow);
+		QTRY_COMPARE_WITH_TIMEOUT(messages(w->view()), QStringList(), 5000 * s_slow);	// nothing was deleted
+		w.write("1");
+		QVERIFY(w->save(w->document()));	// without a question
+		QCOMPARE(read(f("a.txt")), "1two\n"_ba);
 	}
 
 	void savingAsksWhenAnotherProgramWasFaster()
@@ -869,6 +1026,20 @@ private Q_SLOTS:
 		QCOMPARE(hits, 5000);
 	}
 
+	void searchInFilesOfWindows()
+	{
+		Folder f;
+		write(f("a.reg"), QByteArray("\xff\xfe" "x\0\r\0\n\0k\0e\0y\0\r\0\n\0", 18));
+		write(f("b.txt"), "x\r\na key\r\n");
+		write(f("c.log"), "10%\r20%\r30%\na key\n");
+		for (const char *name : {"a.reg", "b.txt", "c.log"}) {
+			const Found found = Search::look(f(QString(name)), QRegularExpression("key$", QRegularExpression::MultilineOption));
+			QVERIFY2(found.hits.size() == 1, name);
+			Shown w({{url(f(QString(name)))}});
+			QCOMPARE(w->document()->text(found.hits[0].range), u"key"_s);
+		}
+	}
+
 	void findAFileByItsName()
 	{
 		Folder f;
@@ -1108,6 +1279,34 @@ private Q_SLOTS:
 		QCOMPARE(w->view()->cursorPosition(), Cursor(0, 0));
 		QVERIFY(w->document()->isModified());
 		QVERIFY(!QFile::exists(left));	// a file of this process has it now
+	}
+
+	void changesThatKTextEditorDoesNotKeep_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<bool>("here");
+		QTest::newRow("a file that is not there yet") << u"new.txt"_s << true;
+		QTest::newRow("a long name") << QString(120, QChar(0x639)) << true;
+		QTest::newRow("an ordinary file") << u"a.txt"_s << false;
+	}
+	void changesThatKTextEditorDoesNotKeep()
+	{
+		QFETCH(QString, name);
+		QFETCH(bool, here);
+		Folder f;
+		if (name != "new.txt")
+			write(f(name), "old\n");
+		Shown w({{url(f(name))}});
+		w->document()->insertText({0, 0}, "changed");
+		const auto kept = [] {
+			const QStringList files = QDir(Shelf::folder()).entryList({"*.txt"}, QDir::Files);
+			return files.isEmpty() ? QByteArray() : read(Shelf::folder() + '/' + files.first());
+		};
+		QTest::qWait(3000);
+		QCOMPARE(kept().startsWith("changed"), here);
+		QCOMPARE(Shelf::hasChanges(f(name)), !here);
+		QVERIFY(w->save(w->document()));
+		QVERIFY(kept().isEmpty());
 	}
 
 	void everythingInTheMenuIsThere()

@@ -6,4 +6,5 @@ Open "Start a bug bounty" from the launcher. It is part of Valcon Recon and has 
 - My bounties: "Look for changes" shows new targets, where few have looked yet. After a second scan, Recon shows what is new since the last one.
 - To write a report, open a lead and press "Write a report". Valcon shows what is missing and warns about cookies, tokens and bugs that the program does not reward. Repeat the steps by hand first: a lead from a scanner alone is not a report.
 - "Send to HackerOne" submits it, only after you confirm. Bugcrowd takes no reports from other programs yet, so Valcon copies the text and opens the page.
+- The assistant's scans here send the header that the program asks for, and stay within its limit of requests a second.
 - Reports: drafts, and how the sent ones stand.

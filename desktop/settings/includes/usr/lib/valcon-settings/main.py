@@ -1,5 +1,6 @@
 """Valcon Settings: one window for everything on the computer that can be set."""
 import functools
+import locale
 import os
 import sys
 
@@ -285,6 +286,7 @@ def main():
     app.setDesktopFileName("valcon-settings")
     app.setWindowIcon(QIcon.fromTheme("valcon-settings", QIcon.fromTheme("preferences-system")))
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
     bus = QDBusConnection.sessionBus()
     if bus.isConnected() and not bus.registerService(SERVICE):

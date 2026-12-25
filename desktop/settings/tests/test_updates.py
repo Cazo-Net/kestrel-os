@@ -78,5 +78,21 @@ class Waiting(unittest.TestCase):
             self.assertTrue(updates.in_use())
 
 
+class Restart(unittest.TestCase):
+    def test_a_library_that_is_newer_than_the_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            info, asked = pathlib.Path(folder), pathlib.Path(folder) / "reboot-required"
+            with mock.patch.multiple(updates, INFO=info, RESTART=asked):
+                self.assertFalse(updates.restart())
+                (info / "tree.list").touch()             # a program that needs no restart
+                library = info / "libssl3t64:amd64.list"
+                library.touch()
+                self.assertTrue(updates.restart())
+                os.utime(library, (0, 0))                # from before this start
+                self.assertFalse(updates.restart())
+                asked.touch()                            # a new Linux
+                self.assertTrue(updates.restart())
+
+
 if __name__ == "__main__":
     unittest.main()

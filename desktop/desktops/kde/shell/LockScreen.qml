@@ -254,7 +254,7 @@ MouseArea {
         }
         Text {
             leftPadding: 6
-            text: Qt.formatDate(clock.now, "dddd d MMMM")
+            text: clock.now.toLocaleDateString(Qt.locale(), "dddd d MMMM")
             color: root.ink
             font { family: root.font; pixelSize: root.small ? 19 : 21 }
         }

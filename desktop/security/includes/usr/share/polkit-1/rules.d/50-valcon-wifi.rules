@@ -1,0 +1,5 @@
+// A company network's key can be on a smart card. The Wi-Fi service has an account of its own, so it has to be let in.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "valcon-wifi" && (action.id == "org.debian.pcsc-lite.access_pcsc" || action.id == "org.debian.pcsc-lite.access_card"))
+        return polkit.Result.YES;
+});

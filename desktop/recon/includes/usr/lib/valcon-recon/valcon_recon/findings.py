@@ -5,18 +5,23 @@ the newer parts.
 """
 import datetime
 import hashlib
+import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
-from valcon_ai.engagement import SEVERITIES
+from valcon_ai.engagement import SEVERITIES, Damaged
 from valcon_ai.text import clean, line
 from valcon_apps import sandbox
 
 from .drafts import PICTURES, held, mask, mask_body
+from .drafts import to_look_at as to_look_at_in
 
 LONGEST = 8000      # characters in one text
 LAST = "findings.last"
+CHECKED = "findings.checked"        # marks of the lines and pictures that the tester has looked at before the report was made
+PICTURE = "Picture"
 KINDS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")      # pictures that the report can show
 MOST = 1500         # pixels on the longer side of a picture in the report
 # What the tester writes: (key, its name, what belongs in it, the height of its field)
@@ -112,7 +117,10 @@ def source(origin, only):
 
 def several(space, kind):
     """A second result of this kind came. From now on, only what a result showed tells whether it is the confirmed one."""
-    found = space.findings()
+    try:
+        found = space.findings()
+    except Damaged:
+        return
     kept = [f | {"from": [[*o, ""][:4] if o[:3] == kind else o for o in f["from"]]} if "from" in f else f for f in found]
     if kept != found:
         space.write_findings(kept)
@@ -173,10 +181,60 @@ def missing(f):
     return out
 
 
+def printed(f):
+    """The finding as the report shows it. What the scan recorded, and the addresses, can't be changed by hand, so they are covered here."""
+    return f | {"target": mask_body(f["target"]), "also": [mask_body(at) for at in f.get("also", [])], "evidence": mask(f.get("evidence", ""))}
+
+
+def parts(f):
+    """All texts of a finding that the report shows: (name, text)."""
+    f = printed(f)
+    return [("Title", f["title"]), ("Where", "\n".join((f["target"], *f["also"]))), ("What the scan recorded", f["evidence"]), *((name, f.get(key, "")) for key, name, *_ in TEXTS)]
+
+
 def secrets(f):
     """The kinds of secrets that its texts seem to hold."""
-    text = "\n".join(str(f.get(k, "")) for k in ("title", "evidence", *(key for key, *_ in TEXTS)))
-    return held(text)
+    return held("\n".join(text for _, text in parts(f)))
+
+
+def to_look_at(space, recon, summary):
+    """What a person has to look at before the report goes out: lines that can hold something secret, and pictures.
+
+    Returns [(number of the finding or 0, title, [(name of the text, line, its mark)])]. For a picture, the line is its name.
+    """
+    rest = [("Summary", summary), ("How the steps ended", "\n".join(map(str, recon.done.values()))), ("Written permission", space.scope.authorisation)]
+    out = []
+    for number, title, texts, shots in [*((f["id"], f["title"], parts(f), f.get("pictures", [])) for f in every(space)), (0, "The rest of the report", rest, [])]:
+        rows = [(name, row, mark_of(number, name, row)) for name, text in texts for row in to_look_at_in(clean(text))]
+        for n in shots:
+            try:
+                data = (space.folder / PICTURES / Path(n).name).read_bytes()
+            except OSError:
+                data = b""
+            rows.append((PICTURE, n, mark_of(number, PICTURE, n, hashlib.sha256(data).hexdigest())))
+        if rows:
+            out.append((number, title, rows))
+    return out
+
+
+def mark_of(*what):
+    return hashlib.sha256(json.dumps(what, ensure_ascii=False).encode()).hexdigest()
+
+
+def not_checked(space, looked):
+    """Of to_look_at(), what the tester has not seen yet."""
+    try:
+        seen = set((space.folder / CHECKED).read_text().split())
+    except (OSError, ValueError):
+        seen = set()
+    out = [(number, title, [r for r in rows if r[2] not in seen]) for number, title, rows in looked]
+    return [f for f in out if f[2]]
+
+
+def set_checked(space, looked):
+    marks = [mark for *_, rows in looked for *_, mark in rows]
+    (space.folder / CHECKED).write_text("\n".join(marks))
+    space.log("report checked for secrets", lines=len(marks))
 
 
 def doubts(f, recon):

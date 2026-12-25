@@ -93,8 +93,16 @@ PROBLEMS = {
     "output": "It returned an invalid result, which was discarded.",
     "free-memory": "This computer does not have enough free memory for the malware database. Close other programs and "
                    "inspect the file again.",
+    "start": "The malware check could not start. The disk may be full, or the database's folder is closed to you.",
     "busy": "Another malware check or update was still running.",
 }
+
+
+def date_text(seconds):
+    try:
+        return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat(timespec="seconds")
+    except (ValueError, OverflowError, OSError):    # a file can carry any number as its date
+        return "unknown"
 
 
 def tool_versions():
@@ -175,7 +183,7 @@ def _inspect(snapshot, progress):
             f"{summary} {catalogue.SUMMARY['incomplete']}"
     file = {"name": clean(name), "path": clean(snapshot.path, 4096), "size": snapshot.size,
             "analyzed_bytes": snapshot.analyzed, **snapshot.hashes,
-            "modified": datetime.datetime.fromtimestamp(snapshot.modified, datetime.timezone.utc).isoformat(timespec="seconds"),
+            "modified": date_text(snapshot.modified),
             "marked_executable": bool(snapshot.mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))}
     if snapshot.link_target:
         file["link_to"] = clean(snapshot.link_target, 4096)

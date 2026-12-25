@@ -13,7 +13,7 @@ def whole(what):
     """A link as it is, and the full path of a file. Some programs pass files as links."""
     if what.startswith("file://"):
         what = urllib.parse.unquote(urllib.parse.urlsplit(what).path)
-    return what if re.match("(mailto|magnet|webcal):", what) else os.path.abspath(what)
+    return what if re.match("(mailto|magnet|webcals?|zoommtg|msteams):", what) else os.path.abspath(what)
 
 
 if not sys.argv[1:2] or not sys.argv[1].startswith("--find="):

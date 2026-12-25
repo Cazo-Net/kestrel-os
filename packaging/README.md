@@ -53,6 +53,18 @@ The third one installs the update from a server on this computer, restarts, and 
 Without KVM it takes about an hour. Debian's servers stay out of it, so put
 the Debian packages that `update-files.sh --needs` names into `OUT` first.
 
+## Look for known holes
+
+Before each release, compare the image with the lists of known holes from osv.dev:
+
+    mount -o ro,loop filesystem.squashfs /mnt    # from the image's "live" folder
+    ./known-holes.py /mnt HOLES                  # keeps the lists in HOLES; a new folder gets new ones
+
+It names each Debian package and each library inside our own tools that has a hole with a repair. A new build brings
+Debian's repairs by itself. For a tool, raise its version in `tools.list`, or the library in `go-updates.list` or
+`zap-addons.list`, see [`../desktop/tools/README.md`](../desktop/tools/README.md). It compares versions only, so a hole
+can be in a part that Valcon doesn't use. `CHECK_FLAWS=1`, described there, says more about Go programs.
+
 ## Publish it
 
 Only when CAZO opens the update server, whose signing steps are in its own repository. Two rules:

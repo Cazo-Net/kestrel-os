@@ -7,6 +7,7 @@ import ctypes
 import errno
 import os
 import pathlib
+import re
 import shutil
 import socket
 import subprocess
@@ -24,6 +25,14 @@ DENIED = """acct add_key bpf delete_module fanotify_init finit_module fsconfig f
     io_uring_setup kexec_file_load kexec_load keyctl mount mount_setattr move_mount open_by_handle_at open_tree perf_event_open pivot_root quotactl
     request_key setns swapoff swapon syslog umount2 unshare userfaultfd vhangup""".split()
 FAMILIES = (socket.AF_UNIX, socket.AF_INET, socket.AF_INET6, socket.AF_NETLINK)
+DOOR = "/run/valcon/door"
+LINK = "/usr/lib/valcon-apps/valcon_windows/link.py"
+FONTS = "/usr/share/fonts"
+# Noto has a font for each script that was ever written, and Wine reads all of them at every start and lists them in every program. These are the
+# ones that people still write in every day.
+SCRIPTS = set("""Mono Symbols Symbols2 Math Arabic NaskhArabic NastaliqUrdu Hebrew Thai Devanagari Bengali Gurmukhi Gujarati Oriya Tamil Telugu Kannada
+    Malayalam Sinhala Armenian Georgian Ethiopic Khmer Lao Myanmar Thaana Tibetan CJK
+    KufiArabic Syriac NKo Tifinagh Mongolian Cherokee CanadianAboriginal""".split())
 LIBC = ctypes.CDLL(None, use_errno=True)
 
 
@@ -89,6 +98,24 @@ def close_sockets_and_keys():
     os.close(f)
 
 
+def needless(name):
+    """True for a font that programs for Windows are better off without: a rare script, or small pictures that Wine can't draw, and that end programs made
+    with Qt 5."""
+    script = re.match(r"Noto(?:Sans|Serif)?([A-Za-z0-9]*)", name)
+    return bool(script and script[1] and script[1] not in SCRIPTS)
+
+
+def fonts():
+    """Show a folder with links to the others in place of all fonts. Wine takes every file that it finds there, and no setting changes that."""
+    args, seen = ["--ro-bind-try", FONTS, "/fonts", "--tmpfs", FONTS], set()
+    for folder, _folders, files in sorted(os.walk(FONTS)):
+        for name in sorted(files):
+            if name.lower().endswith((".ttf", ".otf", ".ttc")) and name not in seen and not needless(name):   # two folders may have a font of the same name
+                seen.add(name)
+                args += ["--symlink", f"/fonts/{os.path.relpath(folder, FONTS)}/{name}", f"{FONTS}/{name}"]
+    return args if len(args) < 6000 else []   # bubblewrap takes 9000 words
+
+
 def screen_key():
     """A copy of the X server's key that fits any display number, because a display named by its path has none."""
     try:
@@ -107,24 +134,27 @@ def screen_key():
     return str(copy)
 
 
-def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False, net=None):
+def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False, net=None, door=None):
     """The command that runs argv behind the seal.
 
     home is this program's own home folder. file is shown alone, or with everything in folder. What the program writes
     into that folder goes to changes, or is forgotten, but never into the user's folder. net is the folder with Microsoft's .NET.
+    What it writes to the door is a wish to open a web page.
     """
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so this can't be done safely")
     args = [bwrap, "--unshare-user", "--unshare-all", "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
             "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-            "--ro-bind", str(support / "wine"), "/wine", "--ro-bind-try", str(net or "/nowhere"), "/dotnet", "--bind", str(home), HOME]
+            "--ro-bind", str(support / "wine"), "/wine", "--ro-bind-try", str(net or "/nowhere"), "/dotnet", "--bind", str(home), HOME, *fonts()]
     for link in ("bin", "sbin", "lib", "lib64"):
         args += ["--symlink", f"usr/{link}", f"/{link}"]
     for name in ETC:
         args += ["--ro-bind-try", f"/etc/{name}", f"/etc/{name}"]
     environment = {"HOME": HOME, "USER": "windows", "LOGNAME": "windows", "PATH": "/wine/bin:/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8"),
-                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d"}
+                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d"}   # Wine has a console of its own. The ones that programs bring need more of Windows
+    if door:
+        args += ["--ro-bind", str(door), DOOR, "--ro-bind-try", LINK, "/usr/bin/xdg-open"]
     if shared:
         args += ["--bind", str(shared), SHARED]
     if folder and changes:

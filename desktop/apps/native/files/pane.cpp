@@ -24,6 +24,9 @@
 #include <QToolButton>
 #include <QUrlQuery>
 
+#include <cerrno>
+#include <sys/stat.h>
+
 using namespace std::chrono_literals;
 
 static const QString SEARCH = QStringLiteral("filenamesearch"), TRASH = QStringLiteral("trash");
@@ -235,6 +238,7 @@ void Pane::go(const QUrl &target, const QList<QUrl> &choose)
 		m_stops.removeFirst();
 	m_at = int(m_stops.size()) - 1;
 	m_awaited = choose;
+	m_known.clear();
 	show();
 }
 
@@ -258,6 +262,7 @@ void Pane::back()
 	if (!canGoBack())
 		return;
 	leave();
+	m_awaited.clear();
 	--m_at;
 	show();
 }
@@ -267,6 +272,7 @@ void Pane::forward()
 	if (!canGoForward())
 		return;
 	leave();
+	m_awaited.clear();
 	++m_at;
 	show();
 }
@@ -380,7 +386,22 @@ void Pane::lookFurther()
 
 void Pane::chooseLater(const QList<QUrl> &urls)
 {
-	m_awaited += urls;
+	expect();
+	m_awaited = urls;
+	m_waiting.start(4s);
+	tryChoose();
+}
+
+void Pane::expect()
+{
+	m_awaited.clear();
+	const QList<QUrl> chosen = m_view->chosen().urlList();
+	m_known = QSet<QUrl>(chosen.begin(), chosen.end());
+}
+
+void Pane::made(const QUrl &url)
+{
+	m_awaited += url;
 	m_waiting.start(4s);
 	tryChoose();
 }
@@ -389,6 +410,16 @@ void Pane::tryChoose()
 {
 	if (m_awaited.isEmpty() || m_arriving)
 		return;
+	// Whoever chose another file meanwhile keeps it, or the next key, such as Delete, would mean the wrong one
+	const QList<QUrl> chosen = m_view->chosen().urlList();
+	if (std::any_of(chosen.begin(), chosen.end(), [this](const QUrl &url) {
+			return !m_known.contains(url) && !m_awaited.contains(url);
+		}) || (!chosen.isEmpty() && std::any_of(m_awaited.begin(), m_awaited.end(), [this, &chosen](const QUrl &url) {	// only some of those that came
+			return m_known.contains(url) && !chosen.contains(url) && m_model->find(url).isValid();
+		}))) {
+		m_awaited.clear();
+		return;
+	}
 	QList<QUrl> there;
 	for (const QUrl &url : std::as_const(m_awaited)) {
 		if (m_model->find(url).isValid())
@@ -396,6 +427,7 @@ void Pane::tryChoose()
 	}
 	if (there.isEmpty())
 		return;
+	m_known += QSet<QUrl>(there.begin(), there.end());
 	m_view->choose(there);
 	if (there.size() == m_awaited.size() && !m_waiting.isActive())
 		m_awaited.clear();
@@ -407,6 +439,16 @@ void Pane::rename(const KFileItem &item, const QString &name)
 		m_notice->say(QStringLiteral("A file cannot have the name “%1”.").arg(Look::plain(name, 40)));
 		return;
 	}
+	if (item.url().isLocalFile()) {
+		// KIO would not say why it fails. Only the disk itself knows: those of Windows count letters, not bytes
+		struct stat s;
+		const QString folder = item.url().adjusted(QUrl::RemoveFilename).toLocalFile();
+		if (lstat(QFile::encodeName(folder + KIO::encodeFileName(name)).constData(), &s) && errno == ENAMETOOLONG) {
+			m_notice->say(QStringLiteral("This name is too long. Please choose a shorter one."));
+			return;
+		}
+	}
+	expect();
 	QUrl to = item.url().adjusted(QUrl::RemoveFilename);
 	to.setPath(to.path() + KIO::encodeFileName(name));
 	KIO::CopyJob *job = KIO::moveAs(item.url(), to, KIO::HideProgressInfo);	// it asks before it replaces another file
@@ -415,8 +457,9 @@ void Pane::rename(const KFileItem &item, const QString &name)
 	KIO::FileUndoManager::self()->recordJob(KIO::FileUndoManager::Rename, {item.url()}, to, job);
 	Window::latest(job);
 	// Only once it has its name: the file that already has it must not end up chosen, and then deleted
-	connect(job, &KIO::CopyJob::copyingDone, this, [this](KIO::Job *, const QUrl &, const QUrl &now) {
-		chooseLater({now});
+	connect(job, &KIO::CopyJob::copyingDone, this, [this](KIO::Job *, const QUrl &from, const QUrl &now) {
+		m_model->renamed(from, now);
+		made(now);
 	});
 }
 

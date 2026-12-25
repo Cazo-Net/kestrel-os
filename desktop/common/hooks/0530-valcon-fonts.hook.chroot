@@ -1,0 +1,6 @@
+#!/bin/sh
+# Which font shows which language. In updates, valcon-system.postinst does the same.
+set -e
+ln -sfn /usr/share/valcon/fonts.conf /etc/fonts/conf.d/59-valcon.conf
+fc-cache
+fc-match -f '%{family}' sans-serif:lang=ar | grep -q Vazirmatn
