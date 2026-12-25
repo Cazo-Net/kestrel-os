@@ -12,8 +12,8 @@ import subprocess
 
 tool = pathlib.Path("/usr/lib/valcon-build")    # from prepare.sh, only for this
 share = pathlib.Path("/usr/share")
-# The image gives what changed during the build another time. An older time stays as it is.
-start = int((share / "plasma/plasmoids/com.cazonet.valcon.launcher/contents/ui/main.qml").stat().st_mtime)
+# The packed image gives every newer file this time, which live-build tells each hook. An older time stays as it is.
+start = int(os.environ["SOURCE_DATE_EPOCH"])
 done = 0
 for folder in (share / "plasma", share / "kwin", share / "sddm/themes/valcon", *pathlib.Path("/usr/lib").glob("*/qt6/qml/com/cazonet")):
     for source in folder.rglob("*.qml"):
