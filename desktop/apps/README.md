@@ -301,8 +301,12 @@ part behind the seal, and `package.py` is the only part that runs as root.
 ### One answer for every file
 
 `valcon-open FILE` opens any file the right way. `valcon-open --explain FILE` only says what it is and what would open it, and `--json` says
-the same to other programs: `side` (`windows`, `linux`, `game`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
+the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
 `valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
+
+A file in a client's `home`, `work` or `inbox` folder can come from a program that was taken over. So `valcon-open` and the store never open it on
+the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the file is opened there by hand. To use it
+outside, copy it out first. Valcon Files still opens usual files, such as pictures and text, with their own apps.
 
 ### Limits
 

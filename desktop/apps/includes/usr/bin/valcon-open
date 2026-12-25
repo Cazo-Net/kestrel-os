@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Open a file or a program the right way: Windows, Linux, a game, or a usual file.
+"""Open a file or a program the right way: Windows, Linux, a game, a client's file, or a usual one.
 
     valcon-open FILE              open it
     valcon-open --explain FILE    only say what it is and what would open it
@@ -27,6 +27,8 @@ def main(words):
         print(json.dumps(answer))
     elif words[0] == "--explain":
         print(f"{answer['what']}. {answer['how']}" if answer["what"] else answer["how"])
+    elif answer["side"] == "client":
+        os.execv("/usr/bin/valcon-client", ["valcon-client", str(way.client(path))])
     elif answer["side"]:
         os.execv("/usr/bin/valcon-store", ["valcon-store", path])
     else:

@@ -3,6 +3,8 @@
 The file is only read. Each side knows its own files: valcon_windows, valcon_linux, and Valcon Gaming for protection against cheating.
 """
 import json
+import os
+import pathlib
 import subprocess
 
 from valcon_linux import look as linux
@@ -17,6 +19,18 @@ HOW = {"windows": "Valcon Store runs it behind a seal, apart from your files.", 
        "flatpak": "Valcon Store gets the app, if it comes from Flathub."}
 
 
+def client(path):
+    """The folder of the client whose workspace this file belongs to, or None. Programs in the workspace can write there, so nothing may start such a file outside."""
+    clients = pathlib.Path.home() / "engagements"
+    for place in (pathlib.Path(os.path.abspath(path)), pathlib.Path(os.path.realpath(path))):   # a link may lead in or out
+        for base in (clients, clients.resolve()):
+            if place.is_relative_to(base):
+                name, *rest = place.relative_to(base).parts or ("",)
+                if rest and rest[0] in ("home", "work", "inbox") and (base / name / "scope.toml").is_file():
+                    return base / name
+    return None
+
+
 def guarded(path, gaming=GAMING):
     """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
     try:
@@ -28,6 +42,8 @@ def guarded(path, gaming=GAMING):
 
 def decide(path):
     """The answer for this file: side, what it is, whether it can run, and how or why not. side is "" for everything that is no program from outside."""
+    if of := client(path):
+        return {"side": "client", "what": f"A file of the client {clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
     facts = windows.look(path) or linux.look(path)
     if not facts:
         return {"side": "", "what": "", "runs": None, "how": "Valcon opens it with the app for this kind of file."}

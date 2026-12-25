@@ -186,6 +186,22 @@ class TestWay(Base):
             self.assertEqual(way.decide(str(self.file("a.exe", exe)))["side"], "game")
             self.assertEqual(way.decide(str(self.file("a", appimage())))["side"], "linux")
 
+    def test_files_of_a_client(self):
+        one = HOME / "engagements/one"
+        for folder in ("home/Downloads", "work", "inbox", "screenshots"):
+            (one / folder).mkdir(parents=True)
+        (one / "scope.toml").touch()
+        (HOME / "engagements/notes/home").mkdir(parents=True)   # not a client
+        for name in ("home/Downloads/a", "work/a", "inbox/a"):
+            (one / name).write_bytes(appimage())
+            self.assertEqual(way.decide(str(one / name))["side"], "client", name)
+        (self.downloads / "in").symlink_to(one / "work/a")
+        (one / "home/out").symlink_to(self.file("a", appimage()))
+        for path in (self.downloads / "in", one / "home/out", one / "screenshots/../home/missing"):
+            self.assertEqual(way.client(path), one, path)
+        for path in (self.downloads / "a", one / "report.pdf", one / "screenshots/a", one, HOME / "engagements", HOME / "engagements/notes/home/a", "/"):
+            self.assertIsNone(way.client(path), path)
+
     def test_the_command(self):
         command = LIB.parents[1] / "bin/valcon-open"
         if not pathlib.Path("/usr/lib/valcon-apps/valcon_apps/way.py").exists():
@@ -194,6 +210,15 @@ class TestWay(Base):
         path = self.file("a", appimage())
         self.assertEqual(json.loads(run("--json", path).stdout)["side"], "linux")
         self.assertIn("behind a seal", run("--explain", path).stdout)
+        work = HOME / "engagements/one/work"
+        work.mkdir(parents=True)
+        (work.parent / "scope.toml").touch()
+        (work / "a").write_bytes(appimage())
+        self.assertIn("only in the client's workspace", run("--explain", work / "a").stdout)
+        started = "import os, runpy, sys; os.execv = lambda *a: sys.exit(repr(a)); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        for program in (command, command.with_name("valcon-store")):
+            said = subprocess.run([sys.executable, "-I", "-c", started, program, work / "a"], capture_output=True, text=True).stderr
+            self.assertEqual(said.strip(), repr(("/usr/bin/valcon-client", ["valcon-client", str(work.parent)])))
         self.assertEqual([run().returncode, run("--other", path).returncode, run(HOME / "missing").returncode], [2, 2, 1])
 
 
