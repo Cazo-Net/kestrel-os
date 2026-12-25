@@ -68,6 +68,24 @@ A model from the list is downloaded only when the user asks, is pinned by its SH
 `~/.local/share/valcon-ai/models/`. The download is the only part of the assistant that uses the network; the
 model server still runs without it. A user's own file runs in the same sandbox.
 
+## The graphics card
+
+`valcon-ai set graphics_card on`, or the switch in Settings, lets the model use a graphics card through Vulkan. It is off by
+default, because it has not been tried on a real card yet. It needs Debian's `libggml1-backend-vulkan`, which is not in the image:
+4.4 MB to download and 43 MB on the disk. What that package needs is in the image already.
+
+As much of the model as fits goes in the card's memory, and 1 GB of it stays free for the desktop. If the model does not start that
+way, it starts again on the processor and says why in one line. Settings shows which card it runs on, and how much of it.
+
+With it on, the model's sandbox also sees (`card.py`):
+
+- the render node of each card (`/dev/dri/renderD*`), and the card's own folder in `/sys`, read-only;
+- for NVIDIA's driver, its devices `nvidiactl`, `nvidia0`, `nvidia-modeset` and `nvidia-uvm`, and the links in `/etc/alternatives`
+  and `/etc/vulkan` that lead to its files.
+
+There is still no network, no display and nothing of the user's. The kernel's graphics driver is a large piece of code, so
+the model's server can reach more of the system with this on than without it.
+
 ## Changing the look
 
 Ask in plain words, such as "make it white", "make the accent pink" or "use /home/me/falcon.png as my wallpaper".
