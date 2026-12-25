@@ -24,7 +24,7 @@ _BY_ICON = {
     "clock": "Clock in the bar; How long they stay; Lock the screen after; Running for; Delay before a key repeats",
     "color-filter": "Color filter",
     "cube": "Graphics driver",
-    "device-gamepad-2": "Steam;Steam's own controller settings",
+    "device-gamepad-2": "Steam; Steam's own controller settings",
     "cpu": "Processor; Every part of this computer; Kernel; Check this computer's parts",
     "device-desktop": "Main screen; Use this screen; Computer; Desktop; Mode",
     "device-desktop-off": "Turn off the screen after",
