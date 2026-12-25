@@ -404,7 +404,11 @@ def install(vm, a, check):
             vm.key("shift", "tab")
         time.sleep(2 * SLOW)
     if a.windows and not a.bitlocker:  # last, because "Encrypt system" takes the choice back
-        x, y = vm.find("After", whole=True)  # the label, not the hint that names it
+        spot = vm.find("After", whole=True)  # the label, not the hint that names it
+        if not spot:  # some versions of Tesseract pass over so short a line; the hint is this far above it
+            x, y = vm.find("In the bar")
+            spot = x, y + 118
+        x, y = spot
         for up in (94, 77, 110):  # the Windows partition in the bar "Current"; its height follows the font
             vm.click(x + WIDTH / 6, y - up)
             time.sleep(3 * SLOW)
