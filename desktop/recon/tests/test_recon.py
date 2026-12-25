@@ -1080,6 +1080,18 @@ class Trouble(Base):
         with mock.patch.object(core, "ways", lambda found: dict.fromkeys(found)):       # without any network the stage says so
             self.assertEqual(len(r.command(PORTS)[1]), 2)
 
+    def test_a_network_that_this_computer_can_not_reach_is_not_called_tested(self):
+        r = self.scan()
+        r.add_network(ipaddress.ip_network("2001:db8::/120"))
+        with mock.patch.object(self.space.scope, "check", lambda target, *a, **k: core.Target(str(target))):
+            r.approve({"www.example.com", "2001:db8::/120"}, "quick", "100")
+            with mock.patch.object(core, "ways", lambda found: {a: None if ":" in a else "10.0.0.2" for a in found}):
+                _, targets = r.command(PORTS)
+        self.assertEqual(targets, ["www.example.com"])
+        r.finish(PORTS, "done")
+        self.assertIn(("Ports", "this computer has no way to these, so they were not tested: 2001:db8::/120"), r.unfinished())
+        self.assertFalse(report.was_tested(r, "2001:db8::/120"))
+
     def test_the_way_to_an_address(self):
         self.assertEqual(spaces.ways(["127.0.0.1", "256.0.0.1"]), {"127.0.0.1": "127.0.0.1", "256.0.0.1": None})
 

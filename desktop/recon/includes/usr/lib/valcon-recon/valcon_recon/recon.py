@@ -347,7 +347,7 @@ class Recon:
         there = ways(set(first.values()))
         open_ways = {a: own for a, own in there.items() if own}
         for name, a in first.items():
-            if open_ways and not there[a] and not self.hosts[name].get("network"):
+            if open_ways and not there[a]:      # a network too: its first address shows the way to all of it
                 self.hosts[name].update(far=True, chosen=False)
         self.ways = dict(list((open_ways or there).items())[:200])
 
