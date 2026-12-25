@@ -117,6 +117,7 @@ def question(app):
 
     name = ui.plain(app.name, 40) if app else ""
     q = QApplication(["valcon-rescue"])
+    q.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     q.setDesktopFileName("valcon-rescue")
     q.setWindowIcon(QIcon.fromTheme("dialog-warning"))
     w = Window()

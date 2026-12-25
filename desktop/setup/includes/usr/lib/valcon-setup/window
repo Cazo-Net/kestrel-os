@@ -742,6 +742,7 @@ def wait_for_display(name):
 
 def prepare(arguments):
     app = QApplication(arguments)
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     colors = QPalette()
     for role, color in ((QPalette.ColorRole.Window, PANEL), (QPalette.ColorRole.WindowText, TEXT), (QPalette.ColorRole.Text, TEXT),
                         (QPalette.ColorRole.Base, FIELD), (QPalette.ColorRole.Highlight, ACCENT), (QPalette.ColorRole.HighlightedText, ON_ACCENT)):
