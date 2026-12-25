@@ -6,6 +6,7 @@ game needs can't break another. Nothing here changes a game or its anti-cheat.
 """
 import contextlib
 import csv
+import errno
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import pathlib
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import time
@@ -29,6 +31,7 @@ GAMES = HOME / "Games"
 PLACE = HOME / ".local/share/valcon-proton"
 MENU = HOME / ".local/share/applications"
 UMU = PLACE / "umu-run"
+CONTAINER = ".local/share/umu/*/.installed.ok"  # umu leaves this mark in Valve's container when it has got and checked one
 # Tried together. New versions can bring new mistakes, so change them only after trying some games.
 VERSION = "GE-Proton11-19-x86_64"
 PROTON = (f"https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-19/{VERSION}.tar.gz",
@@ -45,7 +48,8 @@ STORES = {"battlenet": "battlenet", "eaapp": "ea", "ubisoftconnect": "ubisoft"}
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|report|update|helper|service|readme|manual|"
                      r"support|website|web site|license|eula|folder|app recovery", re.I)
 # Folders inside a game's own folder that hold its programs. Their names don't say which game it is.
-INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?|x64|x86(?:_64)?|release|retail", re.I)
+INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?(?:no ?editor|client)?|windows - (?:standalone|64|x64)|x64|x86(?:_64)?|"
+                    r"release|retail", re.I)
 # How games end that crash, as umu tells it: the last two digits of Windows' own number, such as 0xC0000005 for a wrong use of memory.
 CRASHED = {3, 5, 9, 29, 148}
 MISSING = 53  # the same for 0xC0000135: a part of Windows that the game needs isn't there
@@ -68,7 +72,14 @@ SETTINGS = {
     **{rf"HKEY_LOCAL_MACHINE\Software\Classes\{part}MediaFoundation\Transforms\2d709e52-123f-49b5-9cbc-9af5cde28fb9": {
         "InputTypes": media(b"M4S2", b"MP4S", b"MP4V", b"mp4v", b"XVID", b"DIVX", b"DX50", b"FMP4")} for part in ("", "Wow6432Node\\")},
 }
+# At each start, umu and Proton ask the internet for news before the game comes, and wait up to a minute if nothing answers. This makes them
+# give up soon. Proton asks for a list of DLSS, FSR and XeSS files that it uses only when told to, so it doesn't have to ask at all. It sets
+# the last two itself when it has asked.
+QUICK = {"UMU_HTTP_TIMEOUT": "2", "UMU_HTTP_RETRIES": "0", "PROTONFIXES_DISABLE_UPSCALERS": "1", "FSR4_UPGRADE": "0", "MLFG_UPGRADE": "0"}
+MONTH = 30 * 24 * 60 * 60
 since = None  # when a program of the game that runs was first seen
+trouble = None  # why the last game could not start, see why()
+served = False  # if Wine has run for the game at all: its server stays for some seconds after the last program
 
 
 def versions():
@@ -86,8 +97,15 @@ def current():
     return ready() and versions()[0].name == VERSION
 
 
-def environment(folder, number="umu-default", store="none"):
-    return {**bridges.environment(), **os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
+def quick():
+    """What makes a start quick. A game waits for a newer container from Valve, 175 MB, only when the one that is here is a month old. It
+    has to get newer at times, because it brings many of the parts that a game's files and its network go through."""
+    marks = [mark.stat().st_mtime for mark in HOME.glob(CONTAINER)]
+    return {**QUICK, **({"UMU_RUNTIME_UPDATE": "0"} if marks and time.time() - max(marks) < MONTH else {})}
+
+
+def environment(folder, number="umu-default", store="none", also=None):
+    return {**(quick() if also is None else also), **bridges.environment(), **os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
 
 
 def fetch():
@@ -102,6 +120,8 @@ def fetch():
         with span(0, .02):
             download(*STARTER, new / "umu.tar")
         unpack(new / "umu.tar", new)
+        if (PLACE / "damaged").exists():  # nothing says which of its 25,000 files is the damaged one
+            shutil.rmtree(PLACE / VERSION, ignore_errors=True)
         if not (PLACE / VERSION / "proton").exists():
             with span(.02, .7):
                 download(*PROTON, new / "proton.tar.gz")
@@ -109,13 +129,17 @@ def fetch():
             unpack(new / "proton.tar.gz", new)
             shutil.rmtree(PLACE / VERSION, ignore_errors=True)
             (new / VERSION).rename(PLACE / VERSION)
-        # umu gets Valve's container the first time it starts, and checks it.
+        # umu gets Valve's container the first time it starts, and checks it. Without its mark it checks one that is here too, and gets it
+        # again if it is damaged.
         tell(.8, "Getting Valve's container")
-        failed = subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows"), stdin=subprocess.DEVNULL).returncode
+        for mark in HOME.glob(CONTAINER):
+            mark.unlink(missing_ok=True)
+        failed = subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows", also={}), stdin=subprocess.DEVNULL).returncode
         # umu ends with 0 also when it got nothing. Only Proton makes this file, and it runs in the container.
         if failed or not (new / "windows/system.reg").exists():
             raise Problem("Valve's container did not arrive. Check your connection and try again.")
         (new / "umu/umu-run").replace(UMU)
+    (PLACE / "damaged").unlink(missing_ok=True)
     for folder in versions()[1:]:
         shutil.rmtree(folder)
     say(f"\n{NAME} are ready.")
@@ -124,6 +148,37 @@ def fetch():
 def unpack(archive, target):
     if subprocess.run(["tar", "--extract", "--no-same-owner", "--file", archive, "--directory", target]).returncode:
         raise Problem("The download could not be unpacked. Is the disk full?")
+
+
+def strict(tricks):
+    """For some games, Proton gets parts of Windows with winetricks, and tells it not to ask. Then it also takes a file with a wrong checksum.
+    Some come over a connection that anyone on the way can change, so for those a wrong checksum has to be the end. Files from Microsoft's
+    own protected addresses change now and then, and stay as they are."""
+    with contextlib.suppress(OSError):
+        old, asks = tricks.read_text(), '            w_askpermission "SHA256 mismatch!'
+        ends = '            case "${_W_url}" in https://*) ;; *) w_die "SHA256 mismatch! ${_W_url}" ;; esac\n'
+        if ends not in old:
+            tricks.write_text(old.replace(asks, ends + asks))
+
+
+def plainly(game, file):
+    """The way to a game's file in letters that every Windows program understands. Many older games stop when a folder has a name such as
+    ألعاب or 游戏, so they get a link to the nearest such folder."""
+    file = pathlib.Path(file)
+    odd = next((folder for folder in file.parents if not folder.name.isascii()), None)
+    if not odd or file.is_relative_to(game.folder):
+        return file
+    # Games also look for files above their program. If its own folder has such a name and lies in another one, as in Игра/Бин, that one
+    # may belong to the game too. Then the link leads there, so that the way up stays, even if it doesn't help a game that reads no such names.
+    if odd == next((folder for folder in file.parents if not INSIDE.fullmatch(folder.name)), None):
+        while not odd.parent.name.isascii():
+            odd = odd.parent
+    link = game.folder / "link"
+    with contextlib.suppress(OSError):  # the disk is full, or can't have links
+        link.unlink(missing_ok=True)
+        link.symlink_to(odd)
+        return link / file.relative_to(odd)
+    return file
 
 
 def fetch_battlenet():
@@ -301,8 +356,13 @@ def below(number):
     return found - {number}
 
 
+def began():
+    return bool(servers())
+
+
 def look():
-    global since
+    global since, served
+    served = served or began()
     if since is None and showing():
         since = time.monotonic()
 
@@ -351,6 +411,49 @@ def set_up(game):
             game.save(settings=done)
 
 
+def prepared(folder):
+    """When Proton last made this Windows ready. It writes this file at every start, inside the container and just before the game."""
+    with contextlib.suppress(OSError):
+        return (folder / "version").stat().st_mtime_ns
+    return None
+
+
+def whole(folder):
+    """True if this Windows has its registry and the part that every program needs."""
+    try:
+        with open(folder / "system.reg", "rb") as file:
+            return file.read(13) == b"WINE REGISTRY" and (folder / "drive_c/windows/system32/kernel32.dll").exists()
+    except OSError:
+        return False
+
+
+def why(folder, before, code):
+    """What kept a game from starting, or None if nothing did. before is what prepared() said before, and code is how umu ended: with 0
+    also when nothing has started."""
+    if prepared(folder) == before:
+        if min(shutil.disk_usage(place).free for place in (folder, HOME)) < 3 * 10**8:  # a new Windows takes this much
+            return "full"
+        mine = os.access(folder, os.R_OK | os.W_OK | os.X_OK) and all(
+            os.access(place, os.W_OK) for place in folder.iterdir() if not place.is_symlink())
+        if not mine:
+            return "rights"
+        try:  # umu does the same at first, and sends nothing. It gives up on any other answer than that there is no network
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+                line.connect(("1.1.1.1", 53))
+        except OSError as error:
+            return "container" if error.errno == errno.ENETUNREACH else "network"
+        return "container"
+    if code and not whole(folder):
+        return "windows"
+    if code and not served:  # Proton made its Windows ready, but its Wine could not even begin: one of its own files is gone or broken
+        return "container"
+    if code:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            if subprocess.run(["vulkaninfo", "--summary"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode:
+                return "graphics"
+    return None
+
+
 def show(file, told):
     """Add to what Proton is told that Valve's container has to show the game all of its files, wherever they are. By itself it shows
     this account's home and the usual places for other disks. From elsewhere, such as /games, it shows only the folder of the program that
@@ -364,8 +467,8 @@ def show(file, told):
 
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
-    global since
-    since = None
+    global since, trouble, served
+    since, trouble, served = None, None, False
     if running():
         return 0  # the window says so
     game = next((game for game in games() if game.key in links[:1]), None)
@@ -384,8 +487,16 @@ def run(links):
     set_up(game)
     if closed.exists():
         return 0
-    place = pathlib.Path(file).parent
-    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers, look)
+    strict(versions()[0] / "protonfixes/winetricks")  # here, because Proton may have come before Valcon did this
+    start, before = plainly(game, file), prepared(game.folder)
+    code = look_after(subprocess.Popen(fastest(str(UMU), str(start)), cwd=start.parent,
+                                       env=show(file, {**environment(game.folder, *fixes(game.name)), "PWD": str(start.parent)})), servers, look)
+    trouble = None if closed.exists() else why(game.folder, before, code)
+    with contextlib.suppress(OSError):
+        # Proton or Valve's container may be the reason. Then fetch() gets both again
+        (PLACE / "damaged").touch() if trouble == "container" else (PLACE / "damaged").unlink(missing_ok=True)
+    if trouble and not (installs and trouble == "graphics"):
+        return code or 1
     if installs:
         found = list(game.programs().values())
         # An installer makes its menu entries last. A program without one may be all that a stopped installer has left.

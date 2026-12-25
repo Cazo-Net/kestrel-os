@@ -1888,7 +1888,11 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 
 		// Over a file that is there, the bytes go to another name, and the old file stays whole
 		write(f("to/old.mkv"), QByteArray(3000, 'o'));
-		QTest::qWait(300);
+		{
+			QFile old(f("to/old.mkv"));	// a stick from another time zone
+			QVERIFY(old.open(QIODevice::ReadWrite));
+			QVERIFY(old.setFileTime(QDateTime::currentDateTime().addSecs(3 * 3600), QFileDevice::FileModificationTime));
+		}
 		Unfinished::began(url(f("from/film.mkv")), url(f("to/old.mkv")));
 		write(f("to/old.mkv.part"), QByteArray(100, 'x'));	// from another computer, it is made when the first bytes come
 		Unfinished::forTests();
@@ -1902,6 +1906,18 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY(!Nearby::isQuiet(f("state")));
 		write(f("state"), "{\"mode\": true, \"skip\": [\"firewall\"]}");
 		QVERIFY(Nearby::isQuiet(f("state")));
+
+		// A new name that already has its first bytes when the note is written
+		write(f("to/c.mkv"), QByteArray(1000, 'x'));
+		Unfinished::began(url(f("from/film.mkv")), url(f("to/c.mkv")));
+		Unfinished::forTests();
+		QCOMPARE(Unfinished::in(to), QStringList());	// cut at that moment, it looks like an old file: better silent than wrong
+		Unfinished::began(url(f("from/film.mkv")), url(f("to/c.mkv")));
+		write(f("to/c.mkv"), QByteArray(2000, 'x'));
+		Unfinished::forTests();
+		QCOMPARE(Unfinished::in(to), QStringList{u"c.mkv"_s});
+		QVERIFY(QFile::remove(f("to/c.mkv")));
+		QCOMPARE(Unfinished::in(to), QStringList());
 
 		// A stick that is pulled out ends the copy with an error. The half is on it when it comes back
 		QString stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/a.mkv")));
