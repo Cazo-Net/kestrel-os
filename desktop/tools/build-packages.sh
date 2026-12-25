@@ -214,8 +214,7 @@ build_go() {
 	mkdir -p "$root/usr/bin" "$docs/licences"
 	(
 		cd "$dir"
-		[ "$name" != nuclei ] || fix_nuclei
-		[ "$name" != gowitness ] || fix_gowitness
+		fix "$name"
 		fix_flaws "$sub"
 		go build -mod=readonly -ldflags="-s -w $flags" -o "$root/usr/bin/$name" "$sub"
 		check_flaws "$name" "$sub"
@@ -247,25 +246,29 @@ build_go() {
 	rm -rf "$dir" "$root"
 }
 
-# fix_nuclei: two repairs in the source in this folder. A new version may bring its own; then
-# this stops the build, and the repair can go.
-fix_nuclei() {
-	# For targets without http://, it first looks for a website with a client that ignores -r
-	# and asks public DNS servers.
-	sed -i 's/^\thttpxOptions\.RetryMax = r\.options\.Retries$/&\n\thttpxOptions.Resolvers = r.options.InternalResolversList/' \
-		internal/runner/inputs.go
-	grep -q 'httpxOptions.Resolvers = ' internal/runner/inputs.go || die "nuclei's DNS repair does not fit"
-	# Only root needs the browser without its sandbox.
-	sed -i '/^func MustDisableSandbox() bool {$/,/^}$/s/return osutils\.IsLinux()$/return osutils.IsLinux() \&\& os.Geteuid() == 0/' \
-		pkg/protocols/headless/engine/engine.go
-	grep -q 'os.Geteuid() == 0' pkg/protocols/headless/engine/engine.go || die "nuclei's browser repair does not fit"
-}
-
-# fix_gowitness: only root needs the browser without its sandbox, as in nuclei.
-fix_gowitness() {
-	local files="pkg/runner/drivers/chromedp.go pkg/runner/drivers/go-rod.go"
-	sed -i 's/chromedp\.Flag("no-sandbox", true)/chromedp.Flag("no-sandbox", os.Geteuid() == 0)/; s/Set("no-sandbox")/NoSandbox(os.Geteuid() == 0)/' $files
-	[ "$(cat $files | grep -c 'os\.Geteuid() == 0')" = 2 ] || die "gowitness's browser repair does not fit"
+# fix NAME: repairs in the source in this folder. A new version may bring its own; then this
+# stops the build, and the repair can go.
+fix() {
+	local file
+	case $1 in
+	nuclei)
+		# For targets without http://, it first looks for a website with a client that ignores -r
+		# and asks public DNS servers. Its own setting for them would lose short names, which
+		# need the "search" line of resolv.conf.
+		file=internal/runner/inputs.go
+		sed -i -e 's|^\thttpxOptions := httpx\.DefaultOptions$|\tif len(r.options.InternalResolversList) > 0 {\n\t\tfastdialer.DefaultOptions.BaseResolvers = r.options.InternalResolversList\n\t}\n&|' \
+			-e 's|^\t"github.com/projectdiscovery/hmap/store/hybrid"$|\t"github.com/projectdiscovery/fastdialer/fastdialer"\n&|' $file
+		grep -q 'fastdialer.DefaultOptions.BaseResolvers = ' $file || die "$1: the DNS repair does not fit"
+		# Only root needs the browser without its sandbox.
+		file=pkg/protocols/headless/engine/engine.go
+		sed -i '/^func MustDisableSandbox() bool {$/,/^}$/s/return osutils\.IsLinux()$/return osutils.IsLinux() \&\& os.Geteuid() == 0/' $file
+		grep -q 'os.Geteuid() == 0' $file || die "$1: the browser repair does not fit" ;;
+	gowitness)
+		# The same, in both of its ways to start the browser.
+		sed -i 's/chromedp\.Flag("no-sandbox", true)/chromedp.Flag("no-sandbox", os.Geteuid() == 0)/' pkg/runner/drivers/chromedp.go
+		sed -i 's/Set("no-sandbox")\./NoSandbox(os.Geteuid() == 0)./' pkg/runner/drivers/go-rod.go
+		[ "$(cat pkg/runner/drivers/*.go | grep -c 'andbox.*os.Geteuid() == 0')" = 2 ] || die "$1: the browser repair does not fit" ;;
+	esac
 }
 
 build_nuclei_templates() {

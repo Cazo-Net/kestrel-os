@@ -93,6 +93,8 @@ def tests(d):
     # the test's own server in resolv.conf, which is the only one that knows this name.
     pathlib.Path(f"{d}/resolv.conf").write_text(f"nameserver 127.0.0.1:{DNS}\n")
     own = f"bwrap --dev-bind / / --ro-bind {d}/resolv.conf {os.path.realpath('/etc/resolv.conf')} --"
+    pathlib.Path(f"{d}/short.conf").write_text("search valcon.internal\nnameserver 127.0.0.1\n")
+    dnsmasq = shutil.which("dnsmasq") or "/usr/sbin/dnsmasq"
     site = "www.valcon.internal"
     msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
     return {
@@ -119,10 +121,15 @@ def tests(d):
                      f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
         "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
         # Its web checks don't accept a DNS server with a port, so a DNS check asks for the name.
-        # The last run gives no http://, so nuclei first looks for a website, with another client.
+        # The last run gives a short name without http://, so nuclei first looks for a website, with
+        # another client. That needs port 53, so it runs in a network of its own.
         "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}; "
                    f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}; "
-                   f"{own} nuclei -no-color -no-interactsh -u {site}:{WEB} -t {git_template} 2>&1",
+                   f"bwrap --unshare-net --unshare-pid --unshare-user --cap-add CAP_NET_BIND_SERVICE --dev-bind / / "
+                   f"--proc /proc --ro-bind {d}/short.conf {os.path.realpath('/etc/resolv.conf')} -- sh -c '"
+                   f"{dnsmasq} --keep-in-foreground --no-resolv --no-hosts --conf-file=/dev/null --address=/{site}/127.0.0.1 --local=/valcon.internal/ --user= --pid-file= & a=$!; "
+                   f"python3 -m http.server {WEB} -d {d} >/dev/null 2>&1 & b=$!; sleep 1; "
+                   f"nuclei -no-color -no-interactsh -u www:{WEB} -t {git_template} 2>&1; kill $a $b'",
                    r"(?s)\[git-config\].*\.git/config.*only-known-here.*Found 1 URL from httpx"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
         "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),
