@@ -38,8 +38,8 @@ kwin	Switch Window Down	Go to the window below
 services][valcon-toggle-tiling.desktop	_launch	Snap windows side by side, or stop
 kwin	KrohnkiteToggleFloat	Let this window float, or snap it
 kwin	KrohnkiteNextLayout	Arrange the snapped windows in another way
-kwin	KrohnkiteShiftLeft	Move the snapped window left
-kwin	KrohnkiteShiftRight	Move the snapped window right
+kwin	KrohnkiteShiftLeft	Move the snapped window left, and on to the next screen
+kwin	KrohnkiteShiftRight	Move the snapped window right, and on to the next screen
 kwin	KrohnkiteShiftUp	Move the snapped window up
 kwin	KrohnkiteShiftDown	Move the snapped window down
 == Workspaces
