@@ -183,7 +183,8 @@ def main():
     with mock.patch.dict(os.environ):
         admin = runpy.run_path(str(ADMIN))
     log = pathlib.Path(work, "updates.log")
-    admin["updates"].__globals__.update(PAUSES=(1, 1, 2), LOG=log, OLDER_LINUX="/none")
+    folder_ready = f"{work}/ready"
+    admin["updates"].__globals__.update(PAUSES=(1, 1, 2), LOG=log, OLDER_LINUX="/none", READY=pathlib.Path(folder_ready))
     results = []
 
     def update(what="install"):
@@ -253,8 +254,14 @@ def main():
     case("the server is gone", before=gone, want=1, words="^The update server did not send everything.*Nothing was changed")
 
     def in_the_background():
+        # Another program holds the lock of apt's own downloads meanwhile, as Valcon Store does while it installs.
+        holder = subprocess.Popen([sys.executable, "-c", "import fcntl, time\nlock = open('/var/cache/apt/archives/lock', 'w')\n"
+                                   "fcntl.lockf(lock, fcntl.LOCK_EX)\nprint(flush=True)\ntime.sleep(600)"], stdout=subprocess.PIPE)
+        holder.stdout.readline()
         admin["updates"]("fetch")
-        ready = len(list(pathlib.Path("/var/cache/apt/archives").glob("valcon-lab-*_2_all.deb")))
+        holder.kill()
+        holder.wait()
+        ready = len(list(pathlib.Path(folder_ready).glob("valcon-lab-*_2_all.deb")))
         if ready != len(NAMES) or set(installed().values()) != {"1 ii"}:
             raise SystemExit(f"the background download got {ready} of {len(NAMES)} packages, installed: {sorted(set(installed().values()))}")
         gone()
