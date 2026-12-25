@@ -124,6 +124,7 @@ def sandbox(folder, firefox):
     inside = "/run/user/private"
     # A login at the computer comes with a capability (CAP_WAKE_ALARM) that bubblewrap refuses to start with.
     args = ["/usr/bin/setpriv", "--inh-caps=-all", "--ambient-caps=-all",
+            "/usr/bin/env", "-i",   # bubblewrap stays visible inside as process 1, so it starts without the user's environment too
             "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--hostname", "localhost",
             "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--proc", "/proc", "--dev", "/dev",
             "--tmpfs", "/tmp", "--tmpfs", "/run", "--dir", inside, "--chmod", "0700", inside, "--tmpfs", str(HOME)]

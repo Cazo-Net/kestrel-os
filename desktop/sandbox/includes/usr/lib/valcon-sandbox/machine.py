@@ -21,7 +21,8 @@ SPARE = 700    # MB that must stay free for the computer itself
 SYSTEM = ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib",
           "--symlink", "usr/lib64", "/lib64", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
           "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-LOCKED = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", "C.UTF-8"]
+# bubblewrap stays visible inside as process 1, so it starts without the user's environment too.
+LOCKED = ["/usr/bin/env", "-i", "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", "C.UTF-8"]
 # What programs need from /etc. Nothing else of it can be seen in the sandbox.
 SETTINGS = ["alternatives", "dbus-1", "firefox-esr", "fonts", "gtk-3.0", "ImageMagick-7", "java-21-openjdk", "ld.so.cache", "libreoffice", "localtime",
             "magic", "mime.types", "os-release", "ssl/certs", "vulkan", "xdg"]

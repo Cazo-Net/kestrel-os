@@ -611,6 +611,15 @@ class BoundaryTest(unittest.TestCase):
         with mock.patch("shutil.which", return_value="/usr/bin/bwrap"):
             self.assertNotIn("/run/user/1000", sandbox.wrap(["true"], cwd="/run/user/1000"))
 
+    def test_the_environment_stays_outside(self):
+        if not shutil.which("bwrap"):
+            self.skipTest("needs bubblewrap")
+        with mock.patch.dict(os.environ, SOME_KEY="outside only"):
+            p = subprocess.run(sandbox.wrap(["cat", "/proc/1/environ"]), capture_output=True, text=True, timeout=30)   # process 1 is bubblewrap
+        if "bwrap:" in p.stderr:
+            self.skipTest("bubblewrap cannot make namespaces here")
+        self.assertEqual((p.returncode, "outside only" in p.stdout), (0, False), p.stderr)
+
     def test_a_socket_under_run_cannot_be_reached(self):
         if not shutil.which("bwrap") or not os.access("/run/lock", os.W_OK):
             self.skipTest("needs bubblewrap and a writable /run/lock")

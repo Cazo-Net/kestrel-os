@@ -39,7 +39,8 @@ def wrap(argv, work=None, cwd=None, show=None, hide=(), keep=None):
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so commands cannot be isolated")
-    args = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+    # bubblewrap stays visible inside as process 1, so it starts without the user's environment too.
+    args = ["/usr/bin/env", "-i", bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--tmpfs", "/tmp"]
     if cwd:  # /tmp and /run are hidden, so bring back the folder that the user is in
         args += ["--ro-bind", str(cwd), str(cwd)]
