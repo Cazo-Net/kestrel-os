@@ -1,4 +1,6 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
+import datetime
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +25,7 @@ from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
 from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
+LONGEST = 10_000_000    # bytes of one line of a tool's output. A longer one is not a result
 ICONS = {"ports": "plug-connected", "services": "message-circle", "web": "world", "checks": "shield-check"}
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
 
@@ -33,13 +36,21 @@ class Runner(QThread):
 
     def __init__(self, space, number, argv, targets):
         super().__init__()
-        self.space, self.job = space, (number, argv, targets, HOURS * 3600)
+        limit, end = HOURS * 3600, space.scope.end
+        if end:     # nothing goes on after the last approved day
+            limit = max(1, min(limit, (datetime.datetime.combine(end, datetime.time.max) - datetime.datetime.now()).total_seconds()))
+        self.space, self.job = space, (number, argv, targets, limit)
 
     def run(self):
         try:
             self.ended.emit(self.space.run(*self.job))
         except OSError as e:
             self.ended.emit({"result": clean(str(e))})
+
+    def stop(self):
+        """End the command, from another thread. It may not have started yet, so ask until it is over."""
+        while not self.wait(100):
+            self.space.stop()
 
 
 class Issue(QAbstractButton):
@@ -193,6 +204,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.pick("")
         self.refresh()
         self.go.setFocus()
+        if recon.damaged:
+            self.tell("The last scan can't be read", f"Its file is damaged. It was kept as {recon.damaged.name}, and the client is open without it.")
 
     def leave(self):
         if self.space:
@@ -322,16 +335,16 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.runner:
             self.stopped = True
             self.go.setEnabled(False)
-            threading.Thread(target=self.space.stop, daemon=True).start()
+            threading.Thread(target=self.runner.stop, daemon=True).start()
             return
         try:
             self.recon.begin()
+            self.space.log("approved", scan="lookup", targets=self.space.scope.targets)
         except (ScopeError, OSError) as e:
             self.problem(e)
             return
         self.words = {}
         self.map.show_recon(self.recon)
-        self.space.log("approved", scan="lookup", targets=self.space.scope.targets)
         self.pick("")
         self.follow(FIRST)
 
@@ -355,24 +368,31 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 self.space.reload_scope()  # it may have been edited, or have ended, since the last stage
                 argv, targets = self.recon.command(stage)
+                if not targets:
+                    self.finish(stage, "nothing to do")
+                    continue
+                if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
+                    self.finish(stage, f"{stage.tool} is not installed")
+                    self.need(stage)
+                    continue
+                self.launch(stage, argv, targets)
+                return
             except (ScopeError, OSError) as e:
-                self.recon.finish(stage, line(e))
                 self.queue = []
-                self.problem(e)
-                break
-            if not targets:
-                self.recon.finish(stage, "nothing to do")
-                continue
-            if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
-                self.recon.finish(stage, f"{stage.tool} is not installed")
-                self.need(stage)
-                continue
-            self.launch(stage, argv, targets)
-            return
+                self.finish(stage, line(e))
+                self.tell(f"{stage.title} was not started", clean(str(e)))
         self.stage = None
         self.refresh()
-        if not self.stopped and self.recon.done.get("dns") and "ports" not in self.recon.done:
+        if self.waiting():
             self.review()
+
+    def finish(self, stage, result):
+        """Keep a stage's result. Nothing more is started if that fails."""
+        try:
+            self.recon.finish(stage, result)
+        except OSError as e:
+            self.queue = []
+            self.tell("The scan can't be saved", f"{clean(str(e))}. The scan ends here. What it found is in this window until you close it.")
 
     def need(self, stage):
         """Nothing is tested unless the approved names were looked up again."""
@@ -403,6 +423,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.stage is CAZO:
             return  # its result comes as a whole, at the end
         *lines, self.rest = (self.rest + new).split(b"\n")
+        if len(self.rest) > LONGEST:
+            self.rest = b"{!"       # its end will not be read as a result either, and it is counted as lost
         if last and self.rest:
             lines.append(self.rest)
         changed = [n for text in lines for n in self.recon.feed(self.stage, text.decode(errors="replace"))]
@@ -410,22 +432,28 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.refresh(bool(changed))
 
     def on_ended(self, record):
+        if not self.runner:
+            return      # the window was closed
         self.reader.stop()
         self.runner.wait()
         self.read(last=True)
         result = "stopped" if self.stopped else "done" if record["result"] == "exit 0" else record["result"]
-        if result not in ("done", "stopped"):
+        if result.startswith("exit "):
             result = self.reason() or result
         self.runner = None
-        self.space.log("finished", stage=self.stage.key, result=result)
-        self.recon.finish(self.stage, result)
         self.go.setEnabled(True)
+        self.finish(self.stage, result)
+        result = self.recon.done[self.stage.key]
+        try:
+            self.space.log("finished", stage=self.stage.key, result=result)
+        except OSError:
+            self.queue = []     # the disk is full, and saving the scan has said so
         if self.stage is CAZO:
             if result == "done":
                 try:
                     self.recon.take_cazo(self.recon.numbers["cazo"])
-                except (ValueError, KeyError, TypeError) as e:
-                    self.recon.finish(CAZO, f"the answer could not be read: {line(e, 100)}")
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                    self.finish(CAZO, f"the answer could not be read: {line(e, 100)}")
             self.stage = None
             self.refresh()
             self.pick("")
@@ -439,7 +467,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             said = [t for t in clean(self.source.read_text(errors="replace")).splitlines() if t.strip() and not t.startswith("{")]
         except OSError:
             return ""
-        return line(said[-1], 160) if said else ""
+        fatal = [t for t in said if re.match(r"\[FTL\]|Error: |panic: |fatal error: ", t)]    # some print how to use them after it
+        return line((fatal or said)[-1], 160) if said else ""
 
     def ask_cazo(self):
         """Offer a scan by CAZO's servers. It is asked for each time, because it sends the domain's name away."""
@@ -473,10 +502,13 @@ class Window(ui.ThemeWatch, QMainWindow):
             if not shutil.which("valcon", path="/usr/local/bin:/usr/bin:/bin"):
                 self.problem("The valcon command is not installed.")
                 return
-            settings.save(saved | {"server": server.text().strip()})
-            self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip())
-            self.stopped, self.picked = False, ("host", "")
-            self.launch(CAZO, argv, targets)
+            try:
+                settings.save(saved | {"server": server.text().strip()})
+                self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip())
+                self.stopped, self.picked = False, ("host", "")
+                self.launch(CAZO, argv, targets)
+            except OSError as e:
+                self.problem(e)
         yes = button("Send the name and scan", start, main=True)
         yes.setEnabled(False)
         QTimer.singleShot(700, lambda: self.picked[0] == "cazo" and yes.setEnabled(True))
@@ -767,6 +799,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not live:
             self.add(label("No hosts to test", "heading"))
             self.add(label("No approved name has a public address. The Hosts table says why for each one.", "muted"))
+            self.show_unfinished()
             return
         self.add(label("Test these hosts?", "heading"))
         self.add(label(f"So far nothing has connected to the {'program' if self.recon.program else 'client'}'s systems. These steps do, and their monitoring may notice:", "muted"))
@@ -814,6 +847,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(card(*rows))
         for state in dict.fromkeys(kept):
             self.add(label(f"Left out: {kept.count(state)}. {STATES[state]}.", "small"))
+        self.show_unfinished()
         self.count(ready=False)
 
     def count(self, *_, ready=True):
@@ -826,10 +860,14 @@ class Window(ui.ThemeWatch, QMainWindow):
     def approve(self):
         if self.runner:
             return
-        if self.recon.program:
-            self.space.log("rules read", program=self.recon.program["name"], automated_scans=self.allowed.isChecked())
-        self.recon.rate = self.rate.value()
-        self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
+        try:
+            if self.recon.program:
+                self.space.log("rules read", program=self.recon.program["name"], automated_scans=self.allowed.isChecked())
+            self.recon.rate = self.rate.value()
+            self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
+        except OSError as e:
+            self.problem(e)
+            return
         self.picked = ("host", "")
         self.follow([AGAIN, *SECOND])
 
@@ -841,7 +879,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def waiting(self):
         """Whether the scan waits for the tester's approval."""
-        return not self.runner and self.recon.done.get("dns") == "done" and "ports" not in self.recon.done
+        return not self.runner and self.recon.done.get("dns") not in (None, "stopped") and "ports" not in self.recon.done
 
     def pick(self, name):
         self.map.selected = name
@@ -920,17 +958,24 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.issue_rows(sorted(issues, key=lambda i: list(SEVERITY).index(i["severity"]))[:40])
         elif r.done.get("checks") == "done":
             self.add(label("The checks reported nothing. That does not prove that the systems are secure.", "muted"))
+        elif r.done.get("ports") == "done" and not r.counts()["ports"]:
+            self.add(label("No host had an open port, so there was nothing to check. That can also mean that this computer had no connection to them, "
+                           "or that a firewall blocked it.", "muted"))
         else:
             self.add(label("Select a host on the map to see what is known about it.", "muted"))
-        bad = [(s.title, r.done[s.key]) for s in [*STAGES, CAZO] if r.done.get(s.key, "done") not in ("done", "nothing to do")]
-        if bad:
-            self.add(card(label("Not complete", "strong"), *[label(f"{a}: {b}", "muted") for a, b in bad]))
+        self.show_unfinished()
         if r.left_out:
             self.add(card(label(f"{len(r.left_out)} names found that are not approved", "strong"),
                                       label("They are not tested. If one should be, the client has to approve it in writing.", "small"),
                                       label(", ".join(r.left_out[:30]), "muted", True)))
         if self.runner is None:
             self.add(button("Scan with CAZO EASM...", self.ask_cazo))
+
+    def show_unfinished(self):
+        r = self.recon
+        found = r.unfinished(running=self.runner is not None or self.waiting())
+        if found:
+            self.add(card(label("Not complete", "strong"), *[label(f"{a}: {b}", "muted") for a, b in found]))
 
     def show_news(self):
         """What the scan before this one did not have, because that is where few have looked yet."""
@@ -1082,11 +1127,12 @@ class Window(ui.ThemeWatch, QMainWindow):
                 event.ignore()
                 return
             self.stopped, self.queue = True, []
-            self.space.stop()
-            self.runner.wait()
-            self.reader.stop()
-            self.read(last=True)
-            self.recon.finish(self.stage, "stopped")
+            if self.runner:     # it may have ended while the question was open
+                self.runner.stop()
+                self.reader.stop()
+                self.read(last=True)
+                self.runner = None
+                self.finish(self.stage, "stopped")
         self.explainer.close()
         self.bounty.wait()
         self.leave()

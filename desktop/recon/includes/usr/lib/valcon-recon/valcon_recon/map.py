@@ -14,7 +14,8 @@ from .look import SEVERITY, glow, surface
 from .recon import sort_name
 
 WIDE = 1.45      # the map is wider than it is high, as windows are
-STATES = {"live": "Can be tested", "found": "Not looked up yet", "gone": "No address", "private": "Points to a private address",
+STATES = {"live": "Can be tested", "found": "Not looked up yet", "gone": "No address", "unknown": "DNS gave no answer for it",
+          "private": "Points to a private address",
           "excluded": "Points to an excluded address", "large": "Too large to scan at once"}
 faint, mix = surface.faint, surface.mix
 

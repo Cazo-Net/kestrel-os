@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -14,8 +15,9 @@ from .tools import hosts_in
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 # What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
 FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
-                   r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|saved output)\.?")
+                   r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|not finished|saved output)\.?")
 GOES_ON = re.compile(r"\w|\.\d")  # after a match: 2.4.4 is not in 2.4.49
+LOW = 1_000_000        # free bytes. Most tools don't say that a full disk cut their output off
 BEGINS = re.compile(r"(?<!\d)(?<!\d\.)(?=\d)|(?=\D)")  # before one: 2.4.49 is not in 12.4.49
 
 
@@ -110,8 +112,16 @@ class Workspace:
 
     def runs(self):
         found = []
-        for path in sorted(self.runs_dir.glob("*.json")):
-            found.append(json.loads(path.read_text()))
+        for path in sorted(self.runs_dir.glob("[0-9]*-*.json")):
+            number, _, tool = path.stem.partition("-")
+            run = {"run": int(re.match(r"\d+", number)[0]), "command": [tool], "targets": [], "started": "", "output": path.stem + ".txt",
+                   "result": "its record can't be read"}
+            try:
+                saved = json.loads(path.read_text())
+                run |= saved if type(saved["run"]) is int else {}
+            except (OSError, ValueError, KeyError, TypeError):
+                pass    # a full disk or a power cut can leave half a file. The run did take place, so it stays in the list
+            found.append(run)
         return found
 
     def output(self, number):
@@ -121,7 +131,16 @@ class Workspace:
         raise KeyError(number)
 
     def next_run(self):
-        return max((r["run"] for r in self.runs()), default=0) + 1
+        """A number that no file in runs/ has, also not one of a run that never got as far as its record."""
+        return max((int(m[0]) for p in self.runs_dir.iterdir() if (m := re.match(r"\d+(?=-)", p.name))), default=0) + 1
+
+    def claim(self, number, targets):
+        """Write the targets of a run. Another window can have the same folder open, and must not take the same number."""
+        try:
+            with open(self.list_file(number), "x") as f:
+                f.write("\n".join(targets) + "\n")
+        except FileExistsError:
+            raise OSError(f"run {number} was started in another window in the meantime. Start this one again") from None
 
     def list_file(self, number):
         return self.runs_dir / f"{number:03d}-targets.txt"
@@ -136,7 +155,7 @@ class Workspace:
 
     def run(self, number, argv, targets, timeout, pins=None):
         """Run an approved scan without a shell, and keep its output. pins are the addresses of names, to hold the scan to."""
-        self.list_file(number).write_text("\n".join(targets) + "\n")
+        self.claim(number, targets)
         # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
@@ -155,6 +174,7 @@ class Workspace:
     def run_local(self, number, command, timeout):
         """Run an approved shell command in the sandbox, and keep its output."""
         others = {"hide": client_folders(), "keep": self.folder} if self.scope is not None else {}
+        self.claim(number, [])
         argv = sandbox.wrap(["bash", "-c", command], self.work, Path.cwd(), **others)
         return self._run(number, argv, ["bash", "-c", command], [], timeout)
 
@@ -166,7 +186,8 @@ class Workspace:
 
     def _run(self, number, argv, shown, targets, timeout, **how):
         name = f"{number:03d}-{Path(shown[0]).name}"
-        record = {"run": number, "command": shown, "targets": targets, "started": now(), "output": name + ".txt"}
+        record = {"run": number, "command": shown, "targets": targets, "started": now(), "output": name + ".txt", "result": "not finished"}
+        self.keep(name, record)     # now already, so that a run that is cut off is in the list too
         with open(self.runs_dir / record["output"], "wb") as out:
             p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                  start_new_session=True, **how)
@@ -178,9 +199,17 @@ class Workspace:
                 record["result"] = "stopped by the user" if isinstance(e, KeyboardInterrupt) else "timed out"
                 sandbox.stop(p)
         self.active = None
+        if record["result"] == "exit 0" and shutil.disk_usage(self.runs_dir).free < LOW:
+            record["result"] = "the disk is full, so its output may not be complete"
         record["ended"] = now()
-        (self.runs_dir / f"{name}.json").write_text(json.dumps(record, indent=1))
+        self.keep(name, record)
         return record
+
+    def keep(self, name, record):
+        tmp = self.runs_dir / f"{name}.new"
+        tmp.write_text(json.dumps(record, indent=1))
+        tmp.replace(self.runs_dir / f"{name}.json")
+
 
 class Engagement(Workspace):
     """A client's folder. scope.toml in it says what may be tested."""
@@ -206,7 +235,12 @@ class Engagement(Workspace):
         for key, value in (("start", start), ("end", end)):
             text += f"{key} = {value}\n" if value else ""
         with open(folder / "scope.toml", "x") as f:
-            f.write(text)
+            try:
+                f.write(text)
+                f.flush()
+            except OSError:     # on a full disk, half of it could lack the exclusions
+                (folder / "scope.toml").unlink()
+                raise
         return cls(folder)
 
     def findings(self):

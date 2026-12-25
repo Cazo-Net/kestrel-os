@@ -121,7 +121,7 @@ class Scope:
             if not all(isinstance(v, list) and all(isinstance(t, str) for t in v) for v in lists):
                 raise ScopeError("targets and exclude must be lists of text")
             return cls(str(data["client"]), str(data["authorisation"]), *lists, *dates)
-        except (tomllib.TOMLDecodeError, KeyError, ScopeError) as e:
+        except (ValueError, KeyError, ScopeError) as e:     # a ValueError is wrong TOML or no UTF-8
             raise ScopeError(f"{path}: {e if not isinstance(e, KeyError) else f'{e} is missing'}") from e
 
     def check_open(self, today=None):

@@ -7,6 +7,7 @@ connects to them. Every target passes the scope check again just before its comm
 import datetime
 import ipaddress
 import json
+import re
 from dataclasses import dataclass
 
 from valcon_ai.program import no_header, pace
@@ -18,9 +19,14 @@ from .findings import join
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
+ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
+NO_ANSWER = "the DNS servers gave no answer"
+# What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
+SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
+SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,20 @@ def sort_name(host):
         return (1, 0, tuple(reversed(host.split("."))))
 
 
+def sound(saved):
+    """Whether a saved scan has all that Recon reads from it."""
+    try:
+        if saved["started"] is not None:
+            datetime.datetime.fromisoformat(saved["started"])
+        hosts, issues = saved["hosts"], saved["issues"]
+        return all(h["state"] in ("live", "found", "gone", "unknown", "private", "excluded", "large") and isinstance(h["chosen"], bool)
+                   and isinstance(h["addresses"], list) and all(p.isdigit() and isinstance(x, dict) for p, x in h["ports"].items()) for h in hosts.values()) \
+            and all(i["severity"] in SEVERITIES and i["host"] in hosts and i.keys() >= ISSUE for i in issues) \
+            and all(isinstance(x, str) for x in [*saved["done"].values(), *saved["left_out"]])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 class Recon:
     """The state of one client's scan, kept in recon.json in the client's folder."""
 
@@ -77,8 +97,16 @@ class Recon:
         self.path = space.folder / "recon.json"
         self.depth, self.ports = "quick", "100"
         self.clear()
+        self.damaged = None     # where a saved scan that can't be read was put
         if self.path.exists():
-            saved = json.loads(self.path.read_text())
+            try:
+                saved = json.loads(self.path.read_text())
+            except (ValueError, RecursionError):
+                saved = None
+            if not sound(saved):
+                self.damaged = space.folder / f"recon-damaged-{datetime.datetime.now():%Y-%m-%d-%H%M%S}.json"
+                self.path.rename(self.damaged)
+                return
             self.started, self.hosts, self.issues = saved["started"], saved["hosts"], saved["issues"]
             self.done, self.left_out = saved["done"], saved["left_out"]
             self.asked = saved.get("asked")
@@ -93,6 +121,9 @@ class Recon:
         self.numbers = {}     # stage -> run number
         self.percent = None
         self.answered = set()  # names that were looked up again after the approval
+        self.sources = []     # (requests, errors) of each public source
+        self.lost = 0         # results of this stage that could not be read
+        self.skipped = []     # web servers that stopped answering during the checks
 
     def save(self):
         tmp = self.path.with_suffix(".new")
@@ -106,8 +137,7 @@ class Recon:
         """Start again from the scope. The previous result is kept under its own date."""
         self.space.reload_scope()
         self.space.scope.check_open()
-        if self.started and self.path.exists():
-            self.path.rename(self.space.folder / f"recon-{self.started.replace(':', '')}.json")
+        before = dict(vars(self))
         self.clear()
         self.started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         for entry in self.space.scope.targets:
@@ -118,6 +148,13 @@ class Recon:
                 self.add_network(host)
             else:
                 self.add_host(entry)
+        try:
+            if before["started"] and self.path.exists():
+                self.path.rename(self.space.folder / f"recon-{before['started'].replace(':', '')}.json")
+            self.save()
+        except OSError:
+            vars(self).update(before)
+            raise
 
     def add_network(self, network):
         scope = self.space.scope
@@ -148,18 +185,24 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
-        self.space.pins = {}
+        self.space.pins, self.lost = {}, 0
         header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
         ask = ["-r", ",".join(dns)] if dns else []
         if stage.key == "names":
-            return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, *quiet],
+            # It ends with 0 also when no source could be reached. Only its statistics tell, and -silent would hide them.
+            return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, "-stats", "-nc", "-duc"],
                     [scope.check(d, passive=True).text for d in self.domains()])
         if stage.key in ("dns", "again"):
             names = [h for h in self.hosts if not is_net(parse_host(h)) and (stage.key == "dns" or self.testable(h))]
-            return (["dnsx", "-l", TARGETS, "-json", "-or", "-a", "-aaaa", "-cname", "-rl", rate, *ask, *quiet],
+            # With -a -aaaa -cname it would say nothing about a name that the DNS servers refuse or fail to look up. This
+            # asks for the same three records, and prints a line for each name that got any answer.
+            return (["dnsx", "-l", TARGETS, "-json", "-or", "-recon", "-e", "ns,txt,srv,ptr,mx,soa,axfr,caa", "-rl", rate, *ask, *quiet],
                     [scope.check(n).text for n in names])
+        for name, h in self.hosts.items():      # the scope may exclude an address since the name was looked up
+            if self.testable(name) and not is_net(parse_host(name)):
+                h["state"] = self.judge([ipaddress.ip_address(a) for a in h["addresses"]])
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
         self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
@@ -175,8 +218,9 @@ class Recon:
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
+        # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *quiet], web + rest)
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), "-nc", "-duc"], web + rest)
 
     # CAZO EASM
 
@@ -249,20 +293,32 @@ class Recon:
         """Take one line of a tool's output. Returns the hosts that changed."""
         try:
             r = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
+            self.lost += text.startswith("{")
+            if stage.key == "names" and (said := SOURCE.fullmatch(text)):
+                self.sources.append((int(said[2]), int(said[3])))
+            elif stage.key == "checks" and (said := SKIPPED.match(text)):
+                self.skip(said[1])
             return []
         if not isinstance(r, dict):
             return []
         try:
             return getattr(self, "on_" + stage.key)(r)
-        except (KeyError, TypeError, ValueError, AttributeError, ScopeError):
+        except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ScopeError):
             return []  # a line that is not a result, or a host that is not approved
+
+    def skip(self, where):
+        """Nuclei leaves a host alone after too many failed requests. Only a web server is worth a word: it tries web requests on every port."""
+        name, port = where.rsplit(":", 1)[0].strip("[]"), where.rsplit(":", 1)[-1]
+        if self.hosts.get(name, {}).get("ports", {}).get(port, {}).get("url") and where not in self.skipped:
+            self.skipped.append(where)
 
     def own(self, host):
         """The approved host that a result belongs to. Raises ScopeError for any other."""
         name = self.space.scope.check(str(host)).text
         if name not in self.hosts:
-            if not is_net(parse_host(name)):
+            net = parse_host(name)
+            if not is_net(net) or not any(self.testable(n) and matches(net, n) for n in self.hosts if is_net(parse_host(n))):
                 raise ScopeError(name)
             self.hosts[name] = {"state": "live", "addresses": [name], "ports": {}, "chosen": True}  # found in a network
         return name
@@ -285,13 +341,18 @@ class Recon:
         found = [ipaddress.ip_address(a) for a in (r.get("a") or []) + (r.get("aaaa") or [])]
         h["addresses"] = [str(a) for a in found]
         h["cname"] = [line(c, 253) for c in r.get("cname") or []]
-        h["state"] = self.judge(found)
+        h["state"] = self.judge(found) if found or self.answers(r) else "unknown"
         h["chosen"] = h["state"] == "live"
         return [name]
 
+    @staticmethod
+    def answers(r):
+        """Whether DNS said that a name has no address, and not that the lookup failed."""
+        return r.get("status_code", "NOERROR") in ("NOERROR", "NXDOMAIN")
+
     def on_again(self, r):
         name = self.own(r["host"])
-        if not self.testable(name):
+        if not self.testable(name) or not (r.get("a") or r.get("aaaa") or self.answers(r)):
             return []
         self.answered.add(name)
         return self.on_dns(r)
@@ -374,18 +435,41 @@ class Recon:
         return [name]
 
     def finish(self, stage, result):
-        """A stage ended. result is "done", "nothing to do", "stopped" or a reason."""
-        self.done[stage.key] = result
+        """A stage ended. result is "done", "nothing to do", "stopped" or a reason.
+
+        The tools say that all went well when it did not, so "done" stays only if nothing here speaks against it.
+        """
         self.percent = None
+        names = [h for n, h in self.hosts.items() if not is_net(parse_host(n))]
         if stage.key == "dns" and result == "done":
-            for h in self.hosts.values():
+            for h in names:
                 if h["state"] == "found":
-                    h["state"] = "gone"
+                    h["state"] = "unknown"
+            if names and all(h["state"] == "unknown" for h in names):
+                result = NO_ANSWER
         if stage.key == "again" and result == "done":
-            for name, h in self.hosts.items():
-                if self.testable(name) and not is_net(parse_host(name)) and name not in self.answered:
-                    h["state"], h["chosen"] = "gone", False
+            silent = [h for n, h in self.hosts.items() if self.testable(n) and not is_net(parse_host(n)) and n not in self.answered]
+            if silent and not self.answered:
+                result = NO_ANSWER
+            else:
+                for h in silent:
+                    h["state"], h["chosen"] = "unknown", False
+        if result == "done" and stage.key == "names" and any(n for n, _ in self.sources) and all(errors >= n for n, errors in self.sources):
+            result = "none of the public sources could be reached"
+        if result == "done" and self.lost:
+            result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
+        if result == "done" and stage.key == "checks" and self.skipped:
+            result = f"not every check ran, because these stopped answering: {line(', '.join(self.skipped), 300)}"
+        self.done[stage.key] = result
         self.save()
+
+    def unfinished(self, running=False):
+        """What this scan did not do, or only in part: [(step, why)]."""
+        found = [(s.title, self.done.get(s.key, "not run")) for s in [*STAGES, CAZO] if s.key in self.done or s is not CAZO and not running]
+        silent = sum(h["state"] == "unknown" for h in self.hosts.values())
+        if silent and self.done.get("dns") == "done":
+            found.insert(0, ("DNS", f"no answer for {silent} name{'' if silent == 1 else 's'}"))
+        return [(title, why) for title, why in found if why not in ("done", "nothing to do")]
 
     # Looking at the result
 
@@ -399,11 +483,13 @@ class Recon:
         for path in sorted(self.space.folder.glob("recon-2*.json"), reverse=True):
             try:
                 saved = json.loads(path.read_text())
+                if not sound(saved):
+                    continue
                 hosts, done, asked = dict(saved["hosts"]), dict(saved["done"]), saved.get("asked")
                 if done.get("dns") == "done":
                     old = saved
                     break
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
                 continue
         if not old or self.done.get("dns") != "done":
             return {}, ""
