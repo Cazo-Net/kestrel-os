@@ -82,8 +82,11 @@ def turn_on(switch, connection):
         block("on", connection.get_uuid())
     if before:
         nmcli("down", before.get_uuid())
-    LAST.parent.mkdir(parents=True, exist_ok=True)
-    LAST.write_text(connection.get_uuid())
+    try:
+        LAST.parent.mkdir(parents=True, exist_ok=True)
+        LAST.write_text(connection.get_uuid())
+    except OSError:
+        pass  # a full disk: only which one was last is forgotten
     nmcli("up", connection.get_uuid())
 
 

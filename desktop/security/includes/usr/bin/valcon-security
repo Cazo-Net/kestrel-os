@@ -84,6 +84,9 @@ def read(path, default=""):
 def put(path, text):
     """Replace a file in one step, so that a power failure can't leave half of it."""
     path = pathlib.Path(path)
+    with contextlib.suppress(OSError, ValueError):
+        if path.read_text() == text:
+            return      # at a start with a full disk, everything must still turn on
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_name(path.name + ".valcon-new")
     with open(new, "w") as f:
@@ -324,6 +327,7 @@ class Services:
     def on(self, state):
         if not state["services"]:
             state["keep_bluetooth"] = state["keep_bluetooth"] or bluetooth_input()
+        failed = []
         for name in self.wanted(state):
             now = unit(name)
             if now["LoadState"] != "loaded":
@@ -331,14 +335,25 @@ class Services:
             if now["ActiveState"] in ("active", "activating") and name not in state["services"]:
                 state["services"].append(name)
                 save(state)
-            run("systemctl", "mask", "--runtime", "--now", name)
+            try:
+                run("systemctl", "mask", "--runtime", "--now", name)
+            except Problem as error:    # the others must be stopped all the same
+                failed.append(str(error))
+        if failed:
+            raise Problem(" ".join(failed))
 
     def off(self, state):
         run("systemctl", "unmask", "--runtime", *SERVICES)
+        failed = []
         for name in reversed(state["services"]):
-            if unit(name)["LoadState"] == "loaded":
-                run("systemctl", "start", name)
+            try:
+                if unit(name)["LoadState"] == "loaded":
+                    run("systemctl", "start", name)
+            except Problem as error:    # the others have to come back all the same
+                failed.append(str(error))
         state["services"], state["keep_bluetooth"] = [], False
+        if failed:
+            raise Problem(" ".join(failed))
 
     def check(self, state):
         running = [n for n in self.wanted(state) if unit(n)["LoadState"] not in ("masked", "not-found")
@@ -434,10 +449,12 @@ def each(parts, action, state):
     failed = []
     for part in parts:
         try:
-            getattr(part, action)(state)
+            try:
+                getattr(part, action)(state)
+            finally:
+                save(state)
         except (Problem, OSError, KeyError, ValueError) as error:
-            failed.append(f"{part.title}: {error}")
-        save(state)
+            failed.append(f"{part.title}: {getattr(error, 'strerror', None) or error}")
     if failed:
         raise Problem("\n".join(failed))
 
@@ -666,3 +683,5 @@ if __name__ == "__main__":
         main()
     except Problem as problem:
         sys.exit(str(problem))
+    except OSError as error:
+        sys.exit(f"Security mode could not do this: {error.strerror or error}.")

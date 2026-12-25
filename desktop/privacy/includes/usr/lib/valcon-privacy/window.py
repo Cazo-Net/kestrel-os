@@ -145,8 +145,10 @@ class Window(ui.ThemeWatch, QWidget):
 
     def remove_vpn(self):
         name = self.choice.currentText()
-        if QMessageBox.question(self, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
-                                "Keep the original file if you need it again.") == QMessageBox.StandardButton.Yes:
+        box = QMessageBox(QMessageBox.Icon.Question, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
+                          "Keep the original file if you need it again.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setTextFormat(Qt.TextFormat.PlainText)     # the name is that of a file from someone else
+        if box.exec() == QMessageBox.StandardButton.Yes:
             self.run("remove", self.choice.currentData())
 
     def run(self, *args):
@@ -277,7 +279,7 @@ def sign_in():
     def ended(code, _status):
         error = bytes(job.readAllStandardError()).decode(errors="replace").strip()
         if code:
-            box(QMessageBox.Icon.Information, "There is no internet yet.", error.splitlines()[-1] if error else
+            box(QMessageBox.Icon.Information, "Not everything worked." if error else "There is no internet yet.", error.splitlines()[-1] if error else
                 "The network has not let this computer in. Open the page again, or ask the people who run the network.").exec()
         app.exit(code)
     job.finished.connect(ended)
