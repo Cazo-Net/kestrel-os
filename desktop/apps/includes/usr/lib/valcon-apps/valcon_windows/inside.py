@@ -61,10 +61,17 @@ SETTINGS = {
     # Some installers only want to know that it is there.
     **{rf"HKEY_LOCAL_MACHINE\Software\{part}Microsoft\{POWERSHELL}": {"Path": r"C:\windows\System32\WindowsPowerShell\v1.0\powershell.exe"} for part in ("", "Wow6432Node\\")},
 }
-# What single programs need, by the beginning of their name.
+# What single programs need with Wine, by the beginning of their name.
 ALONE = {"gnucash": {"PANGOCAIRO_BACKEND": "fc"},   # text: its letters lie on each other
          "jadx": {"JAVA_TOOL_OPTIONS": "-Dflatlaf.useWindowDecorations=false"},   # window: Wine's title bar covers its menu
          "musescore": {"QSG_RHI_BACKEND": "opengl"}}   # picture: it stands still with Direct3D
+# Proton brings libraries of its own, and takes the old way to 32-bit programs unless it is told, which the seal refuses.
+PROTON = {"WINEARCH": "wow64", "LD_LIBRARY_PATH": "/wine/lib/x86_64-linux-gnu", "WINEDLLPATH": "/wine/lib/vkd3d:/wine/lib/wine", "XLOCALEDIR": "/wine/share/X11/locale",
+          "WINEFSYNC": "1", "WINENTSYNC": "1", "WINE_LARGE_ADDRESS_AWARE": "1", "DXVK_LOG_LEVEL": "none", "VKD3D_DEBUG": "none", "VKD3D_SHADER_DEBUG": "none"}
+PROTONS_USER = "steamuser"   # its name for the user, whatever the environment says
+# Its way to 3D: DXVK and VKD3D turn Microsoft's Direct3D into Vulkan.
+PROTONS_3D = [pathlib.Path(f"/wine/lib/wine/{part}/{kind}-windows/{name}.dll") for part, names in
+              (("dxvk", ("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi")), ("vkd3d-proton", ("d3d12", "d3d12core"))) for name in names for kind in ("x86_64", "i386")]
 CRASHED = re.compile(r"wine: Unhandled (page fault|exception)")
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}   # what every Windows has
 
@@ -91,9 +98,42 @@ def log_end():
         return log.read().decode("utf-8", "replace")
 
 
+def proton():
+    return os.path.isdir("/wine/lib/wine/i386-unix")
+
+
+def for_proton():
+    """An app can change between Proton and Wine. So both use the same folder for the user."""
+    os.environ.update(PROTON)
+    os.environ["WINEDLLOVERRIDES"] += f";{','.join(sorted({file.stem for file in PROTONS_3D}))}=n,b"
+    with contextlib.suppress(OSError):
+        (DRIVE / "users/windows").mkdir(parents=True, exist_ok=True)
+        (DRIVE / "users" / PROTONS_USER).symlink_to("windows")
+
+
+def protons_files():
+    """Put links to Proton's way to 3D and to its fonts into the small Windows, or take them away for Wine, which then puts its own there again.
+    Without Tahoma in that folder, programs made with Electron crash in Proton. In Wine it does harm there, see FONT_FILES."""
+    wanted = {}
+    if proton():
+        wanted = {DRIVE / "windows" / ("system32" if "x86_64" in file.parts[-2] else "syswow64") / file.name: file for file in PROTONS_3D}
+        wanted |= {DRIVE / "windows/Fonts" / file.name: file for file in pathlib.Path("/wine/share/wine/fonts").glob("*.ttf") if file.name not in FONT_FILES}
+    for folder in ("system32", "syswow64", "Fonts"):
+        with contextlib.suppress(OSError):
+            for place in list((DRIVE / "windows" / folder).iterdir()):
+                if place.is_symlink() and place not in wanted and place.readlink().is_relative_to("/wine"):
+                    place.unlink()
+    for place, file in wanted.items():
+        with contextlib.suppress(OSError):
+            if not place.is_symlink() and place.parent.is_dir():
+                place.unlink(missing_ok=True)
+                place.symlink_to(file)
+
+
 def prepare():
     if wine("wineboot", "-i"):
         return 1
+    protons_files()
     setting(r"HKCU\Software\Wine\WineDbg", "ShowCrashDialog", 0, "REG_DWORD")
     for name, value, kind in (("FontSmoothing", 2, "REG_SZ"), ("FontSmoothingType", 2, "REG_DWORD"), ("FontSmoothingOrientation", 1, "REG_DWORD")):
         setting(r"HKCU\Control Panel\Desktop", name, value, kind)
@@ -297,10 +337,13 @@ class Starter:
         command = {"exe": ["wine", path], "msi": ["wine", "msiexec", "/i", path]}.get(kind, ["wine", "start", "/wait", "/unix", path])
         if order.get("console"):   # in a window that stays, so that its words can be read
             command = ["wine", "wineconsole", "cmd", "/k", "call", "Z:" + path.replace("/", "\\")]
-        alone = next((more for start, more in ALONE.items() for title in (name, os.path.basename(path)) if title.lower().startswith(start)), {})
+        alone = {} if proton() else next((more for start, more in ALONE.items() for title in (name, os.path.basename(path))
+                                          if title.lower().startswith(start)), {})
         LOG.write_bytes(b"")
         for way in ways:
             version, more = WAYS[way][0], {**alone, **WAYS[way][1]}
+            if more and proton():
+                more = {**more, "WINEDLLOVERRIDES": os.environ["WINEDLLOVERRIDES"].replace("=n,b", "=b")}
             place = rf"HKCU\Software\Wine\AppDefaults\{name}"
             if version:
                 setting(place, "Version", version)
@@ -338,7 +381,7 @@ class Starter:
     def programs(self, thorough=False):
         """Say what installers have put into the Start menu, when that changed. thorough: or else the largest programs of the topmost folder."""
         files = {}
-        for file in sorted(file for menu in MENUS for folder in DRIVE.glob(menu) for file in folder.rglob("*.lnk")):
+        for file in sorted(file for menu in MENUS for folder in DRIVE.glob(menu) if PROTONS_USER not in folder.parts for file in folder.rglob("*.lnk")):
             if not only_a_document(file):
                 files.setdefault(file.stem, file)
         # Unless that leaves nothing: a program may be called "Bulk Uninstaller".
@@ -480,6 +523,7 @@ def main():
             order = json.loads(line)
             starter.answers.put(order["got"]) if "got" in order else orders.put(order)
     threading.Thread(target=listen, daemon=True).start()
+    protons_files()
     settings()
     folders()
     starter.look_of_text()
@@ -511,4 +555,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if proton():
+        for_proton()
     sys.exit(prepare() if sys.argv[1:] == ["prepare"] else main())
