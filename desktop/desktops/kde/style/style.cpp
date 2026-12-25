@@ -6,18 +6,21 @@
 #include "terminal.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QHeaderView>
 #include <QItemDelegate>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTableView>
+#include <QTextEdit>
 
 namespace
 {
@@ -195,6 +198,11 @@ bool besideContent(QTabBar::Shape shape, QTabBar::Shape round, QTabBar::Shape tr
 }
 }
 
+bool isText(const QWidget *widget)
+{
+    return qobject_cast<const QTextEdit *>(widget) || qobject_cast<const QPlainTextEdit *>(widget);
+}
+
 class ValconStyle : public QProxyStyle
 {
     Q_OBJECT
@@ -236,7 +244,36 @@ public:
         if (widget->inherits("KUrlNavigator") && widget->parentWidget() && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
             widget->parentWidget()->setBackgroundRole(QPalette::Window);
         }
+        if (const auto area = qobject_cast<QAbstractScrollArea *>(widget); isText(widget) && area->frameShape() == QFrame::StyledPanel) {
+            area->viewport()->setAutoFillBackground(false);     // the frame has the color, and round corners
+        }
         Terminal::adopt(widget);
+    }
+
+    void polish(QApplication *application) override
+    {
+        QProxyStyle::polish(application);
+        application->installEventFilter(this);      // after Breeze, so it comes before Breeze
+    }
+
+    void unpolish(QApplication *application) override
+    {
+        application->removeEventFilter(this);
+        QProxyStyle::unpolish(application);
+    }
+    using QProxyStyle::unpolish;
+
+    // Breeze puts the list's color behind its scroll bars, also where the list itself is see-through: a dark strip on a card.
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint) {
+            const auto area = qobject_cast<QAbstractScrollArea *>(object);
+            if (area && area->viewport() && !area->viewport()->autoFillBackground()) {
+                object->event(event);
+                return true;
+            }
+        }
+        return QProxyStyle::eventFilter(object, event);
     }
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -281,6 +318,11 @@ public:
                 return;
             }
             break;
+        case PE_PanelScrollAreaCorner:
+            if (const auto area = qobject_cast<const QAbstractScrollArea *>(widget); area && !area->viewport()->autoFillBackground()) {
+                return;
+            }
+            break;
         case PE_IndicatorHeaderArrow:
             if (const auto header = qstyleoption_cast<const QStyleOptionHeader *>(option)) {
                 return chevron(painter, QRectF(option->rect).center(), header->sortIndicator == QStyleOptionHeader::SortDown, look.accent);
@@ -320,7 +362,7 @@ public:
                 if (option->state & (State_Sunken | State_Raised)) {
                     // A list shows where the focus is by its selected row.
                     // The rows inside are square, so its corners are only a little round.
-                    part(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look), 4);
+                    part(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look), isText(widget) ? Round : 4);
                 }
                 return;
             }
