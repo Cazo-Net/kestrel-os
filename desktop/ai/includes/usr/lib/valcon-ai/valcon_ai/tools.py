@@ -264,6 +264,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
         argv[at:at + 1] = ["-acc", "valcon-7c1e", "-acc", "valcon-not-here-93b5d0"]
     if rules and name == "katana":  # it doesn't count a request that it repeats either
         argv += ["-retry", "0"]
+    if rules and name == "fingerprintx" and rate < program.SLOW:
+        argv.append("--fast")
     if rules and name == "nuclei":
         at = argv.index("-rl")
         argv[at:at + 2] = program.pace(rate)

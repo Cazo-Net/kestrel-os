@@ -246,6 +246,19 @@ class Keeping(Home):
         plan = bounty.sort_out(self.program.entries)
         return bounty.begin(self.home, self.program, plan, plan.targets, **more)
 
+    def test_services_are_asked_no_faster_than_the_program_allows(self):
+        s = spaces.Space(self.begin(rate=5))
+        self.addCleanup(s.close)
+        tool = s.tool_home / "fingerprintx"
+        tool.write_text('#!/bin/sh\ndate +%s.%N\n')
+        tool.chmod(0o755)
+        with mock.patch.object(spaces, "PATH", f"{spaces.HOME}:{spaces.PATH}"):
+            record = s.run(1, ["fingerprintx", "-l", spaces.TARGETS, "--json", "--fast"], ["a.example.com:1", "b.example.com:2", "c.example.com:3"], 20)
+        self.assertEqual(record["result"], "exit 0")
+        at = [float(t) for t in s.output(1).split()]
+        self.assertEqual(len(at), 3)
+        self.assertGreater(at[2] - at[0], 0.75)       # it opens up to 2 connections to each port
+
     def test_the_workspace_has_the_scope_and_the_rules(self):
         s = spaces.Space(self.begin(header="X-Bug-Bounty: me", rate=5))
         self.addCleanup(s.close)

@@ -219,7 +219,8 @@ class ToolsTest(unittest.TestCase):
                 self.assertNotIn(tool.web or "X-Bug-Bounty: me", build(name, target, header="")[1:])
         with self.assertRaisesRegex(tools.ToolError, "can't send the header"):
             build("fingerprintx", "example.com:443")
-        build("fingerprintx", "example.com:443", header="")
+        for rate, fast in ((5, True), (20, False)):
+            self.assertEqual("--fast" in build("fingerprintx", "example.com:443", header="", rate=rate), fast)
         self.assertIn("1", build("httpx", "example.com", rate=1))
         self.assertNotIn("-ac", build("ffuf", "example.com"))
         for name, flag in (("katana", "-retry"), ("nuclei", "-retries")):      # they don't count what they repeat
