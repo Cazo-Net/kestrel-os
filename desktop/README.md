@@ -578,6 +578,12 @@ nothing, mostly because its own software is too old; it needs Microsoft's own wi
 Linux has no driver of its own; or security mode keeps it off. Copies of a controller that Steam makes are left out.
 `settings/tests/uhid_pad.py` connects pretended controllers to a test machine.
 
+**Steam's own controller settings** is off at first. Turned on, it writes `share/valcon-settings/steam-controllers.rules` to `/etc/udev/rules.d`,
+so that the user at the screen may make virtual devices (`/dev/uinput`) and read Valve's, Sony's and Nintendo's controllers directly. Steam
+needs both for other buttons, motion and touchpads. The price: every program of that user can then type and click in other windows, so
+the switch says so and asks for the password. Turned off, the rights end at once, but a program that already opened a device keeps it until it closes.
+Security mode doesn't change this switch.
+
 ### Graphics card power
 
 Settings, Power limits how many watts a graphics card may take: cooler and quieter, or the most that
@@ -629,6 +635,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - No real iPhone, foldable laptop or tablet was tried.
 - Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
-- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
+- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one. Steam's own controller settings were
+  tried only up to the rights that Steam needs, never in Steam itself.
 - The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.
