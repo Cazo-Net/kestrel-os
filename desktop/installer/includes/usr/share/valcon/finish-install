@@ -106,11 +106,15 @@ if [ "$firmware" = efi ]; then
 	sync
 	sync $first	# for FAT, the line above can leave the files in the disk's own memory
 	# Now that these files are on the disk, name Valcon to the firmware. The entry of Windows stays.
-	for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\*\{0,1\} valcon\t.*/\1/p'); do
-		efibootmgr --quiet --delete-bootnum --bootnum "$old"
-	done
-	set -- $(lsblk --noheadings --raw --output PKNAME,PARTN "$(findmnt --noheadings --output SOURCE /boot/efi)")
-	efibootmgr --quiet --create --disk "/dev/$1" --part "$2" --label valcon --loader '\EFI\valcon\shimx64.efi'
+	# Where the firmware's list can't be reached (a disk made for another computer, as the external SSD),
+	# nothing is named, and the disk starts from its EFI/BOOT file.
+	if [ -d /sys/firmware/efi/efivars ]; then
+		for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\*\{0,1\} valcon\t.*/\1/p'); do
+			efibootmgr --quiet --delete-bootnum --bootnum "$old"
+		done
+		set -- $(lsblk --noheadings --raw --output PKNAME,PARTN "$(findmnt --noheadings --output SOURCE /boot/efi)")
+		efibootmgr --quiet --create --disk "/dev/$1" --part "$2" --label valcon --loader '\EFI\valcon\shimx64.efi'
+	fi
 elif [ -n "$disk" ]; then
 	grub-install --target=i386-pc "$disk"
 fi
