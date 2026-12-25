@@ -1,5 +1,5 @@
 ## Can I test a website without permission?
-Keywords: legal illegal allowed permission law crime hack website hacking someone else ex friend school company without asking contract authorised authorized scan any site
+Keywords: legal illegal allowed permission law crime hack website hacking someone else ex friend school company without asking contract authorised authorized scan any site, scan any website i want, ddos, attack, crack a neighbours wifi, allowed to scan
 No. Use the security tools only on systems whose owner gave you written permission. Your own computer and your own network count, and so does a bug bounty program, but only for what it lists as in scope. Recon asks for the written permission, the targets and the dates, and refuses everything else. A tool that you start in a terminal checks nothing: there you are responsible for every address that you type.
 
 ## Does the terminal stop me from scanning the wrong target?
