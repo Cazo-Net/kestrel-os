@@ -190,8 +190,9 @@ class Chat:
                             "model's memory and can be wrong. Check https://nvd.nist.gov.")
         known = "\n\n".join(filter(None, [knowledge.lookup(question, knowledge.FOLDER, before), *map(knowledge.cve, knowledge.cves(question)[:3]),
                                           games.notes(question), self.outside(question)]))
-        content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember, and "
-                   f"copy menu names, shortcuts and commands exactly. Use only the notes that fit the question:\n{known}\n\n"
+        content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember.\n\n{known}\n\n"
+                   "If these notes cover the question below, answer from them, with their exact menu names, shortcuts and commands, "
+                   "and do not mention the notes. Look at the computer only for what they leave open.\n\n"
                    f"The question: {question}") if known else question
         if self.settings["effort"] == "low":
             content += f"\n\n{QUICK}"
