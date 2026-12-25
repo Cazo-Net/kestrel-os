@@ -295,8 +295,14 @@ SHA-256. The user accepts Valve's terms with Valve.
 
 ## Not included
 
-- `steam-devices`, which some controllers need for extras such as motion. It lets any program
-  of the active user create virtual keyboards and mice. Common controllers work without it.
+- `steam-devices`. It lets any program of the active user create virtual keyboards and mice, so a game could type into other windows.
+  Common controllers work without it, as Linux itself knows them. What is missing:
+  - **Steam's own controller settings**, such as other buttons or a stick as a mouse. Steam
+    [makes a virtual controller](https://github.com/flathub/com.valvesoftware.Steam/wiki) for that, and can't here. If a controller does nothing in a
+    game, switch Steam Input off for that game: **Properties**, **Controller**.
+  - Extras such as motion and touchpads that Steam reads from the controller itself.
+  - Only half of the package, without the virtual devices, would be worse: Linux
+    [takes its own controller away](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-steam.c) when Steam opens Valve's Steam Controller directly.
 
 ## Test
 
@@ -314,7 +320,8 @@ installed, and closing a game that hangs. Small test programs drew with Direct3D
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
 started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
-big game, no sign-in and no graphics card** was tested. No real game was measured with `ntsync` or without the brake for split locks.
+big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
+GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on without it. No real game was measured with them.
 
 **Epic's anti-cheat service** 0.1.7 was tried on 24 December 2026 in QEMU, with Secure Boot, a virtual TPM and IOMMU, in the locked start of Debian's 7.3.8
 kernel. `valcon-gaming anticheat` got it from Epic. In the gaming account, and in a sandbox closed like Heroic's, Epic's program then said

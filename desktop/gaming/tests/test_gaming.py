@@ -90,6 +90,8 @@ class Gaming(AddonCase):
 
         # Removal must not depend on anything in the account's home folder, where a game can delete it.
         self.assertEqual(sh("runuser -u gaming -- find /home/gaming -mindepth 1 -delete").returncode, 0)
+        # Add-ons from before 25 December 2026 also left this file, which Valcon has for everyone now.
+        pathlib.Path("/etc/modules-load.d/valcon-gaming.conf").write_text("ntsync\n")
         self.works(tool("remove", "--delete-games"))
         self.same_as(self.before)
 
