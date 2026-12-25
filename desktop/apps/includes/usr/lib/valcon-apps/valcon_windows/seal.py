@@ -3,6 +3,7 @@ the file that was opened. It sees none of the user's other files, programs or pa
 
 What it shares with the rest is said in the README: the screen's X server, the sound and the network.
 """
+import contextlib
 import ctypes
 import errno
 import os
@@ -13,6 +14,8 @@ import socket
 import stat
 import subprocess
 import tempfile
+import threading
+import time
 
 import seccomp
 
@@ -103,6 +106,25 @@ def not_executable(folder):
                 pass
             finally:
                 os.close(file)
+
+
+@contextlib.contextmanager
+def harmless(folder):
+    """What a program saves in this folder must not be able to run outside the seal. This looks after it now and then while the program runs, and at the end."""
+    over = threading.Event()
+
+    def watch():
+        pause = 0
+        while not over.wait(pause):
+            began = time.monotonic()
+            not_executable(folder)
+            pause = max(2, 50 * (time.monotonic() - began))
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        over.set()
+        not_executable(folder)
 
 
 def close_sockets_and_keys():
