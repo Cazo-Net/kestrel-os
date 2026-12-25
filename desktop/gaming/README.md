@@ -14,6 +14,11 @@ account of its own for games. The image contains no part of Steam.
   away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
+- **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
+  monitor that can do it, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
+- **Frame limit** offers what fits your monitors. With variable refresh, the highest limit is three frames below the
+  monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
+  later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
 - If your graphics card needs another driver for games, Valcon Gaming has a button for it.
 - **Remove Steam** in the same window deletes it, its games and what only it needed.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
@@ -55,6 +60,15 @@ These two are on for everyone from the start of the computer, so they also help 
   one program can't slow down the others. Valcon turns that brake off
   ([`split_lock_mitigate`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysctl/kernel.rst)), so a program on
   this computer could use it to make the whole computer slow. It gives no access to anything. Security mode turns the brake on again.
+
+These two start with each login ([60-valcon-games.conf](includes/usr/lib/environment.d/60-valcon-games.conf)). They were not tried with a
+real graphics card:
+
+- **10 GB for finished shaders.** The graphics driver builds each shader of a game once and keeps it on the disk, but by default only
+  1 GB for all games together. When that is full, a game stutters again while it builds the lost ones anew. Drawn
+  by the processor, 150 shaders took 80 ms each the first time, 1.5 ms from the store, and 85 ms again when the store was too
+  small. It is a limit, so nothing is reserved. Steam uses stores of its own for its games when it prepares their shaders.
+- **The pointer on AMD cards** with variable refresh is drawn by the card again, as in newer versions of KDE.
 
 The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
 Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
@@ -106,7 +120,7 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
   in the middle.
 - **Monitor** shows how many frames a second the display runs at. KDE starts every display at
   its highest speed. If yours can wait for each frame of a game (variable refresh, FreeSync,
-  G-Sync Compatible), that is switched on once, for full-screen games.
+  G-Sync Compatible), you can switch that off and on here.
 - **Frame limit** and **Frame counter** work at once, also in a running game. `Right Shift` +
   `F12` shows and hides the counter. Both are the first lines of
   `~/.config/MangoHud/MangoHud.conf`; the rest of that file is yours. They work in games that

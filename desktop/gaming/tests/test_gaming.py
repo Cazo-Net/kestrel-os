@@ -224,11 +224,25 @@ class Gaming(AddonCase):
         first, second = frames.monitors(json.dumps({"outputs": outputs}))
         self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
         self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        self.assertEqual(frames.limits([]), [0, 30, 60])
+        self.assertEqual(frames.limits([second], 75), [0, 30, 60, 75])  # also one that the user typed
+        first.speed = first.fastest  # just below that, or it can't wait for the game, as it does from the next one on
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 141])
+        self.assertEqual(frames.limits([second, first]), [0, 30, 60, 120, 141])  # the faster one counts too
         frames.prepare()
-        frames.prepare()  # must not switch it on again, if the user switched it off
+        frames.follow_games()  # must not switch it on again, if the user switched it off
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 144])
         first.use_fastest()
         calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
         self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
+
+        frames.SEEN.unlink()
+        always = frames.Monitor("DP-1", 2560, 1440, 144, 144, "b", True)
+        with mock.patch.object(frames, "ask", return_value=[always]):
+            frames.follow_games()  # leaves a monitor alone that waits already, also outside of games
+        self.assertEqual((len((folder / "calls").read_text().splitlines()), frames.seen()), (len(calls) + 2, ["DP-1"]))
+        with mock.patch.object(frames.subprocess, "run", side_effect=subprocess.TimeoutExpired("kscreen-doctor", 5)):
+            self.assertEqual((frames.ask(), always.follow(True)), ([], False))  # KDE is too busy to answer
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
