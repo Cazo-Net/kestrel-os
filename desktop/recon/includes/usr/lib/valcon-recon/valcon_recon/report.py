@@ -221,7 +221,7 @@ def body(space, recon, summary, brand, shots=None, pages=None):
                 table(["Severity", "Meaning", "When to fix it"], [[chip(k), *MEANINGS[k]] for k in SEVERITIES], [15, 53, 32])]
 
     out.append("<h1>Limits</h1><p>This report describes the systems as they were when the runs below took place. Automated checks find known "
-               "weaknesses only, and checks that could crash a service or lock an account were left out. UDP ports were not scanned.</p>")
+               "weaknesses only, and checks that could crash a service, change something or log in with default passwords were left out. UDP ports were not scanned.</p>")
     unfinished = [f"{x.title}: {recon.done.get(x.key, 'not run')}" for x in STAGES if recon.done.get(x.key) not in ("done", "nothing to do")]
     if unfinished:
         out.append(f"<p><b>Not complete.</b> {text('; '.join(unfinished), 1500)}. There may be more to find.</p>")

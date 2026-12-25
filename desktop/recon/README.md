@@ -42,6 +42,8 @@ mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of 
   lists that address.
 - Checks that Nuclei tags as able to crash a service, guess passwords or try default logins are always left out, and
   so are its public callback servers.
+- Checks that change something at the client are left out as well, also in a full scan. Nuclei has no tag for most of them, so
+  `/usr/share/valcon-ai/checks-left-out.txt` names them, with what they do. Run one by hand if your client agrees to it.
 - Checks that contact another company, for example to try a key that they found on the client's page, are left out too.
 - Each client has a separate workspace. A scan runs in a sandbox that holds the programs, its own list of targets and a
   home folder for this client. It cannot see other clients, your files or the findings. A program that gets one of your
