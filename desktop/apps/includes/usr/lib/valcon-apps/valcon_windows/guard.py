@@ -84,31 +84,33 @@ class Guard:
     def walk(self):
         """Look into all folders: whether there was a trap, and False if a folder was moved meanwhile. Only one is open at a time, because a
         program can nest more of them than there may be open files. The way back is checked, so that it never leads elsewhere."""
-        at, place, above, trap = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC), self.folder, [], False
+        at, names, above = self.enter(self.folder), [], []
         try:
-            found, folders = self.files(at, place)
-            trap |= found
+            trap, folders = self.files(at, names)
             while True:
                 here = os.fstat(at)
                 if folders:
                     name = folders.pop()
-                    if len(os.fsencode(place)) + len(os.fsencode(name)) > 4096:   # Linux itself can't open what lies this deep
-                        continue
                     try:
-                        inner = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=at)
-                    except OSError as error:   # gone already, or closed for the user as well
+                        inner = self.enter(name, at)
+                    except OSError as error:   # gone already, or somebody else's
                         if error.errno in (errno.EMFILE, errno.ENFILE):
                             raise
                         continue
-                    above.append(((here.st_dev, here.st_ino), place, folders))
+                    above.append(((here.st_dev, here.st_ino), folders))
+                    names.append(name)
                     os.close(at)
-                    at, place = inner, os.path.join(place, name)
-                    found, folders = self.files(at, place)
+                    at = inner
+                    found, folders = self.files(at, names)
                     trap |= found
                 elif above:
-                    outer = os.open("..", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=at)
+                    try:
+                        outer = os.open("..", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=at)
+                    except PermissionError:   # its rights were taken away meanwhile
+                        return trap, False
                     os.close(at)
-                    at, (known, place, folders) = outer, above.pop()
+                    at, (known, folders) = outer, above.pop()
+                    names.pop()
                     here = os.fstat(at)
                     if (here.st_dev, here.st_ino) != known:
                         return trap, False
@@ -117,7 +119,24 @@ class Guard:
         finally:
             os.close(at)
 
-    def files(self, at, place):
+    @staticmethod
+    def enter(name, at=None):
+        """Open a folder, never through a link. One that can't be read or entered gets these rights back, because it would hide what is in it."""
+        file = os.open(name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=at)
+        try:
+            Guard.allow(file, 0o500)
+            return os.open(f"/proc/self/fd/{file}", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        finally:
+            os.close(file)
+
+    @staticmethod
+    def allow(file, rights):
+        mode = stat.S_IMODE(os.fstat(file).st_mode)
+        if mode & rights != rights:
+            with contextlib.suppress(PermissionError):   # not the user's own
+                os.chmod(f"/proc/self/fd/{file}", mode | rights)
+
+    def files(self, at, names):
         """Put the files of one folder right: whether there was a trap, and the folders in it."""
         trap, folders = False, []
         if self.news >= 0:
@@ -127,7 +146,10 @@ class Guard:
         for entry in entries:
             try:
                 if entry.is_symlink():
-                    if leads_out(entry.name, at, place, self.private):
+                    # Nobody honest has a link this deep, and where it leads can't be told for sure.
+                    if len(names) > 2000 or len(os.fsencode(place := os.path.join(self.folder, *names))) > 3800 \
+                            or leads_out(entry.name, at, place, self.private):
+                        self.allow(at, 0o200)
                         os.unlink(entry.name, dir_fd=at)
                         trap = True
                 elif entry.is_dir(follow_symlinks=False):
