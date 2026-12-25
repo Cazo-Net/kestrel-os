@@ -16,7 +16,7 @@ session with a password.
 
 | File | Purpose |
 | --- | --- |
-| `background.py` | Draws the picture behind the window: the desktop's landscape at dusk |
+| `background.py` | Draws the picture behind the window: the feathers of the desktop's wallpaper, a little darker |
 | `includes/usr/lib/valcon-setup/window` | The questions. Runs without rights of its own |
 | `.../apply` | Checks the answers again and saves them, as root |
 | `.../disk.py` | Encrypts and grows the disk of a ready-made machine |

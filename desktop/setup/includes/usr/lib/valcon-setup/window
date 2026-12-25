@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QComple
 
 HERE = Path(__file__).resolve().parent
 APPLY = ["sudo", "-n", str(HERE / "apply")]
-PICTURE = Path("/usr/share/valcon/setup.png")
+PICTURE = Path("/usr/share/valcon/setup.jpg")
 STORAGE = Path("/run/live/persistence/valcon-storage")  # open when the USB stick keeps files
 DESK, PANEL, FIELD = "#07080A", "#0C0E11", "#14171B"
 LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", "#8D969F", "#FF9A1F", "#0A0B0D"
