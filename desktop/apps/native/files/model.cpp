@@ -180,6 +180,17 @@ QModelIndex FolderModel::find(const QUrl &url) const
 	return index(row(url), Name);
 }
 
+QList<int> FolderModel::rows(const QList<QUrl> &urls) const
+{
+	const QSet<QUrl> wanted(urls.begin(), urls.end());
+	QList<int> found;
+	for (int i = 0; i < int(m_entries.size()) && found.size() < wanted.size(); ++i) {
+		if (wanted.contains(m_entries[i].item.url()))
+			found.append(i);
+	}
+	return found;
+}
+
 KFileItemList FolderModel::items() const
 {
 	KFileItemList all;

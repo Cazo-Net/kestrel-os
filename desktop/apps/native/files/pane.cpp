@@ -31,7 +31,7 @@
 using namespace std::chrono_literals;
 
 static const QString SEARCH = QStringLiteral("filenamesearch"), TRASH = QStringLiteral("trash");
-static const int MOST_STOPS = 100;
+static const int MOST_STOPS = 100, FEW = 30;
 
 /** A line in the theme's own color, for the folder that the user works in. */
 class Mark : public QWidget
@@ -128,6 +128,8 @@ Pane::Pane(KFilePlacesModel *places, QWidget *parent)
 	connect(m_view, &FileView::changed, this, &Pane::changed);
 	connect(m_view, &FileView::back, this, &Pane::back);
 	connect(m_view, &FileView::forward, this, &Pane::forward);
+	m_trying.setSingleShot(true);
+	connect(&m_trying, &QTimer::timeout, this, &Pane::tryChoose);
 	m_waiting.setSingleShot(true);
 	connect(&m_waiting, &QTimer::timeout, this, [this] {
 		m_awaited.clear();
@@ -409,7 +411,10 @@ void Pane::made(const QUrl &url)
 {
 	m_awaited += url;
 	m_waiting.start(4s);
-	tryChoose();
+	if (m_awaited.size() < FEW)
+		tryChoose();
+	else if (!m_trying.isActive())	// looking through a large folder for each of its files would take longer than copying them
+		m_trying.start(1s);
 }
 
 void Pane::tryChoose()
@@ -417,18 +422,22 @@ void Pane::tryChoose()
 	if (m_awaited.isEmpty() || m_arriving)
 		return;
 	// Whoever chose another file meanwhile keeps it, or the next key, such as Delete, would mean the wrong one
-	const QList<QUrl> chosen = m_view->chosen().urlList();
-	if (std::any_of(chosen.begin(), chosen.end(), [this](const QUrl &url) {
-			return !m_known.contains(url) && !m_awaited.contains(url);
-		}) || (!chosen.isEmpty() && std::any_of(m_awaited.begin(), m_awaited.end(), [this, &chosen](const QUrl &url) {	// only some of those that came
-			return m_known.contains(url) && !chosen.contains(url) && m_model->find(url).isValid();
+	const QList<QUrl> now = m_view->chosen().urlList();
+	const QSet<QUrl> chosen(now.begin(), now.end()), awaited(m_awaited.begin(), m_awaited.end());
+	QSet<QUrl> here;
+	for (const int row : m_model->rows(m_awaited))
+		here.insert(m_model->item(m_model->index(row, 0)).url());
+	if (std::any_of(chosen.begin(), chosen.end(), [&](const QUrl &url) {
+			return !m_known.contains(url) && !awaited.contains(url);
+		}) || (!chosen.isEmpty() && std::any_of(here.begin(), here.end(), [&](const QUrl &url) {	// only some of those that came
+			return m_known.contains(url) && !chosen.contains(url);
 		}))) {
 		m_awaited.clear();
 		return;
 	}
-	QList<QUrl> there;
+	QList<QUrl> there;	// the first that came is where the keys go on
 	for (const QUrl &url : std::as_const(m_awaited)) {
-		if (m_model->find(url).isValid())
+		if (here.contains(url))
 			there.append(url);
 	}
 	if (there.isEmpty())

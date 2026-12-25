@@ -453,6 +453,14 @@ private Q_SLOTS:
 		QCOMPARE(names(w->pane()->model()).first(), "file 19999.txt");
 		QCOMPARE(w->pane()->view()->chosen().size(), n);
 		QVERIFY(all < 6000 * std::max(1, qEnvironmentVariableIntValue("SLOW")));	// for a computer that is only emulated
+
+		w.choose({"file 0.txt"});	// a copy of so many says of each that it is there, and all are chosen in the end
+		w->pane()->expect();
+		t.restart();
+		for (int i = 0; i < n; ++i)
+			w->pane()->made(url(f(QString("file %1.txt").arg(i))));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), n, 20000);
+		QVERIFY2(t.elapsed() < 6000 * std::max(1, qEnvironmentVariableIntValue("SLOW")), qPrintable(QString::number(t.elapsed())));
 	}
 
 	// Small pictures

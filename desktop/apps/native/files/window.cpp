@@ -1729,8 +1729,8 @@ void Window::paste(const QUrl &folder)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
 	p->expect();
-	connect(job, &KIO::PasteJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
+	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
 			p->made(url);
 	});
 }
@@ -1746,8 +1746,8 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
 	p->expect();
-	connect(job, &KIO::DropJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
+	connect(job, &KIO::DropJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
 			p->made(url);
 	});
 }

@@ -110,7 +110,7 @@ private:
 	int m_at = -1;
 	QList<QUrl> m_awaited;
 	QSet<QUrl> m_known;	// chosen before those came, or chosen here because they came
-	QTimer m_waiting, m_slow;
+	QTimer m_waiting, m_trying, m_slow;
 	bool m_arriving = false;
 	FileView::Mode m_before = FileView::Tiles;	// the view that a search replaced
 };

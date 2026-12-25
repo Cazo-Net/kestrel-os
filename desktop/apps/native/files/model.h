@@ -38,6 +38,8 @@ public:
 
 	KFileItem item(const QModelIndex &index) const;
 	QModelIndex find(const QUrl &url) const;
+	/** The rows of those that are here, in order. It looks through the folder only once. */
+	QList<int> rows(const QList<QUrl> &urls) const;
 	KFileItemList items() const;
 	Count count() const;
 
