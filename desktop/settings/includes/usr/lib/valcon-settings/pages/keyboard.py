@@ -122,7 +122,7 @@ class Keyboard(Page):
         self.toggle.set_available(len(chosen) > 1)
         shortcut = next((o for o in state["options"] if o.startswith("grp:")), "")
         self.toggle.control.show_value(shortcut, "Another shortcut")
-        self.toggle.set_note("Alt+Space still opens the search." if shortcut == "grp:win_space_toggle" else "Or click its short name in the bar at the top.")
+        self.toggle.set_note("Alt+Space still opens the search." if shortcut == "grp:win_space_toggle" else "Or click its short name in the bar.")
         self.script.control.show_value(state["script"], "Set in Fcitx")
         self.script.set_note("Ctrl+Space changes between it and the usual letters." if state["script"] else "Type them with the usual keys.")
         self.caps.control.show_value(next((o for o in state["options"] if o.startswith(("caps:", "ctrl:nocaps"))), ""), "Something else")

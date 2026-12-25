@@ -545,7 +545,8 @@ def reset():
 
 def bring_bar():
     """The whole bar again, where the user has deleted a piece of it."""
-    if plasma("""print(%s.every(name => panels().some(p => p.widgets("com.cazonet.valcon." + name).length)));""" % json.dumps(PIECES)) == "false":
+    whole = ["com.cazonet.valcon." + name for name in (*PIECES, "tasks", "controls")] + ["org.kde.plasma.systemtray"]
+    if plasma("""print(%s.every(name => panels().some(p => p.widgets(name).length)));""" % json.dumps(whole)) == "false":
         new_bar()
 
 
@@ -585,7 +586,7 @@ def renew():
 def new_bar():
     """The bar that Valcon comes with, in place of the bars with its parts. What the user put into those comes along."""
     old = json.loads(plasma("""const own = ["panelspacer", "systemtray", "icontasks", "digitalclock", "marginsseparator"].map(name => "org.kde.plasma." + name);
-    const old = {launchers: null, favorites: null, widgets: []};
+    const old = {launchers: null, favorites: null, widgets: [], gone: [], key: "Meta+X"};
     // null: never changed, so the new bar's own come. An empty list stays empty.
     const list = (w, key) => (w.currentConfigGroup = ["General"], w.readConfig(key, "?") === "?" ? null
                               : [].concat(w.readConfig(key, [])).join(",").split(",").filter(Boolean));
@@ -603,13 +604,21 @@ def new_bar():
         for (const w of falcon) {
             old.favorites = list(w, "favorites");
         }
-        if (apps.length || falcon.length || p.widgets("com.cazonet.valcon.clock").length || p.widgets("com.cazonet.valcon.power").length) {
+        if (apps.length || falcon.length || ["clock", "power", "controls"].some(name => p.widgets("com.cazonet.valcon." + name).length)) {
             old.widgets.push(...p.widgets().filter(w => !own.includes(w.type) && !w.type.startsWith("com.cazonet.valcon.")).map(w => [w.type, settings(w)]));
+            old.key = p.widgets("com.cazonet.valcon.controls").map(w => w.globalShortcut)[0] || old.key;
+            old.gone.push(...p.widgetIds);
             p.remove();
         }
     }
     loadTemplate("com.cazonet.valcon.bar");
     print(JSON.stringify(old));"""))
+    # The key of the quick panel stays with a widget that is gone, so the new one got none. Take it from all that hold it.
+    keys = home("XDG_CONFIG_HOME", ".config") / "kglobalshortcutsrc"
+    holders = re.findall(r"^activate widget (\d+)=%s," % re.escape(old["key"]), keys.read_text(errors="replace") if keys.is_file() else "", re.M)
+    for widget in {*holders, *map(str, old["gone"])}:
+        dbus("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel.unregister", "plasmashell", f"activate widget {widget}", check=False)
+    dock("""p.widgets("com.cazonet.valcon.controls").forEach(w => { w.globalShortcut = %s; });""" % json.dumps(old["key"]), ("controls",))
     for widget, key in (("tasks", "launchers"), ("launcher", "favorites")):
         if old[key] is not None:
             dock("""const w = p.widgets("com.cazonet.valcon.%s")[0];

@@ -117,6 +117,8 @@ def silent_proxy():
     if proxy("ProxyType", "0") != "1":
         return ""
     host, _, port = proxy("httpProxy").removeprefix("http://").replace(" ", ":").rstrip("/").rpartition(":")
+    if not host or not port:    # "use a proxy" without one
+        return ""
     for _ in range(2):
         try:
             socket.create_connection((host.strip("[]"), int(port)), 5).close()

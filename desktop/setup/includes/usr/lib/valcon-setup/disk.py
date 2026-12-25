@@ -16,6 +16,8 @@ SHIPPED_KEY = Path("/etc/valcon-disk/key")
 PARTITION = Path("/etc/valcon-disk/partition")   # its PARTUUID
 STATE = Path("/etc/valcon-disk/state")               # the owner, while the disk is being encrypted
 OPENER = [Path("/etc/initramfs-tools", p, "valcon-disk") for p in ("scripts/local-top", "hooks")]
+ASIDE = [path.with_name(".valcon-disk") for path in OPENER]    # such names are left out
+FINISH = Path("/etc/initramfs-tools/scripts/local-top/valcon-disk-finish")
 CRYPTTAB = Path("/etc/crypttab")
 SECRETS = Path("/run/valcon-setup-keys")         # in memory
 # How much work each guess is. cryptsetup would measure the computer, which is busy at a first start.
@@ -70,48 +72,100 @@ def opens_with(secret):
     return slot_of(secret) is not None
 
 
+def make_start_files():
+    """What "update-initramfs -u -k all" does, safe in a power cut. GRUB doesn't read the journal of /boot. So the new
+    file must be there completely before it gets the name of the old one, and the old one must not go before that."""
+    for modules in sorted(Path("/usr/lib/modules").iterdir()):
+        file = Path("/boot/initrd.img-" + modules.name)
+        if not file.exists():
+            continue
+        new, old = Path(f"{file}.new"), Path(f"{file}.dpkg-bak")
+        subprocess.run(["mkinitramfs", "-o", str(new), modules.name], check=True, stdout=subprocess.DEVNULL)
+        os.sync()
+        old.unlink(missing_ok=True)
+        os.link(file, old)
+        new.rename(file)
+        os.sync()
+        old.unlink()
+        os.sync()
+
+
 def add_password(secret):
     """Let the password open the disk, and make the next start ask for it."""
     if not opens_with(secret):
         with Key(secret) as key:
             cryptsetup("luksAddKey", *COST, "--key-file", str(SHIPPED_KEY), "--new-keyfile", key, device())
     uuid = cryptsetup("luksUUID", device(), stdout=subprocess.PIPE).stdout.strip()
-    aside = [(path, path.with_name(".valcon-disk")) for path in OPENER if path.exists()]  # such names are left out
-    for path, hidden in aside:
-        path.rename(hidden)
+    for path, hidden in zip(OPENER, ASIDE):
+        if path.exists():   # not after a power cut in here
+            path.rename(hidden)
     CRYPTTAB.write_text(f"{NAME} UUID={uuid} none luks,initramfs\n")
     try:
-        subprocess.run(["update-initramfs", "-u", "-k", "all"], check=True, stdout=subprocess.DEVNULL)
+        make_start_files()
     except BaseException:
-        CRYPTTAB.write_text("")
-        for path, hidden in aside:
-            hidden.rename(path)
+        put_opener_back()
         raise
-    for _path, hidden in aside:
-        hidden.unlink()
+
+
+def put_opener_back():
+    CRYPTTAB.write_text("")
+    for path, hidden in zip(OPENER, ASIDE):
+        if hidden.exists():
+            hidden.rename(path)
+
+
+def drop_password():
+    """The owner wants no encryption now, but the power went off after an earlier add_password()."""
+    slots = state()["keyslots"]
+    if len(slots) == 1:
+        return
+    shipped = slot_of(SHIPPED_KEY.read_text())
+    if shipped is None:
+        raise RuntimeError("The disk's own key does not open it.")
+    put_opener_back()
+    make_start_files()
+    os.sync()   # until here, some start files may still ask for the password
+    for slot in slots:
+        if slot != shipped:
+            cryptsetup("luksKillSlot", device(), slot)
+
+
+def reencrypting(header):
+    return any("reencrypt" in r for r in header["config"].get("requirements", {}).get("mandatory", []))
 
 
 def encrypt(secret, progress):
     """Write the disk again with a new key. It stays in use meanwhile, and a power cut does no
     harm: the password opens it, and calling this again goes on where it stopped."""
+    if reencrypting(state()):
+        subprocess.run(["sh", str(FINISH), device()], check=True)
     header = state()
-    running = any("reencrypt" in r for r in header["config"].get("requirements", {}).get("mandatory", []))
-    if not running and all(s["encryption"].startswith("aes") for s in header["segments"].values()):
-        return
-    with Key(secret) as key:
-        how = ["--resume-only"] if running else ["--key-slot", slot_of(secret), "--resilience", "checksum", *CIPHER, *COST]
-        job = subprocess.Popen(["cryptsetup", "reencrypt", "--batch-mode", *how, "--key-file", key,
-                                "--progress-json", "--progress-frequency", "1", device()], stdout=subprocess.PIPE, text=True)
-        for line in job.stdout:
-            if line.startswith("{"):
-                now = json.loads(line)
-                progress(int(100 * int(now["device_bytes"]) / max(1, int(now["device_size"]))))
-        if job.wait():
-            raise subprocess.CalledProcessError(job.returncode, "cryptsetup reencrypt")
+    running = reencrypting(header)
+    left = [(s["encryption"], s.get("flags")) for s in header["segments"].values() if "backup" not in str(s.get("flags"))]
+    if running and left == [("aes-xts-plain64", None)]:
+        # FINISH should have seen to this. cryptsetup would encrypt everything a second time.
+        raise RuntimeError("The end of the encryption could not be noted.")
+    if running or any(not s["encryption"].startswith("aes") for s in header["segments"].values()):
+        with Key(secret) as key:
+            how = ["--resume-only"] if running else ["--key-slot", slot_of(secret), "--resilience", "checksum", *CIPHER, *COST]
+            job = subprocess.Popen(["cryptsetup", "reencrypt", "--batch-mode", *how, "--key-file", key,
+                                    "--progress-json", "--progress-frequency", "1", device()], stdout=subprocess.PIPE, text=True)
+            for line in job.stdout:
+                if line.startswith("{"):
+                    now = json.loads(line)
+                    progress(int(100 * int(now["device_bytes"]) / max(1, int(now["device_size"]))))
+            if job.wait():
+                raise subprocess.CalledProcessError(job.returncode, "cryptsetup reencrypt")
     after = state()
-    if len(after["keyslots"]) != 1 or any(s["encryption"] != "aes-xts-plain64" for s in after["segments"].values()):
+    used = [slot for d in after["digests"].values() if d["segments"] for slot in d["keyslots"]]
+    if len(used) != 1 or any(s["encryption"] != "aes-xts-plain64" for s in after["segments"].values()):
         raise RuntimeError("The disk is not encrypted the way it should be.")
-    SHIPPED_KEY.unlink(missing_ok=True)
+    # A power cut can leave keys that open nothing any more, or never did.
+    for slot in after["keyslots"]:
+        if slot not in used:
+            cryptsetup("luksKillSlot", device(), slot)
+    for path in (*ASIDE, FINISH, SHIPPED_KEY):
+        path.unlink(missing_ok=True)
 
 
 def grow(secret):

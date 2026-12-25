@@ -102,7 +102,8 @@ into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not off
 - If the disk is full or unplugged too early, the backup ends at once and says so. The backups that
   are already on it stay good.
 - **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
-  back in place. Back in place, a file that changed since is kept next to the restored one.
+  back in place. Back in place, a file that changed since is kept next to the restored one. Its name
+  has “before restore” in it, and among hidden settings it ends with `.bak`, so that no program uses it.
 - **More > Test the newest backup** reads all of it and checks every piece. If it finds damage, keep
   that disk for what can still be restored, and start a new backup on another one. New backups on
   the same disk would use the damaged pieces again.
@@ -116,7 +117,14 @@ folder for the backup once:
 
 Connect the disk and choose it. Valcon Backup finds the backup and asks for its passphrase. Then
 restore the home folder in place, log out and in, and install your apps from the store again.
-Another user name is no problem.
+If the new computer has backed itself up already, choose one “From” the old computer in the list.
+
+Another user name is no problem for files and links. But a setting that names a file with its full
+path, such as your own wallpaper, does not find it then. With the old user name, the path is the same.
+
+What was outside the home folder can need a place that only an administrator may write to. Restore
+it to a new folder. If a disk with a Linux file system says that the backup belongs to another user,
+Valcon Backup shows the command that makes it yours.
 
 ### Your own server
 
@@ -151,7 +159,8 @@ or mixes with a newer one.
 Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
 elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
 sandbox (bubblewrap) where it can write only to a new private folder, and then moves the files to
-their place itself.
+their place itself. When the backup is on a disk, the sandbox has no network either. For a backup on a
+server it keeps the network, because Borg reaches the server through it.
 
 It follows no links there, except those of the system. A program in a sandbox, such as a client's
 workspace, could have put one in its folder to lead files out. If a folder has become a link since
@@ -581,6 +590,8 @@ folders for all other programs.
   found, the IPv4 address works. "Remember password" is still true after the next login.
 - A copy that a power cut, a pulled-out stick or a crash cut off leaves half a file under its real name. Files notes the file it is
   writing (`files/unfinished.cpp`) and says so when you open that folder later, with a button that moves the half to the trash.
+  Over a file that is already there, KDE writes `NAME.part` first, so the old file stays whole and the half has that name.
+  **Look for computers** is off while security mode is on.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
@@ -732,6 +743,8 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
     QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own
     QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Valcon Editor, the same
+
+    sudo python3 ../tests/backup_power_test.py --system DIR --work DIR   # power cuts during and after a backup and a restore
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so

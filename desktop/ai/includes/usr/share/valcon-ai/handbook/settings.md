@@ -30,6 +30,7 @@ Advanced: speed of animations, wallpaper, colors, fonts, icons, pointer, look of
 - Brightness: For laptops, and for displays that allow it
 - Night light, warmth, start and end: Warmer colors in the evening
 - Graphics and 3D: Opens Graphics for cards and drivers
+- Let the screen rest while nothing moves: Saves battery, on computers that can do it. Turn it off if the picture freezes or flickers
 Advanced: rotation, arranging several displays, HDR, night light by location, color profiles, touch screen gestures, older programs that look blurred.
 ## Network
 ### Internet
@@ -124,6 +125,7 @@ Advanced: no acceleration, left-handed, ignore the touchpad while typing or when
 ### Controllers and more
 The latest version adds these
 - Controllers. `valcon-settings controllers` shows each controller, and lets you try its sticks and buttons.
+- Steam's own controller settings. Off at first. On, Steam can change what buttons do, and use motion and touchpads. Every program of yours can then type and click in other windows, so turn it on only if a game needs it.
 - Razer mice. Sensitivity, reports and battery of 67 models.
 - Chinese, Japanese, Korean and Vietnamese. One choice under Keyboard installs what typing needs. Ctrl+Space changes between it and the usual letters.
 - Power of the graphics card. Under Power, a limit for cooler and quieter, where the card allows it.
@@ -136,12 +138,13 @@ The latest version adds these
 Advanced: options and queue of each printer.
 ### Storage
 `valcon-settings storage`. How full each disk is, and what the trash holds, with a button to empty it.
-Look for damaged data reads the whole disk and names damaged files. Valcon does this by itself once a month, while the computer is plugged in. It needs an installed Valcon.
+Look for damaged data reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does this by itself once a month, while the computer is plugged in. It needs an installed Valcon.
 Advanced: small previews, downloaded update files, partitions and formatting, health of the disks, what happens when a disk is connected, Thunderbolt.
 ## System
 ### About Valcon
 `valcon-settings about`. The version, the kernel, the processor, memory and graphics card, and the name of this computer. Copy these details puts them on the clipboard for someone who helps you.
 Make a report writes the crashes and errors of the last seven days into one text file, without names, addresses and clients. Nothing is sent.
+Check this computer's parts shows what works with Valcon and what doesn't. It changes and sends nothing.
 ### Apps
 `valcon-settings apps`
 - Browser, email, files, texts, pictures, PDF, video, music, terminal: Which app opens them
@@ -151,7 +154,7 @@ Advanced: edit the launcher, every file type, own scripts at the start, what the
 `valcon-settings games`
 - Game mode: Starts and ends with each game: full power, the screen stays on, and backups wait
 - Say when it starts: A small message that goes away by itself
-- Frame limit, frame counter: For games in Steam. Right Shift+F12 shows and hides the counter
+- Frame limit, frame counter: For games in Steam. The limits fit your monitors. Right Shift+F12 shows and hides the counter
 - Your games: The games that Valcon found. You can add an app or a file yourself
 - Does my game run?: Looks up the anti-cheat of a game that you play online
 Steam, the account just for games and the graphics driver open from here too.

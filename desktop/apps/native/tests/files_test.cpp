@@ -1886,6 +1886,28 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(Unfinished::in(to), QStringList());
 		QVERIFY(!Settings().contains("unfinished"));
 
+		// Over a file that is there, the bytes go to another name, and the old file stays whole
+		write(f("to/old.mkv"), QByteArray(3000, 'o'));
+		write(f("to/old.mkv.part"), QByteArray(100, 'x'));
+		const QString part = Unfinished::began(url(f("from/film.mkv")), url(f("to/old.mkv")));
+		QCOMPARE(part, f("to/old.mkv.part"));
+		Unfinished::forTests();
+		QCOMPARE(Unfinished::in(to), QStringList{u"old.mkv.part"_s});
+		QVERIFY(QFile::remove(part));
+		QCOMPARE(Unfinished::in(to), QStringList());
+
+		// A stick that is pulled out ends the copy with an error. The half is on it when it comes back
+		QString stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/a.mkv")));
+		write(stick, QByteArray(100, 'x'));
+		Unfinished::ended(stick, Unfinished::End::Failed);
+		QCOMPARE(Unfinished::in(to), QStringList{u"a.mkv"_s});
+		stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/b.mkv")));
+		write(stick, QByteArray(5000, 'x'));
+		Unfinished::ended(stick, Unfinished::End::Next);
+		QVERIFY(QFile::remove(f("to/a.mkv")));
+		QCOMPARE(Unfinished::in(to), QStringList());
+		QVERIFY(!Settings().contains("unfinished"));
+
 		auto *job = KIO::copy(url(f("from/film.mkv")), url(f("to/other.mkv")), KIO::HideProgressInfo);
 		Unfinished::watch(job);
 		QVERIFY(job->exec());

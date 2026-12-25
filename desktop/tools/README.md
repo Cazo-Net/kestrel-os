@@ -19,6 +19,10 @@ Build the packages in a clean Debian 13 container, then add them to the desktop 
 
 `build-packages.sh /out TOOL...` rebuilds only the tools you name.
 
+For an image that is built with `SNAPSHOT`, give the same one here: `docker run -e SNAPSHOT=20261224T000000Z ...`.
+It is written to `/out/snapshot`. `../build.sh` stops when it is not the image's, and one tool is not built with
+another `SNAPSHOT` than the packages beside it: build all of them again.
+
 Each download is checked against a pin in `tools.list`: a Go module checksum, a git commit
 or a SHA-256. The tools marked `debian` come from Debian, which signs them; their versions
 follow Debian's updates, and `tools.list` records the ones last tested.

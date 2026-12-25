@@ -22,6 +22,9 @@ USELESS = re.compile(r"guide|how to run|(recommended|requires?) (tweaks|workarou
                      r"unreleased|closed (beta|play)|open beta|in CBT|speculative|own risk|posing|SteamDeck=", re.I)
 SAME = {"Valve Anti-Cheat": "VAC", "Punkbuster": "PunkBuster", "EA anticheat": "EA Anti-Cheat", "Vanguard": "Riot Vanguard", "Uncheater": "UNCHEATER",
         "Crackproof": "CrackProof", "RICOCHET": "Ricochet"}
+# Games that the players' list doesn't have yet, looked up by us, in the list's own form. One that the list has by now is dropped from here.
+# ROB RUN: Steam's page names Easy Anti-Cheat, and players on Steam's forum and Reddit report that it turns Proton away (25 December 2026).
+OWN = [{"name": "ROB RUN", "status": "Denied", "anticheats": ["Easy Anti-Cheat"], "storeIds": {"steam": "4262460"}, "notes": [], "dateChanged": ""}]
 
 
 def entry(game):
@@ -37,6 +40,8 @@ def entry(game):
 
 def main(source):
     told = json.loads(pathlib.Path(source).read_text())
+    known = {game["name"].casefold() for game in told} | {game["storeIds"].get("steam") for game in told}
+    told += [game for game in OWN if game["name"].casefold() not in known and game["storeIds"].get("steam") not in known]
     games = sorted((entry(game) for game in told if not LEAGUES.search(game["name"])), key=lambda game: game[0].casefold())
     changed = max(game["dateChanged"][:10] for game in told if game["dateChanged"])
     head = {"from": "https://areweanticheatyet.com", "copyright": "2021 Starz0r, Curve", "license": "MIT", "changed": changed,

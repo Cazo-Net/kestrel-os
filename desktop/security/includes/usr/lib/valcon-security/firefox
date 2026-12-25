@@ -61,7 +61,7 @@ def look():
     text = ""
     for schema, group in (("org.gnome.desktop.interface", "org/gnome/desktop/interface"), ("org.gnome.desktop.wm.preferences", "org/gnome/desktop/wm/preferences"),
                           ("org.gnome.system.proxy", "system/proxy"), ("org.gnome.system.proxy.http", "system/proxy/http"),
-                          ("org.gnome.system.proxy.https", "system/proxy/https")):
+                          ("org.gnome.system.proxy.https", "system/proxy/https"), ("org.gnome.system.proxy.socks", "system/proxy/socks")):
         try:
             said = subprocess.run(["gsettings", "list-recursively", schema], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.TimeoutExpired):

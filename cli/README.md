@@ -25,7 +25,8 @@ It does little itself. Each word starts the Valcon program that already does the
 
 Add a line to `TOOLS` in `valcon`: the word, what it does, what it does without an action, and the actions
 that need root. The program is `/usr/bin/valcon-WORD`. A word is shown only where its program is installed.
-Any other `/usr/bin/valcon-NAME` can be started as `valcon NAME` too.
+Any other `/usr/bin/valcon-NAME` can be started as `valcon NAME` too. `valcon help NAME` only says that, and starts nothing:
+many of these programs open a window whatever comes after their name.
 
 ## PowerShell
 
