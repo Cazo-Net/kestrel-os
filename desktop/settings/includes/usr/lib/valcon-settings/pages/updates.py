@@ -56,9 +56,10 @@ def in_use(table=pathlib.Path("/proc/locks")):
 
 def restart():
     """Does an update wait for a restart? Linux says so itself. The libraries don't, but running programs keep the old ones."""
-    started = time.time() - float(pathlib.Path("/proc/uptime").read_text().split()[0])
+    now = time.time()
+    started = now - float(pathlib.Path("/proc/uptime").read_text().split()[0])
     lists = (INFO / f"{name}:amd64.list" for name in SHARED)     # dpkg writes these when it installs a package
-    return RESTART.exists() or any(path.stat().st_mtime > started for path in lists if path.exists())
+    return RESTART.exists() or any(started < path.stat().st_mtime <= now for path in lists if path.exists())   # later than now: the clock was wrong
 
 
 def by_itself():

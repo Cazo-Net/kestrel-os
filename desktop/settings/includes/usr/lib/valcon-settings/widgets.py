@@ -1,4 +1,6 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
+import time
+
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
@@ -49,6 +51,7 @@ class _Job(QRunnable):
 
     def run(self):
         result = error = None
+        time.tzset()   # Python keeps the time zone that it began with, and this window can have changed it
         try:
             result = self.function()
         except Exception as problem:  # shown to the user by the page that asked
@@ -421,7 +424,7 @@ class Page(QWidget):
         def finished(result, error):
             self.jobs -= 1
             if error:
-                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {error}")
+                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {surface.reason(error)}")
                 QTimer.singleShot(0, self, self.show_message)
             else:
                 self.say()
@@ -438,7 +441,7 @@ class Page(QWidget):
         def finished(said, error):
             self.jobs -= 1
             row.control.setEnabled(True)
-            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
+            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {surface.reason(error)}")
             self.refresh()
         self.jobs += 1
         row.control.setEnabled(False)

@@ -126,11 +126,14 @@ bool Shelf::keep()
 		return true;
 	}
 	QSaveFile file(m_path);
-	if (!file.open(QIODevice::WriteOnly))
-		return false;
-	file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-	file.write(m_document->text().toUtf8());
-	return file.commit();
+	if (file.open(QIODevice::WriteOnly)) {
+		file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+		file.write(m_document->text().toUtf8());
+		if (file.commit())
+			return true;
+	}
+	m_soon.start(10s);	// the disk is full, and there can be room again before the next change
+	return false;
 }
 
 void Shelf::forget()
