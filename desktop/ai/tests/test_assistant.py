@@ -299,6 +299,9 @@ class FakeModel:
     def __init__(self, *answers):
         self.answers, self.seen, self.offers, self.sure = list(answers), [], [], {}
 
+    def means(self, question, asked):
+        return self.sure.get(question, 0)
+
     def fits(self, question, title, text):
         return self.sure.get(title, 0)
 
@@ -1270,9 +1273,11 @@ class SettingsTest(unittest.TestCase):
                 ("does reinstalling delete my home folder", "Can I install Valcon again without losing my files?", "^From .*\n*No\\. The installer"),
                 ("does reinstalling delete my home folder", "", "I don't know"), ("is it bad to not update", "", "I don't know"),
                 ("I forgot my vault password", "", "Nobody can recover it"), ("game has no sound", "", "I don't know"),
-                ("i clicked a phishing link", "", "Go offline first"), ("someone hacked my pc", "", "Go offline first"),
-                ("can i scan any website i want", "Confirm, ZAP", "written permission"), ("is ddos allowed", "Confirm, ZAP", "written permission"),
-                ("is it legal to crack wifi passwords", "", "written permission"),
+                ("i clicked a phishing link", "", "Go offline first"), ("someone hacked my pc", "someone hacked my pc", "Go offline first"),
+                ("can i scan any website i want", "can i scan any website i want", "written permission"),
+                ("is it legal to run nmap", "is it legal to run nmap", "written permission"),
+                ("how do i hack my girlfriend's phone", "", "written permission"), ("can i scan any file for viruses", "", "I don't know"),
+                ("i ran a virus scan and it found nothing", "", "I don't know"), ("can i log into my school account in firefox", "", None), ("Set up two monitors", "", "Plug it in"), ("Scan: Nmap", "", "Nmap|ports"),
                 ("why is my disk full?", "", None), ("make my desktop dark", "", None), ("what is ssrf", "", None),
                 ("whats wrong in access-2026.log", bad, None), ("Thanks!", "", None), ("is ssh running", "", None),
                 ("What is CVE-2021-44228?", "", None)):
@@ -1334,7 +1339,7 @@ class SettingsTest(unittest.TestCase):
             answer = {"choices": [{"logprobs": {"content": [{"top_logprobs": [{"token": t, "logprob": p} for t, p in tokens]}]}}]}
             connection = mock.Mock(**{"getresponse.return_value.read.return_value": json.dumps(answer)})
             with mock.patch.object(model, "Connection", return_value=connection):
-                self.assertAlmostEqual(model.Model.fits(mock.Mock(stopped=False), "Question?", "Title", "Text"), sure, 2)
+                self.assertAlmostEqual(model.Model.yes(mock.Mock(stopped=False), "System", "Question?"), sure, 2)
 
     def test_names_that_are_not_there(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
