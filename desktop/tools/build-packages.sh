@@ -372,6 +372,7 @@ build_meta() {
 	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
 		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
 	cp "$here/tools.list" "$here/test.py" "$root/usr/share/valcon-tools/"
+	cp -r "$here/netexec" "$root/usr/share/valcon-tools/"
 	install -m 755 "$here/valcon-tools.sh" "$root/usr/bin/valcon-tools"
 	cp "$here/valcon-tools.menu" "$root/etc/xdg/menus/applications-merged/"
 	while IFS='|' read -r stage name source _ _ _ origin purpose; do
@@ -438,9 +439,9 @@ build_meta() {
 	rm -f "$out/valcon-opencl-icd_"*.deb
 	dpkg-deb --root-owner-group -Zxz --build "$oroot" "$out" >/dev/null
 	say "built valcon-opencl-icd 1.0"
-	# tshark for Wireshark on the command line; the opencl placeholder for Hashcat; pipx and
-	# curl/openssl for the one-click installers above.
-	depends="$depends, tshark, valcon-opencl-icd, pipx, curl, openssl"
+	# tshark for Wireshark on the command line; the opencl placeholder for Hashcat; the
+	# rest is for the one-click installers above.
+	depends="$depends, tshark, valcon-opencl-icd, python3-venv, python3-netifaces, git, curl, openssl"
 	for stage in Discover Scan Validate Capture Crack; do
 		printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=folder\n' "$stage" \
 			> "$root/usr/share/desktop-directories/valcon-$stage.directory"
