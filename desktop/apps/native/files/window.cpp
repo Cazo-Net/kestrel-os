@@ -944,7 +944,7 @@ void Window::connectPane(Pane *p)
 		p->setProperty("offered", true);	// not again each time something changes in there
 		if (const QUrl url = p->url(); !m_keep.isEmpty() && url.host() == m_keep.host() && url.path() == m_keep.path()) {
 			m_keep.clear();
-			m_model->addPlace(p->title(), url.adjusted(QUrl::RemovePassword), QStringLiteral("folder-remote"));
+			m_model->keep(p->title(), url.adjusted(QUrl::RemovePassword));
 		}
 	});
 	m_fields->addWidget(p->field());

@@ -12,6 +12,8 @@ public:
 	QVariant data(const QModelIndex &index, int role) const override;
 	/** The mounted disk in this folder, as udisks names it, if it can be taken out and this folder is its first one. */
 	QString removable(const QUrl &folder) const;
+	/** Puts a network folder into the list, unless it is there already. */
+	void keep(const QString &name, const QUrl &folder);
 	/** What went wrong with a disk, without the words of the tools that said it. */
 	static QString plain(const QString &message);
 };

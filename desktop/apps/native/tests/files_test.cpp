@@ -1803,6 +1803,23 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(Network::withName(QUrl("smb:/")), QUrl("smb:/"));
 	}
 
+	void aNetworkFolderIsKeptOnce()
+	{
+		PlacesModel places;
+		const auto known = [&places](const QUrl &url) {
+			int found = 0;
+			for (int row = 0; row < places.rowCount(); ++row)
+				found += places.url(places.index(row, 0)) == url;
+			return found;
+		};
+		const QUrl folder("smb://ann@pc/photos");
+		places.keep("photos", folder);
+		QTRY_COMPARE(known(folder), 1);
+		places.keep("photos", folder);
+		QTest::qWait(200);
+		QCOMPARE(known(folder), 1);
+	}
+
 	void disksInPlainWords()
 	{
 		const QString broken = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error mounting /dev/sdb1 at /media/ada/STICK: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error"_s);
