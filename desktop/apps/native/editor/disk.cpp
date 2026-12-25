@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QStorageInfo>
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -39,6 +40,14 @@ Disk::Disk(Document *document)
 				Q_EMIT v->focusIn(v);	// this is when KTextEditor asks what to do
 		}
 	});
+}
+
+bool Disk::room(const QString &path, qint64 bytes)
+{
+	const QString real = QFileInfo(path).canonicalFilePath();	// nothing for a new file
+	const QStorageInfo disk(QFileInfo(real.isEmpty() ? path : real).absolutePath());
+	constexpr qint64 SPARE = 64 * 1024;	// for the folder's own entry, and for what else is written meanwhile
+	return !disk.isValid() || disk.bytesTotal() <= 0 || disk.bytesAvailable() >= bytes + SPARE;
 }
 
 Disk::Stamp Disk::stamp() const

@@ -18,6 +18,8 @@ public:
 	explicit Disk(KTextEditor::Document *document);
 	/** Look at the file now. Before saving, so that nothing another program wrote is lost without a question. */
 	void look();
+	/** Whether the disk of this file has room for so many more bytes. True where the disk doesn't say. */
+	static bool room(const QString &path, qint64 bytes);
 
 private:
 	using Stamp = std::tuple<ino_t, off_t, time_t, long>;
