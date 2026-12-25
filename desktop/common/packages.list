@@ -90,6 +90,8 @@ bash-completion
 ca-certificates
 console-setup
 dbus-user-session
+# the index from which Firefox and other GTK programs know what opens a file; without it a Word file opens as an archive
+desktop-file-utils
 iproute2
 iputils-ping
 keyboard-configuration

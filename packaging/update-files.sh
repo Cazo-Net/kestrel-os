@@ -25,6 +25,9 @@ list() {
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/apps/hooks/0540-apps.hook.chroot)    # dpkg makes the two indexes when an update brings their files
+				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
+				stop "$file" "an update only carries the indexes of the kinds of files" ;;
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;
@@ -35,6 +38,7 @@ list() {
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.*)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
+			desktop/apps/includes/etc/xdg/mimeapps.list) path=/usr/share/valcon-system/mimeapps.list ;;    # and this one to /etc/xdg
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;

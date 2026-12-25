@@ -38,12 +38,18 @@
     "org.keepassxc.keepassxc": "Open-source password manager that works offline"
   },
   "opens": [
-    {"types": ["application/msword", "application/msword-template", "application/rtf", "application/vnd.ms-word.document.macroEnabled.12", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.wordprocessingml.template", "application/vnd.ms-excel", "application/vnd.ms-excel.sheet.macroEnabled.12", "application/vnd.ms-excel.sheet.binary.macroEnabled.12", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "application/vnd.ms-powerpoint", "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.openxmlformats-officedocument.presentationml.slideshow", "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.presentation"],
+    {"types": ["application/msword", "application/msword-template", "application/rtf", "application/vnd.ms-word.document.macroEnabled.12", "application/vnd.ms-word.template.macroEnabled.12", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.wordprocessingml.template", "application/vnd.ms-excel", "application/vnd.ms-excel.sheet.macroEnabled.12", "application/vnd.ms-excel.template.macroEnabled.12", "application/vnd.ms-excel.sheet.binary.macroEnabled.12", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "application/vnd.ms-powerpoint", "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/vnd.ms-powerpoint.slideshow.macroEnabled.12", "application/vnd.ms-powerpoint.template.macroEnabled.12", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.openxmlformats-officedocument.presentationml.slideshow", "application/vnd.openxmlformats-officedocument.presentationml.template", "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.text-template", "application/vnd.oasis.opendocument.text-flat-xml", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.spreadsheet-template", "application/vnd.oasis.opendocument.spreadsheet-flat-xml", "application/vnd.oasis.opendocument.presentation", "application/vnd.oasis.opendocument.presentation-template", "application/vnd.oasis.opendocument.presentation-flat-xml"],
      "use": ["org.libreoffice.libreoffice", "org.onlyoffice.desktopeditors"]},
-    {"types": ["application/vnd.ms-works", "application/vnd.visio", "application/vnd.ms-visio.drawing.main+xml", "application/vnd.ms-publisher", "application/vnd.apple.pages", "application/vnd.apple.numbers", "application/vnd.apple.keynote"],
+    {"types": ["application/vnd.ms-works", "application/vnd.wordperfect", "application/vnd.oasis.opendocument.graphics", "application/vnd.oasis.opendocument.graphics-template", "application/vnd.oasis.opendocument.formula", "application/vnd.oasis.opendocument.database", "application/vnd.visio", "application/vnd.ms-visio.drawing.main+xml", "application/vnd.ms-visio.drawing.macroEnabled.main+xml", "application/vnd.ms-publisher", "application/vnd.apple.pages", "application/vnd.apple.numbers", "application/vnd.apple.keynote", "image/emf", "image/wmf"],
      "use": ["org.libreoffice.libreoffice"]},
-    {"types": ["application/epub+zip"],
-     "use": ["com.github.johnfactotum.foliate"]},
+    {"types": ["application/illustrator", "application/vnd.corel-draw"],
+     "use": ["org.inkscape.inkscape"]},
+    {"types": ["image/vnd.dxf", "image/vnd.dwg"],
+     "use": ["org.librecad.librecad", "org.freecad.freecad"]},
+    {"types": ["application/x-keepass2"],
+     "use": ["org.keepassxc.keepassxc"]},
+    {"types": ["application/pgp-encrypted", "application/pkcs7-mime"],
+     "use": ["org.kde.kleopatra"]},
     {"types": ["application/x-bittorrent", "x-scheme-handler/magnet"],
      "use": ["org.qbittorrent.qbittorrent"]},
     {"types": ["model/stl", "model/3mf"],
@@ -52,7 +58,7 @@
      "use": ["org.blender.blender"]},
     {"types": ["application/vnd.tcpdump.pcap", "application/x-pcapng"],
      "use": ["org.wireshark.wireshark"]},
-    {"types": ["x-scheme-handler/mailto", "text/calendar", "x-scheme-handler/webcal"],
+    {"types": ["x-scheme-handler/mailto", "message/rfc822", "text/vcard", "text/calendar", "x-scheme-handler/webcal"],
      "use": ["org.mozilla.thunderbird"]}
   ],
   "instead": [
