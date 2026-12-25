@@ -24,6 +24,7 @@ list() {
 			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;
@@ -34,7 +35,7 @@ list() {
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.*)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
-			desktop/installer/includes/usr/share/valcon/hardware.py) continue ;;    # only for a Valcon that isn't installed yet
+			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
 			desktop/*/includes/*) path=${file#desktop/*/includes} ;;
@@ -54,10 +55,13 @@ list() {
 }
 
 if [ "$1" = --needs ]; then
-	git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools' | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
+	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools')
+	printf '%s\n' "$added" | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
 	exit 0
 fi
-files=$(list | uniq)
+# Not "list | uniq": a pipe would hide that list stopped, and half of the changes would be packed.
+files=$(list)
+files=$(printf '%s\n' "$files" | uniq)
 [ "$1" != --list ] || { printf '%s\n' "$files"; exit 0; }
 printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	[ -n "$path" ] || continue

@@ -14,7 +14,7 @@ Discover|amass|go|v5.1.3|h1:3bgWbsLSjLhUCygPpdSG+mu5zDV9AKMn50I2zsIcAyY=|Apache-
 Discover|subfinder|go|v2.17.0|h1:iKWUCpT7GemyTc3lgd5EVJAOiMSlUX+/V8VN5ATK0U8=|MIT|github.com/projectdiscovery/subfinder/v2/cmd/subfinder|Find subdomains from public sources
 Discover|dnsx|go|v1.3.1|h1:75s5JWid4j7vVUqfNoeTZaDpnwPSOrM9j3j1tXylsNk=|MIT|github.com/projectdiscovery/dnsx/cmd/dnsx|Check which names resolve
 Discover|gau|go|v2.2.4|h1:FKPek3tA4fSp/hFgM9NILpGUbC1ArKKab1KQGpNfxAQ=|MIT|github.com/lc/gau/v2/cmd/gau|Collect a site's known URLs from public archives
-Discover|gitleaks|debian|8.16.0-1+b12|-|MIT|gitleaks|Find secrets committed to a git repository
+Discover|gitleaks|go|v8.30.1|h1:PmEvCfVI7ti9dV3s5aMZUY7sS2GxRvG3yzih7E+cS3w=|MIT|github.com/zricethezav/gitleaks/v8|Find secrets committed to a git repository
 Discover|bloodhound|git|v9.11.2|649f9595eab6b61122214f57d81f6dbd82e635a0|Apache-2.0|https://github.com/SpecterOps/BloodHound|Map attack paths in a company's Active Directory
 Scan|nmap|debian|7.95+dfsg-3|-|NPSL, see README|nmap|Find hosts, open ports and the services behind them
 Scan|naabu|go|v2.8.0|h1:DgGmz9eCkO3K+Yi4JryHY6mLsZhZv4QcXBuxVY/Nx44=|MIT|github.com/projectdiscovery/naabu/v2/cmd/naabu|Find open ports
@@ -31,8 +31,8 @@ Scan|whatweb|debian|0.5.5-1|-|GPL-2.0|whatweb|Identify a website's technologies
 Scan|wafw00f|debian|2.3.1-1|-|BSD-3-Clause|wafw00f|Identify the web firewall in front of a site
 Scan|arjun|debian|2.2.7-1|-|AGPL-3.0|arjun|Discover a web page's hidden parameters
 Validate|zaproxy|url|2.17.1|422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58|Apache-2.0|https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz|Test web applications
-Validate|dalfox|go|v2.13.1|h1:CE3AdcNRlNrZsEjxpp+vP3bOIJ2/h/7QY+FRUjVbCxU=|MIT|github.com/hahwul/dalfox/v2|Find cross-site scripting
-Validate|sqlmap|debian|1.9.6-1|-|GPL-2.0, see README|sqlmap|Confirm database injection
+Validate|dalfox|go|v2.13.2|h1:c0tkr+LAok8DV0E9glONIGku18/RykDQxSZgceFp2/s=|MIT|github.com/hahwul/dalfox/v2|Find cross-site scripting
+Validate|sqlmap|git|1.10.12|0e3c13741aecc42dce4536d8a11d832c074d0fb5|GPL-2.0, see README|https://github.com/sqlmapproject/sqlmap|Confirm database injection
 Validate|msfconsole|git|6.5.15|97038a336b23c4c89c3d51535ced4304c2a28890|BSD-3-Clause and others|https://github.com/rapid7/metasploit-framework|Confirm that a weakness is exploitable (Metasploit)
 Capture|wireshark|debian|4.4.19-0+deb13u1|-|GPL-2.0|wireshark|Capture and read network traffic (also tshark)
 Crack|john|debian|1.9.0-2|-|GPL-2.0, see README|john|Recover passwords from hashes on the processor

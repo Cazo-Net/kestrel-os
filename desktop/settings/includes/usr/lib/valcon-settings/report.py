@@ -15,7 +15,7 @@ import time
 
 from PySide6.QtCore import QStandardPaths
 
-from pages.about import computer, first, release, system
+from pages.about import FOUND, computer, first, release, system, works
 from pages.timeline import may_read, programs, say
 from system import Failed, as_root, has, run
 
@@ -118,6 +118,7 @@ def text():
     facts = [("System", release().get("PRETTY_NAME", "")), *system(), *computer(), ("Drawing", os.environ.get("VALCON_GRAPHICS", "")),
              ("Session", os.environ.get("XDG_SESSION_TYPE", ""))]
     lines += part("This computer", [f"{name}: {clean(value)}".replace("\n", ", ") for name, value in facts if value])
+    lines += part("What works", [f"{FOUND[state]}: {name}. {clean(note)}" for name, state, note in works()[1]])
     lines += part("Drivers in use", map(clean, drivers()))
     lines += part("Free space", map(clean, disks()))
     lines += part("Services that failed", map(clean, services()))

@@ -14,6 +14,11 @@ account of its own for games. The image contains no part of Steam.
   away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
+- **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
+  monitor that can do it, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
+- **Frame limit** offers what fits your monitors. With variable refresh, the highest limit is three frames below the
+  monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
+  later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
 - If your graphics card needs another driver for games, Valcon Gaming has a button for it.
 - **Remove Steam** in the same window deletes it, its games and what only it needed.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
@@ -55,6 +60,15 @@ These two are on for everyone from the start of the computer, so they also help 
   one program can't slow down the others. Valcon turns that brake off
   ([`split_lock_mitigate`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysctl/kernel.rst)), so a program on
   this computer could use it to make the whole computer slow. It gives no access to anything. Security mode turns the brake on again.
+
+These two start with each login ([60-valcon-games.conf](includes/usr/lib/environment.d/60-valcon-games.conf)). They were not tried with a
+real graphics card:
+
+- **10 GB for finished shaders.** The graphics driver builds each shader of a game once and keeps it on the disk, but by default only
+  1 GB for all games together. When that is full, a game stutters again while it builds the lost ones anew. Drawn
+  by the processor, 150 shaders took 80 ms each the first time, 1.5 ms from the store, and 85 ms again when the store was too
+  small. It is a limit, so nothing is reserved. Steam uses stores of its own for its games when it prepares their shaders.
+- **The pointer on AMD cards** with variable refresh is drawn by the card again, as in newer versions of KDE.
 
 The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
 Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
@@ -106,7 +120,7 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
   in the middle.
 - **Monitor** shows how many frames a second the display runs at. KDE starts every display at
   its highest speed. If yours can wait for each frame of a game (variable refresh, FreeSync,
-  G-Sync Compatible), that is switched on once, for full-screen games.
+  G-Sync Compatible), you can switch that off and on here.
 - **Frame limit** and **Frame counter** work at once, also in a running game. `Right Shift` +
   `F12` shows and hides the counter. Both are the first lines of
   `~/.config/MangoHud/MangoHud.conf`; the rest of that file is yours. They work in games that
@@ -124,6 +138,11 @@ and a screen that stays on. Heroic runs in Flatpak's sandbox. Valcon looks for a
 time Heroic opens. With NVIDIA's driver, Heroic needs a matching part of it from Flathub. When the
 driver has changed, the window offers **Get Heroic** again, and only that part is downloaded.
 
+- A game goes on when you close Heroic's window. Valcon's own window comes back when the game has ended.
+- Heroic sees its own folder `~/Games/Heroic`, and drives under `/mnt`, `/media` and `/run/media`. A game in `Downloads` or
+  in another part of the home folder is "not available" to it, so move it to one of these places.
+- The first start needs the internet, because Heroic then gets what runs Windows games.
+
 ### Windows games from files, and Battle.net
 
 **Windows games from files, and Battle.net** in the window runs Windows games without Steam: the ones
@@ -135,6 +154,9 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
   gets two options that it needs to start.
 - **Get Battle.net** downloads Blizzard's installer from Blizzard and opens it. You sign in and accept
   the terms with Blizzard.
+- **The EA app and Ubisoft Connect** work the same way: download the installer from EA or Ubisoft, and choose it under
+  **Add a game**. For EA's games from Epic, Heroic brings the EA app itself, and the same goes for Ubisoft Connect.
+- If you stop an installer, run it again: **Install**, or **Run its installer again** when it has left some programs already.
 - Each game has its own small Windows in `~/Games`, of about 300 MB. So one game can't break another, and
   **Remove it** takes all of it away, also the saves in it. Each game also has an entry in the applications menu.
 - The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
@@ -326,10 +348,19 @@ A script stands in for Steam in the first one. Neither test signs in to Steam or
 **Windows games** was tried with the real GE-Proton in a container: getting it, an `.msi` installer, playing what it
 installed, and closing a game that hangs. Small test programs drew with Direct3D 7, 9, 11 and 12 on the
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
-through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
-started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
-big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
+through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. So **no big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
 GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on without it. No real game was measured with them.
+
+**The launchers** were tried on 25 December 2026 with the real ones in a container, without an account:
+
+| Launcher | What worked | What was not tested |
+|---|---|---|
+| Battle.net | Installing it, also after a stop, closing it and opening it again | Signing in. Blizzard's form for it came, but without its design, which lies on a server that the test network refuses |
+| Ubisoft Connect 175.4 | The same, up to the page that asks for the password. Its links open the web browser | Signing in |
+| EA app 13.847 | Installing it, also after a stop, closing it and opening it again. It needs a kernel with IPv6, as Valcon's are; the test computer had none, so a small helper stood in | Its sign-in page, because the test network doesn't know EA's servers |
+| Heroic 2.22.4 | A Windows game in its sandbox, the frame limit in 64-bit and 32-bit Direct3D 11, links, and closing it during a game | The stores, and its own download of Proton |
+
+Nobody signed in, so **no game from these stores was installed or played**. Pictures came from the processor, not from a graphics card.
 
 **The anti-cheats' parts for Linux** were tried on 25 December 2026 with the real umu-launcher, Valve's container and GE-Proton, and an empty folder in
 the place of Valve's part. Windows programs then had it among the folders where they look for their libraries, also from another disk. Without

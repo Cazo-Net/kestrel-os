@@ -9,6 +9,8 @@
 # Remove a line when no tool needs it any more.
 
 github.com/andybalholm/brotli v1.2.7
+# No flaw: older ones print a warning at each start of a tool built with a new Go.
+github.com/bytedance/sonic v1.16.0
 github.com/getkin/kin-openapi v0.149.0
 github.com/go-git/go-git/v5 v5.19.2
 github.com/go-jose/go-jose/v4 v4.1.6

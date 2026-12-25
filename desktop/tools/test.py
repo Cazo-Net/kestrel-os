@@ -76,7 +76,8 @@ def serve(directory):
         threading.Thread(target=server.serve_forever, daemon=True).start()
     return subprocess.Popen([shutil.which("dnsmasq") or "/usr/sbin/dnsmasq", "--keep-in-foreground", "--no-resolv",
                              "--no-hosts", "--conf-file=/dev/null", f"--port={DNS}", "--listen-address=127.0.0.1",
-                             "--bind-interfaces", "--address=/www.valcon.internal/127.0.0.1", "--user="],
+                             "--bind-interfaces", "--address=/www.valcon.internal/127.0.0.1",
+                             "--txt-record=www.valcon.internal,only-known-here", "--user="],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -85,28 +86,39 @@ def tests(d):
     words = f"{d}/words"
     pathlib.Path(words).write_text("nothing\nadmin\nlogin\nabsent\n")
     pathlib.Path(f"{d}/names").write_text("www\nmissing\n")
-    # A copy of one packaged check, so the test covers the packaged templates as well.
+    # Packaged checks, so the test covers the packaged templates as well.
     git_template = "/usr/share/nuclei-templates/http/exposures/configs/git-config.yaml"
+    txt_template = "/usr/share/nuclei-templates/dns/txt-fingerprint.yaml"
+    # The scanners have to ask this computer's DNS server, not public ones. So they run here with
+    # the test's own server in resolv.conf, which is the only one that knows this name.
+    pathlib.Path(f"{d}/resolv.conf").write_text(f"nameserver 127.0.0.1:{DNS}\n")
+    own = f"bwrap --dev-bind / / --ro-bind {d}/resolv.conf {os.path.realpath('/etc/resolv.conf')} --"
+    site = "www.valcon.internal"
     msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
     return {
         # These two only query public sources, so without a network they can only be started.
         # sealed_test.sh gives them a made-up internet and checks what they find.
         "amass": ("amass -version 2>&1; amass subs -h 2>&1", r"(?s)v5\.\d+\.\d+.*-names"),
         "subfinder": ("subfinder -version -duc 2>&1; subfinder -ls -duc 2>&1", r"(?s)v2\.\d+\.\d+.*crtsh"),
-        "dnsx": (f"echo www.valcon.internal | dnsx -duc -silent -a -resp -r 127.0.0.1:{DNS}", r"www\.valcon\.internal.*127\.0\.0\.1"),
-        "naabu": (f"naabu -duc -silent -host 127.0.0.1 -p {WEB},{TLS},9999 -s c", rf"127\.0\.0\.1:{WEB}\n(.*\n)*|127\.0\.0\.1:{TLS}"),
+        "dnsx": (f"echo www.valcon.internal | {own} dnsx -duc -silent -a -resp", r"www\.valcon\.internal.*127\.0\.0\.1"),
+        "naabu": (f"{own} naabu -duc -silent -host {site} -p {WEB},{TLS},9999 -s c | sort", rf"^{re.escape(site)}:{WEB}\n{re.escape(site)}:{TLS}\n$"),
         "fingerprintx": (f"fingerprintx -t 127.0.0.1:{WEB} --json", r'"protocol":\s*"http"'),
-        "httpx": (f"echo {URL} | httpx -duc -silent -title -status-code -web-server -no-color", r"200.*Valcon test site.*Apache/2\.4\.49"),
+        "httpx": (f"echo http://{site}:{WEB} | {own} httpx -duc -silent -title -status-code -web-server -no-color; "
+                  f"httpx -duc -silent -u {URL} -screenshot -screenshot-timeout 300s -srd {d}/httpx >&2; find {d}/httpx",
+                  r"(?s)200.*Valcon test site.*Apache/2\.4\.49.*\.png"),
         "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
                       f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
                       f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
         "testssl": (f"testssl --quiet --color 0 --protocols --server-defaults --ip 127.0.0.1 https://localhost:{TLS}", r"(?s)TLS 1\.3.*test\.valcon\.internal"),
-        "katana": (f"katana -duc -silent -u {URL} -d 3", r"/deep/hidden-by-link"),
+        "katana": (f"{own} katana -duc -silent -u http://{site}:{WEB} -d 3", r"/deep/hidden-by-link"),
         "ffuf": (f"ffuf -s -u {URL}/FUZZ -w {words}", r"(?m)^admin\nlogin$|^login\nadmin$"),
         "gobuster": (f"gobuster dir -q --no-color -u {URL} -w {words} 2>&1; "
                      f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
         "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
-        "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}", r"\[git-config\].*\.git/config"),
+        # Its web checks don't accept a DNS server with a port, so a DNS check asks for the name.
+        "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}; "
+                   f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}",
+                   r"(?s)\[git-config\].*\.git/config.*only-known-here"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
         "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),
         # From a folder with a planted "lib", whose code must not run (see build-packages.sh).
@@ -125,10 +137,11 @@ def tests(d):
         "hashcat": ("hashcat --version 2>&1", r"v?6\."),
         # gau only queries public archives, so without a network it can only be started.
         "gau": ("gau --version 2>&1; gau --help 2>&1", r"(?i)wayback|providers|v2\.\d"),
-        "gitleaks": (f"cd {d} && rm -rf gl && git -c init.defaultBranch=main init -q gl && cd gl && "
-                     f"printf 'aws_key = \"AKIAIOSFODNN7EXAMPLE\"\\n' > creds.txt && git add creds.txt && "
-                     f"git -c user.email=t@t -c user.name=t commit -q -m x && "
-                     f"gitleaks detect --no-banner -v 2>&1 || true", r"(?i)AKIA|secret|leak"),
+        # A made-up key, put together here so that no scanner reports this file.
+        "gitleaks": (f"rm -rf {d}/gl && git -c init.defaultBranch=main init -q {d}/gl && cd {d}/gl && "
+                     f"printf 'aws_key = \"%s%s\"\\n' AKIA Q3EGRT5XWZ7HJKLM > creds.txt && git add creds.txt && "
+                     f"git -c user.email=t@t -c user.name=t commit -q -m x && rm creds.txt && "
+                     f"gitleaks git --no-banner --no-color -v 2>&1", r"(?s)aws-access-token.*leaks found: 1"),
         # whatweb is Ruby, so start it from a folder with a planted "lib" whose code must not run.
         "whatweb": (f"mkdir -p {d}/wplanted/lib/digest && cd {d}/wplanted && printf 'STDERR.puts :PLANTED_CODE; exit!\\n' > lib/digest/sha2.rb && "
                     f"whatweb --color=never {URL} 2>&1", r"(?i)apache"),
