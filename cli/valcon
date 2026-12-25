@@ -1,407 +1,378 @@
-#!/usr/bin/env python3
-"""valcon: scan a domain with CAZO's engines, which run on a CAZO server.
+#!/usr/bin/python3 -I
+"""valcon: control the whole system from the terminal, with one command.
 
-    valcon login                 save an API key for this user
-    valcon scan example.com      start a scan, wait for it, show the results
-    valcon scan --resume ID      wait for a scan that was started earlier
-
-This program only talks to the server. It holds no engine code and never
-contacts the domain itself. It needs nothing beyond Python's standard library.
+It does little itself: each word starts the Valcon program that already does the work. It asks for an administrator
+(with sudo) only when the action needs one, says so first, and hands over that one action, never this whole command.
 """
-import argparse
-import getpass
-import ipaddress
+import datetime
+import difflib
 import json
 import os
 import re
+import signal
+import subprocess
 import sys
-import time
-import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
-import uuid
 
-EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
-
-FINISHED = {"completed", "failed", "cancelled"}
-SEVERITIES = ("critical", "high", "medium", "low", "info")
-FINDINGS_LIMIT = 500
-FINDINGS_SHOWN = 20
-MAX_RESPONSE = 32 * 1024 * 1024
-RETRIES = 4
-RETRY_WAIT_MAX = 60
+BIN = "/usr/bin/"
+SUDO = "/usr/bin/sudo"
+UPDATES = "/usr/lib/valcon-settings/admin"
+STORE = "/usr/lib/valcon-apps/valcon_store/debian.py"
+SCAN = "/usr/lib/valcon-cli/scan"
+POWERSHELL = "/usr/lib/valcon-cli/powershell"
+LISTS = "/var/lib/apt/lists"
 
 
-class ValconError(Exception):
-    """A problem to show the user as one plain sentence."""
+class Tool:
+    """A program behind a word. Without an action it does `usual`. The actions in `admin` need root."""
+
+    def __init__(self, about, usual=(), admin=(), own=False, program=None, first=()):
+        self.about, self.usual, self.admin, self.own, self.program, self.first = about, usual, admin, own, program, first
 
 
-class Unreachable(ValconError):
-    """The server gave no usable answer, so the request may or may not have run."""
-
-
-def clean(value, limit=200):
-    """Server text made safe for a terminal: no control or invisible characters.
-
-    Finding names and hosts can carry text from a hostile website, which must
-    not be able to move the cursor or rewrite what the user sees.
-    """
-    text = "".join(" " if unicodedata.category(c)[0] in "CZ" else c for c in str(value))
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 3] + "..."
-
-
-# ── Settings ─────────────────────────────────────────────────────────────
-
-
-def key_path():
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "valcon", "api-key")
-
-
-def valid_key(key):
-    return bool(re.fullmatch(r"[\x21-\x7e]{8,512}", key))
-
-
-def load_key():
-    key = os.environ.get("VALCON_API_KEY", "").strip()
-    if not key:
-        path = key_path()
-        try:
-            with open(path, encoding="utf-8") as f:
-                if os.fstat(f.fileno()).st_mode & 0o077:
-                    raise ValconError(f"Other users can read {path}. Run: chmod 600 {path}")
-                key = f.read().strip()
-        except FileNotFoundError:
-            raise ValconError("No API key found. Run: valcon login") from None
-        except (OSError, UnicodeDecodeError) as exc:
-            raise ValconError(f"Could not read {path}: {exc}") from None
-    if not valid_key(key):
-        raise ValconError("The API key is not valid. Run: valcon login")
-    return key
-
-
-def save_key(key):
-    path = key_path()
-    folder = os.path.dirname(path)
-    os.makedirs(folder, mode=0o700, exist_ok=True)
-    temporary = f"{path}.{os.getpid()}"
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(key + "\n")
-        os.replace(temporary, path)
-    except BaseException:
-        os.unlink(temporary)
-        raise
-    return path
-
-
-def server_url(value):
-    """The API address. Plain HTTP is allowed only to this machine."""
-    if not value:
-        raise ValconError("No server is set. Use --server or set VALCON_SERVER.")
-    try:
-        url = urllib.parse.urlsplit(value)
-        host, _ = url.hostname, url.port
-    except ValueError:
-        host = None
-    if not host or url.scheme not in ("http", "https") or url.username or url.query or url.fragment:
-        raise ValconError("The server must be an address such as https://server.example/api/v1")
-    if url.scheme == "http":
-        try:
-            local = ipaddress.ip_address(host).is_loopback
-        except ValueError:
-            local = host == "localhost"
-        if not local:
-            raise ValconError("The server must use https, so that your API key is protected.")
-    return value.rstrip("/")
-
-
-def domain_name(value):
-    name = value.strip().rstrip(".").lower()
-    try:
-        name = name.encode("idna").decode("ascii")
-    except UnicodeError:
-        name = ""
-    label = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
-    if len(name) > 253 or not re.fullmatch(rf"({label}\.)+{label}", name) or name.rsplit(".", 1)[1].isdigit():
-        raise ValconError(f"{clean(value)!r} is not a domain name such as example.com")
-    return name
-
-
-# ── Server ───────────────────────────────────────────────────────────────
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    """A redirect would send the API key to an address the user did not choose."""
-
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-MEANINGS = {
-    401: "The server refused the API key. It may be wrong, expired or revoked. Run: valcon login",
-    402: "Your CAZO plan does not allow this scan.",
-    403: "Not allowed. The key may be read-only, or the domain may not be in your authorized scope.",
-    404: "The server did not find that.",
-    429: "The server is receiving too many requests. Try again later.",
+# To join in, add a line here. A word whose program is not installed is not shown.
+# own: it works on the files or the desktop of the person who calls it, so never as root.
+TOOLS = {
+    "The system": {
+        "status": Tool("see how this computer is doing"),
+        "update": Tool("install all updates"),
+        "undo": Tool("go back to before an update", ["list"], ["back", "cancel", "save", "delete", "allow"]),
+        "install": Tool("install an app: valcon install gimp"),
+        "remove": Tool("remove an app"),
+        "find": Tool("look for an app in Valcon Store"),
+        "settings": Tool("open the settings, or one page: valcon settings sound", own=True),
+        "admin": Tool("open a terminal as administrator"),
+    },
+    "Protection": {
+        "security": Tool("security mode: on, off, or what it does now", ["check"],
+                         ["check", "on", "off", "skip", "use", "allow-usb"]),
+        "privacy": Tool("VPN and private browsing: on, off, or what is true now", ["status"], own=True),
+        "inspect": Tool("check a suspicious file without opening it", own=True),
+        "sandbox": Tool("open a file or address in a throwaway computer", own=True),
+    },
+    "Games and programs": {
+        "open": Tool("open a file or a program the right way", own=True),
+        "gaming": Tool("Steam and the gaming mode", ["status"], ["install", "remove", "anticheat", "windows", "proof"]),
+        "graphics": Tool("graphics cards and their drivers", ["status"], ["install", "remove", "approve"]),
+        "windows": Tool("programs for Windows", ["list"], own=True),
+    },
+    "Hunting": {
+        "recon": Tool("targets, scans and reports", own=True),
+        "client": Tool("a sealed workspace for each client", own=True),
+        "scan": Tool("scan a domain with CAZO's engines", program=SCAN, first=["scan"], own=True),
+        "login": Tool("save your CAZO key for scans", program=SCAN, first=["login"], own=True),
+    },
+    "Your desktop": {
+        "ai": Tool("ask the assistant on this computer", own=True),
+        "desktop": Tool("change the look: theme, wallpaper, bar", own=True),
+        "terminal": Tool("change the terminal", own=True),
+    },
 }
+ALL = {word: tool for group in TOOLS.values() for word, tool in group.items()}
 
 
-def reason(body):
-    """The server's own explanation, if it gave one."""
-    try:
-        detail = json.loads(body).get("detail")
-    except (ValueError, AttributeError):
-        return ""
-    if isinstance(detail, list) and detail:
-        detail = detail[0]
-    if isinstance(detail, dict):
-        detail = detail.get("message") or detail.get("msg")
-    return clean(detail, 300) if isinstance(detail, str) else ""
-
-
-class Server:
-    def __init__(self, base, key, timeout=30, sleep=time.sleep):
-        self.base, self.key, self.timeout, self.sleep = base, key, timeout, sleep
-        self.opener = urllib.request.build_opener(NoRedirect)
-
-    def call(self, method, path, body=None, query=None, headers=None):
-        """One request, tried again when the server is busy or unreachable.
-
-        Safe for starting a scan too, because that request carries an
-        idempotency key: the server never starts the same one twice.
-        """
-        url = self.base + path + ("?" + urllib.parse.urlencode(query) if query else "")
-        data = None if body is None else json.dumps(body).encode()
-        sent = {"Accept": "application/json", "User-Agent": "valcon-cli", "X-API-Key": self.key, **(headers or {})}
-        if data is not None:
-            sent["Content-Type"] = "application/json"
-        for attempt in range(1, RETRIES + 1):
-            wait = 2 ** attempt
-            try:
-                request = urllib.request.Request(url, data=data, headers=sent, method=method)
-                with self.opener.open(request, timeout=self.timeout) as answer:
-                    raw = answer.read(MAX_RESPONSE + 1)
-                if len(raw) > MAX_RESPONSE:
-                    raise ValconError("The server's answer was too large.")
-                try:
-                    return json.loads(raw)
-                except ValueError:
-                    raise ValconError("The server's answer was not valid. Check the server address.") from None
-            except urllib.error.HTTPError as exc:
-                with exc:
-                    why = reason(exc.read(65536))
-                if 300 <= exc.code < 400:
-                    raise ValconError("The server redirected the request, which is not followed. "
-                                      "Check the server address.") from None
-                message = MEANINGS.get(exc.code, f"The server answered with error {exc.code}.")
-                if why:  # the server knows the exact reason, so its words replace the likely ones
-                    message = f"The server refused with error {exc.code}: {why.rstrip('.')}."
-                    if exc.code == 401:
-                        message += " To change the key, run: valcon login"
-                if exc.code not in (429, 502, 503, 504):
-                    raise ValconError(message) from None
-                after = exc.headers.get("Retry-After", "")
-                if after.isdigit():
-                    wait = int(after)
-                if wait > RETRY_WAIT_MAX:
-                    raise ValconError(f"{message} Try again in {wait} seconds.") from None
-                error = ValconError(message)
-            except OSError as exc:  # includes URLError, timeouts and TLS failures
-                error = Unreachable(f"Could not reach the server: {clean(getattr(exc, 'reason', exc))}")
-            except Exception as exc:  # http.client errors: the connection broke mid-answer
-                if isinstance(exc, ValconError):
-                    raise
-                error = Unreachable(f"The connection to the server broke: {clean(exc)}")
-            if attempt < RETRIES:
-                self.sleep(wait)
-        raise error
-
-
-# ── Commands ─────────────────────────────────────────────────────────────
+class Stop(Exception):
+    """Something to tell the person, in one or two sentences."""
 
 
 def say(text):
-    """Progress goes to stderr, so --json output stays clean."""
     print(text, file=sys.stderr, flush=True)
 
 
-def expect(value, kind, what):
-    if not isinstance(value, kind):
-        raise ValconError(f"The server sent an unexpected answer for {what}.")
-    return value
+def root():
+    return os.geteuid() == 0
 
 
-def scan_state(answer):
-    scan = expect(answer, dict, "the scan")
-    if not all(isinstance(scan.get(k), str) and scan[k] for k in ("id", "domain", "status")):
-        raise ValconError("The server sent an unexpected answer for the scan.")
-    return scan
+def ready(path):
+    return os.access(path, os.X_OK)
 
 
-def confirm(domain, kind):
-    say(f"CAZO's server will run a {kind} scan of {domain}. This may use scan credits.")
-    say("Only scan systems you have permission to test.")
-    if not sys.stdin.isatty():
-        raise ValconError("Add --yes to start a scan without being asked.")
-    print("Start the scan? [y/N] ", end="", file=sys.stderr, flush=True)
-    return sys.stdin.readline().strip().lower() in ("y", "yes")
+def program(word):
+    return (ALL[word].program if word in ALL else None) or BIN + "valcon-" + word
 
 
-def wait_for(server, scan, deadline, clock=time.monotonic):
-    shown = None
-    pause = 5
-    while True:
-        progress = scan.get("progress")
-        now = (scan["status"], progress if isinstance(progress, int) else 0)
-        if now != shown:
-            say(f"  {clean(now[0])} {now[1]}%")
-            shown, pause = now, 5
-        if scan["status"] in FINISHED:
-            return scan
-        if clock() >= deadline:
-            raise ValconError("Stopped waiting, but the scan is still running.")
-        server.sleep(pause)
-        pause = min(pause * 1.5, 30)
-        scan = scan_state(server.call("GET", "/scans/" + urllib.parse.quote(scan["id"], safe="")))
+def here(word):
+    """Can this word be used on this computer?"""
+    needs = {"status": None, "admin": SUDO, "update": UPDATES, "install": STORE, "remove": STORE, "find": BIN + "valcon-store"}
+    path = needs[word] if word in needs else program(word)
+    return not path or ready(path)
 
 
-def results(server, scan):
-    query = {"domain": scan["domain"]}
-    out = {"scan": {k: scan.get(k) for k in ("id", "domain", "status", "coverage_status")},
-           "score": None, "grade": None, "findings": [], "notes": []}
+def as_admin(*command):
+    """The command line that runs this as root. sudo asks for the password, unless it did so minutes ago."""
+    return list(command) if root() else [SUDO, "--", *command]
+
+
+# Words that start a program
+
+def needs_admin(word, args):
+    tool = ALL.get(word)
+    if not tool or {"-h", "--help"} & set(args):
+        return False
+    action = next((arg for arg in args if not arg.startswith("-")), None)
+    # Blender comes from its makers and belongs to one person. Its drivers belong to the computer.
+    return action in tool.admin and not (word == "graphics" and "blender" in args)
+
+
+def start(word, args):
+    tool, path = ALL.get(word), program(word)
+    if tool:
+        args = [*tool.first, *(args or tool.usual)]
+        if tool.own and root():
+            raise Stop(f"This is about your own account, so run it without sudo: valcon {word}")
+    if needs_admin(word, args) and not root():
+        say(f"This needs an administrator: {os.path.basename(path)} {' '.join(args)}")
+        os.execv(SUDO, as_admin(path, *args))
+    os.execv(path, [path, *args])
+
+
+# Words that this command does itself
+
+def read(path):
     try:
-        score = expect(server.call("GET", "/security-score", query=query), dict, "the score")
-        out["score"], out["grade"] = score.get("score"), score.get("grade")
-    except Unreachable:
-        raise
-    except ValconError as exc:
-        # A plan without the score still gives findings: say so, never guess.
-        out["notes"].append(f"The score is not available. {exc}")
-    rows = expect(server.call("GET", "/tracked-findings",
-                              query={**query, "status": "active", "limit": FINDINGS_LIMIT}), list, "the findings")
-    for row in rows:
-        expect(row, dict, "the findings")
-        out["findings"].append({k: row.get(k) for k in ("id", "severity", "name", "host", "status")})
-    if len(rows) >= FINDINGS_LIMIT:
-        out["notes"].append(f"Only the first {FINDINGS_LIMIT} findings are included.")
-    if scan.get("coverage_status") == "partial":
-        out["notes"].append("The scan could not check everything, so there may be more to find.")
-    return out
+        with open(path, encoding="utf-8", errors="replace") as file:
+            return file.read()
+    except OSError:
+        return ""
 
 
-def show(out):
-    print(f"\nResults for {clean(out['scan']['domain'])}")
-    if out["score"] is None:
-        print("Security score: not rated")
-    else:
-        print(f"Security score: {clean(out['score'])}/100, grade {clean(out['grade'])}")
-    findings = out["findings"]
-    if not findings:
-        print("Open findings: none")
-    else:
-        counts = {}
-        for f in findings:
-            counts[str(f["severity"])] = counts.get(str(f["severity"]), 0) + 1
-        order = [s for s in SEVERITIES if s in counts] + sorted(s for s in counts if s not in SEVERITIES)
-        print(f"Open findings: {len(findings)} ({', '.join(f'{counts[s]} {clean(s)}' for s in order)})")
-        findings = sorted(findings, key=lambda f: order.index(str(f["severity"])))
-        for f in findings[:FINDINGS_SHOWN]:
-            print(f"  {clean(f['severity'], 10):<10}{clean(f['name'], 90)}  {clean(f['host'], 80)}")
-        if len(findings) > FINDINGS_SHOWN:
-            print(f"  and {len(findings) - FINDINGS_SHOWN} more. Use --json to see them all.")
-    for note in out["notes"]:
-        print(f"Note: {note}")
-
-
-def command_login(args):
-    if sys.stdin.isatty():
-        key = getpass.getpass("CAZO API key (not shown): ")
-    else:
-        key = sys.stdin.readline()
-    key = key.strip()
-    if not valid_key(key):
-        raise ValconError("That is not a valid API key.")
+def ask(*command):
+    """Start a program whose answer is collected later, so that all of them work at the same time."""
     try:
-        say(f"Saved in {save_key(key)}. It has not been checked with a server yet.")
-    except OSError as exc:
-        raise ValconError(f"Could not save the key: {exc}") from None
-    return EXIT_OK
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, errors="replace", env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except OSError:
+        return None
 
 
-def command_scan(args):
-    if bool(args.domain) == bool(args.resume):
-        raise ValconError("Give a domain to scan, or --resume with a scan ID.")
-    server = Server(server_url(args.server), load_key())
-    deadline = time.monotonic() + args.timeout * 60
-    if args.resume:
-        scan = scan_state(server.call("GET", "/scans/" + urllib.parse.quote(args.resume, safe="")))
-    else:
-        domain = domain_name(args.domain)
-        if not args.yes and not confirm(domain, args.type):
-            say("Nothing was started.")
-            return EXIT_FAILED
-        try:
-            scan = scan_state(server.call("POST", "/scans", body={"domain": domain, "scan_type": args.type},
-                                          headers={"Idempotency-Key": str(uuid.uuid4())}))
-        except Unreachable as exc:
-            raise ValconError(f"{exc} The scan may have started. Check your CAZO account before "
-                              "trying again.") from None
-    say(f"Scan {clean(scan['id'])} of {clean(scan['domain'])}")
-    resume = f"Continue later with: valcon scan --resume {clean(scan['id'])}"
+def answer(asked):
+    if not asked:
+        return ""
     try:
-        scan = wait_for(server, scan, deadline)
-        if scan["status"] != "completed":
-            raise ValconError(f"The scan ended as {clean(scan['status'])}, so there are no new results.")
-        out = results(server, scan)
-    except KeyboardInterrupt:
-        say(f"\nStopped waiting. The scan was not cancelled. {resume}")
-        return EXIT_INTERRUPTED
-    except ValconError as exc:
-        if scan["status"] in ("failed", "cancelled"):
-            raise
-        raise ValconError(f"{exc} {resume}") from None
-    if args.json:
-        print(json.dumps(out, indent=2))
-    else:
-        show(out)
-    return EXIT_OK
+        return asked.communicate(timeout=20)[0].strip()
+    except subprocess.TimeoutExpired:
+        asked.kill()
+        asked.communicate()
+        return ""
 
 
-def minutes(value):
-    number = int(value)
-    if not 1 <= number <= 1440:
-        raise argparse.ArgumentTypeError("must be from 1 to 1440")
-    return number
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="valcon", description="Scan a domain with CAZO's engines.")
-    commands = parser.add_subparsers(dest="command", required=True)
-    login = commands.add_parser("login", help="save your CAZO API key")
-    login.set_defaults(run=command_login)
-    scan = commands.add_parser("scan", help="scan a domain and show the results")
-    scan.add_argument("domain", nargs="?")
-    scan.add_argument("--type", choices=("quick", "full"), default="full", help="scan type (default: full)")
-    scan.add_argument("--resume", metavar="ID", help="wait for a scan that was started earlier")
-    scan.add_argument("--server", default=os.environ.get("VALCON_SERVER"), help="API address (or set VALCON_SERVER)")
-    scan.add_argument("--timeout", type=minutes, default=90, metavar="MINUTES", help="how long to wait (default: 90)")
-    scan.add_argument("--yes", action="store_true", help="start without asking")
-    scan.add_argument("--json", action="store_true", help="print the results as JSON")
-    scan.set_defaults(run=command_scan)
-    args = parser.parse_args(argv)
+def understood(text):
     try:
-        return args.run(args)
-    except ValconError as exc:
-        say(f"valcon: {exc}")
-        return EXIT_FAILED
-    except KeyboardInterrupt:
-        say("\nStopped.")
-        return EXIT_INTERRUPTED
+        found = json.loads(text)
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def waiting(listed):
+    """[(package, is a security update)] from what "apt list --upgradable" said."""
+    return [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
+
+
+def checked():
+    """When the lists of updates were last fetched."""
+    try:
+        times = [entry.stat().st_mtime for entry in os.scandir(LISTS) if entry.name.endswith("InRelease") or entry.name == "partial"]
+        packages = any("Packages" in name for name in os.listdir(LISTS))
+    except OSError:
+        return None
+    return datetime.datetime.fromtimestamp(max(times)) if times and packages else None
+
+
+def many(count, thing):
+    return f"{count} {thing}{'' if count == 1 else 's'}"
+
+
+def size(number):
+    return f"{number / 2 ** 30:.0f} GB" if number >= 10 * 2 ** 30 else f"{number / 2 ** 30:.1f} GB"
+
+
+def live():
+    return os.path.isdir("/run/live/medium")
+
+
+def status(args):
+    if args:
+        raise Stop("Use it without anything after it: valcon status")
+    listed = ask("apt", "list", "--upgradable")
+    wall = ask("systemctl", "is-active", "firewalld.service")
+    undo = ask(program("undo"), "list", "--json")
+    vpn = None if root() else ask(program("privacy"), "status", "--json")
+
+    name = re.search(r'^PRETTY_NAME="?([^"\n]*)', read("/etc/os-release"), re.M)
+    up = int(float((read("/proc/uptime") or "0").split()[0])) // 60
+    since = many(up // 1440, "day") if up >= 1440 else f"{up // 60} h {up % 60} min"
+    memory = {key: int(value) * 1024 for key, value in re.findall(r"^(\w+): +(\d+) kB", read("/proc/meminfo"), re.M)}
+    disk = os.statvfs("/")
+    rows = [("Running", f"Linux {os.uname().release}, for {since}")]
+    if {"MemTotal", "MemAvailable"} <= memory.keys():
+        rows.append(("Memory", f"{size(memory['MemAvailable'])} free of {size(memory['MemTotal'])}"))
+    rows.append(("Disk", f"{size(disk.f_bavail * disk.f_frsize)} free of {size(disk.f_blocks * disk.f_frsize)}"))
+
+    updates, when, todo = waiting(answer(listed)), checked(), []
+    if updates:
+        safety = sum(security for _name, security in updates)
+        rows.append(("Updates", f"{len(updates)} to install, {safety} for security"))
+        if not live():
+            todo.append("Install the updates: valcon update")
+    else:
+        rows.append(("Updates", f"none known, last checked {when:%-d %B, %H:%M}" if when else "not checked yet"))
+    if os.path.exists("/run/reboot-required"):
+        todo.append("Restart, so that the last update takes effect.")
+    points = understood(answer(undo))
+    if points.get("available"):
+        rows.append(("Undo", f"{many(len(points.get('points', [])), 'point')} to go back to"))
+        if points.get("planned"):
+            todo.append("The next restart goes back to an earlier state. To stop that: valcon undo cancel")
+    firewall = answer(wall) == "active"
+    rows.append(("Firewall", "on" if firewall else "OFF"))
+    if not firewall:
+        todo.append("Turn the firewall on: valcon settings security")
+    if here("security"):
+        # What was chosen. Whether each part works is for root to see, and "valcon security" tells.
+        chosen = understood(read("/var/lib/valcon-security/state.json")).get("mode")
+        rows.append(("Security mode", "switched on" if chosen else "off"))
+    if title := understood(answer(vpn)).get("title"):
+        rows.append(("Privacy", title))
+
+    print(name[1] if name else "Valcon")
+    for label, value in rows:
+        print(f"  {label:<15}{plain(value)}")
+    for line in todo:
+        print(f"\n{line}" if line is todo[0] else line)
+
+
+def plain(text):
+    """Without characters that could control the terminal."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(text))
+
+
+def unlock():
+    """Ask for the password now, while Ctrl+C can still stop everything."""
+    # "sudo -v" would also ask where the rules need no password, as when Valcon runs from a stick.
+    if not root() and subprocess.run([SUDO, "--", BIN + "true"]).returncode:
+        raise Stop("Nothing was changed.")
+
+
+def update(args):
+    if args:
+        raise Stop("Use it without anything after it: valcon update")
+    if live():
+        raise Stop("Valcon runs from a stick, so updates would be gone after a restart. Install Valcon first.")
+    say("Updates need an administrator.")
+    unlock()
+    # Stopping apt in the middle can leave half-installed programs. What starts now inherits this.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    say("Looking for updates…")
+    if subprocess.run(as_admin(UPDATES, "updates", "check")).returncode:
+        raise Stop("The updates could not be checked, so nothing was installed.")
+    found = [name for name, _security in waiting(answer(ask("apt", "list", "--upgradable")))]
+    if not found:
+        print("Everything is up to date.")
+        return
+    more = f" and {len(found) - 8} more" if len(found) > 8 else ""
+    say(f"Installing {many(len(found), 'update')}: {', '.join(found[:8])}{more}.\nThis can take some minutes. Keep the computer on.")
+    if subprocess.run(as_admin(UPDATES, "updates", "install")).returncode:
+        raise Stop("Not everything was installed.")
+    left = [name for name, _security in waiting(answer(ask("apt", "list", "--upgradable")))]
+    print(f"Installed. Still waiting: {', '.join(left[:8])}." if left else "Everything is up to date now.")
+    if os.path.exists("/run/reboot-required"):
+        print("Restart the computer when it suits you, so that the update takes effect.")
+    if ready(program("undo")):
+        print("Something is wrong since the update? See: valcon undo")
+
+
+def change(job, args):
+    """Install or remove one of Debian's packages, through the part of Valcon Store that does it as root."""
+    if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+.-]*[A-Za-z0-9+]", args[0]):
+        raise Stop(f"Name one app: valcon {job} gimp")
+    name = args[0].lower()
+    if name == "powershell" and ready(POWERSHELL):
+        say(f"This needs an administrator: {job} {name}")
+        os.execv(SUDO if not root() else POWERSHELL, as_admin(POWERSHELL, job))
+    say(f"This needs an administrator: {job} {name}")
+    unlock()
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    problem, done = "It stopped without saying why.", False
+    with subprocess.Popen(as_admin(STORE, job, name), stdout=subprocess.PIPE, text=True, errors="replace") as work:
+        for line in work.stdout:
+            now = understood(line)
+            if "percent" in now and sys.stderr.isatty():
+                print(f"\r{now['percent']:3} %", end="", file=sys.stderr, flush=True)
+            problem, done = now.get("error", problem), done or bool(now.get("done"))
+    if sys.stderr.isatty():
+        print("\r\033[K", end="", file=sys.stderr)
+    if not done:
+        more = f"\nValcon Store has more apps. Look there with: valcon find {name}" if job == "install" and here("find") else ""
+        raise Stop(f"{plain(problem).rstrip('.')}.{more}")
+    print(f"{name} is {'installed' if job == 'install' else 'removed'}.")
+
+
+def find(args):
+    if not args:
+        raise Stop("What are you looking for? For example: valcon find video editor")
+    if root():
+        raise Stop("Valcon Store is for your own account, so run it without sudo.")
+    os.execv(program("store"), [program("store"), "--find=" + " ".join(args)])
+
+
+def admin(args):
+    if args:
+        raise Stop("For one command, put sudo before it. For an administrator's terminal: valcon admin")
+    if root():
+        raise Stop("You are the administrator here already.")
+    say("In this terminal you are the administrator, so every command can change the whole system. The red name shows it.\n"
+        "Type exit when you are done.")
+    os.execv(SUDO, [SUDO, "-i"])
+
+
+OWN = {"status": status, "update": update, "find": find, "admin": admin,
+       "install": lambda args: change("install", args), "remove": lambda args: change("remove", args)}
+
+
+def overview():
+    print("valcon WORD: control the whole system. You are asked for the password only when it is needed.")
+    for title, tools in TOOLS.items():
+        if shown := [(word, tool) for word, tool in tools.items() if here(word)]:
+            print(f"\n{title}")
+            for word, tool in shown:
+                print(f"  {word:<10} {tool.about}")
+    print("\nMore about one of them: valcon help WORD")
+
+
+def explain(word):
+    if word not in OWN:
+        # These know no --help: they would open a window with it.
+        if word in ("settings", "recon", "client", "sandbox"):
+            print(f"valcon {word}: {ALL[word].about}")
+            return
+        os.execv(program(word), [program(word), *(ALL[word].first if word in ALL else ()), "--help"])
+    print(f"valcon {word}: {ALL[word].about}")
+
+
+def main():
+    word, args = (sys.argv + [""])[1], sys.argv[2:]
+    if word in ("", "-h", "--help") or word == "help" and not args:
+        return overview()
+    if word == "--words":     # for the Tab key
+        print("\n".join(["help", *filter(here, ALL)]))
+        return None
+    wanted = args[0] if word == "help" else word
+    if not re.fullmatch(r"[a-z][a-z-]*", wanted) or not here(wanted):
+        near = difflib.get_close_matches(wanted, filter(here, ALL), 1)
+        say(f"valcon has no word {plain(wanted)!r}." + (f" Did you mean: valcon {near[0]}" if near else " To see them all: valcon"))
+        return 2
+    if word == "help":
+        return explain(wanted)
+    return OWN[word](args) if word in OWN else start(word, args)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Stop as stop:
+        sys.exit(str(stop))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:     # for example: valcon | head -3
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        sys.exit(1)

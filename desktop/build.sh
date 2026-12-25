@@ -246,7 +246,7 @@ if [ "${RECON:-0}" = 1 ]; then
 	find "$c/includes.chroot/usr/lib/valcon-ai" "$c/includes.chroot/usr/lib/valcon-recon" -name __pycache__ -prune -exec rm -r {} +
 	# The "valcon" command comes from the valcon-cli package when the keyring is in the repository;
 	# only without it does Recon bring its own copy, so it is never installed twice.
-	[ "$have_keyring" = 1 ] || install -m 755 "$top/cli/valcon" "$c/includes.chroot/usr/bin/valcon"
+	[ "$have_keyring" = 1 ] || sh "$top/cli/install.sh" "$c/includes.chroot"
 	# What shows older programs in Client mode. It is kept in output-desktop/x11/, and built again when it changes.
 	if ! (cd "$here/recon/x11" && sha256sum *) | cmp -s - "$out/x11/built-from"; then
 		rm -rf "$out/x11" "$work/x11"
