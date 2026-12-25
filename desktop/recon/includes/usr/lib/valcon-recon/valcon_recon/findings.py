@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 
-from valcon_ai.engagement import SEVERITIES
+from valcon_ai.engagement import SEVERITIES, Damaged
 from valcon_ai.text import clean, line
 from valcon_apps import sandbox
 
@@ -112,7 +112,10 @@ def source(origin, only):
 
 def several(space, kind):
     """A second result of this kind came. From now on, only what a result showed tells whether it is the confirmed one."""
-    found = space.findings()
+    try:
+        found = space.findings()
+    except Damaged:
+        return
     kept = [f | {"from": [[*o, ""][:4] if o[:3] == kind else o for o in f["from"]]} if "from" in f else f for f in found]
     if kept != found:
         space.write_findings(kept)

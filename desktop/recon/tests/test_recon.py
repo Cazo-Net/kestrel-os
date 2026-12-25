@@ -928,6 +928,36 @@ class Window(Base):
         w.recon.add_issue(first)
         self.assertEqual([i["reported"] for i in w.recon.issues], [False, True])
 
+    def test_a_damaged_list_of_findings_is_reported_and_kept(self):
+        self.with_issue()
+        w = self.open(None)
+        path = w.space.folder / "findings.json"
+        first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
+        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', "\0" * 40)):
+            with self.subTest(text):
+                path.write_text(text)
+                w.report_button.click()
+                self.assertIn(str(path), self.texts(w))
+                w.pick_issue(1)
+                w.recon.add_issue(first | {"shown": [f"another {n}"]})      # a scan goes on
+                self.assertEqual(len(w.recon.issues), n + 2)
+                w.confirm(w.recon.issues[0])
+                with mock.patch.object(w, "tell") as told:
+                    self.button(w, "Add it").click()
+                self.assertIn("damaged", told.call_args[0][1])
+                self.assertEqual(path.read_text(), text)
+        w.unsaved, w.typing = {}, None
+
+    def test_a_finding_from_a_large_scan_is_added_at_once(self):
+        r = self.with_issue()
+        path = next(self.space.runs_dir.glob("*.txt"))
+        found = path.read_text()
+        path.write_text("".join(json.dumps({"host": "www.example.com", "matched-at": f"https://www.example.com:443/{n}", "response": 'a "b" ' * 90}) + "\n" for n in range(8000)) + found)
+        began = time.monotonic()
+        r.to_report(r.issues[0], "Secrets", "high", "", "")
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.space.findings()[0]["evidence"], "https://www.example.com:443/.env")
+
     def test_a_finding_that_is_too_long_stays_in_the_form(self):
         w = self.open(None)
         w.edit()
