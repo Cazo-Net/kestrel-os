@@ -570,18 +570,25 @@ class Findings(Base):
                      "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu",
                      "email:password\n" + "a@b.test:c\n" * 9 + "d:Hu", "Table: passwords\n[9 entries]\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |", "Table: passwords\n\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |",
                      "Passwords found\n" + "a\n" * 9 + "Hu", '"passwords": [\n' + '"a",\n' * 9 + '"Hu"]', "<th>Password</th>\n" + "<tr><td>a</td></tr>\n" * 9 + "<td>Hu</td>", "USER PASSWORD\n" + "a b\n" * 9 + "c Hu",
-                     "github_pat_11ABCDEFG Hu", "glpat-abcdef Hu", "sk-proj-abc Hu", "rk_live_abc Hu", "npm_abc Hu", "https://hooks.slack.com/services/T0/B0/Hu", "x 9fKq2LmZ8Rt4Vw7Yp3Ns Hu"):
+                     "passwords: [\n\n" + '"a#b",\n\n' * 9 + '"Hu"\n\n]', "<th>Password</th>\n\n" + "<tr><td>a</td></tr>\n\n" * 9 + "<tr><td>Hu</td></tr>", "Passwords\n\n" + "a!b\n\n" * 9 + "Hu",
+                     "SCRAM-SHA-256$4096:Hu", "{SSHA}Hu", "{crypt}Hu", "github_pat_11ABCDEFG Hu", "glpat-abcdef Hu", "sk-proj-abc Hu", "rk_live_abc Hu", "npm_abc Hu", "https://hooks.slack.com/services/T0/B0/Hu", "x 9fKq2LmZ8Rt4Vw7Yp3Ns Hu"):
             with self.subTest(text):
                 self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
         for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
             self.assertEqual(drafts.to_look_at(text), [], text)
         self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b", "c"])
         self.assertEqual(drafts.to_look_at("password\na\nb\nc\nd\n\ne"), ["password", "a", "b", "c", "d"])
+        self.assertEqual(drafts.to_look_at("password\na password:\n\nb"), ["password", "a password:", "b"])
         began = time.monotonic()
         for text in ("github_pat_" + "a1" * 20, "glpat-" + "a1" * 10, "sk-proj-" + "a1-" * 10, "rk_live_" + "a1" * 10, "npm_" + "a1" * 18, "https://hooks.slack.com/services/T01/B01/abcdef12"):
             self.assertNotIn("a1", drafts.mask(text))
             self.assertEqual(drafts.held(text), ["an access key"])
-        for part in ("password\n\n", "a1", "password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+        for text in ("SCRAM-SHA-256$4096:c2FsdHNhbHQ=$c3RvcmVk:c2VydmVy", "{SSHA}c2FsdHNhbHRzYWx0", "$6$salt$abcdefghijkl", "$2b$12$abcdefghijklmnop"):
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["a password hash"], "********"))
+        for text in ("5f4dcc3b5aa765d61d8327deb882cf99", "admin:500:aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c:::"):       # it can also be something else, so it only warns
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["what can be a password hash"], text))
+        self.assertEqual(drafts.to_look_at("a\nbackground: url(data:image/png;base64," + "aA1/" * 900 + ")\nb"), [])
+        for part in ("password\n\n", "password\n\na\n\n", "a1", "password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
             drafts.to_look_at(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
@@ -1261,6 +1268,14 @@ class Window(Screen):
         self.assertEqual(list(w.space.folder.glob("*.pdf")), [])
         self.assertIn("There is no new PDF yet", self.texts(w))
 
+    def test_a_list_with_empty_values_still_makes_a_report(self):
+        self.with_issue()
+        w = self.open(None)
+        (w.space.folder / "findings.json").write_text('[{"title": "x", "target": "www.example.com", "severity": "low", "about": null, "impact": null, "pictures": null, "also": null}]')
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+        opened.assert_called_once()
+
     def test_a_box_shows_its_last_line(self):
         for text in ("पासवर्ड की जाँच\n" * 200 + "x", "password\n" * 200 + "x", "a" * 5000):
             for size in range(8, 17):
@@ -1442,7 +1457,7 @@ class Window(Screen):
         w = self.open(None)
         path = w.space.folder / "findings.json"
         first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
-        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', '[{"title": "x", "target": "y", "severity": "low", "impact": null}]', "\0" * 40)):
+        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', '[{"title": "x", "target": "y", "severity": "low", "proof": 5}]', '[{"title": "x", "target": "y", "severity": "low", "pictures": "a"}]', "\0" * 40)):
             with self.subTest(text):
                 path.write_text(text)
                 w.report_button.click()
