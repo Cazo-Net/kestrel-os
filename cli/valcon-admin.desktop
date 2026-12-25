@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Administrator Terminal
+GenericName=Terminal
+Comment=Control the whole system. Asks for your password
+Exec=/usr/bin/konsole --separate -e /usr/bin/valcon admin
+TryExec=/usr/bin/konsole
+Icon=utilities-terminal
+Categories=Qt;KDE;System;TerminalEmulator;
+Keywords=powershell;command prompt;cmd;admin;administrator;elevated;root;sudo;shell;console;konsole;

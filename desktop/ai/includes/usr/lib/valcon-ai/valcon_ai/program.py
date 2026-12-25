@@ -1,0 +1,76 @@
+"""The rules of a bug bounty program that every scan must keep: its header and its speed.
+
+Recon and the assistant both read them from the client's folder. Recon writes them there.
+"""
+import json
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from .scope import ScopeError
+from .text import line
+
+FILE = "bounty.json"             # the program's rules, in the client's folder
+RATE = 10                        # requests a second, until the hunter enters what the program allows
+TEMPLATES = "/usr/share/nuclei-templates"
+HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
+
+
+@dataclass(frozen=True)
+class Rules:
+    header: str = ""
+    rate: int = RATE
+
+
+def check_header(text):
+    text = text.strip()
+    if text and not HEADER.fullmatch(text):
+        raise ScopeError("Write the header as Name: value, such as X-Bug-Bounty: your-name, without commas")
+    return text
+
+
+def rules_of(saved):
+    rate = saved.get("rate")
+    return Rules(check_header(str(saved.get("header") or "")), rate if type(rate) is int and 1 <= rate <= 1000 else RATE)
+
+
+def unreadable(folder, error):
+    return ScopeError(f"The program's rules in {Path(folder) / FILE} can't be read: {line(error)}")
+
+
+def load(folder):
+    """The rules of the program that a client folder is for, or None if it isn't for one."""
+    try:
+        return rules_of(json.loads((Path(folder) / FILE).read_text()))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, AttributeError) as e:
+        raise unreadable(folder, e) from None
+
+
+def pace(rate):
+    """Nuclei's options for a speed. With -rl alone it sends a second's requests at once, and so up to twice as many in a second."""
+    return ["-rl", "1", "-rld", f"{-(-1000 // rate)}ms"] if rate <= 100 else ["-rl", str(rate // 10), "-rld", "100ms"]
+
+
+def hides_a_request(check):
+    """Whether one of a check's raw requests holds more than one request line."""
+    return any(len(re.findall(r"^ *[A-Z]+ .*HTTP/[\d.]+ *$", raw, re.M)) > 1 for raw in re.split(r"^ *- *\|.*$", check, flags=re.M))
+
+
+def no_header():
+    """Nuclei's options that leave out the checks that can't send a header.
+
+    Nuclei adds it only to plain web requests. Other kinds go out without it, and so do web checks with a digest login,
+    those that send a bare HTTP/1.0 request, and those that hide a second request in the first one (only that one gets it).
+    -ept leaves out a check of one kind, but runs one that mixes kinds, so all of these are looked up and named.
+    """
+    def search(pattern):
+        found = subprocess.run(["grep", "-rlE", "--include=*.yaml", pattern, f"{TEMPLATES}/http", f"{TEMPLATES}/ssl"],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return found.stdout.splitlines()
+    found = search(r"^(tcp|network|javascript|websocket):|^ *digest-username:|^ *GET / HTTP/1\.0$")
+    found += [path for path in search("^ *unsafe: true") if hides_a_request(Path(path).read_text(errors="replace"))]
+    names = [f"{TEMPLATES}/{kind}" for kind in ("network", "javascript", "websocket")] + sorted(set(found))
+    return ["-ept", "tcp,javascript,websocket", "-et", ",".join(names)]

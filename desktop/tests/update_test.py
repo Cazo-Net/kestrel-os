@@ -141,6 +141,8 @@ def main():
             rc, out = vm.sh(f"{admin} check")
             check("One look finds the next update", rc == 0, out[-200:])
         old = versions()
+        own_files = "find /usr/lib/valcon* -type f ! -name '*.pyc' | sort"
+        files = vm.sh(own_files)[1]
         rc, out = vm.sh("apt list --upgradable 2>/dev/null | grep ^valcon", user=USER)
         waiting = {l.split("/")[0] for l in out.splitlines()}
         check("The update is offered", waiting == {n for n, v in offered.items() if old.get(n, v) != v}, " ".join(sorted(waiting)))
@@ -165,6 +167,9 @@ END""")
         check("Its Python files are compiled anew", rc == 0, out[-200:])
         entries = vm.sh("grep -h '^[[:space:]]*linux[[:space:]]' /boot/grub/grub.cfg")[1].splitlines()
         check("The start menu leaves out the check of the clocks", entries and all("tsc=nowatchdog" in l for l in entries), f"{len(entries)} entries")
+        rc, out = vm.sh("ls /etc/apt/preferences.d /etc/apt/sources.list.d; ls /etc/systemd/system/*.wants/thermald.service; /usr/lib/valcon-settings/screen-rest off")
+        check("The firmware for laptops has its source, and thermald waits for the login screen", rc == 0 and "valcon-firmware.pref" in out and
+              "valcon-firmware.sources" in out and out.count("thermald") == out.count("valcon-background.target.wants/thermald") == 1, out.replace("\n", " "))
         points = json.loads(vm.sh("valcon-undo list --json")[1])
         (results / "undo.json").write_text(json.dumps(points, indent=1) + "\n")
 
@@ -172,6 +177,7 @@ END""")
         check("The updated system starts, and its owner logs in", log_in())
         now = vm.sh("cat /proc/cmdline")[1]
         check("It starts without the check of the clocks", "tsc=nowatchdog" in now and "tsc=nowatchdog" not in cmdline)
+        check("The switch for screens that freeze reaches the start", "amdgpu.dcdebugmask=0x410" in now and "amdgpu.dcdebugmask" not in cmdline)
         rc, out = vm.sh("sysctl -n dev.tty.ldisc_autoload net.core.bpf_jit_harden; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
         check("The kernel's settings are in force", out.split() == ["0", "1", "0"], out.replace("\n", " "))
         check("The minimize motion is short", "AnimationDuration=460" in vm.sh("cat /etc/xdg/kwinrc")[1])
@@ -181,6 +187,8 @@ END""")
         check("The module tls loads only in a Linux without its known hole", loaded == ("1" if guard == 0 else "0"), vm.sh("uname -r")[1])
         rc, out = vm.sh("/usr/lib/valcon/older-linux && systemctl cat apt-daily-upgrade.service | grep older-linux")
         check("The older Linux is looked after", rc == 0 and "ExecStartPost" in out, out[-200:])
+        rc, out = vm.sh("cat /proc/sys/kernel/split_lock_mitigate; test -c /dev/ntsync && echo ntsync")
+        check("Linux is set up for games", out.split() == ["0", "ntsync"], out.replace("\n", " "))
         failed = vm.sh("systemctl --failed --plain --no-legend; systemctl --user --failed --plain --no-legend", user=USER)[1]
         check("No service failed", not failed, failed)
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings phone")
@@ -206,7 +214,7 @@ END""")
         check("Going back to before the update is planned", rc == 0, out[-200:])
         restart()
         check("The earlier system starts, and its owner logs in", log_in())
-        check("It has the earlier versions", versions() == old and vm.sh("ls /usr/lib/valcon/module-guard")[0] != 0)
+        check("It has the earlier versions", versions() == old and vm.sh(own_files)[1] == files)
         vm.screenshot("4-gone-back")
     finally:
         vm.proc.kill()
