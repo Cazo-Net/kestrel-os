@@ -339,17 +339,22 @@ class Recon:
 
         A scan of them finds nothing, and would look as if it had tested them. If there is no way to any host, the scan says so itself.
         """
-        first = {}
+        first, other = {}, {}
         for name, h in self.hosts.items():
             h.pop("far", None)
+            h.pop("half", None)
             if self.testable(name):
                 host = parse_host(name)
                 first[name] = str(host.network_address) if is_net(host) else min(h["addresses"], key=lambda a: (":" in a, a))
-        there = ways(set(first.values()))
+                if not is_net(host) and ":" not in first[name] and (six := sorted(a for a in h["addresses"] if ":" in a)):
+                    other[name] = six[0]        # the name also has an address of the other kind
+        there = ways({*first.values(), *other.values()})
         open_ways = {a: own for a, own in there.items() if own}
         for name, a in first.items():
             if open_ways and not there[a]:      # a network too: its first address shows the way to all of it
                 self.hosts[name].update(far=True, chosen=False)
+            elif open_ways and name in other and not there[other[name]]:
+                self.hosts[name]["half"] = True     # what is open only at that address stays unseen
         self.ways = dict(list((open_ways or there).items())[:200])
 
     # CAZO EASM
@@ -751,6 +756,8 @@ class Recon:
             found.insert(0, ("DNS", f"no answer for {silent} name{'' if silent == 1 else 's'}"))
         if far := [n for n, h in self.hosts.items() if h.get("far")]:
             found.append(("Ports", f"this computer has no way to these, so they were not tested: {line(', '.join(far), 300)}"))
+        if half := [n for n, h in self.hosts.items() if h.get("half")]:
+            found.append(("Ports", f"this computer has no way to the IPv6 addresses of these, so only their other addresses were tested: {line(', '.join(half), 300)}"))
         if many := sum(bool(h.get("many")) for h in self.hosts.values()):
             found.append(("Ports", f"only {SHOWN_PORTS} open ports of {many} host{'' if many == 1 else 's'} were looked at, because nearly every port answers"))
         return [(title, why) for title, why in found if why not in ("done", "nothing to do")]
