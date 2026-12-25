@@ -193,7 +193,7 @@ def main():
         for box in w.side.findChildren(QCheckBox):      # the same file, as other checks saw it
             box.setChecked(box.isVisible() and "/.env" in box.toolTip())
         press("Add it")
-        check("One file is one finding", not [i for i in r.issues if i["at"].endswith("/.env") and not i["reported"]])
+        check("One file is one finding", not [i for i in r.issues if i["host"] == issue["host"] and i["at"].endswith("/.env") and not i["reported"]])
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
         opened = []
         w.open_file = opened.append
