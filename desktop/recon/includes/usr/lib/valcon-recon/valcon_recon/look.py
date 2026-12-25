@@ -102,7 +102,7 @@ class Step(QWidget):
         box = QRectF(self.rect())
         if running:
             surface.sheet(paint, box.adjusted(5, 5, -5, -5), tones, 10, 12, warm=.17)
-        inside = box.adjusted(18, 10, -14, 0)
+        inside = box.adjusted(18, 10, -8, 0)
         paint.setFont(self.large)
         measure = QFontMetrics(self.large)
         paint.setPen(tones.loud if self.number != "0" or running else tones.quiet)
@@ -110,7 +110,7 @@ class Step(QWidget):
         wide = measure.horizontalAdvance(self.number)
         paint.setFont(self.middle)
         paint.setPen(tones.soft)
-        room = inside.adjusted(wide + 9, measure.ascent() - QFontMetrics(self.middle).ascent(), 0, 0)
+        room = inside.adjusted(wide + (9 if box.width() > 170 else 6), measure.ascent() - QFontMetrics(self.middle).ascent(), 0, 0)
         paint.drawText(room, Qt.AlignmentFlag.AlignTop, QFontMetrics(self.middle).elidedText(self.title, Qt.TextElideMode.ElideRight, round(room.width())))
         paint.setFont(self.small)
         paint.setPen(ui.warning() if failed else tones.soft if running else tones.quiet)

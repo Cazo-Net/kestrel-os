@@ -8,6 +8,7 @@
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QEvent>
+#include <QHeaderView>
 #include <QItemDelegate>
 #include <QPainter>
 #include <QPainterPath>
@@ -16,6 +17,7 @@
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
+#include <QTableView>
 
 namespace
 {
@@ -251,6 +253,14 @@ public:
                 return part(painter, option->rect, Qt::NoBrush, fieldLine(look), Round);
             }
             break;
+        case PE_PanelItemViewRow:
+            // A table asks for the whole row before it draws its cells, which show themselves that they are chosen.
+            if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && item->state & State_Selected) {
+                QStyleOptionViewItem row(*item);
+                row.state &= ~State_Selected;
+                return QProxyStyle::drawPrimitive(element, &row, painter, widget);
+            }
+            break;
         case PE_PanelItemViewItem:
             // Rows that keep their usual color of words when they are chosen want the light, the others the full accent.
             return viewItem(option, painter, look, widget, option->palette.brush(QPalette::HighlightedText) == option->palette.brush(QPalette::Text));
@@ -362,7 +372,7 @@ public:
             break;
         case CE_HeaderSection:
         case CE_HeaderEmptyArea:
-            return headerSection(option, painter, look);
+            return headerSection(option, painter, look, widget);
         case CE_HeaderLabel:
             // The names of the columns are quieter than what is in them. The one that sorts the list stands out.
             if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option); header && header->sortIndicator == QStyleOptionHeader::None) {
@@ -481,7 +491,11 @@ public:
                 break;
             }
         }
-        return QProxyStyle::subElementRect(element, option, widget);
+        QRect rect = QProxyStyle::subElementRect(element, option, widget);
+        if (element == SE_HeaderLabel) {    // Breeze sets it a little further in than the words of the rows below
+            option->direction == Qt::RightToLeft ? rect.setRight(rect.right() + 3) : rect.setLeft(rect.left() - 3);
+        }
+        return rect;
     }
 
     // The round corners need a little more room before the words than Breeze leaves.
@@ -672,8 +686,14 @@ private:
         // The cells of a row share one shape: only its two ends are round.
         QRectF shape = option->rect;
         const auto place = item ? item->viewItemPosition : QStyleOptionViewItem::OnlyOne;
-        const bool first = place == QStyleOptionViewItem::Beginning || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
-        const bool last = place == QStyleOptionViewItem::End || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        bool first = place == QStyleOptionViewItem::Beginning || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        bool last = place == QStyleOptionViewItem::End || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        if (const auto table = qobject_cast<const QTableView *>(widget); table && item && item->index.isValid()
+            && table->selectionBehavior() == QAbstractItemView::SelectRows) {    // a table does not say where in the row a cell is
+            const int column = table->horizontalHeader()->visualIndex(item->index.column());
+            first = column == 0;
+            last = column == table->horizontalHeader()->count() - 1;
+        }
         const bool mirrored = option->direction == Qt::RightToLeft;
         painter->save();
         painter->setClipRect(option->rect, Qt::IntersectClip);
@@ -691,12 +711,16 @@ private:
     }
 
     // The names of columns stand on the list's own ground, with a line below and a short one between them.
-    static void headerSection(const QStyleOption *option, QPainter *painter, const Look &look)
+    // Where an app takes that ground away, because its list stands on a card, they do not bring it back.
+    static void headerSection(const QStyleOption *option, QPainter *painter, const Look &look, const QWidget *widget)
     {
         const QRectF rect(option->rect);
         const auto header = qstyleoption_cast<const QStyleOptionHeader *>(option);
         const bool upright = header && header->orientation == Qt::Vertical;
-        painter->fillRect(rect, option->palette.brush(QPalette::Base));
+        const auto view = qobject_cast<const QAbstractScrollArea *>(widget);
+        if (!view || view->viewport()->autoFillBackground()) {
+            painter->fillRect(rect, option->palette.brush(QPalette::Base));
+        }
         if (header && (look.hover || look.down)) {
             painter->fillRect(rect, look.layer(look.down ? .12 : .06));
         }
