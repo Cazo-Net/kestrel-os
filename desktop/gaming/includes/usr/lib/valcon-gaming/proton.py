@@ -178,17 +178,22 @@ class Game:
         new.write_text(json.dumps({name: getattr(self, name) for name in ("name", "setup", "start", "played")}, indent=2) + "\n")
         new.replace(self.note)
 
+    def helper(self, name):
+        """True if this program doesn't start the game. The game's own name says nothing, such as Crash Bandicoot's."""
+        own = r"[\W_]*".join(re.escape(sign) for sign in self.name if sign.isalnum())  # files often leave out the spaces
+        return bool(HELPERS.search(re.sub(own, "", name, flags=re.I)))
+
     def programs(self):
         """What the game's installer has put there to start, as names with their files."""
         drive = self.folder / "drive_c"
         found = {}
         for menu in ("users/*/Desktop", "users/*/AppData/Roaming/Microsoft/Windows/Start Menu", "ProgramData/Microsoft/Windows/Start Menu"):
             for file in sorted(place for folder in drive.glob(menu) for place in folder.rglob("*.lnk")):
-                if not HELPERS.search(file.stem):
+                if not self.helper(file.stem):
                     found.setdefault(file.stem, file)
         if not found:
             files = [file for folder in drive.glob("*") if folder.name not in ("windows", "users", "ProgramData")
-                     for file in folder.rglob("*") if file.suffix.lower() == ".exe" and not HELPERS.search(file.stem)
+                     for file in folder.rglob("*") if file.suffix.lower() == ".exe" and not self.helper(file.stem)
                      and file.is_file() and not OWN.intersection(part.lower() for part in file.relative_to(drive).parts)
                      and not any(part.startswith(".") for part in file.relative_to(drive).parts)]  # half unpacked by Battle.net's installer
             for file in sorted(files, key=lambda file: -file.stat().st_size)[:8]:

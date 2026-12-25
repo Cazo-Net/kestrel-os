@@ -942,6 +942,15 @@ class Proton(ContainerCase):
         game, = self.proton.games()
         self.assertEqual((game.start, list(game.programs())), (None, ["Half"]))  # so the window asks
 
+    def test_a_game_can_be_called_like_a_helper(self):
+        game = self.proton.add("Crash Bandicoot", "/setup.exe", True)
+        desktop = game.folder / "drive_c/users/steamuser/Desktop"
+        desktop.mkdir(parents=True)
+        for name in ("Crash Bandicoot", "Uninstall Crash Bandicoot", "Crash Bandicoot Crash Reporter"):
+            (desktop / f"{name}.lnk").touch()
+        self.assertEqual(list(game.programs()), ["Crash Bandicoot"])
+        self.assertFalse(game.helper("CrashBandicoot"))
+
     def test_a_damaged_note_hides_only_its_game(self):
         self.proton.add("One", "/one.exe", False)
         self.proton.add("Two", "/two.exe", False).note.write_text("[]")
