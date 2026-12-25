@@ -4,6 +4,8 @@ from functools import partial
 
 from PySide6.QtWidgets import QFileDialog
 
+import bridges
+import can_run
 import proton
 import steam
 from valcon_apps.scene import Field, Link, Main, Switch, Words
@@ -48,6 +50,14 @@ class ProtonPages:
             text, button = f"{game.name} is not where it was.", Main("Find it", self.find_program)
         elif game.start:
             text, button = f"{game.name} is ready.", Main("Play", self.play)
+            listed = can_run.by_name(game.name)
+            if listed and listed.status in ("refuses", "fails"):  # no part for Linux helps then
+                text += f" {can_run.short(listed)}. What you play alone may still work."
+            elif missing := bridges.missing(game.folder, file):
+                guard = missing[0].guard
+                text = f"{game.name} uses {guard}. Its part for Linux is free and comes from Valve, through Steam. When Steam has it, come back here."
+                button = Main("Get it in Steam", partial(self.open_in_steam, bridges.page(missing[0]), f"It brings {guard}'s part for Linux."))
+                links.insert(0, Link("Play without it", self.play))
         else:
             text = f"{game.name} is not installed yet. When its installer asks where, keep what it says."
             button = Main("Install", self.play)

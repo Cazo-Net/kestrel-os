@@ -1,0 +1,26 @@
+#!/bin/sh
+# Load a kernel module only if the running Linux has the fix for a hole in it. modprobe calls this, see
+# /usr/lib/modprobe.d/valcon-*.conf.
+# usage: module-guard MODULE [KERNEL VERSION]        with a version it only answers
+case $1 in
+	tls) fixed='6.12.122 7.3.9' ;;    # CVE-2026-145930
+	*) echo "module-guard: unknown module" >&2; exit 2 ;;
+esac
+version=${2:-$(uname -r)}
+version=${version%%[!0-9.]*}
+series=${version%.*}
+at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
+
+ok=false newest=0
+for first in $fixed; do
+	[ "$series" != "${first%.*}" ] || ! at_least "$first" "$version" || ok=true
+	newest=${first%.*}
+done
+# Every series after the last one in the list has had the fix from its start.
+[ "$series" = "$newest" ] || ! at_least "$newest" "$series" || ok=true
+
+if ! $ok; then
+	[ -n "${2:-}" ] || echo "valcon: the module $1 stays out, because Linux $version has a known hole in it" > /dev/kmsg 2>/dev/null || true
+	exit 1
+fi
+[ -n "${2:-}" ] || exec /sbin/modprobe --ignore-install "$1"

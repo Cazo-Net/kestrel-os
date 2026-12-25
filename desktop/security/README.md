@@ -75,6 +75,16 @@ A settings application can show the page with `SecurityPage` from
 - Tested in QEMU only. Not tested: real Bluetooth, docking stations, sleep, cameras and
   security keys.
 
+## Kernel modules with a known hole
+
+This works all the time, with the mode on or off. Debian's newest Linux can lack a fix for some days or weeks.
+`/usr/lib/modprobe.d/valcon-*.conf` then sends a module with a published hole through `/usr/lib/valcon/module-guard`, which
+loads it only if the running Linux has the fix. So it opens by itself after the kernel's update.
+
+| Module | Hole | Loads from Linux | Doesn't work until then |
+| --- | --- | --- | --- |
+| `tls` | CVE-2026-145930 | 6.12.122, 7.3.9 | Bonding of network cards, and cards by Chelsio and Netronome for data centers |
+
 ## Test
 
     sudo python3 ../tests/security_test.py
