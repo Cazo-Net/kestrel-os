@@ -23,6 +23,18 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - CVE descriptions come from the nuclei templates on the computer, which the scanning tools bring (`TOOLS=1`).
   Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE
   number that the model brings up from memory is pointed out.
+- After each answer, Valcon looks up the names in it: its own commands, its shortcuts, and the Debian packages in an
+  `apt install`. What does not exist is pointed out under the answer.
+
+## What it knows about Valcon
+
+A small model invents menus and commands when it isn't told them, so the parts that fit a question go to it with the question
+(`knowledge.py`, a keyword search that takes a few milliseconds):
+
+- `includes/usr/share/valcon-ai/knowledge/`: short notes, written by hand, each under 1,500 bytes. **A new or changed part of Valcon
+  needs its line here**, and a question in `test_knowledge`. Any package can add a note.
+- `includes/usr/share/valcon-ai/handbook/`: the documentation of Valcon's website as plain text. Don't edit it. When the website's pages
+  change, run `./handbook.py FOLDER` with the folder that holds them.
 
 A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
 waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
@@ -79,6 +91,7 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_assistant.py     # the rules, with a scripted model
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
+    python3 tests/question_test.py tests/questions.json   # 81 everyday questions to the real model, about an hour on 4 cores
     python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.

@@ -1,36 +1,174 @@
 """What the assistant knows about Valcon itself.
 
 Each .md file in the knowledge folder is one subject: a title, a line of keywords, then the
-text. The best matches for a question go to the model with it. Any package can add files.
+text. Any package can add files. The handbook folder beside it holds the documentation of Valcon's website, which
+handbook.py makes. The parts that match a question best go to the model with it.
 """
+import difflib
+import functools
+import math
 import re
+import shutil
+import subprocess
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
-from . import tools
+from . import sandbox, tools
 
 FOLDER = Path("/usr/share/valcon-ai/knowledge")
 TEMPLATES = Path("/usr/share/nuclei-templates")  # nuclei's checks describe thousands of CVEs
+ROOM = 2600   # characters of notes for one question; a computer without a graphics card reads about 130 a second
+PIECE = 1100  # the longest part of the handbook that goes along as one
+LEAST = 4.5   # below this score, a part has nothing to do with the question
+SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
+INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|]+)+)")
+PACKAGE = re.compile(r"[a-z0-9][a-z0-9.+-]+")  # not an option, and not NAME
 CVE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I)
 
 
+# Words that say nothing about the subject of a question
+COMMON = frozenset("""a about after again all also am an and another any anything are as at be because been before being but by can
+cannot come could did do does doing don done each either else even ever every for from get gets getting give go goes going good got
+had has have having he hello help her here hey him his hi how i if in into is isn it its just know later let like ll look make makes
+many may maybe me might more most much must my need needs new next no not nothing now of off ok on one only or other our out over own
+please put really right same say says see she should so some something still such take tell than thank thanks that the their them then
+there these they thing things this those through to too try trying up us use used using ve very want wanted wants was way we well were
+what when where which while who whole why will with without won work working works would yet you your valcon""".split())
+# What people say, and what Valcon's texts call it
+MEANS = {
+    "app": "program", "application": "program", "software": "program", "uninstall": "remove", "delete": "remove", "exe": "windows program",
+    "msi": "windows program", "wine": "windows program", "hang": "frozen", "hung": "frozen", "froze": "frozen", "freeze": "frozen",
+    "unresponsive": "frozen", "stuck": "frozen", "crash": "frozen", "taskbar": "bar dock", "taskmanager": "monitor processor",
+    "cpu": "processor", "ram": "memory", "gpu": "graphics card", "geforce": "nvidia card", "rtx": "nvidia card", "gtx": "nvidia card",
+    "radeon": "amd card", "fps": "frame", "lag": "slow", "laggy": "slow", "stutter": "slow", "gamepad": "controller", "joystick": "controller",
+    "xbox": "controller", "playstation": "controller", "cheat": "anticheat", "eac": "anticheat", "battleye": "anticheat", "vanguard": "anticheat",
+    "audio": "sound", "speaker": "sound", "headset": "sound microphone", "mic": "microphone", "webcam": "camera", "monitor": "display screen",
+    "resolution": "screen", "wlan": "wifi", "internet": "network", "online": "network", "rollback": "undo back", "revert": "undo back",
+    "snapshot": "undo", "reboot": "restart", "boot": "start", "colour": "color", "dark": "theme", "light": "theme", "tiling": "snap",
+    "clipboard": "copied", "language": "keyboard layout",
+    "arabic": "keyboard layout", "hebrew": "keyboard layout", "russian": "keyboard layout", "german": "keyboard layout", "french": "keyboard layout", "virus": "malware suspicious", "phishing": "suspicious", "attachment": "suspicious",
+    "ssl": "encryption tls", "tls": "encryption", "subdomain": "names domain", "directories": "folders paths", "directory": "folder path",
+    "wordlist": "word list", "sqli": "sqlmap injection", "xss": "scripting dalfox", "revshell": "reverse shell", "listener": "port reverse shell",
+    "lhost": "address vpn", "metasploit": "msfconsole", "msf": "metasploit", "burp": "burp zap", "screenshot": "screenshots picture",
+    "record": "video", "space": "disk full", "clean": "storage", "weird": "suspicious", "strange": "suspicious", "mail": "attachment",
+    "email": "attachment", "dual": "beside windows", "dualboot": "beside windows", "alongside": "beside", "ssd": "drive disk", "pc": "computer", "laptop": "computer", "usb": "stick", "flashdrive": "stick", "encrypted": "encryption"}
+
+
+def stem(word):
+    """A word without its usual endings, so that "stutters" finds "stuttering"."""
+    for end, short in (("ies", "y"), ("ing", ""), ("ed", ""), ("es", "e"), ("s", ""), ("e", "")):
+        if word.endswith(end) and len(word) - len(end) >= 3 and not word.endswith("ss"):
+            word = word[:-len(end)] + short
+    return word[:-1] if len(word) > 4 and word[-1] == word[-2] else word
+
+
+def split(text):
+    text = text.lower()
+    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("task manager", "taskmanager"),
+                     ("next to", "beside"), ("side by side", "beside")):
+        text = text.replace(two, one)
+    return [w for w in re.findall(r"[a-z0-9]+", re.sub(r"n't\b|'\w\b", "", text)) if (len(w) > 1 or w.isdigit()) and w not in COMMON]
+
+
 def words(text):
-    return {w.rstrip("s") for w in re.findall(r"[a-z0-9]{3,}", text.lower())}
+    return [stem(w) for w in split(text)]
 
 
-def topics(folder=FOLDER):
+@dataclass(frozen=True)
+class Section:
+    title: str
+    body: str
+    heads: frozenset  # the words of the title and the keywords, which count more
+    counts: Counter
+    length: int
+
+
+def pairs(found):
+    """Neighbors, so that "lock the screen" is more than a "lock" and a "screen" somewhere."""
+    return [f"{a} {b}" for a, b in zip(found, found[1:])]
+
+
+def section(title, body, keywords="", above=""):
+    lines = [words(line) for line in [above, title, *body.splitlines()]]
+    counts = Counter(w for line in lines for w in line + pairs(line))
+    return Section(f"{above}, {title}" if above else title, body, frozenset(words(f"{title} {keywords}")), counts, sum(map(len, lines)))
+
+
+def pieces(text):
+    """Cut a long section between lines, so that a small model gets the part that matters."""
+    part = ""
+    for line in text.splitlines():
+        if len(part) + len(line) > PIECE and part.count("```") % 2 == 0:
+            yield part
+            part = ""
+        part += line + "\n"
+    if part.strip():
+        yield part
+
+
+@functools.cache
+def sections(folder=FOLDER, handbook=None):
+    """The notes, each as a whole, and the parts of the handbook."""
     found = []
     for path in sorted(folder.glob("*.md")):
         title, keywords, body = path.read_text().split("\n", 2)
-        found.append((title.lstrip("# "), words(title + " " + keywords.partition(":")[2]), body.strip()))
+        found.append(section(title.lstrip("# "), body.strip(), keywords.partition(":")[2]))
+    for path in sorted((handbook or folder.parent / "handbook").glob("*.md")):
+        above = ""
+        for block in re.split(r"^(?=##+ )", path.read_text(), flags=re.M)[1:]:
+            head, _, body = block.partition("\n")
+            title = head.lstrip("# ")
+            if head.startswith("## "):
+                above = title
+            found += [section(title, part.strip(), above="" if title == above else above) for part in pieces(body)]
     return found
 
 
-def lookup(question, folder=FOLDER, limit=2):
-    """Return the text of the subjects that best match a question."""
-    asked = words(question)
-    scored = [(len(asked & keys), title, body) for title, keys, body in topics(folder)]
-    best = sorted((s for s in scored if s[0]), key=lambda s: -s[0])[:limit]
-    return "\n\n".join(f"{title}:\n{body}" for _, title, body in best)
+def rank(question, folder=FOLDER, before=""):
+    """The parts of the notes and the handbook with a word of the question, the best first, as (score, section).
+    before is the question before it, which says what "it" is. This is the usual BM25 ranking, with the words of a
+    title counted extra."""
+    every = sections(folder)
+    known = Counter(w for s in every for w in s.heads | s.counts.keys())
+    single = [w for w in known if " " not in w]
+    wanted = {}
+    for text, share in ((question, 1.0), (before, 0.3)):
+        asked = split(text)[:200]  # a pasted log can be long
+        for word in asked:
+            root = stem(word)
+            others = words(MEANS.get(word) or MEANS.get(root, ""))
+            if root not in known and not others and len(word) > 4 and len(asked) < 40:  # a typing mistake?
+                root = next(iter(difflib.get_close_matches(root, single, 1, 0.82)), root)
+            wanted[root] = max(wanted.get(root, 0), share)
+            for other in others:
+                wanted[other] = max(wanted.get(other, 0), share * 0.6)
+        for pair in pairs([stem(w) for w in asked]):
+            wanted[pair] = max(wanted.get(pair, 0), share * 0.6)
+    average = sum(s.length for s in every) / max(len(every), 1)
+    ranked = []
+    for s in every:
+        score = 0
+        for w, share in wanted.items():
+            n = s.counts[w] + 2 * (w in s.heads)
+            if n:
+                rare = math.log(1 + (len(every) - known[w] + 0.5) / (known[w] + 0.5))
+                score += share * rare * n * 2.2 / (n + 1.2 * (0.6 + 0.4 * s.length / average))
+        if score:
+            ranked.append((score, s))
+    return sorted(ranked, key=lambda r: -r[0])
+
+
+def lookup(question, folder=FOLDER, before="", room=ROOM):
+    """Return the text of the parts that match a question best."""
+    ranked, chosen = rank(question, folder, before), []
+    for score, s in ranked:
+        if score < max(LEAST, ranked[0][0] * 0.45) or len(chosen) == 6:
+            break
+        if len(s.body) <= room or not chosen:
+            chosen.append(f"{s.title}:\n{s.body}")
+            room -= len(s.body)
+    return "\n\n".join(chosen)
 
 
 def cves(text):
@@ -52,6 +190,45 @@ def cve(number):
     """The note about a CVE for the model."""
     return record(number) or (f"There is no record of {number} on this computer. Say that you cannot confirm what it is, "
             "do not describe it, and point the user to https://nvd.nist.gov.")
+
+
+def unknown(answer, folder=FOLDER):
+    """What an answer names that is not there: Valcon's commands and shortcuts, and Debian's packages. A small model makes
+    up names that look right."""
+    text = "\n".join(f"{s.title}\n{s.body}" for s in sections(folder))
+    said = []
+    for name in dict.fromkeys(re.findall(r"(?<![\w/.-])valcon-[a-z]+(?:-[a-z]+)*", answer)):
+        if name not in text and not shutil.which(name, path=sandbox.PATH):
+            said.append(f"there is no command {name}")
+    listed = {keys(k) for k in SHORTCUT.findall(text)}
+    for shortcut in dict.fromkeys(SHORTCUT.findall(answer)):
+        if keys(shortcut) not in listed:
+            said.append(f"{shortcut} is not in Valcon's list of shortcuts (Meta+/ shows it)")
+    # In a command, all names after "install" are packages. In a sentence, only the first is.
+    code = re.findall(r"`+([^`]+)`+", answer)
+    wanted = [n for c in code for names in INSTALL.findall(c) for n in names.split()]
+    wanted += [names.split()[0].rstrip(".,:)") for names in INSTALL.findall(answer)]
+    return said + [f"Debian has no package {n}" for n in missing([n for n in dict.fromkeys(wanted) if PACKAGE.fullmatch(n)][:8])]
+
+
+def keys(shortcut):
+    """A shortcut's keys, whichever way it was written."""
+    return frozenset({"super": "meta", "win": "meta", "windows": "meta"}.get(k, k) for k in re.split(r"\s*\+\s*", shortcut.lower()))
+
+
+def missing(names):
+    """Which of these packages apt does not know. None if this computer has no list of packages yet."""
+    if not names or not shutil.which("apt-cache"):
+        return []
+    try:
+        p = subprocess.run(["apt-cache", "policy", *names, "coreutils"], stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=10, env={"PATH": sandbox.PATH, "LC_ALL": "C.UTF-8"})
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    found = dict(re.findall(r"^(\S+):\n(?:  .*\n)*?  Candidate: (\S+)", p.stdout, re.M))
+    if "http" not in p.stdout:  # the lists were never downloaded, so apt only knows what is installed
+        return []
+    return [n for n in names if found.get(n, "(none)") == "(none)"]
 
 
 def tool_list():

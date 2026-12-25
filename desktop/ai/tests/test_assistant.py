@@ -913,7 +913,9 @@ class SettingsTest(unittest.TestCase):
 
     def test_knowledge(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
-        self.assertEqual(len(knowledge.topics(folder)), len(list(folder.glob("*.md"))))
+        chapters = {s.title.split(",")[0] for s in knowledge.sections(folder)}
+        self.assertGreater(len(chapters), 60)
+        self.assertLess(max(len(s.body) for s in knowledge.sections(folder)), 1500)
         self.assertIn("Valcon Settings", knowledge.lookup("How do I change the theme?", folder))
         for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
                                  ("Where do I keep a client's password?", "Valcon Vault"),
@@ -923,13 +925,50 @@ class SettingsTest(unittest.TestCase):
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
                                  ("How do I open an AppImage that I downloaded?", "Run it with your files"),
                                  ("How do I download a larger model?", "model get NAME"),
-                                 ("An update broke something. How do I undo it?", "valcon-undo back")):
+                                 ("An update broke something. How do I undo it?", "valcon-undo back"),
+                                 ("I hear nothing from my speakers", "Fix it"),
+                                 ("nvidia driver does nothing after reboot, secure boot is on", "Enroll MOK"),
+                                 ("Which driver for a GeForce GTX 1060?", "nvidia-580"),
+                                 ("Can I play Call of Duty here?", "GeForce NOW"),
+                                 ("How do I find virtual hosts with ffuf?", "Host: FUZZ"),
+                                 ("my reverse shell never connects back", "firewall"),
+                                 ("apt says Could not get lock", "another update is running"),
+                                 ("can I run photoshop setup.exe", "Adobe"),
+                                 ("teh printr is not fuond", "Fix it|Printers"),
+                                 ("How do I confirm a SQL injection?", "sqlmap -r")):
             with self.subTest(question):
-                self.assertIn(answer, knowledge.lookup(question, folder))
+                self.assertRegex(knowledge.lookup(question, folder), answer)
         for note in folder.glob("*.md"):  # a small model: two notes go along with a question
             self.assertLess(note.stat().st_size, 1500, note.name)
         self.assertIn("scope.toml", knowledge.lookup("add a target to the scope", folder))
-        self.assertEqual(knowledge.lookup("xyzzy", folder), "")
+        for question in ("xyzzy", "hello", "Thanks!", "explain what a race condition is"):
+            self.assertEqual(knowledge.lookup(question, folder), "", question)
+        self.assertLess(len(knowledge.lookup("windows steam game vpn update disk screen", folder)), 3500)
+        # What "it" is, the question before says
+        self.assertNotIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder))
+        self.assertIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder, "nvidia driver with secure boot"))
+
+    def test_names_that_are_not_there(self):
+        folder = ROOT / "usr/share/valcon-ai/knowledge"
+        with mock.patch.object(knowledge, "missing", lambda names: [n for n in names if n != "htop"]):
+            for answer, wrong in (("Press Meta+Shift+Q, or run `sudo valcon-undo back`. See ~/.config/valcon-foo.", []),
+                                  ("Press Win + E or Super+L", []),
+                                  ("sudo apt update && sudo apt install -y htop", []),
+                                  ("Use apt install NAME", []),
+                                  ("Run valcon-antivirus --all.", ["there is no command valcon-antivirus"]),
+                                  ("Type sudo apt install htop to get it.", []),
+                                  ("```\nsudo apt install htop nvidia-gaming-suite\n```", ["Debian has no package nvidia-gaming-suite"])):
+                with self.subTest(answer):
+                    self.assertEqual(knowledge.unknown(answer, folder), wrong)
+            self.assertRegex(knowledge.unknown("Press Meta+Shift+J.", folder)[0], r"^Meta\+Shift\+J is not in")
+
+    def test_packages_are_looked_up(self):
+        listed = ("coreutils:\n  Installed: 9.7-3\n  Candidate: 9.7-3\n  Version table:\n *** 9.7-3 500\n        500 http://deb.debian.org x\n"
+                  "htop:\n  Installed: (none)\n  Candidate: 3.4\n  Version table:\n     3.4 500\ngone:\n  Installed: (none)\n  Candidate: (none)\n")
+        for output, wrong in ((listed, ["gone", "never"]), (listed.replace("http", "x"), [])):
+            with mock.patch.object(knowledge.subprocess, "run", return_value=mock.Mock(stdout=output)), \
+                    mock.patch.object(knowledge.shutil, "which", return_value="/usr/bin/apt-cache"):
+                self.assertEqual(knowledge.missing(["htop", "gone", "never"]), wrong)
 
 
 class Server(http.server.BaseHTTPRequestHandler):
