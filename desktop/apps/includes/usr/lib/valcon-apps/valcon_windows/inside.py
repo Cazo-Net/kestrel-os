@@ -6,6 +6,7 @@
 import base64
 import contextlib
 import ctypes
+import filecmp
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import pathlib
 import queue
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -27,6 +29,8 @@ DRIVE = HOME / ".wine/drive_c"
 LOG = HOME / "last.log"
 NO_SCREEN = 3
 EARLY = 20   # seconds; an error after that is the program's own business
+LATE = 120   # what ran that long has worked, even if it crashed in the end
+LEFT = 10   # how long the helpers of a crashed program may go on without a window
 # Name, Windows version, more environment. The first is for nearly all; each other one has helped some program.
 WAYS = {"Windows 10": (None, {}), "Windows 7": ("win7", {}), "Windows XP": ("winxp64", {}), "Windows 10 without 3D": (None, {"WINED3D_CONFIG": "renderer=gdi"})}
 MENUS = ("users/*/AppData/Roaming/Microsoft/Windows/Start Menu", "ProgramData/Microsoft/Windows/Start Menu", "users/*/Desktop")
@@ -49,10 +53,13 @@ FONTS |= {f"Noto Sans {script}": names for script, names in {
     "Telugu": ("Gautami",), "Kannada": ("Tunga",), "Malayalam": ("Kartika",), "Sinhala": ("Iskoola Pota",), "Georgian": ("Sylfaen",), "Ethiopic": ("Nyala",),
     "Khmer": ("DaunPenh",), "Lao": ("DokChampa",), "Myanmar": ("Myanmar Text",), "Thaana": ("MV Boli",)}.items()}
 # Some programs only look into the folder of fonts and don't ask Windows, such as BleachBit. It is empty in Wine. These are copies, and few:
-# with links to Tahoma there, Geany stayed black and Sigil crashed.
-FONT_FILES = {"arial.ttf": "LiberationSans-Regular.ttf", "arialbd.ttf": "LiberationSans-Bold.ttf", "cour.ttf": "LiberationMono-Regular.ttf",
-              "couri.ttf": "LiberationMono-Italic.ttf",   # Lapce crashes if there is no slanted letter at all
-              "times.ttf": "LiberationSerif-Regular.ttf"}
+# with links to Tahoma there, Geany stayed black and Sigil crashed. The third part is the font's own name: Wine takes a font from this folder
+# in place of the system's, but leaves it out of the list of fonts that newer programs read, so that Chromium found only slanted letters.
+FONT_FILES = {"arial.ttf": ("LiberationSans-Regular.ttf", "Liberation Sans"), "arialbd.ttf": ("LiberationSans-Bold.ttf", "Liberation Sans Bold"),
+              "cour.ttf": ("LiberationMono-Regular.ttf", "Liberation Mono"),
+              "couri.ttf": ("LiberationMono-Italic.ttf", "Liberation Mono Italic"),   # Lapce crashes if there is no slanted letter at all
+              "times.ttf": ("LiberationSerif-Regular.ttf", "Liberation Serif")}
+FONT_LISTS = [rf"HKEY_LOCAL_MACHINE\Software\{part}Microsoft\Windows NT\CurrentVersion\Fonts" for part in ("", "Wow6432Node\\")]
 POWERSHELL = r"PowerShell\1\ShellIds\Microsoft.PowerShell"
 SETTINGS = {
     r"HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements": {name: ours for ours, names in FONTS.items() for name in names},
@@ -64,9 +71,10 @@ SETTINGS = {
 }
 # What single programs need with Wine, by the beginning of their name.
 ALONE = {"gnucash": {"PANGOCAIRO_BACKEND": "fc"},   # text: its letters lie on each other
-         "jabref": {"JAVA_TOOL_OPTIONS": "-Dprism.order=sw"},   # picture: Direct3D makes it crash at some starts
+         # Picture: Direct3D makes it crash at some starts. Web pages in it: their faster way ends it without a word at every second start.
+         "jabref": {"JAVA_TOOL_OPTIONS": "-Dprism.order=sw -Dcom.sun.webkit.useJIT=false"},
          "jadx": {"JAVA_TOOL_OPTIONS": "-Dflatlaf.useWindowDecorations=false"},   # window: Wine's title bar covers its menu
-         "supersonic": {"WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d;smtc="},   # sound keys: its part for them wants more of Windows
+         "supersonic": {"WINEDLLOVERRIDES": "smtc="},   # sound keys: its part for them wants more of Windows
          "musescore": {"QSG_RHI_BACKEND": "opengl"}}   # picture: it stands still with Direct3D
 # Proton brings libraries of its own, and takes the old way to 32-bit programs unless it is told, which the seal refuses.
 PROTON = {"WINEARCH": "wow64", "LD_LIBRARY_PATH": "/wine/lib/x86_64-linux-gnu", "WINEDLLPATH": "/wine/lib/vkd3d:/wine/lib/wine", "XLOCALEDIR": "/wine/share/X11/locale",
@@ -77,7 +85,7 @@ PROTONS_3D = [pathlib.Path(f"/wine/lib/wine/{part}/{kind}-windows/{name}.dll") f
               (("dxvk", ("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi")), ("vkd3d-proton", ("d3d12", "d3d12core"))) for name in names for kind in ("x86_64", "i386")]
 WORDS = {"imageglass": ["/ShouldUseExplorerSortOrder=false"],   # it asks Windows' own file manager, which isn't there, and ends
          "systeminformer-": ["-install", "-silent"]}   # the pages of its setup crash
-CRASHED = re.compile(r"wine: Unhandled (page fault|exception)")
+CRASHED = re.compile(r"wine: Unhandled (page fault|exception|stack overflow|illegal instruction|division by zero)")
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}   # what every Windows has
 
 
@@ -96,10 +104,11 @@ def keep(note, usual, key, name, value, kind="REG_SZ"):
         setting(keyboard.NOTES, f"Valcon {note}", value)
 
 
-def log_end():
-    """The last words of the program. Some write hundreds of MB."""
+def log_end(since=0):
+    """The last words of the program, from a place in its log on. Some write hundreds of MB."""
     with LOG.open("rb") as log:
-        log.seek(max(0, LOG.stat().st_size - 100000))
+        size = LOG.stat().st_size
+        log.seek(max(since if since <= size else 0, size - 100000))   # the log is emptied when it grows too large
         return log.read().decode("utf-8", "replace")
 
 
@@ -200,15 +209,18 @@ def settings():
     note = hashlib.sha256(repr((SETTINGS, FONT_FILES)).encode()).hexdigest()
     if keyboard.noted(HOME, "settings") == note:
         return
-    for name, ours in FONT_FILES.items():
+    listed = {}
+    for name, (ours, title) in FONT_FILES.items():
         file = DRIVE / "windows/Fonts" / name
-        if not file.exists():   # a program may have brought the real one
-            for folder in ("", "truetype/liberation/"):   # seal.fonts() has them all in one folder
-                with contextlib.suppress(OSError):
+        for folder in ("", "truetype/liberation/"):   # seal.fonts() has them all in one folder
+            with contextlib.suppress(OSError):
+                if not file.exists():   # a program may have brought the real one
                     shutil.copyfile(f"/usr/share/fonts/{folder}{ours}", file)
-                    break
+                if filecmp.cmp(f"/usr/share/fonts/{folder}{ours}", file, shallow=False):
+                    listed[f"{title} (TrueType)"] = name
+                break
     lines = ["REGEDIT4"]
-    for key, values in [*SETTINGS.items(), (keyboard.NOTES, {"Valcon settings": note})]:
+    for key, values in [*SETTINGS.items(), *((key, listed) for key in FONT_LISTS), (keyboard.NOTES, {"Valcon settings": note})]:
         lines += ["", f"[{key}]", *('"{}"={}'.format(name, f"dword:{value:08x}" if isinstance(value, int) else '"{}"'.format(value.replace("\\", "\\\\")))
                                     for name, value in values.items())]
     file = HOME / "settings.reg"
@@ -265,6 +277,8 @@ class Screen:
 
 
 class Starter:
+    crashed = False
+
     def __init__(self):
         self.screen, self.lock, self.told, self.known = Screen(), threading.Lock(), threading.Lock(), None
         self.quiet = []   # what ended at once, without an error and without a window
@@ -308,8 +322,10 @@ class Starter:
             return self.answers.get()
 
     def attempt(self, command, environment, folder, worked, console=False):
-        """Start it. "worked" if it showed a window or ran for a while, "quiet" if it ended at once without an error, and else nothing."""
+        """Start it. "worked" if it showed a window or ran for a while, "quiet" if it ended at once without an error, and else nothing.
+        self.crashed says whether it crashed without ever showing a window."""
         before, others, began, seen, asked = self.windows(), running(), time.monotonic(), False, False
+        since, ended, self.crashed = LOG.stat().st_size, None, False
         if self.drawn_by_the_processor():
             environment = {"QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu", **environment}
         with LOG.open("ab") as log:
@@ -324,10 +340,23 @@ class Starter:
                     self.get_net(lacks, late=True)
                 if LOG.stat().st_size > 50 << 20:
                     os.truncate(LOG, 0)
+                if not seen and ended is None and program.poll() is not None:
+                    ended = time.monotonic()
+                if not seen and ended and time.monotonic() - ended > LEFT:
+                    ended = 0   # look once
+                    if CRASHED.search(log_end(since)):   # its helpers would wait for it for ever: programs with a web page of Microsoft's Edge
+                        for process in running() - others:
+                            with contextlib.suppress(OSError, ValueError):
+                                os.kill(int(process), signal.SIGKILL)
+                        break
                 time.sleep(.3)
-        if seen or before or time.monotonic() - began > EARLY:   # with a window open, a second start only tells the first one
+        lasted = time.monotonic() - began
+        if seen or before or lasted > LATE:   # with a window open, a second start only tells the first one
             return "worked"
-        return "" if program.returncode else "worked" if console else "quiet"
+        self.crashed = bool(CRASHED.search(log_end(since)))   # the window that Wine shows about a crash can stay longer than EARLY
+        if lasted > EARLY and not self.crashed:
+            return "worked"
+        return "" if program.returncode or self.crashed else "worked" if console else "quiet"
 
     def start(self, order):
         """Try the ways to run a program, the one that worked last time first."""
@@ -346,6 +375,8 @@ class Starter:
         def of(table):
             return next((what for start, what in table.items() for title in (name, os.path.basename(path)) if title.lower().startswith(start)), None)
         alone = {} if proton() else of(ALONE) or {}
+        if "WINEDLLOVERRIDES" in alone:   # besides the seal's own
+            alone = {**alone, "WINEDLLOVERRIDES": ";".join(filter(None, (os.environ.get("WINEDLLOVERRIDES"), alone["WINEDLLOVERRIDES"])))}
         if not order.get("console"):
             command += of(WORDS) or []
             if kind == "exe" and squirrel(path):   # the moving picture that they show crashes with some, and leaves half a program behind
@@ -368,7 +399,7 @@ class Starter:
                     self.say(event="worked", program=order.get("program"), way=way, icon=icon(pathlib.Path(path)) if order.get("icon") and kind == "exe" else "")
             rest = os.path.dirname(path), worked, order.get("console")
             ended = self.attempt(command, more, *rest)
-            if ended != "worked" and CRASHED.search(log_end()):
+            if ended != "worked" and self.crashed:
                 # Many installers (electron-builder's until 2026) read past the end of their memory, which goes well or not by the size of the environment.
                 ended = self.attempt(command, {**more, "VALCON_ROOM": "x" * 1000}, *rest)
             for _ in range(2):   # it may name another version once there is one

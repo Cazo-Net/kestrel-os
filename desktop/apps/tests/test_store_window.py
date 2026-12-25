@@ -413,6 +413,8 @@ class TestWindow(unittest.TestCase):
         self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
 
     def test_another_app_asks_for_a_search(self):
+        self.w.come("updates")
+        self.assertEqual(self.w.stack.currentWidget().tab, "Updates")
         self.w.come("find=Slow")
         self.assertEqual((self.w.place(), self.w.find.text()), ("search", "Slow"))
 

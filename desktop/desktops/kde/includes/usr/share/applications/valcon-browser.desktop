@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Comment=Open the web browser that is set as default
+Exec=valcon-browser
+Icon=internet-web-browser
+Categories=Network;
+NoDisplay=true

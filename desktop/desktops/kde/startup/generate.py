@@ -25,7 +25,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
 SCENE = scene.Scene(sys.argv[2])
 MARK = SCENE.mark
-ROUND = [SCENE.light(number) for number in range(scene.ROUND)]
+LIGHTS = [SCENE.light(number) for number in range(scene.LAST + 1)]
 
 
 def entry(name, size):
@@ -38,7 +38,7 @@ def entry(name, size):
 
 def box():
     """The part of the scene where the falcon is, and its place. All its pictures have this size."""
-    picture = levels(np.maximum.reduce([MARK, *ROUND]))
+    picture = levels(np.maximum.reduce([MARK, *LIGHTS]))
     rows, columns = picture.any(1).nonzero()[0], picture.any(0).nonzero()[0]
     return (slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)), (columns[0], rows[0])
 
@@ -72,7 +72,7 @@ def on_black(themes, t):
 def filled(file, colors={}):
     """One of the files beside this one, with its @values@ filled in."""
     values = {"WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "NAME_Y": scene.NAME_Y, "PER_SECOND": scene.PER_SECOND,
-              "ROUND": scene.ROUND, "AWAKE": scene.AWAKE, "MARK_X": PLACE[0], "MARK_Y": PLACE[1], **colors}
+              "ROUND": scene.ROUND, "BEGIN": scene.BEGIN, "LAST": scene.LAST, "MARK_X": PLACE[0], "MARK_Y": PLACE[1], **colors}
     content = (HERE / file).read_text()
     for key, value in values.items():
         content = content.replace(f"@{key}@", str(value))
@@ -86,7 +86,7 @@ def boot_screen(themes):
         folder.mkdir(parents=True, exist_ok=True)
     cut(pieces, "mark", MARK[FALCON])
     cut(pieces, "entry", field())
-    for number, light in enumerate(ROUND):
+    for number, light in enumerate(LIGHTS):
         cut(pieces, number, light[FALCON])
     (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
     for slug, t in themes.items():
@@ -114,7 +114,7 @@ def boot_screen(themes):
 
 def header():
     """What boot-end.c and loading.c need to know of the pictures."""
-    lines = [f"#define {key} {getattr(scene, key)}" for key in ("WIDTH", "HEIGHT", "PER_SECOND", "ROUND", "AWAKE")]
+    lines = [f"#define {key} {getattr(scene, key)}" for key in ("WIDTH", "HEIGHT", "PER_SECOND", "ROUND", "BEGIN", "LAST")]
     lines += [f"#define MARK_X {PLACE[0]}", f"#define MARK_Y {PLACE[1]}"]
     return "\n".join(lines) + "\n"
 

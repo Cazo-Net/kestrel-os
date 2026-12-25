@@ -5,7 +5,7 @@ The desktop is KDE Plasma. The logo, wallpapers, launcher, window frames, start 
 - Launcher: opens with the falcon in the bar or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
 - Workspaces: four separate desktops, so that each part of a job can have its own.
 ## Startup and shutdown
-One picture carries the whole start. A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.
+One picture carries the whole start. Light draws the falcon once, and it stays lit until the desktop is ready, also while Valcon asks for the password of an encrypted disk. A soft gleam that passes over it shows that the computer works. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.
 A short sound plays when the desktop opens. Turn it off in Valcon Customize.
 ## The first login
 A short tour opens. You choose a theme, learn the main shortcuts and meet Valcon's apps. Press Escape to skip it. To see it again, type `tour` in the launcher.
@@ -26,7 +26,7 @@ A theme changes the wallpaper, the colors and the terminal together. Or choose f
 - Performance: on an older computer, one switch turns off animations, blur and file indexing.
 ## Settings
 Press Meta+X for a small panel with what you change often: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Valcon Settings has the rest, in eight groups with a search field.
-- Rare settings stay out of the way. They appear when you turn on Show advanced settings, and the search always finds them.
+- Rare settings stay out of the way. They appear when you turn on Advanced settings, and the search always finds them.
 - Every page is listed in the chapter about Settings.
 - The firewall is on from the start. It refuses connections from other computers. If a test needs an open port, open it under Security.
 - It asks for your password before it changes something for the whole computer.

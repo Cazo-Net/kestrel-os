@@ -4,7 +4,7 @@
 == Open
 services][org.kde.konsole.desktop	_launch	Terminal
 services][valcon-files.desktop	_launch	Files
-services][firefox-esr.desktop	_launch	Browser
+services][valcon-browser.desktop	_launch	Browser
 valcon	search	Search for anything
 services][valcon-customize.desktop	_launch	Customize the desktop
 services][valcon-settings.desktop	_launch	All settings

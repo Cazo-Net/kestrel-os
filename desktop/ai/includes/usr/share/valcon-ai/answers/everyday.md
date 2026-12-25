@@ -95,8 +95,8 @@ What opens when you click an email address: Valcon Settings (Meta+Shift+X), Syst
 
 ## Which browser does Valcon have, and can I change it?
 Keywords: default browser, change browser, standard browser, firefox, chrome, chromium, brave, edge, install browser, web browser, internet browser, internet explorer, open links with
-Firefox, in Debian's long-term version (ESR). Meta+B opens it. Others, such as Chrome or Brave, are in Valcon Store.
-To make another one the default, install it first. Then open Valcon Settings (Meta+Shift+X), System, Apps, and choose it under "Default programs", beside "Web browser". Links from other programs open there from then on. Meta+B still opens Firefox.
+Firefox, in Debian's long-term version (ESR). Meta+B opens the default browser. Others, such as Chrome or Brave, are in Valcon Store.
+To make another one the default, install it first. Then open Valcon Settings (Meta+Shift+X), System, Apps, and choose it under "Default programs", beside "Web browser". Links from other programs and Meta+B open it from then on. Accounts made before this change keep Meta+B on Firefox.
 Bookmarks and passwords don't move by themselves: use the import function of the new browser. Security mode protects only Firefox, not other browsers.
 
 ## My browser passwords are gone after a new installation
@@ -208,9 +208,9 @@ Before you give up, try the keyboard language and Caps Lock, and look where you 
 
 ## How do I delete a vault?
 Keywords: delete vault, remove vault, erase vault, get rid of vault, old vault, destroy vault, delete vault without password, vault folder, empty vault
-Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. Valcon Vault has no button for it, but a vault is a folder:
-- Lock the vault or close Valcon Vault.
-- In Valcon Files, open `Vaults` in your home folder and delete the folder with the vault's name. You don't need the password for this. Then empty the trash.
+Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. - Open Valcon Vault and choose the vault. If it is open, lock it first.
+- Where it asks for the password, press "Delete", then "Move to the trash". You don't need the password for this.
+- Empty the trash. Until then the vault is still there, locked.
 A client's vault from Client mode is in `~/engagements/NAME/vaults`. Older copies can still be in your backups.
 To delete a single entry, open the vault and press the button with the tip "Delete this entry".
 
@@ -253,7 +253,7 @@ If Valcon replaced Windows, install Windows from Microsoft's stick. That deletes
 
 ## My backups take too much space. Can I delete old ones?
 Keywords: delete old backups, backup disk full, backup too big, clean up backups, free space on backup disk, remove backups, how many backups are kept, not enough space for backup, prune
-You can't delete single old backups in Valcon Backup, but it removes old ones by itself after each new one. It keeps all of the last 2 days, then one for each of 14 days, 8 weeks and 24 months. Only what changed takes new space.
+Yes. In Valcon Backup, press "Restore files", choose a backup in the list "Backups" and press "Delete backup". Files that are only in that backup are gone for good. Valcon also removes old ones by itself. It keeps all of the last 2 days, then one for each of 14 days, 8 weeks and 24 months. Only what changed takes new space.
 To need less, press "Leave out a folder", for example for games or videos. The space comes back slowly, as the older backups go.
 To start over, delete the folder "Valcon Backup" on the disk. That destroys every backup in it for good, those of other computers too. Then choose "More", "Use another disk or server", pick the disk, and make a new backup at once.
 

@@ -18,6 +18,10 @@ TEMPLATES = "/usr/share/nuclei-templates"
 # no such tag, so LEFT_OUT names them. "instrusive" is how some checks spell it.
 NEVER = "dos,fuzz,intrusive,instrusive,default-login,brute-force,bruteforce"
 LEFT_OUT = "/usr/share/valcon-ai/checks-left-out.txt"
+# What nuclei knows a server by that slowed or blocked the scan. It reports that under this name.
+BLOCKED = "/usr/lib/valcon-recon/valcon_recon/blocked.yaml"
+BLOCKING = "valcon-blocked"
+SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")     # and what it says about a host that it gave up on
 WRONG = "minecraft-enum"     # takes Redis, memcached and Cassandra for a game server
 # Databases, containers and control panels that are often open by mistake. naabu's list of common ports misses most of them, even
 # the one of 1,000. Ports of machines in factories and hospitals are left out on purpose, as some of those can't stand a scan.
@@ -60,8 +64,12 @@ def load(folder):
 
 
 def pace(rate):
-    """Nuclei's options for a speed. With -rl alone it sends a second's requests at once, and so up to twice as many in a second."""
-    return ["-rl", "1", "-rld", f"{-(-1000 // rate)}ms"] if rate <= 100 else ["-rl", str(rate // 10), "-rld", "100ms"]
+    """Nuclei's options for a speed. With -rl alone it sends a second's requests at once, and so up to twice as many in a second.
+
+    Parts of eleven tenths fall within a second. It doesn't count a request that it repeats, so where a server drops requests it
+    would send twice as many as it may.
+    """
+    return [*(["-rl", "1", "-rld", f"{-(-1000 // rate)}ms"] if rate <= 100 else ["-rl", str(rate // 11), "-rld", "100ms"]), "-retries", "0"]
 
 
 def hides_a_request(check):
@@ -99,6 +107,14 @@ def tries_a_list():
                            capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.splitlines()
     return sorted(re.search(r"^id: *(\S+)", text, re.M)[1] for text in (Path(path).read_text(errors="replace") for path in found)
                   if "stop-at-first-match: true" in text)
+
+
+def looks_behind():
+    """The web checks that ask for the front page and follow it to another one, such as a login page. Scans don't let nuclei follow anything."""
+    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", "^ +(host-)?redirects: true", f"{TEMPLATES}/http"],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.splitlines()
+    return sorted(re.search(r"^id: *(\S+)", text, re.M)[1] for text in (Path(path).read_text(errors="replace") for path in found)
+                  if re.search(r"""^ *- *["']?\{\{BaseURL\}\}/?["']? *$|^ *GET / HTTP/""", text, re.M))
 
 
 def harmless():

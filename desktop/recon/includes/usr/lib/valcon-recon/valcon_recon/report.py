@@ -75,8 +75,11 @@ def number(n, thing):
 
 
 def was_tested(recon, name):
+    """Whether its ports were looked for: True, "in part" if that step did not end well, or False."""
     h = recon.hosts[name]
-    return h["chosen"] and h["state"] == "live" and "ports" in recon.done
+    if not (h["chosen"] and h["state"] == "live" and "ports" in recon.done) or h.get("far"):     # far: the tester's computer has no way to it
+        return False
+    return True if recon.done["ports"] == "done" else "in part"
 
 
 def tested(recon):
@@ -84,7 +87,8 @@ def tested(recon):
     names = [n for n in recon.hosts if was_tested(recon, n)]
     networks = sum(bool(recon.hosts[n].get("network")) for n in names)
     parts = [number(len(names) - networks, "host")] if len(names) > networks or not networks else []
-    return " and ".join(parts + ([number(networks, "network")] if networks else []))
+    part = " in part" if names and any(was_tested(recon, n) == "in part" for n in names) else ""
+    return " and ".join(parts + ([number(networks, "network")] if networks else [])) + part
 
 
 def day(when):
@@ -94,7 +98,7 @@ def day(when):
 def period(space, recon):
     """When the test took place, from the first run to the last."""
     runs = [r for r in space.runs() if r["targets"]]
-    times = [datetime.datetime.fromisoformat(r[k]) for r in runs for k in ("started", "ended")] or \
+    times = [datetime.datetime.fromisoformat(r[k]) for r in runs for k in ("started", "ended") if r.get(k)] or \
             [datetime.datetime.fromisoformat(recon.started) if recon.started else datetime.datetime.now()]
     first, last = day(min(times)), day(max(times))
     return first if first == last else f"{first} to {last}"
@@ -223,7 +227,7 @@ def body(space, recon, summary, brand, shots=None, pages=None):
 
     out.append("<h1>Limits</h1><p>This report describes the systems as they were when the runs below took place. Automated checks find known "
                "weaknesses only, and checks that are known to crash a service, change something or log in with default passwords were left out. UDP ports were not scanned.</p>")
-    unfinished = [f"{x.title}: {recon.done.get(x.key, 'not run')}" for x in STAGES if recon.done.get(x.key) not in ("done", "nothing to do")]
+    unfinished = [f"{title}: {why}" for title, why in recon.unfinished()]
     if unfinished:
         out.append(f"<p><b>Not complete.</b> {text('; '.join(unfinished), 1500)}. There may be more to find.</p>")
 
@@ -232,9 +236,9 @@ def body(space, recon, summary, brand, shots=None, pages=None):
     for name in sorted(recon.hosts, key=sort_name):
         h = recon.hosts[name]
         done = was_tested(recon, name)
-        state = "Tested" if done else "Not tested" if h["state"] == "live" else STATES[h["state"]]
+        state = "Tested in part" if done == "in part" else "Tested" if done else "Not tested: no way to it" if h.get("far") else "Not tested" if h["state"] == "live" else STATES[h["state"]]
         ports = text(", ".join(sorted(h["ports"], key=int))) or ("Listed by host" if h.get("network") else "None found")
-        rows.append([text(name), state, ports if done else ""])
+        rows.append([text(name), state, ports + (" and more" if h.get("many") else "") if done else ""])
     out.append(table(["Host", "State", "Open ports"], rows, [45, 30, 25]))
 
     out += ["<h1>What was run</h1>", "<p>Times are the tester's local time. The full output of each run is kept with the tester.</p>"]

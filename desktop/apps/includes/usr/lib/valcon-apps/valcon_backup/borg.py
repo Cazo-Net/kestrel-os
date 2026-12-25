@@ -398,10 +398,14 @@ class Repo:
     def delete(self, archive):
         self.run("delete", archive=archive)
 
+    def give_back(self):
+        """Give the space of deleted backups back."""
+        self.run("compact")
+
     def thin_out(self, prefix):
         """Delete old backups of this computer only, and give their space back."""
         self.run("prune", f"--glob-archives={prefix}*", *KEEP)
-        self.run("compact")
+        self.give_back()
 
     def test(self, archive, note=None):
         """Read and decrypt everything in a backup, without writing it anywhere."""

@@ -853,7 +853,7 @@ class Window(hub.Hub, QMainWindow):
         # What the user added comes before what the image brought along.
         added = {a["key"] for s, r in self.installed if s == "flathub" and (a := self.catalog.by_ref(s, r))} | {a["key"] for a in self.windows}
         mine |= {a["key"]: a for a in self.windows}
-        page.add(26, self.title("My apps"), 2, self.note("Debian's apps are updated together with the system." if mine else "Apps that you install are found here."), 8)
+        page.add(26, self.title("My apps"), 2, self.note("Debian's apps and the system have their updates in Valcon Settings, under Updates." if mine else "Apps that you install are found here."), 8)
         page.mine = self.grid(page, sorted((a for a in mine.values() if a["key"] not in apps), key=lambda a: (a["key"] not in added, a["name"].lower())))
 
     def redraw_updates(self):
@@ -1329,6 +1329,8 @@ class Window(hub.Hub, QMainWindow):
         elif page.startswith("find="):
             self.find.setText(page[5:][:100])
             self.search()
+        elif page == "updates":
+            self.show_mine()
         elif page == "hub":
             self.show_tab("Hub")
         ui.to_front(self, token)

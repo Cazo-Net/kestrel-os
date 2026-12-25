@@ -23,10 +23,6 @@ LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p
 CORRECTIONS = {  # what the page says: what it should say
     "reads the whole disk and names damaged files. Valcon does":
         "reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does",
-    # Until the switch has its new name in the system (pull request 221)
-    "turn on Advanced settings, and the search": "turn on Show advanced settings, and the search",
-    "Some settings are hidden until you turn on Advanced settings at the bottom left.":
-        "Advanced settings are hidden until you turn on Show advanced settings.",
     # The look since Valcon 0.2.0. The website shows it when that version is out.
     "Restart the bar and the dock.":
         "Restart the bar.",
@@ -52,6 +48,8 @@ CORRECTIONS = {  # what the page says: what it should say
         "- Hide the bar: It appears when the mouse reaches the edge",
     "- Place of the dock:":
         "- Place of the bar:",
+    "A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready.":
+        "Light draws the falcon once, and it stays lit until the desktop is ready, also while Valcon asks for the password of an encrypted disk. A soft gleam that passes over it shows that the computer works.",
     "### The bar or the dock is gone or stuck":
         "### The bar is gone or stuck",
     "- The bar at the top may be hidden. Move the mouse to the upper edge.\n- The dock makes room when a window needs its place.":

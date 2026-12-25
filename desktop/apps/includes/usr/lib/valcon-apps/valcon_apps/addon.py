@@ -12,7 +12,7 @@ import select
 import subprocess
 import threading
 
-RECORDS = pathlib.Path("/var/lib/valcon-gaming"), pathlib.Path("/var/lib/valcon-graphics")  # one file for each add-on
+RECORDS = pathlib.Path("/var/lib/valcon-gaming"), pathlib.Path("/var/lib/valcon-graphics"), pathlib.Path("/var/lib/valcon-engines")  # one file for each add-on
 
 
 class Problem(Exception):

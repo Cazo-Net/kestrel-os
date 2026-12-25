@@ -205,7 +205,7 @@ class Window(QWidget):
         self.undo_button = None
         self.leaving, self.down = [], False  # workers that are still ending; whether the model could not run
         self.setWindowTitle(settings["name"])
-        self.setWindowIcon(QIcon.fromTheme("valcon", QIcon(LOGO)))
+        self.setWindowIcon(QIcon.fromTheme("valcon-ai", QIcon(LOGO)))
         self.setMinimumSize(380, 320)
         self.resize(760, 700)
 
@@ -469,7 +469,7 @@ class Window(QWidget):
             if badge:
                 b = QLabel(objectName="badge", alignment=Qt.AlignmentFlag.AlignCenter)
                 b.setFixedSize(38, 38)
-                b.setPixmap(QIcon.fromTheme("valcon", QIcon(LOGO)).pixmap(24, 24))
+                b.setPixmap(QIcon.fromTheme("valcon-ai", QIcon(LOGO)).pixmap(24, 24))
                 row.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
             else:
                 row.addSpacing(50)

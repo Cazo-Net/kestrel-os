@@ -1,5 +1,7 @@
 #include "nearby.h"
 
+#include <QFile>
+#include <QJsonDocument>
 #include <QNetworkInterface>
 #include <QNetworkProxy>
 #include <QTcpSocket>
@@ -30,6 +32,15 @@ Nearby::Nearby(QObject *parent)
 				Q_EMIT named(QHostAddress(from.toIPv4Address()).toString(), said);
 		}
 	});
+}
+
+bool Nearby::isQuiet(const QString &state)
+{
+	QFile file(state);
+	if (!file.open(QIODevice::ReadOnly))
+		return file.exists();
+	const QJsonDocument said = QJsonDocument::fromJson(file.readAll());
+	return !said.isObject() || said[QLatin1String("mode")].toBool(true);
 }
 
 QList<QHostAddress> Nearby::addresses()

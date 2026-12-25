@@ -296,6 +296,12 @@ class TestFinding(unittest.TestCase):
             self.assertFalse(self.find(text).apps, text[:20])
         self.assertFalse(self.find("discrod", whole=False).apps)  # without the whole list a guess could be wrong
 
+    def test_game_engines_come_from_their_makers(self):
+        ours = [o for o in finding.menu(LIB.parents[1] / "share/applications") if o["key"] == "valcon-engines"]
+        for text in ("unreal engine", "ue5", "unity hub", "Unity", "unity download"):
+            self.assertEqual(self.find(text, ours).apps[0]["key"], "valcon-engines", text)
+        self.assertIn("zip file", self.find("unreal", ours).note)
+
     def test_sites_games_and_packages(self):
         self.assertEqual(self.find("netflix").site, "netflix.com")
         self.assertIn("Steam", self.find("cs2").note)

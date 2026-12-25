@@ -53,6 +53,7 @@ TOOLS = {
         "open": Tool("open a file or a program the right way", own=True),
         "gaming": Tool("Steam and the gaming mode", ["status"], ["install", "remove", "anticheat", "windows", "proof"]),
         "graphics": Tool("graphics cards and their drivers", ["status"], ["install", "remove", "approve"]),
+        "engines": Tool("Unity Hub and Unreal Engine from their makers", ["status"], own=True),
         "windows": Tool("programs for Windows", ["list"], own=True),
     },
     "Hunting": {
