@@ -22,7 +22,7 @@ STEPS = {
     "preparing": "Preparing Windows for it.",
     "starting": "Starting it{way}.",
     "asking": "It did not run in Wine. A message asks whether to get Proton, {proton} MB, because this network has a limited data plan.",
-    "again": "It closed at once. Trying another way.",
+    "again": "It did not run in Wine. Trying it{way}.",
     "open": "Open.",
 }
 LARGEST = 4096   # bytes of a note

@@ -114,6 +114,16 @@ def add():
         prepare(new, "support", VERSION)
 
 
+def metered(patience=2):
+    """True if the network says that data is limited or costs money on it, as with a phone's. Then nothing large is fetched without a question."""
+    try:
+        said = subprocess.run(["busctl", "--system", "get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                               "org.freedesktop.NetworkManager", "Metered"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=patience)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return not said.returncode and said.stdout.split() in (["u", "1"], ["u", "3"])   # it is, or NetworkManager guesses so
+
+
 def add_proton():
     with (PLACE / "proton.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)   # two programs may need it at the same time
@@ -181,9 +191,10 @@ def add_net(kind, version):
     if shutil.disk_usage(place).free < 10**9:
         raise Problem("It needs 1 GB of free disk space.")
     with fresh() as new:
-        for part in NET_PARTS:
+        for at, part in enumerate(NET_PARTS):
             file, package = new / "download", f"microsoft.{part}.app.runtime.win-{kind}"
-            download(f"https://api.nuget.org/v3-flatcontainer/{package}/{number}/{package}.{number}.nupkg", NET[kind, version][part], file)
+            with span(at / len(NET_PARTS), (at + 1) / len(NET_PARTS)):
+                download(f"https://api.nuget.org/v3-flatcontainer/{package}/{number}/{package}.{number}.nupkg", NET[kind, version][part], file)
             with zipfile.ZipFile(file) as archive:
                 for entry in archive.namelist():
                     if entry.startswith((f"runtimes/win-{kind}/lib/", f"runtimes/win-{kind}/native/")):
