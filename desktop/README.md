@@ -1,8 +1,18 @@
-# Valcon OS desktop preview
+# Valcon OS desktop
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
-It is built separately from the Buildroot image in the rest of this repository.
+it on a disk. It has no CAZO engines. It is tested only in virtual machines, and nothing has been
+tried on a physical computer. The tests here run in QEMU. That is also true for the
+[ready-made machines](vm/README.md) for VMware and VirtualBox: their tests start the machine's disk in
+QEMU, with the kinds of devices that VMware and VirtualBox give it. This repository has no test results
+from VMware or VirtualBox themselves.
+It is built separately from the small Buildroot system in the rest of this repository.
+
+Linux itself comes twice. The usual start has the newer Linux from Debian's backports, which was 7.3 in
+the image of 24 December 2026, and with it newer firmware and graphics drivers
+(`common/archives/valcon-linux.pref`). Debian 13's own Linux 6.12 is installed beside it
+(`common/hooks/0510-valcon-older-linux.hook.chroot`), for a computer that doesn't start with the newer
+one. The start menu offers it as "Valcon OS with the older Linux", and the live image's as "Older Linux".
 
 ## Build
 
@@ -100,7 +110,10 @@ Windows for 10 seconds.
 - Valcon keeps the clock in local time, as Windows does.
 
 The installed system gets Debian's security updates every day by itself. Run
-`sudo apt update && sudo apt upgrade` for the rest. If an update breaks something,
+`sudo apt update && sudo apt upgrade` for the rest of Debian's updates. Valcon's own files get their
+updates as packages of their own, such as `valcon-system`, from CAZO's update server. Valcon Settings
+offers them under Security, Updates, and they are not installed by themselves. An update is published
+only when CAZO opens that server, see [`packaging/`](../packaging/README.md). If an update breaks something,
 [go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
@@ -369,11 +382,11 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
-`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+`9910-valcon-qml` compiles the QML files of the bar, which a live system would otherwise do at
 every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
 
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
-(`0670-valcon-start`). After the password, the bars start first. Everything else waits until
+(`0670-valcon-start`). After the password, the bar starts first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
 by themselves, and a user service needs
 `After=plasma-workspace.target plasma-ksplash.service`, as in the files `50-valcon-start.conf`.
@@ -385,7 +398,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 Programs also hold less than they would on plain Debian. `valcon-memory.conf` gives memory in
 blocks of 2 MB only to programs that ask for them, as Ubuntu and Fedora do. `kdeglobals` names
 OpenGL for drawing, so that KDE does not load the whole 3D library into each program to test
-it: that also opens a terminal about a fifth sooner. Without 3D acceleration, the bars leave
+it: that also opens a terminal about a fifth sooner. Without 3D acceleration, the bar leaves
 that library out as well (`valcon-graphics.sh`).
 
 KDE's library KSvg draws the shapes of the bars and menus. `desktops/kde/ksvg/` builds it with
@@ -413,7 +426,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: bringing out all three pieces of a hidden bar together and hiding them again, fitting a dialog that is larger than the screen, showing Okular's slides on the projector, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |
@@ -490,9 +503,9 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
-- **The loading screen stays until all bars are on the screen.** Plasma reports itself ready
+- **The loading screen stays until all three pieces of the bar are on the screen.** Plasma reports itself ready
   earlier, and a slow computer would show a black screen for a while. The KWin script
-  `valcon-bar` reports each bar. If one is missing, the loading screen ends some time after
+  `valcon-bar` reports each piece. If one is missing, the loading screen ends some time after
   Plasma's own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the picture. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
@@ -690,7 +703,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 
 ## Known gaps
 
-- Versions are not pinned: each build takes the current Debian 13 packages.
+- Versions are not pinned unless the build gets a `SNAPSHOT`: without one, each build takes the current Debian 13 packages.
 - Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
   testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
