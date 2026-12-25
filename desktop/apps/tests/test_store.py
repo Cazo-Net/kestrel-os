@@ -244,6 +244,21 @@ class TestFinding(unittest.TestCase):
             found = self.find(text)
             self.assertEqual(found.apps[0]["name"] if found.apps else None, name, text)
 
+    def test_whole_wishes_and_other_languages(self):
+        for text, name in {"something to cut videos": "Kdenlive", "Videobearbeitung": "Kdenlive", "editar vídeos": "Kdenlive", "محرر فيديو": "Kdenlive", "discord download": "Discord",
+                           "what can i use instead of photoshop": "GIMP", "spotify gratis": "Spotify", "record my screen": "OBS Studio", "photoshop alternative": "GIMP"}.items():
+            found = self.find(text)
+            self.assertEqual(found.apps[0]["name"] if found.apps else None, name, text)
+
+    def test_guesses(self):
+        """A guess says so, because a package with exactly this name is the better answer. Numbers and whole words aren't misspelled."""
+        for text, guessed in {"discrod": True, "discord": False, "discord download": False, "video editor": False}.items():
+            self.assertEqual(self.find(text).guessed, guessed, text)
+        self.assertEqual(self.find("discrod").package, "discrod")
+        self.assertNotIn("Nothing is called", self.find("sims 4").note)
+        self.assertFalse(self.find("photoshop 7 x9").guessed)
+        self.assertEqual(self.find("impacket").package, "python3-impacket")
+
     def test_nothing(self):
         for text in ("", "  ", "'\"*", "qqqqzzzz", "x" * 5000, "\0", "()", "NEAR("):
             self.assertFalse(self.find(text).apps, text[:20])
@@ -253,6 +268,10 @@ class TestFinding(unittest.TestCase):
         self.assertEqual(self.find("netflix").site, "netflix.com")
         self.assertIn("Steam", self.find("cs2").note)
         self.assertEqual(self.find("cs2").apps[0]["name"], "Steam")
+        for text, title in {"sims 4": "The Sims 4", "the sims 4": "The Sims 4", "hogwarts legacy": "Hogwarts Legacy", "sekiro": "Sekiro: Shadows Die Twice"}.items():
+            self.assertTrue(self.find(text).note.startswith(f"{title} is a game. You get it in Steam."), text)
+        for text in ("fifa", "rocket league", "faceit"):
+            self.assertTrue(self.find(text).note, text)
         self.assertEqual((self.find("Hydra").package, self.find("$(id)").package, self.find("-y").package), ("hydra", "", ""))
 
     def test_what_valcon_has(self):

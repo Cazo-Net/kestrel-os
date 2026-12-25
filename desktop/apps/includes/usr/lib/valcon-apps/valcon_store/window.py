@@ -513,7 +513,9 @@ class Window(QMainWindow):
             row = next((r.partition(" - ") for r in rows if r.startswith(f"{found.package} - ")), None)
             if row and self.place() == "search" and self.find.text().strip() == text and not self.stack.currentWidget().installer:
                 found.apps.insert(found.sure, self.package(row[0], row[2]))
-                self.show_found(found.apps, note if note != "Nothing has this name." else "", *ways())
+                if found.guessed:  # nothing was misspelled
+                    found.apps, found.site = found.apps[:1], ""
+                self.show_found(found.apps, "" if found.guessed or note == "Nothing has this name." else note, *ways())
         if self.packages is None:
             self.ask(["/usr/bin/apt-cache", "pkgnames"], named)
         else:
