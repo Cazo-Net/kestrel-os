@@ -255,7 +255,7 @@ def next_tool(e):
     """The hosts that a tool prints can go to the next one as "run N"."""
     def after(name, targets, options=()):
         found = []
-        for host in tools.hosts_in(scan(e, name, targets, options)):
+        for host in tools.hosts_in(scan(e, name, targets, options, allowed=(SITE, PLAIN))):
             try:
                 found.append(e.scope.check(host).text)
             except ScopeError:
