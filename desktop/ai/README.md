@@ -16,6 +16,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - In the folder of a bug bounty program, every web request of a scan sends the program's header, and the scan stays under the
   program's speed. Checks that can't send the header are left out, and fingerprintx is refused. testssl has no speed limit, and
   the question before it runs says so.
+- Where the client has excluded addresses, names are looked up before a scan, and the scan only contacts what was found then.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.

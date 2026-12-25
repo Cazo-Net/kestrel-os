@@ -1,0 +1,48 @@
+#!/usr/bin/python3 -I
+"""Programs for Linux from a file (AppImage). Valcon Store and the Start menu call this; each program runs apart from your files.
+
+    valcon-linux-app open FILE                    run it as the last time, or else apart from your files
+    valcon-linux-app open --apart FILE            run it apart from your files
+    valcon-linux-app open --with-my-files FILE    run it as any program that you start
+    valcon-linux-app start APP                    run one that is here
+    valcon-linux-app list                         what is here
+    valcon-linux-app remove APP                   delete one with everything that it keeps
+"""
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps.addon import Problem
+from valcon_linux import apps
+
+
+def main(words):
+    try:
+        match words:
+            case ["open", path]:
+                return apps.open_file(path)
+            case ["open", ("--apart" | "--with-my-files") as how, path]:
+                return apps.open_file(path, how == "--with-my-files")
+            case ["start", key]:
+                return apps.start(key)
+            case ["list"]:
+                for app in apps.apps():
+                    print(app.key, app.name, "with your files" if app.known.get("everything") else "apart", sep="\t")
+                return 0
+            case ["remove", key]:
+                try:
+                    apps.App(key).remove()
+                except (Problem, OSError) as error:
+                    print(json.dumps({"error": str(error)}))
+                    return 1
+                print(json.dumps({"done": True}))
+                return 0
+    except (Problem, OSError) as error:
+        apps.tell("This program can't run here", str(error))
+        return 1
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+sys.exit(main(sys.argv[1:]))
