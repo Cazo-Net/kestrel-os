@@ -221,6 +221,10 @@ class TestApps(Base):
                           ("Desktop/a.exe", False), ("engagements/acme/a.exe", False), ("Vaults/v/a.exe", False), (".config/x/a.exe", False), ("Games/.x/a.exe", False)):
             self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         self.assertFalse(apps.may_show_folder("/etc/a.exe"))
+        (HOME / ".config").mkdir()   # a desktop in German
+        (HOME / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Heruntergeladenes"\nXDG_DOCUMENTS_DIR="$HOME/Data/Dokumente"\n')
+        for path, may in (("Heruntergeladenes/a.exe", False), ("Heruntergeladenes/One/a.exe", True), ("Data/Dokumente/a.exe", False), ("Data/a.exe", True)):
+            self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         (HOME / "engagements/acme").mkdir(parents=True)
         (HOME / "Games").symlink_to(HOME / "engagements/acme")
         self.assertFalse(apps.may_show_folder(HOME / "Games/a.exe"))

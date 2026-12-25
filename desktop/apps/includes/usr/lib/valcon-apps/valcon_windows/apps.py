@@ -167,9 +167,20 @@ def older(path):
     return next((app for app in apps() if name and app.key != mine.key and app.known.get("programs") and app.known.get("product") == name), None)
 
 
+def named_folders():
+    """The user's folders for downloads and such, which have other names in other languages. Their list is a small file of xdg-user-dirs."""
+    try:
+        text = (HOME / ".config/user-dirs.dirs").read_text("utf-8", "replace")
+    except OSError:
+        return set()
+    return {(HOME / name).resolve() for name in re.findall(r'^XDG_\w+_DIR="\$HOME/([^"\n]+)"', text, re.M)}
+
+
 def may_show_folder(path):
     """True if a program may see the folder that it lies in, once the user says so. Never one with all kinds of files, or a client's."""
     folder = pathlib.Path(path).resolve().parent
+    if folder in named_folders():
+        return False
     for base in (HOME.resolve(), pathlib.Path("/run/media") / HOME.name, pathlib.Path("/media") / HOME.name):
         if folder.is_relative_to(base):
             parts = folder.relative_to(base).parts
