@@ -135,6 +135,8 @@ void FolderModel::compare()
 
 void FolderModel::open(const QUrl &url, bool again)
 {
+	if (!again)
+		m_ranked = url.scheme() == QLatin1String("recentlyused");
 	m_lister->openUrl(url, again ? KCoreDirLister::Reload : KCoreDirLister::NoFlags);
 }
 
@@ -214,7 +216,7 @@ FolderModel::Entry FolderModel::make(const KFileItem &item) const
 	if (where == home || where.startsWith(home + QLatin1Char('/')))
 		where.replace(0, home.size(), QStringLiteral("~"));
 	return {item, m_collator.sortKey(name), name, Look::shown(where), item.isDir() ? -1 : qint64(item.size()),
-		item.time(KFileItem::ModificationTime).toSecsSinceEpoch(), item.isDir(), item.isHidden()};
+		item.time(KFileItem::ModificationTime).toSecsSinceEpoch(), item.name().section(QLatin1Char('-'), -1).toInt(), item.isDir(), item.isHidden()};	// KIO puts the rank behind the name
 }
 
 bool FolderModel::fits(const KFileItem &item) const
@@ -225,6 +227,8 @@ bool FolderModel::fits(const KFileItem &item) const
 /** Folders come first and hidden files last, whichever way the rest is sorted. */
 bool FolderModel::before(const Entry &a, const Entry &b) const
 {
+	if (m_ranked)
+		return a.rank < b.rank;
 	if (a.folder != b.folder)
 		return a.folder;
 	if (a.hidden != b.hidden)
@@ -296,10 +300,16 @@ Qt::SortOrder FolderModel::sortOrder() const
 	return m_order;
 }
 
+bool FolderModel::isRanked() const
+{
+	return m_ranked;
+}
+
 void FolderModel::sort(int column, Qt::SortOrder order)
 {
-	if (column < 0 || column >= Columns || (column == m_column && order == m_order))
+	if (column < 0 || column >= Columns || (column == m_column && order == m_order && !m_ranked))
 		return;
+	m_ranked = false;
 	m_column = column;
 	m_order = order;
 	this->order();

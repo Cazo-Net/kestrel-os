@@ -40,6 +40,9 @@
 #include <QBoxLayout>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
@@ -56,6 +59,10 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QWindow>
+
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
@@ -176,7 +183,7 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 	});
 	connect(m_model, &KFilePlacesModel::teardownDone, this, [this](const QModelIndex &index, Solid::ErrorType error) {
 		if (error == Solid::NoError && index.isValid() && m_model->groupType(index) == KFilePlacesModel::RemovableDevicesType)
-			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(m_model->text(index)), false);
+			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(Look::plain(m_ejected.isEmpty() ? m_model->text(index) : m_ejected, 60)), false);
 	});
 	m_soon.setSingleShot(true);
 	connect(&m_soon, &QTimer::timeout, this, &Window::count);
@@ -357,7 +364,8 @@ void Window::buildBars()
 	connect(m_places, &Places::urlsDropped, this, [this](const QUrl &folder, QDropEvent *event) {
 		drop(event, folder);
 	});
-	connect(m_places, &Places::leaving, this, [this](const QUrl &disk) {
+	connect(m_places, &Places::leaving, this, [this](const QUrl &disk, const QString &name) {
+		m_ejected = name;	// that of an encrypted disk is not known any more once it is locked
 		const QUrl home = QUrl::fromLocalFile(QDir::homePath());
 		eachPane([&](Pane *p) {
 			if (disk.isParentOf(p->folder()) || disk.matches(p->folder(), QUrl::StripTrailingSlash))
@@ -646,7 +654,7 @@ void Window::buildActions()
 		changed();
 	});
 	hidden->setCheckable(true);
-	QAction *pictures = add(s("pictures"), s("Show what is in pictures and PDFs"), s("view-preview"), none, [this] {
+	QAction *pictures = add(s("pictures"), s("Show what is in the files"), s("view-preview"), none, [this] {
 		const bool show = !pane()->view()->showsPictures();
 		eachPane([show](Pane *p) {
 			p->view()->setShowPictures(show);
@@ -917,6 +925,12 @@ void Window::connectPane(Pane *p)
 		}
 		if (p == pane())
 			moved();
+		p->setProperty("offered", false);
+	});
+	connect(p->model(), &FolderModel::listed, this, [this, p] {	// by then the disks are known, also in a new window
+		if (!p->property("offered").toBool())
+			offerChanges(p);
+		p->setProperty("offered", true);	// not again each time something changes in there
 	});
 	m_fields->addWidget(p->field());
 	connect(p, &Pane::fileAsked, this, [this](const KFileItem &item) {
@@ -956,6 +970,36 @@ void Window::connectPane(Pane *p)
 			drop(event, folder.targetUrl());
 		else if (!p->isSearch())
 			drop(event, p->url());
+	});
+}
+
+/** A stick with a file system of Linux that was set up on another computer belongs to its administrator. */
+void Window::offerChanges(QPointer<Pane> pane)
+{
+	const QUrl folder = pane->url();
+	struct stat s;
+	const QByteArray path = QFile::encodeName(folder.toLocalFile());
+	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
+		return;
+	const QString disk = m_model->removable(folder);
+	if (disk.isEmpty())
+		return;
+	pane->notice()->offer(QStringLiteral("You can only read what is on this disk, because it was set up on another computer."), QStringLiteral("Allow changes"), [this, pane, folder, disk] {
+		QDBusMessage ask = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UDisks2"), disk, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("TakeOwnership"));
+		ask << QVariantMap();
+		ask.setInteractiveAuthorizationAllowed(true);
+		auto *answer = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(ask, 300'000), this);	// time for the password
+		connect(answer, &QDBusPendingCallWatcher::finished, this, [this, pane, folder](QDBusPendingCallWatcher *answer) {
+			answer->deleteLater();
+			if (!pane || pane->url() != folder)
+				return;
+			if (!answer->isError()) {
+				m_details->show({}, {}, {});	// it would keep what was true before
+				pane->reload();
+			} else if (!answer->error().name().contains(QLatin1String("NotAuthorized"))) {
+				pane->notice()->say(QStringLiteral("This disk still can't be changed: %1").arg(answer->error().message()));
+			}
+		});
 	});
 }
 
