@@ -75,7 +75,7 @@ LEFT = (
     # Questions that people once asked the assistant, in their own words, and what it answered then.
     "desktop/ai/tests/questions.json",
     "desktop/tools/",                                      # the tools' packages are renamed by other work
-    # Only read while an image is built, and an update can't carry a change of them (packaging/update-files.sh).
+    # Only read while an image is built.
     "packaging/", "desktop/desktops/kde/prepare.sh", "desktop/desktops/kde/light/generate.py", "desktop/desktops/kde/startup/generate.py",
     "desktop/apps/art/glass.py", "desktop/recon/x11/build.sh",
     # Comments in files in /etc, which an update leaves alone.

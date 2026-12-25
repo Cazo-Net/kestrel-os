@@ -1,0 +1,173 @@
+#!/usr/bin/python3 -I
+"""Put the files of an update in place that dpkg can't bring by itself. Run by valcon-system.postinst.
+
+They are settings in /etc, files of Debian's that Valcon changes, and files that a package of Debian's could have as well.
+The image has them in no package. Each one is only replaced or taken away where its contents are some that Valcon gave
+it before: what the owner changed or deleted stays that way.
+
+/usr/share/valcon-system/known says what to do, one line each: what, mode, contents, name. packaging/image-update.py writes it.
+Then this renews what is made from such files: the files of the early start, the boot menu and the lists of programs.
+"""
+import grp
+import hashlib
+import os
+import pathlib
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = os.environ.get("VALCON_ROOT", "")     # for the tests
+FILES = pathlib.Path(ROOT + "/usr/share/valcon-system")
+STATE = pathlib.Path(ROOT + "/var/lib/valcon-system")
+# What is copied into the early start, besides the files that are in it already.
+EARLY = re.compile("/(etc/(initramfs-tools|cryptsetup-initramfs|plymouth|modprobe.d|modules-load.d)|usr/share/(initramfs-tools|plymouth)|usr/lib/modprobe.d)/")
+MENU = re.compile("/(etc/(default/grub|grub.d)|usr/share/(valcon/)?grub|usr/share/desktop-base)")
+# What Debian's packages do themselves when they bring such a file.
+LISTS = (("/usr/share/applications/", ["update-desktop-database", "-q", "/usr/share/applications"]),
+         ("/usr/share/mime/", ["update-mime-database", "/usr/share/mime"]),
+         ("/usr/share/glib-2.0/schemas/", ["glib-compile-schemas", "/usr/share/glib-2.0/schemas"]),
+         ("/usr/share/icons/hicolor/", ["gtk-update-icon-cache", "-q", "-t", "-f", "/usr/share/icons/hicolor"]),
+         ("/etc/ld.so.conf.d/", ["ldconfig"]),
+         ("/usr/share/fonts/", ["fc-cache", "-s"]),
+         ("/etc/fonts/", ["fc-cache", "-s"]))
+
+
+def contents(path, kind="sha256"):
+    if path.is_symlink():
+        return "->" + os.readlink(path)
+    if not path.is_file():
+        return "folder" if path.exists() else None
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, kind).hexdigest()
+
+
+def run(*command):
+    """Everything here can also be done later, by the next update or by hand, so nothing stops the update."""
+    try:
+        return subprocess.run(command, stdin=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+def rights(path, mode):
+    """MODE owner=USER:GROUP cap=HEX. The owner first: a change of it takes the other rights away."""
+    mode, *more = mode.split(" ")
+    more = dict(part.split("=", 1) for part in more)
+    if "owner" in more:
+        user, group = more["owner"].split(":")
+        os.chown(path, pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+    os.chmod(path, int(mode, 8))
+    if "cap" in more:
+        os.setxattr(path, "security.capability", bytes.fromhex(more["cap"]))
+
+
+def put(source, path, mode):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    half = path.with_name(path.name + ".valcon-new")
+    half.unlink(missing_ok=True)
+    shutil.copy2(source, half, follow_symlinks=False)
+    if mode != "link":
+        rights(half, mode)
+        with open(half, "rb") as file:
+            os.fsync(file.fileno())     # after a power cut, the old file or the new one, never an empty one
+    half.replace(path)
+
+
+def clear(folder):
+    """Take away Valcon's own folders that are empty now."""
+    while "valcon" in str(folder)[len(ROOT):].lower():
+        try:
+            folder.rmdir()
+        except OSError:
+            return
+        folder = folder.parent
+
+
+def behind_link(path):
+    """A link took the place of its folder, so what is found there belongs to the other folder."""
+    return path.parent.resolve() != pathlib.Path(ROOT or "/").resolve() / str(path.parent)[len(ROOT):].lstrip("/")
+
+
+def owned(name):
+    return subprocess.run(["dpkg-query", "-S", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def main():
+    lines = [line.split("\t") for line in (FILES / "known").read_text("utf-8").splitlines()]
+    known, image = {}, set()
+    for what, mode, value, name in lines:
+        if what in ("known", "gone"):
+            known.setdefault(name, set()).add(value)
+        elif what == "image":
+            image.add(name)
+    STATE.mkdir(parents=True, exist_ok=True)
+    register = STATE / "placed"     # what an update brought, so that a file which the owner deleted stays deleted
+    placed = set(register.read_text("utf-8").splitlines()) if register.exists() else set()
+    changed, kept = [], []
+    for what, mode, value, name in lines:
+        path = pathlib.Path(ROOT + name)
+        try:
+            if what == "divert":
+                if not run("dpkg-divert", "--quiet", "--local", "--rename", "--divert", value, "--add", name):
+                    kept.append(name)
+            elif what == "rights":
+                if contents(path) == value:
+                    rights(path, mode)
+            elif what == "place":
+                now = contents(path)
+                before = known.get(name, ())
+                if now != value and (now in before or f"md5:{contents(path, 'md5')}" in before or now is None and name not in placed and (name not in image or diverted(lines, name))):
+                    put(pathlib.Path(f"{FILES}/files{name}"), path, mode)
+                    changed.append(name)
+                elif now != value:
+                    kept.append(name)
+                placed.add(name)
+            elif what == "gone" and not behind_link(path) and contents(path) == value and not owned(name):
+                path.unlink()
+                if name.endswith(".qml"):
+                    path.with_name(path.name + "c").unlink(missing_ok=True)
+                changed.append(name)
+                clear(path.parent)
+        except (OSError, KeyError, ValueError) as error:
+            print(f"{name}: {error}", file=sys.stderr)
+            kept.append(name)
+    half = register.with_name("placed.new")
+    half.write_text("".join(name + "\n" for name in sorted(placed)), "utf-8")
+    half.replace(register)
+    if kept:
+        print("Left as they are, because they were changed on this computer: " + ", ".join(kept))
+    renew(lines, changed)
+
+
+def diverted(lines, name):
+    """This run has just moved Debian's file away, so it is not one that the owner deleted."""
+    return any(line[0] == "divert" and line[3] == name for line in lines)
+
+
+def once(stamp, names, *command):
+    """Run the command if one of these files is not as it was at the last time."""
+    state = hashlib.sha256("".join(f"{name} {contents(pathlib.Path(ROOT + name))}\n" for name in sorted(names)).encode()).hexdigest()
+    file = STATE / stamp
+    if names and (not file.exists() or file.read_text("utf-8") != state) and run(*command):
+        file.write_text(state, "utf-8")
+
+
+def renew(lines, changed):
+    ours = {name for what, mode, value, name in lines if what in ("place", "gone")}
+    # Those that dpkg brought by itself.
+    listed = subprocess.run(["dpkg-query", "-L", "valcon-system"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.split("\n")
+    ours |= {name for name in listed if name and not name.startswith("/usr/share/valcon-system/") and not os.path.isdir(ROOT + name)}
+    for folder, command in LISTS:
+        if any(name.startswith(folder) for name in changed):
+            run(*command)
+    starts = sorted(pathlib.Path(ROOT + "/boot").glob("initrd.img-*"))
+    inside = subprocess.run(["lsinitramfs", str(starts[-1])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout if starts and ours else ""
+    inside = {"/" + name for name in inside.split("\n")}
+    once("early-start", {name for name in ours if name in inside or EARLY.match(name)}, "update-initramfs", "-u", "-k", "all")
+    once("boot-menu", {name for name in ours if MENU.match(name)}, "update-grub")
+
+
+if __name__ == "__main__":
+    main()
