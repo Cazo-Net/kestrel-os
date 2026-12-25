@@ -318,6 +318,7 @@ build_msfconsole() {
 		--exclude=./spec --exclude=./test --exclude=./docs --exclude=./documentation -c . | tar -x -C "$app"
 	(
 		cd "$app"
+		git apply "$here/metasploit-gems.patch"
 		export BUNDLE_APP_CONFIG=$app/.bundle BUNDLE_USER_HOME=$cache/bundle
 		bundle config set --local without 'development test coverage'
 		bundle config set --local deployment true
