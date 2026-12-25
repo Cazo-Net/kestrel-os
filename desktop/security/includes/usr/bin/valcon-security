@@ -530,7 +530,7 @@ def usb_device(name):
 
 def notify(text):
     in_sessions("call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Valcon Security", "0", "valcon-security",
+                "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Security", "0", "valcon-security",
                 "Security mode", text, "0", "1", "desktop-entry", "s", "valcon-security", "10000")
 
 
@@ -546,7 +546,7 @@ def usb_arrived(name):
         (device / "authorized").write_text("1")
         notify("A keyboard was connected and works, because no other one was left.")
     else:
-        notify("A new USB device was blocked. Open Valcon Security to allow it.")
+        notify("A new USB device was blocked. Open Security to allow it.")
 
 
 def use(state, name, wanted):

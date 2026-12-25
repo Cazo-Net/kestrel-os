@@ -1,4 +1,4 @@
-# Valcon Recon
+# Nazron
 
 A dashboard for authorised tests of a company's attack surface. Choose a client, press **Start scan**, and the
 domains, hosts, open ports and reported issues appear on one live map. Then confirm issues and create a PDF report.
@@ -53,7 +53,7 @@ mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of 
   keys starts with an empty home folder.
 - Text from scanned systems is shown as plain text, never as HTML.
 
-The scope, action log and findings are the ones that [Valcon AI](../ai/README.md) uses, so both work on the same folder,
+The scope, action log and findings are the ones that [Hakyon](../ai/README.md) uses, so both work on the same folder,
 `~/engagements/NAME`. They are not encrypted; use full-disk encryption on the computer.
 
 **Explain in plain language** gives the facts of one issue to the local model. It has no tools and no network. It can be wrong.
@@ -170,7 +170,7 @@ Several clients can be open at once. Each has its own window.
 ### Limits
 
 - `sudo` does not work in a workspace, so tools that need root, such as packet captures and raw scans, run outside it.
-- Valcon does not bring Burp Suite, its licence does not allow that. Its button appears once it is installed, from Valcon Store or with its maker's
+- Valcon does not bring Burp Suite, its licence does not allow that. Its button appears once it is installed, from Matjon or with its maker's
   installer in your home folder or `/opt`. Its settings belong to one client, so Burp Suite Professional asks for its licence once for each.
 - Caido, like Burp Suite, is not shipped with Valcon (its licence does not allow it). Its button appears once it is installed, from
   "Get Caido" in the tools menu. It runs natively on the workspace's own Wayland display, so it needs no X server.

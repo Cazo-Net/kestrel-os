@@ -152,11 +152,11 @@ def main():
             rc, _ = vm.wait("pgrep -x valcon-editor", 60 * SLOW)
             check("It opens again from the same window", rc == 0 and pid("valcon-editor") != editor)
             rc, out = vm.run("pgrep -af notify-send")
-            check("Closing it on purpose is not called a crash", "Valcon Editor" not in out, out)
+            check("Closing it on purpose is not called a crash", "Kalmon" not in out, out)
 
             # A crashed app.
             vm.run("sleep 2; pkill -SEGV -x valcon-editor")
-            rc, out = told("Valcon Editor crashed")
+            rc, out = told("Kalmon crashed")
             vm.settle(20 * SLOW)
             vm.screenshot("4-crash-message")
             check("A crash is explained in one sentence", rc == 0, out)

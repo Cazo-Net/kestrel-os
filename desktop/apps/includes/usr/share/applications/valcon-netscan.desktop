@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Network Scanner
+Name=Shabkon
 GenericName=Network Scanner
 Comment=See the devices on a network that you may scan, and what is new on it
 Exec=/usr/bin/valcon-netscan
 Icon=valcon-netscan
 Categories=Qt;Network;Security;
-Keywords=network;scan;device;port;wifi;router;printer;lan;address;ip;
+Keywords=network;scan;device;port;wifi;router;printer;lan;address;ip;network scanner;valcon network scanner;

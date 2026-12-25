@@ -141,7 +141,7 @@ class Rows(QAbstractTableModel):
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self, folder=None, explainer=None, bounty=False):
         super().__init__()
-        self.setWindowTitle("Valcon Recon")
+        self.setWindowTitle(ui.names.name("recon"))
         self.setWindowIcon(QIcon.fromTheme("valcon-recon", QIcon(LOGO)))
         self.resize(1320, 820)
         self.space = self.recon = self.runner = self.source = None
@@ -255,7 +255,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.leave()
         self.space, self.recon, self.words = space, recon, {}
         self.client.setText(line(space.scope.client, 60))
-        self.setWindowTitle(f"{line(space.scope.client, 60)} - Valcon Recon")
+        self.setWindowTitle(f"{line(space.scope.client, 60)} - {ui.names.name('recon')}")
         self.approved.setText("Approved: " + line(", ".join(space.scope.targets), 120))
         self.approved.setToolTip("\n".join(space.scope.targets + [f"Not {e}" for e in space.scope.exclude]))
         self.map.show_recon(self.recon)
@@ -346,7 +346,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         hunting = self.recon is not None and self.recon.program is not None
         self.leave()
         self.recon = self.map.recon = None
-        self.setWindowTitle("Valcon Recon")
+        self.setWindowTitle(ui.names.name("recon"))
         self.fill_start()
         if hunting:         # back to where it was opened
             from .bounty_page import MINE
@@ -640,7 +640,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
             if findings.not_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
-                path.unlink()       # Valcon AI added something while the report was being made
+                path.unlink()       # Hakyon added something while the report was being made
                 self.show_report()
                 return
         except (OSError, ValueError) as e:
@@ -1197,7 +1197,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if i["fix"]:
             self.add(card(label("Fix, from the check's author", "small"), label(i["fix"], selectable=True)))
         self.explained = i["id"], label(self.words.get(i["id"], ""), selectable=True)
-        self.answer = card(label("Valcon AI, on this computer. It can be wrong.", "small"), self.explained[1])
+        self.answer = card(label("Hakyon, the assistant on this computer. It can be wrong.", "small"), self.explained[1])
         self.answer.setVisible(i["id"] in self.words)
         self.add(self.answer)
         self.ask = button("Explain in plain language", lambda: self.explain(i))

@@ -45,7 +45,7 @@ def more(f):
 
 
 def as_text(report):
-    out = [f"Valcon Inspector report: {report['file']['name']}", "", report["summary"]["text"], ""]
+    out = [f"Fahson report: {report['file']['name']}", "", report["summary"]["text"], ""]
     out.append("FINDINGS")
     if not report["findings"]:
         out.append("  None")
@@ -60,7 +60,7 @@ def as_text(report):
     out += ["", "CHECKS"] + [f"  {c['title']}: {'finished' if c['status'] == 'done' else 'did not finish. ' + c['detail']}"
                             for c in report["checks"]]
     out += ["", "NOT CHECKED"] + [f"  - {n}" for n in report["not_checked"]]
-    out += ["", f"Valcon Inspector {report['inspector']}, {report['created']}. The file was not opened, run, "
+    out += ["", f"Fahson {report['inspector']}, {report['created']}. The file was not opened, run, "
                 "changed or sent anywhere."]
     return "\n".join(out)
 
@@ -82,7 +82,7 @@ def as_html(report):
     e = html.escape
     out = ["<!DOCTYPE html><html lang=en><meta charset=utf-8>",
            "<meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\">",
-           f"<title>Valcon Inspector report</title><style>{STYLE}</style>",
+           f"<title>Fahson report</title><style>{STYLE}</style>",
            f"<h1>{e(report['file']['name'])}</h1>",
            f"<p class='sum {report['summary']['level']}'>{e(report['summary']['text'])}</p><h2>Findings</h2>"]
     if not report["findings"]:
@@ -99,6 +99,6 @@ def as_html(report):
         f"<tr><th>{e(c['title'])}<td>{'Finished' if c['status'] == 'done' else 'Did not finish. ' + e(c['detail'])}"
         for c in report["checks"]) + "</table>")
     out.append("<h2>Not checked</h2><ul>" + "".join(f"<li>{e(n)}" for n in report["not_checked"]) + "</ul>")
-    out.append(f"<p class=l>Valcon Inspector {e(report['inspector'])}, {e(report['created'])}. The file was not opened, "
+    out.append(f"<p class=l>Fahson {e(report['inspector'])}, {e(report['created'])}. The file was not opened, "
                "run, changed or sent anywhere. Evidence is quoted from the file and may be written to mislead.</p></html>")
     return "\n".join(out)

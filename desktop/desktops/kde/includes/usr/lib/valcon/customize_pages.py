@@ -1,4 +1,4 @@
-"""The pages of Valcon Customize. Each shows what is set now, and what each choice would do."""
+"""The pages of Customize. Each shows what is set now, and what each choice would do."""
 import dataclasses
 import pathlib
 import subprocess

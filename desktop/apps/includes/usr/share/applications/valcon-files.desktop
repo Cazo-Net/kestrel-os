@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Files
-GenericName=File Manager
+Name=Darjon
+GenericName=Files
 Comment=Your folders and files, and the disks and servers that you connect
 Exec=/usr/bin/valcon-files %U
 Icon=valcon-files
 Categories=Qt;System;FileTools;FileManager;
 MimeType=inode/directory;
 X-KDE-Protocols=KIO
-Keywords=files;folders;explorer;finder;documents;downloads;pictures;trash;usb;disk;share;samba;sftp;search;copy;move;rename;this pc;my computer;recycle bin;
+Keywords=files;folders;explorer;finder;documents;downloads;pictures;trash;usb;disk;share;samba;sftp;search;copy;move;rename;this pc;my computer;recycle bin;file manager;valcon files;

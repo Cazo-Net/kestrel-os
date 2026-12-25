@@ -1,4 +1,4 @@
-/* What the counter in the kernel, its loader and Valcon Monitor tell each other. */
+/* What the counter in the kernel, its loader and Task Monitor tell each other. */
 #ifndef TRAFFIC_H
 #define TRAFFIC_H
 #include <linux/types.h>

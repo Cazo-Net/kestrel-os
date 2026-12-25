@@ -277,7 +277,7 @@ class Lights(Row):
     def show_makers(self, makers):
         self.set_available(makers)
         if makers:
-            self.set_note(f"OpenRGB from Valcon Store sets the colors of your {' and '.join(makers)} gear.")
+            self.set_note(f"OpenRGB from Matjon, the store, sets the colors of your {' and '.join(makers)} gear.")
 
 
 class Page(QWidget):
@@ -450,7 +450,7 @@ class Page(QWidget):
         in_background(repair, finished)
 
     def sure(self, question, effect, yes):
-        box = QMessageBox(QMessageBox.Icon.Warning, "Valcon Settings", question, parent=self)
+        box = QMessageBox(QMessageBox.Icon.Warning, self.window().windowTitle(), question, parent=self)
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setInformativeText(effect)
         go = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)

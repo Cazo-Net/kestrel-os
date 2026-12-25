@@ -1,4 +1,4 @@
-"""The Terminal page of Valcon Customize."""
+"""The Terminal page of Customize."""
 import os
 import subprocess
 

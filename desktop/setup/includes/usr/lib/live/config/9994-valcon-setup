@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs at boot in the live system, after live-config has made SDDM log in the user "valcon".
-# Puts the setup in front of the desktop, unless its answers are in Valcon Storage.
+# Puts the setup in front of the desktop, unless its answers are in USB Storage.
 kept=/run/live/persistence/valcon-storage
 if mountpoint -q $kept && [ -s $kept/setup/answers.json ]; then
 	# A newer image on the same stick has a fresh /etc, so save them there again.

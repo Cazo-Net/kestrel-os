@@ -337,7 +337,7 @@ def open_file(path, folder=False, into=None, key="", choice=None):
     if not facts or "stop" in facts:
         raise Problem(facts.get("stop") or "This is not a program for Windows.")
     if not base:
-        raise Problem("Get Windows support in Valcon Store first.")
+        raise Problem("Get Windows support in Matjon, the store, first.")
     app, key, product = App(into) if into else of_file(path), look.key(path), look.product(path)
     if shown and shown != key:
         raise Problem("The file has changed. Open it again.")
@@ -372,7 +372,7 @@ def start(key, number):
         if not os.path.exists(file):
             raise Problem(f"{app.name} is not here any more: {file}. Open the file from where it is now.")
         if of_file(file).key != app.key:
-            raise Problem(f"{app.name} was replaced by another file. Open it in Valcon Store once.")
+            raise Problem(f"{app.name} was replaced by another file. Open it in Matjon, the store, once.")
         return open_file(file, key=look.key(file))
     if not support.ready() or not 0 <= number < len(programs):
         raise Problem("This app is not here any more. Open its installer again.")
@@ -530,7 +530,7 @@ def look_after(app, order, base, file, folder):
     if sealed.returncode == NO_SCREEN:
         raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made
-        raise Problem("Something in Windows support is broken. Remove it in Valcon Store under My apps, and open the file again.")
+        raise Problem("Something in Windows support is broken. Remove it in Matjon, the store, under My apps, and open the file again.")
     return waiting[0] if waiting and sealed.returncode == 0 else None
 
 

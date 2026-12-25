@@ -508,7 +508,7 @@ class Start(QWidget):
             add(rows(f"Left out, because it is not clear: {len(plan.unclear)}", [f"{t}: {why}" for t, why in plan.unclear],
                      "To test one of these, read the program's page and add it to scope.toml in the workspace yourself."))
         if plan.others:
-            add(rows(f"Not hosts, so Recon doesn't scan them: {len(plan.others)}", [t + ("" if inside else " (out of scope)") for t, inside, _ in plan.others],
+            add(rows(f"Not hosts, so Nazron doesn't scan them: {len(plan.others)}", [t + ("" if inside else " (out of scope)") for t, inside, _ in plan.others],
                      "You can test them by hand and write a report about them."))
         if program.rules:
             whole = QPlainTextEdit(clean(program.rules))
@@ -706,7 +706,7 @@ class Start(QWidget):
         rows_ += [self.draft_row(p, d) for p, d in written if d.state == "sent" and (p["key"], d.sent) not in there]
         any_ += listed("Sent", rows_, "Only the 500 newest of each platform are read." if len(sent) >= 500 else "")
         if not any_:
-            text = "No report fits this search." if words and (written or sent) else "No reports yet. Open a lead in Recon and choose \"Write a report\", or start with an empty one."
+            text = "No report fits this search." if words and (written or sent) else "No reports yet. Open a lead in Nazron and choose \"Write a report\", or start with an empty one."
             inside.addWidget(ui.Card(label(text, "muted")))
 
     def draft_row(self, p, d):

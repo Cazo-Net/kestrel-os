@@ -7,6 +7,6 @@ X-KDE-Protocols=file
 X-KDE-MaxNumberOfUrls=5
 
 [Desktop Action inspect]
-Name=Inspect with Valcon
+Name=Inspect with Fahson
 Icon=valcon
 Exec=/usr/bin/valcon-inspector %F

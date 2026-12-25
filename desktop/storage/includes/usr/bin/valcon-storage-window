@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Valcon Storage: set up and manage the encrypted storage on the Valcon USB stick.
+"""USB Storage: set up and manage the encrypted storage on the Valcon USB stick.
 
 valcon-storage does the work, as root; this window only calls it.
 With --if-problem it opens only when the storage could not be opened at the start.
@@ -18,7 +18,7 @@ sys.path.append("/usr/lib/valcon-apps")
 from valcon_apps import ui  # noqa: E402
 
 TOOL = ["sudo", "-n", "/usr/bin/valcon-storage"]
-NAME = "Valcon Storage"
+NAME = ui.names.name("storage")
 
 
 def gb(n):

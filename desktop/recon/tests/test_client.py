@@ -401,7 +401,7 @@ class Window(Base):
         with mock.patch.object(self.client, "VAULT", desktop):
             for text, there in (("[Desktop Entry]\n", False), ("[Desktop Entry]\nX-Valcon-Folder=true\n", True)):
                 desktop.write_text(text)
-                self.assertEqual("Vault" in [name for name, *_ in self.client.outside(space)], there)
+                self.assertEqual("Lokron" in [name for name, *_ in self.client.outside(space)], there)
 
 
 class Burp(unittest.TestCase):

@@ -1627,7 +1627,7 @@ void Window::openHere(const KFileItemList &items)
 void Window::analyze(const QStringList &paths)
 {
 	if (!QProcess::startDetached(QStringLiteral("/usr/bin/valcon-inspector"), paths))
-		pane()->notice()->say(QStringLiteral("Valcon Inspector did not start."));
+		pane()->notice()->say(QStringLiteral("Fahson did not start."));
 }
 
 void Window::properties()

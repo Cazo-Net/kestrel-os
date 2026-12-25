@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the window of Valcon Customize: QT_QPA_PLATFORM=offscreen python3 test_customize.py
+"""Tests of the window of Customize: QT_QPA_PLATFORM=offscreen python3 test_customize.py
 
 Needs the files of the finished desktop, as in the file system of a build. It uses a home folder
 of its own and changes nothing.

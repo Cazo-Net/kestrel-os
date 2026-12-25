@@ -176,7 +176,7 @@ class Window(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def test_without_the_last_question_it_goes_on_to_the_desktop(self):
-        """Valcon Storage is open, so the installer can't run."""
+        """USB Storage is open, so the installer can't run."""
         for option, then in (("quiet", "try"), ("quiet valcon.install", "install")):
             line = tempfile.NamedTemporaryFile("w")
             line.write(option)

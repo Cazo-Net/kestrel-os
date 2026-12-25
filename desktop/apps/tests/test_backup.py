@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of Valcon Backup: python3 test_backup.py [folder for screenshots].
+"""Tests of Nuskon: python3 test_backup.py [folder for screenshots].
 
 Needs a display, BorgBackup and the packages of the apps. It uses a home folder of its own, and
 a folder stands in for the USB disk. With an SSH server installed it also backs up over SSH.

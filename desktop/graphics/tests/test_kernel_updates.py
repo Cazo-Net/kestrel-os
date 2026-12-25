@@ -101,7 +101,7 @@ class KernelUpdates(unittest.TestCase):
         run("apt-get", "update")
 
     def upgrade(self):
-        """What "Install updates" in Valcon Settings does first."""
+        """What "Install updates" in Settings does first."""
         return run("apt-get", "-y", "--with-new-pkgs", "upgrade", check=False)
 
     def older_linux(self):

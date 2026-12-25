@@ -169,7 +169,7 @@ CHECKS = {
 
 # Gaps that a check reports. %s takes one number.
 GAPS = {
-    "truncated": "Everything after the first %s bytes. The file is larger than the Inspector analyzes.",
+    "truncated": "Everything after the first %s bytes. The file is larger than Fahson analyzes.",
     "too-many-matches": "Pattern matching stopped early because there were too many matches.",
     "archive-encrypted": "%s password-protected files in the archive.",
     "archive-skipped": "%s files in the archive that were too large, too many or damaged.",
@@ -187,7 +187,7 @@ GAPS = {
 
 # Said in every report.
 NEVER_CHECKED = (
-    "What the file does when it is opened or run. The Inspector never runs it.",
+    "What the file does when it is opened or run. Fahson never runs it.",
     "Whether others have reported this file. Nothing was looked up or sent over the network.",
     "Whether a digital signature is valid.",
 )

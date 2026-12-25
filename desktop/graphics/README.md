@@ -9,7 +9,7 @@ computer until its owner chooses it, and each part can be removed again.
     sudo valcon-graphics remove nvidia
     valcon-graphics install blender         # without sudo, for one user
 
-**Valcon Gaming** installs the right driver by itself. See [../gaming/README.md](../gaming/README.md).
+**Gaming** installs the right driver by itself. See [../gaming/README.md](../gaming/README.md).
 
 ## Which card gets what
 
@@ -55,7 +55,7 @@ the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
 - **Nothing else from the backports.** What Valcon has from Debian 13 stays there, also when an automatic update fails or is held
   back. At the login, "updates could not be installed automatically" only counts what is really held back.
 - **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, for a
-  computer where the newest one doesn't work. After the automatic updates, and after **Install updates** in Valcon Settings,
+  computer where the newest one doesn't work. After the automatic updates, and after **Install updates** in Settings,
   `/usr/lib/valcon/older-linux` puts Debian's newest 6.12 in the place of the one before it. If you remove it, it stays away. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an
   update.
 - NVIDIA's drivers are built for the newest kernel only. With the older one, an NVIDIA card shows a basic picture.

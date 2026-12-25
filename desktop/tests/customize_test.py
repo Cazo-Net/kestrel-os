@@ -58,7 +58,7 @@ def main():
                              '.map(w => [w.x, w.y, w.width, w.height].map(Math.round))[0]').split(","))
 
     def page(name, screenshot):
-        """Open a page of Valcon Customize."""
+        """Open a page of Customize."""
         vm.key("shift")   # the screen dims after five idle minutes
         vm.run(f"pkill -f valcon-customize; (kstart -- valcon-customize {name} >/dev/null 2>&1 &)")
         time.sleep(8 * SLOW)
@@ -125,7 +125,7 @@ def main():
         rc, _ = vm.wait("grep '^favorites=' ~/.config/plasma-org.kde.plasma.desktop-appletsrc | grep -v spectacle", 20 * SLOW)
         check("Its menu unpins an app", rc == 0)
         vm.settle(20 * SLOW)
-        added = shows(corner, lambda: choose(553, 370, 2))      # Valcon Monitor
+        added = shows(corner, lambda: choose(553, 370, 2))      # Task Monitor
         vm.key("esc")
         found = desktop()
         check("Its menu puts an app on the desktop", len(found) == 1 and found[0].endswith(".desktop"), " ".join(found))
@@ -483,7 +483,7 @@ def main():
               " || { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectSupported overview | grep false; pgrep -x krunner; }", "15-overview")
         vm.key("esc")
         time.sleep(2 * SLOW)
-        press("Meta+Esc opens Valcon Monitor", ("meta_l", "esc"), "pgrep -f valcon-monitor", "16-monitor")
+        press("Meta+Esc opens Task Monitor", ("meta_l", "esc"), "pgrep -f valcon-monitor", "16-monitor")
         vm.run("pkill -f valcon-monitor")   # while its graphs move, the display never settles
         press("Meta+E opens the files", ("meta_l", "e"), "pgrep -x valcon-files", "17-files")
         press("Meta+I opens the Inspector", ("meta_l", "i"), "pgrep -f valcon-inspector", "18-inspector")

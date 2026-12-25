@@ -7,7 +7,7 @@
         "Icon": "valcon-privacy",
         "Id": "com.cazonet.valcon.privacy",
         "License": "GPL-3.0-only",
-        "Name": "Valcon Privacy",
+        "Name": "Privacy",
         "Version": "0.1.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

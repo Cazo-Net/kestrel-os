@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the search in Valcon Settings, which builds the pages that were never opened: python3 test_search.py.
+"""Tests of the search in Settings, which builds the pages that were never opened: python3 test_search.py.
 
 Needs PySide6; needs no screen. No page asks the system anything here, so nothing on it changes.
 """

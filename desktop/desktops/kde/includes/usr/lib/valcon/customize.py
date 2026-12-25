@@ -1,4 +1,4 @@
-"""The window of Valcon Customize. valcon-desktop and valcon-terminal do the work; this only calls them."""
+"""The window of Customize. valcon-desktop and valcon-terminal do the work; this only calls them."""
 import dataclasses
 import functools
 import importlib.machinery
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QStackedWidget, QVBoxLayout, QWidget)
 
 import miniature
+import valcon_names
 from page import DESKTOP
 from surface import Entry, tell_when_the_disk_is_full
 
@@ -31,7 +32,7 @@ class Window(QWidget):
 
     def __init__(self, pages):
         super().__init__()
-        self.setWindowTitle("Valcon Customize")
+        self.setWindowTitle(valcon_names.name("customize"))
         self.resize(1160, 780)
         self.setMinimumSize(600, 320)   # two windows fit side by side on a small screen, and three as well
         self.desktop = module(DESKTOP)
@@ -199,7 +200,7 @@ class Window(QWidget):
         elif not self.closed:
             self.ask()
         if code:
-            QMessageBox.warning(self, "Valcon Customize", f"That change did not work.\n\n{said or 'It stopped before it was done. Try again.'}")
+            QMessageBox.warning(self, self.windowTitle(), f"That change did not work.\n\n{said or 'It stopped before it was done. Try again.'}")
 
     def finish(self):
         """After the window was closed. The end of this program would stop a change halfway and lose those that wait."""

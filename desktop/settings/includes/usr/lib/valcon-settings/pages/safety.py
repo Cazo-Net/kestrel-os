@@ -29,7 +29,7 @@ GOOD, INFO, CARE = "shield-check", "info-circle", "alert-triangle"
 
 def disk():
     if live():
-        return INFO, "Valcon runs from a stick, and the stick is not encrypted. Valcon Storage keeps your files on it encrypted.", None
+        return INFO, "Valcon runs from a stick, and the stick is not encrypted. USB Storage, in the Start menu, keeps your files on it encrypted.", None
     source = run("findmnt", "-nvro", "SOURCE", "/", check=False)
     kinds = run("lsblk", "-nrso", "TYPE", source, check=False).split() if source.startswith("/dev/") else []
     if not kinds:
@@ -195,7 +195,7 @@ class Safety(Page):
 
     def show_code(self, code):
         """Shown once. Valcon itself keeps only a hash of it."""
-        box = QMessageBox(QMessageBox.Icon.Information, "Valcon Settings", f"Write down this code: {' '.join(code[at:at + 4] for at in range(0, 12, 4))}", parent=self)
+        box = QMessageBox(QMessageBox.Icon.Information, self.window().windowTitle(), f"Write down this code: {' '.join(code[at:at + 4] for at in range(0, 12, 4))}", parent=self)
         box.setInformativeText("It is not shown again. The start menu asks for a name and a password: the name is 1, the password is the code, "
                                "without spaces. If you lose it, turn the lock off and on again here.")
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

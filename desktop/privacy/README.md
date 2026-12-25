@@ -1,4 +1,4 @@
-# Valcon Privacy
+# Privacy
 
 A switch for your own VPN, a block for everything outside it, and a separate browser that
 uses Tor. All of it is off until you turn it on.
@@ -25,7 +25,7 @@ address that a target sends an answer to. It also shows for a VPN that you start
 A hidden bar comes out for a moment whenever the shield changes, for example when the VPN drops,
 and stays as long as the block has failed.
 
-**Valcon Privacy** in the launcher does the same in a window, and **Private Browser** opens
+**Privacy** in the launcher does the same in a window, and **Private Browser** opens
 the browser. Run the command as yourself, not as root.
 
 ## A free VPN

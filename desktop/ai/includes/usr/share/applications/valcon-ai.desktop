@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon AI
+Name=Hakyon
 GenericName=Assistant
 Comment=Ask about this computer, logs, files and authorised security tests
 Exec=valcon-ai window
 Icon=valcon-ai
 Categories=System;Security;Qt;
-Keywords=ai;assistant;chat;help;scan;report;
+Keywords=ai;assistant;chat;help;scan;report;valcon;valcon ai;
 StartupWMClass=valcon-ai
 StartupNotify=true
 X-KDE-Shortcuts=Meta+A

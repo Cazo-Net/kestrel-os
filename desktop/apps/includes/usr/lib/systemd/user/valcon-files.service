@@ -1,5 +1,5 @@
 [Unit]
-Description=Valcon Files, when another program wants to show a file
+Description=Darjon, when another program wants to show a file
 PartOf=graphical-session.target
 
 [Service]

@@ -1,4 +1,4 @@
-"""Valcon Settings: one window for everything on the computer that can be set."""
+"""Settings: one window for everything on the computer that can be set."""
 import functools
 import locale
 import os
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget)
 
 import system
+import valcon_names
 from pages import GROUPS
 from pages.results import Results
 from surface import beside, Entry, Scroll, tell_when_the_disk_is_full
@@ -32,7 +33,7 @@ WIDE = 1000      # the widest a page gets; longer rows are hard to read across
 class Window(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Settings")
+        self.setWindowTitle(valcon_names.name("settings"))
         self.resize(1160, 780)
         self.setMinimumSize(600, 420)   # two windows fit side by side on a small screen
         self.saved = QSettings("valcon", "settings")
@@ -299,7 +300,7 @@ def main():
     app = QApplication(sys.argv)
     tell_when_the_disk_is_full()
     app.setApplicationName("valcon-settings")
-    app.setApplicationDisplayName("Valcon Settings")
+    app.setApplicationDisplayName(valcon_names.name("settings"))
     app.setDesktopFileName("valcon-settings")
     app.setWindowIcon(QIcon.fromTheme("valcon-settings", QIcon.fromTheme("preferences-system")))
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop

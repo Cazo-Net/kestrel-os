@@ -327,7 +327,7 @@ class Play(ContainerCase):
         load()
         asked, game = self.power_service(), subprocess.Popen(["sleep", "60"])
         self.enterContext(mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.folder())))
-        self.holds(asked, ("Inhibit", "Valcon Gaming", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
+        self.holds(asked, ("Inhibit", "Gaming", "A game is running"), "/usr/lib/valcon-gaming/keep_awake.py", str(game.pid), ends=game)
 
     def test_the_computer_stays_awake_until_a_scan_ends(self):
         load()
@@ -611,7 +611,7 @@ class Download(ContainerCase):
 
 
 class Flatpaks(ContainerCase):
-    """The gaming account gets Heroic and GeForce NOW. A script stands in for Valcon Store's part that installs them."""
+    """The gaming account gets Heroic and GeForce NOW. A script stands in for Matjon's part that installs them."""
 
     def setUp(self):
         load()
@@ -712,7 +712,7 @@ class Flatpaks(ContainerCase):
 
 
 class Sandboxed(ContainerCase):
-    """Steam on the user's own desktop. Scripts stand in for Flatpak and for Valcon Store's part that installs."""
+    """Steam on the user's own desktop. Scripts stand in for Flatpak and for Matjon's part that installs."""
 
     def setUp(self):
         load()
@@ -1781,7 +1781,7 @@ class Window(WindowCase):
 
 
 class Desktop(WindowCase):
-    """Valcon Gaming on the user's own desktop."""
+    """Gaming on the user's own desktop."""
 
     def setUp(self):
         super().setUp()

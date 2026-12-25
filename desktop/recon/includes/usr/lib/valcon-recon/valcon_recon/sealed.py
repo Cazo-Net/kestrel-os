@@ -55,7 +55,7 @@ LIBC = ctypes.CDLL(None, use_errno=True)
 
 
 def burp(home=None, system=Path("/")):
-    """Burp Suite on this computer, from Valcon Store or its maker's installer: its jar, a Java for it, and its icon. Or None."""
+    """Burp Suite on this computer, from Matjon or its maker's installer: its jar, a Java for it, and its icon. Or None."""
     home = home or Path.home()
     java = system / "usr/bin/java"
     found = []      # Professional sorts before Community

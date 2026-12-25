@@ -1,6 +1,6 @@
 """The confirmed findings: what the tester writes about each weakness, and what is still missing in it. No window code here.
 
-They are kept in findings.json, which Valcon AI writes to as well. A finding from there, or from an earlier Valcon, lacks
+They are kept in findings.json, which Hakyon writes to as well. A finding from there, or from an earlier Valcon, lacks
 the newer parts.
 """
 import datetime

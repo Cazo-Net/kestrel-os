@@ -522,7 +522,7 @@ def log_in(vm, a, number, check):
 
 
 def go_back_in_settings(vm, title):
-    """Plan the way back as the owner does it: in Valcon Settings, on the page Updates."""
+    """Plan the way back as the owner does it: in Settings, on the page Updates."""
     vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
     vm.wait_text("Undo an update", timeout=60)
     time.sleep(1 * SLOW)
@@ -609,7 +609,7 @@ def main():
         rc, out = vm.sh(f"runuser -u {USER} -- touch /home/{USER}/fast; lsattr /home/{USER}/fast; rm /home/{USER}/fast")
         check("The owner's files are changed in place, for speed", "C" in out.split()[0], out)
         rc, out = vm.sh("cd /usr/lib/valcon-settings && python3 -c 'import sys; sys.path[:0] = [\".\", \"/usr/lib/valcon\"]; from pages.storage import places; print([(p[\"name\"], p[\"where\"]) for p in places()])'", user=USER)
-        check("Valcon Settings shows the system's disk once", out.endswith("[('valcon', '/')]"), out)
+        check("Settings shows the system's disk once", out.endswith("[('valcon', '/')]"), out)
         if a.windows:
             before = (a.work / "checksum").read_text().split()
             # --force: making the partition smaller leaves a mark, so that Windows checks its disk once.
@@ -692,7 +692,7 @@ def main():
             out = str(e)
             vm.screenshot("24-settings-failed")
             vm.sh(f"valcon-undo back {point['id']}")
-        check("The updates can be undone in Valcon Settings", f'"planned": {point["id"]}' in out, out)
+        check("The updates can be undone in Settings", f'"planned": {point["id"]}' in out, out)
         stop(vm)
         vm = VM(a, results, None)
         vm.layout = a.layout

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Valcon Inspector's window: valcon-inspector [FILE...]. For the terminal, use valcon-inspect."""
+"""Fahson's window: valcon-inspector [FILE...]. For the terminal, use valcon-inspect."""
 import os
 import sys
 
