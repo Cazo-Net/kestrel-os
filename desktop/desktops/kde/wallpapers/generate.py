@@ -20,7 +20,7 @@ OUT = pathlib.Path(sys.argv[1]) / "usr/share/wallpapers"
 W = int(sys.argv[2]) if len(sys.argv) > 2 else 3840
 H = W * 9 // 16
 S = W / 3840   # drawings use the coordinates of a 3840x2160 screen
-LOGO = pathlib.Path(__file__).resolve().parents[3] / "art/logo.svg"
+LOGO = next(folder / "art/logo.svg" for folder in pathlib.Path(__file__).resolve().parents if (folder / "art/logo.svg").is_file())   # the image build copies this folder next to art
 X, Y = np.meshgrid((np.arange(W, dtype=np.float32) + .5) / S, (np.arange(H, dtype=np.float32) + .5) / S)
 
 

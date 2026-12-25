@@ -87,7 +87,7 @@ BIN = "M14 24 H50 V53 Q50 58 45 58 H19 Q14 58 14 53 Z"
 
 def trash(full):
     """The bin, with paper sticking out when there is something in it."""
-    paper = ('<path d="M20 30 V9.5 Q20 8 21.5 8 H33 L38 13 V30 Z" fill="#CFD5DE"/><path d="M33 8 L38 13 H33 Z" fill="#8A93A2"/>'
+    paper = ('<path d="M20 30 V9.5 Q20 8 21.5 8 H33 L38 13 V30 Z" fill="#DAD3C8"/><path d="M33 8 L38 13 H33 Z" fill="#9A9287"/>'
              f'<path {ACCENT} d="M34 30 V18.5 Q34 17 35.5 17 H43.5 Q45 17 45 18.5 V30 Z" fill="currentColor"/>' if full else
              f'<path {TEXT} d="M25 14 V11 Q25 8.5 27.5 8.5 H36.5 Q39 8.5 39 11 V14" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="2.6"/>'
              f'<path {TEXT} d="M12.5 14 H51.5 Q53 14 53 15.5 V18.5 Q53 20 51.5 20 H12.5 Q11 20 11 18.5 V15.5 Q11 14 12.5 14 Z" fill="currentColor" fill-opacity=".7"/>')
@@ -98,7 +98,7 @@ def trash(full):
 
 
 # The colors a person can give a folder in the file manager.
-TINTS = {"black": "#5A6474", "grey": "#8A93A2", "blue": "#4C8DE8", "cyan": "#35B4C4", "green": "#4DAE6E", "yellow": "#EDB92E",
+TINTS = {"black": "#5E574F", "grey": "#9A9287", "blue": "#4C8DE8", "cyan": "#35B4C4", "green": "#4DAE6E", "yellow": "#EDB92E",
          "orange": "#F0802B", "red": "#DE5252", "magenta": "#C95AA8", "violet": "#8D6AE0", "brown": "#9A6B45"}
 
 PAGE = "M13.75 11.75 Q13.75 6.75 18.75 6.75 H37.5 L50.25 19.5 V52.25 Q50.25 57.25 45.25 57.25 H18.75 Q13.75 57.25 13.75 52.25 Z"
@@ -118,9 +118,9 @@ def file(glyph, color):
 
 # What a file is: its mark, the color of the mark, and a pattern for the names of its icons.
 # The first pattern that fits decides. link-file-icons uses them on the names Breeze has.
-INK, AMBER, BLUE, GREEN, RED, VIOLET, TEAL = "#9AA3AE", "#F0912B", "#5C9BF0", "#4FB87A", "#EA6868", "#A086EE", "#3BB2C3"
+INK, AMBER, BLUE, GREEN, RED, VIOLET, TEAL = "#A8A096", "#D9A45B", "#5C9BF0", "#4FB87A", "#EA6868", "#A086EE", "#3BB2C3"
 # Small icons have no page behind them, so these colors must work on light and on dark.
-BRIGHT = {INK: None, AMBER: "#E8891C", BLUE: "#4C8DE8", GREEN: "#45A870", RED: "#E05A5A", VIOLET: "#9475E6", TEAL: "#2FA3B3"}
+BRIGHT = {INK: None, AMBER: "#C08838", BLUE: "#4C8DE8", GREEN: "#45A870", RED: "#E05A5A", VIOLET: "#9475E6", TEAL: "#2FA3B3"}
 FILES = {
     "empty": (None, INK, r"zerosize"),
     "certificate": ("shield", GREEN, r"certificate|pkcs|pkix|x509|pem-key"),

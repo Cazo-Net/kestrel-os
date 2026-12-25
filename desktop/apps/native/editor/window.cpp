@@ -165,7 +165,7 @@ protected:
 		QPainter p(this);
 		QStyleOptionFrame o;
 		o.initFrom(this);
-		o.lineWidth = style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &o, this);
+		o.lineWidth = 1;	// with a line around it, as every field has
 		o.state |= QStyle::State_Sunken;
 		style()->drawPrimitive(QStyle::PE_PanelLineEdit, &o, &p, this);
 		const QRect inside = rect().adjusted(8, 0, -8, 0);

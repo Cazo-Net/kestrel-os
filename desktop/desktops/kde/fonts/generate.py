@@ -9,6 +9,7 @@ the user installs. The big clock of the lock screen has a thin cut of its own.
 import pathlib
 import sys
 
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -17,12 +18,29 @@ out = pathlib.Path(sys.argv[1]) / "usr/share/fonts/truetype/valcon"
 out.mkdir(parents=True, exist_ok=True)
 
 
+# Marks without width: where a word may break, joins, and the direction of a text. Without them here
+# they come from another font, and its higher lines push the names of files and the rows of lists apart.
+MARKS = (*range(0x200B, 0x2010), *range(0x202A, 0x202F), 0x2060, *range(0x2066, 0x206A))
+
+
+def add_marks(font):
+    font["glyf"]["mark"] = TTGlyphPen(None).glyph()
+    font["hmtx"]["mark"] = (0, 0)
+    font.setGlyphOrder([*dict.fromkeys([*font.getGlyphOrder(), "mark"])])
+    known = font.getBestCmap()
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            table.cmap.update({mark: "mark" for mark in MARKS if mark not in known})
+
+
 def cut(family, style, weight, letters=None):
     font = instantiateVariableFont(TTFont(sys.argv[2]), {"wght": weight})
     if letters:
         subsetter = Subsetter(Options(layout_features=["*"], name_IDs=["*"]))
         subsetter.populate(text=letters)
         subsetter.subset(font)
+    else:
+        add_marks(font)
     # Programs that know only regular and bold find the other weights as families of their own.
     simple = style in ("Regular", "Bold")
     names = {1: family if simple else f"{family} {style}", 2: style if simple else "Regular",

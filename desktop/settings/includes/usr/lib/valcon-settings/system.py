@@ -211,6 +211,9 @@ def kde_changed(kind, detail=0):
 
 # KDE's own settings pages
 
+DRAWN = {"flatpak-discover": "apps", "preferences-kde-connect": "device-mobile", "system-file-manager": "folder"}   # their own icons are no line drawings
+
+
 def modules():
     """Every KDE settings page that is installed, as {id: (title, note, search words, icon)}."""
     found = {}
@@ -222,8 +225,9 @@ def modules():
         # Python's own reader needs ten times as long, mostly for translations.
         group = path.read_text(errors="replace").partition("[Desktop Entry]\n")[2].partition("\n[")[0]
         entry = dict(line.split("=", 1) for line in group.splitlines() if "=" in line and "[" not in line.split("=", 1)[0])
+        icon = entry.get("Icon", "configure")
         found[path.stem] = (entry.get("Name", path.stem), entry.get("Comment", ""),
-                            " ".join((entry.get("X-KDE-Keywords", ""), entry.get("Keywords", ""))), entry.get("Icon", "configure"))
+                            " ".join((entry.get("X-KDE-Keywords", ""), entry.get("Keywords", ""))), DRAWN.get(icon, icon))
     return found
 
 

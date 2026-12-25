@@ -66,7 +66,7 @@ def apps(falcon):
         "valcon-vault": tile('<path d="M20 14 H42 a4 4 0 0 1 4 4 V46 a4 4 0 0 1 -4 4 H20 a3 3 0 0 1 -3 -3 V17 a3 3 0 0 1 3 -3 Z" fill="#EFE8DE"/>' + bar(17, 14, 5, 36, "#C9BFB1", 2)
                              + line("M29.5 31 V27 a4.5 4.5 0 0 1 9 0 V31", "#A97B45", 2.8) + bar(26, 30, 16, 12, AMBER, 2.5) + dot(34, 35.2, 1.8, "#14100A") + bar(33.1, 35.4, 1.8, 3.6, "#14100A", .9)),
         "valcon-camera": tile('<path d="M18 22 H24 L27 17.5 H37 L40 22 H46 a4 4 0 0 1 4 4 V42 a4 4 0 0 1 -4 4 H18 a4 4 0 0 1 -4 -4 V26 a4 4 0 0 1 4 -4 Z" fill="#EFE8DE"/>'
-                              + f'<circle cx="32" cy="33.5" r="7" fill="#2B303A" stroke="{AMBER}" stroke-width="3"/>' + dot(44.5, 27, 1.7, "#7A7067")),
+                              + f'<circle cx="32" cy="33.5" r="7" fill="#292522" stroke="{AMBER}" stroke-width="3"/>' + dot(44.5, 27, 1.7, "#7A7067")),
         "valcon-monitor": tile(line("M18.5 43 A17 17 0 1 1 45.5 43", WHITE, 3.5) + line("M32 33 L41 23.5", AMBER, 3.5) + dot(32, 33, 4, AMBER)
                                + line("M26 45 H38", WHITE, 2.5)),
         "valcon-storage": tile(line("M25.5 25 V14.5 H38.5 V25") + '<path d="M19.5 25 H44.5 V46 a4 4 0 0 1 -4 4 H23.5 a4 4 0 0 1 -4 -4 Z" fill="#EFE8DE"/>'

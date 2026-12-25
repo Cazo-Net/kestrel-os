@@ -80,7 +80,7 @@ class Stage(Hero):
         for place, picture in zip(places, self.ready):
             frame = QPainterPath()
             frame.addRoundedRect(place.adjusted(-5, -5, 5, 5), 11, 11)
-            paint.fillPath(frame, tones.window if tones.dark else QColor("#23262B"))
+            paint.fillPath(frame, tones.window)
             paint.strokePath(frame, QPen(surface.mix(tones.edge, tones.accent, .55), 1))
             glass = QPainterPath()
             glass.addRoundedRect(place, 6, 6)

@@ -125,6 +125,7 @@ class Option(surface.Row):
         self.knob = Knob()
         super().__init__(title, note, self.knob, icon)
         self.knob.setAccessibleDescription(note)
+        self.note.setObjectName("quiet")        # STYLE's color for it
         self.line.setContentsMargins(18, 9, 18, 9)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.isChecked, self.setChecked, self.toggled = self.knob.isChecked, self.knob.setChecked, self.knob.toggled

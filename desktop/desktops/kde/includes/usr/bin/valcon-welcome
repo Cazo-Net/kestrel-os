@@ -325,7 +325,7 @@ class Tour(ui.ThemeWatch, QDialog):
         return self.page("Meet your tools", "Open one now, or find them later in the Start menu.", self.grid(cards, 3))
 
     def ready_page(self):
-        notes = [card("security-high", "Test only with permission",
+        notes = [card("valcon-security", "Test only with permission",
                       "Scan or attack a system only when its owner has agreed in writing, and stay inside the agreed scope. "
                       "Without permission it is illegal in many countries."),
                  card("valcon-welcome", "Take the tour again", "Open the Start menu and type “tour”.")]

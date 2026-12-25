@@ -21,7 +21,7 @@ from .recon import STAGES, sort_name
 DPI = 144
 WIDE, HIGH = 210 / 25.4 * DPI, 297 / 25.4 * DPI     # A4
 EDGE, TOP, BOTTOM = 22 / 25.4 * DPI, 25 / 25.4 * DPI, 22 / 25.4 * DPI
-INK, MUTED, RULE = "#1c2532", "#5b6878", "#d9dee5"
+INK, MUTED, RULE = "#1f1c18", "#665c50", "#ddd5c9"
 SECTIONS = ("Summary", "Scope", "Findings", "How it was tested", "Limits", "Hosts", "What was run")
 MEANINGS = {    # what a severity says, and how soon to act
     "critical": ("Someone on the internet can take over a system or read sensitive data, with little effort.", "At once. Check whether someone has used it already"),
@@ -45,7 +45,7 @@ def code(value):
     """Text letter by letter, with the spaces at the start of its lines."""
     lines = [escape(x.expandtabs(4)) for x in clean(value).strip("\n").split("\n")]
     lines = ["&nbsp;" * (len(x) - len(x.lstrip(" "))) + x.lstrip(" ") for x in lines]
-    return f"<p style='font-family:JetBrains Mono, monospace; font-size:8pt; background-color:#eef1f5'>{'<br>'.join(lines)}</p>"
+    return f"<p style='font-family:JetBrains Mono, monospace; font-size:8pt; background-color:#f4efe8'>{'<br>'.join(lines)}</p>"
 
 
 def table(heads, rows, widths):
@@ -117,7 +117,7 @@ def totals(found):
     cells = ""
     for k in SEVERITIES:
         n = sum(f["severity"] == k for f in found)
-        fill, ink = SEVERITY[k] if n else ("#eef1f5", MUTED)
+        fill, ink = SEVERITY[k] if n else ("#f4efe8", MUTED)
         cells += (f"<td width='20%' align='center' style='background-color:{fill}; color:{ink}'>"
                   f"<span style='font-size:20pt; font-weight:600'>{n}</span><br>{k.capitalize()}</td>")
     return f"<table width='100%' cellspacing='4' cellpadding='7' style='margin-top:8px; margin-bottom:8px'><tr>{cells}</tr></table>"
