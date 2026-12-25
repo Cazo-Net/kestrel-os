@@ -76,8 +76,8 @@ In a virtual machine or on a disk, added software stays. When Valcon runs from t
 The Valcon Store finds, installs and removes apps with a click.
 ## Updates
 Valcon gets its updates from two places.
-- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, with Install all, or with `sudo apt update && sudo apt upgrade`. It never restarts by itself.
-- CAZO updates Valcon's own parts, because Debian doesn't carry them. Each update is signed, so your computer refuses anything that CAZO did not make. The first one came out on 24 December 2026. To get it, open Valcon Settings, Security, Updates, and press Check now. The first time, that switches CAZO's updates on, so press it once more.
+- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, with Install all, or with `sudo apt update && sudo apt upgrade` in a terminal. It never restarts by itself.
+- CAZO updates Valcon's own parts, because Debian doesn't carry them. Each update is signed, so your computer refuses anything that CAZO did not make. The first one came out on 24 December 2026, and the newest on 25 December. To get them, open Valcon Settings, Security, Updates, and press Check now. The first time, that switches CAZO's updates on, so press it once more. Later, `valcon update` in a terminal installs everything too. The documentation describes the newest update, so install it if something here is missing on your computer.
 On a USB stick, Valcon updates itself only when it keeps your files there. Otherwise you get newer software by writing a newer image.
 ### Undo an update
 Valcon keeps the system as it was before every update. If something breaks, open Valcon Settings, then Security and Updates, and press Go back beside the update. Then restart. Your files, accounts and passwords stay as they are now.

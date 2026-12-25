@@ -80,6 +80,8 @@ Settings, Sound: choose the microphone and look that it isn't muted. Some headse
 - Security mode blocks a camera that you plug in later. Allow it there.
 ### A second display stays dark
 Settings, Screen: turn on Use this screen. Try a lower refresh rate, and another cable. A card without a driver shows a picture on one display only.
+### The picture freezes or flickers on a laptop
+Settings, Screen: turn off Let the screen rest while nothing moves, then restart. You see this switch only where the computer can do it.
 ### Others don't see my screen in a call
 Valcon asks which screen or window you want to share. If that question didn't come, close the browser and open it again. Some apps from Flathub can share only through their web page.
 ## Internet, VPN and devices
@@ -132,7 +134,7 @@ Mozilla warns that this can damage bookmarks and history.
 ### pip says "externally-managed-environment"
 Debian keeps its own Python packages apart. Make a separate place for your project.
 ### "command not found"
-The program is not installed. These are left out at first. Some need `sudo`.
+The program is not installed. These are left out at first. Some need `sudo`. If `valcon` doesn't know a word from this documentation, install CAZO's updates.
 ### The store shows nothing, or an install stops
 It needs the internet, and the first time it gets a list of about 115 MB. If an install stopped, start it again. When Valcon runs from a stick that keeps nothing, apps are gone after a shutdown.
 ### The disk is full
@@ -146,6 +148,8 @@ It needs the internet, and the first time it gets a list of about 115 MB. If an 
 Right-click it in Valcon Files, and choose Open With. For all files of a kind: Settings, Apps.
 ### A Windows program doesn't start
 Many run in Valcon Store, but not all of them. Install CAZO's updates first. If it still doesn't start, take the app for Valcon that the store shows. For games, see below.
+### A program downloaded for Linux doesn't start
+Double-click it, and the store says why. AppImages and `.deb` files can be used. Packages for Fedora and snaps can't. A program from a client's folder opens only in that client's workspace.
 ### The backup doesn't run
 - Open Valcon Backup. It says what is missing, mostly the disk or the passphrase.
 - During a game or a heavy scan, no backup starts by itself.
@@ -197,7 +201,7 @@ NVIDIA's driver works with the newest Linux only, not with the older one in the 
 ### An online game refuses me
 Its maker doesn't allow Linux, and nothing in Valcon can change that. Does my game run? in Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
 ### The controller does nothing
-Turn off security mode, because it blocks new USB devices and Bluetooth. Try a cable. The Xbox wireless adapter has no driver in Valcon.
+Turn off security mode, because it blocks new USB devices and Bluetooth. Try a cable. The Xbox wireless adapter has no driver in Valcon, and neither do the controllers of the Switch 2. If Steam should change what buttons do, turn on Steam's own controller settings in Settings, Controllers.
 ### A game stutters
 Give it a frame limit that it can hold, in Valcon Gaming. The first minutes of a new game are always rougher, while it prepares its graphics. Look with Right-Shift+F12 at the frame counter.
 ### Steam doesn't see my files or my second drive
