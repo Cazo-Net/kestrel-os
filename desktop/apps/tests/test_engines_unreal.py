@@ -190,6 +190,27 @@ class Unreal(unittest.TestCase):
         os.waitpid(child, 0)
         self.assertEqual([*unreal.HOME.iterdir()], [])
 
+    def test_a_stop_while_a_newer_one_takes_the_place(self):
+        """Never none of the two: the new one is in place before the old one goes."""
+        make(self.zip)
+        unreal.install()
+        make(self.downloads / "Linux_Unreal_Engine_5.10.1.zip", "5.10.1")
+        real, seen = pathlib.Path.rename, []
+
+        def rename(path, target):
+            if seen:
+                raise SystemExit(1)
+            seen.append(real(path, target))
+
+        for moment in ("before the first", "between the two"):
+            with self.subTest(moment), mock.patch.object(pathlib.Path, "rename", rename), self.assertRaises(SystemExit):
+                seen[:] = [None] if moment == "before the first" else []
+                unreal.install()
+            self.assertEqual(unreal.version(), "5.9.0" if moment == "before the first" else "5.10.1")
+            self.assertTrue((unreal.folder() / unreal.PROGRAM).is_file())
+        unreal.install()  # nothing to do but to tidy up
+        self.assertEqual([path.name for path in unreal.HOME.iterdir()], ["unreal-5.10.1"])
+
     def test_projects_of_the_user_are_never_removed(self):
         make(self.zip)
         unreal.install()
