@@ -128,7 +128,7 @@ def update(start=None, folder=None):
     try:
         while True:
             ended = process.poll() is not None
-            if log.exists():
+            if log.is_file():
                 with log.open(errors="replace") as file:
                     file.seek(seen if log.stat().st_size >= seen else 0)
                     lines = file.read().splitlines()
