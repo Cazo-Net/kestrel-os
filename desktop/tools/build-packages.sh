@@ -388,7 +388,7 @@ build_meta() {
 			john) run="konsole -e valcon-tool-window john" ;;
 			*) run="konsole -e valcon-tool-window $name --help" ;;
 		esac
-		# The tool's own icon, from the icon theme. A tool whose makers have none shows the terminal's.
+		# The tool's own icon, from the icon theme. A tool without one that may be passed on shows the terminal's.
 		icon=utilities-terminal
 		for file in "$here/../desktops/kde/icons/brands/$name".*; do
 			[ ! -e "$file" ] || icon=valcon-tool-$name
@@ -401,11 +401,11 @@ build_meta() {
 		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
 	done
 	# Maltego's licence does not allow others to distribute it.
-	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=valcon-tool-maltego\nCategories=X-Valcon-Discover;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
 		"Download Maltego from its maker and install it under your own account" \
 		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
 	# Caido is not free software: Valcon cannot ship it, but its licence allows this download.
-	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=valcon-tool-caido\nCategories=X-Valcon-Validate;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=utilities-terminal\nCategories=X-Valcon-Validate;\n' \
 		"Install Caido, a web security proxy, from its maker" \
 		> "$root/usr/share/applications/valcon-get-caido.desktop"
 	# NetExec is free and open, but bundles Windows helpers Valcon may not redistribute.
