@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QWidget)
 
-from valcon_ai.engagement import HOME, create
+from valcon_ai.engagement import HOME, Damaged, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
@@ -520,8 +520,12 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def report_pdf(self):
         """One click makes the PDF and opens it. The panel then offers changes."""
-        if not self.space.findings() and self.recon.issues:
-            self.show_report()      # nobody has confirmed anything yet, so ask first
+        try:
+            nothing = not self.space.findings()
+        except Damaged:
+            nothing = True
+        if nothing and self.recon.issues:
+            self.show_report()      # nobody has confirmed anything yet, or the list is damaged. It says so
         else:
             self.write_report()
 
@@ -550,8 +554,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         from . import report
         self.clear_panel()
         self.picked = ("report", None)
-        brand, found = settings.load(), findings.ranked(self.space)
         self.add(label("Report", "heading"))
+        try:
+            brand, found = settings.load(), findings.ranked(self.space)
+        except Damaged as e:
+            self.add(label(clean(str(e)), "strong"))
+            return
         doubts = {f["id"]: findings.doubts(f, self.recon) for f in found}
         open_points = sum(map(bool, doubts.values()))
         if path:
@@ -1018,7 +1026,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Write a report", lambda: self.write_about(i), main=True))
         elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
-            if f := next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None):
+            try:
+                f = next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None)
+            except Damaged:
+                f = None
+            if f:
                 self.add(button("Change what the report says", lambda: self.edit(f), main=True))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))

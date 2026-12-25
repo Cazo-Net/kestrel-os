@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+from itertools import islice
 from pathlib import Path
 
 from . import sandbox
@@ -43,6 +44,15 @@ def rows(text, start, end, limit=500):
     return "…" * (begin > 0) + cut + "…" * (begin + len(cut) < len(found))
 
 
+def versions(output, words):
+    """The output as flat() is to search it. All of a large one takes seconds, so the first lines that hold the words as they are come first."""
+    if "\n" not in words and "\x1b" not in output:       # an escape sequence can hide more than its own line
+        if near := list(islice((row for row in output.split("\n") if words in row), 100)):
+            yield clean("\n".join(near))
+    yield clean(output)
+    yield defuse(output)
+
+
 def quote(output, words, host, other=lambda lines: False):
     """The part of a run's output that the model points at, in the output's own words, or None.
 
@@ -52,7 +62,7 @@ def quote(output, words, host, other=lambda lines: False):
     """
     words = FRAME.sub(" ", words).strip()
     wanted = flat(words)[0]
-    for seen in (clean(output), defuse(output)) if len(wanted) > 3 else ():
+    for seen in versions(output, words) if len(wanted) > 3 else ():
         text, where = flat(seen)
         at = text.find(wanted)
         while at >= 0:
@@ -80,6 +90,10 @@ def now():
 def client_folders():
     """Where clients' files are kept. A chat for one client sees nothing else in them."""
     return [p.resolve() for p in (Path.home() / "engagements", Path.home() / "Vaults") if p.is_dir()]
+
+
+class Damaged(ValueError):
+    """The list of findings can't be read. It is left as it is, so that someone can still repair it."""
 
 
 class Workspace:
@@ -214,10 +228,17 @@ class Engagement(Workspace):
         return cls(folder)
 
     def findings(self):
+        path = self.folder / "findings.json"
         try:
-            return json.loads((self.folder / "findings.json").read_text())
+            found = json.loads(path.read_text())
+            if isinstance(found, list) and all(isinstance(f["title"], str) and isinstance(f["target"], str) and f["severity"] in SEVERITIES for f in found):
+                return found
         except FileNotFoundError:
             return []
+        except (ValueError, TypeError, KeyError):
+            pass
+        raise Damaged(f"The list of findings is damaged: {path}. Valcon has not changed it. Put a copy from a backup in its place, "
+                      "or move the file away to begin a new list.")
 
     def check_finding(self, f):
         """Return a finding in standard form. Raises ValueError if the evidence is missing."""
@@ -260,7 +281,10 @@ class Engagement(Workspace):
 
     def write_findings(self, found):
         tmp = self.folder / "findings.json.new"
-        tmp.write_text(json.dumps(found, indent=1, ensure_ascii=False))
+        with open(tmp, "w") as f:
+            f.write(json.dumps(found, indent=1, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())    # or a power cut can leave an empty file
         tmp.replace(self.folder / "findings.json")
 
     def report(self, summary, system):
