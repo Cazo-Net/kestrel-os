@@ -55,8 +55,8 @@ def say(text):
 
 
 # For a window, that shows how far the work is. A line "== title" starts a step, and with show_progress()
-# lines like "%% 0.42 Downloading" say how much of the step is done.
-_told, _range = None, (0, 1)
+# lines like "%% 0.42 Downloading" say how much of the step is done. A program that shows it in its own way hears it with telling().
+_told, _range, _heard = None, (0, 1), None
 
 
 def show_progress():
@@ -69,6 +69,8 @@ def tell(share, text):
     global _told
     start, end = _range
     now = round(start + (end - start) * share, 3), text
+    if _heard:
+        _heard(now[0])
     if _told is not None and now != _told:
         _told = now
         say(f"%% {now[0]} {text}")
@@ -84,6 +86,17 @@ def span(start, end):
         yield
     finally:
         _range = before
+
+
+@contextlib.contextmanager
+def telling(listener):
+    """While this runs, listener(share) is called with how much is done, each time tell() is."""
+    global _heard
+    before, _heard = _heard, listener
+    try:
+        yield
+    finally:
+        _heard = before
 
 
 def run(*command, **options):
