@@ -1,6 +1,6 @@
-add_library(files STATIC details.cpp facts.cpp model.cpp network.cpp pane.cpp places.cpp previews.cpp quick.cpp service.cpp start.cpp view.cpp window.cpp)
+add_library(files STATIC details.cpp facts.cpp model.cpp nearby.cpp network.cpp pane.cpp places.cpp previews.cpp quick.cpp service.cpp start.cpp view.cpp window.cpp)
 target_include_directories(files PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(files PUBLIC shared Qt6::Concurrent Qt6::DBus Qt6::Widgets KF6::GuiAddons KF6::KIOFileWidgets KF6::KIOWidgets KF6::WindowSystem)
+target_link_libraries(files PUBLIC shared Qt6::Concurrent Qt6::DBus Qt6::Network Qt6::Widgets KF6::GuiAddons KF6::KIOFileWidgets KF6::KIOWidgets KF6::WindowSystem)
 
 add_executable(valcon-files main.cpp)
 target_link_libraries(valcon-files PRIVATE files KF6::DBusAddons)

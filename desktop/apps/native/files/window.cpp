@@ -3,6 +3,7 @@
 #include "details.h"
 #include "facts.h"
 #include "look.h"
+#include "nearby.h"
 #include "network.h"
 #include "places.h"
 #include "quick.h"
@@ -33,6 +34,7 @@
 #include <KPropertiesDialog>
 #include <KProtocolManager>
 #include <KTerminalLauncherJob>
+#include <KUrlComboBox>
 #include <KUrlMimeData>
 #include <KUrlNavigator>
 #include <KWindowSystem>
@@ -58,6 +60,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -507,6 +510,7 @@ void Window::buildActions()
 		m_where->setCurrentIndex(0);
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
+		m_address->editor()->lineEdit()->selectAll();
 	});
 	add(s("connect"), s("Connect to a network folder …"), s("folder-remote"), {}, [this] {
 		connectFolder();
@@ -1013,7 +1017,7 @@ void Window::offerChanges(QPointer<Pane> pane)
 {
 	const QUrl folder = pane->url();
 	if (Network::isOverview(folder)) {
-		pane->notice()->offer(QStringLiteral("You can open a shared folder by its address."), QStringLiteral("Connect"), [this] {
+		pane->notice()->offer(QStringLiteral("You can look for computers that share folders, or type an address."), QStringLiteral("Connect"), [this] {
 			connectFolder();
 		});
 		return;
@@ -1056,6 +1060,13 @@ void Window::connectFolder()
 	auto *hint = Look::label(QStringLiteral("Type the name of the computer and of the folder it shares. If the name isn't found, use the computer's number instead, "
 											"such as 192.168.1.20/Photos. Windows shows it in its settings under Network, as the IPv4 address."), Look::Normal, true);
 	hint->setWordWrap(true);
+	auto *computers = new QListWidget;
+	computers->setAccessibleName(QStringLiteral("Computers that share folders"));
+	computers->setMinimumHeight(130);
+	computers->hide();
+	auto *result = Look::label(QString(), Look::Normal, true);
+	result->setWordWrap(true);
+	result->hide();
 	auto *keep = new QCheckBox(QStringLiteral("Keep it in the list on the left"));
 	keep->setChecked(true);
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -1065,6 +1076,48 @@ void Window::connectFolder()
 	connect(address, &QLineEdit::textChanged, ok, [ok](const QString &text) {
 		ok->setEnabled(!Network::address(text).isEmpty());
 	});
+	QPushButton *look = buttons->addButton(QStringLiteral("Look for computers"), QDialogButtonBox::ActionRole);
+	look->setAutoDefault(false);
+	look->setToolTip(QStringLiteral("Asks every address of your network whether it shares folders"));
+	connect(look, &QPushButton::clicked, dialog, [dialog, hint, computers, result, look] {
+		look->setEnabled(false);
+		hint->hide();
+		computers->clear();
+		computers->show();
+		result->setText(QStringLiteral("Looking for computers …"));
+		result->show();
+		dialog->adjustSize();
+		auto *nearby = new Nearby(dialog);
+		const auto entry = [computers](const QString &address) {
+			for (int row = 0; row < computers->count(); ++row) {
+				if (computers->item(row)->data(Qt::UserRole) == address)
+					return computers->item(row);
+			}
+			return static_cast<QListWidgetItem *>(nullptr);
+		};
+		connect(nearby, &Nearby::found, computers, [computers](const QString &address) {
+			auto *item = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("computer")), address, computers);
+			item->setData(Qt::UserRole, address);
+		});
+		connect(nearby, &Nearby::named, computers, [entry](const QString &address, const QString &name) {
+			if (QListWidgetItem *item = entry(address))	// anyone can send a name
+				item->setText(QStringLiteral("%1 (%2)").arg(name, address));
+		});
+		connect(nearby, &Nearby::finished, dialog, [dialog, nearby, computers, result, look] {
+			nearby->deleteLater();
+			look->setEnabled(true);
+			computers->setVisible(computers->count());
+			result->setText(computers->count() ? QStringLiteral("Choose a computer to see its folders.")
+											   : QStringLiteral("No computer here shares folders. In Windows, turn on “File and printer sharing” and set the network to “Private”."));
+			dialog->adjustSize();
+		});
+		nearby->look(Nearby::addresses());
+	});
+	connect(computers, &QListWidget::currentItemChanged, address, [address](QListWidgetItem *item) {
+		if (item)
+			address->setText(item->data(Qt::UserRole).toString());
+	});
+	connect(computers, &QListWidget::itemDoubleClicked, dialog, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 	connect(dialog, &QDialog::accepted, this, [this, address, keep] {
@@ -1075,6 +1128,8 @@ void Window::connectFolder()
 	auto *layout = new QVBoxLayout(dialog);
 	layout->addWidget(address);
 	layout->addWidget(hint);
+	layout->addWidget(result);
+	layout->addWidget(computers);
 	layout->addWidget(keep);
 	layout->addWidget(buttons);
 	dialog->setMinimumWidth(460);
