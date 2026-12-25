@@ -42,7 +42,8 @@ NOTES = {
     "steam": "Steam brings the anti-cheat's part for Linux along.",
     "heroic": "Heroic opens Epic's games. It is in the gaming mode, an account of its own for games.",
     "heroic-strict": "In Heroic's settings, under Advanced, first allow games with broken or denied anti-cheat. It doesn't install Fortnite until then.",
-    "proton": "It runs Windows games from files, in an account of their own.",
+    "proton": "It runs Windows games from files, in an account of their own. If the anti-cheat's part for Linux is missing there, it says so "
+              "and gets it through Steam.",
     "geforcenow": "The game runs on NVIDIA's computers, and you play it here. NVIDIA's app is in the gaming mode.",
     "windows": "The next start is Windows. After that, the computer starts as usual.",
     "locked-start": "Valcon gets Epic's anti-cheat service from Epic. It is closed source, has all rights, and runs only while such a game does. "
@@ -130,6 +131,9 @@ class Window(ui.ThemeWatch, QWidget):
         if verdict.answer == can_run.LOCKED:
             rows.append(surface.Group("What it asks of this computer", *(
                 surface.Row(name, text, icon="shield-check" if good else "alert-triangle") for name, good, text in anticheat.checks())))
+        if self.found.game and self.found.game.notes:
+            rows.append(surface.Rows(surface.Row("What players say about it", " ".join(can_run.clean(note, 240).rstrip(".") + "." for note in
+                                                 self.found.game.notes) + " Some of it may be old.", icon="users")))
         day = datetime.date.fromisoformat(can_run.known()[1])
         rows.append(surface.Rows(surface.Row("This can change with any update of the game", f"Players keep the list. This copy is from {day.day} {day:%B %Y}.",
                                              ui.button("See it online", partial(browse, LIST)), "refresh")))

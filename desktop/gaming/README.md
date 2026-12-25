@@ -127,6 +127,11 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
 - The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
   a game that hangs.
 
+- **Easy Anti-Cheat and BattlEye** need Valve's part for Linux beside Proton, if the game's maker allows Linux at all. Steam finds
+  it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
+  Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow
+  Linux, the window says that instead. See [bridges.py](includes/usr/lib/valcon-gaming/bridges.py).
+
 This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
 
 **Why not a Proton of our own?** [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) is Valve's
@@ -167,6 +172,8 @@ in the list in Valcon Settings.
 
 - **The list** has 1,095 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
   players keep, so it can be wrong or late. The window shows its day. `make-anticheat-list` makes it again. Nothing is asked over the network.
+- **What players say about it** are their notes from the same list, such as "Works on the EVRIMA Branch". Some are years old. Notes about
+  tricks that can cost the account are left out. Where players say that only the copy from Steam runs, the window doesn't lead to Epic's.
 - **A file** is recognized by Steam's or Epic's note beside it, by its product name, or by its own. An anti-cheat that lies beside a game which is not on
   the list counts too: then the window says how many other games with it run. Files are only read, never started. In a folder with many
   programs, such as Downloads, the neighbors say nothing.
@@ -302,6 +309,10 @@ processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), 
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
 started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
 big game, no sign-in and no graphics card** was tested. `ntsync` was loaded in Debian's 7.3.4 kernel in QEMU, not used by a game.
+
+**The anti-cheats' parts for Linux** were tried on 25 December 2026 with the real umu-launcher, Valve's container and GE-Proton, and an empty folder in
+the place of Valve's part. Windows programs then had it among the folders where they look for their libraries, also from another disk. Without
+Valcon's help they didn't. The real parts need a Steam account to download, so **no game with an anti-cheat was played**.
 
 **Epic's anti-cheat service** 0.1.7 was tried on 24 December 2026 in QEMU, with Secure Boot, a virtual TPM and IOMMU, in the locked start of Debian's 7.3.8
 kernel. `valcon-gaming anticheat` got it from Epic. In the gaming account, and in a sandbox closed like Heroic's, Epic's program then said

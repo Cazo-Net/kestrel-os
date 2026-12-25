@@ -311,7 +311,7 @@ class Home(ProtonPages, Stage):
     def show_what_works(self):
         parts = []
         for name, number, how in shooters.RUN:
-            parts += [Link(name, partial(self.open_in_steam, number)), ("", how)]
+            parts += [Link(name, partial(self.open_in_steam, shooters.page(number), "Then open the game's page from here again.")), ("", how)]
         anticheat_list, all_games = shooters.LISTS
         self.open_sheet("Does my game work?", [
             ("", "Most Windows games that you play alone do. Online shooters depend on their anti-cheat, and an update can change it."),
@@ -320,12 +320,13 @@ class Home(ProtonPages, Stage):
             "Online shooters that refuse Linux", ("", ", ".join(shooters.REFUSE) + ". No setting changes that, and tricks get accounts banned."),
             Link("Ways to play Fortnite and Call of Duty", partial(self.turn_to, GEFORCENOW))])
 
-    def open_in_steam(self, number):
+    def open_in_steam(self, link, then):
+        """then says what to do once Steam is here."""
         self.turn_to(steam)
         if steam.ready():
-            self.play(shooters.page(number))
+            self.play(link)
         else:
-            self.show_state("Get Steam first. Then open the game's page from here again.")
+            self.show_state(f"Get Steam first. {then}")
 
     def turn_to(self, launcher):
         self.forget()
