@@ -5,6 +5,7 @@ import importlib.util
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 TOOL = pathlib.Path(__file__).parents[1] / "includes/usr/lib/valcon/older-linux"
 loader = importlib.machinery.SourceFileLoader("older_linux", str(TOOL))
@@ -73,6 +74,29 @@ class ModuleLists(unittest.TestCase):
 
     def test_no_kernels_at_all(self):
         self.assertEqual(older.lists_lost("/nonexistent"), [])
+
+    def test_an_initrd_that_could_not_be_made_is_tried_again(self):
+        """After depmod the lists are there, so only a mark still says that the initrd is wrong."""
+        with tempfile.TemporaryDirectory() as top:
+            folder, boot, marks = (pathlib.Path(top) / name for name in ("modules", "boot", "marks"))
+            (folder / NEWEST).mkdir(parents=True)
+            (folder / NEWEST / "modules.order").write_text("kernel/a.ko.xz\n")
+            boot.mkdir()
+            (boot / f"initrd.img-{NEWEST}").write_text("without drivers")
+            ran = []
+
+            def run(argv, **_):
+                ran.append(argv)
+                if argv[0] == "depmod":
+                    (folder / NEWEST / "modules.dep").write_text("kernel/a.ko.xz:\n")
+                return mock.Mock(returncode=results.pop(0) if argv[0] == "update-initramfs" else 0)
+            results = [1, 0]        # /boot was full the first time
+            with mock.patch.object(older.subprocess, "run", run):
+                for _ in range(3):
+                    older.make_lists_again(str(folder), str(boot), str(marks))
+            self.assertEqual([argv[0] for argv in ran], ["depmod", "update-initramfs", "update-initramfs"])
+            self.assertEqual(ran[-1], ["update-initramfs", "-u", "-k", NEWEST])
+            self.assertEqual(list(marks.iterdir()), [])
 
 
 class Menu(unittest.TestCase):

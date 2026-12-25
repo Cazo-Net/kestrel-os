@@ -1117,6 +1117,9 @@ class Trouble(Base):
         self.assertIn(("Ports", "this computer has no way to these, so they were not tested: six.example.com"), r.unfinished())
         self.assertFalse(report.was_tested(r, "six.example.com"))
         self.assertIn(("Ports", "this computer has no way to the IPv6 addresses of these, so only their other addresses were tested: a.example.com"), r.unfinished())
+        with mock.patch.object(core, "ways", lambda found: {a: "2001:db8::2" if ":" in a else None for a in found}):      # a tester with IPv6 only
+            self.assertEqual(r.command(PORTS)[1], ["a.example.com"])
+        self.assertIn(("Ports", "this computer has no way to the IPv4 addresses of these, so only their other addresses were tested: a.example.com"), r.unfinished())
         with mock.patch.object(core, "ways", lambda found: dict.fromkeys(found, "10.0.0.2")):      # with a way to both kinds nothing is left
             r.command(PORTS)
         self.assertEqual([why for _, why in r.unfinished() if "no way" in why], [])
