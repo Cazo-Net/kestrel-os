@@ -23,6 +23,7 @@ EDGE, RADIUS = round(SIZE * 6 / 64), round(SIZE * 11 / 64)      # as large as th
 # name: address, SHA-256 of the original, how it becomes an icon, crop
 BRANDS = {
     "amass": (AVATAR + "128647419", "d9fe90bbadfc93e4317d01e396692bdfb38d765dcf63d181306080af5b954747", "corners", None),
+    "arjun": ("https://image.ibb.co/c618nq/arjun.png", "c8fb1608f77ec6e1504aff20a434b7dea5b25f4a8ab371ffe4ac80a83edb3923", "plain", None),
     "bloodhound": (RAW + "SpecterOps/BloodHound/main/cmd/ui/public/img/BHCE_Vertical_RedField.svg", "8f3be15d32d0df160718edcddda03c7b13280507209cc31808784d4ac7ce7831", "hound", None),
     "caido": (RAW + "caido/caido/main/brand/svg/logo.svg", "2a32cf6ca239682c85a5624da86428c981dcdf3186e45231375ab04c659dbb25", "svg", None),
     "dalfox": (RAW + "hahwul/dalfox/main/docs/static/icons/favicon.svg", "192c402c3bc888899d152a392328b23699dd66b925c287767889cf3b8d04f57d", "svg", None),
@@ -35,7 +36,7 @@ BRANDS = {
     "hashcat": ("https://avatars.githubusercontent.com/hashcat?s=460", "a52452c2bf16eefb5b0a22c163c65b0cb7ff1ab67b582baf82f20ebddc394308", "corners", (12, 12, 116, 116)),
     "httpx": (RAW + "projectdiscovery/httpx/HEAD/static/httpx-logo.png", "4dc5206927fe161f6f2bb22d21326c0518dc3d5cb655fda1739b30b6bd29dec9", "tile", (432, 20, 596, 184)),
     "john": (RAW + "openwall/john-packages/main/deploy/metadata/com.openwall.John.png", "59d05f1db2cd0d439d710a59d2ce8ab14479f85f064a5314fd9ddf586a2c0faa", "plain", None),
-    "katana": (AVATAR + "50994705", "2f96600d57a31274767609ef89fce8cbb4deb0e3dd03d891fdc15222601386dc", "corners", None),
+    "katana": ("https://user-images.githubusercontent.com/8293321/196779266-421c79d4-643a-4f73-9b54-3da379bbac09.png", "1f84ccf74eb6c4e5a96d69ab2054998ca0661a04c4e212e046874510b07ad11b", "tile", (262, 0, 364, 392)),
     "maltego": (AVATAR + "38536994", "589d645ffbc4d289014b67519f922b88fb7ac917551a7f715b783f6e5e64f684", "plain", None),
     "msfconsole": (RAW + "rapid7/metasploit-framework/master/docs/assets/images/favicon.png", "073bc6a9518af5d6f95c04194bdd97c89c245eea7be92103768a2ecd6d510915", "plain", None),
     "naabu": (RAW + "projectdiscovery/naabu/HEAD/static/naabu-logo.png", "93ff80298ab348becad6d88c882d1ec61d993980c9e4027439629ddc72aef406", "tile", (0, 0, 128, 90)),
