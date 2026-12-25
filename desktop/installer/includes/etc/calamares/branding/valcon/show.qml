@@ -10,7 +10,7 @@ Presentation {
 
     Rectangle {
         anchors.fill: parent
-        color: "#0C0E11"
+        color: "#171614"
         z: -1
     }
     Timer {
@@ -40,7 +40,7 @@ Presentation {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: heading
-                color: "#DDE2E7"
+                color: "#EFE8DE"
                 font { family: "Hanken Valcon"; pixelSize: 28; weight: Font.DemiBold }
             }
             Text {
@@ -49,7 +49,7 @@ Presentation {
                 wrapMode: Text.WordWrap
                 lineHeight: 1.35
                 text: body
-                color: "#8D969F"
+                color: "#A79E93"
                 font { family: "Hanken Valcon"; pixelSize: 16 }
             }
         }
@@ -60,8 +60,12 @@ Presentation {
         body: "This takes a few minutes. You can keep using the desktop meanwhile."
     }
     Page {
+        heading: "One bar at the bottom"
+        body: "The falcon at the left opens the Start menu with your apps, folders and settings. The clock is in the middle, and the power button at the right."
+    }
+    Page {
         heading: "Make it yours"
-        body: "Press Meta+C after the restart to change the theme, the dock and the shortcuts. Meta is the Windows key."
+        body: "Press Meta+C after the restart to change the theme, the bar and the shortcuts. Meta is the Windows key."
     }
     Page {
         heading: "Only you have the password"

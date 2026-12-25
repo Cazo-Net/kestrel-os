@@ -22,7 +22,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions
+Click **Install Valcon OS** in the bar of the live desktop, or choose it in the first questions
 of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -426,7 +426,7 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
 - **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
-  image is built. The boot screen puts the colors on when it starts, so six themes need the space
+  image is built. The boot screen puts the colors on when it starts, so all themes together need the space
   of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the light in the

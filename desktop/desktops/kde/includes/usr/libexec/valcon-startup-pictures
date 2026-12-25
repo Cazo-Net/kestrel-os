@@ -7,7 +7,7 @@
 folder=$1
 theme=${2-$(sed -n 's/^LookAndFeelPackage=com\.cazonet\.valcon\.//p' "$HOME/.config/kdeglobals" 2>/dev/null)}
 cd /usr/share/valcon/startup || exit
-[ -f "$theme.palette" ] || theme=dark
+[ -f "$theme.palette" ] || theme=plume
 set --
 for start in *.1; do
 	set -- "$@" "$start" "$theme.palette" "${start%1}2"

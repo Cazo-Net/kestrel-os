@@ -62,10 +62,9 @@ done > "$out/usr/share/doc/valcon-loading/copyright"
 cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$part/startup/loading.c" \
 	"$protocols"/*.c -lpng -lwayland-client -lsystemd
 
-# The desktop writes in Hanken Grotesk, the startup in Saira. Their licences go with every copy.
-mkdir -p "$out/usr/share/doc/hanken-grotesk" "$out/usr/share/doc/saira"
+# The desktop and its startup write in Hanken Grotesk. Its licence goes with every copy.
+mkdir -p "$out/usr/share/doc/hanken-grotesk"
 cp "$part/downloads/HankenGrotesk-OFL.txt" "$out/usr/share/doc/hanken-grotesk/copyright"
-cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \
 	"$out"/usr/share/plasma/look-and-feel/*/contents/previews/*.svg; do

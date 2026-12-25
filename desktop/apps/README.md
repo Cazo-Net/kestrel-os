@@ -516,7 +516,7 @@ those. Some do that on purpose, such as those with an icon in the panel.
 
 ## Valcon Files
 
-Press `Meta+E`, or click **Files** in the dock. It replaces KDE's Dolphin, and opens
+Press `Meta+E`, or click **Files** in the bar. It replaces KDE's Dolphin, and opens
 folders for all other programs.
 
 - **This computer** is the first page: how much space is free, your folders with what they

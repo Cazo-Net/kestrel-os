@@ -19,4 +19,4 @@ name = tomllib.loads((desktop / "themes/plume.toml").read_text())["wallpaper"]["
 with tempfile.TemporaryDirectory() as folder:
     subprocess.run([sys.executable, desktop / "wallpapers/generate.py", folder, "1920", name], check=True)
     picture = Image.open(next(pathlib.Path(folder).glob("**/1920x1080.*"))).convert("RGB")
-picture.point(lambda level: round(level * .62)).save(sys.stdout.buffer, "JPEG", quality=92, subsampling=0)
+picture.point(lambda level: round(level * .75)).save(sys.stdout.buffer, "JPEG", quality=92, subsampling=0)

@@ -1,16 +1,17 @@
-#mainApp { background-color: #0C0E11; }
-#sidebarApp { background-color: #07080A; }
+/* The colors and shapes of the theme Plume */
+#mainApp { background-color: #171614; }
+#sidebarApp { background-color: #131210; }
 #sidebarMenuApp { font-size: 14px; }
-QPushButton { padding: 8px 18px; background-color: #14171B; border: 1px solid #363C44; color: #DDE2E7; }
-QPushButton:hover, QPushButton:focus { border-color: #FF9A1F; }
-QPushButton:disabled { color: #59616A; background-color: #0C0E11; border-color: #23272D; }
-#view-button-next:enabled { background-color: #FF9A1F; border-color: #FF9A1F; color: #0A0B0D; font-weight: 600; }
-#view-button-next:hover:enabled { background-color: #FFB04F; }
+QPushButton { padding: 8px 18px; background-color: #292622; border: 1px solid #42403C; border-radius: 9px; color: #EFE8DE; }
+QPushButton:hover, QPushButton:focus { border-color: #E3D6C4; }
+QPushButton:disabled { color: #6F6961; background-color: #171614; border-color: #302E2B; }
+#view-button-next:enabled { background-color: #E3D6C4; border-color: #E3D6C4; color: #1B1815; font-weight: 600; }
+#view-button-next:hover:enabled { background-color: #EFE6D9; }
 /* The installer's own icons are drawn for light windows. */
 #aboutButton { icon: url(/usr/share/icons/breeze-dark/actions/22/help-about.svg); }
 #supportButton { icon: url(/usr/share/icons/breeze-dark/actions/22/help-contents.svg); }
 #knownIssuesButton { icon: url(/usr/share/icons/breeze-dark/actions/22/tools-report-bug.svg); }
-QProgressBar { background-color: #23272D; border: none; min-height: 4px; max-height: 4px; color: transparent; }
-QProgressBar::chunk { background-color: #FF9A1F; }
+QProgressBar { background-color: #302E2B; border: none; border-radius: 2px; min-height: 4px; max-height: 4px; color: transparent; }
+QProgressBar::chunk { background-color: #E3D6C4; border-radius: 2px; }
 /* The names of the partitions are always drawn in black. */
-PartitionLabelsView { background-color: #DDE2E7; }
+PartitionLabelsView { background-color: #EFE8DE; }

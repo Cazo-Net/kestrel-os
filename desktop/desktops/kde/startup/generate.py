@@ -58,7 +58,7 @@ def field():
     """The frame for a disk's passphrase, round like Valcon's windows."""
     w, h = 340, 44
     big = Image.new("L", (4 * w, 4 * h))
-    ImageDraw.Draw(big).rounded_rectangle((2, 2, 4 * w - 3, 4 * h - 3), 40, round(255 * .04), round(255 * scene.FULL), 5)
+    ImageDraw.Draw(big).rounded_rectangle((2, 2, 4 * w - 3, 4 * h - 3), 4 * 9, round(255 * .04), round(255 * scene.FULL), 5)
     return np.asarray(big.resize((w, h), Image.LANCZOS), np.float32) / 255
 
 
@@ -88,7 +88,7 @@ def boot_screen(themes):
     text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
     text("Enter the passphrase of your Valcon storage", font(17, 400), INK, 28).save(theme / "storage.png")
     text("Or press Enter to start without it. Nothing will be kept.", font(14, 400), FAINT, 24).save(theme / "skip.png")
-    text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("That passphrase didn't work. Try again.", font(17, 500), "#F08A78", 28).save(theme / "retry.png")
     text("Shutting down", font(15, 400), FAINT, 24, 1).save(theme / "shutdown.png")
     text("Restarting", font(15, 400), FAINT, 24, 1).save(theme / "reboot.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
@@ -154,7 +154,7 @@ def main():
         loading_screen(slug, falcon_color(t))
         login_screen(slug, t)
     # Without a chosen theme, as in the live system
-    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")
+    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/plume.conf")
 
 
 if __name__ == "__main__":
