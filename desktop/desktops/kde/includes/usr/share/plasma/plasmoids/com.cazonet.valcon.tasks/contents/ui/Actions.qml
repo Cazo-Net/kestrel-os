@@ -54,13 +54,13 @@ Item {
     }
 
     function windows(entry) {
-        const menu = menuComponent.createObject(actions, { visualParent: entry });
+        const menu = menuComponent.createObject(actions, { visualParent: entry.away });
         addWindows(menu, entry);
         menu.openRelative();
     }
 
     function all(entry) {
-        const menu = menuComponent.createObject(actions, { visualParent: entry });
+        const menu = menuComponent.createObject(actions, { visualParent: entry.away });
         const model = entry.model, place = entry.place, url = model.LauncherUrlWithoutIcon;
         const isWindow = !model.IsLauncher && !model.IsStartup;
 

@@ -127,6 +127,12 @@ ListView {
         onAnother: tasks.requestNewInstance(place)
         onMenuAsked: actions.all(entry)
 
+        // Its menus keep the same distance from the bar as everything else that opens there.
+        readonly property alias away: around
+        Item {
+            id: around
+            anchors { fill: parent; leftMargin: entries.vertical ? -10 : 0; rightMargin: anchors.leftMargin; topMargin: entries.vertical ? 0 : -10; bottomMargin: anchors.topMargin }
+        }
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
             location: Plasmoid.location

@@ -33,7 +33,14 @@ replace(notices / "delegates/DelegatePopup.qml", lambda _: (ours / "DelegatePopu
 replace(notices / "delegates/DelegateHistory.qml", lambda _: "DelegatePopup {}\n")
 replace(notices / "components/ActionContainer.qml", lambda text: text.replace(
     "                flat: false\n", "                flat: false\n                leftPadding: Kirigami.Units.largeSpacing\n                rightPadding: leftPadding\n"))
-replace(notices / "global/Globals.qml", lambda text: text.replace("gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21"))
+# The notifications stand as far from the edges as the bar does, on the side of the screen where the bell is. Plasma keeps
+# them within the length of the bell's bar, and they are wider than our short one: they would reach over the edge.
+replace(notices / "global/Globals.qml", lambda text: text.replace(
+    "gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21").replace(
+    "popupEdgeDistance: Kirigami.Units.gridUnit * 2", "popupEdgeDistance: 12").replace(
+    "if (visualParent && notificationSettings", "if (false && notificationSettings").replace(
+    "visualParent.mapToItem(null /*mapToScene*/, 0, 0).x + visualParent.width / 2", "visualParent.mapToGlobal(visualParent.width / 2, 0).x").replace(
+    "iconHCenter < visualParentWindow.width / 2", "iconHCenter < screenRect.x + screenRect.width / 2"))
 shutil.rmtree(ours)
 
 # While widgets are being added, Plasma shows a picture of the desktop that only a graphics card can
