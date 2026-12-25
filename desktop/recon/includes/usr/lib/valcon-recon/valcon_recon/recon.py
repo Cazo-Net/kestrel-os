@@ -147,6 +147,7 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
+        self.space.pins = {}
         header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
@@ -159,6 +160,7 @@ class Recon:
             return (["dnsx", "-l", TARGETS, "-json", "-or", "-a", "-aaaa", "-cname", "-rl", rate, *ask, *quiet],
                     [scope.check(n).text for n in names])
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
+        self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
             return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
