@@ -49,7 +49,8 @@ commit desktop/apps/native/files/window.cpp
 commit desktop/apps/native/files/view.cpp
 commit desktop/desktops/kde/x11pid.h
 commit desktop/desktops/kde/rescue/rescue.cpp
-[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
+commit desktop/desktops/kde/startup/boot-end.c
+[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+boot-end +desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
 	fail "it doesn't name each compiled part once"
 pass "it names each compiled part once"
 

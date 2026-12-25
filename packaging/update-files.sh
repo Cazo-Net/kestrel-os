@@ -16,6 +16,8 @@ base=2732c4b20387f1b7fefd95c3c47703d6249d931f
 git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 	{ echo "update-files.sh needs the history back to $base: git fetch --unshallow" >&2; exit 1; }
 kde=desktop/desktops/kde
+kept=$(mktemp)
+trap 'rm -f "$kept"' EXIT
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
 
 # Is a file, which no update can carry, again as it was in the image, or gone again? Then nothing is missing.
@@ -59,6 +61,11 @@ list() {
 					cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the start of thermald" ;;
 			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/desktops/kde/hooks/9910-valcon-qml.hook.chroot) continue ;;    # an installed system compiles at the first login
+			desktop/desktops/kde/prepare.sh | desktop/common/hooks/0900-valcon-fast-boot.hook.chroot)    # for that hook, and for live systems
+				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" > "$kept"
+				git -C "$top" show "$base:$file" | cmp -s - "$kept" && continue
+				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
@@ -67,6 +74,7 @@ list() {
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst puts them in place
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
+			$kde/startup/boot-end.c) echo "+boot-end"; continue ;;
 			desktop/apps/native/shared/look.*) kde_programs "$file"; echo "+desktop/apps/native"; continue ;;
 			desktop/apps/native/*) echo "+desktop/apps/native"; continue ;;
 			$kde/frame/shape.h) kde_programs "$file"; printf '+%s\n' desktop/apps/native $kde/decoration $kde/style; continue ;;
@@ -122,6 +130,14 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		cp -r "$top/desktop/apps/traffic" "$1.traffic"
 		make -s -C "$1.traffic" clean install DESTDIR="$1"
 		rm -r "$1.traffic"
+		continue
+	fi
+	if [ "$path" = +boot-end ]; then     # as in prepare.sh, but without drawing the pictures
+		cp -r "$top/$kde/startup" "$1.startup"
+		(cd "$top/$kde/startup" && python3 -Bc 'import generate; print(generate.header())' . "$top/desktop/art/logo.svg" .) > "$1.startup/scene.h"
+		mkdir -p "$1/usr/libexec"
+		cc -O2 -Wall -Wextra -s -o "$1/usr/libexec/valcon-boot-end" "$1.startup/boot-end.c" -lpng -lX11 -lXfixes
+		rm -r "$1.startup"
 		continue
 	fi
 	if [ "$path" != "${path#+}" ]; then     # the same way as desktop/build.sh and prepare.sh; needs both build-packages.list
