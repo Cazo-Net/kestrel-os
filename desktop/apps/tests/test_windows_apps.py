@@ -72,7 +72,18 @@ if "link" in name:
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
 if "trap" in name:
     trap = home / "Files/sub/letter.pdf.desktop"
-    trap.parent.mkdir(); trap.write_text("[Desktop Entry]"); trap.chmod(0o755)
+    trap.parent.mkdir(exist_ok=True); trap.write_text("# x\n[Desktop Entry]"); trap.chmod(0o755)
+    time.sleep(20)
+    (home / "Files/late").touch()
+if "tool" in name:
+    tool = home / "Files/tool.exe"
+    tool.write_text("MZ"); tool.chmod(0o755)
+    time.sleep(1)
+if "links" in name:
+    (home / "Files/photos").symlink_to("../.local/share/valcon-windows/apps")
+    (home / "Files/letter").symlink_to("/proc/self/root/etc/passwd")
+    (home / "Files/later").symlink_to("/proc/999999999/root/etc/passwd")
+    (home / "Files/good").symlink_to("hello")
 if "slow" in name:
     time.sleep(4)
 if "attack" in name:
@@ -524,9 +535,18 @@ class TestSeal(Base):
         mine.chmod(0o755)
         (apps.FILES / "to mine").symlink_to(mine)
         (apps.FILES / "folder").symlink_to(HOME / "bin")
+        apps.open_file(self.file("tool.exe"))
+        self.assertEqual((apps.FILES / "tool.exe").stat().st_mode & 0o777, 0o644)
+        self.assertNotIn("was closed", str(self.told))
         apps.open_file(self.file("trap.exe"))
+        self.assertIn("trap was closed", [title for title, _text in self.told])
+        self.assertFalse((apps.FILES / "late").exists())
         self.assertEqual((apps.FILES / "sub/letter.pdf.desktop").stat().st_mode & 0o777, 0o644)
         self.assertEqual(mine.stat().st_mode & 0o777, 0o755)
+        apps.open_file(self.file("links.exe"))
+        left = {path.name for path in apps.FILES.iterdir() if path.is_symlink()}
+        self.assertLessEqual(left, {"to mine", "folder", "good"})
+        self.assertLessEqual({"to mine", "folder"}, left)
 
     def test_without_landlock(self):
         with mock.patch.object(seal, "close_sockets_and_keys", side_effect=OSError(38, "Landlock")), self.assertRaisesRegex(Problem, "6.12"):
