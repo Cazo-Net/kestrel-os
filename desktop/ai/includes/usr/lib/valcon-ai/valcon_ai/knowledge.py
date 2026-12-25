@@ -107,7 +107,22 @@ def stem(word):
 MEANS |= {stem(w): m for w, m in MEANS.items() if stem(w) not in MEANS}  # also for "freezing" and "uninstalling"
 
 
+@functools.cache
+def own_names():
+    """(a pattern for the made-up names of Valcon's apps, {name: the plain word in the name it had before}). The search counts
+    "Matjon" as "store", or a question about "the store" no longer finds the part "Matjon: more apps, with a click"."""
+    plain = {}
+    for app in config.app_names().values():
+        before = [old.lower().removeprefix("valcon ") for old in app.get("old", [])] if isinstance(app, dict) else []
+        if before and before[0] not in app["name"].lower():
+            plain[app["name"].lower()] = before[0]
+    return (re.compile(r"\b(" + "|".join(map(re.escape, sorted(plain, key=len, reverse=True))) + r")\b") if plain else None), plain
+
+
 def split(text):
+    text = text.lower()
+    if (names := own_names())[0]:
+        text = names[0].sub(lambda found: names[1][found[1]], text)
     text = KEYS.sub(" ", WINDOWS.sub(lambda m: f" {CALLED[re.sub(r'[ +-]+', ' ', m[0])]} ", text.lower()))
     for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("wordlist", "word list"), ("back up", "backup"), ("backing up", "backup"),
                      ("next to", "beside"), ("side by side", "beside")):
