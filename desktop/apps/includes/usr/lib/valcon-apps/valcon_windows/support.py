@@ -115,13 +115,14 @@ def add():
 
 
 def metered(patience=2):
-    """True if the network says that data is limited or costs money on it, as with a phone's. Then nothing large is fetched without a question."""
+    """False only if the network says that data is not limited on it. Where it is limited or costs money, as on a phone's connection, nothing large
+    is fetched without a question, and neither where nothing says how it is: no answer in time, or none that is known."""
     try:
         said = subprocess.run(["busctl", "--system", "get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
                                "org.freedesktop.NetworkManager", "Metered"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=patience)
     except (OSError, subprocess.SubprocessError):
-        return False
-    return not said.returncode and said.stdout.split() in (["u", "1"], ["u", "3"])   # it is, or NetworkManager guesses so
+        return True
+    return bool(said.returncode) or said.stdout.split() not in (["u", "2"], ["u", "4"])   # all but "it is not" and "NetworkManager guesses that it is not"
 
 
 def add_proton():

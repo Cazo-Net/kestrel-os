@@ -94,6 +94,10 @@ class Base(unittest.TestCase):
         self.downloads = HOME / "Downloads"
         self.downloads.mkdir()
         self.told = []
+        launcher = progress.launcher   # a test that starts a program in its own process stands in for the command that would. No other process does
+        patch = mock.patch.object(progress, "launcher", lambda pid: pid == os.getpid() or launcher(pid))
+        patch.start()
+        self.addCleanup(patch.stop)
         for target, name, to in ((apps, "tell", lambda title, text="": self.told.append((title, text))), (apps, "SETTLED", 5)):
             patch = mock.patch.object(target, name, to)
             patch.start()

@@ -100,7 +100,8 @@ class TestWindow(unittest.TestCase):
         (base / "log").unlink(missing_ok=True)
         fake = [sys.executable, str(FAKE)]
         self.launched = []
-        for target, name, to in ((window, "WORKER", [*fake, "flathub"]), (window, "ROOT", ["/usr/bin/env", *fake, "root"]), (window, "DEVICES", ["/usr/bin/env", *fake, "devices"]), (window.Window, "freshen", lambda w: None),
+        launcher = progress.launcher   # a test that says the steps of a start itself stands in for the command that would. No other process does
+        for target, name, to in ((progress, "launcher", lambda pid: pid == os.getpid() or launcher(pid)), (window, "WORKER", [*fake, "flathub"]), (window, "ROOT", ["/usr/bin/env", *fake, "root"]), (window, "DEVICES", ["/usr/bin/env", *fake, "devices"]), (window.Window, "freshen", lambda w: None),
                                  (window.Window, "launch", lambda w, item, o: self.launched.append(o["ref"])), (pictures, "fetch", lambda url: url),
                                  (pictures, "decode", self.decode), (window.Window, "ask_apt", lambda w, ref: w.got_facts(ref, {"version": "7.1", "download": 9e6, "installed": 2e7}))):
             p = mock.patch.object(target, name, to)
@@ -1091,7 +1092,9 @@ class TestWindow(unittest.TestCase):
         """Stop ends a start, whatever it is doing, and its line goes with it."""
         code = ("import sys, time\nsys.path.insert(0, sys.argv[1])\nfrom valcon_apps import progress\nprogress.unwind_on_stop()\n"
                 "with progress.Progress('linux', 'c' * 24, 'Sleeper') as steps:\n    steps.say('unpacking')\n    time.sleep(60)\n")
-        sleeper = subprocess.Popen([sys.executable, "-c", code, sys.path[0]])
+        command = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()), "valcon-linux-app")   # called as the command that starts such programs is
+        command.write_text(code)
+        sleeper = subprocess.Popen([sys.executable, "-I", str(command), sys.path[0]])
         self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
         with mock.patch.object(window, "LINUX", [sys.executable, "-I", "/usr/bin/valcon-linux-app"]):
             self.w.show_tab("Hub")

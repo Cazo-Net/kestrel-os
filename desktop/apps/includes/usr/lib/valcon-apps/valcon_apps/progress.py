@@ -3,7 +3,8 @@ from a file for Linux both use it.
 
 A start writes a small note into the folder "valcon-run" of the user's runtime folder at each of its steps, and takes the note away when it
 ends. Nothing runs in the background for this: whoever wants to know reads the folder. A sealed program can't see the folder, but every other
-program of the user can write there, so nothing in a note is believed: see read().
+program of the user can write there, so nothing in a note is believed: see read(). And a note counts only if the process that it names is one
+of Valcon's own commands that start programs, see launcher(): so "Stop" can never be made to end anything else.
 """
 import errno
 import json
@@ -12,6 +13,7 @@ import stat
 import time
 
 SIDES = ("windows", "linux")
+LAUNCHERS = ("valcon-windows", "valcon-linux-app", "valcon-open")   # the commands that start a program. Only they write notes
 WAYS = ("", "Wine", "Proton")   # what runs a program for Windows, where a step says it
 # The steps of a start, and the sentence for each. {support} and {proton} are megabytes, {way} is what runs it.
 STEPS = {
@@ -22,7 +24,7 @@ STEPS = {
     "unpacking": "Unpacking it. This is needed only once.",
     "preparing": "Preparing Windows for it.",
     "starting": "Starting it{way}.",
-    "asking": "It did not run in Wine. A message asks whether to get Proton, {proton} MB, because this network has a limited data plan.",
+    "asking": "It did not run in Wine. A message asks whether to get Proton, {proton} MB, because this network may have a limited data plan.",
     "again": "It did not run in Wine. Trying it{way}.",
     "open": "Open.",
 }
@@ -64,6 +66,18 @@ def born(pid):
         return None if state in (b"Z", b"X") else int(rest[18])
     except (OSError, ValueError, IndexError):
         return None
+
+
+def launcher(pid):
+    """True if this process is one of the commands that start a program: Python that runs a file with one of their names. Any other process
+    can't have written a note, whatever a note says, and is none of this module's business."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as file:
+            python, *words = file.read(4096).split(b"\0")
+    except OSError:
+        return False
+    script = next((word for word in words if not word.startswith(b"-")), b"")   # after options such as -I
+    return os.path.basename(python).startswith(b"python") and os.path.basename(script).decode(errors="replace") in LAUNCHERS
 
 
 def clean(text, limit=60):
@@ -178,9 +192,9 @@ def running():
 
 
 def read(at, name):
-    """One note of the folder, or None. It counts only if it is a usual file of this user, small, and names a process that still runs and is the same one as
-    then. Without that no running start can be behind it, and it is deleted. If only the rest of it is odd, it is left out and stays: its start may be
-    of a newer Valcon than this reader."""
+    """One note of the folder, or None. It counts only if it is a usual file of this user, small, and names a process that still runs, is the same one as
+    then and is a launcher(). Without that no running start can be behind it, and it is deleted. If only the rest of it is odd, it is left out and stays:
+    its start may be of a newer Valcon than this reader."""
     if not name.endswith(".json"):
         if name.endswith(".new"):
             leftover(at, name)
@@ -201,7 +215,7 @@ def read(at, name):
     finally:
         os.close(file)
     note = written(name, data)
-    if note is None or born(note["pid"]) != note["born"]:
+    if note is None or born(note["pid"]) != note["born"] or not launcher(note["pid"]):
         drop(at, name, about)
         return None
     return whole(note)
@@ -299,7 +313,7 @@ def stopped():
 
 def launchers(side, key):
     """A handle for each running start of this program. A handle stays with its process, so a signal through it can't reach another one that got the
-    same number later."""
+    same number later. And each is a launcher(), looked at with the handle in hand: nothing else is ever ended through here."""
     handles = []
     for note in running():
         if (note["side"], note["key"]) == (side, key) and note["pid"] != os.getpid():
@@ -307,7 +321,7 @@ def launchers(side, key):
                 handle = os.pidfd_open(note["pid"])
             except OSError:   # it has just ended
                 continue
-            if born(note["pid"]) == note["born"]:   # looked at once more with the handle in hand: now it is that start for sure
+            if born(note["pid"]) == note["born"] and launcher(note["pid"]):   # looked at once more with the handle in hand: now it is that start for sure
                 handles.append(handle)
             else:
                 os.close(handle)
