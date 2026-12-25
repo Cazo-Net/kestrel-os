@@ -272,7 +272,7 @@ void ValconDecoration::paint(QPainter *p, const QRectF &repaintRegion)
     p->restore();
 
     if (round) {
-        Frame::outline(p, frame, Frame::edge(window, text, w->isActive()), w->isActive() ? accent() : QColor(Qt::transparent));
+        Frame::outline(p, frame, Frame::edge(window, text, w->isActive()));
     }
 }
 

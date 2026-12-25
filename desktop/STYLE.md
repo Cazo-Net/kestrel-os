@@ -27,11 +27,11 @@ light alike.
 | Layer | Share of the text color |
 | --- | --- |
 | Card on a window, from its top to its bottom (on a light theme: `Base`) | 6 % to 2.5 % |
-| Border of a card, from its top edge to its bottom | 26 % to 11 % |
+| Border of a card | 11 % |
 | Line between parts, border | 11 % |
 | Border of a field, or one that must be seen | 20 % |
 | Under the pointer | 7 % |
-| The open entry of a list or the open tab: a small card with light in the accent color | 16 % of the accent |
+| The open entry of a list or the open tab: a small card with some of the accent color | 12 % of the accent |
 
 The accent is for what matters on a page: one button, the selection, progress and the headings
 of groups. It is not decoration.
@@ -49,17 +49,14 @@ because not everyone can tell the colors apart.
 
 ## Shapes
 
-- Corners are round, and the lower right one is cut off at 45 degrees. The cut is the mark of
-  Valcon: it is on everything that can be pressed and on every card. What is written into, such
-  as a field, is round at all four corners.
-- | Part | Round | Cut |
-  | --- | --- | --- |
-  | Large card at the top of a window | 18 px | 32 px |
-  | Card, tile | 14 px | 22 px |
-  | Button, tab, entry of a list | 8 to 10 px | 10 px |
-  | Switch, slider's handle, check box | 5 to 8 px | 5 to 8 px |
-- Light comes from above: a card and a button are a little brighter at their top, and so is
-  their border. Keep it that quiet. No shadows, no blur.
+- All corners are round.
+- | Part | Round |
+  | --- | --- |
+  | Large card at the top of a window | 18 px |
+  | Card, tile | 14 px |
+  | Button, field, tab, entry of a list | 8 to 10 px |
+  | Switch, slider's handle | half its height |
+- A thin line goes around each card, the same on all sides. No shadows, no blur, no glow.
 - Windows have round corners of 12 px, except where they are maximized. The three pieces of the bar
   and all pop-ups are cards.
 - Spacing in steps of 4 px: 8 between related controls, 12 between tiles, 18 inside a card and
@@ -86,13 +83,12 @@ terminal.
 The large words in that card say what matters now, such as "Everything is fine." or "The
 firewall is off.", and its main button leads to what to do about it.
 
-In QML the card and the cut corner are ready to use. `warm`, from 0 to 1, lights a card in the accent color, for
+In QML the card is ready to use. `warm`, from 0 to 1, lights a card in the accent color, for
 the one entry that is selected or that matters most:
 
     import com.cazonet.valcon as Valcon
 
-    Valcon.Card { width: 320; height: 120; radius: 14; cut: 22; warm: 0.2 }
-    Valcon.Cut { width: 120; height: 44; corner: 20; color: Kirigami.Theme.highlightColor }
+    Valcon.Card { width: 320; height: 120; radius: 14; warm: 0.2 }
 
 An app's first page is `ui.Opening` in `apps/`: the picture, a large sentence, a quiet one, and
 below them what to do first.

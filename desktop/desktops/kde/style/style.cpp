@@ -111,10 +111,10 @@ bool marked(const QStyleOption *option, const QWidget *widget)
     return object && object->property("_kde_highlight_neutral").toBool();
 }
 
-// The chosen entry of a menu or an open list: lit, not filled, so its words keep their color.
+// The chosen entry of a menu or an open list: in a little of the accent color, so its words keep their color.
 void chosenEntry(QPainter *painter, const QRectF &row, const QColor &accent)
 {
-    part(painter, row, Shape::lit(row, faded(accent, .26), faded(accent, .14)), Shape::lit(row, faded(accent, .6), faded(accent, .3)), ItemRound);
+    part(painter, row, faded(accent, .16), faded(accent, .2), ItemRound);
 }
 
 // KDE's dialogs with a list of pages write the open page's name in the color for words on the accent.
@@ -350,7 +350,7 @@ public:
             }
             break;
         case CE_ItemViewItem:
-            // What is chosen in a list is lit, not filled, so its words and drawings keep their colors.
+            // What is chosen in a list is in a little of the accent color, so its words and drawings keep their colors.
             if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && item->state & State_Selected) {
                 viewItem(item, painter, look, widget, true);
                 QStyleOptionViewItem words(*item);
@@ -682,8 +682,8 @@ private:
         const qreal radius = tile ? MenuRound : ItemRound, cut = tile ? MenuCut : Cut - 2;
         if (selected && light) {
             const qreal strength = (option->state & State_Active ? 1 : .6) * (look.hover ? 1.2 : 1);
-            part(painter, shape, Shape::lit(shape, faded(look.accent, .24 * strength), faded(look.accent, .12 * strength)),
-                 Shape::lit(shape, faded(look.accent, .7 * strength), faded(look.accent, .38 * strength)), radius, cut);
+            part(painter, shape, faded(look.accent, .16 * strength),
+                 faded(look.accent, .2 * strength), radius, cut);
         } else {
             part(painter, shape, fill, Qt::NoBrush, radius, cut);
         }

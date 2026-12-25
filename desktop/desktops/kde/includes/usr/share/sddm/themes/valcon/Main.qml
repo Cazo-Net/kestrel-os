@@ -128,7 +128,6 @@ Rectangle {
             Valcon.Card {
                 anchors.fill: parent
                 radius: 16
-                cut: 24
                 base: config.sheet
                 ink: config.text
                 edge: user.activeFocus || password.activeFocus ? config.accent : over(0.2)
@@ -178,7 +177,6 @@ Rectangle {
                     Valcon.Card {
                         anchors { fill: parent; margins: 6 }
                         radius: 11
-                        cut: 21
                         base: enter.down ? Qt.darker(config.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(config.accent, 1.15)
                                                                                                              : config.accent
                         ink: "white"

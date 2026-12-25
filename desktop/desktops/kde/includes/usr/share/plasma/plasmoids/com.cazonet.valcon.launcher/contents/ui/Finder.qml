@@ -61,7 +61,6 @@ FocusScope {
         height: Math.min(parent.height, sheet.line + (sheet.searching ? sheet.filled + 18 : 0))
         Behavior on height { enabled: !come.running; NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
         radius: 18
-        cut: 0
         clip: true
 
         MouseArea { anchors.fill: parent }

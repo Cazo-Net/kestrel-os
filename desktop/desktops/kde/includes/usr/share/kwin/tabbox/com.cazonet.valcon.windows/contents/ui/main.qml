@@ -29,7 +29,6 @@ KWin.TabBoxSwitcher {
             Valcon.Card {
                 anchors.fill: parent
                 radius: 18
-                cut: 0
             }
             ListView {
                 id: list
@@ -63,7 +62,6 @@ KWin.TabBoxSwitcher {
                         anchors.fill: parent
                         visible: entry.current
                         radius: 12
-                        cut: 0
                         warm: 0.3
                         solid: false
                     }

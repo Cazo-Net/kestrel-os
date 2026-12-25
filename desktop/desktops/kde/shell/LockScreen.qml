@@ -287,7 +287,6 @@ MouseArea {
         Valcon.Card {
             anchors.fill: parent
             radius: 16
-            cut: 24
             edge: password.activeFocus && root.awake ? root.accent : over(0.2)
         }
         Item {
@@ -394,7 +393,6 @@ MouseArea {
                 Valcon.Card {
                     anchors { fill: parent; margins: 6 }
                     radius: 11
-                    cut: 21
                     base: enter.down ? Qt.darker(root.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(root.accent, 1.15) : root.accent
                     ink: "white"
                 }

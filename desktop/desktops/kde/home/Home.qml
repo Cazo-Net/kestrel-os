@@ -174,7 +174,7 @@ Item {
         height: home.small ? 164 : 196
         visible: Plasmoid.configuration.homeStrip && !home.covered
 
-        Valcon.Card { anchors.fill: parent; radius: 18; cut: 32 }
+        Valcon.Card { anchors.fill: parent; radius: 18 }
         RowLayout {
             anchors.fill: parent
             spacing: 0

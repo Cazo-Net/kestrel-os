@@ -92,15 +92,13 @@ void card(QPainter *painter, const QRectF &room, qreal radius, qreal cut, qreal 
 	const QColor accent = p.color(QPalette::Active, QPalette::Highlight), paper = p.color(QPalette::Active, QPalette::Base);
 	const bool dark = window.lightness() < 128;
 	const QColor top = dark ? over(.062) : paper, bottom = dark ? over(.026) : mix(paper, window, .3);
-	const QColor edge = over(dark ? .115 : .14), shine = dark ? over(.26) : paper;
+	const QColor edge = over(dark ? .115 : .14);
 	const QRectF box = room.adjusted(.5, .5, -.5, -.5);
 	const QPainterPath path = Shape::outline(box, radius, cut);
-	QLinearGradient line = Shape::lit(box, mix(shine, accent, std::min(1., warm * 4)), mix(edge, accent, std::min(1., warm * 1.6)));
-	line.setColorAt(std::min(.99, 26 / std::max(box.height(), 1.)), mix(edge, accent, std::min(1., warm * 2.4)));
 	painter->save();
 	painter->setRenderHint(QPainter::Antialiasing);
-	painter->fillPath(path, Shape::lit(box, mix(mix(top, text, lift), accent, warm), mix(mix(bottom, text, lift), accent, warm * .35)));
-	painter->strokePath(path, focus ? QPen(accent, 1) : QPen(line, 1));
+	painter->fillPath(path, Shape::lit(box, mix(mix(top, text, lift), accent, warm * .7), mix(mix(bottom, text, lift), accent, warm * .6)));
+	painter->strokePath(path, QPen(focus ? accent : mix(edge, accent, warm), 1));
 	painter->restore();
 }
 

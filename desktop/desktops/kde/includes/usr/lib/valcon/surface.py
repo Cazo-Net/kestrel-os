@@ -5,7 +5,7 @@ while nobody touches it, and nothing needs 3D graphics.
 """
 import os
 
-from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
 
 LIGHT = "/usr/share/valcon/light/"
 LINES = "/usr/share/valcon/lines/"
-CARD, CARD_CUT = 14, 22             # how round a card's corners are, and how much its last one is cut
-SMALL, SMALL_CUT = 9, 11            # the same for buttons and other small parts
+CARD, CARD_CUT = 14, 0              # how round a card's corners are. Nothing is cut off since Plume, see outline()
+SMALL, SMALL_CUT = 9, 0             # the same for buttons and other small parts
 Role = QPalette.ColorRole
 
 
@@ -52,21 +52,15 @@ class Tones:
         return mix(self.window, self.text, part)
 
 
-def outline(box, radius=CARD, cut=CARD_CUT):
-    """A rectangle with round corners and one cut corner, Valcon's sign, at the lower right."""
+def outline(box, radius=CARD, _cut=0):
+    """A rectangle with round corners. The lower right one was cut off before Plume, and callers may still say how much."""
     left, top, right, bottom = box.left(), box.top(), box.right(), box.bottom()
+    radius = min(radius, box.width() / 2, box.height() / 2)
     path = QPainterPath(QPointF(left + radius, top))
     path.lineTo(right - radius, top)
     path.quadTo(right, top, right, top + radius)
-    if cut:
-        soft = cut * .24        # the two bends of the cut are not sharp either
-        path.lineTo(right, bottom - cut - soft)
-        path.quadTo(right, bottom - cut, right - soft * .72, bottom - cut + soft * .72)
-        path.lineTo(right - cut + soft * .72, bottom - soft * .72)
-        path.quadTo(right - cut, bottom, right - cut - soft, bottom)
-    else:
-        path.lineTo(right, bottom - radius)
-        path.quadTo(right, bottom, right - radius, bottom)
+    path.lineTo(right, bottom - radius)
+    path.quadTo(right, bottom, right - radius, bottom)
     path.lineTo(left + radius, bottom)
     path.quadTo(left, bottom, left, bottom - radius)
     path.lineTo(left, top + radius)
@@ -74,22 +68,17 @@ def outline(box, radius=CARD, cut=CARD_CUT):
     return path
 
 
-def sheet(paint, box, tones, radius=CARD, cut=CARD_CUT, lift=0., warm=0., focus=False):
-    """A lit card. lift makes it brighter, as under the pointer. warm lets the accent color shine from its top."""
+def sheet(paint, box, tones, radius=CARD, _cut=0, lift=0., warm=0., focus=False):
+    """A card with a thin line around it. lift makes it brighter, as under the pointer. warm gives it some of the accent color."""
     box = QRectF(box).adjusted(.5, .5, -.5, -.5)
-    path = outline(box, radius, cut)
+    path = outline(box, radius)
     paint.setRenderHint(QPainter.RenderHint.Antialiasing)
     fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-    fill.setColorAt(0, mix(mix(tones.top, tones.text, lift), tones.accent, warm))
-    fill.setColorAt(1, mix(mix(tones.bottom, tones.text, lift), tones.accent, warm * .35))
+    fill.setColorAt(0, mix(mix(tones.top, tones.text, lift), tones.accent, warm * .7))
+    fill.setColorAt(1, mix(mix(tones.bottom, tones.text, lift), tones.accent, warm * .6))
     paint.fillPath(path, fill)
-    line = QLinearGradient(box.topLeft(), box.bottomLeft())
-    reach = min(1., 26 / max(box.height(), 1))
-    line.setColorAt(0, mix(tones.shine, tones.accent, min(1, warm * 4)))
-    line.setColorAt(reach, mix(tones.edge, tones.accent, min(1, warm * 2.4)))
-    line.setColorAt(1, mix(tones.edge, tones.accent, min(1, warm * 1.6)))
     paint.setBrush(Qt.BrushStyle.NoBrush)
-    paint.setPen(QPen(tones.accent if focus else line, 1))
+    paint.setPen(QPen(tones.accent if focus else mix(tones.edge, tones.accent, warm), 1))
     paint.drawPath(path)
 
 
@@ -355,16 +344,11 @@ class Hero(QWidget):
         paint = QPainter(self)
         tones = Tones(self)
         box = QRectF(self.rect())
-        sheet(paint, box, tones, CARD + 4, CARD_CUT + 10)
+        sheet(paint, box, tones, CARD + 4)
         paint.save()
-        paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3, CARD_CUT + 10))
+        paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3))
         self.draw_picture(paint, box, tones)
         paint.restore()
-        for button in self.findChildren(Button):
-            if button.main and button.isEnabled() and button.isVisible() and tones.dark:   # the light it throws on the card
-                place = QRectF(button.rect()).translated(button.mapTo(self, QPoint()))
-                for k in range(9, 0, -1):
-                    paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
 
 
 class Tile(Reached, QAbstractButton):
@@ -591,11 +575,11 @@ class Switch(Reached, QAbstractButton):
         fill = QLinearGradient(track.topLeft(), track.bottomLeft())
         fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
         fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
-        path = outline(track, 8, 8)
+        path = outline(track, 11.5)
         paint.fillPath(path, fill)
         paint.setPen(QPen(tones.loud if self.reached() else mix(tones.over(.24), tones.accent, on), 1))
         paint.drawPath(path)
-        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
+        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 8.5), mix(tones.soft, tones.ink, on))
 
 
 class Segments(Reached, QWidget):

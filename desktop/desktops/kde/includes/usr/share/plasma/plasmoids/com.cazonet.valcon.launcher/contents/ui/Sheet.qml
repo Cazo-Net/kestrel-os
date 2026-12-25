@@ -162,7 +162,6 @@ FocusScope {
         Valcon.Card {
             anchors.fill: parent
             radius: 18
-            cut: 0
         }
 
         Results {

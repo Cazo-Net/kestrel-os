@@ -1,4 +1,4 @@
-// The look of a window's frame: its sizes, the round corners, the light at the top and the signs on the buttons. KWin's
+// The look of a window's frame: its sizes, the round corners and the signs on the buttons. KWin's
 // decoration (decoration/) and the terminal, which draws a header of its own (style/terminal.cpp),
 // share it.
 #pragma once
@@ -144,23 +144,14 @@ inline void sign(QPainter *p, Sign sign, const QPointF &center, const Sizes &siz
     p->restore();
 }
 
-// The line around a window. The active one has a light in the middle of its upper edge.
-inline void outline(QPainter *p, const QRectF &frame, const QColor &line, const QColor &light)
+// The line around a window
+inline void outline(QPainter *p, const QRectF &frame, const QColor &line)
 {
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(QPen(line, Line));
     p->setBrush(Qt::NoBrush);
     p->drawPath(shape(frame.adjusted(Line / 2, Line / 2, -Line / 2, -Line / 2), true));
-    if (light.alpha()) {
-        const qreal wide = qMin(frame.width() * .5, 360.);
-        const QRectF place(qRound(frame.center().x() - wide / 2), frame.top(), wide, 2);
-        QLinearGradient fade(place.topLeft(), place.topRight());
-        fade.setColorAt(0, Qt::transparent);
-        fade.setColorAt(.5, light);
-        fade.setColorAt(1, Qt::transparent);
-        p->fillRect(place, fade);
-    }
     p->restore();
 }
 

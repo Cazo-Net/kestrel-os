@@ -96,8 +96,9 @@ Item {
             nextItemInFocusChain(forward).forceActiveFocus(Qt.TabFocusReason);
         }
         background: Item {
-            Valcon.Cut {
+            Rectangle {
                 anchors.fill: parent
+                radius: 14
                 visible: choice.chosen
                 color: choice.down ? Qt.darker(root.accent, 1.2) : root.accent
             }

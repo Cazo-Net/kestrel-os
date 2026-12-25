@@ -374,7 +374,7 @@ private:
                 p.setCompositionMode(QPainter::CompositionMode_Clear);
                 p.fillPath(corners.subtracted(Frame::shape(m_window->rect(), true)), Qt::black);
                 p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-                Frame::outline(&p, m_window->rect(), Frame::edge(colors.window, colors.text, colors.active), colors.active ? colors.accent : QColor(Qt::transparent));
+                Frame::outline(&p, m_window->rect(), Frame::edge(colors.window, colors.text, colors.active));
             }
             break;
         default:
