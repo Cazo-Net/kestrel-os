@@ -6,6 +6,7 @@ command of the machine it runs on, so it refuses to run outside a container.
 """
 import http.server, os, pathlib, socketserver, ssl, subprocess, tempfile, threading, time
 
+SERVERS = []
 NAMES = {"northwind.test": "10.77.0.10", "www.northwind.test": "10.77.0.10", "api.northwind.test": "10.77.0.11",
          "dev.northwind.test": "10.77.0.12", "mail.northwind.test": "10.77.0.13", "shop.northwind.test": "10.77.0.14",
          "status.northwind.test": "10.77.0.15", "intranet.northwind.test": "192.168.50.9",
@@ -103,7 +104,15 @@ def start():
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     for a, port in (("10.77.0.13", 25), ("10.77.0.13", 22), ("10.77.0.12", 22)):
         threading.Thread(target=socketserver.ThreadingTCPServer((a, port), Banner).serve_forever, daemon=True).start()
-    subprocess.Popen(["dnsmasq", "--keep-in-foreground", "--no-resolv", "--no-hosts", "--conf-file=/dev/null", "--user=",
+    answer(NAMES)
+
+
+def answer(names):
+    """Start the company's DNS server, or start it again with other addresses."""
+    for old in SERVERS:
+        old.terminate()
+        old.wait()
+    SERVERS[:] = [subprocess.Popen(["dnsmasq", "--keep-in-foreground", "--no-resolv", "--no-hosts", "--conf-file=/dev/null", "--user=",
                       "--listen-address=10.77.0.10", "--bind-interfaces", "--local=/test/",
-                      *[f"--host-record={n},{a}" for n, a in NAMES.items()], "--cname=cdn.northwind.test,www.northwind.test"])
+                      *[f"--host-record={n},{a}" for n, a in names.items()], "--cname=cdn.northwind.test,www.northwind.test"])]
     time.sleep(.5)

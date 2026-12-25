@@ -1,0 +1,9 @@
+# The sound chips in Intel's laptops of 2026 (Panther Lake) stay silent with Debian 13's firmware from January 2025,
+# and Debian's backports have no newer one. The package holds data only and needs nothing else.
+Package: firmware-sof-signed
+Pin: release n=forky
+Pin-Priority: 500
+
+Package: *
+Pin: release n=forky
+Pin-Priority: -1

@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import knowledge, logs, look, system, tools
+from . import knowledge, logs, look, program, system, tools
 from .engagement import SEVERITIES, Workspace
 from .scope import ScopeError
 from .text import clean, defuse, excerpt, line
@@ -58,7 +58,7 @@ ACTIVE = """- To scan, call run_tool, one scan at a time. Valcon refuses targets
 Client: {client}
 Approved targets: {targets}
 Excluded: {exclude}
-
+{program}
 {tools}"""
 
 PASSIVE = """- No client folder is open, so scans cannot run. To scan, the user first opens one: \"New client folder\" in the menu of this window, or in a terminal: valcon-ai new NAME
@@ -142,7 +142,7 @@ class Chat:
         if e:
             s = e.scope
             mode = ACTIVE.format(client=line(s.client), targets=", ".join(s.targets),
-                                 exclude=", ".join(s.exclude) or "nothing", tools=listed)
+                                 exclude=", ".join(s.exclude) or "nothing", program=self.bounty(), tools=listed)
         else:
             mode = PASSIVE.format(tools=listed)
         self.messages = [{"role": "system", "content": PROMPT.format(
@@ -308,7 +308,8 @@ class Chat:
             targets += approved
             dropped += others
         number = e.next_run()
-        argv, targets = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
+        rules = program.load(e.folder)
+        argv, targets = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"], rules)
         if not tools.TOOLS[name].passive:
             e.scope.check_addresses(targets)
 
@@ -316,6 +317,8 @@ class Chat:
         if dropped:
             rows.append(("Left out, not in scope", line(", ".join(dropped[:5])) + (" ..." if len(dropped) > 5 else "")))
         rows += [("Why", line(args.get("reason", "not given"))), ("Effect", tools.TOOLS[name].contact)]
+        if rules and not tools.TOOLS[name].passive:
+            rows.append(("Program's rules", self.kept(name, rules)))
         e.log("suggested", run=number, command=argv, targets=targets)
         if not self.ui.confirm(Proposal(f"Suggested scan (run {number})", "Run it?", shlex.join(argv), rows)):
             e.log("declined", run=number)
@@ -323,11 +326,36 @@ class Chat:
         e.log("approved", run=number)
         # The scope may have been edited, or have ended, while the question was open.
         e.reload_scope()
-        tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"])
-        if not tools.TOOLS[name].passive:
-            e.scope.check_addresses(targets)
+        now = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"], program.load(e.folder))
+        if now != (argv, targets):
+            raise ScopeError("the program's rules changed while the question was open. Suggest the scan again")
+        pins = {} if tools.TOOLS[name].passive else e.scope.check_addresses(targets)
         self.ui.ran(shlex.join(argv))
-        return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60))
+        return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60, pins))
+
+    def bounty(self):
+        """What the model has to know about a bug bounty program's rules, for the commands that it writes for the user."""
+        try:
+            rules = program.load(self.engagement.folder)
+        except ScopeError as error:
+            return f"{error}. Scans are refused until that file is repaired.\n"
+        if not rules:
+            return ""
+        return (f"This is a bug bounty program. It allows at most {rules.rate} requests a second"
+                + (f", and every web request must send the header {line(rules.header)}" if rules.header else "")
+                + ". run_tool keeps to this by itself. In a command that you write for the user, include it.\n")
+
+    @staticmethod
+    def kept(name, rules):
+        """What a scan does to keep a bug bounty program's rules, and what it can't do, for the approval question."""
+        tool = tools.TOOLS[name]
+        said = [f"at most {rules.rate} requests a second" if "{rate}" in tool.args
+                else f"{name} can't keep to {rules.rate} requests a second. Check that the program allows it"]
+        if rules.header and tool.web:
+            said.append(f"every web request sends {line(rules.header)}")
+            if name in ("nuclei", "testssl"):
+                said.append("checks that can't send it are left out")
+        return "; ".join(said)
 
     def run_command(self, args):
         text = str(args["command"]).strip()

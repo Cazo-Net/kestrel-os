@@ -1,0 +1,7 @@
+#!/bin/sh
+# Newer firmware for Intel's sound chips, see /etc/apt/preferences.d/valcon-firmware.pref. Debian's own lists come
+# before Valcon's files, so this can't be in packages.list.
+set -e
+apt-get update
+apt-get install -y --no-install-recommends firmware-sof-signed
+[ -d /usr/lib/firmware/intel/sof-ipc4/ptl ]

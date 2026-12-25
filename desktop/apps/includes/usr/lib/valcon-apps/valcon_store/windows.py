@@ -11,6 +11,7 @@ START = 6 << 20  # the product name stands before the packed files
 # Words that say something about the file and not about the app.
 ABOUT = set("""setup set up install installer installers online offline full web bootstrapper launcher win win32 win64 win10 win11 windows user system
     machine peruser stable latest release final beta portable standalone package pkg x64 x86 x32 arm64 aarch64 amd64 i386 i686 ia32 bit 32bit 64bit
+    linux debian ubuntu current all noarch universal osx macos darwin android
     en us eng english multi multilingual int intl for the version ver app client edition free trial desktop community msvc qt5 qt6""".split())
 
 
@@ -46,7 +47,7 @@ def resources(data):
 
 def words(name):
     """The words of a file's name, without versions: "VSCodeUserSetup-x64-1.95.3.exe" becomes vs, code, user, setup, x64."""
-    name = re.sub(r"\.(exe|msi)$", "", name.strip(), flags=re.I)
+    name = re.sub(r"\.(exe|msi|appimage|deb|rpm|snap|apk|apkm|apks|xapk|dmg|m?pkg|ipa|msix|appx|msixbundle|appxbundle)$", "", name.strip(), flags=re.I)
     if re.match(r"\d{3}\.\d\d-(desktop|notebook)-", name):  # how NVIDIA names its drivers
         return ["nvidia", "driver"]
     name = re.sub(r"\s*\(\d+\)$", "", name)  # downloaded twice

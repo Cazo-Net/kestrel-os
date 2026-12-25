@@ -9,7 +9,7 @@ store that installs Debian's packages, which asks for your password.
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
-| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows and from downloaded files |
 | Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
@@ -229,7 +229,7 @@ about 5,000 together.
   see which app you look at. The featured app's size is fetched when the store opens. Pictures are decoded in a sandbox and kept for two weeks.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
-- Two small programs run as root, through pkexec. `valcon_store/debian.py` installs or removes one
+- Three small programs run as root, through pkexec. `valcon_linux/package.py` is described [below](#programs-downloaded-for-linux). `valcon_store/debian.py` installs or removes one
   Debian package. It refuses to install an app that would remove others, and to remove one when
   other parts of Valcon would go with it. `valcon_store/devices.py` lets OpenRGB and Boatswain, and
   no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
@@ -274,6 +274,36 @@ the newest Office and Adobe's. Game controllers are not passed on. Games run bet
 `apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
 
+### Programs downloaded for Linux
+
+Double-click an AppImage or a `.deb` file, and the store shows the same app from its own list first, if it has it, because
+that one is kept up to date. The file itself can be used too:
+
+- **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
+  of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
+- **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
+  later opens it the same way as the last time.
+- **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It
+  is refused if it would remove something or replace a part of Valcon. A package can change everything on the computer while it
+  is installed, so only install one if you trust where it is from. [Undo](../undo/README.md) can take it back.
+- A `.flatpakref` file shows its app, if that comes from Flathub.
+- Packages for Fedora, snaps, and programs for a Mac, Android or an iPhone can't run here. The store says so and looks for the app.
+
+An AppImage is unpacked once, so it needs no FUSE and its file is not needed any more. It then has its place in the Start menu
+and in **My apps**, where it can be removed with all that it keeps. It gets no updates by itself.
+
+The seal has the same limits as [the one for Windows](#programs-for-windows): these programs share the screen's X server, the network, the
+sound and the kernel. A browser inside such a program has no sandbox of its own, because the seal takes its place.
+
+`valcon-linux-app` does the work, in `valcon_linux`: `look.py` reads a file without running it, `apps.py` unpacks and starts programs, `inside.py` is the
+part behind the seal, and `package.py` is the only part that runs as root.
+
+### One answer for every file
+
+`valcon-open FILE` opens any file the right way. `valcon-open --explain FILE` only says what it is and what would open it, and `--json` says
+the same to other programs: `side` (`windows`, `linux`, `game`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
+`valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
+
 ### Limits
 
 - Being on Flathub does not mean that somebody has checked the app for security. The sandbox of
@@ -281,7 +311,6 @@ the newest Office and Adobe's. Game controllers are not passed on. Games run bet
   takes that away from an app, or gives it one folder more.
 - OpenRGB can set lights that are connected over USB. Those of memory modules and most main boards need
   access to parts where a mistake can break hardware, so Valcon leaves that out.
-- It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 
 ## Disk images
@@ -365,6 +394,9 @@ Shows the picture of your webcam, takes photos and records videos.
 | Key | Action |
 | --- | --- |
 | `Space` | Take a photo, or start and stop a video |
+
+Built-in cameras behind Intel's image processor (IPU6, in many business laptops since 2021) don't show up here. Firefox
+can use the ones that libcamera knows, by way of PipeWire. The newer IPU7 has no support yet. Neither was tried on a real laptop.
 
 In a virtual machine, the webcam belongs to the other system first. VMware: VM, Removable Devices, your camera, Connect. VirtualBox: Devices, USB, your camera. The
 window says so when it finds no camera.
@@ -642,6 +674,7 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     python3 tests/test_store.py                    # the list of apps and the safety checks
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
     xvfb-run python3 tests/test_windows_apps.py    # programs for Windows: the seal and the tries, with a stand-in for Wine
+    python3 tests/test_linux_apps.py               # programs downloaded for Linux, and valcon-open
     xvfb-run python3 tests/test_move.py            # Move from Windows, on a made-up disk
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor
