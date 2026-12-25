@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""known-holes.py on a small made-up system with made-up holes. Needs python3-apt and Go, no network."""
+"""known-holes.py on a small made-up system with made-up holes. Needs python3-apt, no network."""
 import contextlib
 import io
 import json

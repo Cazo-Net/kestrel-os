@@ -167,7 +167,7 @@ def libraries(system):
                         if file.read(4) == b"\x7fELF":
                             programs.append(path)
     pinned = {line.split("|")[1]: line.split("|")[3] for line in TOOLS.read_text().splitlines() if line.count("|") == 7 and line[0] != "#"}
-    out = subprocess.run(["go", "version", "-m", *programs], capture_output=True, text=True).stdout
+    out = subprocess.run(["go", "version", "-m", *programs], capture_output=True, text=True).stdout if programs else ""
     name = ""
     for line in out.splitlines():
         if not line.startswith("\t"):
