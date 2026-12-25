@@ -595,8 +595,8 @@ private:
     static void toolButton(const QRectF &rect, QPainter *painter, const Look &look, bool flat)
     {
         if (look.on) {
-            part(painter, rect, Shape::lit(rect, faded(look.accent, look.hover ? .34 : .26), faded(look.accent, .14)),
-                 faded(look.accent, look.keyboard ? 1 : .6), Round, Cut);
+            part(painter, rect, faded(look.accent, look.hover ? .24 : .17),
+                 faded(look.accent, look.keyboard ? 1 : .4), Round, Cut);
             return;
         }
         const QColor line = look.keyboard ? look.accent : flat ? QColor(Qt::transparent) : look.layer(look.hover ? .3 : .2);
@@ -604,10 +604,9 @@ private:
             part(painter, rect, look.layer(look.down ? .16 : look.hover ? .09 : 0), line, Round, Cut);
         } else if (look.dark) {
             const qreal more = look.down ? -.03 : look.hover ? .05 : 0;
-            part(painter, rect, Shape::lit(rect, look.layer(.12 + more), look.layer(.06 + more)),
-                 look.keyboard ? QBrush(line) : QBrush(Shape::lit(rect, look.layer(look.hover ? .42 : .30), look.layer(look.hover ? .26 : .17))), Round, Cut);
+            part(painter, rect, look.layer(.09 + more), line, Round, Cut);
         } else {
-            part(painter, rect, Shape::lit(rect, look.down ? look.layer(.12) : look.field, look.layer(look.down ? .12 : look.hover ? .10 : .05)), line, Round, Cut);
+            part(painter, rect, look.down ? look.layer(.12) : look.hover ? look.layer(.06) : look.field, line, Round, Cut);
         }
     }
 
@@ -739,7 +738,7 @@ private:
         }
     }
 
-    // The open tab is lit in the accent colour. Tabs beside or below their page have a line next to it.
+    // The open tab is a small card with some of the accent colour. Tabs beside or below their page have a line next to it.
     static void tabShape(const QStyleOptionTab *tab, QPainter *painter, const Look &look)
     {
         const bool selected = tab->state & State_Selected;
@@ -750,8 +749,7 @@ private:
         const bool above = besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth);
         const QRectF inside = above ? rect.adjusted(2, 2, -2, -5) : rect.adjusted(2, 2, -2, -2);
         if (selected) {
-            part(painter, inside, Shape::lit(inside, faded(look.accent, .22), faded(look.accent, .08)),
-                 Shape::lit(inside, faded(look.accent, .8), faded(look.accent, .4)), Round, Cut);
+            part(painter, inside, faded(look.accent, .13), faded(look.accent, .34), Round, Cut);
         } else {
             part(painter, inside, look.layer(.06), Qt::NoBrush, Round, Cut);
         }
