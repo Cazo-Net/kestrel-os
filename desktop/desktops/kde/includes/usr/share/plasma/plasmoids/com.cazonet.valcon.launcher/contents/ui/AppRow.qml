@@ -40,7 +40,7 @@ App {
             text: Valcon.Apps.purpose(row.app, row.entry.description ?? "")
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Kirigami.Theme.disabledTextColor
+            color: row.chosen ? Qt.alpha(Kirigami.Theme.textColor, 0.75) : Kirigami.Theme.disabledTextColor
             renderType: Text.NativeRendering
             font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 0.92 }
         }

@@ -79,7 +79,7 @@ KWin.TabBoxSwitcher {
                         text: entry.words[1]
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
-                        color: entry.minimized && !entry.current ? Qt.alpha(sheet.ink, 0.65) : sheet.ink
+                        color: entry.minimized && !entry.current ? Qt.alpha(sheet.ink, 0.75) : sheet.ink
                         font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.15; weight: entry.current ? Font.DemiBold : Font.Normal }
                     }
                     Text {
@@ -87,7 +87,7 @@ KWin.TabBoxSwitcher {
                         anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
                         text: entry.words[2] === "Konsole" ? "Terminal" : entry.words[2]
                         textFormat: Text.PlainText
-                        color: Qt.alpha(sheet.ink, 0.7)
+                        color: Qt.alpha(sheet.ink, 0.8)
                         font: Kirigami.Theme.defaultFont
                     }
                 }
@@ -96,7 +96,7 @@ KWin.TabBoxSwitcher {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 text: i18n("No open windows")
-                color: Qt.alpha(sheet.ink, 0.65)
+                color: Qt.alpha(sheet.ink, 0.75)
                 font: Kirigami.Theme.defaultFont
             }
         }

@@ -145,7 +145,7 @@ ListView {
                 text: result.model.description ?? ""
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
-                color: Qt.alpha(result.ink, 0.7)
+                color: Qt.alpha(result.ink, 0.75)
                 renderType: Text.NativeRendering
                 font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size }
             }
@@ -155,7 +155,7 @@ ListView {
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             text: list.offered ? i18n("Web") : result.model.group ?? ""
             textFormat: Text.PlainText
-            color: Qt.alpha(result.ink, 0.65)
+            color: Qt.alpha(result.ink, 0.75)
             renderType: Text.NativeRendering
             font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size }
         }
