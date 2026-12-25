@@ -548,8 +548,20 @@ class TestApps(Base):
         other = apps.of_file(broken)
         self.assertEqual((progress.failure(other.known)["title"], progress.failure(other.known)["file"], [a.key for a in apps.apps(failed=True)]),
                          (apps.CANT, str(broken), sorted([app.key, other.key], key=lambda key: apps.App(key).name.lower())))
-        other.remove()
-        self.assertEqual([a.key for a in apps.apps(failed=True)], [app.key])
+        done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-linux-app", "forget", other.key], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, other.place.exists(), [a.key for a in apps.apps(failed=True)]), (0, f"{other.name} is forgotten.\n", False, [app.key]))
+        # One that ran before stays, and only the words about its last start go. Not while it is open.
+        app.save(failed=kept)
+        first = threading.Thread(target=apps.open_file, args=(path,))
+        first.start()
+        self.at_step(app.key, "starting")
+        with self.assertRaisesRegex(Problem, "Close it first"):
+            apps.forget(app.key)
+        first.join(30)
+        app.save(failed=kept)
+        self.assertEqual(apps.forget(app.key), app.name)
+        app = apps.App(app.key)
+        self.assertEqual((progress.failure(app.known), app.known["worked"], (app.place / "app").exists()), (None, True, True))
 
     def test_stop(self):
         """The command itself in a process of its own, as the Start menu and the store start it."""

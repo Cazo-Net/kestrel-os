@@ -6,6 +6,7 @@
     valcon-linux-app open --with-my-files FILE    run it as any program that you start
     valcon-linux-app start APP                    run one that is here
     valcon-linux-app stop APP                     end one, whatever its start is doing
+    valcon-linux-app forget APP                   forget that one did not run; one that never ran is deleted
     valcon-linux-app list                         what is here
     valcon-linux-app remove APP                   delete one with everything that it keeps
 """
@@ -32,9 +33,9 @@ def main(words):
                 return apps.open_file(path, how == "--with-my-files", key)
             case ["start", key]:
                 return apps.start(key)
-            case ["stop", key]:
+            case ["stop" | "forget" as what, key]:
                 try:
-                    print(f"{apps.stop(key)} was stopped.")
+                    print(f"{apps.stop(key)} was stopped." if what == "stop" else f"{apps.forget(key)} is forgotten.")
                 except (Problem, OSError) as error:
                     print(error, file=sys.stderr)
                     return 1

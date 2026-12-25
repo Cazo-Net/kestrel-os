@@ -707,8 +707,8 @@ class TestProgress(Base):
             self.assertIsNone(progress.failure(odd), odd)
 
     def test_stop_lets_a_start_tidy_up(self):
-        body = "progress.unwind_on_stop()\nwith steps:\n    steps.say('preparing'); print('ready', flush=True)\n" \
-               "    try: time.sleep(60)\n    finally: print('tidied', progress.stopped(), flush=True)\n"
+        body = "progress.unwind_on_stop()\nwith steps:\n    steps.say('preparing')\n" \
+               "    try:\n        print('ready', flush=True)\n        time.sleep(60)\n    finally: print('tidied', progress.stopped(), flush=True)\n"
         self.assertEqual((progress.stop("windows", self.KEY), progress.ended("windows", self.KEY, 0), progress.stopped()), (None, True, False))
         one, two = self.launcher(body), self.launcher(body)   # the same program twice, as one for Linux may run
         self.assertEqual(([note["step"] for note in progress.running()], progress.ended("windows", self.KEY, 0), progress.stop("linux", self.KEY)), (["preparing"] * 2, False, None))
@@ -1306,9 +1306,16 @@ class TestSeal(Base):
             with self.assertRaisesRegex(Problem, "can't keep programs for Windows apart"):
                 apps.open_file(other := self.file("x.exe"))
         self.assertEqual([progress.failure(a.known)["title"] for a in apps.apps(failed=True)], ["Lonely 1.0 did not start", apps.CANT])
-        apps.of_file(other).remove()   # "Forget" in Valcon Store
-        app.remove()
-        self.assertEqual((apps.apps(failed=True), list(apps.APPS.iterdir())), ([], []))
+        self.assertEqual(apps.forget(apps.of_file(other).key), "x")   # "Forget" in Valcon Store: what never ran goes with all that it left
+        done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-windows", "forget", app.key], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, apps.apps(failed=True), list(apps.APPS.iterdir())), (0, "Lonely 1.0 is forgotten.\n", [], []))
+        apps.open_file(good := self.file("portable.exe"))   # one that ran before stays, and only the words about its last start go
+        app = apps.of_file(good)
+        app.save(failed=progress.failed("portable did not start", "Nobody knows why."))
+        self.assertEqual([a.key for a in apps.apps(failed=True) if progress.failure(a.known)], [app.key])
+        self.assertEqual(apps.forget(app.key), app.name)
+        app = apps.App(app.key)
+        self.assertEqual((progress.failure(app.known), app.known["worked"], app.home.exists(), [a.key for a in apps.apps(failed=True)]), (None, True, True, [app.key]))
 
     def test_stop_while_it_runs(self):
         path = self.file("long.exe")

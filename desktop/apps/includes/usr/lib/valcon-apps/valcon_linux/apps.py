@@ -295,7 +295,7 @@ def followed(app, file=None):
             if progress.stopped() and not app.known.get("worked"):
                 with contextlib.suppress(Exception), app.use(alone=True) as mine:
                     if mine:
-                        forget(app)
+                        empty(app)
 
 
 def write_down(app, title, text):
@@ -304,11 +304,29 @@ def write_down(app, title, text):
         app.save(failed=progress.failed(title, text, app.opened))
 
 
-def forget(app):
+def empty(app):
     """A program that never ran takes no room. What was learned about it stays."""
     for part in ("app", "home", "tmp", "python"):
         if (app.place / part).exists():
             delete(app.place / part)
+
+
+def forget(key):
+    """Take an app off the list of those whose last start came to nothing, which Valcon Store shows. One that never ran goes with all that it
+    left here. One that ran before stays, and only the words about its last start go. Returns its name."""
+    app = App(key)
+    name = app.name
+    with app.use(alone=True) as mine:
+        if not mine:
+            raise Busy(f"{name} is open, or just starting. Close it first.")
+        app = App(key)   # as it is now that nothing else has it
+        if app.known.get("worked"):
+            if app.known.pop("failed", None):
+                app.save()
+        else:
+            app.entry.unlink(missing_ok=True)
+            delete(app.place)
+    return name
 
 
 def stop(key):
@@ -427,7 +445,7 @@ def run(app):
     missing = clean(missing[1].decode()) if missing else ""
     app.save(missing=missing)
     if not app.known.get("worked"):
-        forget(app)
+        empty(app)
     title, text = f"{app.name} did not start", (f"It needs {missing}, which is not here. Open the file again to see what helps." if missing else
                                                 "It stopped with an error. Open the file again to see what else can be done.")
     tell(title, text)

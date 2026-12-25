@@ -698,6 +698,23 @@ def keep(app, word, file, folder):
     app.save(worked=True, missing="", way=way, proton=app.proton and app.known.get("proton", False), file=str(file), folder=str(folder) if folder else None)
 
 
+def forget(key):
+    """Take an app off the list of those whose last start came to nothing, which Valcon Store shows. One that never ran goes with all that it
+    left here. One that ran before stays, and only the words about its last start go. Returns its name."""
+    app = App(key)
+    name = app.name
+    with held(app) as lock:
+        if not lock:
+            raise Problem(f"{name} is open. Close it first.")
+        app = App(key)   # as it is now that nothing else has it
+        if app.known.get("worked") or app.known.get("programs"):
+            if app.known.pop("failed", None):
+                app.save()
+        else:
+            app.delete()
+    return name
+
+
 def on_overlay(place):
     """True in a live session, whose disk can't hold a second layer."""
     return subprocess.run(["stat", "--file-system", "--format=%T", "--", place], capture_output=True, text=True).stdout.strip() == "overlayfs"

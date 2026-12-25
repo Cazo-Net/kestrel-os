@@ -7,6 +7,7 @@
     valcon-windows start APP NUMBER             run a program that an installer has added
     valcon-windows open|start --with WHAT ...   the same, from now on with "wine" or "proton", or "best": Valcon chooses
     valcon-windows stop APP                     end an app, whatever its start is doing
+    valcon-windows forget APP                   forget that an app did not run; one that never ran is deleted
     valcon-windows list                         what is here
     valcon-windows add                          get Windows support
     valcon-windows remove APP | --all           delete an app, or Windows support with all apps
@@ -40,9 +41,10 @@ def work(job):
     return 0
 
 
-def stop(key):
+def short(job, done):
+    """Do something small, and say in a sentence how it went."""
     try:
-        print(f"{apps.stop(key)} was stopped.")
+        print(done.format(job()))
     except (addon.Problem, OSError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -67,7 +69,9 @@ def main(words):
                 print(app.key, app.name, app.known.get("way", ""), sep="\t")
             return 0
         case ["stop", key]:
-            return stop(key)
+            return short(lambda: apps.stop(key), "{} was stopped.")
+        case ["forget", key]:
+            return short(lambda: apps.forget(key), "{} is forgotten.")
         case ["open", *how, path] if how in ([], ["--with-folder"]):
             job = lambda: apps.open_file(path, bool(how), key=shown, choice=choice)
         case ["open", "--update", key, path]:
