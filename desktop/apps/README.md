@@ -576,8 +576,9 @@ folders for all other programs.
   whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
 - **Connect to a network folder** (in the menu, and on the page Network) opens a folder that Windows or a home server shares, by
-  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers. Where
-  their name isn't found, the IPv4 address works. "Remember password" is still true after the next login.
+  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers.
+  **Look for computers** asks each address of the network instead, only when you press it (`files/nearby.cpp`). Where a name isn't
+  found, the IPv4 address works. "Remember password" is still true after the next login.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
