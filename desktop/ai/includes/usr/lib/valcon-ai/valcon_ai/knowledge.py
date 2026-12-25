@@ -19,9 +19,10 @@ from . import sandbox, tools
 
 FOLDER = Path("/usr/share/valcon-ai/knowledge")
 TEMPLATES = Path("/usr/share/nuclei-templates")  # nuclei's checks describe thousands of CVEs
-ROOM = 2600   # characters of notes for one question; a computer without a graphics card reads about 130 a second
+ROOM = 2100   # characters of notes for one question; a computer without a graphics card reads about 130 a second
 PIECE = 1100  # the longest part of the handbook that goes along as one
 LEAST = 4.5   # below this score, a part has nothing to do with the question
+KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
 INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
 THIS = re.compile(r"\b(?:it|its|that|this|these|those|they|them|one|ones|there|instead|else)\b", re.I)  # points back
@@ -153,9 +154,9 @@ def sections(folder=FOLDER, handbook=None):
 
 
 def rank(question, folder=FOLDER, before=""):
-    """The parts of the notes and the handbook with a word of the question, the best first, as (score, section).
-    before is the question before it, which counts if this one points back with a word such as "it". This is the usual BM25 ranking, with the words of a
-    title counted extra."""
+    """The parts of the notes and the handbook with a word of the question, the best first, as (score, section), and
+    what each word weighs. before is the question before it, which counts if this one points back with a word such as
+    "it". This is the usual BM25 ranking, with the words of a title counted extra."""
     every = sections(folder)
     known = Counter(w for s in every for w in s.heads | s.counts.keys())
     single = [w for w in known if " " not in w]
@@ -175,29 +176,46 @@ def rank(question, folder=FOLDER, before=""):
         for pair in pairs([stem(w) for w in asked]):
             wanted[pair] = max(wanted.get(pair, 0), share * 0.6)
     average = sum(s.length for s in every) / max(len(every), 1)
+    weight = {w: share * math.log(1 + (len(every) - known[w] + 0.5) / (known[w] + 0.5)) for w, share in wanted.items() if known[w]}
     ranked = []
     for s in every:
         score = 0
-        for w, share in wanted.items():
+        for w, worth in weight.items():
             n = s.counts[w] + 2 * (w in s.heads)
             if n:
-                rare = math.log(1 + (len(every) - known[w] + 0.5) / (known[w] + 0.5))
-                score += share * rare * n * 2.2 / (n + 1.2 * (0.6 + 0.4 * s.length / average))
+                score += worth * n * 2.2 / (n + 1.2 * (0.6 + 0.4 * s.length / average))
         if score:
             ranked.append((score, s))
-    return sorted(ranked, key=lambda r: -r[0])
+    return sorted(ranked, key=lambda r: -r[0]), weight
+
+
+def fitting(body, weight):
+    """A part without the points of its lists that have little to do with the question. A small model misses the one
+    that matters among many, and reading them takes seconds."""
+    lines = body.splitlines()
+    worth = {}
+    for i, line in enumerate(lines):
+        if line.startswith("- "):
+            found = words(line)
+            worth[i] = sum(weight.get(w, 0) for w in {*found, *pairs(found)})
+    best = max(worth.values(), default=0)
+    if len(worth) < 4 or not best:
+        return body
+    return "\n".join(line for i, line in enumerate(lines) if worth.get(i, best) >= best * KEEP)
 
 
 def lookup(question, folder=FOLDER, before="", room=ROOM):
-    """Return the text of the parts that match a question best."""
-    ranked, chosen = rank(question, folder, before), []
+    """Return the text of the parts that match a question best. The best one comes last, right before the question."""
+    (ranked, weight), chosen = rank(question, folder, before), []
     for score, s in ranked:
         if score < max(LEAST, ranked[0][0] * 0.45) or len(chosen) == 6:
             break
-        if len(s.body) <= room or not chosen:
-            chosen.append(f"{s.title}:\n{s.body}")
-            room -= len(s.body)
-    return "\n\n".join(chosen)
+        body = fitting(s.body, weight)
+        if len(body) > room and chosen:  # a shorter part further down would fit, but not the question
+            break
+        chosen.append(f"{s.title}:\n{body}")
+        room -= len(body)
+    return "\n\n".join(reversed(chosen))
 
 
 def cves(text):
@@ -234,8 +252,8 @@ def unknown(answer, folder=FOLDER, seen=""):
         if keys(shortcut) not in listed:
             said.append(f"{shortcut} is not in Valcon's list of shortcuts (Meta+/ shows it)")
     # Only in a command are the words after "install" sure to be packages. A sentence may go on after them.
-    code = re.findall(r"`+([^`]+)`+", answer) + re.findall(r"^\s*(?:\$ )?(sudo apt.*)$", answer, re.M)
-    wanted = [n for c in code for names in INSTALL.findall(c) for n in re.sub(r"(?:^| )-t +\S+", "", names).split()]
+    code = re.findall(r"`+([^`]+)`+", answer) + re.findall(r"^\s*(?:[-*] |\d+\. |\$ )?(sudo apt(?:-get)? [a-z0-9.+ -]+?)\.?\s*$", answer, re.M)
+    wanted = [n for c in code for names in INSTALL.findall(c) for n in re.sub(r"(?:^| )-t +\S+", "", names).split() if n not in COMMON]
     return said + [f"Debian has no package {n}" for n in missing([n for n in dict.fromkeys(wanted) if PACKAGE.fullmatch(n)][:8])]
 
 
@@ -256,7 +274,17 @@ def missing(names):
     found = dict(re.findall(r"^(\S+):\n(?:  .*\n)*?  Candidate: (\S+)", p.stdout, re.M))
     if "http" not in p.stdout:  # the lists were never downloaded, so apt only knows what is installed
         return []
-    return [n for n in names if found.get(n, "(none)") == "(none)"]
+    return [n for n in names if found.get(n, "(none)") == "(none)" and not provided(n)]
+
+
+def provided(name):
+    """Whether another package brings this one, as bind9-dnsutils does for dnsutils. apt installs that one then."""
+    try:
+        p = subprocess.run(["apt-cache", "showpkg", name], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+                           env={"PATH": sandbox.PATH, "LC_ALL": "C.UTF-8"})
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return bool(p.stdout.partition("Reverse Provides:")[2].strip())
 
 
 def tool_list():

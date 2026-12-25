@@ -20,8 +20,9 @@ list() {
 	git -C "$top" log --no-renames --format= --name-only -c "$base..HEAD" -- desktop | LC_ALL=C sort -u |
 	while read -r file; do
 		case $file in
+			desktop/*/includes/usr/share/valcon-ai/*.md) path=${file#desktop/*/includes} ;;    # what the assistant knows
 			# Not in an image, in a package of its own, or in ready-made disks alone.
-			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
+			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/ai/handbook.py | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line

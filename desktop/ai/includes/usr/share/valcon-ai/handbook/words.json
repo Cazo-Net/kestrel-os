@@ -63,7 +63,7 @@
 "Internet, VPN and devices, Bluetooth finds nothing": "headphones earbuds airpods pair mouse keyboard speaker discover wireless connect headset detected",
 "Internet, VPN and devices, No Wi-Fi": "wlan wireless airplane offline adapter disconnected connect connection hotspot tethering ssid realtek broadcom dongle ethernet",
 "Internet, VPN and devices, No name is found": "dns resolve resolving resolution hostname doh dot encrypted lookup nxdomain pihole nas intranet local",
-"Internet, VPN and devices, Nothing goes through since I used the VPN": "killswitch offline disconnected stuck connection wireguard openvpn mullvad protonvpn nordvpn lost dead",
+"Internet, VPN and devices, Nothing goes through since I used the VPN": "killswitch offline disconnected stuck connection wireguard openvpn mullvad protonvpn nordvpn lost dead website internet browser page load",
 "Internet, VPN and devices, The internet is slow": "speed speedtest bandwidth lag laggy ping latency mbps downloads buffering wifi loading bottleneck",
 "Internet, VPN and devices, The network wants a sign-in": "captive portal login hotspot airport hotel guest public starbucks wlan accept terms redirect splash",
 "Internet, VPN and devices, The phone doesn't appear": "android iphone smartphone mobile sync pair link airdrop samsung notifications transfer detected",

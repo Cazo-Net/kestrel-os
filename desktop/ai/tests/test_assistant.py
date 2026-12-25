@@ -1079,6 +1079,9 @@ class SettingsTest(unittest.TestCase):
                                   ("Type sudo apt install htop to get it.", []),
                                   ("`sudo apt install htop # install the scanner`", []),
                                   ("With apt install you can add more.", []),
+                                  ("sudo apt install htop.", []),
+                                  ("sudo apt install htop to get it", []),
+                                  ("1. sudo apt install foo.", ["Debian has no package foo"]),
                                   ("`apt install -t trixie-backports htop`", []),
                                   ("sudo apt-get install --no-install-recommends foo", ["Debian has no package foo"]),
                                   ("See valcon-privacy-watch.service, valcon-notes.txt and valcon-laptop.local.", []),
@@ -1092,10 +1095,13 @@ class SettingsTest(unittest.TestCase):
     def test_packages_are_looked_up(self):
         listed = ("coreutils:\n  Installed: 9.7-3\n  Candidate: 9.7-3\n  Version table:\n *** 9.7-3 500\n        500 http://deb.debian.org x\n"
                   "htop:\n  Installed: (none)\n  Candidate: 3.4\n  Version table:\n     3.4 500\ngone:\n  Installed: (none)\n  Candidate: (none)\n")
+        shown = {"gone": "Package: gone\nProvides: \nReverse Provides: \n", "never": "",
+                 "dnsutils": "Package: dnsutils\nProvides: \nReverse Provides: \nbind9-dnsutils 1:9.20 (= 1:9.20)\n"}
         for output, wrong in ((listed, ["gone", "never"]), (listed.replace("http", "x"), [])):
-            with mock.patch.object(knowledge.subprocess, "run", return_value=mock.Mock(stdout=output)), \
+            with mock.patch.object(knowledge.subprocess, "run", lambda command, **_: mock.Mock(
+                    stdout=output if command[1] == "policy" else shown[command[2]])), \
                     mock.patch.object(knowledge.shutil, "which", return_value="/usr/bin/apt-cache"):
-                self.assertEqual(knowledge.missing(["htop", "gone", "never"]), wrong)
+                self.assertEqual(knowledge.missing(["htop", "gone", "never", "dnsutils"]), wrong)
 
 
 class Server(http.server.BaseHTTPRequestHandler):
