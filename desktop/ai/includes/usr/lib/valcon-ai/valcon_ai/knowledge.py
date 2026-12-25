@@ -26,6 +26,7 @@ NEAR = 0.6   # a part goes along if its score is at least this share of the best
 WHOLE = 700   # a part of up to this many characters stays as it is
 SURE = 10    # from this score on, a part is shown to the user as the answer
 BESIDE = 0.85  # the second part is shown too if its score is at least this share of the best one's
+WHAT_IS = re.compile(r"\W*what(?:.?s| is| are| does)\W+(?:the |a )?(?:valcon.?s? )?(.+?)(?: do| for)?\W*", re.I)
 SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
@@ -234,7 +235,7 @@ def lookup(question, folder=FOLDER, before="", room=ROOM):
 
 def named(s):
     """Where a part comes from, for the user."""
-    title = s.title.replace(", ", ": ", 1)
+    title = s.title if ":" in s.title else s.title.replace(", ", ": ", 1)
     return f'"{title}", {SITE}{s.page}/' if s.page else f'"{title}"'
 
 
@@ -242,10 +243,16 @@ def answer(question, folder=FOLDER, before=""):
     """The parts of the documentation that answer a question, word for word and with their source, or nothing if none
     fits well. The language model has no hand in this: a small one tells even the right part wrongly."""
     ranked, weight = rank(question, folder, before)
-    asked = set(words(question))
-    if not ranked or ranked[0][0] < SURE and not (asked and asked <= set(words(ranked[0][1].title))):  # a short question scores little
-        return ""
-    shown = [s for score, s in ranked[:2] if score >= ranked[0][0] * BESIDE]
+    shown = [s for score, s in ranked[:2] if score >= max(SURE, ranked[0][0] * BESIDE)]
+    if not shown and (asked := set(words(question))) and len(question.split()) > 1:  # "What is client mode?" is too short for a high score
+        titles = [(list(words(s.title)), s) for _score, s in ranked]
+        fit = [t for t in titles if asked == set(t[0]) or len(asked) > 1 and asked <= set(t[0])]
+        # "Client mode: a sealed workspace" comes before "Are the files in Client mode encrypted?".
+        shown = [s for title, s in sorted(fit, key=lambda t: (set(t[0][:len(asked)]) != asked, len(t[0])))][:1]
+    if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
+        name, asked = name[1].lower(), question.strip(" ?!.").lower()
+        shown = [s for s in sections(folder) if s.title.lower().rstrip("?") == asked or
+                 s.title.split(":")[0].lower().removeprefix("valcon ") == name][:1] or shown
     return "\n\n".join(f"From Valcon's documentation, {named(s)}:\n\n{fitting(s.body, weight)}" for s in shown)
 
 

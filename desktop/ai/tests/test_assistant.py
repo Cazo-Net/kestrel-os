@@ -1121,6 +1121,7 @@ class SettingsTest(unittest.TestCase):
                                  ("wheres rockyou.txt here", "rockyou is not included"),
                                  ("can i encrypt the disk later on", "You choose it once"),
                                  ("What is client mode?", "[Ss]ealed"),
+                                 ("What is Valcon Recon?", "Recon is the app"), ("First", None),
                                  ("does valcon have a parental control", "I don't know"),
                                  ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
                                  ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),

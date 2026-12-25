@@ -184,3 +184,19 @@ To copy, press Ctrl+Shift+C, not Ctrl+C: that stops the running program. Ctrl+Sh
 Keywords: welcome tour, tutorial, introduction, first steps, how to start, beginner, skip tour, tour again, welcome screen every time, getting started, tour keeps opening
 Open the Start menu, type `tour` and press Enter. Or run `valcon-welcome`. You can leave it at any time with "Skip the tour". Themes that you clicked in it stay.
 It opens by itself only once for each user. If it comes at every start, Valcon runs without being installed and forgets everything at shutdown, your files too. Install it, or set up Valcon Storage on the USB stick.
+
+## What is Valcon?
+Keywords: valcon os about operating system linux distribution distro kind of system who makes
+A desktop system for gaming, for penetration testing and bug bounty work with permission, and for daily work. CAZO NET makes it. It is built on Debian 13 with the KDE Plasma desktop, it is free, and its code is open. It is still an early version: Valcon Settings, About Valcon shows the one you have.
+
+## What is Valcon Storage?
+Keywords: usb stick live keep files settings persistent persistence passphrase storage app
+It keeps your files, settings, networks and added apps on the USB stick that you start Valcon from, encrypted. Without it, a Valcon that isn't installed forgets everything at shutdown. Open Valcon Storage from the Start menu, choose a passphrase, and type it at the next start. If you forget the passphrase, those files are lost.
+
+## What is Valcon Privacy?
+Keywords: shield bar vpn wireguard openvpn block tor private browser privacy app
+The window behind the shield in the bar. It turns your VPN on or off and shows whether all traffic really goes through it, can block everything outside the VPN, and opens a private browser over Tor. Everything is off until you turn it on. None of it makes you anonymous.
+
+## What is Valcon Security?
+Keywords: security mode app strict firewall one click protection stricter
+The window of security mode: one click for days in a network that nobody trusts, and one click back. It makes the firewall strict, keeps new USB devices off, locks the screen after 2 minutes, stops Bluetooth and sharing, and closes Firefox off from your files. You can leave out any part, and the window shows which parts really work.
