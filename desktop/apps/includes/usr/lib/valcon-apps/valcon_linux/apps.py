@@ -310,7 +310,7 @@ def run(app):
             def trapped():
                 caught.set()
                 process.kill()
-                tell(f"{app.name} was closed", "It left something in your folder Apps that would have run without protection. That can't run any more.")
+                tell(f"{app.name} was closed", "A program left something in your folder Apps that would have run without protection. It can't run any more. To be safe, all apps that use this folder were closed.")
             watch = Guard(FILES, PLACE, trapped)
         said = []
 

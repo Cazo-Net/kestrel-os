@@ -355,7 +355,7 @@ def look_after(app, order, base, file, folder):
 
     def trapped():
         sealed.kill()
-        tell(f"{app.name} was closed", "It left something in your folder Windows that would have run without protection. That can't run any more.")
+        tell(f"{app.name} was closed", "A program left something in your folder Windows that would have run without protection. It can't run any more. To be safe, all programs for Windows that use this folder were closed.")
     watch = Guard(FILES, support.PLACE, trapped)
     with socket.socket(socket.AF_UNIX) as knocks, sealed:
         knocks.bind(str(place))
