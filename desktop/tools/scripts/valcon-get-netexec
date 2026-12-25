@@ -17,6 +17,7 @@ fi
 umask 022
 rm -rf "$home" /usr/local/bin/nxc /usr/local/bin/nxcdb
 trap 'rm -rf "$home"; echo "NetExec was not installed. Is this computer online?" >&2' EXIT
+trap 'exit 130' INT TERM HUP
 # Debian's python3-netifaces is used, because the one from PyPI needs a compiler.
 python3 -m venv --system-site-packages "$home"
 pip() { "$home/bin/python" -I -m pip --disable-pip-version-check --quiet --quiet "$@"; }
