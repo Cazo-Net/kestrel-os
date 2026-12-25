@@ -6,12 +6,13 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+import time
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QLineEdit,
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QWidget)
+                               QTableView, QWidget)
 
 from valcon_ai.cli import HOME, create
 from valcon_ai.scope import Scope, ScopeError
@@ -26,6 +27,8 @@ from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
 LONGEST = 10_000_000    # bytes of one line of a tool's output. A longer one is not a result
+PART = 1 << 16      # bytes of a tool's output that are read at once
+MOMENT = .1         # seconds that the window may spend on them before it looks after the user again
 ICONS = {"ports": "plug-connected", "services": "message-circle", "web": "world", "checks": "shield-check"}
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
 
@@ -87,6 +90,50 @@ class Issue(QAbstractButton):
             paint.drawText(inside, where, QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, round(inside.width())))
 
 
+class Rows(QAbstractTableModel):
+    """What a table shows. It works out only the rows on screen, because a large company has thousands of hosts."""
+
+    def __init__(self, names, marked, texts, parent):
+        """texts returns the texts and the severity for one of the things in the table. marked is the column with its mark."""
+        super().__init__(parent)
+        self.names, self.marked, self.texts, self.things = names, marked, texts, []
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.things)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.names)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.names[section]
+        return super().headerData(section, orientation, role)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            text = self.texts(self.things[index.row()])[0][index.column()]
+            return text if role == Qt.ItemDataRole.DisplayRole else text.replace("<", "‹")
+        if role == Qt.ItemDataRole.DecorationRole and index.column() == self.marked:
+            severity = self.texts(self.things[index.row()])[1]
+            return mark(severity) if severity else None
+        return None
+
+    def put(self, things):
+        """Rows come and go at the end, so that the table keeps its place and its selection."""
+        old, new = len(self.things), len(things)
+        if new > old:
+            self.beginInsertRows(QModelIndex(), old, new - 1)
+            self.things = things
+            self.endInsertRows()
+        elif new < old:
+            self.beginRemoveRows(QModelIndex(), new, old - 1)
+            self.things = things
+            self.endRemoveRows()
+        self.things = things
+        if new:
+            self.dataChanged.emit(self.index(0, 0), self.index(new - 1, len(self.names) - 1))
+
+
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self, folder=None, explainer=None, bounty=False):
         super().__init__()
@@ -94,6 +141,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowIcon(QIcon.fromTheme("valcon-recon", QIcon(LOGO)))
         self.resize(1320, 820)
         self.space = self.recon = self.runner = self.source = None
+        self.filling = self.changed = False     # changed: read() has found something that is not shown yet
+        self.again = 0      # when it may show that
         self.queue, self.stage, self.stopped, self.picked, self.words = [], None, False, ("", None), {}
         self.typing, self.unsaved, self.restored = None, {}, set()      # the open form of a finding, and the texts that wait for their form
         self.explainer = explainer or explain.Explainer()
@@ -225,10 +274,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.steps = {s.key: Step(s.title, s.tool, s.does) for s in STAGES}
         self.map = Map()
         self.map.picked.connect(self.pick)
-        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"))
-        self.hosts.itemSelectionChanged.connect(lambda: self.from_table(self.hosts))
-        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"))
-        self.issues.itemSelectionChanged.connect(lambda: self.from_table(self.issues))
+        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"), 5, self.host_row)
+        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"), 0, self.issue_row)
         self.view = QStackedWidget()
         for w in (self.map, *(ui.Card(t, margins=(8, 6, 8, 12)) for t in (self.hosts, self.issues))):
             self.view.addWidget(w)
@@ -245,17 +292,18 @@ class Window(ui.ThemeWatch, QMainWindow):
         super().resizeEvent(event)
         self.side.setFixedWidth(max(300, min(400, round(self.width() * .3))))
 
-    def table(self, names):
-        t = QTableWidget(0, len(names))
-        t.setHorizontalHeaderLabels(names)
+    def table(self, names, marked, texts):
+        t = QTableView()
+        t.setModel(Rows(names, marked, texts, t))
+        t.selectionModel().selectionChanged.connect(lambda *_: self.from_table(t))
         t.verticalHeader().hide()
         t.setShowGrid(False)
         t.setFrameShape(QFrame.Shape.NoFrame)
         for w in (t, t.horizontalHeader()):     # both stand on a lit card
             w.viewport().setAutoFillBackground(False)
-        t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        t.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        t.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        t.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        t.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
         t.setTabKeyNavigation(False)
         t.horizontalHeader().setStretchLastSection(True)
         t.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -412,31 +460,42 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.refresh()
 
     def read(self, last=False):
-        """Take in what the running tool has printed since the last look."""
+        """Take in what the running tool has printed since the last look, but no longer than a moment. Returns if that was all."""
+        if self.stage is CAZO:
+            return True     # its result comes as a whole, at the end
+        new, end = b"", time.monotonic() + MOMENT
         try:
             with open(self.source, "rb") as f:
                 f.seek(self.offset)
-                new = f.read()
+                while new := f.read(PART):
+                    self.offset += len(new)
+                    *lines, self.rest = (self.rest + new).split(b"\n")
+                    if len(self.rest) > LONGEST:
+                        self.rest = b"{!"       # its end will not be read as a result either, and it is counted as lost
+                    for text in lines:
+                        self.changed = bool(self.recon.feed(self.stage, text.decode(errors="replace"))) or self.changed
+                    if time.monotonic() > end:
+                        break
         except FileNotFoundError:
-            return
-        self.offset += len(new)
-        if self.stage is CAZO:
-            return  # its result comes as a whole, at the end
-        *lines, self.rest = (self.rest + new).split(b"\n")
-        if len(self.rest) > LONGEST:
-            self.rest = b"{!"       # its end will not be read as a result either, and it is counted as lost
-        if last and self.rest:
-            lines.append(self.rest)
-        changed = [n for text in lines for n in self.recon.feed(self.stage, text.decode(errors="replace"))]
-        if changed or self.recon.percent is not None:
-            self.refresh(bool(changed))
+            return True
+        if last and not new and self.rest:
+            self.changed = bool(self.recon.feed(self.stage, self.rest.decode(errors="replace"))) or self.changed
+            self.rest = b""
+        now = time.monotonic()
+        if (self.changed or self.recon.percent is not None) and now >= self.again:
+            self.refresh(self.changed)
+            self.changed, took = False, time.monotonic() - now
+            self.again = now + 6 * took     # in a large company it takes longer, and must leave time for the user
+        return not new
 
     def on_ended(self, record):
         if not self.runner:
             return      # the window was closed
         self.reader.stop()
         self.runner.wait()
-        self.read(last=True)
+        if not self.read(last=True):
+            QTimer.singleShot(0, lambda: self.on_ended(record))
+            return
         result = "stopped" if self.stopped else "done" if record["result"] == "exit 0" else record["result"]
         if result.startswith("exit "):
             result = self.reason() or result
@@ -464,9 +523,15 @@ class Window(ui.ThemeWatch, QMainWindow):
     def reason(self):
         """The last thing a failed tool said that is not a result."""
         try:
-            said = [t for t in clean(self.source.read_text(errors="replace")).splitlines() if t.strip() and not t.startswith("{")]
+            with open(self.source, "rb") as f:
+                size = f.seek(0, 2)
+                f.seek(max(0, size - (1 << 20)))    # a scan's output can be very long
+                text = f.read().decode(errors="replace")
         except OSError:
             return ""
+        if size > 1 << 20:
+            text = text.partition("\n")[2]
+        said = [t for t in clean(text).splitlines() if t.strip() and not t.startswith("{")]
         fatal = [t for t in said if re.match(r"\[FTL\]|Error: |panic: |fatal error: ", t)]    # some print how to use them after it
         return line((fatal or said)[-1], 160) if said else ""
 
@@ -873,9 +938,9 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
-        if rows:
-            kind, value = table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
-            self.pick(value) if kind == "host" else self.pick_issue(value)
+        if rows and not self.filling:
+            thing = table.model().things[rows[0].row()]
+            self.pick(thing[0]) if table is self.hosts else self.pick_issue(thing["id"])
 
     def waiting(self):
         """Whether the scan waits for the tester's approval."""
@@ -911,7 +976,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             facts.append(label("Nearly every port answers. A firewall is probably replying for all of them.", "muted"))
         if facts:
             self.add(card(*facts))
-        self.issue_rows([i for i in r.issues if i["host"] == name])
+        self.issue_rows(r.issues_of(name))
         for port, p in sorted(h["ports"].items(), key=lambda x: int(x[0])):
             title = f"Port {port}" + (f"   {p['service']}" if p.get("service") else "")
             rest = [label(t, "muted", True) for t in (p.get("title"), p.get("product"), ", ".join(p.get("tech", []))) if t]
@@ -1082,40 +1147,31 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.show_host()
                 QTimer.singleShot(0, lambda: self.side.verticalScrollBar().setValue(place))
 
-    def fill_tables(self):
-        r = self.recon
-        rows = []
-        for name in sorted(r.hosts, key=sort_name):
-            h = r.hosts[name]
-            web = next((p["title"] for p in h["ports"].values() if p.get("title")), "")
-            found = [i["severity"] for i in r.issues if i["host"] == name]
-            rows.append((("host", name), (name, STATES[h["state"]], ", ".join(h["addresses"]), ", ".join(sorted(h["ports"], key=int)), web,
-                                          ", ".join(f"{found.count(s)} {s}" for s in SEVERITY if s in found)), r.severity(name)))
-        self.fill(self.hosts, rows, 5, (250, 200, 150, 150, 190))
-        rows = [(("issue", i["id"]), (i["severity"].capitalize(), i["title"], i["at"], "Yes" if i["reported"] else "No"), i["severity"])
-                for i in sorted(r.issues, key=lambda i: list(SEVERITY).index(i["severity"]))]
-        self.fill(self.issues, rows, 0, (110, 340, 360))
+    def host_row(self, host):
+        name, h = host      # the table can still hold the hosts of the scan before
+        found = [i["severity"] for i in self.recon.issues_of(name)] if self.recon else []
+        web = next((p["title"] for p in h["ports"].values() if p.get("title")), "")
+        return ((name, STATES[h["state"]], ", ".join(h["addresses"]), ", ".join(sorted(h["ports"], key=int)), web,
+                 ", ".join(f"{found.count(s)} {s}" for s in SEVERITY if s in found)), next((s for s in SEVERITY if s in found), None))
 
-    def fill(self, table, rows, marked, widths):
-        table.blockSignals(True)
-        chosen = table.currentRow()
-        first = table.rowCount() == 0
-        table.setRowCount(len(rows))
-        for y, (key, texts, severity) in enumerate(rows):
-            for x, text in enumerate(texts):
-                item = QTableWidgetItem(text)
-                item.setToolTip(text.replace("<", "‹"))
-                if x == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, key)
-                if x == marked and severity:
-                    item.setIcon(mark(severity))
-                table.setItem(y, x, item)
+    def issue_row(self, i):
+        return (i["severity"].capitalize(), i["title"], i["at"], "Yes" if i["reported"] else "No"), i["severity"]
+
+    def fill_tables(self):
+        self.fill(self.hosts, sorted(self.recon.hosts.items(), key=lambda x: sort_name(x[0])), (250, 200, 150, 150, 190))
+        self.fill(self.issues, sorted(self.recon.issues, key=lambda i: list(SEVERITY).index(i["severity"])), (110, 340, 360))
+
+    def fill(self, table, things, widths):
+        self.filling = True
+        chosen = table.currentIndex().row()
+        first = table.model().rowCount() == 0
+        table.model().put(things)
         if first:
             for x, w in enumerate(widths):
                 table.setColumnWidth(x, w)
-        if 0 <= chosen < len(rows) and not first:
+        if 0 <= chosen < len(things) and not first:
             table.selectRow(chosen)
-        table.blockSignals(False)
+        self.filling = False
 
     def closeEvent(self, event):
         if not self.may_leave():
@@ -1130,7 +1186,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             if self.runner:     # it may have ended while the question was open
                 self.runner.stop()
                 self.reader.stop()
-                self.read(last=True)
+                while not self.read(last=True):
+                    pass
                 self.runner = None
                 self.finish(self.stage, "stopped")
         self.explainer.close()

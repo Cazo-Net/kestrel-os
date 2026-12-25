@@ -142,13 +142,13 @@ class Workspace:
         except FileExistsError:
             raise OSError(f"run {number} was started in another window in the meantime. Start this one again") from None
 
-    def list_file(self, number):
-        return self.runs_dir / f"{number:03d}-targets.txt"
+    def list_file(self, number, part=""):
+        return self.runs_dir / f"{number:03d}-targets{part}.txt"
 
-    def hosts_file(self, number, pins):
+    def hosts_file(self, number, pins, part=""):
         """Write the addresses that names were found at. The scanners read /etc/hosts before they ask DNS. With this in its
         place they only contact the addresses that were checked, also when a name starts to point elsewhere during the scan."""
-        path = self.runs_dir / f"{number:03d}-hosts.txt"
+        path = self.runs_dir / f"{number:03d}-hosts{part}.txt"
         lines = ["127.0.0.1 localhost", "::1 localhost", *(f"{address} {name}" for name, found in pins.items() for address in found)]
         path.write_text("\n".join(lines) + "\n")
         return path

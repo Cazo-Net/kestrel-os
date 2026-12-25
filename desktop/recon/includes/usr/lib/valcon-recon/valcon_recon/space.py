@@ -3,14 +3,17 @@ import fcntl
 import ipaddress
 import os
 import re
+import shlex
 import shutil
 from pathlib import Path
 
 from valcon_ai.engagement import Engagement
 from valcon_ai.sandbox import PATH
+from valcon_ai.scope import Target
 
 HOME = "/home/tester"           # the home folder that a tool sees
 TARGETS = "/tmp/targets.txt"    # and where it finds its targets
+PINNED = 4000                   # addresses in one hosts file. naabu, httpx and nuclei read 4096 lines of it, and ask DNS for the names after them
 # What the form for a new client asks, with an example of each. The order is that of valcon_ai.cli.create.
 FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
           ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
@@ -69,7 +72,24 @@ class Space(Engagement):
     def close(self):
         self.lock.close()
 
-    def wrap(self, number, argv):
+    def parts(self, targets):
+        """Split targets so that the addresses of each part fit in one hosts file. Yields (targets, their pins)."""
+        part, pins, lines = [], {}, 0
+        for text in targets if self.pins else ():
+            host = Target(text).host
+            found = self.pins.get(host, []) if isinstance(host, str) and host not in pins else []
+            if lines + len(found) > PINNED and part:
+                yield part, pins
+                part, pins, lines = [], {}, 0
+                found = self.pins.get(host, []) if isinstance(host, str) else []
+            part.append(text)
+            if found:
+                pins[host] = found
+                lines += len(found)
+        yield part, pins
+
+    def wrap(self, number, argv, pins=None, part=""):
+        pins = self.pins if pins is None else pins
         bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
         if not bwrap:
             raise OSError("bubblewrap is not installed, so scans cannot be isolated")
@@ -80,12 +100,12 @@ class Space(Engagement):
             args += ["--symlink", f"usr/{link}", f"/{link}"]
         for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl", "services", "protocols", "alternatives"):
             args += ["--ro-bind-try", os.path.realpath(f"/etc/{name}"), f"/etc/{name}"]
-        if self.pins:
-            args += ["--ro-bind", str(self.hosts_file(number, self.pins)), "/etc/hosts"]
+        if pins:
+            args += ["--ro-bind", str(self.hosts_file(number, pins, part)), "/etc/hosts"]
         key = {"subfinder": KEYS, "valcon": API_KEY}.get(argv[0])
         # A command that gets a key starts with an empty home, so nothing that an earlier tool left there can reach the key.
         args += ["--tmpfs", HOME] if key else ["--bind", str(self.tool_home), HOME]
-        args += ["--ro-bind", str(self.list_file(number)), TARGETS]
+        args += ["--ro-bind", str(self.list_file(number, part)), TARGETS]
         if key and (Path.home() / key).is_file():
             args += ["--ro-bind", str(Path.home() / key), f"{HOME}/{key}"]
         for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8")):
@@ -96,4 +116,12 @@ class Space(Engagement):
         """Run an approved scan in the sandbox. The record shows the command without the sandbox."""
         self.claim(number, targets)
         quiet = shutil.which("valcon-quiet", path=PATH)  # pauses background work during the scan
-        return self._run(number, [*([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)
+        if sum(map(len, self.pins.values())) <= PINNED:
+            command = self.wrap(number, argv)
+        else:       # one part after the other. It fails if any of them does.
+            script = "failed=0\n"
+            for i, (part, pins) in enumerate(self.parts(targets), 1):
+                self.list_file(number, f"-{i}").write_text("\n".join(part) + "\n")
+                script += shlex.join(self.wrap(number, argv, pins, f"-{i}")) + " || failed=$?\n"
+            command = ["/bin/sh", "-c", script + "exit $failed"]
+        return self._run(number, [*([quiet] if quiet else []), *command], argv, targets, timeout)
