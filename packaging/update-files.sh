@@ -54,10 +54,13 @@ list() {
 }
 
 if [ "$1" = --needs ]; then
-	git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools' | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
+	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools')
+	printf '%s\n' "$added" | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
 	exit 0
 fi
-files=$(list | uniq)
+# Not "list | uniq": a pipe would hide that list stopped, and half of the changes would be packed.
+files=$(list)
+files=$(printf '%s\n' "$files" | uniq)
 [ "$1" != --list ] || { printf '%s\n' "$files"; exit 0; }
 printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	[ -n "$path" ] || continue

@@ -116,5 +116,6 @@ package valcon-cli "python3, ca-certificates" "Valcon command line: scan a domai
 [ -n "$update" ] || exit 0
 sh "$top/packaging/update-files.sh" "$work/valcon-system"
 install -Dm755 "$top/packaging/valcon-system.postinst" "$work/valcon-system/DEBIAN/postinst"
+needs=$(sh "$top/packaging/update-files.sh" --needs)
 arch=amd64
-package valcon-system "python3$(sh "$top/packaging/update-files.sh" --needs | sed 's/^/, /' | tr -d '\n')" "Updates of Valcon's own apps and settings"
+package valcon-system "python3$(printf '%s' "$needs" | sed 's/^/, /' | tr -d '\n')" "Updates of Valcon's own apps and settings"
