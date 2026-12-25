@@ -101,7 +101,11 @@ Hotels, trains and cafés answer in place of the internet until a page of theirs
 `valcon-privacy signin` opens that page in Debian's Firefox with a throwaway profile, in a sandbox
 that sees no files. It asks the network's own DNS server, as these pages need. The block and the
 VPN rest while it is open, and come back when the sign-in worked, when the window is closed, or
-after ten minutes, even if the program was killed.
+after ten minutes.
+
+If the sign-in program is killed (`kill -9`), only the block comes back, after ten minutes at most: a service of
+the system watches it. Nothing brings the VPN back then, so turn it on again. With the block on, nothing leaves the
+computer until you do. Without the block, traffic goes outside the VPN, and the shield shows that.
 
 To notice such a network, Valcon asks deb.debian.org for one page after joining it. A message with
 a button appears when something else answers, and another when nothing answers at all. With the VPN or the block on, it asks nothing.
@@ -131,6 +135,7 @@ Names that end in local, lan, internal, intranet, corp, home or private are not 
 - A VPN that needs a proxy or a `tap` device is not supported.
 - While a network's sign-in page is open, the block and the VPN rest, for ten minutes at most.
   Programs that are open can reach the network, and the internet once it lets them, in this time.
+  If the sign-in program is killed, the VPN stays off until it is turned on again.
 
 - VPNs added elsewhere, such as Cisco's or Fortinet's in Settings, are not part of the switch. It says
   when one is on, and the block cuts it off.

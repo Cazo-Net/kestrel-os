@@ -160,12 +160,13 @@ class Offer(Stage):
         button = Main("Restart into Windows", self.start_windows) if beside else \
             Main("Go to the gaming account", lambda: QProcess.startDetached(TOOL, ["play"])) if added else None
         fits = all(good for _name, good, _text in anticheat.checks())
+        qualifies = "This computer may not qualify" if anticheat.reported() else "This computer qualifies"
         self.fill(Words("Ways to play", "title"), 12, Words(problem or text, "lead", accent=bool(problem)),
                   *([26, button] if button else []), 12, *([Link("Fortnite's beta for Linux", self.show_anticheat)] if added else []),
                   Link("About GeForce NOW", partial(browse, NVIDIA)), Link("Back", self.show_state),
                   strip=Strip(fact("GeForce NOW", "Both games", "Over the internet, from NVIDIA"),
                               fact("Windows", "Both games" if beside else "Not found", "On this computer" if beside else "Not on this computer"),
-                              fact("Fortnite on Linux", "Beta", "This computer qualifies" if fits else "This computer doesn't qualify yet"),
+                              fact("Fortnite on Linux", "Beta", qualifies if fits else "This computer doesn't qualify yet"),
                               fact("Call of Duty on Linux", "Refused", "By its makers, on every Linux")))
 
     def start_windows(self):
@@ -184,6 +185,7 @@ class Offer(Stage):
     def show_anticheat(self, problem=""):
         found = anticheat.checks()
         missing = [(name, text) for name, good, text in found if not good]
+        doubts = anticheat.reported()      # what players report besides. It is said, and stops nothing
         if anticheat.strict() and anticheat.served():
             text, button = "This start is made for them. Go to the gaming account and play.", None
         elif missing:
@@ -192,11 +194,13 @@ class Offer(Stage):
             text = "Some games only run when they can check the whole start of the computer. Yours qualifies. Valcon also gets Epic's anti-cheat " \
                    "service from Epic. It is closed source, has all rights, and runs only while such a game does."
             button = Main("Restart for them", self.start_strict)
-        self.fill(Words("Strict anti-cheat", "title"), 12, Words(problem or text, "lead", accent=bool(problem or missing)),
+        if doubts and not missing:
+            text = f"This computer meets Epic's conditions. {doubts[0][1]}"
+        self.fill(Words("Strict anti-cheat", "title"), 12, Words(problem or text, "lead", accent=bool(problem or missing or doubts)),
                   *([26, button] if button else []), 12, Link("Epic's conditions", partial(browse, anticheat.EPIC)),
                   Link("Back", self.show_refused),
                   strip=Strip(*(fact(name, "Yes" if good else "Not yet", "" if good and text in ("On", "Found") else text)
-                                for name, good, text in found)))
+                                for name, good, text in found), *(fact(name, "Unsure", "Players report more") for name, _text in doubts[:1])))
 
     def start_strict(self):
         self.work([AS_ROOT, TOOL, "anticheat"], [("Preparing the start", "Start menu", 1)], self.strict_ready)

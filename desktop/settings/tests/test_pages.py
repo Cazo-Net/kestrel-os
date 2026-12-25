@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QApplication, QScrollArea
 app = QApplication([])
 import system
 import widgets
-from pages import appearance, bluetooth, energy, network, notifications, power, region, storage, timeline, users
+from pages import appearance, bluetooth, energy, network, notifications, phone, power, region, storage, timeline, users
 from system import Failed
 
 
@@ -228,6 +228,26 @@ class Broken(unittest.TestCase):
         with mock.patch.object(storage, "run", return_value=json.dumps({"blockdevices": [stick]})), mock.patch.object(storage.shutil, "disk_usage", usage):
             self.assertEqual([place["where"] for place in storage.places()], ["/"])
 
+    def test_no_damage_says_what_the_check_can_not_see(self):
+        """Home folders have no checksums in an installed Valcon ("chattr +C"), so a check can't promise that their files are whole."""
+        self.assertNotIn("Your own files", storage.no_damage(0, 0, True))
+        for home in (False, None):      # None: a result from before this was looked at
+            self.assertIn("in Valcon and its programs", storage.no_damage(0, 0, home))
+            self.assertIn("Only a backup protects them", storage.no_damage(0, 1, home))
+        self.assertIn("could be repaired", storage.no_damage(0, 1, False))
+
+        def flags(number):
+            return lambda _file, _request, _room: number.to_bytes(8, "little")
+        with mock.patch.object(storage, "run", return_value="1234-abcd"):
+            with mock.patch.object(storage.fcntl, "ioctl", flags(0x800000 | 0x80)):
+                self.assertFalse(storage.home_has_checksums())
+            with mock.patch.object(storage.fcntl, "ioctl", flags(0x80)):
+                self.assertTrue(storage.home_has_checksums())
+            with mock.patch.object(storage.fcntl, "ioctl", side_effect=OSError(25, "not for this file system")):
+                self.assertFalse(storage.home_has_checksums())
+        with mock.patch.object(storage, "run", side_effect=lambda *command, **_: command[-1]), mock.patch.object(storage.fcntl, "ioctl", flags(0)):
+            self.assertFalse(storage.home_has_checksums())      # home is on another disk, which the check does not read
+
     def test_eject(self):
         files = {"path": "/dev/mapper/luks-1", "label": "STICK", "mountpoints": ["/media/ada/STICK"], "fstype": "ext4", "rm": False, "hotplug": False}
         half = {"path": "/dev/sdb1", "label": None, "mountpoints": [None], "fstype": "crypto_LUKS", "rm": True, "hotplug": True, "children": [files]}
@@ -307,6 +327,47 @@ class Headphones(unittest.TestCase):
         with mock.patch.object(bluetooth, "call", side_effect=Failed("Call failed: br-connection-page-timeout")):
             with self.assertRaisesRegex(Failed, "Headset did not answer. Turn it on"):
                 bluetooth.join("/org/bluez/x", "Headset", True)
+
+
+class PhoneLink(unittest.TestCase):
+    """Turning the link on opens it in the networks of this moment, but not in one that the user gave a firewall zone."""
+
+    def turn_on(self, zones):
+        """zones: {name: firewall zone}. Gives the zone of each network afterwards."""
+        def run(*command, **_options):
+            if command[:4] == ("nmcli", "-g", "connection.zone", "connection"):
+                return zones[command[-1]]
+            if command[:3] == ("nmcli", "connection", "modify"):
+                zones[command[3]] = command[5]
+            return ""
+        with (mock.patch.object(phone, "nm", return_value=[(name, name, "802-11-wireless", "wlan0") for name in zones]),
+              mock.patch.object(phone, "run", side_effect=run), mock.patch.object(phone, "owner_agrees")):
+            here = phone.networks()
+            phone.turn(True, here)
+        return here, zones
+
+    def test_a_network_marked_public_stays_closed(self):
+        here, zones = self.turn_on({"home": "", "cafe": "public"})
+        self.assertEqual([(name, marked) for name, _uuid, _chosen, _router, marked in here], [("home", ""), ("cafe", "public")])
+        self.assertEqual(zones, {"home": "valcon-phone", "cafe": "public"})
+
+    def test_a_chosen_network_is_not_marked(self):
+        here, zones = self.turn_on({"home": "valcon-phone", "work": ""})
+        self.assertEqual([(chosen, marked) for _name, _uuid, chosen, _router, marked in here], [(True, ""), (False, "")])
+        self.assertEqual(zones, {"home": "valcon-phone", "work": ""})
+
+    def test_its_own_switch_asks_first(self):
+        page, switch, done = mock.Mock(), mock.Mock(), []
+        page.do.side_effect = lambda change: done.append(change)
+        page.sure.return_value = False
+        phone.Phone.allow_here(page, "cafe", "cafe", True, False, "public", switch)
+        self.assertIn("public", page.sure.call_args.args[1])
+        switch.show_value.assert_called_once_with(False)
+        self.assertEqual(done, [])
+        page.sure.return_value = True
+        phone.Phone.allow_here(page, "cafe", "cafe", True, False, "public", switch)
+        phone.Phone.allow_here(page, "home", "home", True, False, "", switch)
+        self.assertEqual((len(done), page.sure.call_count), (2, 2))
 
 
 class Name(unittest.TestCase):

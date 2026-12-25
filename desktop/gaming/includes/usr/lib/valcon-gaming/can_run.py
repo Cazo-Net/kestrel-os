@@ -84,6 +84,7 @@ class Verdict:
     guard: list = field(default_factory=list)
     missing: list = field(default_factory=list)  # pairs: the name of a condition, and what to do
     ways: list = field(default_factory=list)  # pairs: a key, and words for a button
+    doubts: list = field(default_factory=list)  # pairs like missing: what players report that it asks for besides, and this computer lacks
 
 
 # --- The list ------------------------------------------------------------------------------------
@@ -378,7 +379,8 @@ def judge_locked(found):
     import anticheat
     name, others = found.name, elsewhere(found.name)
     missing = [[what, text] for what, good, text in anticheat.checks() if not good]
-    verdict = functools.partial(Verdict, LOCKED, game=name, guard=found.guards, missing=missing)
+    doubts = [list(doubt) for doubt in anticheat.reported()]
+    verdict = functools.partial(Verdict, LOCKED, game=name, guard=found.guards, missing=missing, doubts=doubts)
     if missing:
         return verdict(f"{name} can't run here yet", f"Its anti-cheat checks how the whole computer was started. {len(missing)} of its conditions "
                        f"{'is' if len(missing) == 1 else 'are'} not met.", ways=others)
@@ -388,7 +390,8 @@ def judge_locked(found):
     if anticheat.strict():
         return verdict(f"{name} needs one more part", "The computer was started the right way, but Epic's service for the anti-cheat is missing.",
                        ways=[["locked-start", "Get it and restart"], *others])
-    return verdict(f"{name} needs a special start", "This computer meets the conditions. Restart once into the start that its anti-cheat accepts. After that, "
+    meets = "This computer meets Epic's conditions, but maybe not all that players report: see below." if doubts else "This computer meets the conditions."
+    return verdict(f"{name} needs a special start", f"{meets} Restart once into the start that its anti-cheat accepts. After that, "
                    "the computer starts as usual.", ways=[["locked-start", "Restart for it"], *others])
 
 
