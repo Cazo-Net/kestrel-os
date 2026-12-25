@@ -127,7 +127,7 @@ def tests(d):
                    f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}; "
                    f"bwrap --unshare-net --unshare-pid --unshare-user --cap-add CAP_NET_BIND_SERVICE --dev-bind / / "
                    f"--proc /proc --ro-bind {d}/short.conf {os.path.realpath('/etc/resolv.conf')} -- sh -c '"
-                   f"{dnsmasq} --keep-in-foreground --no-resolv --no-hosts --conf-file=/dev/null --address=/{site}/127.0.0.1 --local=/valcon.internal/ --user= --pid-file= & a=$!; "
+                   f"{dnsmasq} --keep-in-foreground --no-resolv --no-hosts --conf-file=/dev/null --address=/{site}/127.0.0.1 --local=/valcon.internal/ --user= --group= --pid-file= & a=$!; "
                    f"python3 -m http.server {WEB} -d {d} >/dev/null 2>&1 & b=$!; sleep 1; "
                    f"nuclei -no-color -no-interactsh -u www:{WEB} -t {git_template} 2>&1; kill $a $b'",
                    r"(?s)\[git-config\].*\.git/config.*only-known-here.*Found 1 URL from httpx"),
