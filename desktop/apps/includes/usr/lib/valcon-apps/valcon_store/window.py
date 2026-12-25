@@ -25,8 +25,15 @@ from . import catalog, devices, finding, hub, look, pictures, ratings, trouble, 
 from .debian import KEEP
 
 HERE = Path(__file__).parent
-WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))",
-          str(HERE.parent)]
+
+
+def helper(name):
+    """The command that runs this part of the store as a program of its own."""
+    return ["/usr/bin/python3", "-I", "-c", f"import sys; sys.path.insert(0, sys.argv.pop(1)); from valcon_store.{name} import main; sys.exit(main(sys.argv[1:]))", str(HERE.parent)]
+
+
+WORKER = helper("flathub")
+UNPACK = helper("archive")
 ROOT = ["/usr/bin/pkexec", "/usr/lib/valcon-apps/valcon_store/debian.py"]
 WINDOWS = ["/usr/bin/valcon-windows"]
 LINUX = ["/usr/bin/valcon-linux-app"]
@@ -76,7 +83,7 @@ class Job:
         self.percent, self.waiting, self.stopping, self.answer, self.process, self.rest = 0, False, False, {}, None, b""
 
     def can_stop(self):
-        return self.argv[0] != ROOT[0] and self.kind == "install"  # apt must not be cut off halfway
+        return self.argv[0] != ROOT[0] and self.kind in ("install", "unpack")  # apt must not be cut off halfway
 
 
 class Item:
@@ -1255,7 +1262,7 @@ class Window(hub.Hub, QMainWindow):
     def next(self):
         if self.job is None and self.queue:
             self.job = self.queue.pop(0)
-            self.awake.hold("Installing or removing an app")
+            self.awake.hold("Unpacking an archive" if self.job.kind == "unpack" else "Installing or removing an app")
             self.run(self.job)
             self.show_states()
 
@@ -1309,7 +1316,7 @@ class Window(hub.Hub, QMainWindow):
             job.stopping = True
             self.show_states()
             job.process.terminate()
-            QTimer.singleShot(5000, lambda: job is self.job and job.process.kill())
+            QTimer.singleShot(60_000 if job.kind == "unpack" else 5000, lambda: job is self.job and job.process.kill())   # what is half unpacked is deleted first
 
     def come(self, page="", token=""):
         """The store was started again: one window, so that two never install at the same time."""

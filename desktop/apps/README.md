@@ -291,7 +291,8 @@ menu puts them in place, and a search for either in Matjon leads there.
 
 **Hub** is the one place for a program or a game that came as a file. Drop it on the page, or use **Choose a file** or
 **Choose a folder**: an `.exe` or `.msi` file or the folder of a game for Windows, an AppImage, a `.deb` or a `.flatpakref` file for Linux.
-Valcon finds out how it runs, gets what is missing and opens it, behind the seals that are described below.
+A `.zip`, `.7z` or `.rar` with a program in it is unpacked first. Valcon finds out how the program runs, gets what is missing and opens it,
+behind the seals that are described below.
 
 - **It starts without a question** where nobody has to decide anything. The page for an opened file still comes first when the store has
   the same app for Valcon, when a package wants your password, when a game is protected against cheating, when files that the program
@@ -302,10 +303,15 @@ Valcon finds out how it runs, gets what is missing and opens it, behind the seal
   the same file once more.
 - **Your programs and games** has everything that ran from a file. Programs have their place in the Start menu too. The card of an
   installer that added no program says so.
-- A folder with one likely program opens that one. With several, the hub asks which. In a folder where all kinds of files lie, such as
-  Downloads, it asks as soon as there are two, and lists installers too. The program sees all of the folder that you chose, also when it
-  lies further down in it, as in many games. A program for Windows that you pick alone sees its own folder only if something there belongs
-  to it.
+- A folder with one likely program opens that one. It is the only one there, or the only one that is called like the folder, such as
+  `openarena.exe` in `openarena-0.8.8`. Else the hub asks which. In a folder where all kinds of files lie, such as Downloads, it asks as
+  soon as there are two, and lists installers too. The program sees all of the folder that you chose, also when it lies further down in it,
+  as in many games. A program for Windows that you pick alone sees its own folder only if something there belongs to it.
+- **An archive is unpacked** into a new folder beside it, and then it is as if you had chosen that folder. For an archive outside your home
+  folder, such as on a stick, the new folder is in your downloads. A `.rar` in several parts is one archive, whichever part you pick. The
+  hub shows how far it is, and **Stop** takes away what was unpacked. The archive itself stays as it is. Picked once more, it opens at once
+  from the folder that is there. If it is locked with a password, is damaged, has no program in it or doesn't fit on the disk, the hub says
+  so.
 - A double-click on a file shows the store's page first, where one click on **Run it** is your yes to a file from outside. After
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
 - What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a program that
@@ -325,11 +331,21 @@ that it names is one of the commands that start programs (`valcon-windows`, `val
 nothing else. `valcon-windows stop APP` and `valcon-windows forget APP`, and the same two words of `valcon-linux-app`, do what the
 buttons do. A picked file is read apart from the window, so the window stays awake while a large game is read.
 
+`valcon_store/archive.py` unpacks, as a job of the store. What is in an archive comes from outside, and the tools that read it are large. So
+`unar` and `7z` run in the sandbox (`valcon_apps/sandbox.py`): they see the archive and one new, hidden folder, and have no network. Before
+that folder gets its name, it is looked through: links, pipes and other special files are taken away, and no file in it counts as a program
+of its own. What doesn't fit on the disk is not begun, and half a gigabyte stays free.
+
 Tried on 25 December 2026 in containers without a network, in the end inside a Plasma session on Wayland, with the real Wine 11.0 and
 GE-Proton11-19 behind the seal and with real programs: Notepad++ 8.7.5, Eraser 6.2, BCUninstaller 5.8.2, Alacritty 0.14.0, and the AppImage
-of Electrum 4.5.8. An installer in seven parts, as large games come, was made with Inno Setup 6.3.3 for this. The archives of Wine and
-Proton came from a folder in place of their makers' servers. Not tried: a real computer, a graphics card, sound, a game, a real stick with
-FAT or exFAT (another folder over which Linux lays no copy stood in for it), and a download from the makers' servers through the hub.
+of Electrum 4.5.8. An installer in seven parts, as large games come, was made with Inno Setup 6.3.3 for this. Two games were picked as the
+`.zip` that their makers offer, and played: OpenArena 0.8.8 (425 MB) and Blobby Volley 2 1.1.1. The archives of Wine and Proton came from a
+folder in place of their makers' servers. Not tried: a real computer, a graphics card, sound that somebody hears, a real stick with FAT or
+exFAT (another folder over which Linux lays no copy stood in for it), a `.rar` that WinRAR made, and a download from the makers' servers
+through the hub.
+
+Known: an old game that asks for a smaller resolution than the screen's can stay a small picture on it. Wine 11.0 and this version of KDE's
+desktop don't fit together there. "Open with Proton from now on" makes the picture as large as the screen.
 
 ### Programs for Windows
 

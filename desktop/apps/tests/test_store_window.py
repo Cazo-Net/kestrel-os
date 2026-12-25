@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 home = tempfile.TemporaryDirectory()
@@ -1197,6 +1198,14 @@ class TestWindow(unittest.TestCase):
             self.rows()[0].pills[0].click()
             self.until(lambda: started)
             self.assertEqual((self.page.tab, [words[1][-6:] for words in started]), ("Hub", [["open", "--key", key(editor), "--from", str(folder), editor]]))
+            for folder, *others in (("Good Thing 1.2", "Good Thing server.exe", "Good Thing32.exe"), ("Pack/good_thing-v3", "config.exe")):   # one is called like its folder
+                thing = self.program(f"Hub/{folder}/GoodThing.exe")
+                for other in others:
+                    self.program(f"Hub/{folder}/{other}")
+                started.clear()
+                place = pathlib.Path(home.name) / "Hub" / folder.split("/")[0]
+                self.pick(str(place))
+                self.assertEqual([words[1][-6:] for words in started], [["open", "--key", key(thing), "--from", str(place), thing]])
             deep = self.program("Hub/Deep/bin/x64/Thing.exe")   # as far as this, and no further
             self.program("Hub/Deep/bin/x64/more/Other.exe")
             started.clear()
@@ -1242,6 +1251,95 @@ class TestWindow(unittest.TestCase):
             self.pick(str(pathlib.Path(home.name) / "Hub/Only"))
             self.pick(str(pathlib.Path(home.name) / "Hub/Empty"))
             self.assertEqual((len(started), self.w.notice.words), (1, "No program in this folder"))
+
+    def packed(self, name, *programs, data=PROGRAM):
+        """A .zip in the user's folder with these programs, and something that is none."""
+        place = pathlib.Path(home.name) / name
+        place.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(place, "w") as new:
+            new.writestr("Thing/readme.txt", "words")
+            for program in programs:
+                new.writestr(program, data + program.encode())
+        return str(place)
+
+    def test_hub_unpacks_an_archive(self):
+        """An archive is unpacked beside itself, and then it is as if that folder had been picked. The second time it is there already."""
+        key, started = window.windows_file.key, []
+
+        def ran(folder, program):
+            self.until(lambda: started)
+            path = f"{folder}/{program}"
+            self.assertEqual([words[1][-6:] for words in started], [["open", "--key", key(path), "--from", folder, path]])
+            started.clear()
+            self.w.picked.clear()
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            game = self.packed("Hub/Packed/Thing 1.2.zip", "Thing/Thing.exe", "Thing/UnityCrashHandler64.exe")
+            folder = game.removesuffix(".zip")
+            self.w.show_tab("Discover")
+            self.w.pick(game)
+            self.w.pick(game)   # a second click meanwhile
+            self.until(lambda: self.w.job)
+            row = self.page.rows["archive", game]
+            self.assertEqual((self.page.tab, row.name, row.words, row.part, [pill.text() for pill in row.pills], self.w.queue), ("Hub", "Thing 1.2.zip", "Unpacking it.", 0, ["Stop"], []))
+            ran(folder, "Thing/Thing.exe")
+            self.assertEqual((self.w.notice.words, self.w.notice.more), ("“Thing 1.2” is unpacked", "Its files are in “Packed”. The archive isn't needed any more."))
+            self.assertEqual([side for side, _key in self.page.rows], ["windows"])
+            self.w.notice.leave()
+            self.w.pick(game)
+            ran(folder, "Thing/Thing.exe")
+            self.assertEqual((self.w.notice.words, sorted(os.listdir(pathlib.Path(game).parent))), ("", ["Thing 1.2", "Thing 1.2.zip"]))
+            deep = self.packed("Hub/Packed/Deep.zip", "Thing/a/b/c/Deep.exe")   # an archive has its folders inside another one
+            self.w.pick(deep)
+            ran(deep.removesuffix(".zip"), "Thing/a/b/c/Deep.exe")
+            self.w.pick(self.packed("Hub/Packed/Both.zip", "One.exe", "Two.exe"))
+            self.until(lambda: self.page.tab == "choice")
+            self.assertEqual(([row.name for row in self.rows()], started), (["One.exe", "Two.exe"], []))
+            self.w.pick(self.packed("Hub/Packed/Old.zip", "OLD.EXE", data=b"MZ" + bytes(100)))   # nothing in it can run here, and the store knows what can
+            self.until(lambda: self.page.tab == "search")
+            self.assertIn("It is made for DOS.", self.page.words)
+            for name, programs, words in (("Photos", (), "No program in this archive"), ("Broken", ("Thing/Thing.exe",), "It can't be unpacked")):
+                path = self.packed(f"Hub/Packed/{name}.zip", *programs)
+                if name == "Broken":
+                    pathlib.Path(path).write_bytes(pathlib.Path(path).read_bytes()[:150])
+                self.w.pick(path)
+                self.until(lambda: self.w.notice.words == words)
+                self.assertEqual((self.page.tab, self.page.rows, self.w.notice.pill.text(), started), ("Hub", {}, "Open it", []))
+                self.w.notice.pill.click()   # with the app for archives, which shows what is in it
+                self.assertEqual((started, self.w.notice.words), ([("/usr/bin/valcon-open", [path])], ""))
+                started.clear()
+            client = pathlib.Path(home.name) / "engagements/pack"
+            (client / "work").mkdir(parents=True)
+            (client / "scope.toml").write_text("")
+            self.pick(self.packed("engagements/pack/work/Thing.zip", "Thing.exe"))   # a client's archive is not touched here
+            self.assertEqual((started, os.listdir(client / "work")), ([("/usr/bin/valcon-client", [str(client)])], ["Thing.zip"]))
+
+    def test_hub_unpacks_one_archive_at_a_time(self):
+        """An archive waits for what the store is doing. It can be stopped, and a window that was closed comes back for it."""
+        key, started = window.windows_file.key, []
+        slow = [sys.executable, str(FAKE), "archive", "unpack", "slow"]
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            one, two = self.packed("Hub/Turn/One.zip", "One.exe"), self.packed("Hub/Turn/Two.zip", "Two.exe")
+            with mock.patch.object(window, "UNPACK", slow):
+                self.pick(one)
+            self.pick(two)
+            self.until(lambda: self.page.rows["archive", one].part == .1)
+            self.assertEqual([(row.name, row.words, row.part) for row in self.rows()], [("One.zip", "Unpacking it.", .1), ("Two.zip", "It waits until the store has finished something else.", None)])
+            self.page.rows["archive", two].pills[0].click()   # one that waits just goes
+            self.assertEqual((list(self.page.rows), self.w.queue), ([("archive", one)], []))
+            self.page.rows["archive", one].pills[0].click()
+            self.assertEqual(self.page.rows["archive", one].pills[0].text(), "Stopping")
+            self.until(lambda: not self.w.job)
+            pause(100)
+            self.assertEqual((self.page.rows, self.w.notice.words, started), ({}, "", []))
+            self.w.pick(two)
+            self.until(lambda: self.w.job)
+            self.w.close()
+            self.assertFalse(self.w.isVisible())
+            self.until(lambda: started)
+            path = two.removesuffix(".zip") + "/Two.exe"
+            self.assertEqual((self.w.isVisible(), self.w.leaving, self.page.tab, started[0][1][-1]), (True, False, "Hub", path))
+            self.assertEqual([side for side, _key in self.page.rows], ["windows"])
+            self.assertIn(("windows", key(path)), self.page.rows)
 
     def test_hub_reads_a_file_apart_from_the_window(self):
         """All of a picked file is read before it starts. The window does not wait for that: it says that it is looking, and the user can drop it."""
