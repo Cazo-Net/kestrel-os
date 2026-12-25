@@ -127,7 +127,11 @@ def side_by_side(everything, name, new):
         areas[other] = (left + (new_wide - wide if left >= x + wide else 0), top + (new_high - high if top >= y + high else 0), *extent)
     if len(reachable({name: before, **others})) == len(others) + 1:
         bring_back(areas)
-    return [f"output.{other}.position.{areas[other][0]},{areas[other][1]}" for other in others if areas[other] != others[other]]
+    # Nothing may lie left of or above the start of the desktop, unless it did before.
+    old = {name: before, **others}
+    right, down = (max(0, min(0, *(place[i] for place in old.values())) - min(place[i] for place in areas.values())) for i in (0, 1))
+    return [f"output.{n}.position.{place[0] + right},{place[1] + down}" for n, place in areas.items()
+            if (place[0] + right, place[1] + down) != old[n][:2]]
 
 
 def as_now(everything):
