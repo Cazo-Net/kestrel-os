@@ -38,6 +38,8 @@ kde-config-screenlocker
 kio-extras
 # The files of an iPhone, for kio-extras
 usbmuxd
+# The pictures in a camera, for "Download Photos with Gwenview"
+kamera
 acl
 # Turns the picture when a foldable laptop or a tablet is turned
 iio-sensor-proxy
