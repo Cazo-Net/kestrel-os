@@ -120,6 +120,10 @@ def for_proton():
     """An app can change between Proton and Wine. So both use the same folder for the user."""
     os.environ.update(PROTON)
     os.environ["WINEDLLOVERRIDES"] += f";{','.join(sorted({file.stem for file in PROTONS_3D}))}=n,b"
+    # Proton's icu.dll, icuuc.dll and icuin.dll only pass on to files/lib/wine/icu, which support.PROTON_LEAVES does not unpack. .NET 5 and
+    # newer finds them, can't use them and ends at once ("Cannot get symbol u_charsToUChars from libicuuc"). Without them it asks Windows
+    # itself, as it does in plain Wine, which has no such files.
+    os.environ["WINEDLLOVERRIDES"] += ";icu,icuin,icuuc=d"
     with contextlib.suppress(OSError):
         (DRIVE / "users/windows").mkdir(parents=True, exist_ok=True)
         (DRIVE / "users" / PROTONS_USER).symlink_to("windows")
