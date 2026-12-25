@@ -48,6 +48,10 @@ FONTS |= {f"Noto Sans {script}": names for script, names in {
     "Devanagari": ("Mangal", "Nirmala UI"), "Bengali": ("Vrinda",), "Gurmukhi": ("Raavi",), "Gujarati": ("Shruti",), "Oriya": ("Kalinga",), "Tamil": ("Latha",),
     "Telugu": ("Gautami",), "Kannada": ("Tunga",), "Malayalam": ("Kartika",), "Sinhala": ("Iskoola Pota",), "Georgian": ("Sylfaen",), "Ethiopic": ("Nyala",),
     "Khmer": ("DaunPenh",), "Lao": ("DokChampa",), "Myanmar": ("Myanmar Text",), "Thaana": ("MV Boli",)}.items()}
+# Some programs only look into the folder of fonts and don't ask Windows, such as BleachBit. It is empty in Wine. These are copies, and few:
+# with links to Tahoma there, Geany stayed black and Sigil crashed.
+FONT_FILES = {"arial.ttf": "LiberationSans-Regular.ttf", "arialbd.ttf": "LiberationSans-Bold.ttf", "cour.ttf": "LiberationMono-Regular.ttf",
+              "times.ttf": "LiberationSerif-Regular.ttf"}
 POWERSHELL = r"PowerShell\1\ShellIds\Microsoft.PowerShell"
 SETTINGS = {
     r"HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements": {name: ours for ours, names in FONTS.items() for name in names},
@@ -129,20 +133,29 @@ def move(entry, files):
 
 
 def from_the_desktop():
-    """Many programs save on their "Desktop" at first, which nobody sees. Shortcuts and programs stay there."""
+    """Many programs save on their "Desktop" at first, which nobody sees. Shortcuts and programs stay there, and folders with nothing else."""
+    def saved(entry):
+        return entry.is_file() and not entry.is_symlink() and entry.suffix.lower() not in (".lnk", ".url", ".ini", ".exe")
     with contextlib.suppress(OSError):
         for entry in list((DRIVE / "users/windows/Desktop").iterdir()):
-            if entry.is_file() and not entry.is_symlink() and entry.suffix.lower() not in (".lnk", ".url", ".ini", ".exe"):
-                move(entry, HOME / "Files")
+            if saved(entry) or entry.is_dir() and not entry.is_symlink() and any(map(saved, entry.rglob("*"))):
+                with contextlib.suppress(OSError):   # one that can't be moved must not keep the others there
+                    move(entry, HOME / "Files")
 
 
 def settings():
     """What the small Windows needs besides. Installed programs get it at their next start: fonts that every Windows has, and what stands in for
-    them. Some programs refuse to start without one, and others draw boxes. No files are put into the folder of
-    fonts itself: with links to two there, Geany stayed black and Sigil crashed."""
-    note = hashlib.sha256(repr(SETTINGS).encode()).hexdigest()
+    them. Some programs refuse to start without one, and others draw boxes."""
+    note = hashlib.sha256(repr((SETTINGS, FONT_FILES)).encode()).hexdigest()
     if keyboard.noted(HOME, "settings") == note:
         return
+    for name, ours in FONT_FILES.items():
+        file = DRIVE / "windows/Fonts" / name
+        if not file.exists():   # a program may have brought the real one
+            for folder in ("", "truetype/liberation/"):   # seal.fonts() has them all in one folder
+                with contextlib.suppress(OSError):
+                    shutil.copyfile(f"/usr/share/fonts/{folder}{ours}", file)
+                    break
     lines = ["REGEDIT4"]
     for key, values in [*SETTINGS.items(), (keyboard.NOTES, {"Valcon settings": note})]:
         lines += ["", f"[{key}]", *('"{}"={}'.format(name, f"dword:{value:08x}" if isinstance(value, int) else '"{}"'.format(value.replace("\\", "\\\\")))

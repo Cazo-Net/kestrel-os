@@ -27,7 +27,7 @@ LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-app
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
 from valcon_apps.addon import Problem
-from valcon_windows import apps, inside, look, seal, support
+from valcon_windows import apps, guard, inside, look, seal, support
 
 WINE = r'''#!/usr/bin/python3 -I
 """Plays Wine. What it does depends on the name of the program."""
@@ -66,7 +66,9 @@ if "crash" in name and "VALCON_ROOM" not in os.environ:
     print("wine: Unhandled page fault on read access to 00122000 at address 7A501581", file=sys.stderr); sys.exit(5)
 if "saves" in name:
     (drive / "users/windows/Desktop").mkdir(parents=True, exist_ok=True)
-    for place in ("Desktop/picture.png", "Desktop/x.ini"): (drive / "users/windows" / place).write_text("x")
+    for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.url"):
+        (drive / "users/windows" / place).parent.mkdir(parents=True, exist_ok=True)
+        (drive / "users/windows" / place).write_text("x")
 if "link" in name:
     for asked in [subprocess.Popen(["xdg-open", "https://example.com/a?b=1"]) for n in range(20)]: asked.wait()
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
@@ -188,6 +190,13 @@ class TestLook(Base):
             path.write_bytes(whole[:at] + b"\xff\xff\xff\xff" + whole[at + 4:])
             look.look(path), look.imports(path), look.product(path)
 
+    def test_what_is_an_installer(self):
+        for name, more, expected in (("thing.exe", b"Nullsoft", True), ("Thing Portable 1.2.exe", b"Nullsoft", False), ("ThingPortable_1.paf.exe", b"", True),
+                                     ("Thing-setup-portable.exe", b"", True), ("thing.exe", b"", False)):
+            path = self.downloads / name
+            path.write_bytes(program(more=more))
+            self.assertIs(look.installs(path), expected, name)
+
     def test_what_lies_beside(self):
         game = self.file("game.exe", HOME / "Games/One", needs=("KERNEL32.dll", "Help.dll"))
         self.assertEqual(look.imports(game), {"kernel32.dll", "help.dll"})
@@ -255,7 +264,10 @@ class TestApps(Base):
             self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         self.assertFalse(apps.may_show_folder("/etc/a.exe"))
         (HOME / ".config").mkdir()   # a desktop in German
-        (HOME / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Heruntergeladenes"\nXDG_DOCUMENTS_DIR="$HOME/Data/Dokumente"\n')
+        (HOME / ".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Heruntergeladenes"\nXDG_DOCUMENTS_DIR="$HOME/Data/Dokumente"\n'
+                                                      f'XDG_MUSIC_DIR="/run/media/{HOME.name}/Disk/Music"\n')
+        self.assertFalse(apps.may_show_folder(f"/run/media/{HOME.name}/Disk/Music/a.exe"))
+        self.assertTrue(apps.may_show_folder(f"/run/media/{HOME.name}/Disk/Tools/a.exe"))
         for path, may in (("Heruntergeladenes/a.exe", False), ("Heruntergeladenes/One/a.exe", True), ("Data/Dokumente/a.exe", False), ("Data/a.exe", True)):
             self.assertEqual(apps.may_show_folder(HOME / path), may, path)
         (HOME / "engagements/acme").mkdir(parents=True)
@@ -499,7 +511,8 @@ class TestSeal(Base):
         apps.open_file(path)
         app = apps.of_file(path)
         self.assertEqual(self.told[0][0], "Good Paint 1.0 closed again")   # the play Wine shows no window
-        self.assertEqual((sorted(file.name for file in apps.FILES.iterdir()), apps.apps()), (["picture.png"], []))
+        self.assertEqual((sorted(file.name for file in apps.FILES.iterdir()), apps.apps()), (["Trip", "picture.png"], []))
+        self.assertTrue((apps.FILES / "Trip/day 1/photo.png").exists())
         app = apps.App(app.key)
         app.save(worked=True, file=str(path))
         app.show()
@@ -528,6 +541,59 @@ class TestSeal(Base):
         path = self.file("crash setup.exe")
         apps.open_file(path)
         self.assertEqual((apps.of_file(path).known["way"], apps.learned()), ("Windows 10", {}))
+
+    def test_the_guard(self):
+        """Folders without end don't stop it, and everybody hears of a trap, whoever finds it."""
+        folder, private, heard = HOME / "shared", HOME / "private", []
+        folder.mkdir()
+
+        def soon(what, expected):
+            end = time.monotonic() + 10
+            while what() != expected and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual(what(), expected)
+        guards = [guard.Guard(folder, private, lambda n=n: heard.append(n)) for n in range(3)]
+        (folder / "tool.exe").write_text("MZ")
+        (folder / "tool.exe").chmod(0o755)
+        soon(lambda: (folder / "tool.exe").stat().st_mode & 0o777, 0o644)
+        at = os.open(folder, os.O_RDONLY)
+        for _ in range(1100):
+            os.mkdir("d", dir_fd=at)
+            next, _old = os.open("d", os.O_RDONLY, dir_fd=at), os.close(at)
+            at = next
+        os.close(at)
+        time.sleep(.5)
+        self.assertEqual(heard, [])
+        deep = folder.joinpath(*"d" * 1100) / "deep.desktop"
+        deep.write_text("[Desktop Entry]")
+        deep.chmod(0o755)
+        soon(lambda: (deep.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        late = folder / "late.desktop"
+        late.write_text("[Desktop Entry]")
+        late.chmod(0o755)
+        soon(lambda: (late.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        for one in guards:
+            one.close()
+        guards = guard.Guard(folder, private, lambda: heard.append("again"))   # the next start works, and is not blamed
+        time.sleep(.2)
+        guards.close()
+        self.assertEqual(sorted(heard), [0, 1, 2])
+
+    def test_a_shared_folder_on_another_disk(self):
+        disk = HOME / "disk"
+        disk.mkdir()
+        apps.FILES.symlink_to(disk)
+        apps.open_file(self.file("tool.exe"))
+        self.assertEqual((disk / "tool.exe").stat().st_mode & 0o777, 0o644)
+
+    def test_fonts_with_the_same_name(self):
+        folder = HOME / "fonts"
+        for name in ("one/A.ttf", "two/A.ttf", "two/B.otf"):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).touch()
+        with mock.patch.object(seal, "FONTS", str(folder)):
+            links = [word for before, word in zip(seal.fonts(), seal.fonts()[1:]) if before == "--symlink"]
+        self.assertEqual(links, ["/fonts/one/A.ttf", "/fonts/two/B.otf"])
 
     def test_what_it_saves_can_not_run(self):
         apps.FILES.mkdir()

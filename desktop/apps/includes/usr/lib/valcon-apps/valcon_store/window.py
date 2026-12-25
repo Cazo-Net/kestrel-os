@@ -998,7 +998,8 @@ class Window(QMainWindow):
             self.run(Job([*WORKER, "launch", o["ref"]], then=lambda job: self.launched(job, item, o)))
         elif o["source"] == "windows":
             app = for_windows.App(o["ref"])
-            QProcess.startDetached(*self.apart("start", app.key, str(app.first)) if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
+            here = app.known.get("programs") or app.known.get("alone")
+            QProcess.startDetached(*self.apart(*WINDOWS, *(["start", app.key, str(app.first)] if here else ["open", app.known.get("file", "")])))
         elif o["source"] == "file":
             self.run_linux(item.name, "start", o["ref"])
         else:
