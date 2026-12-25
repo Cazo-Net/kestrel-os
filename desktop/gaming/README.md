@@ -42,6 +42,20 @@ The sandbox leaves this open:
 - **Other programs that use X11.** Steam needs X11, where a program can watch the keys and windows of
   the others. Programs that use Wayland, as Valcon's own do, are safe from that.
 
+### What Valcon sets for games
+
+These two are on for everyone from the start of the computer, so they also help games in Steam on your own desktop, in Heroic, and other Windows programs.
+
+- **`ntsync`**, a part of Linux 7.3 that Debian makes and signs. With it the threads of a Windows game wait for each other as in Windows.
+  Valve's [Proton 11](https://github.com/ValveSoftware/wine/blob/proton_11.0/server/inproc_sync.c) and GE-Proton use it
+  by themselves when it is there. Every program on the computer can open it. Debian's Linux 6.12 doesn't have it, and
+  starts as usual. `PROTON_NO_NTSYNC=1 %command%` as a launch option in Steam leaves it out for one game.
+- **No brake for split locks.** Some games, such as [God of War](https://github.com/doitsujin/dxvk/issues/2938), use memory in a way that newer
+  processors report to Linux. Linux then [holds the game back on purpose](https://lwn.net/Articles/911219/), so that
+  one program can't slow down the others. Valcon turns that brake off
+  ([`split_lock_mitigate`](https://www.kernel.org/doc/html/latest/admin-guide/sysctl/kernel.html#split-lock-mitigate-x86-only)), so a program on
+  this computer could use it to make the whole computer slow. It gives no access to anything. Security mode turns the brake on again.
+
 The gaming mode keeps games further away from client work. It also has what the sandboxed Steam doesn't:
 Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
 
@@ -66,7 +80,6 @@ no extra package source: just this small tool, the windows and the menu entries.
 | The `i386` architecture and Debian's 32-bit libraries | Steam is a 32-bit program | Removed, unless other software uses them |
 | Debian's `contrib` section, pinned so that only `steam-installer` can come from it | Debian keeps the package there | Removed |
 | Debian's `mangohud` | It limits and counts the frames of games | Removed |
-| `/etc/modules-load.d/valcon-gaming.conf`, which loads Debian's `ntsync` with the computer | Threads of Windows games wait for each other faster. Linux 7.3 has it. Debian's 6.12 doesn't, and starts as usual | Removed |
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
@@ -301,7 +314,7 @@ installed, and closing a game that hangs. Small test programs drew with Direct3D
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. The installers of Battle.net, EA, Rockstar and Ubisoft opened. Ubisoft Connect was installed and its program
 started. The others need servers that the test computer can't reach, or terms that a person has to accept. So **no
-big game, no sign-in and no graphics card** was tested. `ntsync` was loaded in Debian's 7.3.4 kernel in QEMU, not used by a game.
+big game, no sign-in and no graphics card** was tested. No real game was measured with `ntsync` or without the brake for split locks.
 
 **Epic's anti-cheat service** 0.1.7 was tried on 24 December 2026 in QEMU, with Secure Boot, a virtual TPM and IOMMU, in the locked start of Debian's 7.3.8
 kernel. `valcon-gaming anticheat` got it from Epic. In the gaming account, and in a sandbox closed like Heroic's, Epic's program then said
