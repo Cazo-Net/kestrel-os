@@ -82,6 +82,8 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   Chromium. The programs alone would download a browser of their own. **A browser leaves the
   scope:** it follows redirects and loads pictures, scripts and frames from other hosts, also with
   Katana's `-fs` and `-dr`. Don't use these options where the rules forbid any request elsewhere.
+- **Gowitness** starts Chromium with its sandbox on, unless you are root. This is Valcon's change to it. Use it
+  without `sudo`: it opens pages that nobody trusts.
 - **Amass** can leave a name out of a scan. In 18 runs against a small made-up company, 4 missed
   one of the names, and a second scan found it in 2 of the 3 cases where we tried that. Use
   Subfinder as well. `amass enum` prints only the domain; `amass subs -names -ip -d DOMAIN`
