@@ -41,13 +41,15 @@ fi
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
 
 # Systems from before 26 December 2026: where the firmware and drivers for laptops come from. Only where the image's
-# file is unchanged, and so only once. The firmware itself comes with the next update.
+# file is unchanged, and so only once. The firmware itself comes with the next update. The second number is
+# the file as it was for a short time after that. Both let unattended-upgrades take the backports for updates of everything.
 new=/usr/share/valcon-system
-if echo "cc70620ee5d2a33c56170fc2ca0dd26b18ccd8e0ccd1acc3360557270b48fd06  /etc/apt/preferences.d/valcon-linux.pref" | sha256sum -c --status 2>/dev/null; then
+case $(sha256sum /etc/apt/preferences.d/valcon-linux.pref 2>/dev/null) in
+cc70620ee5d2a33c56170fc2ca0dd26b18ccd8e0ccd1acc3360557270b48fd06* | aafdb906b8437ad59827e5845104f73330ad334f493f222d034ee5a646b9fc35*)
 	# The limits first: without them, Debian's next version would count as an update of everything.
 	cp "$new/valcon-firmware.pref" "$new/valcon-linux.pref" /etc/apt/preferences.d/
-	cp "$new/valcon-firmware.sources" /etc/apt/sources.list.d/
-fi
+	cp "$new/valcon-firmware.sources" /etc/apt/sources.list.d/ ;;
+esac
 # Programs in Python with Qt open sooner. apt has read its settings already, so this time pyside-start runs from here.
 [ -e /etc/apt/apt.conf.d/50valcon-pyside-start ] || cp "$new/50valcon-pyside-start" /etc/apt/apt.conf.d/
 /usr/lib/valcon-apps/pyside-start || true    # without it, they start as before

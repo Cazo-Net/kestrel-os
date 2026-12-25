@@ -13,7 +13,7 @@ RUN [ -z "$APT_PROXY" ] || echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/ap
         python3-libarchive-c python3-location python3-magic python3-nacl python3-olefile python3-pefile python3-psutil python3-pyelftools \
         python3-pyside6.qtdbus python3-pyside6.qtmultimedia python3-pyside6.qtnetwork python3-pyside6.qtsvg python3-pyside6.qttest \
         python3-pyside6.qtwidgets python3-seccomp python3-yaml python3-yara qt6-svg-plugins shellcheck sqlite3 sudo systemd-sysv \
-        tesseract-ocr udisks2 unar usbutils util-linux-extra wireguard-tools x11-utils xauth xdg-utils xdotool xkb-data xvfb && \
+        tesseract-ocr udisks2 unar unattended-upgrades usbutils util-linux-extra wireguard-tools x11-utils xauth xdg-utils xdotool xkb-data xvfb && \
     useradd --create-home --shell /bin/bash --groups sudo worker && \
     echo 'worker ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/worker && \
     git config --system --add safe.directory /repo
