@@ -112,10 +112,10 @@ Item {
         visible: needed && !home.covered
         source: !needed ? "" : "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 672">
             <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(210 150) scale(750 522)">
-            <stop offset="0" stop-color="${home.back}" stop-opacity="0.68"/>
-            <stop offset="0.3" stop-color="${home.back}" stop-opacity="0.56"/>
-            <stop offset="0.55" stop-color="${home.back}" stop-opacity="0.3"/>
-            <stop offset="0.8" stop-color="${home.back}" stop-opacity="0.08"/>
+            <stop offset="0" stop-color="${home.back}" stop-opacity="0.8"/>
+            <stop offset="0.3" stop-color="${home.back}" stop-opacity="0.74"/>
+            <stop offset="0.55" stop-color="${home.back}" stop-opacity="0.42"/>
+            <stop offset="0.8" stop-color="${home.back}" stop-opacity="0.11"/>
             <stop offset="1" stop-color="${home.back}" stop-opacity="0"/></radialGradient><path d="M0 0 H960 V672 H0 Z" fill="url(#g)"/></svg>`)
     }
 
