@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 import miniature
 from page import DESKTOP
-from surface import Entry
+from surface import Entry, tell_when_the_disk_is_full
 
 WIDE = 1000     # the widest a page gets; longer rows are hard to read across
 
@@ -241,6 +241,7 @@ class Window(QWidget):
 
 def main():
     app = QApplication(sys.argv)
+    tell_when_the_disk_is_full()
     app.setApplicationName("valcon-customize")
     app.setDesktopFileName("valcon-customize")
     app.setWindowIcon(QIcon.fromTheme("valcon"))

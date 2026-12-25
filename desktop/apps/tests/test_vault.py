@@ -500,6 +500,21 @@ class Accidents(Base):
         with self.assertRaises(VaultError):
             Vault.open(self.folder, GOOD)
 
+    def test_a_vault_that_could_not_be_made_leaves_its_name_free(self):
+        folder, real = self.top / "Second", store.write_whole
+        for failing in ("index", "vault.json"):
+            def full(path, pieces):
+                if path.name == failing:
+                    raise OSError(28, "No space left on device")
+                real(path, pieces)
+            with mock.patch.object(store, "write_whole", full), self.assertRaises(OSError):
+                Vault.create(folder, GOOD)
+            self.assertFalse(folder.exists())
+        Vault.create(folder, GOOD).close()
+        with self.assertRaises(store.VaultError):   # one that is there is never touched
+            Vault.create(folder, GOOD)
+        self.assertTrue(store.is_vault(folder))
+
     def test_full_disk_changes_nothing(self):
         e = self.v.add("A")
         self.v.write(e["id"], "A", "one")

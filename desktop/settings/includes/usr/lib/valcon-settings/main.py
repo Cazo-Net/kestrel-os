@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry, Scroll
+from surface import Entry, Scroll, tell_when_the_disk_is_full
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -278,6 +278,7 @@ class Remote(QObject):
 
 def main():
     app = QApplication(sys.argv)
+    tell_when_the_disk_is_full()
     app.setApplicationName("valcon-settings")
     app.setApplicationDisplayName("Valcon Settings")
     app.setDesktopFileName("valcon-settings")

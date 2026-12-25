@@ -1,4 +1,5 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
+import contextlib
 import shutil
 import subprocess
 import sys
@@ -339,6 +340,14 @@ class Window(ui.ThemeWatch, QMainWindow):
     def problem(self, e):
         self.tell("Nothing was started", clean(str(e)))
 
+    def finish(self, stage, result):
+        """Note how a stage ended. The map stays on the screen even if it cannot be saved."""
+        try:
+            self.recon.finish(stage, result)
+        except OSError as e:
+            self.queue = []
+            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen until you close this window.")
+
     def follow(self, stages):
         self.queue, self.stopped = list(stages), False
         self.advance()
@@ -351,15 +360,15 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.space.reload_scope()  # it may have been edited, or have ended, since the last stage
                 argv, targets = self.recon.command(stage)
             except (ScopeError, OSError) as e:
-                self.recon.finish(stage, line(e))
+                self.finish(stage, line(e))
                 self.queue = []
                 self.problem(e)
                 break
             if not targets:
-                self.recon.finish(stage, "nothing to do")
+                self.finish(stage, "nothing to do")
                 continue
             if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
-                self.recon.finish(stage, f"{stage.tool} is not installed")
+                self.finish(stage, f"{stage.tool} is not installed")
                 self.need(stage)
                 continue
             self.launch(stage, argv, targets)
@@ -378,7 +387,14 @@ class Window(ui.ThemeWatch, QMainWindow):
     def launch(self, stage, argv, targets):
         self.stage = stage
         number = self.recon.numbers[stage.key] = self.space.next_run()
-        self.space.log("started", run=number, command=argv, targets=targets)
+        try:
+            self.space.log("started", run=number, command=argv, targets=targets)
+        except OSError as e:   # a scan that cannot be written down does not run
+            self.queue, self.stage = [], None
+            self.recon.done[stage.key] = line(e)
+            self.problem(e)
+            self.refresh()
+            return
         self.source, self.rest, self.offset = self.space.runs_dir / f"{number:03d}-{argv[0]}.txt", b"", 0
         self.runner = Runner(self.space, number, argv, targets)
         self.runner.ended.connect(self.on_ended)
@@ -412,15 +428,16 @@ class Window(ui.ThemeWatch, QMainWindow):
         if result not in ("done", "stopped"):
             result = self.reason() or result
         self.runner = None
-        self.space.log("finished", stage=self.stage.key, result=result)
-        self.recon.finish(self.stage, result)
+        with contextlib.suppress(OSError):   # finish() says it
+            self.space.log("finished", stage=self.stage.key, result=result)
+        self.finish(self.stage, result)
         self.go.setEnabled(True)
         if self.stage is CAZO:
             if result == "done":
                 try:
                     self.recon.take_cazo(self.recon.numbers["cazo"])
                 except (ValueError, KeyError, TypeError) as e:
-                    self.recon.finish(CAZO, f"the answer could not be read: {line(e, 100)}")
+                    self.finish(CAZO, f"the answer could not be read: {line(e, 100)}")
             self.stage = None
             self.refresh()
             self.pick("")
@@ -935,6 +952,7 @@ def main(argv=None):
     from pathlib import Path
     argv = sys.argv if argv is None else argv
     app = QApplication(argv[:1])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")

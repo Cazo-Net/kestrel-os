@@ -3,13 +3,16 @@
 Colors come from the desktop's palette, so every theme and accent color works. Nothing here moves
 while nobody touches it, and nothing needs 3D graphics.
 """
+import errno
 import os
+import sys
+import threading
 
 from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QAbstractButton, QApplication, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
     QWidget)
 
 LIGHT = "/usr/share/valcon/light/"
@@ -17,6 +20,29 @@ LINES = "/usr/share/valcon/lines/"
 CARD, CARD_CUT = 14, 22             # how round a card's corners are, and how much its last one is cut
 SMALL, SMALL_CUT = 9, 11            # the same for buttons and other small parts
 Role = QPalette.ColorRole
+
+
+def tell_when_the_disk_is_full():
+    """Say so in a window's words when something could not be saved and the part that wrote it does not.
+
+    Without this, a button that saves a choice does nothing on a full disk, and nobody learns why.
+    Every fault still goes to the journal first.
+    """
+    before, shown = sys.excepthook, []
+
+    def show():
+        box = QMessageBox(QMessageBox.Icon.Warning, "The disk is full", "The disk is full, so that was not saved.", parent=QApplication.activeWindow())
+        box.setInformativeText("Make room, for example by emptying the trash, then try again.")
+        box.exec()
+        shown.clear()
+
+    def hook(kind, error, trace):
+        before(kind, error, trace)
+        full = isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
+        if full and not shown and QApplication.instance() and threading.current_thread() is threading.main_thread():
+            shown.append(True)
+            QTimer.singleShot(0, show)
+    sys.excepthook = hook
 
 
 def mix(a, b, part):

@@ -1020,6 +1020,41 @@ class TestWindow(Case):
         self.assertEqual((HOME / "Documents/report.txt").read_text(), "first version", w.restore_note.text())
         store.Vault.open(HOME / "Vaults/Northwind", GOOD).close()
 
+    def test_a_full_disk_says_so(self):
+        w, full = self.w, mock.patch.object(settings, "write", side_effect=OSError(28, "No space left on device"))
+        with full:
+            self.set_up()
+            self.assertEqual(w.pages.currentIndex(), 1)
+            self.assertIn("could not be saved on this computer", w.secret_note.text())
+            self.assertEqual(settings.config(), {})
+        w.set_up()    # the backup is already there, and the passphrase still typed in
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 2, w.secret_note.text())
+        before = settings.config()
+        with full:
+            with mock.patch.object(window.QFileDialog, "getExistingDirectory", return_value="/etc"):
+                w.add_folder("leave_out")
+            w.when.show_value("week")
+            w.change_when()
+        self.assertEqual(self.said[-2:], ["That could not be saved"] * 2)
+        self.assertEqual((w.config, settings.config(), w.when.value()), (before, before, "day"))
+
+    def test_why_a_backup_does_not_open_stays_on_the_screen(self):
+        self.set_up()
+        w = self.w
+        w.show_restore()
+        self.wait()
+        with mock.patch.object(borg.Repo, "files", side_effect=borg.BorgError("This backup is damaged.")):
+            w.open_archive(w.archives.item(0).data(window.DATA))
+            w.search.setText("report")
+            self.wait(.5)
+            w.search.clear()
+        w.search_timer.stop()
+        with mock.patch.object(borg.Repo, "files", side_effect=borg.BorgError("This backup is damaged.")):
+            w.open_archive(w.archives.item(0).data(window.DATA))
+            self.wait()
+        self.assertEqual(w.restore_note.text(), "This backup is damaged.")
+
     def test_without_the_disk(self):
         self.set_up()
         away = DISK.rename(DISK.with_name("away"))

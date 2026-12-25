@@ -288,6 +288,17 @@ sys.exit(worker.main(sys.argv[1][2:]))
         ask.assert_called_once()
         self.assertFalse((self.root / "home").exists())
 
+    def test_a_folder_that_may_not_be_opened(self):
+        real = os.stat
+
+        def stat(path, *args, **kw):
+            if "secret" in str(path):
+                raise PermissionError(13, "Permission denied")
+            return real(path, *args, **kw)
+        with mock.patch.object(os, "stat", stat):
+            self.w.choose_person("/root/secret")
+        self.assertTrue(any("no folders of a Windows user" in t for t in self.texts()))
+
     def test_no_room(self):
         self.w.user = "x"
         self.w.show_choice({"kinds": {"Pictures": {"count": 3, "size": 9 << 30, "linked": 0, "unreadable": 0}}, "free": 1 << 30, "bookmarks": {}})

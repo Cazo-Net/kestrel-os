@@ -269,6 +269,7 @@ class Window(ui.ThemeWatch, QWidget):
 
 def main(args):
     app = QApplication(args[:1])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
     app.setApplicationName("valcon-inspector")
     app.setApplicationDisplayName("Valcon Inspector")

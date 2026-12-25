@@ -1,6 +1,7 @@
 """The assistant's window."""
 import queue
 import sys
+import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal
@@ -101,6 +102,7 @@ class Worker(QThread):
         self.settings, self.engagement = settings, engagement
         self.jobs, self.replies = queue.Queue(), queue.Queue()
         self.chat = self.model = None
+        self.begun, self.over = False, False  # started; told to end
 
     # What Chat needs from a front end.
     def stream(self, text):
@@ -129,6 +131,8 @@ class Worker(QThread):
             self.failed.emit(clean(str(e)))
             return
         try:
+            if self.over:  # told to end before there was a model to stop
+                return
             self.model.wait(self.loading.emit)
             self.warming.emit()   # loaded; reading the instructions takes a while on a slow computer
             self.open(self.engagement)
@@ -140,8 +144,17 @@ class Worker(QThread):
                     self.said.emit(clean(str(e)))
                 except KeyboardInterrupt:
                     self.said.emit("Stopped.")
+                except ModelError:
+                    raise
+                except Exception as e:  # a fault of one question must not leave the window waiting for ever
+                    traceback.print_exc()
+                    self.said.emit(clean(f"That did not work: {e}"))
                 self.idle.emit()
-        except (ModelError, KeyboardInterrupt) as e:
+        except KeyboardInterrupt:
+            self.failed.emit("It was stopped while it started.")
+        except Exception as e:
+            if not isinstance(e, ModelError):
+                traceback.print_exc()
             self.failed.emit(clean(str(e)))
         finally:
             self.model.close()
@@ -163,9 +176,16 @@ class Worker(QThread):
         if self.chat:
             self.chat.stop()
 
-    def finish(self):
+    def end(self):
+        """Tell the thread to end, without waiting for it. The model keeps nothing, so it can stop at once."""
+        self.over = True
         self.jobs.put(None)
         self.stop()
+        if self.model:
+            self.model.halt()
+
+    def finish(self):
+        self.end()
         if not self.wait(8000) and self.model:
             self.model.proc.kill()
             self.wait(2000)
@@ -181,6 +201,7 @@ class Window(QWidget):
         self.again = None                  # the "Try again" button, after a failed start
         self.settings, self.answer, self.pills, self.text, self.busy = settings, None, None, "", False
         self.undo_button = None
+        self.leaving, self.down = [], False  # workers that are still ending; whether the model could not run
         self.setWindowTitle(settings["name"])
         self.setWindowIcon(QIcon.fromTheme("valcon", QIcon(LOGO)))
         self.setMinimumSize(380, 320)
@@ -267,7 +288,16 @@ class Window(QWidget):
         w.opened.connect(self.on_opened)
         w.idle.connect(self.on_idle)
         self.set_status("Starting", "#9aa3ad")
-        w.start()
+        self.down = False
+        self.clear_action.setEnabled(True)
+        self.start_next()
+
+    def start_next(self):
+        """Start the new worker once the old one is gone: two models at once may not fit into the memory."""
+        self.leaving = [w for w in self.leaving if w.isRunning()]
+        if not self.leaving and not self.worker.begun:
+            self.worker.begun = True
+            self.worker.start()
 
     # The line above the conversation: the client and the state of the model
 
@@ -353,7 +383,9 @@ class Window(QWidget):
         for button in getattr(self, "open_buttons", []):
             button.setEnabled(False)
         engagement = old.chat.engagement if old.chat else old.engagement
-        old.finish()
+        old.finished.connect(self.start_next)
+        self.leaving.append(old)
+        old.end()
         self.busy, self.answer, self.undo_button = False, None, None
         self.input.setEnabled(True)
         self.show_send()
@@ -373,7 +405,7 @@ class Window(QWidget):
         self.report_action.setEnabled(False)
         m.addSeparator()
         m.addAction("Settings and models...", self.open_settings)
-        m.addAction("Clear conversation", self.clear)
+        self.clear_action = m.addAction("Clear conversation", self.clear)
         return m
 
     def set_status(self, text, colour):
@@ -541,7 +573,7 @@ class Window(QWidget):
 
     def do(self, job):
         """Give the worker one job at a time."""
-        if not self.busy:
+        if not self.busy and not self.down:
             self.busy = True
             self.show_send()
             self.worker.jobs.put(job)
@@ -578,6 +610,9 @@ class Window(QWidget):
                     self.settings_page.save(key, self.worked[key])
             self.restart()
             return
+        self.down = True
+        self.clear_action.setEnabled(False)  # it would take "Try again" away
+        self.report_action.setEnabled(False)
         self.input.setEnabled(False)
         card = self.bubble("answer")
         title = label("The assistant is not running")
@@ -599,7 +634,7 @@ class Window(QWidget):
 
     def on_opened(self, e):
         self.client.setText(e.scope.client[:24] if e else "")
-        self.report_action.setEnabled(e is not None)
+        self.report_action.setEnabled(e is not None and not self.down)
         if e:
             s = e.scope
             try:
@@ -611,6 +646,10 @@ class Window(QWidget):
                          + (f" Excluded: {', '.join(s.exclude)}." if s.exclude else "") + state)
 
     def open_engagement(self, e):
+        if self.down:  # the next start takes it
+            self.worker.chat, self.worker.engagement = None, e
+            self.on_opened(e)
+            return
         self.do(lambda: self.worker.open(e))
 
     def new_client(self):
@@ -647,7 +686,7 @@ class Window(QWidget):
         self.do(lambda: self.worker.say(f"Draft written to {self.worker.chat.report()}. Check every statement before you send it."))
 
     def clear(self):
-        if self.busy:
+        if self.busy or self.down:
             return
         self.do(lambda: self.worker.open(self.worker.chat.engagement))
         self.undo_button = None
@@ -662,11 +701,14 @@ class Window(QWidget):
         self.hide()
         self.settings_page.stop()
         self.worker.finish()
+        for w in self.leaving:
+            w.finish()
         event.accept()
 
 
 def main(settings, engagement=None):
     app = QApplication(sys.argv[:1])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # the words are English
     app.setApplicationName("valcon-ai")
     app.setDesktopFileName("valcon-ai")

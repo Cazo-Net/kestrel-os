@@ -4,6 +4,7 @@
 Needs the files of the finished desktop, as in the file system of a build. It uses a home folder
 of its own and changes nothing.
 """
+import errno
 import os
 import pathlib
 import sys
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 app = QApplication([])     # the pages measure with its font
 import customize
 import customize_pages
+import surface
 from page import DESKTOP, TERMINAL
 from surface import Scroll
 
@@ -100,6 +102,21 @@ class TestWindow(unittest.TestCase):
             page.change("key-copy", page.tool.KEYS["new-tab"][2])
         self.assertIn(page.tool.KEYS["new-tab"][1], said.call_args[0][2])
         self.assertEqual(self.did, [])
+
+
+class TestFullDisk(unittest.TestCase):
+    def test_a_full_disk_is_said_once_and_other_faults_are_not(self):
+        written, shown = [], []
+        with mock.patch.object(sys, "excepthook", lambda *error: written.append(error)), \
+                mock.patch.object(QMessageBox, "exec", lambda box: shown.append(box.text())):
+            surface.tell_when_the_disk_is_full()
+            for number in (errno.ENOSPC, errno.ENOSPC, errno.EACCES):
+                sys.excepthook(OSError, OSError(number, os.strerror(number)), None)
+            app.processEvents()
+            self.assertEqual((len(written), len(shown)), (3, 1))
+            sys.excepthook(OSError, OSError(errno.EDQUOT, "Quota"), None)      # the first message was closed
+            app.processEvents()
+            self.assertEqual(len(shown), 2)
 
 
 if __name__ == "__main__":

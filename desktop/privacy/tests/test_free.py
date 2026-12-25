@@ -128,6 +128,22 @@ class Steps(unittest.TestCase):
         self.until(lambda: len(self.calls()) == 2 and not shown.job)
         self.assertEqual(self.calls(), [["import", str(new), "Proton VPN"], ["on", "id of Proton VPN"]])
 
+    def test_one_thing_at_a_time(self):
+        self.tool()
+        w = window.Window()
+        w.run("off")
+        w.run("block", "on")    # a second press before the first is done
+        self.until(lambda: not w.job)
+        self.assertEqual(self.calls(), [["off"]])
+
+    def test_nothing_can_be_pressed_without_an_answer(self):
+        def fail(_):
+            raise vpn.Problem("NetworkManager does not answer.")
+        self.replace(state, "read", fail)
+        w = window.Window()
+        self.assertEqual(w.detail.text(), "NetworkManager does not answer.")
+        self.assertFalse(any(b.isEnabled() for b in (w.button, w.choice, w.block, w.add, w.free, w.remove)))
+
     def test_cancel_changes_nothing(self):
         self.tool()
         self.go(lambda steps: steps.reject())
