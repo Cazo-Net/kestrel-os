@@ -11,7 +11,7 @@ Item {
     id: panel
 
     required property var hub
-    property bool networks: false
+    property string page: ""        // "networks" or "vpn": the page that is open in place of the switches
     // Plasma says "Wi-Fi: Connected to Home", with a line for each connection. Wi-Fi comes first here.
     function connection() {
         const lines = hub.network.activeConnections.split("\n");
@@ -23,15 +23,22 @@ Item {
     Layout.minimumWidth: Kirigami.Units.gridUnit * 22
     Layout.preferredWidth: Kirigami.Units.gridUnit * 22
     Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-    Layout.minimumHeight: main.implicitHeight + Kirigami.Units.largeSpacing * 2
+    // A page with a list needs room also where there are few switches.
+    Layout.minimumHeight: Math.max(main.implicitHeight + Kirigami.Units.largeSpacing * 2, page === "" ? 0 : Kirigami.Units.gridUnit * 26)
     Layout.preferredHeight: Layout.minimumHeight
     Layout.maximumHeight: Layout.minimumHeight
+
+    // Escape leaves a page first, and only then the panel.
+    Keys.onEscapePressed: event => {
+        event.accepted = page !== "";
+        page = "";
+    }
 
     Connections {
         target: panel.hub
         function onExpandedChanged() {
             if (!panel.hub.expanded) {
-                panel.networks = false;
+                panel.page = "";
             }
         }
     }
@@ -39,13 +46,19 @@ Item {
     Loader {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
-        active: panel.networks
-        sourceComponent: Networks { hub: panel.hub; onBack: panel.networks = false }
+        active: panel.page === "networks"
+        sourceComponent: Networks { hub: panel.hub; onBack: panel.page = "" }
+    }
+    Loader {
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.largeSpacing
+        active: panel.page === "vpn"
+        sourceComponent: Vpn { hub: panel.hub; onBack: panel.page = "" }
     }
 
     ColumnLayout {
         id: main
-        visible: !panel.networks
+        visible: panel.page === ""
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
         spacing: Kirigami.Units.largeSpacing
 
@@ -62,7 +75,7 @@ Item {
                 on: panel.hub.wifiThere ? panel.hub.enabled_.wirelessEnabled : panel.hub.enabled_.networkingEnabled
                 arrow: true
                 onToggled: panel.hub.wifiThere ? panel.hub.handler.enableWireless(!on) : panel.hub.handler.enableNetworking(!on)
-                onMore: panel.networks = true
+                onMore: panel.page = "networks"
             }
             Tile {
                 visible: panel.hub.blueThere
@@ -82,7 +95,7 @@ Item {
                 warn: !!panel.hub.vpn.warn
                 arrow: true
                 onToggled: panel.hub.vpn.there ? panel.hub.quick(`vpn ${on ? "off" : "on"}`) : panel.hub.settings("vpn")
-                onMore: panel.hub.settings("vpn")
+                onMore: panel.hub.vpn.known ? panel.page = "vpn" : panel.hub.settings("vpn")
             }
             Tile {
                 icon: "notifications-disabled-symbolic"

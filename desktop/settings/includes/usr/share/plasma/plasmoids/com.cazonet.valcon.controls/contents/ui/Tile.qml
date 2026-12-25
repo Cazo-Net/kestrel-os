@@ -32,7 +32,10 @@ Item {
     Accessible.onPressAction: toggled()
     Keys.onSpacePressed: toggled()
     Keys.onReturnPressed: toggled()
-    Keys.onRightPressed: if (arrow) more()
+    // The arrow points the way the page turns: to the left in Arabic and Hebrew.
+    readonly property bool turned: Qt.application.layoutDirection === Qt.RightToLeft
+    Keys.onRightPressed: event => { event.accepted = arrow && !turned; if (event.accepted) more(); }
+    Keys.onLeftPressed: event => { event.accepted = arrow && turned; if (event.accepted) more(); }
 
     Valcon.Card {
         anchors.fill: parent
@@ -88,7 +91,7 @@ Item {
                 anchors.centerIn: parent
                 width: Kirigami.Units.iconSizes.small
                 height: width
-                source: "go-next-symbolic"
+                source: tile.turned ? "go-previous-symbolic" : "go-next-symbolic"
                 isMask: true
                 color: tile.ink
             }
