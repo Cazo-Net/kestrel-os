@@ -582,6 +582,11 @@ def new_bar():
     // null: never changed, so the new bar's own come. An empty list stays empty.
     const list = (w, key) => (w.currentConfigGroup = ["General"], w.readConfig(key, "?") === "?" ? null
                               : [].concat(w.readConfig(key, [])).join(",").split(",").filter(Boolean));
+    const settings = (w, group = []) => {   // [group, key, value] of everything that was set in a widget
+        w.currentConfigGroup = group;
+        const [keys, groups] = [[...w.configKeys], [...w.configGroups]];
+        return keys.map(key => [group, key, w.readConfig(key, "")]).concat(...groups.map(name => settings(w, [...group, name])));
+    };
     for (const p of panels()) {
         const apps = [...p.widgets("com.cazonet.valcon.tasks"), ...p.widgets("org.kde.plasma.icontasks")];
         const falcon = p.widgets("com.cazonet.valcon.launcher");
@@ -592,7 +597,7 @@ def new_bar():
             old.favorites = list(w, "favorites");
         }
         if (apps.length || falcon.length || p.widgets("com.cazonet.valcon.clock").length || p.widgets("com.cazonet.valcon.power").length) {
-            old.widgets.push(...p.widgets().map(w => w.type).filter(type => !own.includes(type) && !type.startsWith("com.cazonet.valcon.")));
+            old.widgets.push(...p.widgets().filter(w => !own.includes(w.type) && !w.type.startsWith("com.cazonet.valcon.")).map(w => [w.type, settings(w)]));
             p.remove();
         }
     }
@@ -604,7 +609,14 @@ def new_bar():
                 w.currentConfigGroup = ["General"];
                 w.writeConfig("%s", %s);""" % (widget, key, json.dumps(old[key])))
     if old["widgets"]:
-        dock("%s.forEach(type => p.addWidget(type));" % json.dumps(old["widgets"]))
+        dock("""for (const [type, settings] of %s) {
+                const w = p.addWidget(type);
+                for (const [group, key, value] of settings) {
+                    w.currentConfigGroup = group;
+                    w.writeConfig(key, value);
+                }
+                w.reloadConfig();
+            }""" % json.dumps(old["widgets"]))
     if old.get("side") in ("left", "right"):
         set_dock(old["side"])
     if old.get("hiding") == "autohide":     # the old dock always made room for windows, so that says nothing

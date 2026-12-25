@@ -32,7 +32,7 @@ All your other devices need the new password too.
 Keywords: revert setting, wrong setting, put settings back, restore old settings, changed something by mistake, messed up settings, default settings, go back, settings broken
 Not with one button: Valcon Settings has no undo, so change it back on the same page. Its search finds the page again.
 - Resolution: wait 15 seconds without pressing anything, and the old one returns.
-- Look, bar, dock: Valcon Customize (Meta+C), More, "Back to Valcon's own look", Reset. This also undoes your other changes to the look.
+- Look and bar: Valcon Customize (Meta+C), More, "Back to Valcon's own look", Reset. This also undoes your other changes to the look.
 - Settings for the whole computer in `/etc`: "Go back" in Security, Updates. It also takes back programs and updates since then, so use it only if nothing else helps.
 - Settings of an app: Valcon Backup can bring back its folder in `.config`, if you have a backup.
 
@@ -53,7 +53,7 @@ The public one, which websites see, is usually the router's. `curl https://ifcon
 ## How do I hide my IP address?
 Keywords: hide ip, change ip, mask ip, fake ip, other country, vpn, tor, private, anonymous browsing, websites see my address, conceal, free vpn
 With a VPN, or with the private browser. Websites then see another address, but neither makes you anonymous.
-- VPN: click the shield in the bar at the top. "Add a VPN…" takes the WireGuard or OpenVPN file of your provider. "Get a free VPN…" leads you through one from Proton, where you make an account. Then press "Turn on".
+- VPN: click the shield in the bar. "Add a VPN…" takes the WireGuard or OpenVPN file of your provider. "Get a free VPN…" leads you through one from Proton, where you make an account. Then press "Turn on".
 - Only for browsing: "Open private browser" in the same window goes through Tor. Your other programs don't.
 The VPN's owner sees your real address. Websites know you as soon as you sign in.
 
@@ -109,7 +109,7 @@ Without one of these, nobody can bring them back. Use "Forgot password" on each 
 
 ## How do I restart the computer or turn it off?
 Keywords: reboot, restart, shut down, shutdown, power off, turn off computer, log out, sign out, switch off, power button, where is shut down, start again
-Save your work, then open the Start menu with the Meta key (the Windows key). At its bottom are Lock, Log out, Sleep, Restart and Shut down. The power sign in the bar at the top leads there too. In a terminal: `systemctl reboot`, or `systemctl poweroff`.
+Save your work, then open the Start menu with the Meta key (the Windows key). At its bottom are Lock, Sleep, Restart and Shut down. To log out, click the power sign at the right end of the bar: it asks whether to log out, restart or shut down. In a terminal: `systemctl reboot`, or `systemctl poweroff`.
 If nothing reacts, wait a minute, then press Ctrl+Alt+F3, log in and type `systemctl reboot`. Only if that fails too, hold the power button until the computer is off. What you didn't save is lost then.
 
 ## What is the difference between sleep and hibernate?
@@ -294,9 +294,9 @@ Keywords: exe, .exe, msi, install exe, open exe, run exe, windows program, windo
 Many run. Double-click the file, and Valcon Store shows the same app for Valcon first, if there is one. If you want the Windows version, press "Run it". The first time, that also gets Windows support, 113 MB.
 The program runs apart from your files: it sees only the folder `Windows` in your home folder. Drivers, the newest Microsoft Office and Adobe's programs don't work. Games are better started through Steam. Open only files from a maker that you trust.
 
-## How do I hide the dock automatically?
-Keywords: autohide, auto hide dock, hide taskbar, dock only when i need it, more room, dock hides itself, show dock on hover, make dock disappear
-Open Valcon Customize (Meta+C), Bars, and choose "Only at the edge" under "When the dock shows". Move the pointer to that edge of the screen, and the dock comes back.
+## How do I hide the bar automatically?
+Keywords: autohide, auto hide bar, hide dock, hide taskbar, bar only when i need it, more room, bar hides itself, show bar on hover, make bar disappear
+Open Valcon Customize (Meta+C), Bar, and choose "Only at the edge" under "When it shows". Move the pointer to that edge of the screen, and the bar comes back.
 
 ## Where does a Windows program save my files?
 Keywords: windows program saved my work, cant find the file, my documents of a windows program, open file shows nothing, program doesnt see my documents, exe files location

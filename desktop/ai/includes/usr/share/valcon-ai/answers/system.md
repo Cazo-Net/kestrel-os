@@ -65,7 +65,7 @@ With both on one computer, the start menu shows for 10 seconds at every start. P
 ## Is there a factory reset?
 Keywords: reset everything, start over, restore defaults, clean install, fresh start, reinstall, reset pc, wipe computer, sell laptop, give away, default settings, new again, setup again, factory settings, reset computer, reset my pc
 No button does that. Choose what you need:
-- Only the look: `valcon-desktop reset` brings back the colors, bar and dock that Valcon came with. Your files stay.
+- Only the look: `valcon-desktop reset` brings back the colors and the bar that Valcon came with. Your files stay.
 - Programs and system settings: go back to an earlier state in Valcon Settings, Security, Updates.
 - Everything new: start Valcon from the stick and install with "Erase disk". This deletes all files on that disk, so back up first.
 
