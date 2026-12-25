@@ -104,7 +104,7 @@ VPN rest while it is open, and come back when the sign-in worked, when the windo
 after ten minutes, even if the program was killed.
 
 To notice such a network, Valcon asks deb.debian.org for one page after joining it. A message with
-a button appears when something else answers. With the VPN or the block on, it asks nothing.
+a button appears when something else answers, and another when nothing answers at all. With the VPN or the block on, it asks nothing.
 Settings, Internet, "Notice sign-in pages" turns this off.
 
 ## Private name lookups
