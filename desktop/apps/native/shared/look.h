@@ -28,7 +28,7 @@ QColor warning();
 /** share of the text's color over the window's. */
 QColor over(qreal share);
 QColor mix(const QColor &a, const QColor &b, qreal share);
-/** A lit card with one cut corner. lift makes it brighter, as under the pointer. warm lights it in the accent color. */
+/** A card with a thin line around it. cut changes nothing any more, see shape.h. lift makes it brighter, as under the pointer. warm lights it in the accent color. */
 void card(QPainter *painter, const QRectF &box, qreal radius = 14, qreal cut = 22, qreal lift = 0, qreal warm = 0, bool focus = false);
 /** One of the desktop's pictures of light, in the accent color. Null if it is not installed. */
 QPixmap light(const QString &name, int height, qreal scale);

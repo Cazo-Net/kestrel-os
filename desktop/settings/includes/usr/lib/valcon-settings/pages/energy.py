@@ -94,6 +94,10 @@ class Graph(QWidget):
         paint.setRenderHint(QPainter.RenderHint.Antialiasing)
         area = QRectF(self.rect()).adjusted(52, 12, -16, -26)
         quiet = self.palette().color(QPalette.ColorRole.PlaceholderText)
+        if len(self.points) < 2:
+            paint.setPen(quiet)
+            paint.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Not enough history yet. It fills while the computer runs.")
+            return
         for part in (0, 0.5, 1):
             y = area.bottom() - part * area.height()
             paint.setPen(over(self, 0.12))
@@ -107,9 +111,6 @@ class Graph(QWidget):
             x = area.left() + part * area.width()
             side = (Qt.AlignmentFlag.AlignLeft, Qt.AlignmentFlag.AlignHCenter, Qt.AlignmentFlag.AlignRight)[round(part * 2)]
             paint.drawText(QRectF(x - part * 100, area.bottom() + 6, 100, 18), side, words)
-        if len(self.points) < 2:
-            paint.drawText(area, Qt.AlignmentFlag.AlignCenter, "Not enough history yet. It fills while the computer runs.")
-            return
         line = [QPointF(area.right() - (now - when) / self.span * area.width(), area.bottom() - min(value / self.top, 1) * area.height())
                 for when, value in self.points if now - when <= self.span]
         accent = QColor(self.palette().color(QPalette.ColorRole.Highlight))

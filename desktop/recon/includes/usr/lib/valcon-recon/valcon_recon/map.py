@@ -7,10 +7,10 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QStyle, QToolTip, QWidget
 
-from .look import SEVERITY, glow, surface
+from .look import SEVERITY, surface
 from .recon import sort_name
 
 WIDE = 1.45      # the map is wider than it is high, as windows are
@@ -180,7 +180,6 @@ class Map(QWidget):
         p.save()
         p.setClipPath(frame)
         self.look_from_above(p)
-        glow(p, QPointF(), self.reach * 2.1, t.accent, .20 if t.dark else .16)
         self.draw_rings(p)
         self.dots = []
         for a, b in self.links:
@@ -192,11 +191,8 @@ class Map(QWidget):
             if key[0] == "root":
                 self.draw_root(p, key[1], self.now[key])
         p.restore()
-        line = QLinearGradient(box.topLeft(), box.bottomLeft())
-        line.setColorAt(0, t.shine)
-        line.setColorAt(min(1., 26 / max(1, box.height())), t.edge)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(line, 1))
+        p.setPen(QPen(t.edge, 1))
         p.drawPath(frame)
         self.draw_legend(p)
 
@@ -246,10 +242,9 @@ class Map(QWidget):
             part = (self.phase + i * .381) % 1
             start, bend, end = self.curve(*links[key])
             spot = start * (1 - part) ** 2 + bend * (2 * part * (1 - part)) + end * part ** 2
-            glow(p, spot, 13, self.tones.accent, .9)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(mix(self.tones.accent, QColor("white"), .6))
-            p.drawEllipse(spot, 2.2, 2.2)
+            p.drawEllipse(spot, 3, 3)
             if part < .4:       # the last light has arrived
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(QPen(faint(self.tones.accent, .8 * (1 - part / .4)), 1.6))
@@ -269,16 +264,11 @@ class Map(QWidget):
     def draw_root(self, p, name, at):
         t = self.tones
         size = 21 if at.isNull() or self.places[("root", name)].isNull() else 15
-        glow(p, at, size * 3.4, t.accent, .75)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(faint(t.accent, .5), 1.2))
         p.drawEllipse(at, size + 7, size + 7)
-        fill = QRadialGradient(at - QPointF(size, size) * .4, size * 2)
-        fill.setColorAt(0, mix(t.accent, QColor("white"), .55))
-        fill.setColorAt(.55, t.accent)
-        fill.setColorAt(1, mix(t.accent, QColor("black"), .35))
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(fill)
+        p.setBrush(t.accent)
         p.drawEllipse(at, size, size)
         surface.line_icon(p, "briefcase" if not name else "network" if name[0].isdigit() or ":" in name else "world", QRectF(at.x() - size * .62, at.y() - size * .62, size * 1.24, size * 1.24), t.ink)
         text = name or self.recon.space.scope.client
@@ -302,8 +292,6 @@ class Map(QWidget):
             p.drawLine(at + way * 13, dot)
             hit = next((i["severity"] for i in self.recon.issues if i["host"] == name and i["port"] == port), None)
             point = QColor(SEVERITY[hit][0]) if hit else t.accent if info.get("url") else t.quiet
-            if hit or info.get("url"):
-                glow(p, dot, 11, point, .7)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(point)
             p.drawEllipse(dot, 3.6, 3.6)
@@ -314,12 +302,8 @@ class Map(QWidget):
                 far = dot + QPointF(way.x() * (9 + p.fontMetrics().horizontalAdvance(text) / 2), way.y() * 15)
                 p.drawText(QRectF(far.x() - 24, far.y() - 9, 48, 18), Qt.AlignmentFlag.AlignCenter, text)
         if live:
-            glow(p, at, 34 if worst else 28, color, .8 if worst else .5)
-            fill = QRadialGradient(at - QPointF(5, 6), 22)
-            fill.setColorAt(0, mix(color, QColor("white"), .45) if worst else mix(self.ground, color, .75))
-            fill.setColorAt(1, mix(color, QColor("black"), .12) if worst else mix(self.ground, color, .22))
-            p.setPen(QPen(mix(color, QColor("white"), .35) if worst else color, 1.4))
-            p.setBrush(fill)
+            p.setPen(QPen(color, 1.4))
+            p.setBrush(color if worst else mix(self.ground, color, .4))
         else:  # hollow and dashed: it will not be tested
             p.setPen(QPen(t.quiet, 1.4, Qt.PenStyle.DashLine))
             p.setBrush(self.ground)

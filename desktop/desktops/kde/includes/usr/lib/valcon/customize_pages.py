@@ -90,7 +90,7 @@ class Stage(Hero):
             paint.restore()
 
 
-DOCKS = {"bottom": "Dock at the bottom", "left": "Dock at the left", "right": "Dock at the right"}
+DOCKS = {"bottom": "Bar at the bottom", "left": "Bar at the left", "right": "Bar at the right"}
 
 
 def told(state):
@@ -98,7 +98,7 @@ def told(state):
     many = state["workspaces"]
     return "   ·   ".join(filter(None, (
         DOCKS.get(state["dock"]), state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
-        many and ("1 workspace" if many == 1 else f"{many} workspaces"))))
+        many and ("1\u00a0workspace" if many == 1 else f"{many}\u00a0workspaces"))))
 
 
 class Themes(Page):
@@ -118,7 +118,7 @@ class Themes(Page):
         self.column.addWidget(self.choice)
         self.accents = Choices(42, gap=4)
         self.accents.chosen.connect(self.pick)
-        row = Row("Accent color", "For buttons, for what is selected, and for the light on the active window.", icon="color-filter")
+        row = Row("Accent color", "For buttons, for what is selected, and for the icon of the active window.", icon="color-filter")
         row.lines.addSpacing(8)
         line = QHBoxLayout()
         line.addWidget(self.accents, 1)
@@ -400,7 +400,7 @@ class Startup(Page):
     def build(self):
         self.part("While the desktop opens")
         self.splash = Choices(230, 2)
-        self.splash.fill([Picture("on", "The falcon", self.falcon, "It draws itself in light"),
+        self.splash.fill([Picture("on", "The falcon", self.falcon, "It draws itself in thin lines"),
                           Picture("off", "Only the desktop", self.empty, "It appears part by part")])
         self.splash.chosen.connect(lambda value: self.main.set("splash", value))
         self.column.addWidget(self.splash)

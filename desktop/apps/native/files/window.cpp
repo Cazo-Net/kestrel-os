@@ -260,10 +260,10 @@ protected:
 		o.state.setFlag(QStyle::State_HasFocus, false);
 		if (isChecked() || underMouse())
 			style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, &p, this);
-		icon().paint(&p, QRect(8, (height() - 22) / 2, 22, 22));
+		icon().paint(&p, QRect(4, (height() - 22) / 2, 22, 22));
 		p.setPen(palette().color(QPalette::Text));
 		p.setFont(Look::font(Look::Strong));
-		p.drawText(rect().adjusted(38, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, p.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 46));
+		p.drawText(rect().adjusted(33, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, p.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 41));
 	}
 };
 

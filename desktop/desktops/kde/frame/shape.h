@@ -13,15 +13,14 @@ inline QPainterPath outline(const QRectF &box, qreal radius, qreal /*cut*/ = 0)
     const qreal left = box.left(), top = box.top(), right = box.right(), bottom = box.bottom();
     const qreal least = qMin(box.width(), box.height());
     radius = qMin(radius, least / 2);
+    // Parts of a circle, so that a switch and its knob are round at their ends
+    const qreal turn = 2 * radius;
     QPainterPath path(QPointF(left + radius, top));
-    path.lineTo(right - radius, top);
-    path.quadTo(right, top, right, top + radius);
-    path.lineTo(right, bottom - radius);
-    path.quadTo(right, bottom, right - radius, bottom);
-    path.lineTo(left + radius, bottom);
-    path.quadTo(left, bottom, left, bottom - radius);
-    path.lineTo(left, top + radius);
-    path.quadTo(left, top, left + radius, top);
+    path.arcTo(right - turn, top, turn, turn, 90, -90);
+    path.arcTo(right - turn, bottom - turn, turn, turn, 0, -90);
+    path.arcTo(left, bottom - turn, turn, turn, 270, -90);
+    path.arcTo(left, top, turn, turn, 180, -90);
+    path.closeSubpath();
     return path;
 }
 

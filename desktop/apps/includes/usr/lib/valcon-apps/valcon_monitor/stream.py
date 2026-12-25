@@ -4,7 +4,7 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QStyle, QToolTip, QWidget
 
 from valcon_apps import ui
@@ -16,7 +16,7 @@ ROW = 40               # height of one program or computer
 LINGER = 20            # seconds that something stays after its last packet
 GLIDE = .35            # seconds for a move to a new place
 FRAME = 50             # milliseconds between two pictures while something moves
-SPARK = 9              # radius of a moving dot with its glow
+SPARK = 4              # radius of a moving dot, with a little room
 MORE = "more"
 
 
@@ -246,22 +246,17 @@ class Stream(QWidget):
         return path
 
     def spark(self, way):
-        """A dot of light."""
+        """A moving dot. It is drawn once."""
         if way not in self.sparks:
             ratio, r = self.devicePixelRatioF(), SPARK
             pixmap = QPixmap(round(2 * r * ratio), round(2 * r * ratio))
             pixmap.setDevicePixelRatio(ratio)
             pixmap.fill(Qt.GlobalColor.transparent)
-            glow = QRadialGradient(QPointF(r, r), r)
-            for at, alpha in ((0, 1), (.27, 1), (.38, .35), (1, 0)):
-                color = self.color(way)
-                color.setAlphaF(alpha)
-                glow.setColorAt(at, color)
             p = QPainter(pixmap)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(glow)
-            p.drawEllipse(QPointF(r, r), r, r)
+            p.setBrush(self.color(way))
+            p.drawEllipse(QPointF(r, r), 3, 3)
             p.end()
             self.sparks[way] = pixmap
         return self.sparks[way]

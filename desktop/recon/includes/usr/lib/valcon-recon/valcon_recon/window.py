@@ -17,7 +17,7 @@ from valcon_ai.text import clean, line
 
 from . import bounty_page, drafts, explain, findings, report, settings
 from .hunt_look import ReportRow
-from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
+from .look import SEVERITY, Code, Step, button, card, label, mark, surface, ui
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
 from .space import FIELDS, Busy, Space
@@ -64,7 +64,6 @@ class Issue(QAbstractButton):
         box = QRectF(self.rect())
         surface.sheet(paint, box, tones, 11, 13, lift=.04 if self.underMouse() else 0, focus=self.hasFocus())
         middle = QPointF(24, box.center().y())
-        glow(paint, middle, 17, self.color, .8)
         paint.setPen(Qt.PenStyle.NoPen)
         paint.setBrush(self.color)
         paint.drawEllipse(middle, 5, 5)
@@ -74,6 +73,20 @@ class Issue(QAbstractButton):
             paint.setFont(font)
             paint.setPen(color)
             paint.drawText(inside, where, QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, round(inside.width())))
+
+
+class Table(QTableWidget):
+    """A table whose columns share the room that there is. It scrolls sideways only where that is less than they need."""
+
+    def __init__(self, widths):
+        super().__init__(0, len(widths))
+        self.widths = widths
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        room = max(1, self.viewport().width() / sum(self.widths))
+        for x, width in enumerate(self.widths[:-1]):        # the last one takes the rest
+            self.setColumnWidth(x, int(width * room))
 
 
 class Window(ui.ThemeWatch, QMainWindow):
@@ -212,9 +225,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.steps = {s.key: Step(s.title, s.tool, s.does) for s in STAGES}
         self.map = Map()
         self.map.picked.connect(self.pick)
-        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"))
+        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"), (180, 190, 115, 105, 110, 160))
         self.hosts.itemSelectionChanged.connect(lambda: self.from_table(self.hosts))
-        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"))
+        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"), (100, 270, 310, 100))
         self.issues.itemSelectionChanged.connect(lambda: self.from_table(self.issues))
         self.view = QStackedWidget()
         for w in (self.map, *(ui.Card(t, margins=(8, 6, 8, 12)) for t in (self.hosts, self.issues))):
@@ -232,8 +245,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         super().resizeEvent(event)
         self.side.setFixedWidth(max(300, min(400, round(self.width() * .3))))
 
-    def table(self, names):
-        t = QTableWidget(0, len(names))
+    def table(self, names, widths):
+        t = Table(widths)
         t.setHorizontalHeaderLabels(names)
         t.verticalHeader().hide()
         t.setShowGrid(False)
@@ -245,6 +258,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         t.setTabKeyNavigation(False)
         t.horizontalHeader().setStretchLastSection(True)
+        t.horizontalHeader().setHighlightSections(False)
         t.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         t.verticalHeader().setDefaultSectionSize(36)
         return t
@@ -916,7 +930,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if bad:
             self.add(card(label("Not complete", "strong"), *[label(f"{a}: {b}", "muted") for a, b in bad]))
         if r.left_out:
-            self.add(card(label(f"{len(r.left_out)} names found that are not approved", "strong"),
+            self.add(card(label("1 name found that is not approved" if len(r.left_out) == 1 else f"{len(r.left_out)} names found that are not approved", "strong"),
                                       label("They are not tested. If one should be, the client has to approve it in writing.", "small"),
                                       label(", ".join(r.left_out[:30]), "muted", True)))
         if self.runner is None:
@@ -1036,12 +1050,12 @@ class Window(ui.ThemeWatch, QMainWindow):
             found = [i["severity"] for i in r.issues if i["host"] == name]
             rows.append((("host", name), (name, STATES[h["state"]], ", ".join(h["addresses"]), ", ".join(sorted(h["ports"], key=int)), web,
                                           ", ".join(f"{found.count(s)} {s}" for s in SEVERITY if s in found)), r.severity(name)))
-        self.fill(self.hosts, rows, 5, (250, 200, 150, 150, 190))
+        self.fill(self.hosts, rows, 5)
         rows = [(("issue", i["id"]), (i["severity"].capitalize(), i["title"], i["at"], "Yes" if i["reported"] else "No"), i["severity"])
                 for i in sorted(r.issues, key=lambda i: list(SEVERITY).index(i["severity"]))]
-        self.fill(self.issues, rows, 0, (110, 340, 360))
+        self.fill(self.issues, rows, 0)
 
-    def fill(self, table, rows, marked, widths):
+    def fill(self, table, rows, marked):
         table.blockSignals(True)
         chosen = table.currentRow()
         first = table.rowCount() == 0
@@ -1055,9 +1069,6 @@ class Window(ui.ThemeWatch, QMainWindow):
                 if x == marked and severity:
                     item.setIcon(mark(severity))
                 table.setItem(y, x, item)
-        if first:
-            for x, w in enumerate(widths):
-                table.setColumnWidth(x, w)
         if 0 <= chosen < len(rows) and not first:
             table.selectRow(chosen)
         table.blockSignals(False)

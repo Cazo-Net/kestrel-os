@@ -74,7 +74,7 @@ heading, `Columns` for such groups side by side, `Switch`, `Segments`, `Slider`,
 ## Pictures of light
 
 The large card at the top of an app's first page has a picture of light: the falcon of the
-startup, drawn as lines of light. `light/generate.py` makes the pictures while the image is
+startup, drawn in thin lines, without a glow around them. `light/generate.py` makes the pictures while the image is
 built, and `surface.Hero("strike")` shows one in the accent color of the theme. One such card
 on a page, only on first pages and on empty ones, and never one that moves. `Hero("stage")` is
 only the light. Draw on it what the page is about, as Customize does with the user's desktop and
@@ -186,8 +186,8 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 - Whatever opens from the bar stands a little away from it, with four round corners.
 - A notification has the app's icon at the left, and a line that shows how long it stays. Send yours
   with the hint `desktop-entry`, or it doesn't stay in the list behind the bell.
-- A window's frame has the title in the middle, the app's icon at the left, and light at its top
-  edge when it is active.
+- A window's frame has the title in the middle and the app's icon at the left, which has the accent
+  color when the window is active.
 - Firefox takes the theme's colors through `common/includes/usr/share/valcon/firefox/look.css`. It styles
   Firefox's own window only, never a web page.
 - Motion belongs to something the user did: an icon hops at the pointer while its app opens, and

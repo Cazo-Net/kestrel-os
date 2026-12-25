@@ -1,22 +1,22 @@
-"""How the store looks: dark, calm, with one amber light. The window decides what is shown.
+"""How the store looks: warm black and ivory, as in the theme Plume. The window decides what is shown.
 
 Everything is plain QPainter, so it needs no graphics card. Sizes follow the system's font, and
 nothing is painted while nothing changes. Movements are short, and there are none if the user
 has turned animations off.
 """
 import math
-import os
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import (QColor, QFont, QFontInfo, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap,
-                           QPixmapCache, QRadialGradient, QTextLayout, QTextOption)
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import (QColor, QFont, QFontInfo, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPixmap,
+                           QPixmapCache, QTextLayout, QTextOption)
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFrame, QLabel, QLineEdit, QScrollArea, QScrollBar, QStyle, QVBoxLayout, QWidget
 
 ART = Path(__file__).parent / "art"
-BACK, RAISED, TILE, LINE = QColor("#0D0F12"), QColor("#16191D"), QColor("#1A1E23"), QColor("#262B31")
-TEXT, SOFT, QUIET = QColor("#F4F5F6"), QColor("#A9AFB6"), QColor("#8B929A")
-AMBER, INK = QColor("#F9A84D"), QColor("#1C1206")
+BACK, RAISED, TILE, LINE = QColor("#171614"), QColor("#201E1C"), QColor("#262421"), QColor("#302D2A")
+TEXT, SOFT, QUIET = QColor("#EFE8DE"), QColor("#B3AAA0"), QColor("#928A80")
+MAIN, INK = QColor("#E3D6C4"), QColor("#1B1815")       # the main button, and the words on it
+ROUND = 9        # the corners of buttons, fields and tabs
 Flag, Weight, Role = Qt.AlignmentFlag, QFont.Weight, QPalette.ColorRole
 
 
@@ -39,10 +39,10 @@ def clear(color, opacity):
 
 
 def palette():
-    """The store is always dark, whatever the theme is, because its light is part of the picture."""
+    """The store is always dark, whatever the theme is, because its pictures are made for that."""
     look = QPalette(QApplication.palette())
     for role, color in ((Role.Window, BACK), (Role.WindowText, TEXT), (Role.Base, BACK), (Role.Text, TEXT), (Role.Button, TILE), (Role.ButtonText, TEXT),
-                        (Role.PlaceholderText, QUIET), (Role.Highlight, AMBER), (Role.HighlightedText, INK), (Role.Link, AMBER)):
+                        (Role.PlaceholderText, QUIET), (Role.Highlight, MAIN), (Role.HighlightedText, INK), (Role.Link, MAIN)):
         look.setColor(role, color)
     return look
 
@@ -84,7 +84,7 @@ def draw_mark(p, x, y, size):
         q = r * (.93 + .07 * math.cos(8 * a))
         at = c + QPointF(math.cos(a) * q, math.sin(a) * q)
         seal.lineTo(at) if n else seal.moveTo(at)
-    p.fillPath(seal, AMBER)
+    p.fillPath(seal, MAIN)
     p.setPen(QPen(INK, size * .115, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawPolyline([c + QPointF(-.42 * r, .03 * r), c + QPointF(-.1 * r, .35 * r), c + QPointF(.44 * r, -.3 * r)])
@@ -97,8 +97,8 @@ def draw_star(p, x, y, size):
         at = c + QPointF(math.cos(a) * q, math.sin(a) * q)
         star.lineTo(at) if n else star.moveTo(at)
     star.closeSubpath()
-    p.setPen(QPen(AMBER, size * .08, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-    p.setBrush(AMBER)
+    p.setPen(QPen(MAIN, size * .08, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(MAIN)
     p.drawPath(star)
 
 
@@ -163,12 +163,11 @@ class Pressed(QAbstractButton):
 
 
 class Pill(Pressed):
-    """A round button. While something is being installed it fills up instead."""
-    GLOW = 9
+    """A button. While something is being installed it fills up instead."""
 
-    def __init__(self, text, action=None, main=False, large=False, plain=False, glow=False):
+    def __init__(self, text, action=None, main=False, large=False, plain=False):
         super().__init__(text, action and (lambda: self.settled() and action()))
-        self.glow, self.fresh = glow, False
+        self.fresh = False
         self.main, self.large, self.plain, self.part, self.stops = main, large, plain, None, False
         self.fill = Move(self, lambda _v: self.update(), 0, 350)
         self.setFont(type_(15.5 if large else 13.5, Weight.DemiBold if main else Weight.Medium))
@@ -199,47 +198,38 @@ class Pill(Pressed):
         self.fresh = False
         super().leaveEvent(event)
 
-    def edge(self):
-        return px(self.GLOW) if self.glow else 0
-
     def sizeHint(self):
         m, words = self.fontMetrics(), self.text()
         tall = px(39 if self.large else 28)
         wide = m.horizontalAdvance(words) + (4 if self.plain else px(36 if self.large else 24))
         if self.part is not None:
             wide = max(wide, m.horizontalAdvance("100 %") + px(36 if self.large else 24))
-        return QSize(max(wide, round(tall * 1.5)) + 2 * self.edge(), tall + 2 * self.edge())
+        return QSize(max(wide, round(tall * 1.5)), tall)
 
     def minimumSizeHint(self):
         return self.sizeHint()
 
     def paintEvent(self, _event):
-        p, e = brush(self), self.edge()
-        r = QRectF(self.rect()).adjusted(e, e, -e, -e)
-        half, lit = r.height() / 2, self.lit()
+        p, r = brush(self), QRectF(self.rect())
+        corner, lit = px(ROUND), self.lit()
         color = TEXT if self.isEnabled() else QUIET
         if self.part is not None:
-            round_rect(p, r, half, clear(AMBER, .10), clear(AMBER, .45))
+            round_rect(p, r, corner, clear(MAIN, .10), clear(MAIN, .45))
             p.save()
             shape = QPainterPath()
-            shape.addRoundedRect(r, half, half)
+            shape.addRoundedRect(r, corner, corner)
             p.setClipPath(shape)
-            p.fillRect(QRectF(r.x(), r.y(), r.width() * self.fill.value, r.height()), clear(AMBER, .42))
+            p.fillRect(QRectF(r.x(), r.y(), r.width() * self.fill.value, r.height()), clear(MAIN, .42))
             p.restore()
         elif self.main:
-            for n in range(e):
-                round_rect(p, r.adjusted(-n, -n + 2, n, n + 2), half + n, clear(AMBER, .052 * (1 - n / e) * (1.5 if lit else 1)))
-            g = QLinearGradient(r.topLeft(), r.bottomLeft())
-            g.setColorAt(0, QColor("#FFC078" if lit else "#FDB866"))
-            g.setColorAt(1, QColor("#FBAA50" if lit else "#F59B3A"))
-            round_rect(p, r, half, g)
+            round_rect(p, r, corner, MAIN.lighter(108) if lit else MAIN)
             color = INK
         elif self.plain:
-            color = AMBER.lighter(118) if lit else AMBER
+            color = MAIN.lighter(118) if lit else MAIN
         else:
-            round_rect(p, r, half, clear(TEXT, .13 if lit else .055), clear(TEXT, .30 if lit else .17))
+            round_rect(p, r, corner, clear(TEXT, .13 if lit else .055), clear(TEXT, .30 if lit else .17))
         if self.ringed():
-            round_rect(p, r.adjusted(2, 2, -2, -2), half - 2, None, INK if self.main and self.part is None else AMBER, 1.5)
+            round_rect(p, r.adjusted(2, 2, -2, -2), corner - 2, None, INK if self.main and self.part is None else MAIN, 1.5)
         p.setPen(color)
         p.setFont(self.font())
         p.drawText(r, Flag.AlignCenter, "Stop" if self.stops and lit and not self.fresh else self.text())
@@ -256,13 +246,13 @@ class Tabs(QWidget):
             if here:
                 r = r.adjusted(px(12), 0, 0, 0)
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(AMBER)
+                p.setBrush(MAIN)
                 x = (self.width() - self.fontMetrics().horizontalAdvance(self.text())) / 2 - px(4)
                 p.drawEllipse(QPointF(x, self.height() / 2 + .5), px(6) / 2, px(6) / 2)
             p.setPen(TEXT if here or self.lit() else SOFT)
             p.drawText(r, Flag.AlignCenter, self.text())
             if self.ringed():
-                round_rect(p, QRectF(self.rect()).adjusted(3, 3, -3, -3), self.height() / 2 - 3, None, AMBER, 1.5)
+                round_rect(p, QRectF(self.rect()).adjusted(3, 3, -3, -3), px(ROUND) - 3, None, MAIN, 1.5)
 
     def __init__(self, names):
         super().__init__()
@@ -293,7 +283,7 @@ class Tabs(QWidget):
         return QRectF(a.x() + (b.x() - a.x()) * v, a.y(), a.width() + (b.width() - a.width()) * v, a.height())
 
     def go(self, name):
-        """Move the light to a tab. No name puts it out, for a page that belongs to none."""
+        """Move the frame to a tab. No name takes it away, for a page that belongs to none."""
         if name != self.here:
             self.from_ = self.at() if self.here else self.place_of(name)
             self.here = name
@@ -313,21 +303,17 @@ class Tabs(QWidget):
     def paintEvent(self, _event):
         p, gap = brush(self), px(7)
         r = QRectF(self.rect()).adjusted(0, gap, 0, -gap)
-        round_rect(p, r, r.height() / 2, RAISED, clear(TEXT, .13))
+        round_rect(p, r, px(ROUND + 4), RAISED, clear(TEXT, .13))
         if self.here:
             at = self.at()
-            g = QRadialGradient(at.left() + at.width() * .2, at.center().y(), at.width() * .8)
-            g.setColorAt(0, clear(AMBER, .26))
-            g.setColorAt(1, clear(AMBER, .09))
-            round_rect(p, at, at.height() / 2, clear(TEXT, .07))
-            round_rect(p, at, at.height() / 2, g, clear(AMBER, .34))
+            round_rect(p, at, px(ROUND), clear(MAIN, .14), clear(MAIN, .24))
         if self.count:
             words = str(self.count) if self.count < 100 else "99+"
             f = type_(10.5, Weight.Bold)
             tall = px(17)
             wide = max(tall, QFontMetrics(f).horizontalAdvance(words) + px(9))
             spot = QRectF(self.tabs["Updates"].geometry().right() - px(20), gap - px(4), wide, tall)
-            round_rect(p, spot, tall / 2, AMBER)
+            round_rect(p, spot, tall / 2, MAIN)
             p.setFont(f)
             p.setPen(INK)
             p.drawText(spot, Flag.AlignCenter, words)
@@ -347,7 +333,7 @@ class Search(QLineEdit):
 
     def paintEvent(self, event):
         p = brush(self)
-        round_rect(p, self.rect(), px(8), TILE, clear(AMBER, .75) if self.hasFocus() else clear(TEXT, .14))
+        round_rect(p, self.rect(), px(ROUND), TILE, clear(MAIN, .75) if self.hasFocus() else clear(TEXT, .14))
         c, r = QPointF(px(19), self.height() / 2 - 1), px(13) / 2
         p.setPen(QPen(SOFT, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawEllipse(c, r, r)
@@ -381,12 +367,9 @@ class Face(Pressed):
         ring = QPainterPath()
         ring.addEllipse(r)
         if self.picture.isNull():
-            g = QLinearGradient(r.topLeft(), r.bottomRight())
-            g.setColorAt(0, QColor("#4A3A28"))
-            g.setColorAt(1, QColor("#2A2219"))
-            p.fillPath(ring, g)
+            p.fillPath(ring, LINE)
             p.setFont(type_(15, Weight.DemiBold))
-            p.setPen(AMBER)
+            p.setPen(MAIN)
             p.drawText(r, Flag.AlignCenter, self.letter)
         else:
             p.setClipPath(ring)
@@ -394,7 +377,7 @@ class Face(Pressed):
             p.drawPixmap(r, fit, QRectF((fit.width() - fit.height()) / 2 if fit.width() > fit.height() else 0, 0, min(fit.width(), fit.height()), min(fit.width(), fit.height())))
             p.setClipping(False)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(AMBER if self.lit() or self.ringed() else clear(TEXT, .22), 1.5))
+        p.setPen(QPen(MAIN if self.lit() or self.ringed() else clear(TEXT, .22), 1.5))
         p.drawEllipse(r)
 
 
@@ -427,11 +410,8 @@ class Top(QWidget):
         r = QRectF(self.side, self.line - px(13), px(26), px(26))
         round_rect(p, r, px(6), TILE, clear(TEXT, .12))
         bag = r.adjusted(px(6), px(8.5), -px(6), -px(4.5))
-        g = QLinearGradient(bag.topLeft(), bag.bottomLeft())
-        g.setColorAt(0, QColor("#FFC27A"))
-        g.setColorAt(1, QColor("#E88F32"))
-        round_rect(p, bag, px(2.4), g)
-        p.setPen(QPen(QColor("#FFC27A"), px(1.6)))
+        round_rect(p, bag, px(2.4), MAIN)
+        p.setPen(QPen(MAIN, px(1.6)))
         p.setBrush(Qt.BrushStyle.NoBrush)
         k = bag.width() * .52
         p.drawArc(QRectF(bag.center().x() - k / 2, bag.top() - k * .62, k, k * 1.2), 0, 180 * 16)
@@ -445,10 +425,7 @@ class Top(QWidget):
 
 def tile(p, r, icon, ratio):
     """An app's icon on its dark tile."""
-    g = QLinearGradient(r.topLeft(), r.bottomLeft())
-    g.setColorAt(0, QColor("#22272D"))
-    g.setColorAt(1, QColor("#171B1F"))
-    round_rect(p, r, r.width() * .19, g, clear(TEXT, .12))
+    round_rect(p, r, r.width() * .19, TILE, clear(TEXT, .12))
     side = r.width() * .68
     if not icon.isNull():
         key = f"valcon-store-{icon.cacheKey()}-{round(side * ratio)}"
@@ -463,7 +440,7 @@ def tile(p, r, icon, ratio):
 def draw_tag(p, x, y, words):
     f = type_(12.5)
     wide, tall = QFontMetrics(f).horizontalAdvance(words) + px(18), px(24)
-    round_rect(p, QRectF(x, y, wide, tall), tall / 2, TILE, clear(TEXT, .11))
+    round_rect(p, QRectF(x, y, wide, tall), px(7), TILE, clear(TEXT, .11))
     p.setFont(f)
     p.setPen(SOFT)
     p.drawText(QRectF(x, y, wide, tall), Flag.AlignCenter, words)
@@ -481,7 +458,7 @@ def draw_stars(p, x, middle, rating, size, many=False):
     stars, count = rating
     f, box = type_(size), px(30)
     p.setFont(f)
-    p.setPen(AMBER)
+    p.setPen(MAIN)
     words = f"{stars:.1f}"
     p.drawText(QRectF(x, middle - box / 2, px(60), box), Flag.AlignVCenter, words)
     x += QFontMetrics(f).horizontalAdvance(words) + px(5)
@@ -529,7 +506,7 @@ class Card(Rated, Pressed):
         r = QRectF(0, px(12), side, side)
         tile(p, r, i.icon, self.devicePixelRatioF())
         if lit:
-            round_rect(p, r, side * .19, clear(TEXT, .05), clear(AMBER, .55))
+            round_rect(p, r, side * .19, clear(TEXT, .05), clear(MAIN, .55))
         f, mark = type_(16, Weight.DemiBold), px(17)
         m = QFontMetrics(f)
         name = m.elidedText(i.name, Qt.TextElideMode.ElideRight, w - x - (mark + px(8) if i.verified else 0))
@@ -549,7 +526,7 @@ class Card(Rated, Pressed):
             draw_stars(p, end + px(20), px(97), i.rating, 13.5)
         p.fillRect(QRectF(0, self.height() - 1, w, 1), clear(TEXT, .09))
         if self.ringed():
-            round_rect(p, QRectF(self.rect()).adjusted(0, px(3), 0, -px(10)), px(14), None, AMBER, 1.5)
+            round_rect(p, QRectF(self.rect()).adjusted(0, px(3), 0, -px(10)), px(14), None, MAIN, 1.5)
 
 
 class Grid(QWidget):
@@ -597,22 +574,8 @@ class Grid(QWidget):
             c.setGeometry(n % many * (wide + gap), n // many * tall, wide, px(132))
 
 
-_grain = None
-
-
-def grain():
-    """A little noise, which hides the steps between dark colors."""
-    global _grain
-    if _grain is None:
-        side = 128
-        dots = os.urandom(side * side)
-        data = b"".join(b"\2\2\2\2" if d & 1 else b"\0\0\0\2" for d in dots)
-        _grain = QPixmap.fromImage(QImage(data, side, side, QImage.Format.Format_ARGB32_Premultiplied).copy())
-    return _grain
-
-
 class Hero(Rated, QWidget):
-    """The featured app, with its logo in glass. The dots lead to the others."""
+    """The featured app, with its logo in ivory glass. The dots lead to the others."""
     turned = Signal(int)
 
     class Dot(Pressed):
@@ -620,12 +583,12 @@ class Hero(Rated, QWidget):
             p, here = brush(self), self.parent().number == self.number
             w = px(20 if here else 7)
             r = QRectF((self.width() - w) / 2, (self.height() - px(7)) / 2, w, px(7))
-            round_rect(p, r, px(3.5), AMBER if here else clear(TEXT, .55 if self.lit() or self.ringed() else .22))
+            round_rect(p, r, px(3.5), MAIN if here else clear(TEXT, .55 if self.lit() or self.ringed() else .22))
 
     def __init__(self, many, get, explore):
         super().__init__()
         self.number, self.item, self.feature, self.facts, self.old, self.now = 0, None, None, [], None, None
-        self.get, self.more = Pill("Get", get, main=True, large=True, glow=True), Pill("Explore Features", explore, large=True)
+        self.get, self.more = Pill("Get", get, main=True, large=True), Pill("Explore Features", explore, large=True)
         self.dots = []
         for n in range(many if many > 1 else 0):
             d = self.Dot("", lambda n=n: self.turned.emit(n))
@@ -658,12 +621,11 @@ class Hero(Rated, QWidget):
         self.place()
 
     def place(self):
-        x, e = px(36), self.get.edge()
-        y = px(272)
+        x, y = px(36), px(272)
         s = self.get.sizeHint()
-        self.get.setGeometry(x - e, y - e, s.width(), s.height())
+        self.get.setGeometry(x, y, s.width(), s.height())
         t = self.more.sizeHint()
-        self.more.setGeometry(x + s.width() - 2 * e + px(14), y, t.width(), t.height())
+        self.more.setGeometry(x + s.width() + px(14), y, t.width(), t.height())
         for d in self.dots:
             d.setGeometry(self.width() - px(24) - (len(self.dots) - d.number) * px(24), self.height() - px(34), px(24), px(20))
 
@@ -687,18 +649,9 @@ class Hero(Rated, QWidget):
         shape = QPainterPath()
         shape.addRoundedRect(QRectF(0, 0, w, h), px(16), px(16))
         p.setClipPath(shape)
-        g = QLinearGradient(0, 0, 0, h)
-        g.setColorAt(0, QColor("#1B1F23"))
-        g.setColorAt(1, QColor("#14171A"))
-        p.fillRect(0, 0, w, h, g)
+        p.fillRect(0, 0, w, h, RAISED)
         roomy = w > px(760)
         middle = QPointF(w - h * .755 if w > px(1000) else w - h * .56, h * .5)
-        for at, far, light in ((middle + QPointF(h * .12, -h * .02), h * 1.05, .44), (middle + QPointF(-h * .34, h * .40), h * .85, .22), (middle, h * .55, .30)):
-            g = QRadialGradient(at, far)
-            for n in range(9):  # softer than a straight line from light to dark
-                t = n / 8
-                g.setColorAt(t, clear("#F29A3F", light * (1 - t) ** 2 * (1 + 1.2 * t) * (1 if roomy else .55)))
-            p.fillRect(0, 0, w, h, g)
         art = QPixmap(str(ART / f"{self.feature['art']}.webp"))
         if not art.isNull():
             tall = h * .95
@@ -707,7 +660,6 @@ class Hero(Rated, QWidget):
             p.setOpacity(1 if roomy else .16)
             p.drawPixmap(QRectF(middle.x() - wide / 2, middle.y() - tall / 2, wide, tall), fit, QRectF(fit.rect()))
             p.setOpacity(1)
-        p.drawTiledPixmap(QRect(0, 0, w, h), grain())
         p.setClipping(False)
         round_rect(p, QRectF(0, 0, w, h), px(16), None, clear(TEXT, .12))
 
@@ -717,9 +669,9 @@ class Hero(Rated, QWidget):
         f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 103)
         words = "FEATURED APP"
         r = QRectF(x, px(34), QFontMetrics(f).horizontalAdvance(words) + px(22), px(25))
-        round_rect(p, r, r.height() / 2, clear(AMBER, .14), clear(AMBER, .32))
+        round_rect(p, r, px(7), clear(MAIN, .14), clear(MAIN, .32))
         p.setFont(f)
-        p.setPen(AMBER)
+        p.setPen(MAIN)
         p.drawText(r, Flag.AlignCenter, words)
         for size in (42, 38, 34, 30, 26, 22):
             f = type_(size, Weight.Bold)
@@ -825,8 +777,8 @@ class Shots(QWidget):
     class Turn(Pressed):
         def paintEvent(self, _event):
             p, r = brush(self), QRectF(self.rect()).adjusted(1, 1, -1, -1)
-            p.setPen(QPen(AMBER if self.ringed() else clear(TEXT, .28), 1.2))
-            p.setBrush(QColor("#2B3138") if self.lit() else QColor("#1D2227"))
+            p.setPen(QPen(MAIN if self.ringed() else clear(TEXT, .28), 1.2))
+            p.setBrush(LINE if self.lit() else TILE)
             p.drawEllipse(r)
             k, c = px(5) * self.way, r.center()
             p.setPen(QPen(TEXT, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
@@ -1149,7 +1101,7 @@ class Notice(QWidget):
 
     def paintEvent(self, _event):
         p = brush(self)
-        round_rect(p, self.rect(), px(14), QColor("#23282E"), clear(TEXT, .20))
+        round_rect(p, self.rect(), px(14), TILE, clear(TEXT, .20))
         p.setPen(TEXT)
         p.setFont(self.title)
         y = px(12)

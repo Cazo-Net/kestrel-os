@@ -144,11 +144,14 @@ class Window(QWidget):
             self.head.insertWidget(0, self.search)
         else:
             self.top.addWidget(self.search)
-        self.tabs.set_room(10 if self.narrow else 28)
+        self.fit_tabs()
         if self.search.text().strip():
             self.tabs.hide()
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
+
+    def fit_tabs(self):
+        self.tabs.set_room(10 if self.narrow else 28, self.width() - self.left.width() - 2 * self.edge())
 
     def build_rest(self):
         """Build the other pages, once the first one shows what the system says."""
@@ -197,6 +200,7 @@ class Window(QWidget):
         self.heading.setText(title)
         self.heading.setVisible(not page.headless)
         self.tabs.set_options([(p.name, p.title) for p in kinds if self.advanced.isChecked() or not p.only_advanced])
+        self.fit_tabs()
         self.tabs.show_value(name)
         self.stack.setCurrentWidget(self.areas[page])
         self.areas[page].verticalScrollBar().setValue(0)

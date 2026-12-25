@@ -1,5 +1,5 @@
 // Valcon window frame: round corners like the bar's, the program's icon at the left, the title in the
-// middle, and round buttons. A light at the upper edge marks the active window.
+// middle, and round buttons. The icon of the active window has the accent color.
 //
 // There is no shadow, and only the corners are see-through, so that a moving window costs little on a
 // computer without a graphics card. All colors come from the active color scheme.
