@@ -148,6 +148,8 @@ def main():
         rc, out = vm.sh(f"echo '{json.dumps(answers)}' | /usr/lib/valcon-setup/apply")
         check("The machine from before the update is set up", rc == 0, out[-200:])
         vm.sh(f"runuser -u {USER} -- sh -c 'mkdir -p ~/.local/state/valcon && touch ~/.local/state/valcon/welcome-seen'")
+        # Without KVM, the screen would lock itself before the test looks at it.
+        vm.sh(f"runuser -u {USER} -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false")
         restart()
         check("Its owner logs in", log_in())
 
@@ -206,10 +208,10 @@ END""")
         vm.wait_text("Phone link", timeout=60)
         check("Settings opens its changed page", True)
         vm.screenshot("2-after-the-update")
-        # From here on, the screen may lock itself.
         wrong = differ("image") - own
         check("Every file is as in the new image", not wrong, " ".join(sorted(wrong))[:500])
-        rc, out = vm.sh("ls -d " + " ".join(sorted(gone)) + " 2>/dev/null") if gone else (0, "")
+        # Not what is found through a link that took the place of the folder.
+        rc, out = vm.sh(f'for f in {" ".join(sorted(gone))}; do d=$(dirname "$f"); [ "$(realpath -m "$d")" = "$d" ] && ls -d "$f" 2>/dev/null; done')
         check("What the new image no longer has is gone", not set(out.splitlines()) - own, out[-500:])
         accounts = names(a.image, ("user",))
         check("The accounts of its services are there", accounts <= set(vm.sh("cut -d: -f1 /etc/passwd")[1].split()))
@@ -220,7 +222,7 @@ END""")
         rc, out = vm.sh("mkdir -p /root/early; for i in /boot/initrd.img-*; do unmkinitramfs $i /root/early/$(basename $i); done; "
                         f"for f in {' '.join(early)}; do find /root/early -path \"*$f\" -exec cmp $f {{}} \\; ; done", timeout=600 * SLOW)
         check("The boot screen is the new one", out == "", out[-300:])
-        rc, out = vm.sh("LC_ALL=C.UTF-8 grub-mkconfig 2>/dev/null | diff - /boot/grub/grub.cfg; diff -r /usr/share/grub/themes/valcon /boot/grub/themes/valcon")
+        rc, out = vm.sh("env -u LANG LC_ALL=C.UTF-8 grub-mkconfig 2>/dev/null | diff - /boot/grub/grub.cfg; diff -r /usr/share/grub/themes/valcon /boot/grub/themes/valcon")
         check("The boot menu is the new one", out == "", out[-300:])
         failed = vm.sh("systemctl --failed --plain --no-legend; systemctl --user --failed --plain --no-legend", user=USER)[1]
         check("No service failed", not failed, failed)
