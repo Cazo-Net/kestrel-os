@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The storage when the stick is gone or something is in the way. It touches no disk.
 
-    python3 storage/tests/test_faults.py          with ckbcomp, as in the desktop image
+    python3 storage/tests/test_storage_faults.py          with ckbcomp, as in the desktop image
 """
 import contextlib
 import importlib.machinery

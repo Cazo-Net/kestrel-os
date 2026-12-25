@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Graphics with a card that is pulled out, a full disk and an install that was cut short. It changes nothing on this computer.
 
-    python3 graphics/tests/test_faults.py
+    python3 graphics/tests/test_graphics_faults.py
 """
 import contextlib
 import http.client

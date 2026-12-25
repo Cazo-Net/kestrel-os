@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Security mode when a step fails or the disk is full. It changes nothing on this computer.
 
-    python3 security/tests/test_faults.py
+    python3 security/tests/test_security_faults.py
 """
 import importlib.machinery
 import importlib.util

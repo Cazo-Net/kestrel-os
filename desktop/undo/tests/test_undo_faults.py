@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Undo with odd names, damaged files and a full disk. It changes nothing on this computer.
 
-    python3 undo/tests/test_faults.py
+    python3 undo/tests/test_undo_faults.py
 """
 import builtins
 import contextlib

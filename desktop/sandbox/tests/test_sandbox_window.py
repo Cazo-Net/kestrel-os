@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the sandbox's window opens, without a virtual machine. It needs the packages of the desktop image.
 
-    QT_QPA_PLATFORM=offscreen python3 sandbox/tests/test_window.py
+    QT_QPA_PLATFORM=offscreen python3 sandbox/tests/test_sandbox_window.py
 """
 import os
 import pathlib
