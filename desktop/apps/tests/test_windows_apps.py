@@ -66,7 +66,7 @@ if "crash" in name and "VALCON_ROOM" not in os.environ:
     print("wine: Unhandled page fault on read access to 00122000 at address 7A501581", file=sys.stderr); sys.exit(5)
 if "saves" in name:
     (drive / "users/windows/Desktop").mkdir(parents=True, exist_ok=True)
-    for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.lnk"):
+    for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.url"):
         (drive / "users/windows" / place).parent.mkdir(parents=True, exist_ok=True)
         (drive / "users/windows" / place).write_text("x")
 if "link" in name:
