@@ -195,8 +195,9 @@ class Window(QMainWindow):
     def freshened(self, job):
         self.fetching = False
         if not job.answer.get("done"):
-            if self.place() == "search" and self.stack.currentWidget().words == FETCHING:
-                self.search()
+            page = self.stack.currentWidget()
+            if self.place() == "search" and FETCHING in page.words:
+                self.open_installer(page.installer) if page.installer else self.search()
             return
         before = self.discover_keys()
         self.catalog, self.ratings = catalog.Catalog(self.path), ratings.read()
@@ -586,8 +587,10 @@ class Window(QMainWindow):
 
     @staticmethod
     def apart(*words):
-        """A program for Windows gets a unit of its own, so that it doesn't end with the store."""
-        return "/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--slice=app.slice", *WINDOWS, *words]
+        """A program gets a unit of its own, so that it doesn't end with the store. A client's workspace has no systemd, and ends its programs itself."""
+        if "VALCON_CLIENT" in os.environ:
+            return words[0], list(words[1:])
+        return "/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--expand-environment=no", "--slice=app.slice", *words]
 
     def run_windows(self, name, *words):
         """Run a program for Windows, and get what runs it before if that is missing."""
@@ -599,7 +602,7 @@ class Window(QMainWindow):
                 self.notice.say("Windows support couldn't be installed", ui.plain(job.answer["error"], 220), "Try again",
                                 self.again(lambda: self.run_windows(name, *words)), stay=True)
             elif not job or job.answer.get("done"):
-                QProcess.startDetached(*self.apart(*words))
+                QProcess.startDetached(*self.apart(*WINDOWS, *words))
                 self.notice.say(f"Opening {name}", "The first time takes a little longer." if words[0] == "open" else "")
         if support.ready():
             go()
@@ -609,6 +612,10 @@ class Window(QMainWindow):
     def open_linux(self, path, facts):
         """Someone opened a program that was downloaded for Linux, or one for a system that Valcon can't stand in for."""
         name, run, ways, says = os.path.basename(path), facts.get("run") if "stop" not in facts else "", [], []
+        try:   # before it is read, so that a file that is exchanged later is refused
+            key = for_linux.key_of(path) if run in ("appimage", "deb") else ""
+        except OSError:
+            return
         package = linux_file.package(path) if run == "deb" else {}
         if run == "flatpak":
             kind, _name, found = "same", "", [a["key"]] if (a := self.catalog.by_ref("flathub", f"app/{facts['app']}/x86_64/stable")) else []
@@ -631,18 +638,21 @@ class Window(QMainWindow):
         elif run == "flatpak" and not says:
             says.append(FETCHING if self.fetching else "The store doesn't have this app in its list.")
         if run == "appimage":
-            app = for_linux.of_file(path)
+            app = for_linux.App(key)
             says.append(f"The file itself can run here{' too' if better else ''}. It is kept apart: it sees only itself and your folder “Apps”. "
                         "With your files, it can do everything that you can.")
             if missing := app.known.get("missing"):
                 says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}, which is not here.")
-            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--apart", path), main=not better),
-                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--with-my-files", path))]
+            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--key", app.key, "--apart", path), main=not better),
+                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--key", app.key, "--with-my-files", path))]
         elif run == "deb":
             if package:
                 title = f"{ui.plain(package['package'], 60)} {ui.plain(package.get('version', ''), 30)}"
                 says.append(f"The file installs {title}. A package can change everything on this computer, so only install it if you trust where it is from.")
-                ways.append(look.Pill("Install this file", lambda: self.install_package(path, package["package"]), main=not better))
+                if launch := for_linux.packages().get(package["package"]):
+                    better = True
+                    ways.append(look.Pill("Open it", lambda: self.open_package(launch), main=True))
+                ways.append(look.Pill("Install this file", lambda: self.install_package(path, package["package"], key), main=not better))
             else:
                 says.append("This package is damaged. Download it again.")
         self.typing.stop()
@@ -651,11 +661,10 @@ class Window(QMainWindow):
         self.show_found(apps, " ".join(says), *ways, title=name, installer=path)
 
     def run_linux(self, name, *words):
-        """An AppImage gets a unit of its own, so that it doesn't end with the store."""
-        QProcess.startDetached("/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--slice=app.slice", *LINUX, *words])
+        QProcess.startDetached(*self.apart(*LINUX, *words))
         self.notice.say(f"Opening {ui.plain(name, 40)}", "The first time takes a little longer." if words[0] == "open" else "")
 
-    def install_package(self, path, name):
+    def install_package(self, path, name, key):
         if any(j and j.kind == "package" for j in (self.job, *self.queue)):
             return
         name = ui.plain(name, 40)
@@ -665,12 +674,20 @@ class Window(QMainWindow):
                 for_linux.remember(job.answer["package"])
                 self.read_installed()
                 launch = for_linux.packages().get(job.answer["package"])
-                self.notice.say(f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "", "Open" if launch else "", launch and self.again(
-                    lambda: QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])))
+                self.notice.say(f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "", "Open" if launch else "",
+                                launch and self.again(lambda: self.open_package(launch)))
+                if self.place() == "search" and self.stack.currentWidget().installer == path:   # now it offers to open the app
+                    self.open_installer(path)
             elif job.answer.get("error"):
-                self.notice.say(f"{name} couldn't be installed", ui.plain(job.answer["error"], 220), "Try again", self.again(lambda: self.install_package(path, name)), stay=True)
-        self.start(Job([*PACKAGE, path], "package", then=done))
-        self.notice.say(f"Installing {name}", "It asks for your password.")
+                self.notice.say(f"{name} couldn't be installed", ui.plain(job.answer["error"], 220), "Try again", self.again(lambda: self.install_package(path, name, key)), stay=True)
+            else:
+                self.notice.leave()
+        self.start(Job([*PACKAGE, path, key], "package", then=done))
+        self.notice.say(f"Installing {name}", "It asks for your password.", stay=True)
+
+    @staticmethod
+    def open_package(launch):
+        QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])
 
     def own(self, text, key=False):
         """Valcon's own programs that this search is about, or the one with this key."""
@@ -732,6 +749,7 @@ class Window(QMainWindow):
         QTimer.singleShot(0, lambda: page is self.stack.currentWidget() and page.verticalScrollBar().setValue(page.mine.geometry().top() - look.px(60)))
 
     def fill_updates(self, page):
+        self.read_installed()   # a program from a file starts apart from the store, which doesn't hear that it is here now
         ready = [r for r in self.updates or () if r.startswith("app/")]
         page.all = look.Pill("Update all", self.update_all, main=True)
         if not self.updates:

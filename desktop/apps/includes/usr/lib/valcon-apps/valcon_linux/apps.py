@@ -1,11 +1,13 @@
 """The user's AppImages: unpack one, run it, put it into the Start menu, and take it away again.
 
 Each has a folder of its own in ~/.local/share/valcon-linux/apps. "app" is the unpacked program, "home" and "tmp" belong to it while it
-runs, and all three are hostile, so nothing here follows a path in them. "app.json" beside them is what Valcon knows about it.
+runs. "python" has the compiled files of some programs. All four are hostile, so nothing here follows a path in them. "app.json" beside them
+is what Valcon knows about it.
 """
 import base64
 import contextlib
 import fcntl
+import hashlib
 import html
 import json
 import os
@@ -14,15 +16,16 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
+from valcon_apps import way
 from valcon_apps.addon import Problem
 from valcon_windows.apps import clean, png
-from valcon_windows.look import key as key_of
 
 from . import look, seal
 
@@ -33,6 +36,7 @@ FILES = pathlib.Path.home() / "Apps"
 PACKAGES = PLACE / "packages.json"
 DPKG = pathlib.Path("/var/lib/dpkg/info")
 KEY = re.compile(r"[0-9a-f]{24}")
+PATIENCE = 600    # seconds that unpacking may take
 SETTLED = 8        # seconds after which a program counts as one that works
 FACTS = 1 << 20    # its name and its icon take less
 
@@ -52,7 +56,7 @@ class App:
 
     def save(self, **changes):
         self.known.update(changes)
-        new = self.place / "app.json.new"
+        new = self.place / f"app.json.{os.getpid()}-{threading.get_ident()}"   # two starts of the app may save at the same moment
         new.write_text(json.dumps(self.known, indent=1))
         new.replace(self.place / "app.json")
 
@@ -67,14 +71,22 @@ class App:
     @contextlib.contextmanager
     def use(self, alone=False):
         """Hold the app while it runs. alone: nobody else may have it open, and None is given if somebody does."""
-        seal.folder(self.place)
-        with (self.place / "lock").open("w") as lock:
-            try:
-                fcntl.flock(lock, (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | fcntl.LOCK_NB)
-            except BlockingIOError:
-                yield None
-                return
-            yield lock
+        path, how = self.place / "lock", (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | fcntl.LOCK_NB
+        while True:   # a removal may take the folder away at any moment, and a lock in a deleted folder holds nobody off
+            seal.folder(self.place)
+            with contextlib.suppress(FileNotFoundError), path.open("w") as lock:
+                try:
+                    fcntl.flock(lock, how)
+                except BlockingIOError:
+                    yield None
+                    return
+                if os.path.samestat(os.fstat(lock.fileno()), path.stat()):
+                    held = os.dup(lock.fileno())
+                    break
+        try:
+            yield True
+        finally:
+            os.close(held)
 
     def remove(self):
         with self.use(alone=True) as mine:
@@ -85,13 +97,9 @@ class App:
 
 
 def delete(place):
-    """Delete a folder in which a program may have closed folders to everyone, itself included."""
-    for folder, folders, _files in os.walk(place):
-        for name in folders:
-            path = os.path.join(folder, name)
-            if not os.path.islink(path):
-                os.chmod(path, 0o700)
-    shutil.rmtree(place, ignore_errors=True)
+    """Delete a folder in which a program may have closed folders to everyone, itself included, or nested them deeper than a path can be long."""
+    for command in (["chmod", "-RP", "u+rwX"], ["rm", "-rf"]):   # neither follows a link in it
+        subprocess.run([*command, "--", place], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if place.exists():
         raise Problem("Some of its files could not be deleted.")
 
@@ -99,6 +107,14 @@ def delete(place):
 def apps():
     found = [App(place.name) for place in APPS.glob("*") if KEY.fullmatch(place.name)]
     return sorted((app for app in found if app.known.get("worked")), key=lambda app: app.name.lower())
+
+
+def key_of(path):
+    """All of the file counts: another program may begin in the same way, and it must not open in place of this one."""
+    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise OSError("not a file")
+        return hashlib.file_digest(file, "sha256").hexdigest()[:24]
 
 
 def of_file(path):
@@ -130,27 +146,42 @@ def unpack(app, path):
         raise Problem("There is not enough room on the disk for this app.")
     with tempfile.TemporaryDirectory(dir=app.place, prefix="new-", ignore_cleanup_errors=True) as new:
         # A copy, because the user's own file may not be marked as a program, and nothing should change it. On Btrfs it takes no room.
-        if subprocess.run(["cp", "--reflink=auto", "--", path, f"{new}/file"]).returncode or look.look(f"{new}/file") != {"run": "appimage"}:
+        if subprocess.run(["cp", "--reflink=auto", "--", path, f"{new}/file"]).returncode or key_of(f"{new}/file") != app.key:
             raise Problem("This file could not be read.")
         os.chmod(f"{new}/file", 0o700)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            seal.start(seal.command(new, [f"{seal.APP}/file", "--appimage-extract"], writable=True),
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait(600)
-        os.unlink(f"{new}/file")
-        if not (os.path.isdir(f"{new}/squashfs-root") and os.path.lexists(f"{new}/squashfs-root/AppRun")):
+        sealed = seal.start(seal.command(new, [f"{seal.APP}/file", "--appimage-extract"], writable=True),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + PATIENCE
+        while sealed.returncode is None and time.monotonic() < end and shutil.disk_usage(new).free > 10**7:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                sealed.wait(1)
+        late = sealed.returncode is None
+        sealed.kill()   # it could write into the program for as long as it runs
+        sealed.wait()
+        with contextlib.suppress(OSError):   # it may have deleted itself
+            os.unlink(f"{new}/file")
+        if late or not (os.path.isdir(f"{new}/squashfs-root") and os.path.lexists(f"{new}/squashfs-root/AppRun")):
             raise Problem("This AppImage could not be unpacked. Is the download complete?")
         name = clean(re.sub(r"[._-]+(x86_64|amd64|linux|appimage)\b", "", path.stem, flags=re.I).replace("_", " "))
-        app.save(**{"name": name or "App", **facts(app, new)})
+        app.save(**{"name": name or "App", **facts(app, new, "name")})
+        if needs_python_cache(f"{new}/squashfs-root"):
+            seal.folder(app.place / "python")   # never inside of "new", where the program could have put a link to somewhere else
         os.chmod(new, 0o700)
         os.rename(new, app.place / "app")
         os.mkdir(new)   # for the end of this block
 
 
-def facts(app, folder):
-    """The name and the icon that the program gives itself, as the seal tells them."""
+def needs_python_cache(folder):
+    """True if a program in Python comes without its compiled files. It can't write them beside its own, so it would compile itself at every start."""
+    kinds = {os.path.splitext(name)[1] for _folder, _folders, files in os.walk(folder) for name in files}
+    return ".py" in kinds and ".pyc" not in kinds
+
+
+def facts(app, folder, what="facts"):
+    """The name and the icon that the program gives itself, as the seal tells them. "name" leaves out the icon, which takes longer."""
     found = {}
-    with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, subprocess.TimeoutExpired):
-        with seal.start(seal.command(folder, ["/usr/bin/python3", "-I", seal.INSIDE, "facts"]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired):
+        with seal.start(seal.command(folder, ["/usr/bin/python3", "-I", seal.INSIDE, what]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL) as sealed:
             late = threading.Timer(60, sealed.kill)
             late.start()
@@ -161,6 +192,8 @@ def facts(app, folder):
             word = json.loads(line)
             if name := clean(word.get("name") or ""):
                 found = {"name": name}
+            if word.get("terminal") is True:
+                found["terminal"] = True
             if len(pixels := base64.b64decode(word.get("icon") or "")) == 128 * 128 * 4:
                 app.icon.write_bytes(png(pixels, 128))
     return found
@@ -194,13 +227,18 @@ class Door:
         self.path.unlink(missing_ok=True)
 
 
-def open_file(path, everything=None):
-    """Run an AppImage. everything: without the seal, so that it can use the user's own files. None: as the last time."""
+def open_file(path, everything=None, key=""):
+    """Run an AppImage. everything: without the seal, so that it can use the user's own files. None: as the last time.
+    key: only if it is still the file that the user was shown."""
+    if of := way.client(path):
+        raise Problem(f"It belongs to the client {clean(of.name)}. Open it in the client's workspace.")
     path = pathlib.Path(path).resolve()
     known = look.look(path)
     if known.get("run") != "appimage" or "stop" in known:
         raise Problem(known.get("stop") or "This is not an AppImage.")
     app = of_file(path)
+    if key and key != app.key:
+        raise Problem("The file has changed. Open it again.")
     everything = app.known.get("everything", False) if everything is None else everything
     with app.use(alone=True) as mine:
         if mine:
@@ -220,37 +258,67 @@ def start(key):
     return run(app)
 
 
+def new_home(app):
+    """The program's own home folder. What it saves in Downloads, Documents and so on goes to the one folder that the user can see."""
+    home = app.place / "home"
+    if not home.exists():
+        # Without the desktop: Chromium saves nothing where it takes a folder for that.
+        settings = seal.folder(seal.folder(home) / ".config")   # nothing ran yet, so these are no traps
+        kinds = ("DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "PUBLICSHARE", "TEMPLATES", "VIDEOS")
+        (settings / "user-dirs.dirs").write_text("".join(f'XDG_{kind}_DIR="$HOME/Apps"\n' for kind in kinds))
+    return home
+
+
+def in_terminal(app):
+    """A program without a window gets one of the terminal. It stays open at the end, because what the program said is in it."""
+    if not app.known.get("worked"):
+        app.save(worked=True, missing="")
+    app.show()
+    return subprocess.run(["konsole", "--hold", "-e", "/usr/bin/valcon-linux-app", "start", app.key], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
 def run(app):
-    everything = app.known.get("everything")
+    everything, terminal = app.known.get("everything"), app.known.get("terminal", False)
+    if terminal and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return in_terminal(app)
+    ways = {} if terminal else {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.PIPE}
+    if terminal:
+        signal.signal(signal.SIGINT, lambda *_: None)   # Ctrl+C is meant for the program
     with app.use(alone=True) as mine:
         if mine and (app.place / "tmp").exists():   # sockets of a run that is over make some programs wait for it
             delete(app.place / "tmp")
+        for door in app.place.glob("door-*") if mine else ():   # of a run that was ended from outside
+            door.unlink()
     with app.use() as mine:
         if not mine:
             raise Problem(f"{app.name} is just being removed or prepared. Try again in a moment.")
+        if not (app.place / "app").exists():
+            raise Problem("This app is not here any more. Open its file again.")
         door = None
         if everything:
             root = app.place / "app/squashfs-root"
-            process = subprocess.Popen([root / "AppRun"], env={**os.environ, "APPDIR": str(root)}, cwd=pathlib.Path.home(), stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+            process = subprocess.Popen(["/usr/bin/python3", "-I", seal.INSIDE, "run", root / "AppRun"], env={**os.environ, "APPDIR": str(root)},
+                                       cwd=pathlib.Path.home(), start_new_session=not terminal, **ways)
         else:
-            door = Door(app.place)
-            command = seal.command(app.place / "app", [f"{seal.APP}/squashfs-root/AppRun"], seal.folder(app.place / "home"), seal.folder(app.place / "tmp"),
-                                   seal.folder(FILES), door.path)
-            process = seal.start(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            door, python = Door(app.place), app.place / "python"
+            command = seal.command(app.place / "app", ["/usr/bin/python3", "-I", seal.INSIDE, "run", f"{seal.APP}/squashfs-root/AppRun"], new_home(app),
+                                   seal.folder(app.place / "tmp"), seal.folder(FILES), door.path, python if python.is_dir() else None, terminal=terminal)
+            process = seal.start(command, **ways)
         said = []
 
         def listen():
             for line in iter(lambda: process.stderr.readline(4096), b""):
                 if len(said) < 400:
                     said.append(line)
-        threading.Thread(target=listen, daemon=True).start()
+        if not terminal:
+            threading.Thread(target=listen, daemon=True).start()
         try:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(SETTLED)
-            if process.returncode in (None, 0, -signal.SIGTERM):
+            if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
                 if not app.known.get("worked"):
-                    app.save(worked=True, missing="")
+                    app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
                 app.show()
                 process.wait()
                 return 0
@@ -262,7 +330,7 @@ def run(app):
     missing = clean(missing[1].decode()) if missing else ""
     app.save(missing=missing)
     if not app.known.get("worked"):   # it takes no room, but what was learned about it stays
-        for part in ("app", "home", "tmp"):
+        for part in ("app", "home", "tmp", "python"):
             if (app.place / part).exists():
                 delete(app.place / part)
     tell(f"{app.name} did not start", f"It needs {missing}, which is not here. Open the file again to see what helps." if missing else

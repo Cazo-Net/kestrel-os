@@ -2,6 +2,8 @@
 // There is no index and nothing runs in the background: the names are read while somebody searches
 // and forgotten seconds later. Hidden folders and the folders of clients stay out.
 
+#include <KApplicationTrader>
+#include <KIO/ApplicationLauncherJob>
 #include <KIO/JobUiDelegateFactory>
 #include <KIO/OpenFileManagerWindowJob>
 #include <KIO/OpenUrlJob>
@@ -145,7 +147,16 @@ public:
             KIO::highlightInFileManager(match.urls());
             return;
         }
-        auto job = new KIO::OpenUrlJob(match.urls().constFirst());
+        const QUrl url = match.urls().constFirst();
+        const KService::Ptr with = KApplicationTrader::preferredService(QMimeDatabase().mimeTypeForUrl(url).name());
+        KJob *job;
+        if (with && (with->desktopEntryName() == "valcon-open"_L1 || with->desktopEntryName() == "valcon-store"_L1)) {
+            auto store = new KIO::ApplicationLauncherJob(with); // OpenUrlJob refuses programs, and the store only shows the ways to run one
+            store->setUrls({url});
+            job = store;
+        } else {
+            job = new KIO::OpenUrlJob(url);
+        }
         job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, nullptr));
         job->start();
     }

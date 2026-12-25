@@ -8,6 +8,7 @@
 import json
 import os
 import sys
+import urllib.parse
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
@@ -18,21 +19,31 @@ def main(words):
     if not words or len(words) > 2 or len(words) == 2 and words[0] not in ("--explain", "--json") or words[-1].startswith("--"):
         print(__doc__.strip(), file=sys.stderr)
         return 2
-    path = os.path.abspath(words[-1])
+    path = words[-1]
+    if path.startswith("file://"):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
+    path = os.path.abspath(path)
     if not os.path.exists(path):
         print(f"There is no file {words[-1]}", file=sys.stderr)
         return 1
-    answer = way.decide(path)
     if words[0] == "--json":
-        print(json.dumps(answer))
+        print(json.dumps(way.decide(path)))
     elif words[0] == "--explain":
+        answer = way.decide(path)
         print(f"{answer['what']}. {answer['how']}" if answer["what"] else answer["how"])
-    elif answer["side"] == "client":
-        os.execv("/usr/bin/valcon-client", ["valcon-client", str(way.client(path))])
-    elif answer["side"]:
-        os.execv("/usr/bin/valcon-store", ["valcon-store", path])
     else:
-        os.execv("/usr/bin/xdg-open", ["xdg-open", path])
+        program = way.look(path) or path.lower().endswith((".exe", ".msi"))
+        if program and (of := way.client(path)):
+            command = ["valcon-client", str(of)]
+        elif program:
+            command = way.at_once(path) or ["valcon-store", path]
+        elif way.is_ours(path):
+            from valcon_linux.apps import tell
+            tell("This file can't be opened", f"{os.path.basename(path)[:80]} is damaged, or not what its name says. Download it again.")
+            return 1
+        else:
+            command = ["xdg-open", path]
+        os.execv(f"/usr/bin/{command[0]}", command)
     return 0
 
 

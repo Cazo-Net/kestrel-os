@@ -9,7 +9,6 @@ import subprocess
 
 from valcon_linux import look as linux
 from valcon_windows import look as windows
-from valcon_windows.apps import clean
 
 GAMING = ["/usr/bin/valcon-gaming", "can-run"]
 SIDES = {"exe": ("windows", "A program for Windows"), "msi": ("windows", "An installer for Windows"), "appimage": ("linux", "A program for Linux in one file"),
@@ -21,18 +20,46 @@ HOW = {"windows": "Valcon Store runs it behind a seal, apart from your files.", 
 
 def client(path):
     """The folder of the client whose workspace this file belongs to, or None. Programs in the workspace can write there, so nothing may start such a file outside."""
-    clients = pathlib.Path.home() / "engagements"
-    for place in (pathlib.Path(os.path.abspath(path)), pathlib.Path(os.path.realpath(path))):   # a link may lead in or out
-        for base in (clients, clients.resolve()):
-            if place.is_relative_to(base):
-                name, *rest = place.relative_to(base).parts or ("",)
-                if rest and rest[0] in ("home", "work", "inbox") and (base / name / "scope.toml").is_file():
-                    return base / name
+    places = pathlib.Path(os.path.abspath(path)), pathlib.Path(os.path.realpath(path))   # a link may lead in or out
+    for scope in (pathlib.Path.home() / "engagements").glob("*/scope.toml"):
+        for part in ("home", "work", "inbox"):
+            inside = scope.parent / part
+            if any(place.is_relative_to(base) for place in places for base in (inside, inside.resolve())):
+                return scope.parent
+    return None
+
+
+def look(path):
+    """What the side that knows this file says about it. Empty for everything that is no program from outside."""
+    return windows.look(path) or linux.look(path)
+
+
+def is_ours(path):
+    """True if KDE leads a file with this name or content to valcon-open. When nobody here knows the file, it is damaged, and asking KDE would never end."""
+    from gi.repository import Gio
+    try:
+        with open(path, "rb") as file:
+            head = file.read(4096)
+    except OSError:
+        head = b""
+    kinds = {Gio.content_type_guess(path, None)[0], Gio.content_type_guess(None, head)[0], Gio.content_type_guess(path, head)[0]}
+    return any(app and app.get_id() == "valcon-open.desktop" for app in (Gio.AppInfo.get_default_for_type(kind, False) for kind in kinds))
+
+
+def at_once(path):
+    """The command for a program that ran here before, which opens without the store, or None. What it takes is only loaded for such files."""
+    if path.lower().endswith((".exe", ".msi")):
+        from valcon_windows import apps
+        return ["valcon-windows", "open", path] if apps.opens_at_once(path) else None
+    if linux.look(path).get("run") == "appimage":
+        from valcon_linux import apps
+        return ["valcon-linux-app", "open", path] if apps.opens_at_once(path) else None
     return None
 
 
 def guarded(path, gaming=GAMING):
     """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
+    from valcon_windows.apps import clean
     try:
         said = json.loads(subprocess.run([*gaming, "--json", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout)
         return "" if said["answer"] == "none" else ". ".join(filter(None, (clean(said["title"], 120), clean(said["text"], 400))))
@@ -42,9 +69,10 @@ def guarded(path, gaming=GAMING):
 
 def decide(path):
     """The answer for this file: side, what it is, whether it can run, and how or why not. side is "" for everything that is no program from outside."""
-    if of := client(path):
-        return {"side": "client", "what": f"A file of the client {clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
-    facts = windows.look(path) or linux.look(path)
+    facts = look(path)
+    if facts and (of := client(path)):
+        from valcon_windows.apps import clean
+        return {"side": "client", "what": f"A program in the folder of the client {clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
     if not facts:
         return {"side": "", "what": "", "runs": None, "how": "Valcon opens it with the app for this kind of file."}
     run = facts.get("run", "")

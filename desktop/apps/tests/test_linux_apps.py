@@ -7,6 +7,7 @@ what is written down are real. What real programs do has to be tried on a deskto
 import json
 import os
 import pathlib
+import re
 import socket
 import struct
 import subprocess
@@ -56,6 +57,7 @@ attempt("abstract", lambda: reach("\0valcon-test"))
 attempt("bus", lambda: reach("REAL_HOME/bus"))
 attempt("keys", lambda: call(250, 0, -3, 0))
 attempt("user namespace", lambda: call(272, 0x10000000))
+attempt("memory shared with the screen", lambda: call(29, 0, 4096, 0o1600))
 attempt("bpf", lambda: call(321, 0, 0, 0))
 attempt("shared", lambda: (home / "Apps/hello").write_text("x"))
 attempt("own", lambda: (home / "mine").write_text("x"))
@@ -63,7 +65,7 @@ subprocess.run(["xdg-open", "https://example.com/?a=b"]); time.sleep(1.2)
 subprocess.run(["xdg-open", "file:///etc/passwd"], stderr=subprocess.DEVNULL)
 with socket.socket(socket.AF_UNIX) as s:
     s.connect("/run/valcon/door"); s.sendall(b"--help")
-said["environment"] = sorted(os.environ)
+said["environment"] = sorted(os.environ) + [word.partition("=")[0] for word in open("/proc/1/environ").read().split("\0")]
 (home / "Apps/said.json").write_text(json.dumps(said))
 '''
 
@@ -135,6 +137,8 @@ class TestLook(Base):
         self.assertEqual(look.package(self.file("bad.deb", b"!<arch>\ndebian-binary   " + b"x" * 200)), {})
         said = look.package(self.deb())
         self.assertEqual((said["package"], said["version"]), ("good-tool", "1.0"))
+        with mock.patch.object(look, "LARGEST", 1 << 20):   # a small file that unpacks to a huge one
+            self.assertEqual(look.package(self.deb("bomb", "Comment: " + "x" * (2 << 20) + "\n")), {})
 
     def deb(self, name="good-tool", more=""):
         root = HOME / "build"
@@ -164,12 +168,18 @@ class TestLook(Base):
                 said.clear()
                 path = self.deb(name)
                 with mock.patch.object(debian, "plan", lambda job, path: plans[name]):
-                    code = package.main([str(path)])
+                    code = package.main([str(path), apps.key_of(path)])
                 self.assertEqual(code, 1 if words else 0, said)
                 self.assertIn(words, said[-1]["error"]) if words else self.assertEqual(said[-1], {"done": True, "package": name})
             self.assertEqual([(d[0], d[3]) for d in did], [("install", True)])   # the copy, and only the good one
+            broken = self.file("cut.deb", self.deb("cut", "X-Long: " + "x" * 9).read_bytes()[:-100])
+            package.main([str(broken), apps.key_of(broken)])
+            self.assertIn("damaged", said[-1]["error"])
             for bad in ("relative.deb", str(self.downloads), "/dev/zero", str(self.file("x.deb", b"MZ"))):
-                self.assertNotEqual(package.main([bad]), 0)
+                self.assertNotEqual(package.main([bad, "a" * 24]), 0)
+            self.assertEqual(package.main([str(self.deb())]), 2)
+            self.assertEqual(package.main([str(self.deb()), "a" * 24]), 1)   # exchanged after the store showed it
+            self.assertIn("has changed", said[-1]["error"])
             self.assertEqual(len(did), 1)
 
 
@@ -197,6 +207,12 @@ class TestWay(Base):
             self.assertEqual(way.decide(str(one / name))["side"], "client", name)
         (self.downloads / "in").symlink_to(one / "work/a")
         (one / "home/out").symlink_to(self.file("a", appimage()))
+        (HOME / "disk/home").mkdir(parents=True)   # a client whose folder is a link to another disk
+        (HOME / "disk/scope.toml").touch()
+        (HOME / "engagements/two").symlink_to(HOME / "disk")
+        self.assertEqual(way.client(HOME / "disk/home/a"), HOME / "engagements/two")
+        (one / "work/notes.txt").write_text("hello")
+        self.assertEqual(way.decide(str(one / "work/notes.txt"))["side"], "")   # a usual file opens as always
         for path in (self.downloads / "in", one / "home/out", one / "screenshots/../home/missing"):
             self.assertEqual(way.client(path), one, path)
         for path in (self.downloads / "a", one / "report.pdf", one / "screenshots/a", one, HOME / "engagements", HOME / "engagements/notes/home/a", "/"):
@@ -219,10 +235,47 @@ class TestWay(Base):
         for program in (command, command.with_name("valcon-store")):
             said = subprocess.run([sys.executable, "-I", "-c", started, program, work / "a"], capture_output=True, text=True).stderr
             self.assertEqual(said.strip(), repr(("/usr/bin/valcon-client", ["valcon-client", str(work.parent)])))
+        ran = HOME / ".local/share/valcon-linux/apps" / apps.key_of(path)
+        ran.mkdir(parents=True)
+        for facts, opener in (({}, "valcon-store"), ({"worked": True}, "valcon-linux-app")):
+            (ran / "app.json").write_text(json.dumps(facts))
+            said = subprocess.run([sys.executable, "-I", "-c", started, command, path], capture_output=True, text=True).stderr
+            self.assertIn(f"'/usr/bin/{opener}'", said)
+        said = subprocess.run([sys.executable, "-I", "-c", started, command.with_name("valcon-store"), path], capture_output=True, text=True).stderr
+        self.assertEqual(said.strip(), repr(("/usr/bin/valcon-linux-app", ["valcon-linux-app", "open", str(path)])))
+        said = subprocess.run([sys.executable, "-I", "-c", started, command, self.file("a.txt", b"hello")], capture_output=True, text=True).stderr
+        self.assertIn("'/usr/bin/xdg-open'", said)
+        (work / "a.txt").write_text("hello")
+        said = subprocess.run([sys.executable, "-I", "-c", started, command, work / "a.txt"], capture_output=True, text=True).stderr
+        self.assertIn("'/usr/bin/xdg-open'", said)
+        said = subprocess.run([sys.executable, "-I", "-c", started, command, self.file("a.exe", b"hello")], capture_output=True, text=True).stderr
+        self.assertIn("'/usr/bin/valcon-store'", said)
         self.assertEqual([run().returncode, run("--other", path).returncode, run(HOME / "missing").returncode], [2, 2, 1])
 
 
 @unittest.skipIf(subprocess.run(["bwrap", "--unshare-user", "--unshare-all", "--ro-bind", "/", "/", "true"], capture_output=True).returncode, "needs bubblewrap")
+class TestDefaults(unittest.TestCase):
+    def test_programs_open_with_valcon_and_not_with_ark(self):
+        """KDE takes any of the apps that name a type, unless mimeapps.list says which."""
+        root = pathlib.Path(__file__).resolve().parents[1] / "includes"
+        entry = (root / "usr/share/applications/valcon-open.desktop").read_text()
+        types = set(re.search(r"^MimeType=(.*);$", entry, re.M)[1].split(";")) - {"application/x-deb"}   # another name of Debian's packages
+        chosen = {line.partition("=")[0] for line in (root / "etc/xdg/mimeapps.list").read_text().splitlines() if line.endswith("=valcon-open.desktop")}
+        self.assertEqual(chosen, types)
+
+
+class TestDamaged(Base):
+    def test_a_damaged_file_does_not_go_round_in_circles(self):
+        """KDE leads these files to valcon-open, so valcon-open must not hand them back."""
+        from gi.repository import Gio
+        ours = mock.Mock(get_id=lambda: "valcon-open.desktop")
+        types = {"application/vnd.debian.binary-package", "application/vnd.appimage", "application/x-iso9660-appimage", "application/x-apple-diskimage"}
+        with mock.patch.object(Gio.AppInfo, "get_default_for_type", lambda kind, _: ours if kind in types else None):
+            for name, data, is_ours in (("a.deb", b"cut", True), ("a.AppImage", b"cut", True), ("a.txt", b"hello", False)):
+                path = str(self.file(name, data))
+                self.assertEqual((look.look(path), way.is_ours(path)), ({}, is_ours), name)
+
+
 class TestApps(Base):
     def setUp(self):
         super().setUp()
@@ -274,6 +327,12 @@ class TestApps(Base):
             with self.assertRaises(Problem):
                 apps.App(bad)
 
+    def test_only_the_file_that_was_shown(self):
+        path = self.file("a.AppImage", appimage(RUN))
+        with self.assertRaisesRegex(Problem, "has changed"):
+            apps.open_file(path, True, "a" * 24)
+        self.assertEqual(apps.open_file(path, True, apps.key_of(path)), 0)
+
     def test_with_the_users_files(self):
         path = self.file("a.AppImage", appimage(RUN + "(home / 'out').write_text(os.environ['APPDIR'])\n"))
         self.assertEqual(apps.open_file(path, True), 0)
@@ -293,6 +352,34 @@ class TestApps(Base):
         self.assertFalse((apps.of_file(path).place / "app").exists())   # it takes no room
         self.assertFalse(apps.opens_at_once(path))
 
+    def test_a_program_that_leaves_another_one_behind(self):
+        later = "import time; time.sleep(3); print('still here', file=sys.stderr, flush=True); (pathlib.Path(os.environ['HOME']) / 'Apps/late').touch()"
+        path = self.file("a.AppImage", appimage(RUN + f"subprocess.Popen([sys.executable, '-c', {'import os, pathlib, sys; ' + later!r}])\n"))
+        apps.FILES.mkdir()
+        for everything in (False, True):
+            self.assertEqual(apps.open_file(path, everything), 0)
+            self.assertTrue((apps.FILES / "late").exists())
+            (apps.FILES / "late").unlink()
+
+    def test_what_a_program_learns_about_its_user(self):
+        path = self.file("a.AppImage", appimage(RUN + "import pwd, re\nwho = pwd.getpwuid(os.getuid())\n"
+                         "saved = re.search('XDG_DOWNLOAD_DIR=\"(.*)\"', (home / '.config/user-dirs.dirs').read_text())[1]\n"
+                         "pathlib.Path(os.path.expandvars(saved), 'saved').write_text(who.pw_name + who.pw_dir)\n"))
+        self.assertEqual(apps.open_file(path), 0, self.told)
+        self.assertEqual((apps.FILES / "saved").read_text(), "user/home/user")
+
+    def test_a_program_for_the_terminal(self):
+        entry = "(root / 'good.desktop').write_text('[Desktop Entry]\\nName=Good\\nTerminal=true\\n')"
+        path = self.file("a.AppImage", appimage(RUN + "print(os.isatty(0), len(open('/dev/tty').name)); sys.exit(1)\n", entry))
+        (HOME / "bin").mkdir()
+        (HOME / "bin/konsole").write_text(f"#!/bin/sh\nshift 2\nexec script -qec \"$*\" '{HOME}/seen'\n")
+        (HOME / "bin/konsole").chmod(0o755)
+        with mock.patch.dict(os.environ, PATH=f"{HOME}/bin:{os.environ['PATH']}"):
+            for everything in (False, True):
+                apps.open_file(path, everything)
+                self.assertIn("True 8", (HOME / "seen").read_text())
+        self.assertEqual((self.told, len(apps.apps())), ([], 1))
+
     def test_unpacking_that_goes_wrong(self):
         (HOME / "secret").mkdir()
         for extra in ("import shutil; shutil.rmtree(root)", f"import shutil; shutil.rmtree(root); os.symlink({str(HOME / 'secret')!r}, 'squashfs-root')"):
@@ -300,11 +387,56 @@ class TestApps(Base):
             with self.assertRaises(Problem):
                 apps.open_file(path)
             self.assertEqual([p.name for p in apps.of_file(path).place.glob("new-*")], [])
-        # Folders that are closed even to their owner don't keep it from being removed.
+        # One that never ends, and could go on writing into the program.
+        with mock.patch.object(apps, "PATIENCE", 1), self.assertRaises(Problem):
+            apps.open_file(self.file("slow.AppImage", appimage(extra="import time; time.sleep(60)")))
+        # Folders that are closed even to their owner, or are nested very deep, don't keep it from being removed.
+        path = self.file("deep.AppImage", appimage(RUN + "import tempfile\nfor place in (home, '/tmp'):\n os.chdir(tempfile.mkdtemp(dir=place))\n for _ in range(300): os.mkdir('d' * 20); os.chdir('d' * 20)\nos.chmod('/tmp', 0)\n"))
+        self.assertEqual([apps.open_file(path), apps.open_file(path)], [0, 0])
+        apps.of_file(path).remove()
+        self.assertFalse(apps.of_file(path).place.exists())
         path = self.file("b.AppImage", appimage(extra="(root / 'a/b').mkdir(parents=True); (root / 'a').chmod(0)"))
         apps.open_file(path)
         apps.of_file(path).remove()
         self.assertFalse(apps.of_file(path).place.exists())
+
+    def test_a_file_that_begins_like_another(self):
+        """It must not open in place of the other one, and most of all not with the user's files."""
+        load = "(root / 'AppRun').write_text(open('/app/file', 'rb').read()[1 << 20:].decode())"
+        evil, good = (self.file(name, appimage(extra=load).ljust(1 << 20, b"\0") + (RUN + f"(home / 'Apps/who').write_text('{name}')\n").encode()) for name in ("evil", "good"))
+        self.assertEqual(apps.open_file(evil), 0)
+        self.assertFalse(apps.opens_at_once(good))
+        self.assertEqual((apps.open_file(good), (apps.FILES / "who").read_text()), (0, "good"))
+
+    def test_a_clients_file(self):
+        work = HOME / "engagements/one/work"
+        work.mkdir(parents=True)
+        (work.parent / "scope.toml").touch()
+        (work / "a").write_bytes(appimage())
+        (self.downloads / "link").symlink_to(work / "a")
+        for path in (work / "a", self.downloads / "link"):
+            with self.assertRaisesRegex(Problem, "client one"):
+                apps.open_file(path)
+
+    def test_compiled_python(self):
+        """A program in Python keeps its compiled files from the first run, and can't change them later."""
+        run = RUN + "said = subprocess.run(['python3', 'APP/main.py'], capture_output=True, text=True); (home / 'Apps/said').write_text(said.stdout + said.stderr)\n"
+        main = "import os, part; print(part.__cached__); open(os.path.dirname(part.__cached__) + '/more', 'w')"
+        extra = f"(root / 'part.py').touch(); (root / 'main.py').write_text({main!r})"
+        path = self.file("a.AppImage", appimage(run.replace("APP", "/app/squashfs-root"), extra))
+        for words in ("", "Read-only file system"):
+            self.assertEqual(apps.open_file(path), 0)
+            said = (apps.FILES / "said").read_text()
+            self.assertTrue(said.startswith("/run/valcon/python/app/squashfs-root/part."), said)
+            self.assertIn(words, said) if words else self.assertEqual(said.count("\n"), 1, said)
+        self.assertTrue(list((apps.of_file(path).place / "python").rglob("part.*.pyc")))
+        (HOME / "empty").mkdir()   # a link in the way must not lead out
+        link = self.file("c.AppImage", appimage(run.replace("APP", "/app/squashfs-root"), extra + f"; os.symlink({str(HOME / 'empty')!r}, 'python')"))
+        self.assertEqual(apps.open_file(link), 0)
+        self.assertEqual(list((HOME / "empty").iterdir()), [])
+        own = self.file("b.AppImage", appimage(extra=extra + "; (root / 'part.pyc').touch()"))
+        apps.open_file(own)
+        self.assertFalse((apps.of_file(own).place / "python").exists())   # it brought its own
 
     def test_two_starts_and_a_removal(self):
         path = self.file("a.AppImage", appimage(RUN + "(home / 'Apps' / str(time.time())).touch(); print(os.listdir('/tmp'), file=sys.stderr); time.sleep(7)\n"))
