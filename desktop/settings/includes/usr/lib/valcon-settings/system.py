@@ -52,7 +52,9 @@ def run(*command, check=True, give=None, timeout=60):
         raise NoAnswer(f"{command[0]} did not answer in time.") from None
     if check and done.returncode:
         said = (done.stderr.strip() or done.stdout.strip()).splitlines()
-        raise Failed(said[-1] if said else f"{command[0]} failed.")
+        if said and said[-1] == "Error: NetworkManager is not running.":
+            raise Failed("The network service is not running. “Fix it” on the page Internet starts it again.")
+        raise Failed(said[-1].removeprefix("Error: ") if said else f"{command[0]} failed.")
     return done.stdout.rstrip("\n")
 
 

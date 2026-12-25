@@ -13,10 +13,10 @@ SPANS = (("off", "Off"), (60, "For 1 hour"), (240, "For 4 hours"), ("morning", "
 
 def quiet_until():
     """The end of "do not disturb", or None. Plasma keeps it as year,month,day,hour,minute,second."""
-    parts = [int(float(part)) for part in read(FILE, "DoNotDisturb", "Until").split(",") if part.strip()]
-    if len(parts) < 6:
+    try:
+        end = datetime.datetime(*(int(float(part)) for part in read(FILE, "DoNotDisturb", "Until").split(",")[:6]))
+    except (ValueError, TypeError, OverflowError):     # nothing there, or no date
         return None
-    end = datetime.datetime(*parts[:6])
     return end if end > datetime.datetime.now() else None
 
 

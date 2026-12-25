@@ -926,6 +926,12 @@ bool Window::write(Document *document, const QUrl &url)
 {
 	if (m_saving)
 		return false;
+	/* KTextEditor writes a new file beside the old one and swaps them. Where that fails it writes over the old one
+	 * instead, and on a full disk that leaves an empty file. */
+	if (url.isLocalFile() && !Disk::room(url.toLocalFile(), document->text().toUtf8().size())) {
+		say(s("“%1” is not saved, because the disk is full. The file is still as it was. Make some room, then save again.").arg(Look::plain(url.fileName(), 60)));
+		return false;
+	}
 	m_saving = document;	// it must not go away until this is over, and a password can take a while
 	const bool own = url == document->url();
 	Rights rights;

@@ -7,6 +7,7 @@
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
+  name NAME                  rename the computer
   controllers on|off         let Steam change what controllers do, which lets every program type
 """
 import os
@@ -22,6 +23,7 @@ os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
+HOSTS = pathlib.Path("/etc/hosts")
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
 LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
     "multi-user.target.wants/avahi-daemon.service", "sockets.target.wants/avahi-daemon.socket", "dbus-org.freedesktop.Avahi.service")]
@@ -120,6 +122,25 @@ def typing(kind):
         run(*command)
 
 
+def rename(name):
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name):
+        sys.exit("Use letters, digits and hyphens, with a letter or digit at both ends.")
+    # First the name's own address, or sudo and others look for the new name on the network and complain.
+    lines = HOSTS.read_text().splitlines() if HOSTS.exists() else ["127.0.0.1 localhost"]
+    own = [i for i, line in enumerate(lines) if line.split()[:1] == ["127.0.1.1"]]
+    if own:
+        old = os.uname().nodename
+        _address, *names = lines[own[0]].partition("#")[0].split()
+        lines[own[0]] = " ".join(["127.0.1.1", name, *(n for n in names if n not in (old, name) and not n.startswith(old + "."))])
+    else:
+        lines.append(f"127.0.1.1 {name}")
+    new = HOSTS.with_name(".hosts.valcon")
+    new.write_text("\n".join(lines) + "\n")
+    new.chmod(0o644)
+    new.replace(HOSTS)
+    run("hostnamectl", "set-hostname", name)
+
+
 def controllers(state):
     if state == "on":
         CONTROLLERS.write_text(pathlib.Path("/usr/share/valcon-settings/steam-controllers.rules").read_text())
@@ -146,14 +167,14 @@ def controllers(state):
 
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
-            ("typing", 1): typing, ("controllers", 1): controllers}
+            ("typing", 1): typing, ("name", 1): rename, ("controllers", 1): controllers}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
           "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING),
           "controllers": ("on", "off")}
 
 if __name__ == "__main__":
     name, args = (sys.argv + [""])[1], sys.argv[2:]
-    if (name, len(args)) not in COMMANDS or args[0] not in VALUES[name]:
+    if (name, len(args)) not in COMMANDS or args[0] not in VALUES.get(name, args):
         sys.exit(__doc__)
     if os.geteuid():
         sys.exit("This needs administrator rights.")
