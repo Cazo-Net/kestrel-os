@@ -121,7 +121,10 @@ def read(path):
     if len(data) > LARGEST:
         raise Unknown("This file is too large for a Wi-Fi certificate or profile.")
     if b"EAPIdentityProvider" in data:
-        found = from_profile(data)
+        try:
+            found = from_profile(data)
+        except ValueError:   # a number or a certificate in it is none
+            raise Unknown("This file is damaged. Download it again.") from None
     elif b"Config.eap_outer" in data:
         found = from_script(data.decode("utf-8", "replace"))
     else:

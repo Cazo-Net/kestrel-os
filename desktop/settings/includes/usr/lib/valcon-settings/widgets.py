@@ -125,7 +125,9 @@ class Tabs(Segments):
         """room is what is best around the words, and width is how much all tabs may take."""
         measure = QFontMetrics(QApplication.font())
         spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
-        room = max(8, min(room, spare // max(1, len(self.options))))
+        fitting = spare // max(1, len(self.options))
+        if fitting >= 8:     # or they stand in two lines, with all the room around them
+            room = min(room, fitting)
         if room != self.room:
             open_one = self.value() if self.at >= 0 else None
             self.room = room

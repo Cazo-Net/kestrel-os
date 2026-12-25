@@ -83,7 +83,7 @@ class Files(unittest.TestCase):
     def test_other_files(self):
         self.assertIn("BEGIN CERTIFICATE", company.read(file(CERTIFICATE))["certificate"])
         self.assertIn("BEGIN CERTIFICATE", company.read(file(ssl.PEM_cert_to_DER_cert(CERTIFICATE)))["certificate"])
-        for words in ("Hello", "", b"\x30\x82junk", "Config.eap_outer = ", "<EAPIdentityProvider", "x" * (company.LARGEST + 1)):
+        for words in ("Hello", "", b"\x30\x82junk", "Config.eap_outer = ", "<EAPIdentityProvider", PROFILE.replace("<Type>21", "<Type>x"), PROFILE.replace("base64\">", "base64\">A"), "x" * (company.LARGEST + 1)):
             with self.assertRaises(company.Unknown):
                 company.read(file(words))
 
