@@ -2,7 +2,7 @@
 import hashlib
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import (QColor, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor,
                            QTextOption)
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QTextBrowser, QWidget
@@ -314,6 +314,7 @@ class Facts(QWidget):
 
 class Preview(QTextBrowser):
     """A report as the program will read it. It loads nothing, and its links do nothing."""
+    text = ""
 
     def __init__(self):
         super().__init__()
@@ -330,7 +331,13 @@ class Preview(QTextBrowser):
     def loadResource(self, _kind, _name):
         return None
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and self.text:
+            self.show_text(self.text)       # the links have the color of the text, which is another one now
+
     def show_text(self, text):
+        self.text = text
         page = self.document()
         page.setMarkdown(text, page.MarkdownFeature.MarkdownNoHTML | page.MarkdownFeature.MarkdownDialectGitHub)
         plain, block = self.palette().color(QPalette.ColorRole.Text), page.begin()

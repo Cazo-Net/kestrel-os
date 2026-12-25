@@ -10,6 +10,7 @@
 #include <QEvent>
 #include <QHeaderView>
 #include <QItemDelegate>
+#include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
 #include <QProxyStyle>
@@ -161,6 +162,28 @@ private:
     }
 };
 
+// Qt writes the color of a link into the text when it reads it, so after a change of the theme it reads it again.
+class LinkColor : public QObject
+{
+    Q_OBJECT
+
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() == QEvent::PaletteChange) {
+            const auto label = static_cast<QLabel *>(object);
+            const QString text = label->text();
+            if (text.contains(QLatin1String("<a "), Qt::CaseInsensitive) && label->textFormat() != Qt::PlainText) {
+                label->setText(text + QLatin1Char(' '));    // the same text would change nothing
+                label->setText(text);
+            }
+        }
+        return false;
+    }
+};
+
 // The rows in the open list of a combo box.
 class ChoiceDelegate : public QItemDelegate
 {
@@ -231,6 +254,9 @@ public:
         }
         if (widget->inherits("KDEPrivate::KPageListView") && !widget->findChild<PageList *>(Qt::FindDirectChildrenOnly)) {
             new PageList(widget);
+        }
+        if (qobject_cast<QLabel *>(widget)) {
+            widget->installEventFilter(&m_links);
         }
         // Gwenview brings a palette of its own, with KDE's light blue behind the folder's address.
         if (widget->inherits("KUrlNavigator") && widget->parentWidget() && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
@@ -858,6 +884,8 @@ private:
         }
         part(painter, rect, dragged ? look.accent : look.layer(over ? .5 : look.hover ? .38 : .26), Qt::NoBrush, thick / 2);
     }
+
+    LinkColor m_links;
 };
 
 class ValconStylePlugin : public QStylePlugin
