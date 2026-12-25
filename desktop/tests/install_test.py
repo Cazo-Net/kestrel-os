@@ -704,7 +704,8 @@ def main():
         rc, out = vm.sh(rules)
         check("AppArmor has the rules of then", rules_then == out != rules_later, f"then {rules_then[:12]}, later {rules_later[:12]}, now {out[:12]}")
         end = time.time() + 60 * SLOW
-        while not (said := vm.find("Valcon went back")) and time.time() < end:
+        # Without the name: the text reader takes the c of Valcon for an e in this font.
+        while not (said := vm.find("went back")) and time.time() < end:
             time.sleep(3)
         vm.screenshot("24-message-after-going-back")
         check("A message on the desktop says so", said, vm.sh(f"ls /run/user/$(id -u {USER})/valcon-undo-told")[1])
@@ -727,7 +728,7 @@ def main():
         vm.qmp("system_reset")
         time.sleep(30 * SLOW)
         vm.qmp("system_reset")
-        vm.wait_text("Valcon did not start", timeout=60)
+        vm.wait_text("did not start", timeout=60)  # without the name, see above
         check("After a start that failed, the menu offers the way back", True)
         vm.screenshot("26-after-a-failed-start")
         for key in ("down", "down", "ret"):
