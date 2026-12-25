@@ -33,6 +33,7 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cup
                "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containerd", "var/lib/containers",
                "var/lib/docker", "var/lib/fprint", "var/lib/gems", "var/lib/incus", "var/lib/lxc", "var/lib/machines",
                "etc/apt/apt.conf.d/99valcon-settings",  # whether updates install by themselves
+               "etc/apt/apt.conf.d/98valcon-proxy",     # the rest of this setting is in the home folder
                # What was closed since then must not open again.
                "etc/firewalld", "etc/iptables", "etc/nftables.conf", "etc/samba", "etc/sddm.conf.d/kde_settings.conf",
                "etc/ssh", "etc/ufw", "etc/valcon-privacy", "var/lib/samba", "var/lib/valcon-security",

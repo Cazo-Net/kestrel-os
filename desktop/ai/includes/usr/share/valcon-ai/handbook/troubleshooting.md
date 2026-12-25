@@ -89,6 +89,10 @@ Valcon asks which screen or window you want to share. If that question didn't co
 - `nmcli device` lists the network card. If there is no line with `wifi`, Valcon has no driver for it. A cable or a phone on USB helps meanwhile. Send us the line of `lspci -k` or `lsusb` that names it.
 ### The network wants a sign-in
 Hotels, trains and cafés show a page first. Valcon notices most of them, and a message has a button for the page. If none appears, choose Sign in in Settings, Internet. While the page is open, the VPN and its block rest, for ten minutes at most.
+### The Wi-Fi wants a user name, such as eduroam
+Settings, Internet, Connect beside the network. Get the file from cat.eduroam.org, for Linux, and choose Use a file. Valcon only reads it. The file says how to recognize the real network, so nobody else gets your password. A company gives you a certificate or the name of its server instead.
+### Nothing works in the company's network without a proxy
+Turn on Advanced settings, then Internet, Proxy, Change. Turn it off again in other networks.
 ### The internet is slow
 Choose Test beside Slow internet? in Settings, Internet. It says whether the way to your router or the way after it is slow.
 ### No name is found

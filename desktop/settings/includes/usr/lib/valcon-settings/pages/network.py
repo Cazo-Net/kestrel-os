@@ -3,17 +3,22 @@ import grp
 import json
 import os
 import pathlib
+import pwd
 import re
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
 
+import company
 import fixes
+import netdialogs
+import proxy
 import speed
-from system import Failed, has, open_app, open_module, run
+from system import Failed, as_admin, has, open_app, run
 from widgets import Choice, Page, Row, Switch, button, text
 
 RFKILL = "/usr/sbin/rfkill"
 HOTSPOT = "Valcon hotspot"
+COMPANY = "/usr/lib/valcon-settings/company.py"
 
 
 def fields(line):
@@ -28,7 +33,7 @@ def nm(*args, **options):
 
 def devices():
     return [dict(zip(("name", "kind", "state", "connection"), row))
-            for row in nm("-f", "DEVICE,TYPE,STATE,CONNECTION", "device") if row[1] in ("wifi", "ethernet", "gsm")]
+            for row in nm("-f", "DEVICE,TYPE,STATE,CONNECTION", "device") if row[1] in ("wifi", "ethernet", "gsm", "bt")]
 
 
 def wifi_on():
@@ -99,6 +104,39 @@ def join(name, password=None, hidden=False):
         raise
 
 
+def join_company(wish):
+    """Connect to a network with a user name."""
+    if not may_share():
+        wish["private"] = pwd.getpwuid(os.getuid()).pw_name
+    try:
+        run("python3", "-I", COMPANY, give=json.dumps(wish), timeout=90)
+    except Failed as problem:
+        if str(problem) != "refused":
+            raise
+        name = wish["network"] or "The network"
+        raise Failed(f"{name} did not let this computer in. Check the user name and password. " + (
+            "If they are right, this may not be the real network, or its certificate or server has another name than you chose. Your password "
+            "was not given to a network that failed the check." if wish["check"] else "")) from None
+
+
+def add_vpn(wish):
+    if wish["vpn"] in ("ikev2", "l2tp") and not netdialogs.installed(wish["vpn"]):
+        as_admin("vpn", wish["vpn"])
+    run("python3", "-I", COMPANY, give=json.dumps({**wish, "owner": pwd.getpwuid(os.getuid()).pw_name}))
+
+
+def password_of(uuid):
+    """(network, password) of a saved network, for a code that phones read."""
+    said = run("nmcli", "-e", "no", "--show-secrets", "-g", "802-11-wireless.ssid,802-11-wireless-security.key-mgmt,802-11-wireless-security.psk",
+               "connection", "show", uuid).split("\n")
+    name, kind, password = (said + ["", "", ""])[:3]
+    if kind in ("wpa-psk", "sae") and not password:
+        raise Failed("The password of this network could not be read.")
+    if kind not in ("", "none", "wpa-psk", "sae"):
+        raise Failed("Everyone has a password of their own in this network, so it can't be shared.")
+    return name, password
+
+
 def known(state):
     """{network: uuid} of the saved Wi-Fi networks. The one in use can be saved under another name than its own, so its
     adapter tells which it is."""
@@ -119,7 +157,7 @@ def rejoin(name, uuid):
 
 def details(uuid):
     keys = ("connection.id", "connection.metered", "connection.autoconnect", "802-11-wireless.cloned-mac-address",
-            "ipv4.dns", "ipv4.ignore-auto-dns", "ipv6.method")
+            "ipv4.dns", "ipv4.ignore-auto-dns", "ipv6.method", "ipv4.method")
     found = {}
     for row in nm("-f", ",".join(key for key in keys), "connection", "show", uuid):
         found[row[0]] = ":".join(row[1:])
@@ -128,7 +166,7 @@ def details(uuid):
 
 def addresses(device):
     found = {}
-    for row in nm("-f", "GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS", "device", "show", device):
+    for row in nm("-f", "GENERAL.HWADDR,GENERAL.METERED,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS", "device", "show", device):
         kind = row[0].split("[")[0]
         found.setdefault(kind, []).append(":".join(row[1:]))
     return {kind: ", ".join(value for value in values if value and value != "--") for kind, values in found.items()}
@@ -155,16 +193,17 @@ def set_notice(on):
         NOTICE_OFF.touch()
 
 
-def vpns():
-    """[(name, uuid, on)] of the saved VPNs."""
-    return [(row["name"], row["uuid"], row["active"] == "yes") for row in saved() if row["kind"] in ("vpn", "wireguard")]
-
-
 def turn_vpn(name, uuid, on):
-    if has("valcon-privacy"):
-        run("valcon-privacy", *(("on", name) if on else ("off",)))
-    else:
-        run("nmcli", "--wait", "60", "connection", "up" if on else "down", uuid)
+    """A VPN that is not one of the privacy switch, such as a company's."""
+    if on and has("valcon-privacy") and privacy("status").get("block") not in ("off", None):
+        raise Failed("The block in Privacy settings lets only its own VPN through. Turn the block off first.")
+    try:
+        # Long enough to sign in on the company's page
+        run("nmcli", "--wait", "170" if on else "20", "connection", "up" if on else "down", uuid, timeout=180)
+    except Failed as problem:
+        if on:
+            raise Failed(f"{name} did not connect. Check the user name and password, and the VPN's address.") from problem
+        raise
 
 
 class Password(QDialog):
@@ -201,8 +240,7 @@ class Network(Page):
     note = "Wi-Fi, cable, VPN and sharing your connection."
     words = "internet wifi wi-fi wireless ethernet lan cable online connection"
     fix = ("No internet?", "wifi wi-fi offline slow connection lost", fixes.network)
-    more = (("kcm_networkmanagement", "All details of every connection"), ("kcm_proxy", "Proxy"),
-            ("kcm_netpref", "Connection timeouts"), ("kcm_webshortcuts", "Web search keywords"))
+    more = (("kcm_networkmanagement", "All details of every connection"), ("kcm_netpref", "Connection timeouts"), ("kcm_webshortcuts", "Web search keywords"))
 
     def build(self):
         card = self.card()
@@ -211,17 +249,22 @@ class Network(Page):
         self.flight = card.row("Flight mode", "Turns off Wi-Fi, Bluetooth and mobile data.", Switch(), words="airplane radio")
         self.flight.control.chosen.connect(lambda on: self.do(lambda: set_flight_mode(on)))
         self.cable = card.row("Cable", "", words="ethernet wired lan")
+        self.phone = card.row("Phone or modem", "", button("Connect", self.join_phone), words="bluetooth tethering hotspot mobile data")
         self.traffic = card.row("Live traffic", "Which programs use the network, and how much.",
                                 button("Open", lambda: self.do(lambda: open_app("valcon-monitor", "--traffic"))), words="speed bandwidth usage")
         self.traffic.set_available(has("valcon-monitor"))
         self.range = self.card("Networks in range")
         self.other = self.card()
         self.other.row("Hidden network", "Connect to one that does not show its name.", button("Connect", self.join_hidden), words="ssid", advanced=True)
+        self.away = self.card("Saved networks")
         self.vpn = self.card("VPN")
         self.vpn_status = self.vpn.row("VPN", "", words="private tunnel wireguard openvpn")
+        self.card().row("VPN of a company or university", "Cisco AnyConnect, GlobalProtect, FortiClient, Ivanti, F5, IKEv2, L2TP or a file.",
+                      button("Add", self.add_company_vpn), words="openconnect ipsec juniper pulse palo alto fortinet work office remote ovpn import")
+        self.others = self.card("Your company's VPNs")
         self.now = self.card("This connection")
         n = self.now
-        self.address = n.row("Addresses", "", words="ip mac gateway dns", advanced=True)
+        self.address = n.row("Addresses", "", button("Change", self.set_address), words="ip mac gateway dns static fixed manual", advanced=True)
         self.metered = n.row("Limited data plan", "Tells programs to download less on this network.", Switch(), words="metered", advanced=True)
         self.metered.control.chosen.connect(lambda on: self.alter("connection.metered", "yes" if on else "no"))
         self.auto = n.row("Connect by itself", "Joins this network whenever it is in range.", Switch(), advanced=True)
@@ -237,6 +280,11 @@ class Network(Page):
         self.dns.control.returnPressed.connect(self.set_dns)
         self.ipv6 = n.row("IPv6", "", Switch(), advanced=True)
         self.ipv6.control.chosen.connect(lambda on: self.alter("ipv6.method", "auto" if on else "disabled"))
+        extra = self.card()
+        self.proxy = extra.row("Proxy", "", button("Change", self.set_proxy), words="company pac server", advanced=True)
+        self.cable_user = extra.row(
+            "Cable that wants a user name", "Some companies and dormitories ask for one also on the cable.",
+            button("Connect", lambda: self.join_with_name("")), words="802.1x ethernet enterprise radius", advanced=True)
         share = self.card()
         self.share = share
         self.hotspot = share.row("Hotspot", "", Switch(), words="tethering access point share", advanced=True)
@@ -247,7 +295,7 @@ class Network(Page):
                    words="hotel captive portal login airport cafe wifi").set_available(has("valcon-privacy"))
         self.notice = signin.row(
             "Notice sign-in pages", "After joining a network, Valcon asks Debian's server for one page, and tells you when the network answers "
-            "in its place.", Switch(), words="hotel captive portal", advanced=True)
+            "in its place, or nobody does.", Switch(), words="hotel captive portal", advanced=True)
         self.notice.set_available(has("valcon-privacy"))
         self.notice.control.chosen.connect(lambda on: self.do(lambda: set_notice(on)))
         self.names = signin.row(
@@ -270,10 +318,10 @@ class Network(Page):
         if self.scans % 3 == 0:
             run("nmcli", "device", "wifi", "rescan", check=False)   # refused when the last one was seconds ago
         self.scans += 1
-        state = {"devices": devices(), "saved": saved(), "flight": flight_mode()}
+        state = {"devices": devices(), "saved": saved(), "flight": flight_mode(), "proxy": proxy.now()}
         state["wifi"] = wifi_on() if any(d["kind"] == "wifi" for d in state["devices"]) else None
         state["range"] = networks() if state["wifi"] else []
-        active = next((d for kind in ("wifi", "ethernet", "gsm") for d in state["devices"]
+        active = next((d for kind in ("wifi", "ethernet", "gsm", "bt") for d in state["devices"]
                        if d["kind"] == kind and d["state"] == "connected"), None)
         if active:
             uuid = run("nmcli", "-g", "GENERAL.CON-UUID", "device", "show", active["name"])
@@ -281,10 +329,13 @@ class Network(Page):
         if has("valcon-privacy"):
             state["privacy"] = privacy("status")
             state["names"] = run("valcon-privacy", "names")
+        others = [row for row in state["saved"] if row["kind"] in ("vpn", "wireguard")]
+        own = {row["uuid"] for row in json.loads(run("valcon-privacy", "list", "--json") or "[]")} if others and has("valcon-privacy") else set()
+        state["vpns"] = [row for row in others if row["uuid"] not in own]
         shared = next((row for row in state["saved"] if row["name"] == HOTSPOT and row["active"] == "yes"), None)
         if shared:
             state["hotspot"] = dict(zip(("name", "password"), run(
-                "nmcli", "--show-secrets", "-g", "802-11-wireless.ssid,802-11-wireless-security.psk", "connection", "show",
+                "nmcli", "-e", "no", "--show-secrets", "-g", "802-11-wireless.ssid,802-11-wireless-security.psk", "connection", "show",
                 shared["uuid"]).splitlines()))
         return state
 
@@ -300,6 +351,14 @@ class Network(Page):
         self.cable.set_available(cables)
         self.cable.set_note(", ".join("Connected" if d["state"] == "connected" else "No cable" if d["state"] == "unavailable"
                                       else "Not connected" for d in cables))
+        phones = [d for d in state["devices"] if d["kind"] in ("bt", "gsm")]
+        self.phone.set_available(phones)
+        joined_phone = any(d["state"] == "connected" for d in phones)
+        self.phone.set_note("Connected" if joined_phone else "Not connected. Turn on the hotspot of the phone first.")
+        self.phone.control.setVisible(not joined_phone)
+        self.cable_user.set_available(cables)
+        self.proxy.set_note({"off": "None. Some companies want one.", "address": state["proxy"][1], "file": state["proxy"][1]}.get(
+            state["proxy"][0], "Set in another program."))
         self.range.set_available(state["wifi"])
         self.other.set_available(state["wifi"])
         mine = known(state)
@@ -307,6 +366,13 @@ class Network(Page):
         if look != self.shown:   # keep the rows, and the focus, while nothing changed
             self.shown = look
             self.range.replace_rows([self.network_row(n, mine.get(n["name"])) for n in state["range"][:12]])
+        near = {mine[n["name"]] for n in state["range"] if n["name"] in mine}
+        away = [(row["name"], row["uuid"]) for row in state["saved"] if row["kind"] == "802-11-wireless" and row["uuid"] not in near and row["name"] != HOTSPOT]
+        self.away.set_available(state["wifi"] is not None and away)
+        if away != getattr(self, "away_look", None):
+            self.away_look = away
+            self.away.replace_rows([Row(name, "Not in range", button("Forget", lambda u=uuid: self.do(lambda: run("nmcli", "connection", "delete", u))),
+                                        advanced=True, icon="wifi") for name, uuid in sorted(away, key=lambda each: each[0].casefold())])
         self.notice.control.show_value(not NOTICE_OFF.exists())
         self.names.control.show_value(state.get("names", "off"))
         self.dns.set_note("Not asked while private name lookups are on." if state.get("names", "off") != "off" else
@@ -322,7 +388,8 @@ class Network(Page):
     def network_row(self, network, uuid):
         name, security = network["name"], network["security"]
         strength = ("Weak", "Fair", "Good", "Strong")[min(network["signal"] // 25, 3)]
-        parts = ["Connected" if network["used"] else "", f"{strength} signal", security or "Open: others can read what is not encrypted",
+        parts = ["Connected" if network["used"] else "", f"{strength} signal",
+                 "Needs a user name and password" if "802.1X" in security else security or "Open: others can read what is not encrypted",
                  "Saved" if uuid and not network["used"] else ""]
         level = ("00", "40", "60", "100")[min(network["signal"] // 25, 3)]
         if network["used"]:
@@ -331,6 +398,9 @@ class Network(Page):
             act = button("Connect", lambda: self.join_network(name, security, uuid))
         row = Row(name, ", ".join(part for part in parts if part), act, icon=f"network-wireless-{level}" + ("-locked" if security else ""))
         if uuid:
+            if network["used"] and "802.1X" not in security:
+                row.line.insertWidget(row.line.count() - 1, button("Share", lambda: self.do(
+                    lambda: password_of(uuid), lambda found: netdialogs.Share(self, *found).exec())))
             row.line.insertWidget(row.line.count() - 1, button("Forget", lambda: self.do(
                 lambda: run("nmcli", "connection", "delete", uuid))))
         return row
@@ -339,14 +409,49 @@ class Network(Page):
         if uuid:
             self.do(lambda: rejoin(name, uuid), wait=f"Connecting to {name}…")
         elif "802.1X" in security:   # a company network with a user name and a certificate
-            self.do(lambda: open_module("kcm_networkmanagement"),
-                    lambda _: self.say("Networks with a user name are set up in the window that opens: choose Wi-Fi under +."))
+            self.join_with_name(name)
         elif security:
             dialog = Password(self, name)
             if dialog.exec():
                 self.do(lambda: join(name, dialog.secret.text()), wait=f"Connecting to {name}…")
         else:
             self.do(lambda: join(name), wait=f"Connecting to {name}…")
+
+    def join_with_name(self, name):
+        dialog = netdialogs.CompanyNetwork(self, name)
+        if dialog.exec():
+            wish = dialog.wish()
+            self.do(lambda: join_company(wish), wait=f"Connecting to {name or 'the cable'}… This can take half a minute.")
+
+    def join_phone(self):
+        device = next(d["name"] for d in devices() if d["kind"] in ("bt", "gsm"))
+        self.do(lambda: run("nmcli", "--wait", "45", "device", "connect", device), wait="Connecting…")
+
+    def add_company_vpn(self):
+        dialog = netdialogs.CompanyVpn(self)
+        if dialog.exec():
+            wish = dialog.wish()
+            if wish["vpn"] == "file":
+                self.do(lambda: open_app("valcon-privacy", "window"))
+            else:
+                self.do(lambda: add_vpn(wish), lambda _: self.say("The VPN is added. Turn it on under “Your company's VPNs”."), wait="Adding the VPN…")
+
+    def set_proxy(self):
+        dialog = netdialogs.Proxy(self, *proxy.now())
+        if dialog.exec():
+            kind, where = dialog.kind.value(), dialog.where.text()
+            self.do(lambda: proxy.choose(kind, where), lambda said: self.say(said))
+
+    def set_address(self):
+        dialog = netdialogs.Address(self, self.fixed, self.current)
+        if dialog.exec():
+            try:
+                wanted = dialog.settings()
+            except Failed as why:
+                self.say(str(why))
+                self.show_message()
+            else:
+                self.do(lambda: change(self.uuid, *wanted), wait="Changing the address…")
 
     def join_hidden(self):
         dialog = Password(self, "", ask_name=True)
@@ -364,19 +469,24 @@ class Network(Page):
             rows.append(Row(status.get("title", "VPN"), status.get("detail") or "", switch, icon="shield-lock"))
             rows.append(Row("Privacy settings", "Add a VPN, block traffic outside it, and private browsing.",
                             button("Open", lambda: self.do(lambda: open_app("valcon-privacy", "window")))))
-        else:
-            for row in state["saved"]:
-                if row["kind"] in ("vpn", "wireguard"):
-                    switch = Switch(row["name"])
-                    switch.show_value(row["active"] == "yes")
-                    switch.chosen.connect(lambda on, r=row: self.do(lambda: turn_vpn(r["name"], r["uuid"], on)))
-                    rows.append(Row(row["name"], "WireGuard" if row["kind"] == "wireguard" else "VPN", switch, icon="shield-lock"))
-            rows.append(Row("Add a VPN" if not rows else "Add another VPN", "WireGuard, OpenVPN or OpenConnect. Choose + in the window that opens.",
-                            button("Add", lambda: self.do(lambda: open_module("kcm_networkmanagement"))), words="wireguard openvpn import"))
         look = [(row.title_text, row.note.text(), isinstance(row.control, Switch) and row.control.value()) for row in rows]
         if look != getattr(self, "vpn_look", None):
             self.vpn_look = look
             self.vpn.replace_rows(rows)
+        self.vpn.set_available(rows)
+        self.others.set_available(state["vpns"])
+        if state["vpns"] != getattr(self, "others_look", None):
+            self.others_look = state["vpns"]
+            self.others.replace_rows([self.vpn_row(row) for row in state["vpns"]])
+
+    def vpn_row(self, vpn):
+        name, uuid = vpn["name"], vpn["uuid"]
+        switch = Switch(name)
+        switch.show_value(vpn["active"] == "yes")
+        switch.chosen.connect(lambda on: self.do(lambda: turn_vpn(name, uuid, on), wait="Connecting… A window asks for your password." if on else ""))
+        row = Row(name, "On" if vpn["active"] == "yes" else "Off", switch, icon="key")
+        row.line.insertWidget(row.line.count() - 1, button("Remove", lambda: self.do(lambda: run("nmcli", "connection", "delete", uuid))))
+        return row
 
     def show_connection(self, now):
         self.now.set_available(now)
@@ -387,7 +497,11 @@ class Network(Page):
         self.address.set_note("\n".join(f"{label}: {address[key]}" for key, label in (
             ("IP4.ADDRESS", "IPv4"), ("IP6.ADDRESS", "IPv6"), ("IP4.GATEWAY", "Router"), ("IP4.DNS", "DNS"),
             ("GENERAL.HWADDR", "Hardware address")) if address.get(key)))
-        self.metered.control.show_value(chosen.get("connection.metered") == "yes")
+        self.fixed, self.current = chosen.get("ipv4.method") == "manual", address
+        limited = address.get("GENERAL.METERED", "")
+        self.metered.control.show_value(limited.startswith("yes"))
+        self.metered.set_note("Tells programs to download less on this network, and automatic updates wait for another one." +
+                              (" It looks like a phone's network." if limited == "yes (guessed)" else ""))
         self.auto.control.show_value(chosen.get("connection.autoconnect") == "yes")
         self.mac.set_available(now["kind"] == "wifi")
         self.mac.control.show_value({"--": ""}.get(value := chosen.get("802-11-wireless.cloned-mac-address", ""), value))
