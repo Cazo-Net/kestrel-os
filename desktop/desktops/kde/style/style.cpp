@@ -375,12 +375,17 @@ public:
             return headerSection(option, painter, look, widget);
         case CE_HeaderLabel:
             // The names of the columns are quieter than what is in them. The one that sorts the list stands out.
-            if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option); header && header->sortIndicator == QStyleOptionHeader::None) {
-                QStyleOptionHeaderV2 quiet(*header);
-                for (const auto role : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) {
-                    quiet.palette.setColor(role, faded(header->palette.color(role), .68));
+            if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option)) {
+                QStyleOptionHeaderV2 name(*header);
+                if (header->sortIndicator == QStyleOptionHeader::None) {
+                    for (const auto role : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) {
+                        name.palette.setColor(role, faded(header->palette.color(role), .68));
+                    }
                 }
-                return QProxyStyle::drawControl(element, &quiet, painter, widget);
+                if (header->orientation == Qt::Horizontal) {    // Breeze sets them a little further in than the words of the rows below
+                    name.rect.translate(header->direction == Qt::RightToLeft ? 3 : -3, 0);
+                }
+                return QProxyStyle::drawControl(element, &name, painter, widget);
             }
             break;
         case CE_ProgressBar:
@@ -491,11 +496,7 @@ public:
                 break;
             }
         }
-        QRect rect = QProxyStyle::subElementRect(element, option, widget);
-        if (element == SE_HeaderLabel) {    // Breeze sets it a little further in than the words of the rows below
-            option->direction == Qt::RightToLeft ? rect.setRight(rect.right() + 3) : rect.setLeft(rect.left() - 3);
-        }
-        return rect;
+        return QProxyStyle::subElementRect(element, option, widget);
     }
 
     // The round corners need a little more room before the words than Breeze leaves.

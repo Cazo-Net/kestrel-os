@@ -45,7 +45,6 @@ class Tones:
         self.top = self.over(.062) if self.dark else paper
         self.bottom = self.over(.026) if self.dark else mix(paper, self.window, .3)
         self.edge = self.over(.115 if self.dark else .14)
-        self.shine = self.over(.26) if self.dark else paper      # where light falls on an upper edge
 
     def over(self, part):
         """The text's color at this strength over the window's."""
