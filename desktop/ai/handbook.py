@@ -21,29 +21,11 @@ LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p
                     r"|<thead>.*?</thead>| The service is built and not switched on yet\.", re.S)
 # Where the pages are behind the system. Take a line out once the website says it right.
 CORRECTIONS = {
-    "Valcon can't run it as it is. Double-click its installer, and the store shows the same app for Valcon or the closest one.":
-        'Double-click it. Valcon Store shows the same app for Valcon first, if there is one, and "Run it" runs the Windows program '
-        "behind a seal. Drivers, the newest Office and Adobe's programs don't work.",
-    "It never runs the installer.": 'It runs the Windows program only when you press "Run it" or "Run the Windows version".',
-    "With a Windows installer in place of that, it shows the matching app.":
-        "With a Windows program in place of that, it shows the matching app, and can run the file.",
-    "Make the next restart one for games with strict anti-cheat.":
-        "Needs the account for games first. Checks this computer and, if it fits, makes the next restart one for games with strict anti-cheat.",
-    "\n- `gitleaks dir -s .`: Scan a folder that is not a git project at all.": "",  # this version has no "dir"
-    "Wallpaper: one of 15, or your own picture.": "Wallpaper: one of Valcon's, or your own picture.",
-    "An installation needs a disk of 20 GB or more.": "An installation needs a disk of 12 GB or more; 20 GB is better.",
-    "- Disk: 20 GB or more": "- Disk: 12 GB or more; 20 GB is better",
-    "You install the rest with `sudo apt update && sudo apt upgrade`.":
-        'You install the rest in Settings, Security, Updates, "Install all", or with `sudo apt update && sudo apt upgrade`.',
-    " In the version that is being finished": "",
-    "Ctrl+1 to Ctrl+4: Overview, traffic, programs, connections": "Ctrl+1 to Ctrl+5: Overview, traffic, programs, connections, processor",
-    "- Ctrl+R, Ctrl+S: On the traffic page: record, or save a table": "- Ctrl+R, Ctrl+S, Ctrl+H: On the traffic page: record, save a table, history",
-    "Save power, balanced or full speed": "Save power, balanced or full power",
-    "\n### Time and language\n": """
-### Games
-`valcon-settings games`. Game mode, frame limit, frame counter, your games, and "Does my game run?".
-### Time and language
-"""}
+    "Neither comes with a password list: bring your own, or build one. The discovery lists under `/usr/share/seclists/Discovery` are for web paths, not passwords.":
+        "Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials`. You can also bring your own.",
+    "Only the lists for discovery are included. Password lists for John and Hashcat are not.":
+        "The lists for discovery are included, and two of common passwords in `Passwords/Common-Credentials`. rockyou is not.",
+}
 BLOCKS = {"p", "li", "tr", "dt", "h2", "h3", "h4", "pre", "div"}
 
 

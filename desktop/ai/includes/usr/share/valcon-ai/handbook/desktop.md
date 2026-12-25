@@ -71,4 +71,5 @@ It has not been tried with a real phone yet.
 - Meta+L: Lock the screen
 All shortcuts are in a chapter of their own, with the keys in the terminal and in each app.
 ## What is still changing
-The new look — the dock, the thin top bar and the new Start menu — is now the default. For the whole desktop, what is left is a test on real computers.
+The new look — the dock, the thin top bar and the new Start menu — is now the default. What is left for it is a test on more real computers.
+A calmer look, Plume, comes next: dark feathers, warm colors, one bar at the bottom in three pieces, and a Start menu with two columns. This chapter changes when it is finished.

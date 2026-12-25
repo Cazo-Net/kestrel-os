@@ -12,6 +12,7 @@ import socket
 import shutil
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -1097,6 +1098,49 @@ class SettingsTest(unittest.TestCase):
         self.assertNotIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder))
         self.assertIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder, "nvidia driver with secure boot"))
         self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
+
+    def test_answers_word_for_word(self):
+        """What the documentation answers is shown as it stands, and the model is not asked."""
+        folder = ROOT / "usr/share/valcon-ai/knowledge"
+        titles = [s.title for s in knowledge.sections(folder)]
+        for path in sorted((folder.parent / "answers").glob("*.md")):
+            for block in re.split(r"^(?=## )", path.read_text(), flags=re.M)[1:]:
+                title, keywords, body = block.split("\n", 2)
+                with self.subTest(title):
+                    self.assertRegex(title, r"^## .{5,75}$")
+                    self.assertRegex(keywords, "^Keywords: ")
+                    self.assertLessEqual(len(body.strip()), knowledge.WHOLE)
+                    self.assertEqual(titles.count(title[3:]), 1)
+                    self.assertIn(body.strip(), knowledge.answer(title[3:], folder))
+
+        class UI:
+            def stream(self, text): told.append(text)
+            def say(self, text): said.append(text)
+            def ran(self, what): pass
+        for question, answer in (("inspector shows no warnings for an exe from a mail, so it is clean?", "does not mean that a file is safe"),
+                                 ("wheres rockyou.txt here", "rockyou is not included"),
+                                 ("can i encrypt the disk later on", "You choose it once"),
+                                 ("What is client mode?", "[Ss]ealed"),
+                                 ("does valcon have a parental control", "I don't know"),
+                                 ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
+                                 ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),
+                                 ("What is CVE-2021-44228?", None)):
+            with self.subTest(question), tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
+                told, said, fake = [], [], FakeModel((None, "The model."))
+                chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
+                chat.ask(question)
+                self.assertEqual(len(fake.seen), 0 if answer else 1)
+                if answer:
+                    self.assertRegex("".join(told), answer)
+                    self.assertIn(chat_module.MORE, said)
+                    chat.ask("explain")  # now the model, with the same question
+                    self.assertIn(question, fake.seen[0][-1]["content"])
+        # What the model says from memory carries a warning
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
+            for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):
+                said = []
+                chat_module.Chat(FakeModel((None, "Something.")), config.DEFAULTS, UI(), personal=pathlib.Path(d)).ask(question)
+                self.assertEqual(chat_module.MEMORY in said, warned, question)
 
     def test_a_note_with_mistakes(self):
         with tempfile.TemporaryDirectory() as d:

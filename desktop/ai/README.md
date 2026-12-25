@@ -32,8 +32,22 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 
 ## What it knows about Valcon
 
-A small model invents menus and commands when it isn't told them, so the parts that fit a question go to it with the question
-(`knowledge.py`, a keyword search that takes a few milliseconds):
+A small model invents menus and commands when it isn't told them, and it tells even the right part of the documentation wrongly.
+So Valcon looks a question up itself first (`knowledge.py`, a keyword search that takes a few milliseconds):
+
+- **The documentation answers it:** the part is shown word for word with its source, at once and without the model. `explain` after that
+  has the model answer the same question from the same part.
+- **A question about Valcon that nothing fits well:** it says that it doesn't know, names the three nearest parts and where to look.
+- **Everything else goes to the model:** requests, questions about this computer or a file, about games (see below), and general ones.
+  Parts that fit go along with the question. An answer that rests on neither the documentation nor a command's output
+  says that it comes from the model's memory.
+
+How well a part has to fit is set by `SURE` in `knowledge.py`. A higher number means fewer wrong parts and more "I don't know".
+
+What it looks things up in:
+
+- `includes/usr/share/valcon-ai/answers/`: short answers to what people ask most, each a heading, a line of keywords and the answer as the
+  user sees it. **When a part of Valcon changes, correct its answers here too.** Names of buttons must be the ones on the screen.
 
 - `includes/usr/share/valcon-ai/knowledge/`: short notes, written by hand, each under 1,500 bytes. **A new or changed part of Valcon
   needs its line here**, and a question in `test_knowledge`. Any package can add a note.
@@ -114,6 +128,7 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
     python3 tests/question_test.py tests/questions.json   # 81 everyday questions to the real model, about an hour on 4 cores
+                                        # --model FILE.gguf asks another model
     python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
@@ -123,7 +138,7 @@ Results of the last real-model run are in `tests/results/`.
 | Path | Contents |
 | --- | --- |
 | `includes/usr/lib/valcon-ai/` | The assistant, in Python |
-| `includes/usr/share/valcon-ai/` | Model list, chat template and notes about Valcon that the assistant looks things up in |
+| `includes/usr/share/valcon-ai/` | Model list, chat template, and the notes, short answers and documentation that the assistant looks things up in |
 | `includes/etc/valcon-ai/config.toml` | Settings: name, model, effort, context, threads, scan speed |
 | `runtime/build.sh` | Builds llama.cpp's server as a Debian package |
 

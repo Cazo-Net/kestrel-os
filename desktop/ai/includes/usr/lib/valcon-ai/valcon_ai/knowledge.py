@@ -23,6 +23,10 @@ ROOM = 2100   # characters of notes for one question; a computer without a graph
 PIECE = 1100  # the longest part of the handbook that goes along as one
 LEAST = 4.5   # below this score, a part has nothing to do with the question
 NEAR = 0.6   # a part goes along if its score is at least this share of the best one's
+WHOLE = 700   # a part of up to this many characters stays as it is
+SURE = 10    # from this score on, a part is shown to the user as the answer
+BESIDE = 0.85  # the second part is shown too if its score is at least this share of the best one's
+SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
 INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
@@ -101,6 +105,7 @@ class Section:
     heads: frozenset  # the words of the title and the keywords, which count more
     counts: Counter
     length: int
+    page: str = ""    # the page of the website's documentation, or nothing for a note
 
 
 def pairs(found):
@@ -108,13 +113,13 @@ def pairs(found):
     return [f"{a} {b}" for a, b in zip(found, found[1:])]
 
 
-def section(title, body, keywords="", above="", asked=None):
+def section(title, body, keywords="", above="", asked=None, page=""):
     heads = frozenset(words(f"{title} {keywords}"))
     lines = [words(line) for line in [above, title, *body.splitlines()]]
     counts = Counter(w for line in lines for w in line + pairs(line))
     title = f"{above}, {title}" if above else title
     counts.update(set(words((asked or {}).get(title, ""))))
-    return Section(title, body, heads, counts, sum(map(len, lines)))
+    return Section(title, body, heads, counts, sum(map(len, lines)), page)
 
 
 def pieces(text):
@@ -139,6 +144,11 @@ def sections(folder=FOLDER, handbook=None):
         keywords, body = (first[9:], rest) if first.startswith("Keywords:") else ("", body)
         if body.strip():
             found.append(section(title.lstrip("# "), body.strip(), keywords))
+    for path in sorted((folder.parent / "answers").glob("*.md")):  # short answers to what people ask most
+        for block in re.split(r"^(?=## )", path.read_text(errors="replace"), flags=re.M)[1:]:
+            title, _, body = block.partition("\n")
+            keywords, _, body = body.partition("\n") if body.startswith("Keywords:") else ("", "", body)
+            found.append(section(title.lstrip("# "), body.strip(), keywords.removeprefix("Keywords:")))
     handbook = handbook or folder.parent / "handbook"
     try:  # what people say for it: {title: words}
         asked = json.loads((handbook / "words.json").read_text())
@@ -151,7 +161,7 @@ def sections(folder=FOLDER, handbook=None):
             title = head.lstrip("# ")
             if head.startswith("## "):
                 above = title
-            found += [section(title, part.strip(), above="" if title == above else above, asked=asked) for part in pieces(body)]
+            found += [section(title, part.strip(), above="" if title == above else above, asked=asked, page=path.stem) for part in pieces(body)]
     return found
 
 
@@ -194,6 +204,8 @@ def rank(question, folder=FOLDER, before=""):
 def fitting(body, weight):
     """A part without the points of its lists that have little to do with the question. A small model misses the one
     that matters among many, and reading them takes seconds."""
+    if len(body) < WHOLE:
+        return body
     lines = body.splitlines()
     worth = {}
     for i, line in enumerate(lines):
@@ -218,6 +230,44 @@ def lookup(question, folder=FOLDER, before="", room=ROOM):
         chosen.append(f"{s.title}:\n{body}")
         room -= len(body)
     return "\n\n".join(reversed(chosen))
+
+
+def named(s):
+    """Where a part comes from, for the user."""
+    title = s.title.replace(", ", ": ", 1)
+    return f'"{title}", {SITE}{s.page}/' if s.page else f'"{title}"'
+
+
+def answer(question, folder=FOLDER, before=""):
+    """The parts of the documentation that answer a question, word for word and with their source, or nothing if none
+    fits well. The language model has no hand in this: a small one tells even the right part wrongly."""
+    ranked, weight = rank(question, folder, before)
+    asked = set(words(question))
+    if not ranked or ranked[0][0] < SURE and not (asked and asked <= set(words(ranked[0][1].title))):  # a short question scores little
+        return ""
+    shown = [s for score, s in ranked[:2] if score >= ranked[0][0] * BESIDE]
+    return "\n\n".join(f"From Valcon's documentation, {named(s)}:\n\n{fitting(s.body, weight)}" for s in shown)
+
+
+def known(name, folder=FOLDER):
+    """Whether the documentation has every word of a name, such as "rockyou"."""
+    asked = words(name.replace("_", " "))
+    return bool(asked) and all(any(w in s.counts for s in sections(folder)) for w in asked)
+
+
+def titled(question, folder=FOLDER):
+    """Whether one part is about exactly what a question names, such as "client mode"."""
+    asked = set(words(question))
+    return any(asked <= set(words(s.title)) for s in sections(folder)) if asked else False
+
+
+def nearest(question, folder=FOLDER, before=""):
+    """Where to look when no part answers a question."""
+    ranked, _weight = rank(question, folder, before)
+    pages = "".join(f"- {named(s)}\n" for _score, s in ranked[:3])
+    return ("I don't know. Valcon's documentation has nothing that clearly answers this, and I would only be guessing.\n\n"
+            + (f"These parts come nearest:\n{pages}\n" if pages else "")
+            + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
 
 
 def cves(text):

@@ -140,7 +140,7 @@ It needs the internet, and the first time it gets a list of about 115 MB. If an 
 ### A file opens in the wrong app
 Right-click it in Valcon Files, and choose Open With. For all files of a kind: Settings, Apps.
 ### A Windows program doesn't start
-Double-click it. Valcon Store shows the same app for Valcon first, if there is one, and "Run it" runs the Windows program behind a seal. Drivers, the newest Office and Adobe's programs don't work. For games, see below.
+Many run in Valcon Store, but not all of them. Install CAZO's updates first. If it still doesn't start, take the app for Valcon that the store shows. For games, see below.
 ### The backup doesn't run
 - Open Valcon Backup. It says what is missing, mostly the disk or the passphrase.
 - During a game or a heavy scan, no backup starts by itself.
@@ -190,7 +190,7 @@ NVIDIA's driver works with the newest Linux only, not with the older one in the 
 - In a virtual machine, most Windows games don't start, because its graphics card lacks Vulkan.
 - In Steam, right-click the game, Properties, Compatibility, and try another version of Proton.
 ### An online game refuses me
-Its maker doesn't allow Linux, and nothing in Valcon can change that. Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
+Its maker doesn't allow Linux, and nothing in Valcon can change that. Does my game run? in Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
 ### The controller does nothing
 Turn off security mode, because it blocks new USB devices and Bluetooth. Try a cable. The Xbox wireless adapter has no driver in Valcon.
 ### A game stutters

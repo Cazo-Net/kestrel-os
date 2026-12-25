@@ -146,7 +146,13 @@ Make a report writes the crashes and errors of the last seven days into one text
 - Start with the desktop: Which programs open after the login
 Advanced: edit the launcher, every file type, own scripts at the start, what the launcher searches, spelling, folders for downloads and documents.
 ### Games
-`valcon-settings games`. Game mode, frame limit, frame counter, your games, and "Does my game run?".
+`valcon-settings games`
+- Game mode: Starts and ends with each game: full power, the screen stays on, and backups wait
+- Say when it starts: A small message that goes away by itself
+- Frame limit, frame counter: For games in Steam. Right Shift+F12 shows and hides the counter
+- Your games: The games that Valcon found. You can add an app or a file yourself
+- Does my game run?: Looks up the anti-cheat of a game that you play online
+Steam, the account just for games and the graphics driver open from here too.
 ### Time and language
 `valcon-settings language`
 - Time zone: Type a city

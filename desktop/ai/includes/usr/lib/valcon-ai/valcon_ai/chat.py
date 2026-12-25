@@ -76,6 +76,21 @@ PROMISE = re.compile(rf"\b(?:(let me|let's|I will|I'll|I am going to|I'm going t
                      rf"|(would you like me|do you want me|shall I|should I)( to)? {STEP}\b[^\n]*\?)\s*$", re.I)
 CHANGES = re.compile(r"(^|[;&|]\s*)(sudo|su|apt|apt-get|reboot|poweroff|shutdown)\b")  # the sandbox cannot change the system
 RUN = re.compile(r"\W*run[\W_]*(\d+)\W*", re.I)  # "run 1" as a target: the hosts that run 1 printed
+# What only the model can do: something for the user, or a look at this computer. All else is looked up in the documentation first.
+WISH = re.compile(r"\W*(?:(?:please|pls|ok|hey|hi|now|and|then|can you|could you|would you|will you|i want you to)\W+)*(?:just )?"
+                  r"(?:make|set|change|switch|turn|count|read|scan|run|check|analy[sz]e|look at|show|list|find|summari[sz]e|write|draft|explain|tell|"
+                  r"give|open|translate|compare|add|enumerate|inspect|record|search|continue|go on|yes|no|ok|thanks?|thank you)\b", re.I)
+STATE = re.compile(r"\bhow (?:much|many|full|long|big)\b|\bwhich (?:process|program|service|app)\w* (?:is|are|use|run|eat|take)\w*\b|"
+                   r"\b(?:is|are) \S+ (?:running|installed|listening|up|active)\b|\bdid (?:any|a|my|the)\b.*\b(?:fail|crash)|\bfail(?:ed)? (?:service|unit|login)|"
+                   r"\bwhat(?:.?s| is| are) (?:my|this computer.?s|the)\b.*\b(?:ip|address|kernel|version|uptime|hostname|cpu|processor|memory)\b|"
+                   r"\bwhy is (?:my|the|this) (?:disk|memory|ram|cpu|processor|computer|system|laptop|pc)\b|\brun \d+\b", re.I)
+FILE = re.compile(r"(?<![\w-])([\w-]+)\.(?:log|txt|json|xml|csv|conf|pcap|py|sh|pdf|docx?|zip|gz|apk|bin)\b", re.I)
+GENERAL = re.compile(r"\W*(?:what(?:.?s| is| are| does)|how (?:does|do)|difference)\b(?:\W+\w+){1,9}\W*", re.I)  # "what is SSRF?"
+ABOUT = re.compile(r"\bvalcon\b|\bthis (?:os|distro|system|desktop)\b", re.I)
+EXPLAIN = re.compile(r"\W*(?:(?:please|can you|could you)\s+)?(?:explain|explain (?:it|this|that|more)|guess|answer anyway)(?:\s+please)?\W*", re.I)
+MORE = 'Not what you meant? Ask it in other words, or say "explain" in the chat: then the language model answers, slower and with mistakes.'
+MEMORY = ("This comes from the language model's own memory, not from Valcon's documentation or this computer. It can be wrong, so check it "
+          "before you rely on it.")
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
 
 
@@ -135,6 +150,7 @@ class Chat:
         self.model, self.settings, self.ui, self.engagement = model, settings, ui, engagement
         self.space = engagement or Workspace(personal)
         self.look = look.Look(personal)  # one undo list, whichever client folder is open
+        self.looked = None  # the question that was answered from the documentation, without the model
         self.said = ""  # what the user typed, to tell which files they named
         self.question = ""
         self.start()
@@ -151,7 +167,7 @@ class Chat:
         self.messages = [{"role": "system", "content": PROMPT.format(
             name=self.settings["name"], system=system.release(), summary=system.summary(), mode=mode,
             appearance=APPEARANCE if look.available() else "")}]
-        self.question = ""
+        self.question, self.looked = "", None
 
     def warm(self):
         """Let the model read the instructions before the first question, which saves that wait."""
@@ -183,7 +199,14 @@ class Chat:
             self.messages += [{"role": "user", "content": question}, {"role": "assistant", "content": done}]
             return
         self.said += "\n" + question
-        before, self.question = self.question, question
+        if self.looked and EXPLAIN.fullmatch(question):
+            question, before = self.looked
+        else:
+            before, self.question = self.question, question
+            if self.documented(question, before):
+                return
+        self.looked = None
+        known_well = not GENERAL.fullmatch(question) and bool(knowledge.answer(question, knowledge.FOLDER, before))
         for number in knowledge.cves(question)[:3]:
             if not knowledge.record(number):  # the model may answer from memory all the same
                 self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
@@ -198,7 +221,7 @@ class Chat:
         if self.settings["effort"] == "low":
             content += f"\n\n{QUICK}"
         self.messages.append({"role": "user", "content": content})
-        reminded, refused = False, {}
+        reminded, refused, looked = False, {}, bool(games.notes(question)) or known_well
         thinking, longest, steps = self.effort()
         for step in range(steps + 1):
             self.trim()
@@ -215,6 +238,8 @@ class Chat:
                 if not text.strip() and getattr(self.model, "cut", False):
                     self.ui.say("It ran out of room before it could answer. Ask a narrower question, or choose a lower effort.")
                 self.check(text)
+                if text.strip() and not looked and not WISH.match(question) and not self.goes_on(question):
+                    self.ui.say(MEMORY)
                 self.messages.append(message)
                 if PROMISE.search(text) and not reminded and step < steps:
                     reminded = True  # a small model sometimes announces a step and then stops
@@ -232,7 +257,7 @@ class Chat:
                 self.messages.append({"role": "assistant", "content": why})
                 return
             message["tool_calls"] = [{"id": f"call{len(self.messages)}", "type": "function", "function": call}]
-            result = self.call(call["name"], call["arguments"])
+            result, looked = self.call(call["name"], call["arguments"]), True
             if result.startswith("Refused by Valcon"):
                 refused[same] = refused.get(same, 0) + 1
                 if refused[same] > 1:
@@ -246,6 +271,34 @@ class Chat:
             except ValueError:
                 call["arguments"] = "{}"
             self.messages += [message, {"role": "tool", "tool_call_id": f"call{len(self.messages)}", "content": result}]
+
+    def documented(self, question, before=""):
+        """Answer from the documentation, without the model. Returns whether that was possible."""
+        if not (told := self.look_up(question, before)):
+            return False
+        self.looked = question, before
+        self.ui.stream(told)
+        self.ui.say(MORE)
+        self.messages += [{"role": "user", "content": question}, {"role": "assistant", "content": told}]
+        self.trim()
+        return True
+
+    def goes_on(self, question):
+        """Whether a question is about what was just said."""
+        return any(m["role"] == "assistant" for m in self.messages) and len(question.split()) < 12 and bool(knowledge.THIS.search(question))
+
+    def look_up(self, question, before):
+        """Valcon's own answer from its documentation, or nothing where the model is needed."""
+        files = any(p.is_file() for p in self.named(question)) or any(not knowledge.known(f, knowledge.FOLDER) for f in FILE.findall(question))
+        if (WISH.match(question) or STATE.search(question) or files or len(question) > 600 or "\n" in question.strip()
+                or knowledge.cves(question) or self.outside(question) or games.notes(question)):
+            return ""
+        if self.goes_on(question):
+            return ""
+        if GENERAL.fullmatch(question) and not ABOUT.search(question) and not knowledge.titled(question, knowledge.FOLDER):
+            return ""
+        return knowledge.answer(question, knowledge.FOLDER, before) or (
+            knowledge.nearest(question, knowledge.FOLDER, before) if ABOUT.search(question) else "")
 
     def outside(self, question):
         """Tell the model at once which named hosts it may not scan, or it looks for a way around the refusal."""
@@ -444,9 +497,10 @@ class Chat:
         self.ui.ran(f"man {name}")
         return self.untrusted(f"Manual of {name}", text)
 
-    def named(self):
+    def named(self, said=""):
         """The paths that the user typed, each as a whole. A part of a typed path does not count."""
-        words = re.findall(r"""["'`]([^"'`\n]+)["'`]""", self.said) + self.said.split()
+        said = said or self.said
+        words = re.findall(r"""["'`]([^"'`\n]+)["'`]""", said) + said.split()
         found = set()
         for word in words:
             word = word.strip("\"'`()[]<>,;:!?").rstrip(".") or word
