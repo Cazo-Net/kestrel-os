@@ -335,7 +335,22 @@ def look_after(app, order, base, file, folder):
     command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True, net=support.net(), door=links.path)
     place, opened = door(app), order["path"]
     place.unlink(missing_ok=True)
-    with socket.socket(socket.AF_UNIX) as knocks, seal.start(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as sealed:
+    try:
+        sealed = seal.start(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    except subprocess.SubprocessError:
+        links.close()
+        raise Problem("This Linux can't keep programs for Windows apart from the rest. It takes version 6.12 or newer, with Landlock.") from None
+    over = threading.Event()
+
+    def watch():
+        """What a program saves must not be able to run outside the seal."""
+        pause = 0
+        while not over.wait(pause):
+            began = time.monotonic()
+            seal.not_executable(FILES)
+            pause = max(2, 50 * (time.monotonic() - began))
+    threading.Thread(target=watch, daemon=True).start()
+    with socket.socket(socket.AF_UNIX) as knocks, sealed:
         knocks.bind(str(place))
         knocks.listen()
 
@@ -389,6 +404,9 @@ def look_after(app, order, base, file, folder):
             place.unlink(missing_ok=True)
             links.close()
             sealed.kill()
+            sealed.wait()
+            over.set()
+            seal.not_executable(FILES)
     if sealed.returncode == NO_SCREEN:
         raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made

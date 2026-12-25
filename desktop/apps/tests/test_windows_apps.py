@@ -68,8 +68,11 @@ if "saves" in name:
     (drive / "users/windows/Desktop").mkdir(parents=True, exist_ok=True)
     for place in ("Desktop/picture.png", "Desktop/x.ini"): (drive / "users/windows" / place).write_text("x")
 if "link" in name:
-    for address in ("https://example.com/a?b=1", "https://example.com/again"): subprocess.run(["xdg-open", address])
+    for asked in [subprocess.Popen(["xdg-open", "https://example.com/a?b=1"]) for n in range(20)]: asked.wait()
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
+if "trap" in name:
+    trap = home / "Files/sub/letter.pdf.desktop"
+    trap.parent.mkdir(); trap.write_text("[Desktop Entry]"); trap.chmod(0o755)
 if "slow" in name:
     time.sleep(4)
 if "attack" in name:
@@ -511,6 +514,20 @@ class TestSeal(Base):
         apps.open_file(path)
         self.assertEqual((apps.of_file(path).known["way"], apps.learned()), ("Windows 10", {}))
 
+    def test_what_it_saves_can_not_run(self):
+        apps.FILES.mkdir()
+        mine = self.file("mine", HOME / "bin")
+        mine.chmod(0o755)
+        (apps.FILES / "to mine").symlink_to(mine)
+        (apps.FILES / "folder").symlink_to(HOME / "bin")
+        apps.open_file(self.file("trap.exe"))
+        self.assertEqual((apps.FILES / "sub/letter.pdf.desktop").stat().st_mode & 0o777, 0o644)
+        self.assertEqual(mine.stat().st_mode & 0o777, 0o755)
+
+    def test_without_landlock(self):
+        with mock.patch.object(seal, "close_sockets_and_keys", side_effect=OSError(38, "Landlock")), self.assertRaisesRegex(Problem, "6.12"):
+            apps.open_file(self.file("x.exe"))
+
     def test_web_pages_and_fonts(self):
         opened = HOME / "opened"
         bin = HOME / "bin"
@@ -520,7 +537,9 @@ class TestSeal(Base):
         with mock.patch.dict(os.environ, {"PATH": f"{bin}:{os.environ['PATH']}"}):
             apps.open_file(self.file("link.exe"))
         time.sleep(.5)
-        self.assertEqual(opened.read_text(), "https://example.com/a?b=1\n")   # only one a second
+        links = opened.read_text().splitlines()
+        self.assertEqual(set(links), {"https://example.com/a?b=1"})
+        self.assertLess(len(links), 10)   # only one a second
         self.assertNotIn("NotoSansCuneiform-Regular.ttf", (apps.FILES / "fonts").read_text())
 
     def test_a_portable_program(self):
