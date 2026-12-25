@@ -1008,7 +1008,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             form.addRow(name, w)
         self.add(form)
         self.add(label("Quick looks for exposed files, unsafe settings and weaknesses that are being exploited now. "
-                                   "Checks marked as able to crash services or guess passwords are always left out.", "small"))
+                                   "Checks that could crash a service, change something or guess passwords are always left out. "
+                                   "The list is in /usr/share/valcon-ai/checks-left-out.txt, so you can run one by hand.", "small"))
         self.yes = button("", self.approve, main=True)
         # A click meant for something else must not approve it.
         self.yes.setEnabled(False)

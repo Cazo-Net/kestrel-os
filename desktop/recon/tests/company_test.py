@@ -33,8 +33,9 @@ import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButton  # noqa: E402
 
+from valcon_ai import program  # noqa: E402
 from valcon_ai.cli import create  # noqa: E402
-from valcon_recon import bounty, settings, window  # noqa: E402
+from valcon_recon import bounty, recon, settings, window  # noqa: E402
 
 checks = []
 HEADER = "X-Bug-Bounty: valcon-test"
@@ -112,6 +113,17 @@ def main():
     def press(text):
         app.processEvents()     # a new panel shows its buttons first
         next(b for b in w.side.findChildren(QPushButton) if b.text() == text and b.isVisible()).click()
+
+    def listed(*options):
+        r = subprocess.run(["nuclei", "-tl", "-duc", "-nc", "-silent", "-t", program.TEMPLATES, *options], capture_output=True, text=True)
+        files = [pathlib.Path(line) for line in r.stdout.splitlines() if line.endswith(".yaml")]
+        return {next(t for t in (pathlib.Path(program.TEMPLATES) / f).read_text().splitlines() if t.startswith("id:"))[3:].strip() for f in files}
+
+    unwanted = {t for t in pathlib.Path(program.LEFT_OUT).read_text().splitlines() if not t.startswith("#")}
+    check("Every check that Valcon leaves out exists", unwanted == listed("-id", ",".join(unwanted)), str(unwanted - listed("-id", ",".join(unwanted))))
+    for depth, options in recon.DEPTHS.items():
+        chosen = listed(*program.harmless(), *program.elsewhere(), *options)
+        check(f"No {depth} scan changes something", len(chosen) > 100 and not chosen & unwanted, f"{len(chosen)} checks, {sorted(chosen & unwanted)}")
 
     folder = bounty_space(a.rate) if a.bounty else create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
                    "payroll.northwind.test 10.77.0.66").folder

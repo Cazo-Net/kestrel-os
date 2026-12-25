@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, no_header, pace
+from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, harmless, no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -25,7 +25,6 @@ SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
-NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
 NO_ANSWER = "the DNS servers gave no answer"
 REFUSED = "slowed or blocked the scan"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
@@ -247,7 +246,7 @@ class Recon:
         # Redirects stay off. With -fhr it compares them with the Host header that a check sends, which can name another machine.
         # -egm is for BLOCKED.
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
+                 *harmless(), *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
                  "-t", TEMPLATES, "-t", BLOCKED, "-egm", "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM

@@ -30,6 +30,7 @@ sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 from PySide6.QtGui import QColor, QFont, QImage, QTextDocument  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
 
+from valcon_ai import program  # noqa: E402
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
 from valcon_recon import drafts, explain, findings, look, recon as core, report, settings, space as spaces, window  # noqa: E402
@@ -177,10 +178,12 @@ class Scope(Base):
             r.depth = depth
             with mock.patch.object(core, "elsewhere", lambda: ["-eid", "others"]):
                 argv, _ = r.command(CHECKS)
-            self.assertEqual(argv[argv.index("-etags") + 1], core.NEVER)
+            for tag in ("dos", "intrusive", "instrusive", "default-login", "bruteforce"):
+                self.assertIn(tag, argv[argv.index("-etags") + 1].split(","))
+            self.assertIn(program.LEFT_OUT, argv)                          # checks that change something
             for flag in ("-ni", "-dr"):
                 self.assertIn(flag, argv)
-            self.assertEqual(argv[argv.index("-eid") + 1], "others")       # checks that contact another company
+            self.assertIn("others", argv)       # checks that contact another company
 
     def test_names_that_share_an_address_share_its_ports(self):
         r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})

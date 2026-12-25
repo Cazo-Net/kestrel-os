@@ -137,7 +137,7 @@ class ToolsTest(unittest.TestCase):
         argv, targets = self.build("nuclei", ["www.example.com"], ["severity=high,critical"])
         self.assertEqual(argv[:3], ["nuclei", "-l", "/tmp/list"])
         self.assertIn("-ni", argv)
-        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")  # "-eid" follows where Nuclei's checks are installed
+        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")
         self.assertEqual(targets, ["www.example.com"])
         argv, _ = self.build("ffuf", ["www.example.com"])
         self.assertIn("https://www.example.com/FUZZ", argv)
@@ -178,7 +178,22 @@ class ToolsTest(unittest.TestCase):
                 (pathlib.Path(folder) / f"{name}.yaml").write_text(text.format(name))
             self.assertEqual(program.elsewhere(), ["-eid", "key,name"])
             argv = self.build("nuclei", ["https://example.com"])[0]
-        self.assertEqual(argv[argv.index("-eid") + 1], "key,name")
+        self.assertIn("key,name", argv)
+
+    def test_no_check_changes_something(self):
+        argv = self.build("nuclei", ["example.com"])[0]
+        self.assertEqual(argv[argv.index("-eid") + 1], program.LEFT_OUT)
+        for tag in ("dos", "intrusive", "instrusive", "default-login", "bruteforce"):
+            self.assertIn(tag, argv[argv.index("-etags") + 1].split(","))
+        with self.assertRaisesRegex(tools.ToolError, "because it deletes something"):
+            self.build("nuclei", ["example.com"], ["id=cve-2021-44521"])
+        self.build("nuclei", ["example.com"], ["id=CVE-2021-44228"])
+        with mock.patch.object(program, "LEFT_OUT", "/nonexistent"), self.assertRaisesRegex(ScopeError, "is missing"):
+            self.build("nuclei", ["example.com"])
+        # The list was made by reading one version of the checks. A newer version has to be read first.
+        if (pins := ROOT.parent.parent / "tools/tools.list").is_file():  # not inside the image
+            pinned = next(line.split("|")[3] for line in pins.read_text().splitlines() if line.startswith("Data|nuclei-templates|"))
+            self.assertIn(f"nuclei-templates {pinned}.", pathlib.Path(program.LEFT_OUT).read_text())
 
     def test_a_programs_header_and_speed(self):
         def build(name, target, *options, header="X-Bug-Bounty: me", rate=5):
@@ -212,7 +227,6 @@ class ToolsTest(unittest.TestCase):
                 build("nuclei", target)
         self.assertIn("left-out", build("nuclei", "https://example.com"))
         self.assertIn("default-login", " ".join(build("nuclei", "example.com", header="")))
-        self.assertNotIn("default-login", " ".join(self.build("nuclei", ["example.com"])[0]))
         self.assertNotIn("left-out", build("nuclei", "example.com", header=""))
 
     def test_testssl_leaves_out_what_cannot_send_a_header(self):
