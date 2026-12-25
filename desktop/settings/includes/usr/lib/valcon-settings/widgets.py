@@ -1,4 +1,6 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
+import time
+
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
@@ -49,6 +51,7 @@ class _Job(QRunnable):
 
     def run(self):
         result = error = None
+        time.tzset()   # Python keeps the time zone that it began with, and this window can have changed it
         try:
             result = self.function()
         except Exception as problem:  # shown to the user by the page that asked

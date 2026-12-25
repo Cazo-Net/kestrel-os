@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of what the pages say when something goes wrong: python3 test_pages.py. Needs Valcon's files where the image has them, and a display."""
+import datetime
 import json
 import os
 import pathlib
@@ -144,6 +145,18 @@ class Broken(unittest.TestCase):
             self.assertIsNone(notifications.quiet_until(), words)
         config("plasmanotifyrc", "[DoNotDisturb]\nUntil=2999,1,2,3,4,5.5\n")
         self.assertEqual(notifications.quiet_until().year, 2999)
+
+    def test_quiet_for_an_hour_after_another_time_zone(self):
+        """The window stays open while its own page Time and language sets the zone."""
+        self.addCleanup(time.tzset)
+        with mock.patch.dict(os.environ, TZ="UTC"):
+            time.tzset()
+            os.environ["TZ"] = "Asia/Tokyo"     # 9 hours later
+            done = []
+            widgets.in_background(lambda: notifications.set_quiet(60), lambda *said: done.append(said))
+            wait(lambda: done)
+            left = notifications.quiet_until() - datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        self.assertAlmostEqual(left.total_seconds() / 3600, 10, places=1)
 
     def test_fonts_and_animations(self):
         config("kdeglobals", "[General]\nfont=Inter,big\n[KDE]\nAnimationDurationFactor=quick\n")
