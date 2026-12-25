@@ -889,7 +889,9 @@ class Window(ui.ThemeWatch, QMainWindow):
             text.append(f"{beside:n} item{'s' if beside > 1 else ''} had changed since. Both versions are there now, for example "
                         f"{short(result['beside'][0])}.")
         if failed:
-            text.append(f"{len(failed):n} could not be restored completely, for example {failed[0]}")
+            text.append(f"{len(failed):n} could not be restored completely, for example {failed[0]}.")
+            if result["failed"] and not new_folder:
+                text.append("What has no place on this computer can go to a new folder.")
         self.restore_note.setText(ui.plain(" ".join(text), 900))
         if new_folder:
             QDesktopServices.openUrl(QUrl.fromLocalFile(result["folder"]))

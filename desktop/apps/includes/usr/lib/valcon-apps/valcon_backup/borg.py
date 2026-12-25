@@ -191,6 +191,17 @@ class Repo:
                 return True
         return False
 
+    def _whose(self, error):
+        """Say how to take over a backup of another user. On a disk with a Linux file system, a new computer can know its owner by another number."""
+        try:
+            if os.stat(self.address).st_uid == os.getuid():
+                return error
+        except OSError:
+            return error
+        folder = shlex.quote(os.path.realpath(self.address))
+        return BorgError("The backup on this disk belongs to another user, perhaps of your old computer. To take it over, open the disk in Valcon Files, "
+                         f"run this in a terminal, and try again: sudo chown -R \"$USER\" {folder}", error.kind)
+
     def _ask_ssh(self, error):
         """Find out why the connection closed. Borg misses what ssh says when both end at the same moment."""
         server = "/".join(self.address.split("/")[:3])
@@ -285,6 +296,8 @@ class Repo:
             raise NotesDamaged(str(error), error.kind)
         if self._away(error):
             raise BorgError("The disk was disconnected before the end.", "Disconnected")
+        if error.kind == "Denied" and self.on_disk:
+            error = self._whose(error)
         if error.kind.startswith("ConnectionClosed") and "ssh: " not in str(error):
             error = self._ask_ssh(error)
         elif error.kind == "ConnectionBrokenWithHint":   # also when ssh never got there and ended just before Borg's first words to it
@@ -397,7 +410,7 @@ class Repo:
             folder.mkdir()
         writable = [staging, self.address] if self.on_disk else [staging]
         try:
-            return self.run("extract", "--progress", *map(only, paths), archive=archive, cwd=files, note=note, within=cage(*writable),
+            return self.run("extract", "--progress", "--sparse", *map(only, paths), archive=archive, cwd=files, note=note, within=cage(*writable),
                             BORG_BASE_DIR=str(own), **({"BORG_KEYS_DIR": str(keys)} if keys.is_dir() else {}))
         except BorgError as e:
             if e.kind == "NoSpace":
