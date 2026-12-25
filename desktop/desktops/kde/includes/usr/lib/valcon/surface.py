@@ -213,6 +213,7 @@ class Words(QLabel):
     def __init__(self, tone):
         super().__init__()
         self.tone = tone
+        self.setForegroundRole(Role.WindowText)     # in a button it would take the button's color of text
         self.recolor()
 
     def recolor(self):
