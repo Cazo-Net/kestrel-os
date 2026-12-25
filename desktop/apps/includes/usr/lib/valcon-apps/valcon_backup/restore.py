@@ -40,10 +40,11 @@ def same(a, b):
 
 
 def beside(path, why):
-    """A free name next to path."""
+    """A free name next to path. In a hidden folder it ends with .bak, because a second .desktop file, for example, would start a program too."""
     day = datetime.date.today().isoformat()
+    hidden = any(part.startswith(".") for part in Path(name(path)).parts)
     for n in range(1, 10000):
-        stem, dot = (path.name, "") if path.is_dir() and not path.is_symlink() else (path.stem, path.suffix)
+        stem, dot = (path.name, "") if path.is_dir() and not path.is_symlink() else (path.name, ".bak") if hidden else (path.stem, path.suffix)
         new = path.with_name(f"{stem} ({why} {day}{f', {n}' if n > 1 else ''}){dot}")
         if not os.path.lexists(new):
             return new
@@ -145,10 +146,29 @@ def put(source, target, result):
 
 def fill(source, target, result):
     """Bring what is in source to its place in the folder target."""
+    mode = source.stat().st_mode
     source.chmod(0o700)
     with held(target) as folder:
         for child in sorted(source.iterdir()):
             put(child, folder / child.name, result)
+        now = folder.stat()
+        if now.st_uid == os.getuid() and now.st_mode & ~mode:   # it was private, such as .ssh, but not on this computer
+            folder.chmod(stat.S_IMODE(now.st_mode & mode))
+
+
+def lead_home(files, old_home):
+    """Let links with the full path of the old home folder lead to the same place in this one."""
+    for path, folders, others in os.walk(files):
+        above = Path(path)
+        for link in (above / n for n in (*folders, *others)):
+            if link.is_symlink() and (to := link.readlink()).is_relative_to(old_home):
+                time, before = link.lstat().st_mtime_ns, above.stat()
+                above.chmod(0o700)
+                link.unlink()
+                link.symlink_to(HOME / to.relative_to(old_home))
+                os.utime(link, ns=(time, time), follow_symlinks=False)
+                above.chmod(stat.S_IMODE(before.st_mode))
+                os.utime(above, ns=(before.st_atime_ns, before.st_mtime_ns))
 
 
 def put_outside(source, home, top, result):
@@ -201,6 +221,7 @@ def hold(folder):
 def bring_back(repo, archive, paths, new_folder, staging, note):
     warnings = [text for _, text in repo.extract(archive["name"], paths, staging, note)]
     result = {"restored": 0, "beside": [], "failed": [], "warnings": warnings}
+    os.sync()   # a file is on the disk before it takes the place of another one, also after a power cut
     files, old_home = staging / "files", archive["home"].strip("/")
     home = files / old_home if old_home else None
     if home and home.resolve() != home:   # a crafted backup could point elsewhere
@@ -209,12 +230,15 @@ def bring_back(repo, archive, paths, new_folder, staging, note):
     if new_folder:
         top = beside(HOME / "Restored files", "from a backup,")
         top.mkdir(mode=0o700)
+    elif old_home and Path("/", old_home) != HOME:
+        lead_home(files, Path("/", old_home))
     # What was outside the home folder comes first, while a new folder is still empty, because its way there must not lead
     # through a link from the backup.
     for child in sorted(files.iterdir()):
         put_outside(child, home, top if new_folder else Path("/"), result)
     if home and home.is_dir():
         fill(home, top, result)
+    os.sync()   # what is reported as restored stays, also after a power cut
     return result | {"folder": str(top)}
 
 

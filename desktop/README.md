@@ -82,8 +82,20 @@ Windows for 10 seconds.
 - **Fast Startup** leaves Windows half open on the disk. Hold Shift while you choose Shut down.
   The installer refuses to go on when Windows was not shut down completely, or when its disk has
   errors or waits for a disk check.
+- **The EFI partition**, where Windows keeps its start files, needs 10 MB of free space. The installer
+  says so before it changes anything.
 - **The first start of Windows** after the installation begins with a disk check. That is normal:
   Windows looks at its smaller partition once.
+- **Connect the charger.** On its battery, a laptop's installer doesn't make Windows smaller. A power
+  cut in the middle should leave every Windows file whole, because each piece of data is on the disk
+  before Windows' file table points to it. `tests/ntfs_power_test.py` cuts the power to try this, on
+  made-up disks, not on a real Windows. So the backup stays important.
+- **If the installation was cut off**, Windows starts as before: Valcon's start menu goes in as the last
+  step. Start Windows once and let it check its disk. If its Disk Management shows partitions that the
+  installation left, which have no letter and no Windows file system, delete them. Hold Shift while you
+  choose Shut down, start the installer again, and choose **Replace a partition or use free space**. If
+  nothing was left, choose **Install beside Windows** as before. `tests/partition_power_test.py`,
+  `tests/start_power_test.py` and `tests/start_power_bios_test.py` cut the power in the later steps.
 - **Secure Boot** can stay on.
 - Valcon keeps the clock in local time, as Windows does.
 
