@@ -38,6 +38,8 @@ public:
 
 	KFileItem item(const QModelIndex &index) const;
 	QModelIndex find(const QUrl &url) const;
+	/** The rows of those that are here, in order. It looks through the folder only once. */
+	QList<int> rows(const QList<QUrl> &urls) const;
 	KFileItemList items() const;
 	Count count() const;
 
@@ -92,6 +94,7 @@ private:
 		QCollatorSortKey key;
 		QString name, where;
 		qint64 size, time;
+		int rank;	// how long ago it was used, among the recent files
 		bool folder, hidden;
 	};
 
@@ -118,5 +121,5 @@ private:
 	QSet<QUrl> m_cut;
 	int m_pictures = 0, m_column = Name;
 	Qt::SortOrder m_order = Qt::AscendingOrder;
-	bool m_busy = false;
+	bool m_busy = false, m_ranked = false;	// recent files have the last one first, until the user asks for another order
 };

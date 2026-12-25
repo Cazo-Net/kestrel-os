@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Files From Windows
+Comment=Open a link to a website that was saved in Windows, and say what to do about files that only a program for Windows opens
+Exec=/usr/bin/valcon-other-file %f
+Icon=valcon-files
+NoDisplay=true
+StartupNotify=true
+InitialPreference=0
+MimeType=application/x-mswinurl;application/x-ms-shortcut;application/onenote;application/vnd.ms-access;application/x-valcon-outlook-data;application/x-indesign;application/vnd.ms-tnef;

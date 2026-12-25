@@ -29,6 +29,7 @@ sed "s/^base=.*/base=$(git rev-parse HEAD)/" "$top/packaging/update-files.sh" > 
 commit desktop/common/includes/usr/lib/valcon/first
 commit desktop/common/includes/usr/lib/valcon/second
 commit desktop/common/packages.list new-package
+commit desktop/apps/build-packages.list compiler
 sh packaging/update-files.sh "$work/carried"
 [ "$(cd "$work/carried" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./usr/lib/valcon/first ./usr/lib/valcon/second " ] ||
 	fail "the new files of Valcon are not what it copies"
@@ -48,7 +49,8 @@ commit desktop/apps/native/files/window.cpp
 commit desktop/apps/native/files/view.cpp
 commit desktop/desktops/kde/x11pid.h
 commit desktop/desktops/kde/rescue/rescue.cpp
-[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
+commit desktop/desktops/kde/startup/boot-end.c
+[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+boot-end +desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
 	fail "it doesn't name each compiled part once"
 pass "it names each compiled part once"
 
@@ -57,7 +59,12 @@ commit desktop/apps/native/shared/look.h
 sed -i s/valcon1/valcon2/ desktop/desktops/kde/apps/build.sh
 commit desktop/desktops/kde/apps/build.sh '# a new number'
 sh packaging/update-files.sh --list > /dev/null || fail "it stops although KDE's programs have a new number"
-pass "it asks for a new number of KDE's programs"
+commit desktop/apps/native/shared/look.h
+! sh packaging/update-files.sh --list > /dev/null 2>&1 || fail "it forgets a change after the new number"
+sed -i s/valcon2/valcon3/ desktop/desktops/kde/apps/build.sh
+commit desktop/desktops/kde/apps/build.sh '# a newer number'
+sh packaging/update-files.sh --list > /dev/null || fail "it stops although KDE's programs have a newer number"
+pass "it asks for a new number of KDE's programs after each change"
 
 # In the middle of the alphabet, so that the files before it could be packed without the ones after it.
 commit desktop/common/includes/usr/lib/debian-file

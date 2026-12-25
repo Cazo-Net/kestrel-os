@@ -12,19 +12,21 @@ MODEL_DIRS = [Path("/usr/share/valcon-ai/models"),
               Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "valcon-ai/models"]
 
 DEFAULTS = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0,
-            "effort": "medium", "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+            "effort": "medium", "rate_limit": 50, "tool_timeout": 60, "free_memory": 10,
+            "graphics_card": False}
 LIMITS = {"context": (4096, 262144), "threads": (0, 1024), "rate_limit": (1, 10000), "tool_timeout": (1, 1440),
           "free_memory": (0, 1440)}
 EFFORTS = {"low": "quick, short answers",
            "medium": "the usual balance",
            "high": "thinks before it answers; better on hard questions, and several times slower"}
-RESTART = ("model", "context", "threads", "free_memory")  # the model server has to be started again for these
+RESTART = ("model", "context", "threads", "free_memory", "graphics_card")  # the model server has to be started again for these
 ABOUT = {  # setting: (what it is called, what it does)
     "model": ("Model", "which model answers"),
     "effort": ("Effort", "low, medium or high: how hard it works on an answer"),
     "free_memory": ("Free the memory after", "minutes without a question; 0 keeps the model loaded"),
     "context": ("Length of a conversation", "tokens kept in mind, 4096 to 262144; more needs more memory"),
     "threads": ("Processor cores", "0 uses every physical core"),
+    "graphics_card": ("Use the graphics card", "on or off: puts as much of the model as fits in the card's memory"),
     "rate_limit": ("Scan speed", "the most requests a second that a scan may send"),
     "tool_timeout": ("Time limit for a command", "minutes before a command or scan is stopped"),
     "name": ("Name", "what the assistant calls itself"),
@@ -95,7 +97,16 @@ def value(key, text):
         if not text.strip().isdigit():
             raise ConfigError(f"{key} needs a number")
         return int(text)
+    if type(DEFAULTS[key]) is bool:
+        if text.strip().lower() not in ("on", "off"):
+            raise ConfigError(f"{key} is on or off")
+        return text.strip().lower() == "on"
     return text.strip().lower() if key == "effort" else text.strip()
+
+
+def shown(value):
+    """A setting's value as the user types it."""
+    return ("off", "on")[value] if type(value) is bool else value
 
 
 def models():

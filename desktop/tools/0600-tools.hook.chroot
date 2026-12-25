@@ -39,12 +39,18 @@ cat > /etc/systemd/system/valcon-own-certificate.service <<-'END'
 	[Unit]
 	Description=Make this computer's own default certificate
 	ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key
-	Before=postgresql.service
+	# Without the defaults, or the rest of the start would wait for it
+	DefaultDependencies=no
+	After=sysinit.target
+	Conflicts=shutdown.target
+	Before=postgresql.service shutdown.target
 
 	[Service]
 	Type=oneshot
 	Environment=DEBIAN_FRONTEND=noninteractive
 	ExecStart=/usr/sbin/make-ssl-cert generate-default-snakeoil
+	# Only while nothing else needs the processor: the login screen and the desktop come first.
+	CPUSchedulingPolicy=idle
 	# It fails while a package installation is running, so try again.
 	Restart=on-failure
 	RestartSec=20

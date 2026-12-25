@@ -154,7 +154,7 @@ class Power(Page):
     name, title, icon = "power", "Power and battery", "battery-good-symbolic"
     also = ("battery", "sleep")
     note = "Battery, power mode and when the computer goes to sleep."
-    words = "battery energy suspend hibernate sleep lid laptop charge performance"
+    words = "battery energy suspend hibernate sleep lid laptop charge performance options plan low"
     more = (("kcm_powerdevilprofilesconfig", "Every power option, with charge limit"), ("kcm_smserver", "Session after a restart"))
 
     def build(self):

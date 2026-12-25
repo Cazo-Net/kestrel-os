@@ -36,6 +36,7 @@ FocusScope {
     readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
     readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
     property Item current      // the entry that Enter starts
+    onCurrentChanged: if (current) search.Accessible.announce(current.Accessible.name)     // the focus stays in the search
     property int group: -1     // whose applications show, see Group.qml
     property var pinned: []    // the pinned applications that are installed
     property int turn          // counts up when applications came or went: the lists are new ones then

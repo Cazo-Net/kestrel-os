@@ -23,6 +23,9 @@ PORT = 8791
 PROGRAM = (b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HH12xHHH", 0x8664, 0, 240, 2, 0x20b) + bytes(66)
            + struct.pack("<H", 2) + bytes(170))
 
+# The start of an AppImage, also only looked at.
+APPIMAGE = b"\x7fELF\2\1\1\0AI\2" + bytes(5) + struct.pack("<2HI3QI6H", 2, 62, 1, 0x400078, 64, 0, 0, 64, 56, 1, 0, 0, 0) + bytes(600)
+
 
 def repository(packages, folder):
     """A signed update server in a folder, and its public key."""
@@ -210,12 +213,24 @@ END""")
         check("Valcon Store offers to run a program for Windows", True)
         vm.screenshot("3-windows-program")
 
+        # The list of what opens what and "xdg-open" are in no package: the update puts them in place.
+        new = "/usr/share/valcon-system"
+        rc, out = vm.sh(f"cmp {new}/mimeapps.list /etc/xdg/mimeapps.list && cmp {new}/xdg-open /usr/local/bin/xdg-open && test -x /usr/local/bin/xdg-open")
+        check("Programs downloaded for Linux open with Valcon", rc == 0, out[-200:])
+        vm.sh("pkill -f valcon-store")
+        program = base64.b64encode(APPIMAGE).decode()
+        vm.sh(f"echo {program} | base64 -d > /home/{USER}/Tool/Tool.AppImage", user=USER)
+        vm.sh(f"systemd-run --user -M {USER}@ --collect xdg-open /home/{USER}/Tool/Tool.AppImage")
+        vm.wait_text("can run here", timeout=60)
+        check("Valcon Store offers to run an AppImage", True)
+        vm.screenshot("4-linux-program")
+
         rc, out = vm.sh("valcon-undo back")
         check("Going back to before the update is planned", rc == 0, out[-200:])
         restart()
         check("The earlier system starts, and its owner logs in", log_in())
         check("It has the earlier versions", versions() == old and vm.sh(own_files)[1] == files)
-        vm.screenshot("4-gone-back")
+        vm.screenshot("5-gone-back")
     finally:
         vm.proc.kill()
         vm.proc.wait()

@@ -1,6 +1,6 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
@@ -111,7 +111,7 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side, with light on the open one."""
+    """The pages of a group, side by side. They move closer together where there is little room."""
 
     def __init__(self):
         super().__init__((), room=28)
@@ -120,7 +120,13 @@ class Tabs(Segments):
         super().set_options(options)
         self.setVisible(len(self.options) > 1)
 
-    def set_room(self, room):
+    def set_room(self, room, width):
+        """room is what is best around the words, and width is how much all tabs may take."""
+        measure = QFontMetrics(QApplication.font())
+        spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
+        room = max(8, min(room, spare // max(1, len(self.options))))
+        if room == self.room:
+            return
         open_one = self.value() if self.at >= 0 else None
         self.room = room
         self.set_options(self.options)

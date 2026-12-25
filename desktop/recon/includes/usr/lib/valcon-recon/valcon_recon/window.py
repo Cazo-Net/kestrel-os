@@ -9,10 +9,10 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QLineEdit,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QWidget)
+from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from valcon_ai.engagement import HOME, Damaged, create
 from valcon_ai.scope import Scope, ScopeError
@@ -540,7 +540,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def write_report(self):
         from . import report
         try:
-            if not findings.is_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+            if findings.not_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
                 self.show_report()      # it shows the lines
                 return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
@@ -576,9 +576,9 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Show the issues", lambda: self.pick("")))
         self.add(label(f"{len(found)} confirmed finding{'' if len(found) == 1 else 's'}. Only issues that you confirmed are included.", "muted"))
         looked = findings.to_look_at(self.space, self.recon, self.summary())
-        checked = findings.is_checked(self.space, looked)
-        if not checked:
-            self.add(label("There is no new PDF yet. Some lines need your look first. They are at the end of this page, with a box to tick.", "strong"))
+        new = findings.not_checked(self.space, looked)
+        if new:
+            self.add(label("There is no new PDF yet. Some lines or pictures need your look first. They are at the end of this page, with a box to tick.", "strong"))
         if open_points:
             self.add(label(f"{open_points} {'needs' if open_points == 1 else 'need'} another look before the report goes out.", "strong"))
         self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
@@ -616,7 +616,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 fields["logo"].setText(path)
         self.add(button("Choose a logo", choose))
 
-        tick = None if checked else self.ask_to_look(looked)
+        tick = self.ask_to_look(new) if new else None
 
         def write():
             words = summary.toPlainText()
@@ -636,27 +636,49 @@ class Window(ui.ThemeWatch, QMainWindow):
             tick.toggled.connect(create.setEnabled)
         self.add(create)
 
-    def ask_to_look(self, looked):
-        """Show the lines of the report that can hold something secret. Returns the box to tick."""
+    def ask_to_look(self, new):
+        """Show what the tester has not seen yet of the lines that can hold something secret, and of the pictures. Returns the box to tick."""
         self.add(label("Look at these lines first", "heading"))
-        self.add(label("They hold stars, or a word such as password, token or cookie. Valcon covers what it recognizes, but it can miss a part. "
+        self.add(label("They hold stars or a word such as password, or they stand below one. Valcon covers what it recognizes, but it can miss a part. "
                        "Stars can also stand where the client needs your test input to repeat the steps. Open a finding to change its text.", "muted"))
-        for number, title, rows in looked:
+        for number, title, rows in new:
             self.add(label(f"F{number}. {line(title, 120)}" if number else title, "strong"))
             names = {}
-            for name, row in rows[:30]:
-                names.setdefault(name, []).append(line(row, findings.LONGEST))
+            for name, row, _ in rows:
+                if name == findings.PICTURE:
+                    self.add(button(f"Look at {line(row, 60)}".replace("&", "&&"), lambda n=row: self.show_picture(n)))
+                else:
+                    names.setdefault(name, []).append(line(row, findings.LONGEST))
             for name, some in names.items():
                 self.add(label(name, "small"), Code("\n".join(some)))
-            if len(rows) > 30:
-                self.add(label(f"{len(rows) - 30} more lines are in this finding. Open it to read them.", "strong"))
             if number:
                 self.add(button(f"Open F{number}", lambda n=number: self.edit(next(f for f in findings.every(self.space) if f["id"] == n))))
-        if any(f.get("pictures") for f in findings.every(self.space)):
-            self.add(label("Valcon can't read the pictures in the report. Look at them too.", "strong"))
+        if any(name == findings.PICTURE for *_, rows in new for name, *_ in rows):
+            self.add(label("Valcon can't read pictures. Look at them for passwords and personal data.", "strong"))
         tick = QCheckBox("I checked this")
         self.add(tick)
         return tick
+
+    def show_picture(self, name):
+        """A picture as the report shows it. The sandbox opens it, because it can come from anywhere."""
+        try:
+            w, h, data = findings.pixels(self.space.folder / findings.PICTURES / Path(name).name)
+        except ValueError as e:
+            self.tell("The picture can't be shown", clean(str(e)))
+            return
+        shown, scroll = QLabel(), QScrollArea()
+        shown.setPixmap(QPixmap.fromImage(QImage(data, w, h, w * 3, QImage.Format.Format_RGB888)))
+        shown.setAccessibleName(line(name, 80))
+        scroll.setWidget(shown)
+        box = QDialog(self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.setWindowTitle(line(name, 80))
+        inside = QVBoxLayout(box)
+        inside.setContentsMargins(0, 0, 0, 0)
+        inside.addWidget(scroll)
+        room = self.screen().availableSize()
+        box.resize(min(w + 24, room.width() * 9 // 10), min(h + 24, room.height() * 9 // 10))
+        box.open()
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""

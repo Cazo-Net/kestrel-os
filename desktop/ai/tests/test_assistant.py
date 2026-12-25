@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, games, knowledge, library, logs, look, model, program, sandbox, system, text, tools  # noqa: E402
+from valcon_ai import card, chat as chat_module, cli, config, games, knowledge, library, logs, look, model, program, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement, quote  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -1065,11 +1065,13 @@ class SettingsTest(unittest.TestCase):
                                  ("I hear nothing from my speakers", "Fix it"),
                                  ("nvidia driver does nothing after reboot, secure boot is on", "Enroll MOK"),
                                  ("Which driver for a GeForce GTX 1060?", "nvidia-580"),
+                                 ("Can the assistant use my graphics card?", "graphics_card on"),
                                  ("Can I play Call of Duty here?", "GeForce NOW"),
                                  ("How do I find virtual hosts with ffuf?", "Host: FUZZ"),
                                  ("my reverse shell never connects back", "firewall"),
                                  ("apt says Could not get lock", "another update is running"),
                                  ("can I run photoshop setup.exe", "Adobe"),
+                                 ("my windows app crashes, can I use proton instead of wine?", "Open with Proton from now on"),
                                  ("teh printr is not fuond", "Fix it|Printers"),
                                  ("How can I make the text bigger?", "Text size|too small"),
                                  ("How do I connect my AirPods?", "Bluetooth"),
@@ -1142,6 +1144,172 @@ class SettingsTest(unittest.TestCase):
                     stdout=output if command[1] == "policy" else shown[command[2]])), \
                     mock.patch.object(knowledge.shutil, "which", return_value="/usr/bin/apt-cache"):
                 self.assertEqual(knowledge.missing(["htop", "gone", "never", "dnsutils"]), wrong)
+
+
+# Stands in for bubblewrap and llama-server. What it does with the card's options depends on the model's file.
+SERVER = """#!/usr/bin/env python3
+import pathlib, socket, sys
+args = sys.argv
+does = pathlib.Path(args[args.index("/model.gguf") - 1]).read_text()
+if "--n-gpu-layers" in args:
+    if does == "fails":
+        print("0.00.110.877 I srv  init: using 8 threads\\n0.00.112.806 E ggml_vulkan: ErrorOutOfDeviceMemory\\n0.00.2 E srv: exiting")
+        sys.exit(1)
+    if does != "sees nothing":
+        print("0.01 I llama_prepare_model_devices: using device Vulkan0 (AMD Radeon RX 6600 (RADV NAVI23)) (0000:03:00.0) - 7800 MiB free")
+        print(f"0.02 I load_tensors: offloaded {0 if does == 'is full' else 30}/37 layers to GPU", flush=True)
+s = socket.socket(socket.AF_UNIX)
+s.bind(args[args.index("/run/valcon-ai") - 1] + "/s.sock")
+s.listen()
+while True:
+    c, _ = s.accept()
+    c.recv(9999)
+    c.sendall(b"HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n")
+    c.close()
+"""
+
+
+class CardTest(unittest.TestCase):
+    """The model on the graphics card, with a computer made of files."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name).resolve()
+        for name in ("sys", "dev", "etc"):
+            (self.dir / name).mkdir()
+            self.patch(card, name.upper(), self.dir / name)
+        self.patch(card, "BACKEND", self.dir / "libggml-vulkan.so")
+        self.patch(model, "check_memory", lambda size: None)
+        self.bwrap = self.dir / "bwrap"
+        self.bwrap.write_text(SERVER)
+        self.bwrap.chmod(0o755)
+        self.patch(model.shutil, "which", lambda name, path=None: str(self.bwrap))
+        self.settings = config.DEFAULTS | {"graphics_card": True, "threads": 4}
+
+    def patch(self, *args):
+        p = mock.patch.object(*args)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def add_card(self, address="0000:01:00.0", driver="amdgpu", node="renderD128", number="226:128"):
+        """A card, as the kernel shows it."""
+        folder = self.dir / "sys/devices/pci0000:00/0000:00:01.0" / address
+        (folder / "drm" / node).mkdir(parents=True)
+        (folder / "class").write_text("0x030000\n")
+        (folder / "drm" / node / "dev").write_text(number + "\n")
+        (self.dir / "sys/drivers" / driver).mkdir(parents=True, exist_ok=True)
+        (folder / "driver").symlink_to(self.dir / "sys/drivers" / driver)
+        (self.dir / "sys/bus/pci/devices").mkdir(parents=True, exist_ok=True)
+        (self.dir / "sys/bus/pci/devices" / address).symlink_to(folder)
+        (self.dir / "dev/dri").mkdir(exist_ok=True)
+        (self.dir / "dev/dri" / node).touch()
+        return folder
+
+    def model(self, does="works"):
+        """The model after its start. does is what the server does on the card."""
+        (self.dir / "m.gguf").write_text(does)
+        m = model.Model(self.dir / "m.gguf", self.settings)
+        self.addCleanup(m.close)
+        return m.wait()
+
+    def shown(self, m):
+        """What the sandbox gets beside what it always has."""
+        argv = m.command(m.path, None)
+        return " ".join(argv[argv.index("/run/valcon-ai") + 1:argv.index(model.SERVER)])
+
+    def test_off_or_without_a_card_the_command_is_the_same_as_ever(self):
+        def always(m):
+            return [str(self.bwrap), "--unshare-all", "--die-with-parent", "--clearenv", "--cap-drop", "ALL",
+                    "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+                    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--setenv", "HOME", "/tmp",
+                    "--ro-bind", str(self.dir / "m.gguf"), "/model.gguf", "--bind", m.dir.name, "/run/valcon-ai",
+                    "/usr/lib/valcon-ai/llama-server", "--host", "/run/valcon-ai/s.sock", "--model", "/model.gguf", "--alias", "valcon",
+                    "--ctx-size", "12288", "--parallel", "1", "--threads", "4",
+                    "--jinja", "--offline", "--load-mode", "none", "--no-slots", "--no-ui", "--cache-ram", "0",
+                    "--sleep-idle-seconds", "600", "--chat-template-file", "/t.jinja"]
+        m = self.model()                                            # on, but nothing is there
+        self.assertEqual(m.command(m.path, "/t.jinja"), always(m))
+        self.assertIn("sudo apt install libggml1-backend-vulkan", m.note)
+        card.BACKEND.touch()
+        m = self.model()                                            # the package, but no card
+        self.assertEqual(m.command(m.path, "/t.jinja"), always(m))
+        self.assertIn("no graphics card", m.note)
+        self.add_card()
+        self.settings["graphics_card"] = False                      # all there, but off
+        m = self.model()
+        self.assertEqual(m.command(m.path, "/t.jinja"), always(m))
+        self.assertEqual((m.note, m.place), ("", ""))
+
+    def test_the_sandbox_sees_the_card_and_no_more(self):
+        card.BACKEND.touch()
+        folder, d = self.add_card(), self.dir
+        for other in ("dri/card0", "sda", "nvidiactl", "video0"):
+            (d / "dev" / other).touch()
+        m = self.model()
+        self.assertEqual(self.shown(m), f"--ro-bind {folder} {folder} --symlink {folder} {d}/sys/bus/pci/devices/0000:01:00.0 "
+                         f"--dev-bind {d}/dev/dri/renderD128 {d}/dev/dri/renderD128 "
+                         f"--symlink {folder}/drm/renderD128 {d}/sys/dev/char/226:128")
+        argv = m.command(m.path, None)
+        self.assertEqual(argv[-6:], ["--n-gpu-layers", "auto", "--fit", "on", "--log-verbosity", "4"])
+        self.assertIn("--unshare-all", argv)
+        self.assertNotIn("--share-net", argv)
+        self.assertNotIn(str(pathlib.Path.home()), argv)
+
+    def test_nvidias_own_driver(self):
+        card.BACKEND.touch()
+        self.add_card(driver="nvidia")
+        self.assertNotIn("nvidia", self.shown(self.model()))        # its devices are not there yet
+        for name in ("nvidiactl", "nvidia0", "nvidia-uvm", "nvidia-modeset", "nvidia-uvm-tools"):
+            (self.dir / "dev" / name).touch()
+        shown, d = self.shown(self.model()), self.dir
+        self.assertTrue(shown.endswith("".join(f"--dev-bind {d}/dev/{n} {d}/dev/{n} " for n in ("nvidiactl", "nvidia-modeset", "nvidia-uvm", "nvidia0"))
+                                       + f"--ro-bind-try {d}/etc/alternatives {d}/etc/alternatives --ro-bind-try {d}/etc/vulkan {d}/etc/vulkan"))
+
+    def test_a_card_that_the_user_may_not_use(self):
+        card.BACKEND.touch()
+        self.add_card()
+        self.patch(card, "usable", lambda node: False)
+        self.assertIn("no graphics card", card.missing())
+
+    def test_it_says_where_the_model_runs(self):
+        card.BACKEND.touch()
+        self.add_card()
+        m = self.model()
+        self.assertEqual((m.place, m.note), ("AMD Radeon RX 6600 (RADV NAVI23), with 30 of its 37 layers", ""))
+        for does, why in (("sees nothing", "no Vulkan"), ("is full", "too little free memory")):
+            with self.subTest(does):
+                m = self.model(does)
+                self.assertEqual(m.place, "")
+                self.assertRegex(m.note, f"^The model runs on the processor. .*{why}")
+
+    def test_a_failed_start_goes_on_with_the_processor(self):
+        card.BACKEND.touch()
+        self.add_card()
+        m = self.model("fails")
+        self.assertEqual(m.note, "The model did not start on the graphics card, so it runs on the processor. ggml_vulkan: ErrorOutOfDeviceMemory")
+        self.assertEqual((self.shown(m), m.place, m.proc.poll()), ("", "", None))
+        self.assertNotIn("--n-gpu-layers", m.proc.args)
+        (self.dir / "m.gguf").write_text("fails")
+        for end in (model.Model.halt, model.Model.kill):  # the window closes: it is not started again
+            with self.subTest(end.__name__), model.Model(self.dir / "m.gguf", self.settings) as m:
+                first = m.proc
+                end(m)
+                with self.assertRaises(model.ModelError):
+                    m.wait()
+                self.assertIs(m.proc, first)
+
+    def test_the_setting_in_a_terminal(self):
+        self.patch(config, "USER", self.dir / "config.toml")
+        settings = dict(config.DEFAULTS)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.change(settings, "graphics_card", "on"), "restart")
+            cli.show_settings(settings)
+        self.assertRegex(out.getvalue(), "(?s)Use the graphics card: on\nThe part for graphics cards is not installed.*graphics_card = on")
+        self.assertIs(config.load([config.USER])["graphics_card"], True)
+        for wrong in ("yes please", "1", ""):
+            with self.subTest(wrong), self.assertRaises(config.ConfigError):
+                config.value("graphics_card", wrong)
 
 
 class Server(http.server.BaseHTTPRequestHandler):

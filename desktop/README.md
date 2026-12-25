@@ -350,6 +350,9 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
+`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
+
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
 (`0670-valcon-start`). After the password, the bars start first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
@@ -595,7 +598,8 @@ Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which V
 Valcon Settings shows what is wrong with a printer, what waits, and adds one by its address. KDE's own page for printers
 can't: it asks for root's password, and root has none. So drivers and options open `system-config-printer`, which asks
 the owner. CUPS forgets a printer that it only found on the network. When the search is turned off, `admin discovery off`
-gives those in use a queue with their address (IPv4), which lasts until the router hands the printer another one. The
+gives those in use a queue with the name that the router knows them by. Without such a name it is their address (IPv4), which
+lasts until the router hands the printer another one. The
 scanner of such a printer gets a line in `/etc/sane.d/airscan.d/valcon-*.conf`. `settings/tests/net_scanner.py` is a
 pretended one. Text in scans is recognized in English, and in other languages after a choice in Valcon Settings.
 `lib/valcon-settings/print-watch` waits, with 5 MB, for something to be printed. Then `print-tell` looks at the printer until

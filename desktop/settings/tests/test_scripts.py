@@ -21,7 +21,7 @@ class Scripts(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name)
         self.said = []
-        for name, value in (("FOLDER", self.root / "fcitx5"), ("FOR_X11", self.root / "env/typing.sh"), ("run", lambda *_a, **_k: ""),
+        for name, value in (("FOLDER", self.root / "fcitx5"), ("FOR_X11", self.root / "env/typing.sh"), ("FOR_MOUSE", self.root / "env/keyboard.sh"), ("run", lambda *_a, **_k: ""),
                             ("write", lambda *words: self.said.append(words[-1]))):
             patch = mock.patch.object(scripts, name, value)
             patch.start()
@@ -42,6 +42,20 @@ class Scripts(unittest.TestCase):
         self.assertEqual(self.said[-1], "")
         self.assertFalse(scripts.FOR_X11.exists())
         self.assertEqual(scripts.current(""), "")
+
+    def test_the_keyboard_on_the_screen_and_fcitx_take_turns(self):
+        scripts.choose("pinyin", "us")
+        scripts.show_keyboard(True)
+        self.assertEqual(self.said[-1], scripts.SCREEN_KEYBOARD)
+        self.assertEqual(scripts.current(str(scripts.SCREEN_KEYBOARD)), "")
+        self.assertFalse(scripts.FOR_X11.exists())
+        self.assertIn("KWIN_IM_SHOW_ALWAYS=1", scripts.FOR_MOUSE.read_text())
+        scripts.choose("pinyin", "us")
+        self.assertFalse(scripts.FOR_MOUSE.exists())
+        scripts.show_keyboard(True)
+        scripts.show_keyboard(False)
+        self.assertEqual(self.said[-1], "")
+        self.assertFalse(scripts.FOR_MOUSE.exists())
 
     def test_what_the_user_added_stays(self):
         scripts.choose("pinyin", "us")

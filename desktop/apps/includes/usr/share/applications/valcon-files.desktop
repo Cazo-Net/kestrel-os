@@ -8,4 +8,4 @@ Icon=valcon-files
 Categories=Qt;System;FileTools;FileManager;
 MimeType=inode/directory;
 X-KDE-Protocols=KIO
-Keywords=files;folders;explorer;finder;documents;downloads;pictures;trash;usb;disk;share;samba;sftp;search;copy;move;rename;
+Keywords=files;folders;explorer;finder;documents;downloads;pictures;trash;usb;disk;share;samba;sftp;search;copy;move;rename;this pc;my computer;recycle bin;

@@ -37,7 +37,7 @@ class Notifications(Page):
     name, title, icon = "notifications", "Notifications", "notifications-symbolic"
     also = ("do-not-disturb", "quiet")
     note = "What may interrupt you, and how."
-    words = "alerts messages popup bell quiet focus do not disturb"
+    words = "alerts messages popup bell quiet focus assist do not disturb"
     more = (("kcm_notifications", "Notifications of each program"),)
 
     def build(self):

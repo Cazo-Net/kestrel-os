@@ -30,7 +30,8 @@ system gets the next `valcon-system` all the same, and these packages when `~val
 `valcon-undo allow`.
 
 The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
-`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed. That
+`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed, and so is
+the program between the boot screen and the desktop (`startup/boot-end.c`). That
 needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
 as the image. A new part needs a line in `update-files.sh`.
 

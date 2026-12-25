@@ -30,6 +30,7 @@ PATH_OF = config.model_path  # the real one, for a test that looks at files
 class Scripted:
     """Stands in for the model server."""
     answers, slow = [], 0
+    note = place = ""
 
     def __init__(self, *args):
         self.stopped = False
@@ -69,7 +70,7 @@ class WindowTest(unittest.TestCase):
     def start(self, *answers, slow=0):
         Scripted.answers, Scripted.slow = list(answers), slow
         settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
-                    "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+                    "rate_limit": 50, "tool_timeout": 60, "free_memory": 10, "graphics_card": False}
         for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: pathlib.Path("x")),
                   mock.patch.object(config, "template_path", lambda n: None),
                   mock.patch.object(config, "model_title", lambda n, key="title": "Qwen3 4B")):
@@ -303,6 +304,22 @@ class WindowTest(unittest.TestCase):
         w.again.click()
         self.until(lambda: "Local" in w.status.text())
         self.assertTrue(w.clear_action.isEnabled())
+
+    def test_the_graphics_card(self):
+        w = self.start()
+        self.until(lambda: "Local" in w.status.text())
+        w.open_settings()
+        self.assertFalse(w.settings_page.card.isChecked())
+        self.assertIn("As much of the model as fits", w.settings_page.card_row.note.text())
+        with mock.patch("valcon_ai.card.missing", lambda: "The part for graphics cards is not installed."):
+            w.settings_page.card.click()
+        self.assertIn("not installed", w.settings_page.card_row.note.text())
+        self.assertIs(config.load([config.USER])["graphics_card"], True)
+        first = w.worker
+        with mock.patch.object(Scripted, "note", "The model runs on the processor."):
+            w.close_settings()
+            self.assertIsNot(w.worker, first)
+            self.until(lambda: "runs on the processor" in self.words(w))
 
     def test_clear(self):
         w = self.start((None, "One."))
