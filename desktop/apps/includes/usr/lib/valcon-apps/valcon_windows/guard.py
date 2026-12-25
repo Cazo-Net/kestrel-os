@@ -81,14 +81,8 @@ class Guard:
         finally:
             os.close(file)
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_error):
-        self.close()
-
     def close(self):
-        """When the seal is gone."""
+        """After the seal is gone."""
         self.over.set()
         os.eventfd_write(self.end, 1)
         self.thread.join()

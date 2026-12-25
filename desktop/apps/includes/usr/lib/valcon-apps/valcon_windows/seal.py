@@ -3,7 +3,6 @@ the file that was opened. It sees none of the user's other files, programs or pa
 
 What it shares with the rest is said in the README: the screen's X server, the sound and the network.
 """
-import contextlib
 import ctypes
 import errno
 import os

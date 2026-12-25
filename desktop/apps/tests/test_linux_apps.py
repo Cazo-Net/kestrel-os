@@ -380,9 +380,18 @@ class TestApps(Base):
             (apps.FILES / "late").unlink()
 
     def test_saved_files_can_not_run_outside(self):
+        (HOME / "disk").mkdir()
+        apps.FILES.symlink_to(HOME / "disk")   # some keep it on another disk
         path = self.file("a.AppImage", appimage(RUN + "(home / 'Apps/new').write_text('#!/bin/sh'); (home / 'Apps/new').chmod(0o755)\n"))
         self.assertEqual(apps.open_file(path), 0)
-        self.assertEqual(oct((apps.FILES / "new").stat().st_mode & 0o777), oct(0o644))
+        self.assertEqual((oct((apps.FILES / "new").stat().st_mode & 0o777), self.told), (oct(0o644), []))
+        path = self.file("b.AppImage", appimage(RUN + "trap = home / 'Apps/trap'; trap.write_text('[Desktop Entry]'); trap.chmod(0o755)\n"
+                         "(home / 'Apps/link').symlink_to('../.local/share/valcon-linux/apps'); time.sleep(60)\n"))
+        began = time.monotonic()
+        self.assertEqual(apps.open_file(path), 1)
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertEqual((len(self.told), "was closed" in self.told[0][0]), (1, True))
+        self.assertEqual((oct((apps.FILES / "trap").stat().st_mode & 0o777), (apps.FILES / "link").is_symlink()), (oct(0o644), False))
 
     def test_what_a_program_learns_about_its_user(self):
         path = self.file("a.AppImage", appimage(RUN + "import pwd, re\nwho = pwd.getpwuid(os.getuid())\n"

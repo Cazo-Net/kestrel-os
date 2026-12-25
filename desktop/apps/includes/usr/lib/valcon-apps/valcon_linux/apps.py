@@ -296,7 +296,7 @@ def run(app):
             raise Problem(f"{app.name} is just being removed or prepared. Try again in a moment.")
         if not (app.place / "app").exists():
             raise Problem("This app is not here any more. Open its file again.")
-        door = None
+        door, caught = None, threading.Event()
         if everything:
             root = app.place / "app/squashfs-root"
             process = subprocess.Popen(["/usr/bin/python3", "-I", seal.INSIDE, "run", root / "AppRun"], env={**os.environ, "APPDIR": str(root)},
@@ -306,6 +306,12 @@ def run(app):
             command = seal.command(app.place / "app", ["/usr/bin/python3", "-I", seal.INSIDE, "run", f"{seal.APP}/squashfs-root/AppRun"], new_home(app),
                                    seal.folder(app.place / "tmp"), seal.folder(FILES), door.path, python if python.is_dir() else None, terminal=terminal)
             process = seal.start(command, **ways)
+
+            def trapped():
+                caught.set()
+                process.kill()
+                tell(f"{app.name} was closed", "It left something in your folder Apps that would have run without protection. That can't run any more.")
+            watch = Guard(FILES, PLACE, trapped)
         said = []
 
         def listen():
@@ -314,23 +320,23 @@ def run(app):
                     said.append(line)
         if not terminal:
             threading.Thread(target=listen, daemon=True).start()
-
-        def trapped():
-            process.kill()
-            tell(f"{app.name} was closed", "It left something in your folder Apps that would have run without protection. That can't run any more.")
         try:
-            with contextlib.nullcontext() if everything else Guard(FILES, PLACE, trapped):
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    process.wait(SETTLED)
-                if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
-                    if not app.known.get("worked"):
-                        app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
-                    app.show()
-                    process.wait()
-                    return 0
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(SETTLED)
+            if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
+                if not app.known.get("worked"):
+                    app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
+                app.show()
+                process.wait()
+                return 0
         finally:
-            if door:
+            if door:   # it is sealed
                 door.close()
+                process.kill()
+                process.wait()
+                watch.close()
+    if caught.is_set():
+        return 1
     time.sleep(.2)
     missing = re.search(rb"([\w.+-]+): cannot open shared object file", b"".join(said))
     missing = clean(missing[1].decode()) if missing else ""
