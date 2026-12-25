@@ -87,7 +87,8 @@ list() {
 				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
-			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
+			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start | \
+				desktop/settings/includes/etc/apt/apt.conf.d/51valcon-downloads)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
 			# The image has these in no package, or in the place of a file of Debian's. valcon-system.postinst puts them
 			# in place where the owner has not changed them, see known().
