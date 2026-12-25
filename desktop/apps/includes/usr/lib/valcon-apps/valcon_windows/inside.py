@@ -64,6 +64,7 @@ SETTINGS = {
 }
 # What single programs need with Wine, by the beginning of their name.
 ALONE = {"gnucash": {"PANGOCAIRO_BACKEND": "fc"},   # text: its letters lie on each other
+         "jabref": {"JAVA_TOOL_OPTIONS": "-Dprism.order=sw"},   # picture: Direct3D makes it crash at some starts
          "jadx": {"JAVA_TOOL_OPTIONS": "-Dflatlaf.useWindowDecorations=false"},   # window: Wine's title bar covers its menu
          "supersonic": {"WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d;smtc="},   # sound keys: its part for them wants more of Windows
          "musescore": {"QSG_RHI_BACKEND": "opengl"}}   # picture: it stands still with Direct3D
