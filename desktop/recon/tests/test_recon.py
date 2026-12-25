@@ -232,6 +232,74 @@ class Scope(Base):
         self.assertEqual(r.command(SERVICES)[1], ["www.example.com:443"])      # httpx asks port 80 when 443 speaks no TLS, such as SSH
         self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "www.example.com:443"])
 
+    def led(self, *locations, front="http://www.example.com:80"):
+        """What is asked for when a front page leads to these places, one after the other."""
+        r = self.scan({"www.example.com": ["93.184.216.34"], "sso.example.com": ["93.184.216.35"], "moved.example.com": ["198.51.100.4"]})
+        r.approve({"www.example.com", "sso.example.com"}, "quick", "100")
+        for name, ip in (("www.example.com", "93.184.216.34"), ("sso.example.com", "93.184.216.35")):
+            for port, scheme in ((80, "http"), (443, "https")):
+                r.feed(PORTS, json.dumps({"host": name, "ip": ip, "port": port}))
+                where = f"{scheme}://{name}:{port}"
+                r.feed(WEB, json.dumps({"input": f"{name}:{port}", "scheme": scheme, "status_code": 302 if where == front else 200,
+                                        **({"location": locations[0]} if where == front else {})}))
+        r.finish(WEB, "done")
+        asked = []
+        for location in (*locations[1:], ""):
+            argv, targets = r.command(core.BEHIND)
+            self.assertFalse({"-fr", "-fhr", "-follow-redirects"} & set(argv))
+            asked += targets
+            for page in targets:
+                r.feed(core.BEHIND, json.dumps({"input": page, "scheme": "http", "status_code": 200, "title": "Login", **({"location": location} if location else {})}))
+            r.finish(core.BEHIND, "done" if targets else "nothing to do")
+        return r, asked
+
+    def test_a_page_behind_a_redirect_is_checked(self):
+        for locations, pages in ((["/login"], ["http://www.example.com:80/login"]), (["login?next=/#top"], ["http://www.example.com:80/login?next=/"]),
+                                 (["/app", "/app/"], ["http://www.example.com:80/app", "http://www.example.com:80/app/"]),
+                                 (["https://sso.example.com/start"], ["https://sso.example.com:443/start"])):
+            with self.subTest(locations):
+                r, asked = self.led(*locations)
+                self.assertEqual(asked, pages)
+                with mock.patch.object(core, "looks_behind", lambda: ["panel"]):
+                    argv, targets = r.command(core.PAGES)
+                self.assertEqual((argv[argv.index("-id") + 1], targets), ("panel", pages[-1:]))
+                self.assertIn("-dr", argv)
+                r.feed(core.PAGES, json.dumps({"template-id": "panel", "host": "www.example.com", "port": "80", "matched-at": pages[-1], "info": {"name": "Panel", "severity": "medium"}}))
+                self.assertEqual([i["at"] for i in r.issues], pages[-1:])
+
+    def test_a_redirect_never_leads_out_of_what_was_checked(self):
+        """Not to another company, an excluded address, a port that the scan did not find, or the other kind of web server on a port."""
+        for location in ("https://evil.test/login", "//evil.test/login", "http://www.example.com@evil.test/login", "http://198.51.100.4/login", "http://moved.example.com/login",
+                         "http://payroll.example.com/", "http://unseen.example.com/login", "http://www.example.com:8080/login", "https://www.example.com:80/login",
+                         "/", "", "javascript:alert(1)", "http://[/login", "/a b", "http://www.example.com:99999/x"):
+            with self.subTest(location):
+                r, asked = self.led(location)
+                self.assertEqual(asked, [])
+                self.assertEqual(r.command(core.PAGES)[1], [])
+        r, asked = self.led("/a", "https://evil.test/b", "/c")      # nor in a second step
+        self.assertEqual(asked, ["http://www.example.com:80/a"])
+
+    def test_a_host_that_is_excluded_after_a_redirect_is_left_out(self):
+        r, _ = self.led("https://sso.example.com/start")
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace("exclude = [", 'exclude = ["93.184.216.35", '))
+        self.space.reload_scope()
+        self.assertEqual(r.command(core.PAGES)[1], [])
+
+    def test_services_on_an_ipv6_address_are_named(self):
+        """fingerprintx passes over such an address without a word, so it gets a name that only the scan's hosts file knows."""
+        self.exclude, self.targets = [], ["2001:db8::/126"]
+        self.space = self.make("six")
+        r = self.scan({})
+        r.approve(set(r.hosts), "quick", "100")
+        r.feed(PORTS, json.dumps({"ip": "2001:db8::1", "port": 22}))
+        _, targets = r.command(SERVICES)
+        name = "2001-0db8-0000-0000-0000-0000-0000-0001.ipv6.invalid"
+        self.assertEqual((targets, self.space.pins[name]), ([f"{name}:22"], ["2001:db8::1"]))
+        r.feed(SERVICES, json.dumps({"host": name, "ip": "2001:db8::1", "port": 22, "protocol": "ssh"}))
+        self.assertEqual(r.hosts["2001:db8::1"]["ports"]["22"]["service"], "ssh")
+        self.assertEqual(r.command(CHECKS)[1], ["[2001:db8::1]:22"])
+
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
         r.approve({"www.example.com"}, "quick", "100")
@@ -1921,9 +1989,9 @@ class Large(Screen):
         r.approve({"a.example.com", "b.example.com", "six.example.com"}, "quick", "100")
         _, targets = r.command(PORTS)
         self.assertEqual(self.space.address_list(1, targets, self.space.pins),
-                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::2": ["six.example.com"]})
-        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::2\n")
-        for ip, names in (("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
+                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::1": ["a.example.com"], "2606:2800::2": ["six.example.com"]})
+        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::1\n2606:2800::2\n")
+        for ip, names in (("2606:2800::1", ["a.example.com"]), ("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
             self.assertEqual(r.feed(PORTS, json.dumps({"host": ip, "ip": ip, "port": 443})), names)
 
     def test_an_address_with_a_name_is_tested_once(self):

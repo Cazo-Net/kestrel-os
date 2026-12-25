@@ -26,7 +26,7 @@ from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
-from .recon import AGAIN, CAZO, CUT, FIRST, LISTS, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name, usual
+from .recon import AFTER, AGAIN, BEHIND, CAZO, CUT, FIRST, LISTS, LOOK, PAGES, REFUSED, SECOND, STAGES, Recon, sort_name, usual
 from .space import FIELDS, Busy, Space, ways
 
 HOURS = 8   # the longest that one tool may run
@@ -1096,7 +1096,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.problem(e)
             return
         self.picked = ("host", "")
-        self.follow([AGAIN, *SECOND[:-1], LISTS, SECOND[-1], LOOK])
+        self.follow(AFTER)
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
@@ -1144,6 +1144,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             rest = [label(t, "muted", True) for t in (p.get("title"), p.get("product"), ", ".join(p.get("tech", []))) if t]
             if "status" in p:
                 rest.insert(0, label(f"Answers with status {p['status']}", "small"))
+            if p.get("page"):
+                rest.append(label(f"Leads to {p['page']}" + (f": {p['inside']}" if p.get("inside") else ""), "muted", True))
             if hint := usual(port, p):
                 rest.append(label(f"Usually {hint}, going by the port's number", "muted", True))
             self.add(card(label(title, "strong"), *rest))
@@ -1294,7 +1296,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         counts = r.counts()
         waiting = self.waiting()
         for s in STAGES:
-            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage in (LISTS, LOOK) and s.key == "checks") and self.runner is not None
+            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage in (LISTS, PAGES, LOOK) and s.key == "checks"
+                       or self.stage is BEHIND and s.key == "web") and self.runner is not None
             done = r.done.get(s.key)
             state = "running" if running else "failed" if done not in (None, "done", "nothing to do", "stopped") else done or "idle"
             text = ("Running" + (f", {r.percent}%" if r.percent is not None else "") if running else
@@ -1311,7 +1314,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         busy = []
         if self.runner:
             key = self.stage.key
-            busy = [n for n in r.hosts if (key == "dns" and r.hosts[n]["state"] == "found") or (self.stage in (*SECOND, LISTS) and r.testable(n))]
+            busy = [n for n in r.hosts if (key == "dns" and r.hosts[n]["state"] == "found") or (self.stage in (*SECOND, BEHIND, LISTS, PAGES) and r.testable(n))]
         if all_of_it:
             self.map.refresh(busy)
             self.fill_tables()

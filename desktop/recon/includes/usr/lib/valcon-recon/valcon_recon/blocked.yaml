@@ -8,7 +8,7 @@ info:
   name: The server slowed or blocked the scan
   author: valcon
   severity: high        # this and the tag are only there so that no depth of a scan leaves it out
-  tags: exposure
+  tags: exposure,valcon-blocked
 
 http:
   - global-matchers: true

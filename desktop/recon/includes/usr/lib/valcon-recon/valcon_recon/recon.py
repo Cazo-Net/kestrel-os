@@ -11,9 +11,10 @@ import ipaddress
 import json
 import re
 from dataclasses import dataclass
+from urllib.parse import urljoin, urlsplit
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, harmless, no_header, pace, tries_a_list
+from valcon_ai.program import EXPOSED, SKIPPED, TEMPLATES, elsewhere, harmless, looks_behind, no_header, pace, tries_a_list
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -23,6 +24,7 @@ from .space import BLOCKED, TARGETS, nameservers, ways
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
+MADE_UP = ".ipv6.invalid"     # the end of a name that a scan gives to an IPv6 address. No real name ends like this
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NO_ANSWER = "the DNS servers gave no answer"
@@ -30,10 +32,9 @@ REFUSED = "slowed or blocked the scan"
 ANYWHERE = "192.0.2.1"      # an address that nobody has. The way to it is the way to the internet
 CUT = "cut off, because Recon ended during it"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
-# What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
+# What subfinder says about each source, with its results, requests and errors.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
 GAVE_UP = re.compile(r"gave up on (\S+)")       # what space.EACH says
-SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
 
 # What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
 USUAL = {"1099": "Java RMI", "1521": "Oracle Database", "1883": "MQTT", "2049": "NFS", "2181": "ZooKeeper", "2375": "Docker", "2376": "Docker", "2379": "etcd",
@@ -62,13 +63,16 @@ class Stage:
 FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the domain's names"),
          Stage("dns", "DNS", "dnsx", "looks up the address of each name")]
 SECOND = [Stage("ports", "Ports", "naabu", "connects to common ports of each host"),
-          Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
+          Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers, and the page that it leads to"),
           Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
 LISTS = Stage("lists", "Checks", "nuclei", "runs the checks that try a list")
+BEHIND = Stage("behind", "Web", "httpx", "asks for the pages that front pages lead to")
+PAGES = Stage("pages", "Checks", "nuclei", "runs the checks of a front page on the page that it leads to")
 LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
+AFTER = [AGAIN, *SECOND[:2], BEHIND, BEHIND, BEHIND, SECOND[2], LISTS, PAGES, SECOND[3], LOOK]     # a front page can lead on through three pages
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
 # Minutes that the valcon command waits for the server. Its own 90 are too few for a large domain. The window ends a tool after 8 hours
 # (HOURS there), and this ends a little earlier, so that valcon itself says what became of the scan.
@@ -176,6 +180,7 @@ class Recon:
         self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
         self.ended = "done"   # how the checks ended
         self.first = "done"   # and the part of them that ran before
+        self.doors = {}       # page that is asked for -> the ports whose front page leads to it
         self.asks = []        # the web servers whose front page is asked for again
         self.unseen = ""      # why that didn't work
         self.at = None        # address -> the hosts that have it, once a port is reported
@@ -294,9 +299,20 @@ class Recon:
         if stage.key == "web":      # -pr http2 also finds servers that speak nothing else. All others still answer as before
             return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
+        if stage.key == "behind":
+            self.doors = {}
+            for h, p in open_ports:
+                if (leads := self.hosts[h]["ports"][p].pop("leads", None)) and (page := self.onward(*leads)):
+                    self.doors.setdefault(page, []).append((h, p))
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-pr", "http2", "-nfs", "-rl", rate, "-no-stdin", *header, *quiet],
+                    [scope.check(page).text for page in self.doors])
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
         if stage.key == "services":
+            # It passes over an IPv6 address without a word, so each gets a name here that exists only in the scan's hosts file.
+            for h in {h for h, _ in open_ports if ":" in h}:
+                name = ipaddress.ip_address(h).exploded.replace(":", "-") + MADE_UP
+                self.space.pins[name], rest = [h], [t.replace(f"[{h}]:", f"{name}:") for t in rest]
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
@@ -307,6 +323,10 @@ class Recon:
         lists = ",".join(tries_a_list())
         if stage.key == "lists":
             which, web, rest = ["-id", lists], web if lists else [], []
+        elif stage.key == "pages":
+            pages = dict.fromkeys(scope.check(x["page"]).text for x in (self.hosts[h]["ports"][p] for h, p in open_ports) if x.get("page"))
+            behind = ",".join(looks_behind()) if pages else ""
+            which, web, rest = ["-id", behind], list(pages) if behind else [], []
         else:
             which = [*(["-eid", lists] if lists else []), "-t", BLOCKED, "-egm"]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
@@ -472,7 +492,7 @@ class Recon:
         if not isinstance(r, dict):
             return []
         try:
-            return self.on_checks(r, stage.key) if stage is LISTS else getattr(self, "on_" + stage.key)(r)
+            return self.on_checks(r, stage.key) if stage in (LISTS, PAGES) else getattr(self, "on_" + stage.key)(r)
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ScopeError):
             return []  # a line that is not a result, or a host that is not approved
 
@@ -570,7 +590,8 @@ class Recon:
         return same
 
     def on_services(self, r):
-        name = self.own(r.get("host") or r["ip"])
+        host = r.get("host") or r["ip"]
+        name = self.own(r["ip"] if host.endswith(MADE_UP) else host)
         p = self.hosts[name]["ports"][str(int(r["port"]))]
         p["service"], p["tls"] = line(r["protocol"], 30), bool(r.get("tls"))
         meta = r.get("metadata") or {}
@@ -592,7 +613,35 @@ class Recon:
         p["status"], p["title"] = int(r["status_code"]), line(r.get("title") or "", 160)
         p["product"] = line(r.get("webserver") or p.get("product") or "", 120)
         p["tech"] = [line(x, 60) for x in r.get("tech") or []][:20]
+        if r.get("location"):
+            p["leads"] = [p["url"] + "/", str(r["location"])[:2000]]
         return [name]
+
+    def onward(self, page, location):
+        """The page that another one leads to, if it is on a web server that this scan found and may test, else None.
+
+        No tool follows a redirect by itself, because it can lead to a machine that nobody approved.
+        """
+        try:
+            t = self.space.scope.check(urljoin(page, location).split("#")[0])
+        except (ValueError, ScopeError):
+            return None
+        name = t.host if isinstance(t.host, str) else Target(str(t.host)).text
+        url = urlsplit(t.text)
+        front = self.hosts[name]["ports"].get(str(t.port or (443 if url.scheme == "https" else 80)), {}).get("url", "") if name in self.hosts and self.testable(name) else ""
+        path = (url.path or "/") + (f"?{url.query}" if url.query else "")
+        return front + path if front.startswith(url.scheme + ":") and path != "/" else None
+
+    def on_behind(self, r):
+        page = r["input"]
+        fronts = self.doors.pop(page, [])
+        for h, port in fronts:
+            p = self.hosts[h]["ports"][port]
+            if r.get("location"):
+                p["leads"] = [page, str(r["location"])[:2000]]
+            else:
+                p["page"], p["inside"] = page, line(r.get("title") or "", 160)
+        return [h for h, _ in fronts]
 
     def on_look(self, r):
         t = Target(r["input"].split("://")[-1])
@@ -659,8 +708,11 @@ class Recon:
             result = "Recon no longer waits for it, but CAZO's servers may go on with the scan"
         if result == "done" and self.trouble and stage.key not in ("dns", "again"):     # these two count the names without an answer
             result = f"results can be missing, because {self.trouble}"
-        if stage.key == "lists":
-            self.first = result
+        if stage.key == "behind" and result not in ("done", "nothing to do") and self.done.get("web") == "done":
+            self.done["web"] = result
+        if stage.key in ("lists", "pages"):
+            if stage is LISTS or result not in ("done", "nothing to do"):
+                self.first = result
             if result not in ("done", "nothing to do"):
                 self.done["checks"] = result
         if stage.key == "checks":
