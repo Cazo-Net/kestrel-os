@@ -122,6 +122,7 @@ class Tabs(Segments):
 
     def set_options(self, options):
         super().set_options(options)
+        self.measured = QApplication.font()
         self.setVisible(len(self.options) > 1)
 
     def set_room(self, room, width):
@@ -131,7 +132,7 @@ class Tabs(Segments):
         fitting = spare // max(1, len(self.options))
         if fitting >= 8:     # or they stand in two lines, with all the room around them
             room = min(room, fitting)
-        if room != self.room:
+        if room != self.room or self.measured != QApplication.font():
             open_one = self.value() if self.at >= 0 else None
             self.room = room
             self.set_options(self.options)
