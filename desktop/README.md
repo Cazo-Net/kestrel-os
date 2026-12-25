@@ -220,7 +220,8 @@ needs a restart.
 
 To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
 report**. It writes one text file with the computer's parts, its crashes and the errors of the last
-seven days, without names, addresses and clients, and opens it. Nothing is sent.
+seven days, without names, addresses and clients, and opens it. Nothing is sent. **Check this
+computer's parts** on the same page shows what works and what doesn't, as the installer does.
 
 ## Welcome tour
 
@@ -523,6 +524,12 @@ some room, on the disk part that undo leaves alone, and adds `resume=` to the st
 encrypted when the disk is. Before the computer turns off, `system-sleep/valcon-disks` puts away the
 partitions that another system could write to meanwhile. Linux forbids it while Secure Boot is on.
 
+With 5 % of battery left Plasma warns, and a minute later the computer sleeps, or hibernates if that is on. At 2 %
+UPower shuts it down or, with hibernation on, saves the memory to the disk and sleeps.
+
+Many laptops forget the charge limit that Plasma sets for the battery when they restart. `valcon-charge-limit.service`
+notes it at shutdown and sets it again.
+
 ### Gaming mice
 
 Devices, Mouse shows what a gaming mouse keeps in its own memory: sensitivity, reports per second and
@@ -560,6 +567,17 @@ Printers of the last ten years need no driver. For older ones the image has Debi
 download), and `system-config-printer-udev` sets a USB printer up when it is plugged in, with a message once it is
 ready. `settings/tests/usb_printer.py` plugs in a pretended one. Some printers have no free driver, such as
 Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which Valcon doesn't bring.
+`libsane-hpaio` scans with HP's all-in-one devices from before scanning without a driver.
+
+New USB printers are found through Avahi. While "Look for printers on the network" is off, Avahi runs only for them
+and stays inside the computer. `libnss-mdns` finds the addresses of printers on the network, which end in `.local`.
+
+### Sound on laptops with SoundWire
+
+Without a sound profile for its chips, such a laptop has neither speakers nor microphone, and Debian 13's
+`alsa-ucm-conf` doesn't know many chips since 2025. `common/includes/usr/share/alsa/ucm2/valcon-soundwire` has the
+profiles of a newer version, changed for Debian 13's sound library. `common/tests/test_sound_profiles.py` loads
+them for pretended sound cards. No real laptop has tried them.
 
 ### Clear voice
 

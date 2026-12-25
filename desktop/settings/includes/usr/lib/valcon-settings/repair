@@ -103,10 +103,15 @@ def bluetooth():
     if switched_off("bluetooth"):
         sys.exit("A key or switch on this computer turns Bluetooth off.")
     run("rfkill", "unblock", "bluetooth")
-    found = set(adapters("bluetooth", BLUETOOTH))
-    for part in (SYS / "bus/usb/devices").glob("*:*"):
-        if [read(part / name) for name in ("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol")] == ["e0", "01", "01"]:
-            found.add(usb_of(part.resolve()))
+    # Some laptops take the adapter away while it is off, and it needs a moment to come back.
+    for _ in range(10):
+        found = set(adapters("bluetooth", BLUETOOTH))
+        for part in (SYS / "bus/usb/devices").glob("*:*"):
+            if [read(part / name) for name in ("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol")] == ["e0", "01", "01"]:
+                found.add(usb_of(part.resolve()))
+        if found or any((SYS / "class/bluetooth").glob("hci*")):
+            break
+        time.sleep(0.5)
     if not found and not any((SYS / "class/bluetooth").glob("hci*")):
         sys.exit("This computer shows no Bluetooth adapter. If it has one, turn the computer off and on again.")
     run("systemctl", "kill", "--signal=KILL", "bluetooth.service")   # a stuck one doesn't end when asked to

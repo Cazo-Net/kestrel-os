@@ -57,6 +57,53 @@ def size(mode):
     return mode["size"]["width"], mode["size"]["height"]
 
 
+def area(screen):
+    """Where a screen lies on the desktop and how large it is there: x, y, width, height."""
+    mode, place = shown_mode(screen), screen["pos"]
+    if not screen["enabled"] or mode is None:
+        return place["x"], place["y"], 0, 0
+    wide, high = size(mode)
+    if screen["rotation"] in (2, 8):
+        wide, high = high, wide
+    return place["x"], place["y"], int(wide / screen["scale"] + .5), int(high / screen["scale"] + .5)
+
+
+def side_by_side(everything, name, new):
+    """Changes that keep the screens beside each other when the one with this name gets new values. KWin leaves
+    the others where they are, and the pointer can't cross a gap between two screens."""
+    screen = next(s for s in everything if s["name"] == name)
+    others = {s["name"]: area(s) for s in everything if s["enabled"] and s is not screen}
+    if new.get("enabled"):
+        x, y, wide, _high = max(others.values(), key=lambda place: place[0] + place[2], default=(0, 0, 0, 0))
+        return [f"output.{name}.position.{x + wide},{y}"]
+    x, y, wide, high = area(screen)
+    _x, _y, new_wide, new_high = area({**screen, **new})
+    moves = []
+    for other, (left, top, _wide, _high) in others.items():
+        right = new_wide - wide if left >= x + wide else 0
+        down = new_high - high if top >= y + high else 0
+        if right or down:
+            moves.append(f"output.{other}.position.{left + right},{top + down}")
+    return moves
+
+
+def as_now(everything):
+    """Changes that bring back how the screens are now."""
+    changes = []
+    for screen in everything:
+        name = f"output.{screen['name']}"
+        if not screen["enabled"]:
+            changes.append(f"{name}.disable")
+            continue
+        changes += [f"{name}.enable", f"{name}.mode.{screen['currentModeId']}", f"{name}.scale.{screen['scale']}",
+                    f"{name}.rotation.{TURN_NAMES.get(screen['rotation'], 'none')}", f"{name}.position.{screen['pos']['x']},{screen['pos']['y']}"]
+        if screen.get("vrrPolicy") in VARY_NAMES:
+            changes.append(f"{name}.vrrpolicy.{VARY_NAMES[screen['vrrPolicy']]}")
+    # The main screen is the first one. A screen that was off has lost its place in this order.
+    order = sorted((s for s in everything if s["enabled"]), key=lambda s: s["priority"])
+    return changes + [f"output.{screen['name']}.priority.{i}" for i, screen in enumerate(order, 1)]
+
+
 def lights():
     """[(id, name, percent)] of the screens whose brightness can change."""
     found = []
@@ -217,13 +264,13 @@ class Display(Page):
                     "scale": card.row("Size of everything", "", Choice(), words="scale zoom dpi hidpi bigger text"),
                     "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
             name = screen["name"]
-            rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(f"output.{n}.{'enable' if on else 'disable'}"))
+            rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(n, "enable" if on else "disable", enabled=on))
             rows["main"].control.chosen.connect(lambda _on, n=name: self.change(lambda: doctor(f"output.{n}.primary")))
             rows["size"].control.chosen.connect(lambda v, n=name: self.set_size(n, v))
-            rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.mode.{v}"))
-            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.vrrpolicy.{v}"))
-            rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.scale.{v}"))
-            rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.rotation.{TURN_NAMES[v]}"))
+            rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"mode.{v}", currentModeId=v))
+            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"vrrpolicy.{v}"))
+            rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"scale.{v}", scale=v))
+            rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"rotation.{TURN_NAMES[v]}", rotation=v))
             self.screens.append(rows)
             card.arrange()
 
@@ -262,20 +309,13 @@ class Display(Page):
     def set_size(self, name, wanted):
         screen = next(rows["screen"] for rows in self.screens if rows["screen"]["name"] == name)
         best = max((m for m in screen["modes"] if size(m) == tuple(wanted)), key=lambda m: m["refreshRate"] or 0)
-        self.try_out(f"output.{name}.mode.{best['id']}")
+        self.try_out(name, f"mode.{best['id']}", currentModeId=best["id"])
 
-    def try_out(self, change):
-        """Make a change to the screens and take it back unless the user confirms that the picture is good."""
-        before = []
-        for rows in self.screens:
-            old = rows["screen"]
-            if old["enabled"]:
-                name = f"output.{old['name']}"
-                before += [f"{name}.enable", f"{name}.mode.{old['currentModeId']}", f"{name}.scale.{old['scale']}",
-                           f"{name}.rotation.{TURN_NAMES.get(old['rotation'], 'none')}", f"{name}.position.{old['pos']['x']},{old['pos']['y']}"]
-                if old.get("vrrPolicy") in VARY_NAMES:
-                    before.append(f"{name}.vrrpolicy.{VARY_NAMES[old['vrrPolicy']]}")
-        self.change(lambda: doctor(change), then=lambda _done: self.confirm(before))
+    def try_out(self, name, change, **new):
+        """Make a change to a screen and take it back unless the user confirms that the picture is good."""
+        everything = [rows["screen"] for rows in self.screens]
+        changes = [f"output.{name}.{change}", *side_by_side(everything, name, new)]
+        self.change(lambda: doctor(*changes), then=lambda _done: self.confirm(as_now(everything)))
 
     def confirm(self, before):
         box = QMessageBox(QMessageBox.Icon.Question, "Valcon Settings", "Keep these screen settings?", parent=self)

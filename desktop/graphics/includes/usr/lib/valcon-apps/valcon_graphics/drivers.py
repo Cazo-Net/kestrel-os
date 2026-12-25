@@ -105,7 +105,10 @@ NVIDIA_580 = Driver(
         *BUILT_HERE),
     warnings=NVIDIA_WARNINGS,
     terms=NVIDIA_TERMS,
-    files={"nvidia-580-sleep.conf": "/etc/systemd/system/systemd-suspend.service.d/valcon-nvidia-580.conf"},
+    files={"nvidia-580-sleep.conf": "/etc/systemd/system/systemd-suspend.service.d/valcon-nvidia-580.conf",
+           "nvidia-580-hibernate.conf": "/etc/systemd/system/systemd-hibernate.service.d/valcon-nvidia-580.conf",
+           "nvidia-580-both.conf": "/etc/systemd/system/systemd-suspend-then-hibernate.service.d/valcon-nvidia-580.conf",
+           "nvidia-580-hybrid.conf": "/etc/systemd/sleep.conf.d/valcon-nvidia-580.conf"},
     pinned="nvidia-580.list")
 SIGNING = ("A signing key", "This computer uses Secure Boot, which lets only approved software start. A key is made here to "
            "sign the driver, and you approve it when you restart. Someone who gets administrator rights could use it to "
@@ -243,7 +246,11 @@ def install(driver, live=False, without_card=False):
 
 
 def save_battery():
-    """Give a driver from before 26 December 2026 the setting that a new one gets. Updates of Valcon call this."""
+    """Give a driver from before 26 December 2026 the settings that a new one gets. Updates of Valcon call this."""
+    if NVIDIA_580.record().get("finished"):
+        for name, target in NVIDIA_580.files.items():
+            if not pathlib.Path(target).exists():
+                addon.put(DATA / name, target)
     target = pathlib.Path(NVIDIA.files[BATTERY])
     if NVIDIA.record().get("finished") and not target.exists() and cards.stays_awake():
         addon.put(DATA / BATTERY, target)
