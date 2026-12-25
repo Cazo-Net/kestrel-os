@@ -33,7 +33,7 @@ VALUES = [re.compile(x, re.I) for x in (
     rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
     rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
     rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
-    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|$))(?!\\?["'])[^\s][^\n]*""",
+    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|&[\w.%\[\]-]+=|$))(?!\\?["'])[^\s][^\n]*""",
     r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
 SECRETS += [("a password or key", look) for look in VALUES]
 
@@ -117,8 +117,12 @@ def held(text):
 
 
 def mask_body(text):
-    """The same for what a request sends. In a form, a value ends with its part."""
-    return mask("?" + text)[1:] if re.fullmatch(r"[\w.%\[\]-]+=\S*", text) else mask(text)
+    """The same for what a request sends: a form, or an address with one. There, a value ends at the next & and nowhere else."""
+    address, form = re.match(r"([a-z]+://[^?\s]*\?)?(.*)", text, re.S).groups()
+    if not re.match(r"[\w.%\[\]-]+=[^\n]*\Z", form):
+        return mask(text)
+    parts = [part.partition("=") for part in form.split("&")]
+    return mask(address or "") + "&".join(f"{name}=********" if value and re.search(NAME, name, re.I) else mask(name + sep + value) for name, sep, value in parts)
 
 
 def mask(text):

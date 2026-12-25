@@ -381,6 +381,8 @@ class Findings(Base):
         self.assertEqual(shows("tuesday"), [True])
         self.assertEqual(shows("tuesday", "monday"), [False, True])
         self.assertEqual(shows("tuesday", "wednesday"), [False, False])
+        self.assertEqual(shows("wednesday"), [False])       # there were two, so nobody knows whether it is the same
+        self.assertEqual(shows("monday"), [True])
         self.space.write_findings([f | {"from": [o[:3] for o in f["from"]]} for f in self.space.findings()])      # as PR 147 kept it
         self.assertEqual(shows("tuesday"), [True])
         r.out_of_report(findings.put(self.space, 1, None))
@@ -389,6 +391,34 @@ class Findings(Base):
         r.to_report(r.issues[0], "Secrets", "high", "", "")
         self.assertEqual(shows("root"), [False])        # the one that nobody confirmed
         self.assertEqual(shows("root", "admin"), [False, True])
+
+    def test_a_second_result_after_the_confirmation_ends_the_doubt_free_match(self):
+        r = self.with_issue()
+        first = {k: v for k, v in r.issues[0].items() if k not in ("id", "reported")}
+        r.issues.clear()
+        r.add_issue(first | {"shown": ["admin"]})
+        r.to_report(r.issues[0], "Secrets", "high", "", "")
+        open_form = findings.every(self.space)[0]
+        r.add_issue(first | {"shown": ["root"]})
+        self.assertEqual([i["reported"] for i in r.issues], [True, False])
+        findings.put(self.space, 1, open_form | {"title": "Changed"})      # from a form that was open meanwhile
+        for texts, wanted in ((["root"], [False]), (["admin"], [True]), (["root", "admin"], [False, True])):
+            r.issues.clear()
+            for t in texts:
+                r.add_issue(first | {"shown": [t]})
+            self.assertEqual([i["reported"] for i in r.issues], wanted, texts)
+
+    def test_many_findings_do_not_slow_a_scan_down(self):
+        r = self.with_issue()
+        first = {k: v for k, v in r.issues[0].items() if k not in ("id", "reported")}
+        for n in range(20):
+            r.add_issue(first | {"at": f"https://www.example.com/{n}"})
+            r.to_report(r.issues[-1], "Secrets", "high", "", "")
+        with mock.patch.object(findings, "origin", side_effect=findings.origin) as hashed:
+            for n in range(500):
+                r.add_issue(first | {"at": f"https://www.example.com/{n}"})
+        self.assertLess(hashed.call_count, 100)
+        self.assertEqual([i["reported"] for i in r.issues[1:]], [True] * 20 + [False] * 480)
 
     def test_a_finding_from_an_earlier_valcon_gives_its_issue_back(self):
         r = self.with_issue()
@@ -445,9 +475,14 @@ class Findings(Base):
             self.assertEqual((drafts.mask(text), drafts.held(text)), (text, []))
         step = findings.first_step({"at": "https://a.test/", "repeat": "curl -X 'POST' -d 'user=a&password=x&y' -H 'X-Api-Key: abc' 'https://a.test/'"})
         self.assertEqual(step, "1. Run: curl -X 'POST' -d 'user=a&password=********&y' -H 'X-Api-Key: ********' 'https://a.test/'")
-        for body, covered in (("password=admin&username=root&go=1", "password=********&username=root&go=1"), ('{"password":"a&b","x":1}', '{"password":"********","x":1}'), ("login[password]=a", "login[password]=********")):
+        for body, covered in (("password=admin&username=root&go=1", "password=********&username=root&go=1"), ('{"password":"a&b","x":1}', '{"password":"********","x":1}'), ("login[password]=a", "login[password]=********"),
+                              ("password=Hu#nter&u=1", "password=********&u=1"), ('password=Hu"nter 2024&u=1', "password=********&u=1"), (r"u=1&password=Hu'\''nter&x=2", "u=1&password=********&x=2")):
             step = findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' -d '{body}' 'https://a.test/'"})
             self.assertEqual(step, f"1. Run: curl -X 'POST' -d '{covered}' 'https://a.test/'")
+            self.assertEqual(drafts.held(step), [])
+        step = findings.first_step({"at": "https://a.test/", "repeat": "curl -X 'GET' -H 'X-A: b' 'https://a.test/?password=Hu\"nter&u=1'"})
+        self.assertEqual(step, "1. Run: curl -X 'GET' -H 'X-A: b' 'https://a.test/?password=********&u=1'")
+        self.assertEqual(drafts.held("DB_PASSWORD=********&2024"), ["a password or key"])
         began = time.monotonic()
         drafts.held("\n" * 48000)
         drafts.mask("password" + "\n" * 48000)
@@ -499,6 +534,10 @@ class Findings(Base):
         self.assertEqual((r.issues[1]["numbers"], r.issues[1]["repeat"]), (["CVE-2021-41773", "CWE-22", "CVSS 7.5 CVSS:3.1/AV:N"], "curl -X 'GET' x"))
         r.feed(CHECKS, json.dumps({"template-id": "y", "host": "www.example.com", "info": {"name": "Y", "classification": None}}))
         self.assertEqual(r.issues[2]["numbers"], [])
+        r.feed(CHECKS, json.dumps({"template-id": "z", "host": "www.example.com", "matched-at": "https://www.example.com/z", "info": {"name": "Z"},
+                                   "curl-command": "curl -X 'POST' -d 'password=hunter22&x=" + "y" * 9000 + "' 'https://www.example.com/z'"}))
+        self.assertEqual(findings.first_step(r.issues[3]), "")      # a command that was cut doesn't work, and could show a password
+        self.assertEqual(findings.first_step(r.issues[3] | {"repeat": "curl -X 'POST' -d 'password=hunter22&x…"}), "")       # as PR 147 kept it
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
     def test_the_report_after_a_second_test(self):
@@ -813,7 +852,7 @@ class Window(Base):
         self.with_issue()
         w = self.open(None)
         gone = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
-        for shown in ([], ["other"]):
+        for shown, later, seen in (([], [], True), (["other"], [], True), ([], ["other"], True), ([], ["other"], False)):
             w.recon.issues.clear()
             w.recon.add_issue(gone | {"shown": []})
             w.confirm(w.recon.issues[0])
@@ -822,13 +861,17 @@ class Window(Base):
             w.recon.issues.clear()
             if shown:       # the issue is back, with other data
                 w.recon.add_issue(gone | {"shown": shown})
+            if seen:        # or the list was drawn before the new scan began
                 w.show_report()
             app.processEvents()
-            next(r for r in w.side.findChildren(window.ReportRow) if r.isVisible() and "Not saved" in r.accessibleName()).click()
+            [r for r in w.side.findChildren(window.ReportRow) if "Not saved" in r.accessibleName()][-1].click()
+            self.assertEqual(any(x.text() == gone["at"] for x in self.fields(w)), seen and not shown)      # the tester says where it is
             self.assertEqual(self.texts_of(w)["Why it matters"].toPlainText(), "Only here.")
-            if not shown:   # it arrives now
+            if not shown and not later:     # it arrives now
                 w.recon.add_issue(gone)
             self.button(w, "Add it").click()
+            if later:       # it arrives after that, with other data
+                w.recon.add_issue(gone | {"shown": later})
             self.assertEqual(([i["reported"] for i in w.recon.issues], len(w.space.findings()), w.unsaved), ([True], 1, {}))
             w.recon.out_of_report(findings.put(w.space, findings.every(w.space)[0]["id"], None))
 

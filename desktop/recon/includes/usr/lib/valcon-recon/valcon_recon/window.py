@@ -600,7 +600,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         """
         self.clear_panel()
         if key and not issue:
-            f = f | {"target": f.get("target") or key[2], "from": [list(key)]}
+            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone"))]}
             self.unsaved[key] = f
         key = key or (tuple(findings.origin(issue)) if issue else number)
         self.picked = ("finding", key)
@@ -663,6 +663,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         def changed():
             now = values()
             return None if now == before and key not in self.restored else f | now
+        if issue and "alone" not in f:
+            f = f | {"alone": findings.alone(issue, self.recon.issues)}       # known now, but not if a new scan lacks it
         self.typing = key, changed
 
         def bring():
@@ -686,7 +688,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             v = values()
             try:
                 if issue:
-                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]],
+                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]], alone=f.get("alone", False),
                                          **{k: v[k] for k in (*texts, "pictures")})
                 elif own:
                     kept = {k: f[k] for k in ("also", "from") if k in f}
@@ -694,6 +696,8 @@ class Window(ui.ThemeWatch, QMainWindow):
                     if number:
                         findings.put(self.space, number, new)
                     else:
+                        if key and sum(findings.kind(i) == list(key[:3]) for i in self.recon.issues) > 1:
+                            new["from"] = [list(key)]
                         self.space.add_finding(new)
                         self.space.log("finding added", finding=new)
                         self.recon.confirmed(new)
@@ -732,7 +736,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         """The issue with this origin in the present list, also if it shows something else now, or None."""
         issues = self.recon.issues
         return next((i for i in issues if findings.origin(i) == list(origin)), None) or \
-            next((i for i in issues if findings.origin(i)[:3] == list(origin[:3]) and findings.alone(i, issues)), None)
+            next((i for i in issues if findings.kind(i) == list(origin[:3]) and findings.alone(i, issues)), None)
 
     def done_typing(self):
         """The text in the form is saved, or isn't wanted."""
