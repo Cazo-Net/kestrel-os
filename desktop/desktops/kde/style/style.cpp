@@ -233,7 +233,7 @@ public:
             new PageList(widget);
         }
         // Gwenview brings a palette of its own, with KDE's light blue behind the folder's address.
-        if (widget->inherits("KUrlNavigator") && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
+        if (widget->inherits("KUrlNavigator") && widget->parentWidget() && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
             widget->parentWidget()->setBackgroundRole(QPalette::Window);
         }
         Terminal::adopt(widget);

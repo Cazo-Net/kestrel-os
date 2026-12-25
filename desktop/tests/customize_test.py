@@ -273,7 +273,7 @@ def main():
         rc, out = vm.run("valcon-terminal | grep -c font-size; valcon-terminal | grep -c '^\\* [a-z]'")
         check("Terminal: lists its settings, none changed at first", out.split() == ["1", "0"], out.replace("\n", " "))
         lines, size = map(int, vm.run("valcon-info --greeting | wc -lc")[1].split())
-        check("Terminal: the greeting is a falcon beside four lines", lines == 6 and size < 1000, f"{lines} lines, {size} bytes")
+        check("Terminal: the greeting is a falcon beside four lines", lines == 5 and size < 1000, f"{lines} lines, {size} bytes")
         # The waits are for Bash to start and to load what completes each command.
         rc, out = vm.run(f"mkdir -p ~/Documents && touch ~/Documents/Tab-1.txt && cd && (sleep {3 * SLOW}; printf 'echo doc\\t'; sleep {3 * SLOW};"
                          f" printf '\\n'; sleep {SLOW}; printf 'echo documents/tab\\t'; sleep {2 * SLOW}; printf '\\nexit\\n') | TERM=xterm-256color script -qc 'bash -i' /dev/null"

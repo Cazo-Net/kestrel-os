@@ -89,7 +89,7 @@ class Desktop(Case):
         done = self.desktop("reset")
         self.assertEqual(done.returncode, 1)
         self.assertEqual(done.stderr.count("It does not answer"), 1)
-        self.assertIn("plasma-apply-lookandfeel --apply com.cazonet.valcon.dark", self.log.read_text())
+        self.assertIn("plasma-apply-lookandfeel --apply com.cazonet.valcon.plume", self.log.read_text())
         self.assertIn("plasma-apply-colorscheme --accent-color transparent", self.log.read_text())
 
     def test_an_accent_color_of_another_program(self):

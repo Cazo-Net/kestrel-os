@@ -44,7 +44,7 @@ SPEC = {
     "blur": ("Blur what is behind the window", ("on", "off")),
     "cursor": ("Cursor shape", ("block", "bar", "underline")),
     "cursor-blink": ("Blinking cursor", ("on", "off")),
-    "prompt": ("Prompt style", ("valcon", "short", "classic", "two-line", "minimal")),
+    "prompt": ("Prompt style", ("valcon", "short", "label", "classic", "two-line", "minimal")),
     "run-times": ("Show how long each command took", ("on", "off")),
     "greeting": ("Falcon and system details in a new terminal", ("on", "off")),
     "tab-bar": ("Tab bar", ("auto", "always", "never")),
@@ -196,16 +196,6 @@ def saved():
     return {k: v for k, v in values.items() if k in SPEC and valid(k, v)}
 
 
-def wanted(mine=None):
-    """What differs from the desktop theme: the user's changes, and the desktop's accent color."""
-    mine = saved() if mine is None else dict(mine)
-    if not mine.keys() & {"colors", "accent"}:
-        color = run("kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
-        if color_code(color):
-            mine["accent"] = color_code(color)
-    return mine
-
-
 def valid(name, value):
     rule = SPEC[name][1]
     if callable(rule):
@@ -240,14 +230,14 @@ def scheme_values(name):
         solid = max(0, min(1, scheme.getfloat("General", "Opacity", fallback=1)))
     except ValueError:
         solid = 1
-    return {"background": color(scheme, "Background"), "text": color(scheme, "Foreground"), "accent": color(scheme, "Color3"),
+    return {"background": color(scheme, "Background"), "text": color(scheme, "Foreground"), "accent": color(scheme, "Color3Intense"),
             "opacity": str(round(100 * solid)),
             "blur": "on" if scheme.get("General", "Blur", fallback="false") == "true" else "off"}
 
 
 def effective(mine=None):
     """The value in use for every setting. With mine, as it would be with these changes of the user."""
-    mine, values = wanted(mine), defaults()
+    mine, values = saved() if mine is None else mine, defaults()
     values["colors"] = mine.get("colors", values["colors"])
     values.update(scheme_values(values["colors"]))
     values.update({k: v for k, v in mine.items() if k in SPEC})
@@ -289,7 +279,7 @@ def text_of(parser):
 
 def apply(history=False):
     """Write Konsole's files from the saved settings and update the open terminals."""
-    mine, theme = wanted(), desktop_theme()
+    mine, theme = saved(), desktop_theme()
     DATA.mkdir(parents=True, exist_ok=True)
     old = [p for p in DATA.glob(OWN + "*") if p.suffix in (".profile", ".colorscheme")]
 
@@ -299,7 +289,7 @@ def apply(history=False):
         if not scheme.has_section("General"):
             scheme.add_section("General")
         for name, groups in (("background", ("Background", "BackgroundIntense")),
-                             ("text", ("Foreground", "ForegroundIntense")), ("accent", ("Color3", "Color3Intense"))):
+                             ("text", ("Foreground", "ForegroundIntense", "ForegroundFaint")), ("accent", ("Color3Intense",))):
             for group in groups if name in mine else ():
                 if not scheme.has_section(group):
                     scheme.add_section(group)
@@ -338,6 +328,8 @@ def apply(history=False):
     active = theme
     if profile.sections() or scheme_name != theme:
         active = OWN
+        cursor = effective(mine)["accent"]
+        put("Cursor Options", "CustomCursorColor", ",".join(str(int(cursor[i:i + 2], 16)) for i in (1, 3, 5)))
         put("Appearance", "ColorScheme", scheme_name)
         put("General", "Name", active)
         put("General", "Parent", str(SYSTEM / f"{theme}.profile"))
@@ -364,7 +356,7 @@ def update_open_terminals(scheme, history):
     now = effective()
     values = {key: words[now[name]] if words else now[name] for name, (_, key, words) in PROFILE.items()}
     cursor = {key: values.pop(key) for key in ("CursorShape", "BlinkingCursorEnabled")}
-    cursor["UseCustomCursorColor"] = "false"   # or else Konsole makes it white, also on a light theme
+    cursor |= {"UseCustomCursorColor": "true", "CustomCursorColor": now["accent"]}
     values["ColorScheme"] = scheme
     if history:
         values.update({"HistoryMode": "2"} if now["history"] == "unlimited" else {"HistoryMode": "1", "HistorySize": now["history"]})

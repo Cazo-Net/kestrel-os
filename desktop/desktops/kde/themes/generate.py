@@ -94,14 +94,17 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        # The prompt and the falcon are bright yellow, so that has the color of the theme's falcon.
+        # The arrow of the prompt and the falcon are bright yellow, so that has the color of the theme's falcon.
         bright = {"Background": c, "Color0": mix(c, u["muted"], .6), "Color3": falcon_color(t)}.get(name) or mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
+        faint = u["muted"] if name == "Foreground" else c if name == "Background" else mix(c, u["view"], .35)
+        text += f"[{name}Faint]\nColor={kde(faint)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=1\nBlur=false\n")
     write(f"konsole/{scheme}.profile",
           f"[Appearance]\nColorScheme={scheme}\nFont=JetBrains Mono,11.25,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nLineSpacing=5\n\n"
           f"[General]\nName={scheme}\nParent=FALLBACK/\nLocalTabTitleFormat=%d\nTerminalColumns=110\nTerminalRows=20\nTerminalMargin=18\n\n[Scrolling]\nScrollBarPosition=2\nHighlightScrolledLines=false\n\n"
+          f"[Cursor Options]\nCursorShape=0\nUseCustomCursorColor=true\nCustomCursorColor={kde(falcon_color(t))}\n\n"
           "[Interaction Options]\nAutoCopySelectedText=true\n")
 
 

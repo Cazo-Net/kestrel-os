@@ -23,11 +23,11 @@ while IFS== read -r __valcon_name __valcon_value; do
 	esac
 done 2> /dev/null < "$__valcon_conf/valcon/terminal.conf"
 
-# The Valcon prompt is the folder on the accent color, then the git branch:  ~/work main ▸
-# The sign turns red when the last command failed. For root, the folder is on red too.
+# The Valcon prompt is the folder, the git branch and an arrow in the color of the falcon:  ~/work main ❯
+# The arrow turns red when the last command failed. For root it is always red, and the word "root" stands in front.
 __valcon_prompt() {
 	local status=$? now=${EPOCHREALTIME//[^0-9]/} dir=$PWD git line text= label=
-	local columns=${COLUMNS:-80} style=${__valcon_style:-valcon} sign=▸ arrow=❯ more=…
+	local columns=${COLUMNS:-80} style=${__valcon_style:-valcon} sign=▸ arrow=❯ more=… room=
 	# Without UTF-8, bash counts these characters wrong and garbles long commands.
 	[ ${#sign} = 1 ] || sign=\> arrow=\> more=...
 	# A text or serial console has neither them nor a window that names the computer.
@@ -35,7 +35,8 @@ __valcon_prompt() {
 		linux | vt* | dumb) style=classic __valcon_start= more=... ;;
 	esac
 	case $style in
-		valcon | short) label=yes ;;
+		label) label=yes room=yes ;;
+		valcon | short) room=yes ;;
 	esac
 
 	# How long the command took, at the right end of a line that also keeps the commands apart.
@@ -51,7 +52,7 @@ __valcon_prompt() {
 			text="$((now / 36000)) h $((now / 600 % 60)) min"
 		fi
 		# These spaces go on to a new line only when the output of the command did not end with one.
-		[ -z "$label$text" ] ||
+		[ -z "$room$text" ] ||
 			printf '%*s\r\e[%dG\e[0;2m%s\e[0m\n' $((columns - 1)) '' $((columns - ${#text} + 1)) "$text"
 		__valcon_start=
 	fi
@@ -110,6 +111,9 @@ __valcon_prompt() {
 	PS1="\${__valcon_env:+(\$__valcon_env) }"
 	arrow="\\[\\e[0;${failed:-$accent}m\\]$arrow$off "
 	case $style in
+		valcon | short)
+			PS1+="${who:+\\[\\e[1;${accent}m\\]$who$off}\\[\\e[1m\\]\$__valcon_dir\\[\\e[0;2m\\]\${__valcon_branch:+ \$__valcon_branch}$off $arrow"
+			;;
 		two-line) PS1+="$user \\[\\e[1m\\]\$__valcon_dir$branch\\n$arrow" ;;
 		minimal) PS1+=$arrow ;;
 		*) PS1+="$user:\\[\\e[1m\\]\$__valcon_dir$branch\\[\\e[0;${failed}m\\]\\\$ $off" ;;

@@ -1,7 +1,8 @@
-// The terminal's own window frame. Its tabs stand in the header, where other windows have their
-// title. KWin knows nothing of tabs, so it draws no frame here, and this does all of a frame's work:
-// the header with the tabs, "new tab" and the window buttons, moving, resizing and the line around
-// the window.
+// The terminal's own window frame. The whole window is one sheet in the color of the terminal: a single
+// tab is its title, in the middle as in other windows, and several stand side by side from the left. The
+// open one has the mark that open applications have in the bar.
+// KWin knows nothing of tabs, so it draws no frame here, and this does all of a frame's work: the
+// header with the tabs, "new tab" and the window buttons, moving, resizing and the line around the window.
 //
 // It finds Konsole's window by its class names. Where they are different, or where the user has put
 // the tab bar below the terminal or hidden it, nothing happens and the window keeps KWin's frame.
@@ -48,27 +49,52 @@ QFont tabFont(const QWidget *bar, bool open)
     return font;
 }
 
-// Konsole gives a tab no icon as long as nothing is special about it. The open one always has one.
-QIcon tabIcon(const QStyleOptionTab *tab, bool open)
+// The terminal that shows in this window. Its palette has the colors that the user chose for it.
+const QWidget *terminal(const QWidget *widget)
 {
-    return tab->icon.isNull() && open ? QIcon::fromTheme(QStringLiteral("utilities-terminal")) : tab->icon;
+    const auto all = widget->window()->findChildren<QWidget *>();
+    for (const auto each : all) {
+        if (each->inherits("Konsole::TerminalDisplay") && each->isVisible()) {
+            return each;
+        }
+    }
+    return nullptr;
 }
 
 struct Colors {
     explicit Colors(const QWidget *widget)
-        : active(widget->isActiveWindow())
-        , window(widget->palette().color(QPalette::Active, QPalette::Window))
-        , text(widget->palette().color(QPalette::Active, QPalette::WindowText))
-        , quiet(mix(KColorScheme(QPalette::Active, KColorScheme::Window).foreground(KColorScheme::InactiveText).color(), text, .55))
-        , header(KColorScheme(QPalette::Active, KColorScheme::Header).background().color())
-        , accent(widget->palette().color(QPalette::Active, QPalette::Highlight))
-        , tab(mix(header, active ? accent : text, active ? .2 : .07))
-        , onTab(active ? text : quiet)
+        : Colors(widget, terminal(widget))
     {
     }
     const bool active;
-    const QColor window, text, quiet, header, accent, tab, onTab;
+    const QColor sheet, text, quiet, mark;
+
+private:
+    Colors(const QWidget *widget, const QWidget *inside)
+        : active(widget->isActiveWindow())
+        , sheet(solid((inside ? inside : widget)->palette().color(QPalette::Active, QPalette::Window)))
+        , text(solid((inside ? inside : widget)->palette().color(QPalette::Active, QPalette::WindowText)))
+        , quiet(mix(sheet, text, .62))
+        , mark(KColorScheme(QPalette::Active, KColorScheme::Window).foreground(KColorScheme::ActiveText).color())
+    {
+    }
+    static QColor solid(QColor color)
+    {
+        color.setAlpha(255);
+        return color;
+    }
 };
+
+// A short line, as below an open application in the bar
+void mark(QPainter *p, qreal center, qreal top, const Colors &colors)
+{
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(Qt::NoPen);
+    p->setBrush(colors.active ? colors.mark : colors.quiet);
+    p->drawRoundedRect(QRectF(qRound(center) - 9, top, 18, 3), 1.5, 1.5);
+    p->restore();
+}
 
 void moveWindow(QWidget *window)
 {
@@ -104,11 +130,13 @@ protected:
         const Colors colors(this);
         const Sizes sizes(titleFont());
         QPainter p(this);
+        QPainterPath sheet;
+        sheet.addRect(rect());
         if (framed(window())) {     // its upper corners are the window's, one line further in
             p.setRenderHint(QPainter::Antialiasing);
-            p.setClipPath(Frame::shape(QRectF(rect()).adjusted(-Frame::Line, -Frame::Line, Frame::Line, 2 * Frame::Foot), true));
+            sheet = Frame::shape(QRectF(rect()).adjusted(-Frame::Line, -Frame::Line, Frame::Line, 2 * Frame::Foot), true);
         }
-        Frame::header(&p, rect(), colors.header, colors.text);
+        p.fillPath(sheet, colors.sheet);
         for (const Part part : {NewTab, Minimize, Maximize, Close}) {
             const QRect cell = place(part);
             const bool over = part == m_over, close = part == Close;
@@ -116,8 +144,8 @@ protected:
             if (over) {
                 Frame::spot(&p, cell, sizes,
                            close ? KColorScheme(QPalette::Active, KColorScheme::Window).foreground(KColorScheme::NegativeText).color()
-                                 : mix(colors.header, color, m_down == part ? .28 : .16));
-                color = close ? colors.header : color;
+                                 : mix(colors.sheet, color, m_down == part ? .28 : .16));
+                color = close ? colors.sheet : color;
             } else if (part == NewTab) {
                 color = colors.quiet;
             }
@@ -207,10 +235,9 @@ private:
     QRect place(Part part) const
     {
         const int size = height();
-        const QRect bar = m_tabs->tabBar()->geometry();
         switch (part) {
         case NewTab:
-            return QRect(m_tabs->tabBar()->isVisible() ? bar.right() + 1 : 0, 0, size, size);
+            return QRect(width() - 4 * size, 0, size, size);
         case Minimize:
             return QRect(width() - 3 * size, 0, size, size);
         case Maximize:
@@ -374,7 +401,8 @@ private:
                 p.setCompositionMode(QPainter::CompositionMode_Clear);
                 p.fillPath(corners.subtracted(Frame::shape(m_window->rect(), true)), Qt::black);
                 p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-                Frame::outline(&p, m_window->rect(), Frame::edge(colors.window, colors.text, colors.active));
+                p.fillPath(Frame::shape(m_window->rect(), true), colors.sheet);
+                Frame::outline(&p, m_window->rect(), Frame::edge(colors.sheet, colors.text, colors.active));
             }
             break;
         default:
@@ -441,7 +469,36 @@ private:
     std::optional<QPoint> m_from;
 };
 
-// The line above each part of a split window. The part that has the keyboard is lit like an active window.
+// The header has the color of the terminal, so it draws itself again when that changes.
+class Follower : public QObject
+{
+public:
+    explicit Follower(QWidget *display)
+        : QObject(display)
+    {
+        display->setProperty(Owned, true);
+        display->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::PaletteChange || event->type() == QEvent::Show) {
+            const auto window = static_cast<QWidget *>(watched)->window();
+            window->update();
+            const auto tabs = window->findChildren<QTabWidget *>();
+            for (const auto each : tabs) {
+                if (Terminal::owns(each)) {
+                    for (const auto child : each->findChildren<QWidget *>(Qt::FindDirectChildrenOnly)) {
+                        child->update();
+                    }
+                }
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+
+// The line above each part of a split window. The one that has the keyboard has the mark.
 class PartHeader : public QObject
 {
 public:
@@ -461,18 +518,14 @@ public:
         const Colors colors(bar);
         const bool typing = bar->parentWidget()->hasFocus();
         QPainter painter(bar);
-        painter.fillRect(bar->rect(), colors.header);
-        painter.fillRect(QRect(0, bar->height() - 1, bar->width(), 1), mix(colors.header, colors.text, .08));
-        if (typing) {
-            QLinearGradient light(0, 0, bar->width(), 0);
-            light.setColorAt(0, Qt::transparent);
-            light.setColorAt(.5, QApplication::palette().color(QPalette::Active, QPalette::Highlight));
-            light.setColorAt(1, Qt::transparent);
-            painter.fillRect(QRect(0, 0, bar->width(), 1), light);
-        }
+        painter.fillRect(bar->rect(), colors.sheet);
+        painter.fillRect(QRect(0, 0, bar->width(), 1), mix(colors.sheet, colors.text, .12));
         const QColor color = typing ? colors.text : colors.quiet;
         const auto labels = bar->findChildren<QLabel *>(Qt::FindDirectChildrenOnly);
         for (const auto label : labels) {
+            if (typing && label->isVisible() && !label->text().isEmpty()) {
+                mark(&painter, label->geometry().center().x() + 1, bar->height() - 3, colors);
+            }
             if (QPalette palette = label->palette(); palette.color(QPalette::WindowText) != color) {
                 palette.setColor(QPalette::WindowText, color);
                 label->setPalette(palette);
@@ -485,6 +538,10 @@ public:
 
 void Terminal::adopt(QWidget *widget)
 {
+    if (widget->inherits("Konsole::TerminalDisplay") && !owns(widget)) {
+        new Follower(widget);
+        return;
+    }
     if (widget->inherits("Konsole::TerminalHeaderBar")) {
         if (!owns(widget)) {
             new PartHeader(widget);
@@ -515,7 +572,7 @@ QSize Terminal::tabSize(const QStyleOptionTab *tab, const QWidget *bar)
 {
     const Sizes sizes(bar->font());
     const bool open = tab->state & QStyle::State_Selected;
-    const int icon = tabIcon(tab, open).isNull() ? 0 : int(sizes.icon + sizes.gap);
+    const int icon = tab->icon.isNull() ? 0 : int(sizes.icon + sizes.gap);
     const int text = QFontMetrics(tabFont(bar, open)).horizontalAdvance(tab->text);
     const int close = tab->rightButtonSize.isEmpty() ? 0 : tab->rightButtonSize.width() + int(sizes.gap);
     return {int(sizes.edge * 2.4) + icon + qMin(text, int(sizes.font * 16)) + close, int(sizes.header - Frame::Line)};
@@ -526,11 +583,15 @@ QRect Terminal::tabWidgetPart(QStyle::SubElement part, const QStyleOption *optio
     const auto frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame *>(option);
     const int width = tabs->width(), height = int(Sizes(titleFont()).header - Frame::Line);
     const int left = frame ? frame->leftCornerWidgetSize.width() : 0, right = frame ? frame->rightCornerWidgetSize.width() : 0;
-    const int buttons = 3 * height;   // minimize, maximize, close
+    const int buttons = 4 * height;   // new tab, minimize, maximize, close
     switch (part) {
-    case QStyle::SE_TabWidgetTabBar:
-        // Only as wide as its tabs, so that "new tab" can stand behind the last one
-        return QRect(left, 0, qMax(0, qMin(static_cast<const QTabWidget *>(tabs)->tabBar()->sizeHint().width(), width - left - right - height - buttons)), height);
+    case QStyle::SE_TabWidgetTabBar: {
+        const QTabBar *bar = static_cast<const QTabWidget *>(tabs)->tabBar();
+        const int room = width - left - right - buttons, wide = qBound(0, bar->sizeHint().width(), room);
+        // A single one is the title: in the middle of the window, or of the room beside the buttons
+        const int start = bar->count() > 1 ? left : qBound(left, (width - wide) / 2, left + room - wide);
+        return QRect(start, 0, wide, height);
+    }
     case QStyle::SE_TabWidgetLeftCorner:
         return QRect(0, 0, left, height);
     case QStyle::SE_TabWidgetRightCorner:
@@ -557,28 +618,32 @@ void Terminal::drawTab(const QStyleOptionTab *tab, QPainter *painter, const QWid
     const bool open = tab->state & QStyle::State_Selected, over = tab->state & QStyle::State_MouseOver;
     painter->save();
     painter->translate(rect.topLeft());
-    if (open || over) {
-        // A round card between the edges of the header, lit where the tab is open
-        const QRectF card(4.5, 5.5, rect.width() - 6, rect.height() - 10);
+    if (over && !open) {
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(open ? QPen(mix(colors.tab, colors.active ? colors.accent : colors.text, colors.active ? .42 : .1), 1) : QPen(Qt::NoPen));
-        painter->setBrush(open ? colors.tab : mix(colors.header, colors.text, .06));
-        painter->drawRoundedRect(card, 8, 8);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(mix(colors.sheet, colors.text, .07));
+        painter->drawRoundedRect(QRectF(4, 5, rect.width() - 8, rect.height() - 10), 8, 8);
     }
-    // Konsole colors the name of a tab where something happened.
-    const QColor called = tab->palette.color(QPalette::WindowText);
-    const QColor color = open ? colors.onTab : called != bar->palette().color(QPalette::WindowText) ? called : over ? colors.text : colors.quiet;
+    // Konsole colors the name of a tab where something happened, for the desktop's own background.
+    QColor called = tab->palette.color(QPalette::WindowText);
+    if (qAbs(called.lightnessF() - colors.sheet.lightnessF()) < .3) {
+        called = colors.text;
+    }
+    const QColor color = open ? (colors.active ? colors.text : colors.quiet) : called != bar->palette().color(QPalette::WindowText) ? called : over ? colors.text : colors.quiet;
     qreal start = sizes.edge;
-    if (const QIcon icon = tabIcon(tab, open); !icon.isNull()) {
-        Frame::icon(painter, icon, QRectF(start, (rect.height() - sizes.icon) / 2, sizes.icon, sizes.icon), open && colors.active ? colors.accent : color);
+    if (!tab->icon.isNull()) {
+        Frame::icon(painter, tab->icon, QRectF(start, (rect.height() - sizes.icon) / 2, sizes.icon, sizes.icon), color);
         start += sizes.icon + sizes.gap;
     }
     const QFont font = tabFont(bar, open);
     const qreal end = tab->rightButtonSize.isEmpty() ? rect.width() - sizes.edge * .7 : closeButton(tab, bar).left() - rect.left() - sizes.gap * .5;
+    const QString name = QFontMetricsF(font).elidedText(tab->text, Qt::ElideMiddle, end - start, Qt::TextShowMnemonic);
+    if (open && static_cast<const QTabBar *>(bar)->count() > 1) {
+        mark(painter, start + QFontMetricsF(font).size(Qt::TextShowMnemonic, name).width() / 2, rect.height() - 5, colors);
+    }
     painter->setFont(font);
     painter->setPen(color);
-    painter->drawText(QRectF(start, 0, end - start, rect.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic,
-                      QFontMetricsF(font).elidedText(tab->text, Qt::ElideMiddle, end - start, Qt::TextShowMnemonic));
+    painter->drawText(QRectF(start, 0, end - start, rect.height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic, name);
     painter->restore();
 }
 
@@ -592,9 +657,14 @@ void Terminal::drawClose(const QStyleOption *option, QPainter *painter, const QW
     const Colors colors(bar);
     const Sizes sizes(bar->font());
     const bool over = option->state & QStyle::State_MouseOver && option->state & QStyle::State_Enabled;
-    const QColor color = open ? colors.onTab : colors.quiet;
+    const QColor color = open && colors.active ? colors.text : colors.quiet;
     if (over) {
-        painter->fillRect(option->rect, mix(open ? colors.tab : colors.header, color, .2));
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(mix(colors.sheet, color, .2));
+        painter->drawRoundedRect(option->rect, 5, 5);
+        painter->restore();
     }
     Frame::beginSign(painter, QRectF(option->rect).center(), sizes, color);
     painter->drawLine(QPointF(-4, -4), QPointF(4, 4));

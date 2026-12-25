@@ -13,7 +13,7 @@ from customize import module
 from page import TERMINAL, Page
 from surface import Button, Columns, Group, Hero, IconButton, Row, Scroll, Segments, Slider, Switch, Tag, Tones, outline, sheet, words
 
-PROMPTS = {"valcon": "Folder on a label", "short": "Only the last folder", "classic": "user@computer:folder$", "two-line": "On two lines", "minimal": "Only an arrow"}
+PROMPTS = {"valcon": "Folder and an arrow", "short": "Only the last folder", "label": "Folder on a label", "classic": "user@computer:folder$", "two-line": "On two lines", "minimal": "Only an arrow"}
 CURSORS = {"block": "Block", "bar": "Bar", "underline": "Underline"}
 WORDS = {"auto": "When needed", "always": "Always", "never": "Never", "top": "Top", "bottom": "Bottom", "hidden": "Hidden", "left": "Left", "right": "Right"}
 FONTS = "JetBrains Mono", "Fira Code", "Cascadia Code", "Hack", "Noto Mono", "Nimbus Mono PS"

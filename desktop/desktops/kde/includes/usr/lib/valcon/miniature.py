@@ -259,7 +259,6 @@ class _Drawing:
         colors, inside = self.colors, self.window(box, "terminal-2", front=True)
         x, y = inside.x(), inside.y()
         self.icon("valcon", x, y - 4, 96, colors.mark)
-        self.paint.fillRect(QRectF(x + 116, y + 2, 2.5, 84), colors.mark)
         for i, (wide, strength) in enumerate(((190, .95), (150, .6), (170, .6))):
             self.lines(x + 138, y + 10 + i * 28, (wide, colors.text, strength))
         for i, said in enumerate(((90, 70, 130), (), (260,), (180, 60), (220, 90), ())):
@@ -269,8 +268,11 @@ class _Drawing:
             if len(said) in (1, 2):         # what a command wrote
                 self.lines(x, y, *((wide, colors.muted if k else colors.text, .55) for k, wide in enumerate(said)))
             else:                           # a prompt, and the command after it
-                self.paint.fillRect(QRectF(x, y - 8, 84, 24), colors.mark)
-                self.lines(x + 100, y, *((wide, colors.text, .9) for wide in said or (12,)), high=8 if said else 10)
+                self.lines(x, y, (74, colors.text, .95))
+                self.lines(x + 84, y - 4, (6, colors.mark, 1), high=16)
+                self.lines(x + 104, y, *((wide, colors.text, .7) for wide in said))
+                if not said:
+                    self.paint.fillRect(QRectF(x + 104, y - 8, 12, 24), colors.mark)
         self.paint.restore()
 
     def findings(self, box):
