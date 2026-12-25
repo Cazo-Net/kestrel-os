@@ -475,7 +475,8 @@ class Traffic:
 
     def fold(self, app):
         """Add up the computers that an app did not talk to for longest, so that a scan of a whole network stays readable."""
-        old = sorted((t for t in app.talks.values() if t.name), key=lambda t: t.seen)[:FEW // 4]
+        # Not by the time, as a clock that was set back would make the newest ones the oldest
+        old = sorted((t for t in app.talks.values() if t.name), key=lambda t: t.past[-1][0] if t.past else self.beat)[:FEW // 4]
         for talk in old:
             many = app.talks.get(("", talk.incoming))
             if many is None:
@@ -504,6 +505,8 @@ class Traffic:
         self.now = tuple(n * 1e9 / passed for n in whole)
         if self.watch:
             self.watch.look(self, self.moving)
+        if passed > 3e9:
+            self.past.clear()   # the computer slept, and the chart has no gap to show that
         self.past.append(self.now)
 
     def show_early(self):
@@ -569,8 +572,10 @@ class Traffic:
             return self.pairs.get(pair) or (self.app("kernel", "Linux", "Upkeep of the network, such as answers to pings", "preferences-system"), incoming)
         app = self.app_of(p, path, name)
         if p:
-            if len(app.processes) < 1000:
-                app.processes[p.pid] = p.started
+            app.processes.pop(p.pid, None)
+            app.processes[p.pid] = p.started
+            if len(app.processes) > 1000:
+                del app.processes[next(iter(app.processes))]   # the oldest
             if p.exe and len(app.files) < 20:
                 app.files[p.exe] = True
         limit(self.sockets)
@@ -701,7 +706,10 @@ class Record:
         self.minute = self.now()
 
     def write(self, rows):
-        with open(os.open(self.file, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600), "a", newline="") as f:
-            if not f.tell():
+        with open(os.open(self.file, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600), "a", newline="") as f:
+            end = f.tell()
+            if not end:
                 rows = [("Time", *Traffic.COLUMNS), *rows]
+            elif os.pread(f.fileno(), 1, end - 1) != b"\n":
+                f.write("\r\n")   # the last line was cut off, as on a full disk
             tables.write(f, rows)

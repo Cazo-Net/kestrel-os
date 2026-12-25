@@ -71,6 +71,13 @@ class TestProcessor(unittest.TestCase):
         self.assertEqual((p.speeds(), p.mode(), p.slowed(), p.waits()), ({0: 2.1e9, 1: 2.2e9}, "", None, {}))
         self.assertIn("doesn't tell", processor.verdict(p.waits())[0])
 
+    def test_a_thread_that_is_switched_off(self):
+        self.put("sys/devices/system/cpu/online", "0-3")
+        p = self.computer()
+        self.put("sys/devices/system/cpu/online", "0,2-3")
+        with mock.patch.object(processor.psutil, "cpu_percent", return_value=[1.0, 2.0, 3.0]):
+            self.assertEqual(p.loads(), {0: 1, 2: 2, 3: 3})
+
     def test_waiting(self):
         for what, part in (("cpu", "1.20"), ("memory", "0.00"), ("io", "43.10")):
             self.put(f"proc/pressure/{what}", f"some avg10={part} avg60=9.00 avg300=9.00 total=1\nfull avg10=99.00 avg60=0.00 avg300=0.00 total=0")
@@ -260,13 +267,65 @@ class TestReading(unittest.TestCase):
         self.assertEqual((s.pid, str(s.local), str(s.remote), s.remote_port, s.state, s.uid), (50, "192.168.0.5", "8.8.8.8", 443, "Connected", 1000))
         self.assertEqual(str(found["905"].remote), "1.1.1.1")
 
+    def test_a_program_that_closes_a_file_meanwhile_keeps_its_connections(self):
+        (self.root / "net").mkdir()
+        (self.root / "net/tcp").write_text("head\n 0: 0500A8C0:C001 08080808:01BB 01 0:0 0:0 0 1000 0 902 1\n")
+        (self.root / "50/fd").mkdir(parents=True)
+        for n in range(10):
+            if n == 5:
+                (self.root / "50/fd/5").symlink_to("socket:[902]")
+            else:
+                (self.root / f"50/fd/{n}").write_text("")     # no link can be read, as when it has just been closed
+        self.assertEqual([s.pid for s in model.sockets(self.root)], [50])
+
     def test_disks_are_not_counted_twice(self):
         from types import SimpleNamespace as S
         (self.root / "block/sda/device").mkdir(parents=True)
-        load = model.Load(self.root)
         both = {"sda": S(r=5, w=1), "dm-0": S(r=5, w=1)}
-        self.assertEqual(load.total(both, "block", "r", "w"), (5, 1))
-        self.assertEqual(load.total({"lo": S(r=9, w=9), "vda": S(r=5, w=1)}, "block", "r", "w"), (5, 1))
+        self.assertEqual(model.Load(self.root).total(both, "block", "r", "w"), (5, 1))
+        self.assertEqual(model.Load(self.root).total({"lo": S(r=9, w=9), "vda": S(r=5, w=1)}, "block", "r", "w"), (5, 1))
+
+    def test_the_last_network_card_is_unplugged(self):
+        """What a virtual network has counted since the start did not pass in this second."""
+        from types import SimpleNamespace as S
+        (self.root / "class/net/wlan0/device").mkdir(parents=True)
+        load = model.Load(self.root)
+        self.assertEqual(load.total({"wlan0": S(r=5, w=1), "docker0": S(r=9 ** 9, w=9 ** 9)}, "class/net", "r", "w"), (5, 1))
+        self.assertEqual(load.total({"docker0": S(r=9 ** 9, w=9 ** 9)}, "class/net", "r", "w"), (0, 0))
+
+    def test_free_space_is_what_programs_can_use(self):
+        """ext4 keeps a part for the system, so a disk can be full for the user before all of it is used."""
+        from types import SimpleNamespace as S
+        with mock.patch.object(model.psutil, "disk_partitions", return_value=[S(mountpoint="/", device="/dev/sda1", fstype="ext4")]), \
+                mock.patch.object(model.psutil, "disk_usage", return_value=S(total=1000, used=950, free=0)):
+            self.assertEqual(model.storage(), [("/", 0, 1000)])
+
+    def test_when_it_began_follows_the_clock(self):
+        """As when the clock is set right after the start of a computer that also has Windows."""
+        self.process(20, "x", started=100)
+        programs = model.Programs(self.root)
+        p, before = programs.look()[20], time.time()
+        began = programs.began(p)
+        with mock.patch.object(model.time, "time", return_value=before + 7200):
+            self.assertAlmostEqual(programs.began(p) - began, 7200, delta=5)
+
+    def test_programs_that_ended_are_forgotten(self):
+        """The traffic page looks up one process after the other, for as long as it is open."""
+        programs = model.Programs(self.root)
+        programs.look()
+        self.process(1, "stays")
+        programs.find(1)
+        for pid in range(2, 2500):
+            self.process(pid, "x")
+            programs.find(pid)
+            shutil.rmtree(self.root / str(pid))
+        self.assertLess(len(programs.all), 1100)
+        self.assertIn(1, programs.all)
+
+    def test_odd_names_of_control_groups(self):
+        apps = model.Apps()
+        self.assertEqual(apps.find(model.unit("0::/app.slice/app-a\\x00b-1.scope")), ("", ""))    # any program can make one
+        self.assertEqual(model.unit("0::/app.slice/app-Caf\\xc3\\xa9@1.service"), "Café")
 
     def test_words(self):
         self.assertEqual([model.size(n) for n in (0, 999, 1000, 1_549_000, 99_960_000, 2.5e12, 3e16)],
@@ -440,6 +499,42 @@ class TestWindow(unittest.TestCase):
         self.assertIsNone(self.w.shown)
         self.assertIsNone(self.row(p.pid))
 
+    def test_a_program_of_another_user_cannot_be_ended(self):
+        """The key Delete also works where there is no button End."""
+        p = self.child()
+        self.w.tabs.setCurrentIndex(window.PROGRAMS)
+        self.w.tree.setCurrentItem(self.row(p.pid))
+        _, _, all_ = self.w.chosen()
+        for each in all_:
+            each.mine = False
+        with mock.patch.object(ui, "ask", return_value=True) as asked, mock.patch.object(ui, "tell") as told:
+            self.w.end()
+        asked.assert_not_called()
+        self.assertIn("another user", told.call_args[0][2])
+        self.assertIsNone(p.poll())
+
+    def test_the_way_from_a_connection_to_a_game(self):
+        """Everything of a game has Steam's control group, but a row of its own."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for pid, name, parent, command in ((20, "steam", 1, ["steam"]), (21, "reaper", 20, ["reaper", "SteamLaunch", "AppId=7"]), (22, "game.exe", 21, ["game.exe"])):
+            d = pathlib.Path(tmp.name, str(pid))
+            d.mkdir()
+            (d / "stat").write_text(stat(pid, name, parent, started=100 + pid))
+            (d / "cmdline").write_bytes(b"".join(c.encode() + b"\0" for c in command))
+            (d / "cgroup").write_text("0::/user.slice/app-steam@1.service\n")
+        self.w.programs = model.Programs(tmp.name)
+        self.w.programs.look()
+        self.w.go_to((22, 122))
+        self.assertEqual(self.w.shown, (os.getuid(), 21))
+        self.assertFalse(self.w.everything.isChecked())
+
+    def test_the_overview_counts_cores_and_not_threads(self):
+        self.w.processor.processor.cores = {1, 2, 3}
+        self.w.beat = 1
+        self.w.take_load()
+        self.assertTrue(self.w.values["Processor"][1].text().startswith("3 cores"))
+
     def test_details_follow_a_program_that_changes(self):
         p = self.child("import os; print('ready', flush=True); input(); os.execv('/usr/bin/sleep', ['python3', '100'])", stdin=subprocess.PIPE)
         self.addCleanup(p.stdin.close)
@@ -600,6 +695,11 @@ class TestWindow(unittest.TestCase):
         self.w.at -= 60
         self.w.tick()
         self.assertEqual(len(self.w.cpu.values), 0, "a minute is missing, so the chart starts again")
+        self.w.tick()
+        awake = time.clock_gettime
+        with mock.patch.object(time, "clock_gettime", lambda which: awake(which) + 3600 * (which == time.CLOCK_BOOTTIME)):
+            self.w.tick()    # the monotonic clock stands still while the computer sleeps
+        self.assertEqual(len(self.w.cpu.values), 0)
 
 
 if __name__ == "__main__":
