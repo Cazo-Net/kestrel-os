@@ -92,7 +92,7 @@ Rectangle {
                     id: digits
                     y: -font.pixelSize * 0.442
                     text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
-                    color: "#F4F6F8"
+                    color: Qt.tint(config.text, "#99FFFFFF")
                     font { family: config.clockFont; pixelSize: root.small ? 110 : 150; letterSpacing: -2 }
                 }
             }
@@ -148,7 +148,7 @@ Rectangle {
                 y: 15
                 width: 1
                 height: parent.height - 30
-                color: config.line
+                color: Qt.alpha(config.text, 0.17)
             }
             Field {
                 id: password
