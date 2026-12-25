@@ -5,6 +5,7 @@ A small server on this computer hands out one file and breaks off where a test t
 test waits for real: the time that a download waits passes on a clock of the test.
 """
 import errno
+import fcntl
 import hashlib
 import http.server
 import os
@@ -15,7 +16,9 @@ import ssl
 import struct
 import sys
 import tempfile
+import termios
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -40,6 +43,7 @@ class Site(http.server.BaseHTTPRequestHandler):
 
     For each request it takes the next entry of the server's plan: ("cut", N) and ("reset", N) send N bytes and end there, ("status", N)
     answers with that status, and a function answers in its own way. Without an entry it sends all that was asked for.
+    A server that is careless hands out the rest of the file it has now, whichever file the rest was asked of.
     """
     protocol_version = "HTTP/1.1"
 
@@ -63,7 +67,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         wanted = re.fullmatch(r"bytes=(\d+)-", self.headers["Range"] or "")
-        if site.parts and wanted and self.headers["If-Range"] in (None, site.tag, site.date):
+        if site.parts and wanted and (site.careless or self.headers["If-Range"] in (None, site.tag, site.date)):
             first = int(wanted[1])
         data = site.data[first:]
         self.send_response(206 if first else 200)
@@ -78,6 +82,9 @@ class Site(http.server.BaseHTTPRequestHandler):
         if how != "all":
             self.close_connection = True
             if how == "reset":   # as when the line is pulled: nothing says that this was the end
+                end = time.monotonic() + 10   # first all of it has arrived there, so that a test knows how much came before the line went
+                while struct.unpack("i", fcntl.ioctl(self.connection, termios.TIOCOUTQ, bytes(4)))[0] and time.monotonic() < end:
+                    time.sleep(.001)
                 self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                 self.connection.close()
 
@@ -105,6 +112,7 @@ class TestDownload(unittest.TestCase):
     def setUp(self):
         self.site = Server(("127.0.0.1", 0), Site)
         self.site.data, self.site.tag, self.site.date, self.site.parts, self.site.plan, self.site.asked = DATA, '"one"', None, True, [], []
+        self.site.careless = False
         threading.Thread(target=self.site.serve_forever, args=(.01,), daemon=True).start()
         self.addCleanup(self.site.server_close)
         self.addCleanup(self.site.shutdown)
@@ -150,7 +158,26 @@ class TestDownload(unittest.TestCase):
     def test_a_line_that_is_pulled(self):
         self.site.plan = [("reset", 1_000_000)]
         self.assertEqual(self.get(), DATA)
-        self.assertEqual(len(self.site.asked), 2)
+        self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", None)])   # all that came before is kept, to the last byte
+
+    def test_a_line_that_never_holds_for_long(self):
+        """It is pulled again and again, each time before much has come. The download still gets further with each try, and so it ends."""
+        self.site.plan = [("reset", 300_000)] * 10
+        self.assertEqual(self.get(), DATA)
+        self.assertEqual(self.site.asked, [(f"bytes={300_000 * tries}-" if tries else None, None) for tries in range(11)])
+        self.assertEqual((self.clock.waits, set(self.read()), self.shares, self.shares[-1]), ([], {"Downloading"}, sorted(self.shares), 1))
+        self.site.plan = [("reset", 1)] * 40   # and where each try brings a single byte, that byte is kept too
+        self.assertEqual(self.get(), DATA)
+        self.assertEqual((self.site.asked[40], self.clock.waits), (("bytes=40-", None), []))
+
+    def test_how_often_it_says_how_far_it_is(self):
+        """Often enough for a bar that moves on a slow line too, and not for each of the many small pieces that come."""
+        with mock.patch.object(addon, "PIECE", 1000):
+            self.assertEqual(self.get(), DATA)
+        self.assertTrue(762 <= len(self.shares) <= 1001, len(self.shares))   # of at least 3200 pieces: about each thousandth of the file
+        self.assertEqual((self.shares, self.shares[-1]), (sorted(self.shares), 1))
+        self.assertEqual(self.get(), DATA)
+        self.assertTrue(25 <= len(self.shares) <= 49, len(self.shares))   # and of a small file as it comes, in pieces of 64 kB at most
 
     def test_a_server_that_sends_no_parts(self):
         self.site.parts = False
@@ -167,6 +194,39 @@ class TestDownload(unittest.TestCase):
         self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", '"one"')])
         self.site.data, self.site.tag, self.site.plan = DATA, '"one"', [("cut", 1_000_000), changed]
         self.assertIn("does not match its checksum", self.fails())   # and where Valcon knows which file it wants, the new one is not it
+        self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", None)])
+
+    def test_a_server_that_does_not_look_which_file_it_is(self):
+        """Some hand out the rest of the file they have now, whatever file the rest was asked of. Without a checksum, only the mark on that
+        answer shows that it is another file, and then all of the new one comes: never the start of one with the end of the other."""
+        before, after = "Wed, 23 Dec 2026 10:00:00 GMT", "Thu, 24 Dec 2026 10:00:00 GMT"
+
+        def changed(request):
+            self.site.data, self.site.tag, self.site.date = OTHER, new_tag, new_date
+            request.answer("all", None)
+
+        def unmarked(request):   # the rest of the new file, and nothing on it that says which file it is
+            first = int(request.headers["Range"][6:-1])
+            request.send_response(206)
+            request.send_header("Content-Range", f"bytes {first}-{len(DATA) - 1}/{len(DATA)}")
+            request.send_header("Content-Length", str(len(DATA) - first))
+            request.end_headers()
+            request.wfile.write(OTHER[first:])
+        self.site.careless = True
+        for tag, date, new_tag, new_date in (('"one"', None, '"two"', None), (None, before, None, after), ('W/"about"', before, 'W/"about"', after)):
+            with self.subTest(tag=tag, date=date):
+                self.site.data, self.site.tag, self.site.date, self.site.plan = DATA, tag, date, [("cut", 1_000_000), changed]
+                self.assertEqual(self.get(None), OTHER)
+                self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", date or tag), (None, None)])
+                self.assertIn("a part of another file", "".join(self.said))
+        self.site.data, self.site.tag, self.site.date, self.site.plan = DATA, '"one"', None, [("cut", 1_000_000), unmarked]
+        self.assertEqual(self.get(None), DATA)   # what does not say that it is the same file is not taken for it
+        self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", '"one"'), (None, None)])
+        self.site.plan = [("cut", 1_000_000)]   # and the rest of the same file is taken from this server as from any other
+        self.assertEqual(self.get(None), DATA)
+        self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", '"one"')])
+        self.site.plan = [("cut", 1_000_000), changed]   # with a checksum nothing has to show it: the wrong file is noticed at the end
+        self.assertIn("does not match its checksum", self.fails())
         self.assertEqual(self.site.asked, [(None, None), ("bytes=1000000-", None)])
 
     def test_what_shows_that_it_is_the_same_file(self):
@@ -217,12 +277,48 @@ class TestDownload(unittest.TestCase):
         self.site.plan = [("cut", 1_000_000)] + [("cut", 0)] * 20
         self.assertEqual(self.fails(), CUT)
         self.assertEqual(self.clock.waits, [1, 2, 4, 8, 15, 30, 30])   # a minute and a half without anything new
+        self.assertEqual(self.clock.now - 1000, addon.PATIENCE)
         self.assertEqual(self.read()[-1], "Waiting for the connection")
         self.assertIn("closed early", self.said[-1])   # what the network said is in the log only
         self.site.plan = [("cut", 1)] * 20   # each try brings a little: that has an end too
         with mock.patch.object(addon, "TRIES", 5):
             self.assertEqual(self.fails(), CUT)
         self.assertEqual((len(self.site.asked), self.clock.waits), (5, []))
+        self.site.plan = [("cut", 1 << 20)] * 3   # but each megabyte that came is worth one more try, however many a large file takes on a bad line
+        with mock.patch.object(addon, "TRIES", 2):
+            self.assertEqual(self.get(), DATA)
+            self.site.plan = [("cut", 1 << 20)] + [("cut", 1 << 19)] * 5
+            self.assertEqual(self.fails(), CUT)
+        self.assertEqual(len(self.site.asked), 4)   # one megabyte and three halves: that was all the tries they are worth
+
+    def test_a_line_that_says_nothing(self):
+        """Nothing comes, and nothing says that it is over. Each try listens for a while, and all of them together for no longer than the
+        patience: the wait before a try and the time a try listens both count."""
+        real, listened = urllib.request.urlopen, []
+
+        def silent(request, timeout):
+            listened.append(timeout)
+            self.clock.now += timeout
+            raise TimeoutError("timed out")
+        with mock.patch.object(urllib.request, "urlopen", silent):
+            self.assertEqual(self.fails(), CUT)
+        self.assertEqual((listened, self.clock.waits, self.clock.now - 1000), ([30, 30, 27], [1, 2], addon.PATIENCE))
+
+        def silent_later(request, timeout):   # the same after a part of the file has come
+            if not listened:
+                listened.append(timeout)
+                return real(request, timeout=timeout)
+            return silent(request, timeout)
+        listened.clear()
+        self.clock.now, self.site.plan = 2000.0, [("cut", 1_000_000)]
+        with mock.patch.object(urllib.request, "urlopen", silent_later):
+            self.assertEqual(self.fails(), CUT)
+        self.assertEqual((listened, self.clock.waits, self.clock.now - 2000), ([30, 30, 30, 27], [1, 2], addon.PATIENCE))
+        # The last try always gets a little time, so a line that has just come back is not missed by a second.
+        with mock.patch.object(addon, "PATIENCE", 33), mock.patch.object(urllib.request, "urlopen", silent):
+            listened.clear()
+            self.assertEqual(self.fails(), CUT)
+        self.assertEqual(listened, [30, 10])
 
     def test_without_a_connection_it_says_so_at_once(self):
         away = (urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "Temporary failure in name resolution")),
@@ -253,8 +349,8 @@ class TestDownload(unittest.TestCase):
         self.assertEqual((self.clock.waits, self.site.asked), ([1, 2], [(None, None), ("bytes=1000000-", None)]))
         self.assertEqual(self.read().count("Waiting for the connection"), 1)
         self.assertEqual(self.read()[-1], "Downloading")
-        # Who shows the download in its own way can say that it waits: twice here, with as much as before, and not once it goes on.
-        self.assertEqual([share for share, waits in zip(self.shares, self.waited) if waits], [self.shares[0]] * 2)
+        # Who shows the download in its own way can say that it waits: twice here, with as much as is here, and not once it goes on.
+        self.assertEqual([share for share, waits in zip(self.shares, self.waited) if waits], [round(1_000_000 / len(DATA), 3)] * 2)
         self.assertEqual((self.waited[0], self.waited[-1], self.shares, self.shares[-1]), (False, False, sorted(self.shares), 1))
 
     def test_a_server_that_says_no(self):

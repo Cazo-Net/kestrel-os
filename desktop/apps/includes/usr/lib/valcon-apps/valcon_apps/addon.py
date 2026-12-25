@@ -155,7 +155,10 @@ def put(source, target):
 # when nothing new has come for PATIENCE seconds it gives up. So a connection that is back within a minute and a half is not noticed.
 PAUSES = (1, 2, 4, 8, 15, 30)
 PATIENCE = 90
-TRIES = 300   # of one download in all, however much each of them brings
+SILENCE = 30  # seconds without a byte after which a try counts as broken. Less where less of the patience is left, but a try always gets LAST
+LAST = 10
+TRIES = 300   # of one download, and one more for each megabyte that has come. So a line that drops often gets a large file too, and a server that hands out next to nothing has an end
+PIECE = 1 << 16   # bytes that are taken from the connection at once, at most. What has arrived is kept, however soon after it the connection breaks
 _waits = False
 
 
@@ -179,7 +182,11 @@ def download(url, checksum, target):
     import urllib.request
     global _waits
     away = socket.EAI_NONAME, socket.EAI_AGAIN, errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH   # this computer is not connected at all
-    digest, done, most, size, same, whole, told, failed, since, tries = hashlib.sha256(), 0, 0, None, None, False, 0, 0, None, 0
+    digest, done, most, size, same, whole, told, shown, failed, tries = hashlib.sha256(), 0, 0, None, None, False, 0, 0, 0, 0
+    news = time.monotonic()   # when the last byte came that was not here before
+
+    def mark(headers):   # what shows that a file there is still the same one: its own mark, or else the time of its last change
+        return headers["ETag"] if (headers["ETag"] or "W/").startswith('"') else headers["Last-Modified"]
 
     @contextlib.contextmanager
     def saving():   # what the disk refuses is no matter of the connection, and no later try would change it
@@ -190,8 +197,8 @@ def download(url, checksum, target):
             raise Problem("The download could not be saved. Is the disk full?") from None
 
     def afresh():
-        nonlocal digest, done
-        digest, done = hashlib.sha256(), 0
+        nonlocal digest, done, shown
+        digest, done, shown = hashlib.sha256(), 0, 0
         with saving():
             file.seek(0)
             file.truncate()
@@ -201,28 +208,38 @@ def download(url, checksum, target):
     try:
         while size is None or done < size:
             tries += 1
+            before = most
             try:
                 request = urllib.request.Request(url)
                 if done:   # only the rest
                     request.add_header("Range", f"bytes={done}-")
                     if same and not checksum:   # and only of the same file, where no checksum will show whether it was
                         request.add_header("If-Range", same)
-                with urllib.request.urlopen(request, timeout=60) as source:
+                listen = min(SILENCE, max(LAST, PATIENCE - (time.monotonic() - news)))   # a line that says nothing is not waited for beyond the patience
+                with urllib.request.urlopen(request, timeout=listen) as source:
                     if done and source.status != 206:   # the whole file once more: this server sends no parts, or the file has changed
                         afresh()
                     elif done and not re.fullmatch(rf"bytes {done}-\d+/{size}", source.headers["Content-Range"] or ""):
                         whole = True
                         raise OSError("the server sent another part than the one asked for")
+                    elif done and not checksum and mark(source.headers) != same:   # this server did not look at If-Range, and its file is another one now
+                        afresh()
+                        raise OSError("the server sent a part of another file than the one that was begun")
                     if not done:
                         size = int(source.headers["Content-Length"])
-                        same = source.headers["ETag"] if (source.headers["ETag"] or "W/").startswith('"') else source.headers["Last-Modified"]
-                    while done < size and (piece := source.read(min(1 << 20, size - done))):
+                        same = mark(source.headers)
+                    # read1() hands on what has arrived. read() would wait until all it was asked for is here, and lose that when the connection breaks.
+                    while done < size and (piece := source.read1(min(PIECE, size - done))):
                         with saving():
                             file.write(piece)
                         digest.update(piece)
                         done += len(piece)
                         _waits = False
-                        tell(done / size, f"Downloading, {done // 10**6} of {size // 10**6} MB" if size > 10**8 else "Downloading")
+                        if done > most:
+                            most, news = done, time.monotonic()
+                        if done == size or done - shown >= max(PIECE, size // 1000):   # often enough for a bar that moves, and not for every piece
+                            shown = done
+                            tell(done / size, f"Downloading, {done // 10**6} of {size // 10**6} MB" if size > 10**8 else "Downloading")
                         if size > 10**8 and done * 10 // size > told:
                             told = done * 10 // size
                             say(f"{told * 10}% of {size // 10**6} MB")
@@ -238,16 +255,16 @@ def download(url, checksum, target):
                 cause = getattr(error, "reason", error)
                 gone = isinstance(cause, OSError) and cause.errno in away
                 other = isinstance(cause, ssl.SSLCertVerificationError)   # somebody else answers in the server's place, as a network does that wants a sign-in first
-                now = time.monotonic()
-                failed, since, most = (0, None, done) if done > most else (failed + 1, now if since is None else since, most)
-                if refused or other or tries >= TRIES or gone and not most or since is not None and now - since >= PATIENCE:
+                failed = 0 if most > before else failed + 1
+                left = PATIENCE - (time.monotonic() - news)   # of the patience, which each new byte fills up again
+                if refused or other or tries >= TRIES + (most >> 20) or gone and not most or left < 1:
                     say(f"The download ended at {done // 10**6} of {(size or 0) // 10**6} MB: {error!r}")
                     raise Problem("The download's server could not be recognized. Does this network want a sign-in first, or is the computer's clock wrong?" if other
                                   else "This download is not available at the moment. Try again later." if refused
                                   else "The download could not start. Is this computer connected to the internet?" if gone and not most
                                   else "The download was cut off. Check your connection and try again.") from None
-                pause = PAUSES[min(failed, len(PAUSES)) - 1] if failed else 0   # a try that brought something is followed by the next one at once
-                say(f"The download stopped at {done // 10**6} of {(size or 0) // 10**6} MB: {error!r}. Trying again in {pause} seconds.")
+                pause = min(PAUSES[min(failed, len(PAUSES)) - 1], left) if failed else 0   # a try that brought something is followed by the next one at once
+                say(f"The download stopped at {done // 10**6} of {(size or 0) // 10**6} MB: {error!r}. Trying again in {pause:.0f} seconds.")
                 if failed:
                     _waits = True
                     tell(done / size if size else 0, "Waiting for the connection")

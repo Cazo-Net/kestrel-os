@@ -157,6 +157,10 @@ class Base(unittest.TestCase):
         for entry in HOME.iterdir():
             subprocess.run(["rm", "-rf", "--", str(entry)], check=True)
         shutil.rmtree(progress.place(), ignore_errors=True)   # the notes of the starts of the test before
+        launcher = progress.launcher   # a test that starts a program in its own process stands in for the command that would. No other process does
+        patch = mock.patch.object(progress, "launcher", lambda pid: pid == os.getpid() or launcher(pid))
+        patch.start()
+        self.addCleanup(patch.stop)
         self.downloads = HOME / "Downloads"
         self.downloads.mkdir()
         self.told = []
@@ -521,11 +525,13 @@ class TestProgress(Base):
         path.write_text(json.dumps(about))
         return path
 
-    def launcher(self, body, side="windows"):
-        """Another process that says a step, and then does what the body says."""
+    def launcher(self, body, side="windows", command=None):
+        """Another process that says a step, and then does what the body says. It is called like the command that starts programs of its side."""
         code = f"import os, signal, sys, time; sys.path.insert(0, {str(pathlib.Path(apps.__file__).parents[1])!r}); from valcon_apps import progress\n" \
                f"steps = progress.Progress({side!r}, {self.KEY!r}, '7-Zip')\n{body}"
-        child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+        script = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()), {"windows": "valcon-windows", "linux": "valcon-linux-app"}[side])
+        script.write_text(code)
+        child = subprocess.Popen(command or [sys.executable, "-I", str(script)], stdout=subprocess.PIPE, text=True)
         self.addCleanup(child.stdout.close)
         self.addCleanup(child.wait)
         self.addCleanup(child.kill)
@@ -713,13 +719,52 @@ class TestProgress(Base):
         self.assertEqual(progress.words({"name": "a\x1b]0;b\x07\nc", "step": "open"}), ("a ]0;b c", "Open."))
 
     def test_the_oldest_first_and_only_the_living(self):
-        with subprocess.Popen(["sleep", "60"]) as other:
-            self.note(key="b" * 24)
-            later = self.note(pid=other.pid, born=progress.born(other.pid))
-            self.assertEqual([(note["pid"], note["key"]) for note in progress.running()], [(os.getpid(), "b" * 24), (other.pid, self.KEY)])
-            other.kill()
-            os.waitid(os.P_PID, other.pid, os.WEXITED | os.WNOWAIT)   # it has ended, and nobody has asked yet how
-            self.assertEqual(([note["pid"] for note in progress.running()], later.exists(), progress.born(other.pid)), ([os.getpid()], False, None))
+        other = self.launcher("print('ready', flush=True); time.sleep(60)")
+        self.note(key="b" * 24)
+        later = self.note(pid=other.pid, born=progress.born(other.pid))
+        self.assertEqual([(note["pid"], note["key"]) for note in progress.running()], [(os.getpid(), "b" * 24), (other.pid, self.KEY)])
+        other.kill()
+        os.waitid(os.P_PID, other.pid, os.WEXITED | os.WNOWAIT)   # it has ended, and nobody has asked yet how
+        self.assertEqual(([note["pid"] for note in progress.running()], later.exists(), progress.born(other.pid)), ([os.getpid()], False, None))
+
+    def test_only_a_command_that_starts_programs_is_one(self):
+        """Every program of the user that is not sealed can write into the folder, and so can name any process in a note. A note counts only if
+        that process is one of the commands that start programs: nothing else is shown as a start, and nothing else is ever told to end."""
+        folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sleep = "import time; print('ready', flush=True); time.sleep(60)"
+        for name in (*progress.LAUNCHERS, "valcon-windows.py", "my-valcon-windows", "valcon-store", "notes.py"):
+            (folder / name).write_text(sleep)
+        command = str(folder / "valcon-windows")
+
+        def process(words, **how):
+            child = subprocess.Popen(words, stdout=subprocess.PIPE, text=True, **how)
+            for tidy in (child.stdout.close, child.wait, child.kill):
+                self.addCleanup(tidy)
+            return child
+        for words in (["sleep", "60"], ["tail", "-f", command],   # any program, and one that only has the command's file open
+                      [sys.executable, "-c", sleep, command], [sys.executable, str(folder / "notes.py"), command],   # Python that runs something else
+                      [sys.executable, "-I", "-c", sleep], [sys.executable, "-I", str(folder / "valcon-windows.py")],
+                      [sys.executable, str(folder / "my-valcon-windows")], [sys.executable, str(folder / "valcon-store")]):
+            with self.subTest(words=words):
+                other = process(words)
+                if words[0] == sys.executable:
+                    self.assertEqual(other.stdout.readline(), "ready\n")
+                self.assertFalse(progress.launcher(other.pid))
+                note = self.note(pid=other.pid, born=progress.born(other.pid))
+                self.assertEqual((progress.running(), note.exists()), ([], False))   # no start can have written it, so it goes
+                self.note(pid=other.pid, born=progress.born(other.pid))
+                self.assertEqual((progress.stop("windows", self.KEY, patience=0), progress.ended("windows", self.KEY, 0), other.poll()), (None, True, None))
+                other.kill()
+        for words, how in (([sys.executable, "-I", command], {}), ([sys.executable, command, "open", "x.exe"], {}), ([sys.executable, "valcon-windows"], {"cwd": folder}),
+                           ([sys.executable, "-I", str(folder / "valcon-linux-app")], {}), ([sys.executable, "-I", str(folder / "valcon-open")], {})):
+            with self.subTest(words=words):
+                other = process(words, **how)
+                self.assertEqual(other.stdout.readline(), "ready\n")
+                self.assertTrue(progress.launcher(other.pid))
+                self.note(pid=other.pid, born=progress.born(other.pid))
+                self.assertEqual([note["pid"] for note in progress.running()], [other.pid])
+                self.assertEqual((progress.stop("windows", self.KEY, patience=5), other.wait()), (True, -signal.SIGTERM))
+        self.assertEqual((progress.launcher(other.pid), progress.launcher(0), progress.launcher(1 << 22), progress.launcher("x")), (False,) * 4)   # one that is gone, and none
 
     def test_words(self):
         for step in progress.STEPS:
@@ -786,18 +831,20 @@ class TestProgress(Base):
         self.assertEqual((child.stdout.readline(), child.wait(), list(self.place.iterdir())), ("tidied\n", 0, []))
 
     def test_stop_ends_nothing_that_is_not_surely_the_start(self):
-        with subprocess.Popen(["sleep", "60"]) as other:
-            real = progress.born(other.pid)
-            self.note(pid=other.pid, born=real + 1)   # another process has got the number of a start that is over
-            mine = self.note()   # and this one names the very process that asks
-            self.assertEqual((progress.stop("windows", self.KEY, patience=0), other.poll(), progress.ended("windows", self.KEY, 0)), (None, None, True))
-            mine.unlink()
-            self.note(pid=other.pid, born=real)
-            answers = iter((real, real + 1))   # and here it gets the number between the look at the note and the order to end
-            with mock.patch.object(progress, "born", lambda pid: next(answers)):
-                self.assertIsNone(progress.stop("windows", self.KEY, patience=0))
-            self.assertIsNone(other.poll())
-            other.kill()
+        other = self.launcher("print('ready', flush=True); time.sleep(60)")
+        real = progress.born(other.pid)
+        self.note(pid=other.pid, born=real + 1)   # another process has got the number of a start that is over
+        mine = self.note()   # and this one names the very process that asks
+        self.assertEqual((progress.stop("windows", self.KEY, patience=0), other.poll(), progress.ended("windows", self.KEY, 0)), (None, None, True))
+        mine.unlink()
+        self.note(pid=other.pid, born=real)
+        answers = iter((real, real + 1))   # and here it gets the number between the look at the note and the order to end
+        with mock.patch.object(progress, "born", lambda pid: next(answers)):
+            self.assertIsNone(progress.stop("windows", self.KEY, patience=0))
+        answers = iter((True, False))   # and here that number belongs to something else than a start by then
+        with mock.patch.object(progress, "launcher", lambda pid: next(answers)):
+            self.assertIsNone(progress.stop("windows", self.KEY, patience=0))
+        self.assertEqual((other.poll(), len(progress.running())), (None, 1))
 
 
 class TestDownloads(Base):
@@ -1318,6 +1365,23 @@ class TestSeal(Base):
         self.assertEqual((app.known["way"], progress.failure(app.known), [title for title, *_ in self.told], progress.running(), [a.key for a in apps.apps(failed=True)]),
                          ("Proton", None, ["Getting Proton for Good Tool 1.0"], [], [app.key]))
 
+    def test_what_counts_as_a_limited_data_plan(self):
+        """Only where the network says that data is not limited do 599 MB come without a question. Where nothing says how it is, the user is asked."""
+        def says(text, code=0):
+            return mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], code, text, ""))
+        for text, limited in (("u 1\n", True), ("u 3\n", True), ("u 2\n", False), ("u 4\n", False),   # it is, a guess that it is, it is not, a guess that it is not
+                              ("u 0\n", True), ("u 5\n", True), ("u 24\n", True), ("", True), ("s \"no\"\n", True), ("u\n", True), ("u 2 4\n", True)):   # unknown, and no answer of that kind
+            with self.subTest(text=text), says(text) as asked:
+                self.assertIs(support.metered(), limited)
+        self.assertEqual((asked.call_args.args[0][:3], asked.call_args.args[0][-1], asked.call_args.kwargs["timeout"]), (["busctl", "--system", "get-property"], "Metered", 2))
+        with says("u 2\n", 1):   # an answer that failed says nothing
+            self.assertIs(support.metered(), True)
+        for error in (subprocess.TimeoutExpired("busctl", 2), FileNotFoundError(2, "No such file or directory"), PermissionError(13, "Permission denied")):
+            with self.subTest(error=error), mock.patch.object(subprocess, "run", side_effect=error):   # nobody answers in time, or nobody is there to be asked
+                self.assertIs(support.metered(), True)
+        self.assertEqual(progress.words({"name": "x", "step": "asking"})[1],
+                         f"It did not run in Wine. A message asks whether to get Proton, {support.PROTON_MB} MB, because this network may have a limited data plan.")
+
     def test_proton_where_data_is_limited(self):
         """There the user is asked first. Without a yes nothing is fetched, and Matjon keeps what was said."""
         path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
@@ -1447,7 +1511,9 @@ class TestSeal(Base):
                "def fetch():\n    for part in range(1, 600):\n        addon.tell(part / 600, 'Downloading'); time.sleep(.1)\n" \
                "support.add_proton, apps.tell = fetch, lambda *words, **more: None\nprogress.unwind_on_stop()\n" \
                "try:\n    apps.open_file(sys.argv[1], choice='proton')\nexcept (addon.Problem, OSError) as error:\n    sys.exit(0 if progress.stopped() else str(error))\n"
-        start = subprocess.Popen([sys.executable, "-c", code, str(path)], stdin=subprocess.DEVNULL)
+        command = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()), "valcon-windows")   # called as the command that starts it is
+        command.write_text(code)
+        start = subprocess.Popen([sys.executable, str(command), str(path)], stdin=subprocess.DEVNULL)
         self.addCleanup(start.wait)
         self.addCleanup(start.kill)
         end = time.monotonic() + 30

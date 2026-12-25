@@ -419,7 +419,7 @@ def get_proton(app, lock, text):
 
 
 def with_proton(app, lock, title, text):
-    """It did not run in Wine. True if it is to be tried with Proton, which is fetched if it is not here. Where data is limited, the user is asked first."""
+    """It did not run in Wine. True if it is to be tried with Proton, which is fetched if it is not here. Where data is limited, or may be, the user is asked first."""
     if support.ready(proton=True):
         tell(f"Trying {app.name} with Proton", "It did not run in Wine.")
         return True

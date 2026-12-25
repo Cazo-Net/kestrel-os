@@ -306,17 +306,20 @@ Valcon finds out how it runs, gets what is missing and opens it, behind the seal
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
 - What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a program that
   did not run in Wine.
-- A download that is cut off goes on where it stopped, also when the connection was gone for a while. If it can't, a sentence says
-  why: no connection, a network that wants you to sign in first, a full disk, or a server that says no.
+- A download that is cut off goes on where it stopped, also when the connection was gone for a while. Every byte that arrived is
+  kept, so a line that drops again and again still gets the file. Only when nothing new has come for a minute and a half does the
+  download end. Then, and when it can't start at all, a sentence says why: no connection, a network that wants you to sign in
+  first, a full disk, or a server that says no.
 - Valcon's own part of an opening, from "open this" until it hands over to the program's seal, to the store or to the usual app, took
   22 to 73 thousandths of a second in the tests' container on 25 December 2026. `tests/test_open_speed.py` fails when it takes more than a
   tenth of a second on a computer as fast as that one. What runs a program needs its own time after that: Wine about two seconds.
 - The store's entry in the Start menu has the action **Hub** (right-click), and `valcon-store --hub` opens it.
 
 `valcon_store/hub.py` is the page. Each start writes small notes about its steps into the folder `valcon-run` of the user's runtime folder
-(`valcon_apps/progress.py`), and the hub reads them while it is in front, and at no other time. `valcon-windows stop APP` and
-`valcon-windows forget APP`, and the same two words of `valcon-linux-app`, do what the buttons do. A picked file is read apart from the
-window, so the window stays awake while a large game is read.
+(`valcon_apps/progress.py`), and the hub reads them while it is in front, and at no other time. A note counts only if the process
+that it names is one of the commands that start programs (`valcon-windows`, `valcon-linux-app`, `valcon-open`), so **Stop** ends
+nothing else. `valcon-windows stop APP` and `valcon-windows forget APP`, and the same two words of `valcon-linux-app`, do what the
+buttons do. A picked file is read apart from the window, so the window stays awake while a large game is read.
 
 Tried on 25 December 2026 in a container without a network, with the real Wine 11.0 and GE-Proton11-19 behind the seal and with real
 programs: the installers of Notepad++ 8.7.5 and Eraser 6.2, and the AppImage of Electrum 4.5.8. The archives of Wine and Proton came from a
@@ -335,7 +338,7 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
 - **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
   start in Wine in any way. If Proton is not here yet, Valcon gets it first, once: 599 MB (about 2 GB on the disk). Only on a network with a
-  limited data plan, a message asks before. What worked is remembered here too.
+  limited data plan, or one that does not say whether it has one, a message asks before. What worked is remembered here too.
 - **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
   My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
   its settings and files when it changes. The first start after a change takes some seconds longer.
