@@ -49,7 +49,7 @@ In Valcon Security, each part has a switch to leave it out. "Turn security mode 
 
 ## Should I turn the firewall off?
 Keywords: firewall, turn off, disable, blocked, port, allow program, windows firewall, game server, incoming, connection refused, exception, open port
-No. The firewall is on from the start and stops only connections from outside. Browsing and downloads need no change. If another computer must reach one of your programs, open only its port: Valcon Settings, Security, Protection, turn on Show advanced settings, then type the number under Open a port and press Allow. Press Close beside it when you no longer need it.
+No. The firewall is on from the start and stops only connections from outside. Browsing and downloads need no change. If another computer must reach one of your programs, open only its port: Valcon Settings, Security, Protection, turn on Advanced settings, then type the number under Open a port and press Allow. Press Close beside it when you no longer need it.
 
 ## Can an app spy on my camera, microphone or files?
 Keywords: app permissions, camera access, microphone access, spy, privacy, allow, revoke, location, block internet for app, which app, webcam, rights, listen
@@ -77,7 +77,7 @@ Only to unlock the screen. The login after a start and `sudo` still need your pa
 Keywords: public wifi, cafe, hotel, airport, wlan, spy, owner, boss, see websites, dns, history, safe, open network, https, tracking, router
 Partly. They can see which sites your computer looks up, and read what is sent without encryption. Two things help:
 - A VPN: click the shield in the bar. The network then sees only the VPN, but the VPN's owner sees where your traffic goes.
-- Without a VPN: Valcon Settings, Network, Internet, Show advanced settings, Private name lookups. Quad9 or Cloudflare then sees the names that you look up. The network can still see the addresses that you connect to.
+- Without a VPN: Valcon Settings, Network, Internet, Advanced settings, Private name lookups. Quad9 or Cloudflare then sees the names that you look up. The network can still see the addresses that you connect to.
 
 ## Does the VPN or Tor make me anonymous?
 Keywords: anonymous, vpn, tor, hide ip, private browser, incognito, trace, invisible, dark web, onion, police, tor for all programs, tracked, ip address

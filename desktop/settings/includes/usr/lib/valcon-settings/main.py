@@ -52,7 +52,7 @@ class Window(QWidget):
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setAccessibleName("Groups of settings")
         self.menu.currentRowChanged.connect(self.show_group)
-        self.advanced = Switch("Show advanced settings")
+        self.advanced = Switch("Advanced settings")
         self.advanced.show_value(self.saved.value("advanced", False, bool))
         self.advanced.chosen.connect(self.set_advanced)
         self.advanced.setToolTip("Advanced settings")

@@ -131,7 +131,7 @@ No limit is set until you choose one. To remove it, choose **None** at **Frame l
 ## My monitor flickers in games
 Keywords: screen flicker, flickering, brightness flicker, blinking, freesync, gsync, vrr, adaptive sync, variable refresh rate off, black flashes, since i started a game, tearing
 Turn off variable refresh. Valcon switches it on with the first game for monitors that can do it, and some flicker with it.
-- Open Valcon Settings, **Desktop and screen**, **Screen**, and turn on **Show advanced settings**.
+- Open Valcon Settings, **Desktop and screen**, **Screen**, and turn on **Advanced settings**.
 - Set **Variable refresh rate** to **Off**, and press **Keep** within 15 seconds.
 It stays off, also with the next game. If a laptop's own screen flickers outside of games, turn off **Let the screen rest while nothing moves** on the same page, if it is there, and restart.
 
@@ -164,7 +164,7 @@ If you want to change buttons in Steam, or use motion and touchpads, turn on **S
 ## Change DPI or turn off mouse acceleration
 Keywords: dpi, mouse sensitivity, polling rate, 1000hz, hz, mouse acceleration, enhance pointer precision, raw input, aim, gaming mouse, logitech, razer, g hub, synapse, mouse too fast, mouse lag, laggy mouse, mouse feels slow, input lag, mouse delay, sluggish mouse
 Open Valcon Settings, **Devices**, **Mouse and touchpad**.
-- Acceleration off: turn on **Show advanced settings**, then **Same speed however fast you move**.
+- Acceleration off: turn on **Advanced settings**, then **Same speed however fast you move**.
 - **Sensitivity** (DPI) and **Reports per second** appear under **Kept in the mouse**, if Valcon knows your mouse. The mouse remembers them. More reports use more battery.
 You don't need G HUB or Synapse for that. If the rows are missing, move the mouse to wake it, or it isn't supported. No real gaming mouse was tried yet.
 

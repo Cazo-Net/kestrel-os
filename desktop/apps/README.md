@@ -30,6 +30,8 @@ or drop files on the window, to add them. Text is saved as you type.
 - The vault locks after 10 minutes without use, with the screen, and before sleep. If text
   cannot be saved, for example because the disk is full, it stays open and tells you, so that
   you don't lose the text.
+- **Delete**, where Valcon Vault asks for the password, moves the whole vault to the trash, still locked. It needs no
+  password. Until you empty the trash, you can put it back with Valcon Files.
 - Each file's SHA-256 is recorded when it is added and compared when you save a copy. The
   activity record under **More** lists what was added, copied out and deleted.
 - Vaults are folders in `~/Vaults`. Valcon Backup copies them safely, also while they are open. To
@@ -101,7 +103,8 @@ into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not off
   counted, and the next backup copies them again.
 - If the disk is full or unplugged too early, the backup ends at once and says so. The backups that
   are already on it stay good.
-- **Restore files** shows each backup with its folders and a search. Files go to a new folder, or
+- **Restore files** shows each backup with its folders and a search. **Delete backup** there removes the chosen one for good, and
+  the others stay complete. Files go to a new folder, or
   back in place. Back in place, a file that changed since is kept next to the restored one.
 - **More > Test the newest backup** reads all of it and checks every piece. If it finds damage, keep
   that disk for what can still be restored, and start a new backup on another one. New backups on

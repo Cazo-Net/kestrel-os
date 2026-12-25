@@ -27,7 +27,7 @@ A theme changes the wallpaper, the colors and the terminal together. Or choose f
 - Performance: on an older computer, one switch turns off animations, blur and file indexing.
 ## Settings
 Press Meta+X for a small panel with what you change often: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Valcon Settings has the rest, in eight groups with a search field.
-- Rare settings stay out of the way. They appear when you turn on Show advanced settings, and the search always finds them.
+- Rare settings stay out of the way. They appear when you turn on Advanced settings, and the search always finds them.
 - Every page is listed in the chapter about Settings.
 - The firewall is on from the start. It refuses connections from other computers. If a test needs an open port, open it under Security.
 - It asks for your password before it changes something for the whole computer.
