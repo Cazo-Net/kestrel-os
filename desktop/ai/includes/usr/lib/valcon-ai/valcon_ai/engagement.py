@@ -247,7 +247,9 @@ class Engagement(Workspace):
         return result
 
     def add_finding(self, finding):
-        found = self.findings() + [finding]
+        self.write_findings(self.findings() + [finding])
+
+    def write_findings(self, found):
         tmp = self.folder / "findings.json.new"
         tmp.write_text(json.dumps(found, indent=1, ensure_ascii=False))
         tmp.replace(self.folder / "findings.json")
@@ -276,9 +278,14 @@ class Engagement(Workspace):
             out += ["No findings have been recorded.", ""]
         for i, f in enumerate(found, 1):
             out += [f"### {i}. {plain(f['title'])}", "", f"- Severity: {f['severity']}", f"- Target: {code(f['target'])}",
-                    f"- Evidence (run {f['run']}): {code(f['evidence'])}", ""]
-            out += [f"**Impact.** {plain(f['impact'])}", ""] if f["impact"] else []
-            out += [f"**How to fix it.** {plain(f['fix'])}", ""] if f["fix"] else []
+                    f"- Evidence (run {f['run']}): {code(f['evidence'])}" if f["run"] else "- Found by hand", ""]
+            # Valcon Recon keeps more about a finding than the assistant does.
+            out += [f"- Also at: {', '.join(code(t) for t in f['also'])}", ""] if f.get("also") else []
+            for key, name in (("about", "What is wrong."), ("impact", "Impact."), ("steps", "How to repeat it."), ("fix", "How to fix it.")):
+                out += [f"**{name}** {plain(f[key])}", ""] if f.get(key) else []
+            if f.get("proof"):
+                fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", f["proof"])), default=0))
+                out += ["**Proof.**", "", fence, f["proof"], fence, ""]
         out += ["## Commands run", "", "| Run | Started | Tool | Targets | Result |", "| --- | --- | --- | --- | --- |"]
         for r in self.runs():
             if not r["targets"]:
