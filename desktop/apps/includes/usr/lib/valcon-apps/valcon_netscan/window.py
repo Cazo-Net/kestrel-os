@@ -124,7 +124,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             space.addresses(Scope(name, self.owner.text(), self.addresses.text().split()))   # before anything is written
             engagement = create(folder, name, self.owner.text(), self.addresses.text(), "", "", "")
         except (ScopeError, OSError) as e:
-            self.problem.setText(plain(e))
+            self.problem.setText(plain(surface.reason(e)))
             self.problem.show()
             return
         self.problem.hide()
@@ -137,7 +137,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             self.net = space.Network(folder)
         except (ScopeError, OSError, space.Busy) as e:
-            ui.tell(self, "This network cannot be opened", plain(e))
+            ui.tell(self, "This network cannot be opened", plain(surface.reason(e)))
             return
         self.setWindowTitle(plain(self.net.scope.client, 80))
         self.title.setText(plain(self.net.scope.client, 80))
@@ -294,7 +294,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             job = self.net.job(DEPTHS[depth][1])
             argv = sandbox.wrap(ENGINE, network=True, show=[LIBRARY])
         except (ScopeError, OSError) as e:
-            ui.tell(self, "Nothing was scanned", plain(e))
+            ui.tell(self, "Nothing was scanned", plain(surface.reason(e)))
             return
         if self.net.elsewhere(place) and not ui.ask(
                 self, "Is this still the approved network?",

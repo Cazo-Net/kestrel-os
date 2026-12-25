@@ -105,6 +105,13 @@ class TestWindow(unittest.TestCase):
 
 
 class TestFullDisk(unittest.TestCase):
+    def test_reasons_are_words(self):
+        for number in range(1, 134):
+            said = surface.reason(OSError(number, os.strerror(number), "/home/x"))
+            self.assertNotIn("Errno", said)
+        self.assertEqual(surface.reason(OSError(errno.ENAMETOOLONG, "File name too long", "/home/x")), "That name is too long")
+        self.assertEqual(surface.reason(ValueError("Type a name.")), "Type a name.")
+
     def test_a_full_disk_is_said_once_and_other_faults_are_not(self):
         written, shown = [], []
         with mock.patch.object(sys, "excepthook", lambda *error: written.append(error)), \

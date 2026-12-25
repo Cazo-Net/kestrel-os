@@ -52,8 +52,7 @@ class Job(QThread):
         self.ended.emit(result, error)
 
 
-def say(error):
-    return error.strerror if isinstance(error, OSError) and error.strerror else str(error)
+say = surface.reason
 
 
 def date(text):

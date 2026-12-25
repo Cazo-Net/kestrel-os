@@ -111,7 +111,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             folder = create(*(f.text() for f in self.fields)).folder
         except (ScopeError, OSError) as e:
-            self.wrong.setText(clean(str(e)))
+            self.wrong.setText(clean(surface.reason(e)))
             self.wrong.show()
             return
         self.open(folder)
@@ -127,7 +127,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             if space:
                 space.close()
             self.fill()
-            ui.tell(self, "The workspace was not opened", clean(str(e)))
+            ui.tell(self, "The workspace was not opened", clean(surface.reason(e)))
             return
         self.space = space
         # Ready to read once the workspace or its screen has ended, so nothing needs to look at them from time to time.
@@ -203,7 +203,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as e:
-            ui.tell(self, "It did not start", clean(str(e)))
+            ui.tell(self, "It did not start", clean(surface.reason(e)))
 
     def add(self):
         paths, _ = QFileDialog.getOpenFileNames(self, "Copy files into the workspace", str(Path.home()))
@@ -212,7 +212,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             self.space.add(paths)
         except OSError as e:
-            ui.tell(self, "The files were not all copied", clean(str(e)))
+            ui.tell(self, "The files were not all copied", clean(surface.reason(e)))
             return
         self.statusBar().showMessage("Copied. In the workspace they are in client/inbox.", 10000)
 

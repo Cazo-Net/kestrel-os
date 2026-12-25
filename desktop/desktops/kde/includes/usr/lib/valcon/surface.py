@@ -45,6 +45,18 @@ def tell_when_the_disk_is_full():
     sys.excepthook = hook
 
 
+REASONS = {errno.ENOSPC: "The disk is full", errno.EDQUOT: "The disk is full", errno.EACCES: "You may not open or change that place",
+           errno.EPERM: "You may not open or change that place", errno.EROFS: "That place can only be read", errno.ENAMETOOLONG: "That name is too long",
+           errno.ENOENT: "It is not there any more", errno.EIO: "The disk did not answer. It may be damaged or was pulled out"}
+
+
+def reason(error):
+    """An error in the user's words. The system's own begin with a number, such as "[Errno 36] File name too long"."""
+    if isinstance(error, OSError) and error.errno:
+        return REASONS.get(error.errno) or error.strerror or str(error)
+    return str(error)
+
+
 def mix(a, b, part):
     """part of color b over color a."""
     return QColor.fromRgbF(*(x + (y - x) * part for x, y in zip(a.getRgbF()[:3], b.getRgbF()[:3])))

@@ -325,7 +325,7 @@ class Window(QMainWindow):
                 path.unlink(missing_ok=True)
                 raise OSError("The disk may be full.")
         except OSError as e:
-            ui.tell(self, "The photo was not saved", e.strerror or str(e))
+            ui.tell(self, "The photo was not saved", surface.reason(e))
             return
         self.picture.blink()
         self.keep(path, image, False)
@@ -338,7 +338,7 @@ class Window(QMainWindow):
         try:
             path = file_for(QStandardPaths.StandardLocation.MoviesLocation, kind.mimeType().preferredSuffix() or "mp4")
         except OSError as e:
-            ui.tell(self, "The video can't be saved", e.strerror or str(e))
+            ui.tell(self, "The video can't be saved", surface.reason(e))
             return
         # Without a microphone the video has no sound, which is better than no video
         microphone = QMediaDevices.defaultAudioInput()

@@ -128,7 +128,7 @@ class Worker(QThread):
         try:
             self.model = Model(config.model_path(name), self.settings, config.template_path(name))
         except (config.ConfigError, ModelError, OSError) as e:
-            self.failed.emit(clean(str(e)))
+            self.failed.emit(clean(surface.reason(e)))
             return
         try:
             if self.over:  # told to end before there was a model to stop
@@ -141,7 +141,7 @@ class Worker(QThread):
                 try:
                     job()
                 except (ScopeError, OSError, ValueError) as e:
-                    self.said.emit(clean(str(e)))
+                    self.said.emit(clean(surface.reason(e)))
                 except KeyboardInterrupt:
                     self.said.emit("Stopped.")
                 except ModelError:
@@ -155,7 +155,7 @@ class Worker(QThread):
         except Exception as e:
             if not isinstance(e, ModelError):
                 traceback.print_exc()
-            self.failed.emit(clean(str(e)))
+            self.failed.emit(clean(surface.reason(e)))
         finally:
             self.model.close()
 
@@ -670,7 +670,7 @@ class Window(QWidget):
                 self.open_engagement(create(*(f.text() for f in fields)))
                 d.accept()
             except (ScopeError, OSError) as e:
-                QMessageBox.warning(d, "Check the details", clean(str(e)))
+                QMessageBox.warning(d, "Check the details", clean(surface.reason(e)))
         buttons.accepted.connect(accept)
         d.exec()
 
@@ -680,7 +680,7 @@ class Window(QWidget):
             try:
                 self.open_engagement(Engagement(folder))
             except (ScopeError, OSError) as e:
-                QMessageBox.warning(self, "This folder cannot be opened", clean(str(e)))
+                QMessageBox.warning(self, "This folder cannot be opened", clean(surface.reason(e)))
 
     def report(self):
         self.do(lambda: self.worker.say(f"Draft written to {self.worker.chat.report()}. Check every statement before you send it."))

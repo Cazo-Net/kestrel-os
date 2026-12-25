@@ -36,7 +36,7 @@ class Download(QObject):
         except library.Cancelled:
             self.ended.emit("")
         except (config.ConfigError, OSError) as e:
-            self.ended.emit(clean(str(e)))
+            self.ended.emit(clean(surface.reason(e)))
         else:
             self.ended.emit("")
 
@@ -182,7 +182,7 @@ class SettingsPage(ui.Scroll):
     # Changes
 
     def failed(self, title, why):
-        ui.tell(self, title, clean(str(why)))
+        ui.tell(self, title, clean(surface.reason(why)))
 
     def save(self, key, value):
         try:

@@ -39,7 +39,7 @@ class Runner(QThread):
         try:
             self.ended.emit(self.space.run(*self.job))
         except OSError as e:
-            self.ended.emit({"result": clean(str(e))})
+            self.ended.emit({"result": clean(surface.reason(e))})
 
 
 class Issue(QAbstractButton):
@@ -150,7 +150,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             self.open(create(*(f.text() for f in self.fields)).folder)
         except (ScopeError, OSError) as e:
-            self.form_error.setText(clean(str(e)))
+            self.form_error.setText(clean(surface.reason(e)))
             self.form_error.show()
 
     def start_bounty(self):
@@ -167,7 +167,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             subprocess.Popen(["valcon-client", str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
         except OSError as e:
-            self.tell("The sealed workspace did not open", clean(str(e)))
+            self.tell("The sealed workspace did not open", clean(surface.reason(e)))
 
     def open(self, folder):
         space = None
@@ -177,7 +177,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (ScopeError, OSError, Busy) as e:
             if space:
                 space.close()
-            self.tell("This client cannot be opened", clean(str(e)))
+            self.tell("This client cannot be opened", clean(surface.reason(e)))
             if self.recon is None:
                 self.fill_start()
             return
@@ -338,7 +338,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         box.exec()
 
     def problem(self, e):
-        self.tell("Nothing was started", clean(str(e)))
+        self.tell("Nothing was started", clean(surface.reason(e)))
 
     def finish(self, stage, result):
         """Note how a stage ended. The map stays on the screen even if it cannot be saved."""
@@ -522,7 +522,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
             self.show_report()
-            self.tell("The report was not written", clean(str(e)))
+            self.tell("The report was not written", clean(surface.reason(e)))
             return
         self.show_report(path)
         self.open_file(path)
@@ -574,7 +574,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 saved.write_text("" if words.strip() == report.draft(self.space, self.recon).strip() else words)
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
             except OSError as e:
-                self.tell("The report was not written", clean(str(e)))
+                self.tell("The report was not written", clean(surface.reason(e)))
                 return
             self.write_report()
         self.add(button("Create it again" if path else "Create PDF", write, main=True))
@@ -605,7 +605,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 self.recon.to_report(i, title.text(), severity.currentText().lower(), *(t.toPlainText() for t in texts))
             except (ScopeError, ValueError, KeyError, OSError) as e:
-                self.tell("It was not added", clean(str(e)))
+                self.tell("It was not added", clean(surface.reason(e)))
                 return
             self.pick_issue(i["id"])
             self.refresh()

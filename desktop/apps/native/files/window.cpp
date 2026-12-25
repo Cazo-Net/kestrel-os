@@ -1547,7 +1547,20 @@ void Window::clipboard()
 
 void Window::paste(const QUrl &folder)
 {
-	KIO::PasteJob *job = KIO::paste(QApplication::clipboard()->mimeData(), folder);
+	const QMimeData *data = QApplication::clipboard()->mimeData();
+	const QList<QUrl> from = data ? data->urls() : QList<QUrl>();	// none while it is empty
+	const bool beside = !from.isEmpty() && std::all_of(from.begin(), from.end(), [&folder](const QUrl &url) {
+		return KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash);
+	});
+	if (beside && KIO::isClipboardDataCut(data))
+		return;	// they are there already
+	KIO::PasteJob *job = KIO::paste(data, folder);
+	if (beside) {
+		// Copies beside their originals get a new name without a question, as in other file managers
+		connect(job, &KIO::PasteJob::copyJobStarted, this, [](KIO::CopyJob *copy) {
+			copy->setAutoRename(true);
+		});
+	}
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);

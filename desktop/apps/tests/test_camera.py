@@ -159,7 +159,7 @@ class TestWindow(unittest.TestCase):
         self.with_picture()
         with mock.patch.object(window, "file_for", side_effect=OSError(28, "No space left on device")):
             self.w.photo()
-        self.assertEqual(self.said, [("The photo was not saved", "No space left on device")])
+        self.assertEqual(self.said, [("The photo was not saved", "The disk is full")])
         self.assertFalse(self.w.last.isVisible())
 
     def test_a_camera_without_a_picture_is_said_and_can_come_back(self):

@@ -469,7 +469,7 @@ class Window(Base):
             with mock.patch.object(w.space, "log", side_effect=full):
                 w.follow([DNS, PORTS])
             self.assertEqual((w.runner, w.stage, w.queue), (None, None, []))
-            self.assertIn("No space left", tell.call_args.args[1])
+            self.assertIn("disk is full", tell.call_args.args[1])
             w.stage, w.runner = DNS, mock.Mock()
             w.source = self.home / "none"
             with mock.patch.object(w.space, "log", side_effect=full), mock.patch.object(w.recon, "save", side_effect=full):
