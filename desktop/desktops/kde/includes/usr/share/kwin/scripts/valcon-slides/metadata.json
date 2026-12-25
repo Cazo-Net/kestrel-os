@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Shows the slides of Okular on the projector",
+        "EnabledByDefault": true,
+        "Id": "valcon-slides",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Slides"
+    },
+    "X-Plasma-API": "javascript"
+}

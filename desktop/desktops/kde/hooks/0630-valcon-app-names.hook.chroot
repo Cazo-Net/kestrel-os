@@ -5,7 +5,7 @@ The changed entries go to /usr/local/share/applications, which comes before /usr
 the packages stay as they are. The application's own name becomes its description, so the
 launcher still finds it by that name. Other languages use the description they already have.
 
-HIDDEN are parts of other programs, which nobody opens by themselves, and KDE's programs that
+HIDDEN are parts of other programs, which nobody opens by themselves, and programs that
 Valcon has its own for. "Open with" still offers Dolphin for a folder.
 """
 import pathlib
@@ -23,7 +23,7 @@ NAMES = {
     "org.kde.skanpage": "Document Scanner",
     "org.kde.spectacle": "Screenshot",
 }
-HIDDEN = ("kde_wacom_tabletfinder", "org.kde.dolphin", "org.kde.plasma-systemmonitor")
+HIDDEN = ("kde_wacom_tabletfinder", "org.kde.dolphin", "org.kde.plasma-systemmonitor", "system-config-printer")
 target = pathlib.Path("/usr/local/share/applications")
 target.mkdir(parents=True, exist_ok=True)
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of what the pages say when something goes wrong: python3 test_pages.py. Needs Valcon's files where the image has them, and a display."""
+import datetime
 import json
 import os
 import pathlib
@@ -58,6 +59,20 @@ class TabsOfAGroup(unittest.TestCase):
         self.assertEqual(tabs.parts[3].geometry(), tabs.boxes[3])
         tabs.set_room(28, 2000)
         self.assertEqual(tabs.sizeHint(), wide)
+
+    def test_another_text_size(self):
+        tabs = widgets.Tabs()
+        tabs.set_options([("a", "Time and language"), ("b", "Accessibility")])
+        tabs.show_value("b")
+        tabs.set_room(28, 900)
+        before, usual = tabs.widths, app.font()
+        large = app.font()
+        large.setPointSizeF(2 * usual.pointSizeF())
+        self.addCleanup(app.setFont, usual)
+        app.setFont(large)
+        tabs.set_room(28, 900)
+        self.assertGreater(tabs.widths[0], before[0])
+        self.assertEqual(tabs.value(), "b")
 
 
 class Long(widgets.Page):
@@ -144,6 +159,26 @@ class Broken(unittest.TestCase):
             self.assertIsNone(notifications.quiet_until(), words)
         config("plasmanotifyrc", "[DoNotDisturb]\nUntil=2999,1,2,3,4,5.5\n")
         self.assertEqual(notifications.quiet_until().year, 2999)
+
+    def test_a_full_disk_is_said(self):
+        """KDE's own program reports success there, and the choice jumped back without a word."""
+        config("full-test", "[A]\nb=old\n")
+        with mock.patch.object(system.shutil, "disk_usage", return_value=mock.Mock(free=0)), self.assertRaisesRegex(Failed, "^The disk is full, so that was not saved"):
+            system.write("full-test", "A", "b", "new")
+        self.assertEqual(system.read("full-test", "A", "b"), "old")
+
+    def test_quiet_for_an_hour_after_another_time_zone(self):
+        """The window stays open while its own page Time and language sets the zone."""
+        self.addCleanup(time.tzset)
+        keep = lambda *said: config("plasmanotifyrc", f"[DoNotDisturb]\nUntil={said[-1]}\n")     # not every test system has KDE's program for it
+        with mock.patch.dict(os.environ, TZ="UTC"), mock.patch.object(notifications, "write", keep):
+            time.tzset()
+            os.environ["TZ"] = "Asia/Tokyo"     # 9 hours later
+            done = []
+            widgets.in_background(lambda: notifications.set_quiet(60), lambda *said: done.append(said))
+            wait(lambda: done)
+            left = notifications.quiet_until() - datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        self.assertAlmostEqual(left.total_seconds() / 3600, 10, places=1)
 
     def test_fonts_and_animations(self):
         config("kdeglobals", "[General]\nfont=Inter,big\n[KDE]\nAnimationDurationFactor=quick\n")

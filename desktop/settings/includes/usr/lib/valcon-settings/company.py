@@ -96,7 +96,7 @@ def from_script(text):
             if isinstance(line, ast.Assign) and ast.unparse(line.targets[0]).startswith("Config."):
                 try:
                     found[line.targets[0].attr] = ast.literal_eval(line.value)
-                except ValueError:
+                except (ValueError, TypeError):
                     pass
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         pass
@@ -131,6 +131,8 @@ def read(path):
         return {"certificate": certificates(data)}
     if not found["certificate"] or not found["servers"]:
         raise Unknown("This file doesn't say how to recognize the network, so it isn't safe to use. Ask for a newer one.")
+    for each in ("from", "realm"):   # these are shown
+        found[each] = "".join(filter(str.isprintable, found[each]))[:100]
     return found
 
 
