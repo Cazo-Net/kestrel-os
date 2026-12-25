@@ -289,8 +289,11 @@ class Engagement(Workspace):
         path = self.folder / "findings.json"
         try:
             found = json.loads(path.read_text())
-            if isinstance(found, list) and all(isinstance(f["title"], str) and isinstance(f["target"], str) and f["severity"] in SEVERITIES for f in found):
-                return found
+            if isinstance(found, list):
+                found = [{"run": 0, "evidence": "", "impact": "", "fix": "", **f} for f in found]
+                if all(isinstance(f["run"], int) and f["severity"] in SEVERITIES and isinstance(f.get("also", []), list)
+                       and all(isinstance(f[k], str) for k in ("title", "target", "evidence", "impact", "fix")) for f in found):
+                    return found
         except FileNotFoundError:
             return []
         except (ValueError, TypeError, KeyError):

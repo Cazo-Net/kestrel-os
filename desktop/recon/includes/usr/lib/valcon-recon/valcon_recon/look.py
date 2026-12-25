@@ -1,4 +1,6 @@
 """Small shared widgets of Valcon Recon, made from the parts that all of Valcon's windows share."""
+import math
+
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPixmap, QTextOption
 from PySide6.QtWidgets import QFrame, QPlainTextEdit, QStyle, QWidget
@@ -50,11 +52,11 @@ class Code(QPlainTextEdit):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        block, lines = self.document().begin(), 0
-        while block.isValid():
-            lines += max(1, block.layout().lineCount())
+        block, high = self.document().begin(), 0
+        while block.isValid():      # another script can need higher lines than the font says
+            high += self.blockBoundingRect(block).height()
             block = block.next()
-        self.setFixedHeight(lines * self.fontMetrics().lineSpacing() + 20)
+        self.setFixedHeight(math.ceil(high) + 20)
 
     def event(self, event):
         if event.type() == QEvent.Type.Paint:       # of the widget itself. The text is drawn on its viewport, which is smaller.
