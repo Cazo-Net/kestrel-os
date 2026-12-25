@@ -20,7 +20,7 @@ computer until its owner chooses it, and each part can be removed again.
 | NVIDIA GTX 700 series and older, except the GTX 750 | Only the free driver. NVIDIA no longer looks after one | The processor |
 | AMD with the `amdgpu` driver | Ready, with the drivers in the image | `amd`, from RDNA (RX 5000) on |
 | AMD with the `radeon` driver, about 2012 to 2015 | Too slow for most new games | The processor |
-| Intel | Ready, with the drivers in the image | The processor. Debian 13 lacks the runtime that Blender needs |
+| Intel | Ready, with the drivers in the image | The processor. Debian 13 lacks the runtime that Blender needs (Intel's compute runtime, build 37435.3 or newer) |
 
 A computer with two kinds of cards, such as a laptop with Intel and NVIDIA, gets both drivers.
 Steam, Heroic and Blender start on the second card if the main one is part of the processor, as in laptops.
@@ -116,6 +116,21 @@ reach a computer only with an update of Valcon. To make the list again:
 This driver refuses to sleep unless its own services tell it first, and NVIDIA's packages leave those
 off. `nvidia-580-sleep.conf` turns them on, and two more files do so for hibernation. There is none for hybrid
 sleep, so that is off with this driver. The newer driver doesn't need them.
+
+### Blender
+
+- **Version.** 5.2, which its makers look after until July 2028. From 5.3 on, Blender draws its window with Vulkan. Together
+  with Mesa 26.1 on Plasma 6.3 that ends at once on Wayland, and nothing opens. The one on Flathub is a 5.3 and does the same.
+  This was seen without a graphics card. NVIDIA's own driver may do better.
+  5.2 draws with OpenGL. Leave **Backend** in its preferences there, or it no longer starts. This starts it again:
+  `~/.local/share/valcon-graphics/blender/blender --gpu-backend opengl`
+- **For other programs.** `~/.local/share/valcon-graphics/blender/blender` stays the same after an update. Godot asks for such a path.
+- **What it saves by itself.** Every two minutes, and when it is closed, in `/var/tmp`. `/tmp`, its makers' choice, is in memory here
+  and would be empty after a power failure. **File > Recover** finds it. Files that nobody used for 30 days go.
+- **The card.** At the first start with a driver, Blender is set to use the card for final renders and for removing their noise. If a large
+  scene doesn't fit into the card's memory, turn off **Render > Denoise > Use GPU** in that file first.
+- **The first render with an NVIDIA card** can take minutes, because the driver prepares Blender's programs for the card. It keeps them in
+  `/var/tmp`, until the next version of Blender or of the driver.
 
 ### A laptop's second card on battery
 
