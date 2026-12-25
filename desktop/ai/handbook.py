@@ -23,10 +23,6 @@ LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p
 CORRECTIONS = {  # what the page says: what it should say
     "reads the whole disk and names damaged files. Valcon does":
         "reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does",
-    # Until the switch has its new name in the system (pull request 221)
-    "turn on Advanced settings, and the search": "turn on Show advanced settings, and the search",
-    "Some settings are hidden until you turn on Advanced settings at the bottom left.":
-        "Advanced settings are hidden until you turn on Show advanced settings.",
     # The look since Valcon 0.2.0. The website shows it when that version is out.
     "Restart the bar and the dock.":
         "Restart the bar.",
