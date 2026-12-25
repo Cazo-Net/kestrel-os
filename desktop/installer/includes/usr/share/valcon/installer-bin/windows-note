@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/python3 -I
 """Before the installer opens: what to do first when Windows is on this computer.
 
 Ends with 3 when the person wants to stop. It changes nothing.

@@ -130,7 +130,8 @@ class Window(ui.ThemeWatch, QWidget):
         rows = [surface.Group("Ways to play", *parts)] if parts else []
         if verdict.answer == can_run.LOCKED:
             rows.append(surface.Group("What it asks of this computer", *(
-                surface.Row(name, text, icon="shield-check" if good else "alert-triangle") for name, good, text in anticheat.checks())))
+                surface.Row(name, text, icon="shield-check" if good else "alert-triangle") for name, good, text in
+                [*anticheat.checks(), *((name, False, text) for name, text in verdict.doubts)])))
         if self.found.game and self.found.game.notes:
             rows.append(surface.Rows(surface.Row("What players say about it", " ".join(can_run.clean(note, 240).rstrip(".") + "." for note in
                                                  self.found.game.notes) + " Some of it may be old.", icon="users")))

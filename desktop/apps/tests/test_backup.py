@@ -497,6 +497,24 @@ class TestTrouble(Case):
         with self.assertRaisesRegex(borg.BorgError, "No permissions"):
             self.restored(repo)
 
+    def test_borg_has_no_network_while_it_restores_from_a_disk(self):
+        write("a.txt", "a")
+        repo, _ = self.backed_up()
+        with mock.patch.object(borg, "cage", wraps=borg.cage) as cage:
+            done = self.restored(repo, new_folder=True)
+        self.assertEqual((pathlib.Path(done["folder"]) / "a.txt").read_text(), "a")
+        self.assertEqual([call.kwargs for call in cage.call_args_list], [{"network": False}])
+        mine = os.readlink("/proc/self/ns/net")
+        for network in (False, True):
+            inside = subprocess.run([*borg.cage(HOME, network=network), "readlink", "/proc/self/ns/net"], capture_output=True, text=True, check=True)
+            self.assertEqual(inside.stdout.strip() == mine, network)
+        # A server is reached through the network.
+        far = self.repo(address=places.Address("ssh://backup@server.example/./valcon", "ssh"))
+        with mock.patch.object(far, "run", return_value=[]) as run:
+            far.extract("one", [], pathlib.Path(tempfile.mkdtemp(dir=HOME)))
+        self.assertNotIn("--unshare-net", run.call_args.kwargs["within"])
+        self.assertIn("--unshare-net", borg.cage(HOME, network=False))
+
     def program(self, name, script):
         """Put a program of this name before the real one."""
         folder = HOME.parents[1] / "programs"

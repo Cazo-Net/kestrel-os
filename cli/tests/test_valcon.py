@@ -108,6 +108,22 @@ class Valcon(unittest.TestCase):
             self.assertIn(word, done.stdout + done.stderr)
             self.assertNotIn("administrator:", done.stderr)
 
+    def test_help_starts_no_program_outside_the_table(self):
+        root("printf \"#!/bin/sh\\ntouch /tmp/shout-started\\n\" > /usr/bin/valcon-shout; chmod 755 /usr/bin/valcon-shout")
+        self.addCleanup(root, "rm -f /usr/bin/valcon-shout /tmp/shout-started")
+        table = valcon("--words").stdout.split()
+        others = sorted({name.removeprefix("valcon-") for name in os.listdir("/usr/bin") if name.startswith("valcon-")} - set(table))
+        self.assertIn("shout", others)
+        self.assertIn("monitor", others)     # a window, like most of them
+        for word in others:
+            if not os.access(f"/usr/bin/valcon-{word}", os.X_OK):
+                continue
+            done = subprocess.run([VALCON, "help", word], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20)   # a window would stay open for longer
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, f"valcon {word}: starts the program valcon-{word}\n", ""))
+        self.assertFalse(os.path.exists("/tmp/shout-started"))
+        self.assertEqual(valcon("shout").returncode, 0)
+        self.assertTrue(os.path.exists("/tmp/shout-started"))
+
     def test_status(self):
         began = time.monotonic()
         done = valcon("status")

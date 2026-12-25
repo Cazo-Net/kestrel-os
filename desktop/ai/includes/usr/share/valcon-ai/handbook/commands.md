@@ -9,6 +9,18 @@ Press Meta+Return. Meta is the Windows key. Everything here also has a window, s
 - Help: nearly every command explains itself with `--help`. `man ls` opens the manual of `ls`, and Q closes it.
 In these examples, words in capitals such as `NAME` or `FILE` stand for your own. Put quotes around names with spaces: `"my file.txt"`.
 ## Valcon's own commands
+### One command for everything
+`valcon` alone lists all that it can do. It runs as you, and says so before one step needs an administrator. Tab completes the words. It came with the update of 25 December 2026.
+- `valcon status`: Updates, free space, the firewall, and what needs you.
+- `valcon update`: Install all updates.
+- `valcon undo`: What you can go back to. `valcon undo back` goes back.
+- `valcon install gimp`: Install an app. `remove` takes it away, and `find` looks for one in the store.
+- `valcon security on`: Turn on security mode. `valcon privacy` is for VPN and Tor.
+- `valcon open FILE`: Open a file or a program the right way.
+- `valcon admin`: A terminal as administrator. Administrator Terminal in the launcher is the same.
+- `valcon install powershell`: Add Microsoft's PowerShell, if you know it from Windows. Nothing in Valcon needs it.
+- `valcon help WORD`: More about one of them.
+Most words start one of the programs below: `valcon undo` starts `valcon-undo`.
 ### The system
 - `valcon-info`: The version, the kernel and the memory in use.
 - `valcon-settings`: Open Valcon Settings. `valcon-settings wifi` opens one page. All page names.
@@ -113,6 +125,7 @@ In a chat, these words begin with a slash
 - `valcon-files FOLDER`: Open a folder. `--select FILE` shows a file in its folder.
 - `valcon-editor FILE:12`: Open a text at line 12. `--wait` returns when you close it, for programs such as Git.
 - `valcon-store --find=drawing`: Search the store. With a Windows program in place of that, it shows the matching app, and can run the file.
+- `valcon-open --explain FILE`: What a file is and what would open it, without opening it.
 - `valcon-backup`: Open the backup. `valcon-move` brings files from Windows, and `valcon-camera` opens the camera.
 - `valcon-graphics status`: Your graphics cards and their drivers.
 - `sudo valcon-graphics install nvidia`: Add a driver: `nvidia`, `nvidia-580` or `amd`. `remove` takes it away.

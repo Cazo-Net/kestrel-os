@@ -32,6 +32,10 @@ class Faults(unittest.TestCase):
         self.folder = pathlib.Path(folder.name)
         self.tool.PROBLEM = self.folder / "problem"
 
+    def test_root_takes_no_code_from_whoever_started_it(self):
+        """sudo with its usual settings passes neither PYTHONPATH nor the user's home on. -I does not depend on those settings."""
+        self.assertEqual(TOOL.read_text().split("\n", 1)[0], "#!/usr/bin/python3 -I")
+
     def test_a_stick_that_was_pulled_out(self):
         self.tool.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "/dev/sdz9\n", "")
         self.assertIn("was removed", self.tool.status()["reason"])
