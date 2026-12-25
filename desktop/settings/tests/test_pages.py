@@ -201,6 +201,21 @@ class Wifi(unittest.TestCase):
         self.assertTrue(go.isEnabled())
 
 
+class Places(unittest.TestCase):
+    def test_typing_a_city_finds_it(self):
+        list_ = widgets.Choice(sorted(((zone, region.place(zone)) for zone in ("Asia/Kuala_Lumpur", "Asia/Singapore", "America/Argentina/Buenos_Aires", "UTC")),
+                                      key=lambda each: each[1]))
+        self.assertEqual([list_.itemText(i) for i in range(4)],
+                         ["Buenos Aires (America, Argentina)", "Kuala Lumpur (Asia)", "Singapore (Asia)", "UTC"])
+        list_.show_value("UTC")
+        list_.view().keyboardSearch("sing")
+        self.assertEqual(list_.view().currentIndex().data(), "Singapore (Asia)")
+
+    def test_languages_in_words(self):
+        self.assertEqual([region.tongue(code) for code in ("en_US.UTF-8", "de", "ms_MY", "C.UTF-8")],
+                         ["English (United States)", "German", "Malay (Malaysia)", "C.UTF-8"])
+
+
 class Headphones(unittest.TestCase):
     def test_a_silent_device_is_explained(self):
         with mock.patch.object(bluetooth, "call", side_effect=Failed("Call failed: br-connection-page-timeout")):
