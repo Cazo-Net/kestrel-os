@@ -862,8 +862,12 @@ class Proton(ContainerCase):
         """As after fetch(). umu gets the program to start as $1, and its Windows as $WINEPREFIX."""
         self.version.mkdir(parents=True)
         (self.version / "proton").touch()
+        # Proton makes a Windows, and notes at each start that it is ready.
+        ready = """if [ -d "$WINEPREFIX" ]; then echo 11.0-100 > "$WINEPREFIX/version"; mkdir -p "$WINEPREFIX/drive_c/windows/system32"
+            touch "$WINEPREFIX/drive_c/windows/system32/kernel32.dll"
+            [ -e "$WINEPREFIX/system.reg" ] || echo "WINE REGISTRY Version 2" > "$WINEPREFIX/system.reg"; fi\n"""
         # Before the first start, umu is asked to put Valcon's settings into the game's Windows.
-        script(self.proton.UMU, '[ "$1" != regedit ] || { touch "$WINEPREFIX/user.reg"; cp "$3" "' + str(self.home) + '/settings"; exit 0; }\n' + umu)
+        script(self.proton.UMU, ready + '[ "$1" != regedit ] || { touch "$WINEPREFIX/user.reg"; cp "$3" "' + str(self.home) + '/settings"; exit 0; }\n' + umu)
         fixes = self.version / "protonfixes"
         (fixes / "gamefixes-egs").mkdir(parents=True)
         (fixes / "gamefixes-egs/umu-1174180.py").touch()
@@ -930,6 +934,8 @@ class Proton(ContainerCase):
                            "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
                            "/a/Battle.net-Setup.exe": ("Battle.net", True), "/a/Dead Space/bin/x64/ds.exe": ("Dead Space", False),
                            "/a/Control/Binaries/Win64/Control-Win64-Shipping.exe": ("Control", False),
+                           "/a/Blocks/WindowsNoEditor/Blocks.exe": ("Blocks", False),
+                           "/a/Clone Hero/Windows - Standalone/Clone Hero.exe": ("Clone Hero", False),
                            "/a/Dead Space/bin/Win64/ds.exe": ("Dead Space", False),
                            "/a/warzone2100_win_x64_installer.exe": ("Warzone2100", True), "/a/Commodore 64/c.exe": ("Commodore 64", False),
                            f"{self.home}/Downloads/bin/Quake.exe": ("Quake", False)}.items():
@@ -1073,7 +1079,7 @@ class Proton(ContainerCase):
         text = told.read_bytes().decode()
         self.assertTrue(text.startswith("REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\r\n\"Segoe UI\"=\"Arial\"\r\n"))
         self.assertEqual(text.count("58,56,49,44,00,00,10,00,80,00,00,aa,00,38,9b,71"), 2)  # XVID, for programs with 64 and with 32 bits
-        self.assertEqual(sorted(os.listdir(game.folder)), ["user.reg", "valcon-game.json"])
+        self.assertEqual(sorted(os.listdir(game.folder)), ["drive_c", "system.reg", "user.reg", "valcon-game.json", "version"])
         told.unlink()
         self.proton.run([game.key])
         self.assertFalse(told.exists())
@@ -1086,7 +1092,7 @@ class Proton(ContainerCase):
         script(self.proton.UMU, "exit 0")  # nothing has started, and umu says that all is well
         (self.home / "game.exe").touch()
         game = self.proton.add("Game", self.home / "game.exe", False)
-        self.assertEqual(self.proton.run([game.key]), 0)
+        self.assertEqual(self.proton.run([game.key]), 1)
         self.assertIsNone(self.proton.Game(game.folder).settings)
 
     def test_a_full_disk_does_not_keep_a_game_from_starting(self):
@@ -1095,6 +1101,110 @@ class Proton(ContainerCase):
         game = self.proton.add("Game", self.home / "game.exe", False)
         with mock.patch.object(self.proton.Game, "save", side_effect=OSError(28, "No space left on device")):
             self.assertEqual(self.proton.run([game.key]), 4)
+
+    def test_a_game_that_never_started_is_noticed(self):
+        """umu ends with 0 also when it could not even begin, so Proton's own note has to tell."""
+        self.have("exit 0")
+        (self.home / "game.exe").touch()
+        game, free = self.proton.add("Game", self.home / "game.exe", False), mock.Mock(free=10**12)
+        def play():
+            with mock.patch.object(self.proton.shutil, "disk_usage", return_value=free):
+                return self.proton.run([game.key]), self.proton.trouble
+        self.assertEqual(play(), (0, None))
+        works = self.proton.UMU.read_text()
+        script(self.proton.UMU, "exit 0")
+        self.assertEqual(play(), (1, "container"))
+        with mock.patch.object(self.proton.socket.socket, "connect", side_effect=OSError(113, "No route to host")):
+            self.assertEqual(play(), (1, "network"))  # as with some VPNs that are off
+        with mock.patch.object(self.proton.socket.socket, "connect", side_effect=OSError(101, "Network is unreachable")):
+            self.assertEqual(play(), (1, "container"))
+        free.free = 10**8
+        self.assertEqual(play(), (1, "full"))
+        script(self.proton.UMU, works)
+        self.assertEqual(play(), (0, None))  # many games start all the same
+        game.save(start=None, setup=str(self.home / "game.exe"))
+        script(self.proton.UMU, "exit 127")
+        self.assertEqual(play(), (127, "full"))  # an installer, too
+        with mock.patch.object(self.proton, "why", side_effect=lambda *_: self.fail("the user closed it")):
+            script(self.proton.UMU, f"touch {self.home}/place/closed")
+            self.assertEqual(play(), (0, None))
+
+    def test_files_of_another_account_are_the_reason(self):
+        folder = self.proton.add("Game", "/game.exe", False).folder
+        (folder / "pfx").symlink_to("gone")
+        self.assertEqual(self.proton.why(folder, None, 0), "container")
+        with mock.patch.object(self.proton.os, "access", side_effect=lambda place, _: pathlib.Path(place).name != "valcon-game.json"):
+            self.assertEqual(self.proton.why(folder, None, 0), "rights")
+
+    def test_a_damaged_windows_is_the_reason(self):
+        self.have("exit 1")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
+        script(self.home / "vulkaninfo", "exit 0")
+        self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, None))  # the game has its own reason
+        script(self.home / "vulkaninfo", "exit 1")
+        self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "graphics"))
+        (game.folder / "system.reg").write_text("")
+        self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "windows"))
+
+    def test_only_getting_it_waits_for_the_internet(self):
+        with self.pack(f'echo "$UMU_RUNTIME_UPDATE|$UMU_HTTP_TIMEOUT" >> {self.home}/told; mkdir -p "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"'):
+            mark = self.home / ".local/share/umu/steamrt4/.installed.ok"
+            mark.parent.mkdir(parents=True)
+            mark.touch()
+            with redirect_stdout(io.StringIO()):
+                self.proton.fetch()
+        self.assertFalse(mark.exists())  # so umu checks the container
+        (self.home / "game.exe").touch()
+        self.proton.run([self.proton.add("Game", self.home / "game.exe", False).key])
+        mark.touch()
+        self.proton.run(["game"])
+        os.utime(mark, (0, time.time() - 40 * 24 * 60 * 60))  # so it is time for a newer container
+        self.proton.run(["game"])
+        self.assertEqual((self.home / "told").read_text().split(), ["|", *["|2"] * 2, *["0|2"] * 2, *["|2"] * 2])
+        mark.touch()
+        with mock.patch.dict(os.environ, UMU_RUNTIME_UPDATE="1"):  # what the user has set stays
+            self.assertEqual(self.proton.environment(self.home)["UMU_RUNTIME_UPDATE"], "1")
+
+    def test_a_folder_with_other_letters_gets_a_link(self):
+        """Some old games stop when they can't read the name of their own folder."""
+        self.have(f'echo "$1" > {self.home}/told; tr "\\0" "\\n" < /proc/$$/environ | grep ^PWD= >> {self.home}/told')
+        folder = self.home / "العاب/Old Game/bin"
+        folder.mkdir(parents=True)
+        (folder / "game.exe").touch()
+        game = self.proton.add("Old Game", folder / "game.exe", False)
+        for _ in range(2):
+            self.assertEqual(self.proton.run([game.key]), 0)
+            link = game.folder / "link/Old Game/bin"
+            self.assertEqual((self.home / "told").read_text(), f"{link}/game.exe\nPWD={link}\n")
+        self.assertTrue((link / "game.exe").samefile(folder / "game.exe"))
+        game.remove()
+        self.assertTrue((folder / "game.exe").exists())
+        (self.home / "plain").mkdir()
+        (self.home / "plain/spiel ü.exe").touch()
+        game = self.proton.add("Other", self.home / "plain/spiel ü.exe", False)
+        self.assertEqual(self.proton.plainly(game, game.start), self.home / "plain/spiel ü.exe")
+
+    def test_a_wrong_checksum_is_the_end_on_an_open_connection(self):
+        """winetricks takes such a file when it is told not to ask, as Proton does."""
+        tricks = self.home / "winetricks"
+        tricks.write_text('''w_die() { echo "$1"; exit 1; }
+w_askpermission() { :; }
+        if false; then
+            :
+        else
+            w_askpermission "SHA256 mismatch!\\n\\nURL: ${_W_url}"
+        fi
+echo taken
+''')
+        for _ in range(2):
+            self.proton.strict(tricks)
+        self.assertEqual(tricks.read_text().count("w_die \"SHA256"), 1)
+        for url, told in (("https://a.example/b", "taken"), ("http://a.example/b", "SHA256 mismatch! http://a.example/b")):
+            done = subprocess.run(["sh", tricks], env={"_W_url": url}, capture_output=True, text=True)
+            self.assertEqual(done.stdout.strip(), told)
+        self.proton.strict(self.home / "none")
 
     def test_how_a_game_ended_is_told_as_it_was(self):
         code = load()
@@ -1141,7 +1251,7 @@ class Proton(ContainerCase):
         setup = self.home / "setup.exe"
         setup.touch()
         game = self.proton.add("EA app", setup, True)
-        others = b'[Software\\\\RunOnce] 1\n"Other"="C:\\\\other.exe /burn"\n'
+        others = b'WINE REGISTRY Version 2\n[Software\\\\RunOnce] 1\n"Other"="C:\\\\other.exe /burn"\n'
         note = b'"{3776fc02}"="\\"C:\\\\ProgramData\\\\Package Cache\\\\EAappInstaller.exe\\" /burn.runonce"\n'
         (game.folder / "system.reg").write_bytes(others + note + b"\n[Next] 2\n")
         self.proton.run([game.key])
@@ -1626,6 +1736,12 @@ class Window(WindowCase):
         with mock.patch("shutil.disk_usage", return_value=mock.Mock(free=10**8)):
             self.window.come("proton-failed")
         self.assertIn("Dead Space ended with an error. The disk is almost full.", self.reads())
+        self.window.come("proton-container")
+        self.assertIn("Dead Space could not start.", self.reads())
+        self.button("Get what runs them again")
+        self.window.come("proton-full")
+        self.assertIn("Dead Space could not start, because the disk is full.", self.reads())
+        self.assertNotIn("Get what runs them again", self.reads())
         self.window.come("proton")
         self.assertIn("Dead Space is ready.", self.reads())
 

@@ -175,6 +175,14 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
   it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
   Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow
   Linux, the window says that instead. See [bridges.py](includes/usr/lib/valcon-gaming/bridges.py).
+- **A bad connection doesn't hold games up.** umu and Proton look for news at every start, and with a connection that doesn't answer that took
+  up to a minute. Valcon makes them give up after seconds, and lets them look for a newer container from Valve once the present one is a month old.
+- **If a game could not start, the window says why**: a full disk, files of another account, a damaged container or small Windows, a VPN that
+  closes the network, or graphics without Vulkan. umu itself reports success then.
+- **Folders with Arabic, Chinese or other letters** get a link with a plain name in the game's own folder in `~/Games`, and the game starts through
+  it. Many older games stop when they can't read the name of their folder.
+- **Parts of Windows with a wrong checksum** are refused if they came over an open connection. For about 200 games, Proton gets such parts from
+  their makers with winetricks, and by itself it would take them anyway.
 
 This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
 
@@ -360,6 +368,11 @@ installed, and closing a game that hangs. Small test programs drew with Direct3D
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. So **no big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
 GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on without it. No real game was measured with them.
+
+Also on 25 December 2026, 18 free games and demos were started through it in a container, without a graphics card. They were made with Unity, Unreal 4,
+Godot, GameMaker, RPG Maker, LÖVE, SDL, Irrlicht, Ogre, Java, Adventure Game Studio, .NET and Electron. Most could be played for a moment. One exited
+because the processor drew too slowly, one closed at one of six starts, two have faults that Wine alone shows too, and one lacked a file of its maker's.
+Unreal 5, Ren'Py, controllers and games from a store were not tried.
 
 **The launchers** were tried on 25 December 2026 with the real ones in a container, without an account:
 
