@@ -41,13 +41,17 @@ def stop_if(problem):
 
 
 def save_region(answers):
-    language, zone = answers["language"] + ".UTF-8", answers["zone"]
+    zone = answers["zone"]
+    paper = rules.paper(answers["language"], zone)
     listed = Path("/etc/locale.gen")
-    text = listed.read_text()
-    if not re.search(rf"(?m)^{re.escape(language)} UTF-8$", text):
-        listed.write_text(re.sub(rf"(?m)^#\s*{re.escape(language)} UTF-8\s*$", f"{language} UTF-8", text))
+    before = text = listed.read_text()
+    for name in {answers["language"], *paper.values()}:
+        text = re.sub(rf"(?m)^#\s*({re.escape(name)}\.UTF-8 UTF-8)\s*$", r"\1", text)
+    if text != before:
+        listed.write_text(text)
         run("locale-gen")
-    run("update-locale", f"LANG={language}")
+    # A setting without a value is taken out: an earlier try may have written it.
+    run("update-locale", f"LANG={answers['language']}.UTF-8", *(f"{key}={paper[key]}.UTF-8" if key in paper else key for key in ("LC_PAPER", "LC_MEASUREMENT")))
 
     link = Path("/etc/localtime")
     link.unlink(missing_ok=True)
