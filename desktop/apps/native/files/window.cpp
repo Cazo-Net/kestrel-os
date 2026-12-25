@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
+#include "unfinished.h"
 
 #include <KApplicationTrader>
 #include <KDirNotify>
@@ -125,6 +126,7 @@ static QMimeData *pictureFirst(const QMimeData *data)
 /** Copies beside their originals get a new name without a question, as in other file managers. */
 static void nameQuietly(KIO::CopyJob *copy)
 {
+	Unfinished::watch(copy);
 	if (copy->operationMode() != KIO::CopyJob::Move)
 		copy->setAutoRename(true);
 }
@@ -1022,6 +1024,17 @@ void Window::offerChanges(QPointer<Pane> pane)
 		});
 		return;
 	}
+	if (const QStringList cut = Unfinished::in(folder); !cut.isEmpty()) {
+		const QString text = cut.size() == 1 ? QStringLiteral("“%1” is not complete: its copy was cut off. Copy it again from the original.").arg(Look::plain(cut.first(), 60))
+											 : QStringLiteral("%1 files here are not complete: their copy was cut off. Copy them again from the originals.").arg(cut.size());
+		pane->notice()->offer(text, cut.size() == 1 ? QStringLiteral("Move it to the trash") : QStringLiteral("Move them to the trash"), [this, folder, cut] {
+			QList<QUrl> urls;
+			for (const QString &name : cut)
+				urls << QUrl::fromLocalFile(folder.toLocalFile() + QLatin1Char('/') + name);
+			erase(urls, Ask::Trash)->start();	// what is gone is forgotten by itself
+		});
+		return;
+	}
 	struct stat s;
 	const QByteArray path = QFile::encodeName(folder.toLocalFile());
 	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
@@ -1832,8 +1845,7 @@ void Window::paste(const QUrl &folder)
 		s_moving = job;
 		s_moved = from;
 	}
-	if (beside)
-		connect(job, &KIO::PasteJob::copyJobStarted, this, &nameQuietly);
+	connect(job, &KIO::PasteJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	connect(job, &KJob::result, this, &tell);
@@ -1849,8 +1861,7 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 {
 	const bool beside = areIn(KUrlMimeData::urlsFromMimeData(event->mimeData()), folder);
 	KIO::DropJob *job = KIO::drop(event, folder);
-	if (beside)
-		connect(job, &KIO::DropJob::copyJobStarted, this, &nameQuietly);
+	connect(job, &KIO::DropJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	connect(job, &KJob::result, this, &tell);
@@ -1977,6 +1988,8 @@ void Window::toOther(bool move)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	if (beside)
 		nameQuietly(job);
+	else
+		Unfinished::watch(job);
 	KIO::FileUndoManager::self()->recordCopyJob(job);
 	latest(job);
 }
