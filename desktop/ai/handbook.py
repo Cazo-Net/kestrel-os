@@ -50,6 +50,8 @@ CORRECTIONS = {
         "- Hide the bar: It appears when the mouse reaches the edge",
     "- Place of the dock:":
         "- Place of the bar:",
+    "A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready.":
+        "Light draws the falcon once, and it stays lit until the desktop is ready, also while Valcon asks for the password of an encrypted disk. A soft gleam that passes over it shows that the computer works.",
     "### The bar or the dock is gone or stuck":
         "### The bar is gone or stuck",
     "- The bar at the top may be hidden. Move the mouse to the upper edge.\n- The dock makes room when a window needs its place.":
