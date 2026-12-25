@@ -210,19 +210,24 @@ Get Blender in **Graphics** too. Debian's own version can't render on the card. 
 ## How do I get Unity, Unreal Engine or Godot?
 Keywords: unity, unity hub, unity editor, unreal, unreal engine, ue5, epic, godot, game engine, make games, game development, install unity, install unreal, gamedev, uproject
 Open **Game Engines** from the applications menu, or search the name in Valcon Store.
-- Unity: **Get Unity Hub**. It comes from Unity's own package source. In the Hub you sign in, accept Unity's terms and add an editor (10 GB or more).
-- Unreal Engine: Epic Games gives it as a zip file after you sign in on unrealengine.com/linux. Download it into Downloads, then press **Add Unreal Engine**. Valcon unpacks it and adds it to the menu. You need about three times the zip file's size free.
-- Godot: install it from Valcon Store. It is packaged by volunteers on Flathub, not by Godot's makers, and is for GDScript. C# needs the makers' .NET version from godotengine.org.
+- Unity: **Get Unity Hub**, from Unity's own package source. In the Hub you sign in, accept Unity's terms and add an editor.
+- Unreal Engine: Epic Games gives it as a zip file after you sign in on unrealengine.com/linux. Download it into Downloads, then press **Add Unreal Engine**. You need about three times the zip file's size free.
+- Godot: in Valcon Store. Volunteers package it on Flathub, not Godot's makers. It is for GDScript.
 - Blender: in **Graphics**.
-In a terminal: `valcon-engines install unity`, `valcon-engines install unreal`. None of them was tried with a real graphics card yet.
+None of them was tried with a real graphics card yet.
 
-## Unity or Unreal Engine is slow, crashes or looks wrong
-Keywords: unity slow, unreal slow, unreal crash, unity crash, pipe error, too many open files, shader compile, unreal wayland, unreal clicks, unity scaling, blurry unity, vulkan unity, lumen, nanite, vram
-- Start them from the applications menu. Valcon then raises the limit of open files, which large projects need, and uses the faster graphics card of a laptop.
-- Both need a real graphics card with its maker's driver: open **Graphics** first. In VMware and VirtualBox they don't run usefully.
-- Unreal Engine: Epic recommends 32 GB of memory and 8 GB on the card. With 6 GB on the card, such as an RTX 2060, large scenes can run out: lower the quality in the viewport, or turn Lumen and Nanite off in the project. The first start compiles shaders for many minutes.
-- Unreal Engine runs through Xwayland, because Epic says that its editor is unusable on Wayland itself. Valcon sets that.
-- Unity: its editor is supported on Ubuntu only, and at screen scales other than 100 % or 200 % it can look wrong. If drawing is slow, try Vulkan in the project's player settings.
+## Unreal Engine is slow, crashes or ignores clicks
+Keywords: unreal slow, unreal crash, shader compile, unreal wayland, unreal clicks, lumen, nanite, vram, unreal memory, unreal open files
+- Start it from the applications menu. Valcon then raises the limit of open files, uses the faster graphics card of a laptop, and runs it through Xwayland, because Epic says that its editor is unusable on Wayland itself.
+- It needs a real graphics card with its maker's driver: open **Graphics** first. In VMware and VirtualBox it doesn't run usefully.
+- Epic recommends 32 GB of memory and 8 GB on the card. With 6 GB on the card, such as an RTX 2060, large scenes can run out: lower the quality in the viewport, or turn Lumen and Nanite off in the project.
+- The first start compiles shaders for many minutes.
+
+## Unity is slow, crashes or looks wrong
+Keywords: unity slow, unity crash, pipe error, too many open files, unity scaling, blurry unity, vulkan unity, unity code editor, unity vscode
+- Start Unity Hub from the applications menu. Valcon then raises the limit of open files, which large projects need, and uses the faster graphics card of a laptop.
+- It needs a real graphics card with its maker's driver: open **Graphics** first.
+- Unity supports its editor on Ubuntu only. At screen scales other than 100 % or 200 % it can look wrong. If drawing is slow, try Vulkan in the project's player settings.
 - Unity can't find its code editor: install Visual Studio Code from Microsoft's own package, with Microsoft's Unity extension.
 
 ## Godot: export, Blender files and my own code editor
