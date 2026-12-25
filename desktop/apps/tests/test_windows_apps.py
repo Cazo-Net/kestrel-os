@@ -890,6 +890,7 @@ class TestSeal(Base):
         self.told.clear()
         apps.open_file(self.file("quiet.exe"))
         self.assertEqual([title for title, *_ in self.told], ["Trying quiet with Proton", "quiet closed again"])
+        self.assertEqual((self.told[-1][1], progress.failure(apps.of_file(self.file("quiet.exe")).known)["text"]), (apps.BOTH, apps.BOTH))   # the words are about both
         apps.remove_all()
         self.assertFalse(support.PLACE.exists())
 
@@ -905,6 +906,7 @@ class TestSeal(Base):
         self.told.clear()
         apps.start(app.key, 0)
         self.assertEqual([title for title, *_ in self.told], ["Good Tool 1.0 did not start"])   # and it is not tried with Proton against the user's word
+        self.assertNotIn("Proton", self.told[0][1])   # nor do the words speak of what had no try
         apps.choose(app.key, "best")   # only the user had chosen Proton, so Valcon begins with Wine again, and finds out by itself
         app = apps.of_file(path)
         self.assertEqual((app.proton_next(), list(app.offers())), (False, ["proton"]))

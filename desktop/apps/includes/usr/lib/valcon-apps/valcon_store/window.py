@@ -579,7 +579,8 @@ class Window(hub.Hub, QMainWindow):
                 FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
             if path.startswith("mailto:"):
                 note += " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps."
-        elif path.lower().endswith((".deb", ".appimage", ".flatpakref")):  # but nothing in it looks like that
+        elif path.lower().endswith((".deb", ".appimage", ".flatpakref")) or thing == "file" and path.lower().endswith((".exe", ".msi")) and not windows_file.look(path):
+            # It is named like a program, but nothing in it looks like one: a download that came to nothing, mostly.
             note = f"This file is damaged. Download it again{', or get the app here' if kind == 'same' else ''}."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."

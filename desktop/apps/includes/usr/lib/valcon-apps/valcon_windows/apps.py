@@ -37,6 +37,7 @@ NO_SCREEN = 3   # how inside.py ends then
 CANT = "This program can't run here"   # what is said above the reason
 WAYS = ("Windows 10", "Windows 7", "Windows XP", "Windows 10 without 3D", "Proton")   # the last one is another Wine, so it needs a start of its own
 CHOICES = {"wine": "Wine", "proton": "Proton", "best": ""}   # what the user can set for an app. With the last one Valcon chooses
+BOTH = "It did not run in Wine, and not with Proton either. Not every program for Windows runs here."
 # Folders where all kinds of files lie together, and those that hold a client's files or secrets.
 MIXED = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos", "Windows")
 CLOSED = ("engagements", "Vaults")
@@ -66,6 +67,7 @@ class App:
         self.home, self.note = self.place / "home", self.place / "app.json"
         self.known = {}
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
+        self.both = False   # and if Wine had its try in this run before Proton got one
         self.steps, self.stopped, self.opened = progress.SILENT, False, None   # and for Matjon: where it says its steps, if the user ended it, and its file
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
@@ -462,7 +464,7 @@ def run(app, order, facts=None, file=None, folder=None):
             order = look_after(app, order, base, file, folder)
             if app.trouble and not order and not stopped(app):
                 if with_proton(app, lock, *app.trouble):
-                    order = this | {"way": "Proton"}
+                    order, app.both = this | {"way": "Proton"}, True
                 elif file:   # the store offers it when the file is opened again
                     app.save(proton=True)
                 if not app.known.get("worked"):   # what is left of an installer that failed
@@ -675,7 +677,8 @@ def heard(app, word, file, folder):
 def failed(app, title, text):
     """Say it now, or let run() try Proton first. That takes a new seal, so not while something else of this app is open."""
     if app.proton or app.known.get("choice") or app.orders > 1:
-        gave_up(app, title, text)
+        # After both had their try, the words are about both: what was true of Wine alone would leave the user wondering about Proton.
+        gave_up(app, title, BOTH if app.proton and app.both else text)
     else:
         app.trouble = title, text
 

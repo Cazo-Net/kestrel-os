@@ -538,6 +538,22 @@ class TestWindow(unittest.TestCase):
         self.assertIn("This file is damaged", self.words())
         self.assertNotIn("Windows", self.words())
 
+    def test_a_download_that_is_no_program(self):
+        """A file that is called .exe and holds the words of a server that did not have it: nobody is told to look for an app, or offered to run it."""
+        for name, content in (("zzsetup.exe", b"Not Found"), ("zzsetup.msi", b""), ("zzsetup.EXE", b"<html>" + bytes(3000))):
+            with self.subTest(name):
+                path = pathlib.Path(home.name) / name
+                path.write_bytes(content)
+                self.w.come(f"open={path}")
+                self.assertIn("This file is damaged. Download it again.", self.words())
+                self.assertNotIn("knows no app", self.words())
+                self.assertEqual(self.pills(), ["Inspect this file"])
+        path = pathlib.Path(home.name) / "zzsetup.exe"   # and a real program of that name is still one
+        path.write_bytes(PROGRAM)
+        self.w.come(f"open={path}")
+        self.assertNotIn("damaged", self.words())
+        self.assertIn("Run it", self.pills())
+
     def test_the_internet_goes_away(self):
         self.open("Frozen")
         go = self.page.go
@@ -980,6 +996,9 @@ class TestWindow(unittest.TestCase):
             with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
                 self.pick(self.program("Hub/Shooter/Shooter.exe"))
                 self.assertEqual((self.pills(), started), (["See how to play it", "Inspect this file"], []))
+            self.pick(self.program("Hub/zzbroken.exe", b"Not Found"))   # a download that came to nothing: named so, and nothing to run
+            self.assertEqual((self.page.tab, self.pills(), started), ("search", ["Inspect this file"], []))
+            self.assertIn("This file is damaged. Download it again.", self.words())
             notes = self.program("Hub/notes.txt", b"words")
             self.w.show_tab("Hub")
             self.pick(notes)
