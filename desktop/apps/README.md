@@ -300,7 +300,8 @@ Valcon finds out how it runs, gets what is missing and opens it, behind the seal
   trying Proton after Wine. A download shows how far it is. **Stop** ends a start at any step.
 - **Did not run** keeps what was said about a program that did not start, until it runs or you choose **Forget**. **Try again** opens
   the same file once more.
-- **Your programs and games** has everything that ran from a file. Each has its place in the Start menu too.
+- **Your programs and games** has everything that ran from a file. Programs have their place in the Start menu too. The card of an
+  installer that added no program says so.
 - A folder with one likely program opens that one. With several, the hub asks which.
 - A double-click on a file shows the store's page first, where one click on **Run it** is your yes to a file from outside. After
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
@@ -321,10 +322,10 @@ that it names is one of the commands that start programs (`valcon-windows`, `val
 nothing else. `valcon-windows stop APP` and `valcon-windows forget APP`, and the same two words of `valcon-linux-app`, do what the
 buttons do. A picked file is read apart from the window, so the window stays awake while a large game is read.
 
-Tried on 25 December 2026 in a container without a network, with the real Wine 11.0 and GE-Proton11-19 behind the seal and with real
-programs: the installers of Notepad++ 8.7.5 and Eraser 6.2, and the AppImage of Electrum 4.5.8. The archives of Wine and Proton came from a
-folder in place of their makers' servers, and `systemd-run` and the desktop's messages were stand-ins. Not tried: a real computer, a
-graphics card, sound, Plasma itself, a game, and a download from the makers' servers through the hub.
+Tried on 25 December 2026 in containers without a network, in the end inside a Plasma session on Wayland, with the real Wine 11.0 and
+GE-Proton11-19 behind the seal and with real programs: Notepad++ 8.7.5, Eraser 6.2, BCUninstaller 5.8.2, Alacritty 0.14.0, and the AppImage
+of Electrum 4.5.8. The archives of Wine and Proton came from a folder in place of their makers' servers. Not tried: a real computer, a
+graphics card, sound, a game, and a download from the makers' servers through the hub.
 
 ### Programs for Windows
 
@@ -332,7 +333,7 @@ The store can run many programs for Windows. The first time, one click gets Wind
 and Mono, 113 MB, from their makers, checked, and for you only. It is not in the image. Then:
 
 - An installer runs as on Windows, and its programs appear in the Start menu, with their own icons.
-- A program that ran before opens with a double-click, without the store.
+- A program that ran before opens with a double-click, without the store. If it is open already, its window comes to the front.
 - **It looks before it starts.** The store sees whether a program needs files that lie beside it, and says so.
 - **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.

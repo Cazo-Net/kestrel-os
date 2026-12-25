@@ -65,6 +65,12 @@ def pause(ms):
     app.processEvents()
 
 
+def press_mouse(button):
+    """A click as a mouse does it: the button gets the keyboard first."""
+    button.setFocus(Qt.FocusReason.MouseFocusReason)
+    button.click()
+
+
 def press_key(widget, key):
     for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
         app.sendEvent(widget, QKeyEvent(kind, key, Qt.KeyboardModifier.NoModifier))
@@ -731,15 +737,23 @@ class TestWindow(unittest.TestCase):
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
     def test_start_an_app_for_windows(self):
-        for known, words in (({"programs": [{"name": "A"}]}, ["start", "a" * 24, "0"]), ({"alone": True, "file": "/x/a.exe"}, ["start", "a" * 24, "0"]),
-                             ({"file": "/x/a.exe"}, ["open", "/x/a.exe"])):
-            app = mock.Mock(key="a" * 24, known=known, first=0)
-            with mock.patch.object(window.for_windows, "App", return_value=app), mock.patch.object(window.QProcess, "startDetached") as start, \
-                    mock.patch.dict(os.environ):
-                os.environ.pop("VALCON_CLIENT", None)
-                LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
-            command, arguments = start.call_args[0]
-            self.assertEqual((command, arguments[-len(words) - 1:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", *words]))
+        with mock.patch.object(window.for_windows, "App", return_value=mock.Mock(first=1)), mock.patch.object(window.QProcess, "startDetached") as start, \
+                mock.patch.dict(os.environ):
+            os.environ.pop("VALCON_CLIENT", None)
+            LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
+        command, arguments = start.call_args[0]
+        self.assertEqual((command, arguments[-4:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", "start", "a" * 24, "1"]))
+
+    def test_what_a_card_says_of_an_app_for_windows(self):
+        """An installer that was cancelled is no program, and its card doesn't say that it is one."""
+        icon = mock.Mock(exists=lambda: False)
+        here = [mock.Mock(key=name * 24, known=known, first=0, icon=lambda _number: icon, **{"name": name}) for name, known in
+                (("a", {"programs": [{"name": "A"}]}), ("b", {"alone": True}), ("c", {}))]
+        for app, name in zip(here, "abc"):
+            app.name = name
+        with mock.patch.object(window.for_windows, "apps", return_value=here), mock.patch.object(window.support, "ready", return_value=True):
+            self.assertEqual({a["name"]: a["summary"] for a in window.Window.for_windows()},
+                             {"a": "A program for Windows", "b": "A program for Windows", "c": "Its installer added no program", "Windows support": "Runs programs for Windows"})
 
     def test_run_a_program_for_windows(self):
         """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
@@ -1064,19 +1078,21 @@ class TestWindow(unittest.TestCase):
             self.rows()[1].pills[0].click()
             self.until(lambda: started)
             self.assertEqual(started[0][1][-4:], ["open", "--key", key(file), file])
-            # This time it runs: its start is seen, and what was said the last time goes when the program says that it is open.
+            # This time it runs. One program has one line: what was said the last time makes room as soon as the start is seen, and goes when the program is open.
             note = progress.Progress("windows", bad.key, "Faulty thing")
             self.addCleanup(note.end)
             note.say("starting", way="Wine")
             self.w.hub_refresh()
-            self.assertEqual([row.name for row in self.rows()], ["Faulty thing", "Tool", "Faulty <b>thing</b> did not start"])
+            self.assertEqual([row.name for row in self.rows()], ["Faulty thing", "Tool"])
             kept = bad.known.pop("failed")
             bad.save()
             note.say("open", way="Wine")
             self.w.hub_refresh()
-            self.assertEqual([(row.name, row.words) for row in self.rows()][:2], [("Faulty thing", "Open."), ("Tool", "This program can't run here. The file has changed. [31m Open it again.")])
-            note.end()
+            self.assertEqual([(row.name, row.words) for row in self.rows()], [("Faulty thing", "Open."), ("Tool", "This program can't run here. The file has changed. [31m Open it again.")])
             bad.save(failed=kept)
+            note.end()
+            self.w.hub_refresh()
+            self.assertEqual([row.name for row in self.rows()], ["Tool", "Faulty <b>thing</b> did not start"])
         real = lambda name: [sys.executable, "-I", f"/usr/bin/{name}"]
         with mock.patch.object(window, "WINDOWS", real("valcon-windows")), mock.patch.object(window, "LINUX", real("valcon-linux-app")):
             self.w.picked.clear()
@@ -1109,6 +1125,46 @@ class TestWindow(unittest.TestCase):
             self.assertEqual(self.w.notice.words, "")
         self.w.show_tab("Discover")
         self.assertFalse(self.w.hub_timer.isActive())   # it only looks while it is in front
+
+    def test_hub_stops_one_program_at_a_time(self):
+        """When the line of the first one goes, the next one's button lies under the mouse. The second half of a double click is not meant for it."""
+        first, second = (progress.Progress("windows", letter * 24, name) for letter, name in (("c", "First"), ("d", "Second")))
+        for note in (first, second):
+            self.addCleanup(note.end)
+            note.say("open", way="Wine")
+        with mock.patch.object(self.w, "hub_ask") as ask:
+            self.w.show_tab("Hub")
+            self.assertEqual([row.name for row in self.page.rows.values()], ["First", "Second"])
+            first.end()
+            self.w.hub_refresh()
+            (stop,), = (row.pills for row in self.page.rows.values())
+            stop.setAttribute(Qt.WidgetAttribute.WA_UnderMouse)
+            stop.click()
+            ask.assert_not_called()
+            self.until(lambda: not stop.fresh, 5)
+            stop.click()
+            self.assertEqual(ask.call_args[0][:2], ("windows", ["stop", "d" * 24]))
+
+    def test_the_ring_is_for_the_keyboard(self):
+        """It shows where the Tab key has brought the keyboard. A click with the mouse on a button that goes away puts it nowhere else."""
+        self.w.activateWindow()
+        self.until(self.w.isActiveWindow)
+        ringed = lambda: [b.text() or b.accessibleName() for b in self.w.findChildren(look.Pressed) if b.ringed()]
+        with mock.patch.object(self.w, "hub_ask"):   # it goes on stopping
+            self.w.picked["windows", "k" * 24] = {"name": "Thing", "when": time.monotonic(), "wall": time.time(), "seen": False, "waits": None}
+            self.w.show_tab("Hub")
+            stop = self.page.rows["windows", "k" * 24].pills[0]
+            press_mouse(stop)
+            self.assertEqual((stop.text(), stop.isEnabled(), ringed(), app.focusWidget()), ("Stopping", False, [], self.page))
+            self.w.picked.clear()
+        self.w.notice.say("Ready", "", "Open it", lambda: self.w.notice.leave())
+        press_mouse(self.w.notice.pill)
+        self.assertEqual((self.w.notice.isHidden(), ringed()), (True, []))
+        choose = self.pill("Choose a file")
+        choose.setFocus(Qt.FocusReason.TabFocusReason)
+        self.assertEqual(ringed(), ["Choose a file"])
+        choose.hide()   # who uses the keyboard sees where it went
+        self.assertEqual(len(ringed()), 1)
 
     def test_hub_takes_a_folder(self):
         """The folder of a game: its one program starts, and the helpers beside it don't count. Of several programs the user says which."""
