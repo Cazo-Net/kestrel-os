@@ -240,8 +240,8 @@ build_go() {
 			own_dns nuclei.sh nuclei "$root" ;;
 	esac
 	case $name in naabu|dnsx|httpx|katana) own_dns own-dns-tool.sh "$name" "$root" ;; esac
-	# The number after the version rises when only our own part of a package changes.
-	case $name in naabu|dnsx|httpx|katana|nuclei) revision=-1 ;; esac
+	# The number after the version rises when only our own part of a package or its libraries change.
+	case $name in naabu|dnsx|httpx|katana|nuclei|gau|gowitness) revision=-1 ;; esac
 	package "$name" "$version$revision" "$deps" "$root"
 	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"
@@ -344,7 +344,7 @@ build_msfconsole() {
 		sed "s/@COMMAND@/$command/" "$here/metasploit.sh" > "$root/usr/bin/$command"
 		chmod 755 "$root/usr/bin/$command"
 	done
-	package msfconsole "$version" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
+	package msfconsole "$version-1" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
 	# The package has the source of its other GPL and LGPL programs in external/source.
 	save_git_source msfconsole-sharphound-1.1.0 https://github.com/SpecterOps/SharpHound \
 		22e5985802c510ad9dc0864d2dd8b476d14248d1
@@ -398,7 +398,7 @@ build_bloodhound() {
 	mkdir -p "$root/DEBIAN"
 	printf '#!/bin/sh\nset -e\nsystemd-sysusers bloodhound.conf\n' > "$root/DEBIAN/postinst"
 	chmod 755 "$root/DEBIAN/postinst"
-	package bloodhound "${version#v}" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
+	package bloodhound "${version#v}-1" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
 	save_source bloodhound "${version#v}" "$dir"
 	save_git_source bloodhound-sharphound-2.18.0 https://github.com/SpecterOps/SharpHound \
 		d82326c2a0ac068a87718c7ad7f214a4f0969c53
