@@ -25,8 +25,18 @@ LEAST = 4.5   # below this score, a part has nothing to do with the question
 NEAR = 0.6   # a part goes along if its score is at least this share of the best one's
 WHOLE = 700   # a part of up to this many characters stays as it is
 # When the best part is shown as the answer. Set with 300 questions whose parts were judged one by one, see README.md.
-SCORE, HAS, TITLE, AHEAD, STORY = 0.45, 0.6, 0.5, 0.1, 11.5
+HAS, STORY = 0.6, 11.5
 WHAT_IS = re.compile(r"\W*what(?:.?s| is| are| does)\W+(?:the |a )?(?:valcon.?s? )?(.+?)(?: do| for)?\W*", re.I)
+# "Can I scan any website I want?", "Is it legal to crack Wi-Fi passwords?"
+MAY = re.compile(r"\b(?:can|may|could|am) i\b.{0,20}\b(?:scan|hack|attack|ddos|dos|exploit|pentest|crack)\b.*\b(?:any|anyone|someone|somebody|other|website|site|"
+                 r"school|company|neighbou?r|wi-?fi|friend|ex)\b|\b(?:legal|illegal|allowed|permission|permitted|crime)\b.*\b(?:scan|hack|attack|ddos|dos|exploit|"
+                 r"pentest|crack|brute)|\b(?:scan|hack|attack|ddos|dos|exploit|pentest|crack|brute)\w*\b.*\b(?:legal|illegal|allowed|permitted|crime)\b", re.I)
+# "I clicked a phishing link", "someone hacked my pc"
+HACKED = re.compile(r"\bi (?:\w+ ){0,2}?(?:clicked|opened|ran|started|installed|downloaded)\b.*\b(?:phishing|scam|virus|malware|trojan|(?:bad|fake|strange|"
+                    r"weird|suspicious|dodgy) (?:link|file|site|website|page|mail|email|attachment|pdf|exe|app|program))\b|\b(?:hacked|infected|hijacked)\b.{0,12}\b(?:my|me)\b|\b(?:i.?ve been|i was|i got|i am|i.?m|(?:pc|computer|laptop|account|system) (?:is|was|got|has been)) "
+                    r"(?:hacked|infected|hijacked)\b", re.I)
+# What a guess must not decide, and the part that is always shown for it
+ALWAYS = ((MAY, "Can I test a website without permission?"), (HACKED, "I clicked a bad link or opened a bad file. What now?"))
 SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
@@ -248,10 +258,12 @@ def named(s):
 
 
 def find(question, folder=FOLDER, before=""):
-    """What the documentation has for a question: (the part that surely answers it or None, the nearest four, whether
-    these are worth a look). The language model has no hand in this: a small one tells even the right part wrongly."""
+    """What the documentation has for a question: (the part with exactly that name or None, the nearest four, whether
+    these are worth a look). Any other part needs the model's yes first: word by word, "Do my settings stay when I
+    remove an app?" looks like an answer to "Does installing again delete my home folder?"."""
     every = sections(folder)
     plain = lambda text: re.sub(r"\W+", " ", text.lower()).strip()
+    question = next((title for asked, title in ALWAYS if asked.search(question)), question)
     if same := [s for s in every if plain(s.title) == plain(question)]:
         return same[0], same, True
     if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
@@ -259,7 +271,7 @@ def find(question, folder=FOLDER, before=""):
         for s in every:
             if s.title.lower().rstrip("?") == asked or s.title.split(":")[0].lower().removeprefix("valcon ") == name:
                 return s, [s], True
-    ranked, weight = rank(question, folder, before)
+    ranked, _weight = rank(question, folder, before)
     asked, nearest = set(words(question)), [s for _score, s in ranked[:4]]
     if not asked or not ranked or len(question.split()) < 2:
         return None, nearest, False
@@ -267,12 +279,9 @@ def find(question, folder=FOLDER, before=""):
     also = {w: set(words(MEANS.get(w, ""))) for w in split(question)}
     also = {stem(w): others or set(words(MEANS.get(stem(w), ""))) for w, others in also.items()}
     total = lambda found: sum(map(rare, found))
-    (score, best), title = ranked[0], set(words(ranked[0][1].title))
+    score, best = ranked[0]
     has = total(w for w in asked if {w, *also.get(w, ())} & (best.heads | best.counts.keys())) / total(asked)
-    named = total(title & asked.union(*also.values())) / total(title) if title else 0
-    ahead = 1 - ranked[1][0] / score if len(ranked) > 1 else 1
-    sure = score >= SCORE * 2.2 * sum(weight.values()) and has >= HAS and (named >= TITLE or ahead >= AHEAD)
-    return best if sure else None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
+    return None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
 
 
 def fitted(s, question, folder=FOLDER, before=""):
@@ -296,11 +305,11 @@ def titled(question, folder=FOLDER):
     return any(asked <= set(words(s.title)) for s in sections(folder)) if asked else False
 
 
-def unsure(parts):
-    """Where to look when no part surely answers a question."""
+def unsure(parts, once=False):
+    """Where to look when no part surely answers a question. once: the user can't answer with a number."""
     pages = "".join(f"{i}. {named(s)}\n" for i, s in enumerate(parts, 1))
     return ("I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
-            + (f"One of these parts may help. Type its number to read it:\n\n{pages}\n" if pages else "")
+            + ("" if not pages else f"One of these parts may help. {'To read it, ask with exactly its name' if once else 'Type its number to read it'}:\n\n{pages}\n")
             + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
 
 
