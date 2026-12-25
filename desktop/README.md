@@ -364,7 +364,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/kpipewire/` | Builds KDE's KPipeWire library with a fix: ending a screen recording could hang, and the recording was lost |
 | `desktops/kde/apps/` | [KDE's programs in Valcon's look](desktops/kde/apps/README.md): Archive Manager, Calculator, Image Viewer, Screenshot |
 | `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
-| `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
+| `desktops/kde/icons/` | Writes the icon theme: icons of Valcon's own applications, the status bar and toolbars on top of Breeze. `brands/` has the official icons of the security tools |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
@@ -631,7 +631,8 @@ its text messages. It is off until the user turns it on, and then runs only in t
 ## Known gaps
 
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
+- Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
+  testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files

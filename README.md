@@ -81,6 +81,8 @@ These files are by others and keep their own licenses:
   license, the MIT license (`anticheat-games-LICENSE` beside it).
 - `desktop/settings/kdeconnect/*.patch`: changes to KDE Connect, under its license, the GPL 2 or 3.
 - `desktop/recon/x11/*.patch`: changes to xwayland-satellite, under its license, the MPL 2.0.
+- `desktop/desktops/kde/icons/brands/`: the official icons of programs by others, listed there with their
+  licenses. They belong to their makers, and the GPL does not cover them.
 - `desktop/tests/results/`: screenshots, which also show programs and icons by others.
 
 The license does not give permission to use the names CAZO and Valcon or their logos as

@@ -1,5 +1,6 @@
 """The Valcon Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
 the place to start from: it gets Steam, Heroic, GeForce NOW and what runs Windows games, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
@@ -269,8 +270,9 @@ class Home(ProtonPages, Stage):
         self.looking.stop()
         name, streams, number = self.launcher.NAME, self.launcher is GEFORCENOW, self.launcher.running()
         if number and not self.watch:
-            self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
-            self.watch.activated.connect(self.launcher_ended)
+            with contextlib.suppress(ProcessLookupError):  # it has ended since
+                self.watch = QSocketNotifier(os.pidfd_open(number), QSocketNotifier.Type.Read, self)
+                self.watch.activated.connect(self.launcher_ended)
         if self.launcher is proton:
             return self.show_windows_games(problem, bool(number))
         if number:
