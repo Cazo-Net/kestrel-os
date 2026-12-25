@@ -427,6 +427,22 @@ class TestInside(unittest.TestCase):
         self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
                                *(more for _version, more in inside.WAYS.values())])
 
+    def test_what_is_said_to_single_programs(self):
+        """ImageGlass, a setup by Squirrel, and others."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, got = pathlib.Path(folder), []
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.quiet, starter.say = [], lambda **what: None
+            starter.attempt = lambda command, *rest: got.append(command) or "worked"
+            for name, content in (("ImageGlass.lnk", ""), ("systeminformer-3-setup.exe", ""), ("SystemInformer.exe", ""), ("Setup.exe", "%LocalAppData%\\SquirrelTemp")):
+                (place / name).write_bytes(b"MZ" + content.encode("utf-16-le"))
+                with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"):
+                    starter.start({"path": place / name})
+                    starter.start({"path": place / name, "console": True})
+        self.assertEqual([command[command.index(next(word for word in command if folder in word)) + 1:] for command in got[::2]],
+                         [["/ShouldUseExplorerSortOrder=false"], ["-install", "-silent"], [], ["--silent"]])
+        self.assertTrue(all(folder.replace("/", "\\") in command[-1] for command in got[1::2]))
+
 
 class TestNet(Base):
     def test_which_version(self):

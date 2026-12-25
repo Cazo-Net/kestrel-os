@@ -51,6 +51,7 @@ FONTS |= {f"Noto Sans {script}": names for script, names in {
 # Some programs only look into the folder of fonts and don't ask Windows, such as BleachBit. It is empty in Wine. These are copies, and few:
 # with links to Tahoma there, Geany stayed black and Sigil crashed.
 FONT_FILES = {"arial.ttf": "LiberationSans-Regular.ttf", "arialbd.ttf": "LiberationSans-Bold.ttf", "cour.ttf": "LiberationMono-Regular.ttf",
+              "couri.ttf": "LiberationMono-Italic.ttf",   # Lapce crashes if there is no slanted letter at all
               "times.ttf": "LiberationSerif-Regular.ttf"}
 POWERSHELL = r"PowerShell\1\ShellIds\Microsoft.PowerShell"
 SETTINGS = {
@@ -64,6 +65,7 @@ SETTINGS = {
 # What single programs need with Wine, by the beginning of their name.
 ALONE = {"gnucash": {"PANGOCAIRO_BACKEND": "fc"},   # text: its letters lie on each other
          "jadx": {"JAVA_TOOL_OPTIONS": "-Dflatlaf.useWindowDecorations=false"},   # window: Wine's title bar covers its menu
+         "supersonic": {"WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d;smtc="},   # sound keys: its part for them wants more of Windows
          "musescore": {"QSG_RHI_BACKEND": "opengl"}}   # picture: it stands still with Direct3D
 # Proton brings libraries of its own, and takes the old way to 32-bit programs unless it is told, which the seal refuses.
 PROTON = {"WINEARCH": "wow64", "LD_LIBRARY_PATH": "/wine/lib/x86_64-linux-gnu", "WINEDLLPATH": "/wine/lib/vkd3d:/wine/lib/wine", "XLOCALEDIR": "/wine/share/X11/locale",
@@ -72,6 +74,8 @@ PROTONS_USER = "steamuser"   # its name for the user, whatever the environment s
 # Its way to 3D: DXVK and VKD3D turn Microsoft's Direct3D into Vulkan.
 PROTONS_3D = [pathlib.Path(f"/wine/lib/wine/{part}/{kind}-windows/{name}.dll") for part, names in
               (("dxvk", ("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi")), ("vkd3d-proton", ("d3d12", "d3d12core"))) for name in names for kind in ("x86_64", "i386")]
+WORDS = {"imageglass": ["/ShouldUseExplorerSortOrder=false"],   # it asks Windows' own file manager, which isn't there, and ends
+         "systeminformer-": ["-install", "-silent"]}   # the pages of its setup crash
 CRASHED = re.compile(r"wine: Unhandled (page fault|exception)")
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}   # what every Windows has
 
@@ -337,8 +341,14 @@ class Starter:
         command = {"exe": ["wine", path], "msi": ["wine", "msiexec", "/i", path]}.get(kind, ["wine", "start", "/wait", "/unix", path])
         if order.get("console"):   # in a window that stays, so that its words can be read
             command = ["wine", "wineconsole", "cmd", "/k", "call", "Z:" + path.replace("/", "\\")]
-        alone = {} if proton() else next((more for start, more in ALONE.items() for title in (name, os.path.basename(path))
-                                          if title.lower().startswith(start)), {})
+
+        def of(table):
+            return next((what for start, what in table.items() for title in (name, os.path.basename(path)) if title.lower().startswith(start)), None)
+        alone = {} if proton() else of(ALONE) or {}
+        if not order.get("console"):
+            command += of(WORDS) or []
+            if kind == "exe" and squirrel(path):   # the moving picture that they show crashes with some, and leaves half a program behind
+                command.append("--silent")
         LOG.write_bytes(b"")
         for way in ways:
             version, more = WAYS[way][0], {**alone, **WAYS[way][1]}
@@ -400,6 +410,13 @@ class Starter:
         if (now := sorted(map(str, files.values()))) != self.known and (now or thorough):   # while a program is updated, there are none for a moment
             self.known = now
             self.say(event="programs", programs=[{"name": name, "path": os.path.relpath(file, DRIVE), "icon": icon(file)} for name, file in list(files.items())[:40]])
+
+
+def squirrel(path):
+    """True for the installers of many programs made with Electron, such as Discord's."""
+    with contextlib.suppress(OSError), open(path, "rb") as file:
+        return "SquirrelTemp".encode("utf-16-le") in file.read(4 << 20)
+    return False
 
 
 def target(data):
