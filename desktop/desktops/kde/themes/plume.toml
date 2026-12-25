@@ -1,0 +1,24 @@
+name = "Plume"
+description = "Warm black, like a falcon's feathers"
+dark = true
+
+[ui]
+window = "#171614"
+view = "#131210"
+button = "#292622"
+text = "#EFE8DE"
+muted = "#A79E93"
+accent = "#E3D6C4"
+on_accent = "#1B1815"
+mark = "#FF9A1F"   # the falcon and the marks of open windows, where it is not the accent
+
+[ansi]
+red = "#F08A78"
+green = "#A3C78A"
+yellow = "#F0A94A"
+blue = "#8FB4DA"
+magenta = "#C9A0CE"
+cyan = "#8CC4BC"
+
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Feathers"

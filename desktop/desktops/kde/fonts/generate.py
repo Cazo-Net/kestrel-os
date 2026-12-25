@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Cut the desktop's fonts from Saira, which holds every weight and width in one file.
+"""Cut the desktop's fonts from Hanken Grotesk, which holds every weight in one file.
 
-usage: generate.py OUTPUT_DIR SAIRA_TTF
+usage: generate.py OUTPUT_DIR HANKEN_GROTESK_TTF
 
-Valcon writes at 92 % of Saira's width. The files made here have that width built in, so that
-every program gets it from the family's name, "Saira Valcon", also a program that knows nothing
-about the width of a font. The big clock on the home screen has a narrow, thin cut of its own.
+The family is called "Hanken Valcon". A name of its own keeps it apart from a Hanken Grotesk that
+the user installs. The big clock of the lock screen has a thin cut of its own.
 """
 import pathlib
 import sys
@@ -18,8 +17,8 @@ out = pathlib.Path(sys.argv[1]) / "usr/share/fonts/truetype/valcon"
 out.mkdir(parents=True, exist_ok=True)
 
 
-def cut(family, style, weight, width, letters=None):
-    font = instantiateVariableFont(TTFont(sys.argv[2]), {"wght": weight, "wdth": width})
+def cut(family, style, weight, letters=None):
+    font = instantiateVariableFont(TTFont(sys.argv[2]), {"wght": weight})
     if letters:
         subsetter = Subsetter(Options(layout_features=["*"], name_IDs=["*"]))
         subsetter.populate(text=letters)
@@ -44,5 +43,5 @@ def cut(family, style, weight, width, letters=None):
 
 
 for style, weight in (("Light", 300), ("Regular", 400), ("Medium", 500), ("SemiBold", 600), ("Bold", 700)):
-    cut("Saira Valcon", style, weight, 92)
-cut("Saira Valcon Clock", "Regular", 200, 75, "0123456789:.  AMPamp")
+    cut("Hanken Valcon", style, weight)
+cut("Hanken Valcon Clock", "Regular", 200, "0123456789:.  AMPamp")

@@ -16,7 +16,7 @@ def shape(d, color=WHITE):
 
 
 GLOBE = ring(32, 32, 16, width=2.5) + line("M16 32 H48 M32 16 C23 24 23 40 32 48 C41 40 41 24 32 16", WHITE, 2)
-WINDOW = '<rect x="14" y="17" width="36" height="30" rx="4" fill="none" stroke="#F2F4F7" stroke-width="3"/>' + line("M14 25.5 H50", WHITE, 2.5)
+WINDOW = '<rect x="14" y="17" width="36" height="30" rx="4" fill="none" stroke="#EFE8DE" stroke-width="3"/>' + line("M14 25.5 H50", WHITE, 2.5)
 SHIELD = "M32 14 L47 19 V31 C47 40 41 46.5 32 50 C23 46.5 17 40 17 31 V19 Z"
 FOLDER = "M14 21 a3 3 0 0 1 3 -3 H26 L30 22 H47 a3 3 0 0 1 3 3 V43 a3 3 0 0 1 -3 3 H17 a3 3 0 0 1 -3 -3 Z"
 ARROW = line("M32 17 V37 M23.5 29 L32 37.5 L40.5 29", AMBER) + line("M18 41 V46 H46 V41")
@@ -33,13 +33,13 @@ TOOLS = {
                 + shape("M42 33 C45.5 38 47 40 47 42.5 a5 5 0 0 1 -10 0 C37 40 38.5 38 42 33 Z", AMBER),
     "bloodhound": line("M19 43 L25 25 L41 22 L46 40 Z M25 25 L46 40", WHITE, 2.5) + dot(19, 43, 4.5) + dot(25, 25, 4.5) + dot(41, 22, 4.5) + dot(46, 40, 6, AMBER),
     # Scan
-    "nmap": shape("M12 32 C18 22 25 18.5 32 18.5 C39 18.5 46 22 52 32 C46 42 39 45.5 32 45.5 C25 45.5 18 42 12 32 Z") + dot(32, 32, 9, "#262B34") + dot(32, 32, 5, AMBER),
+    "nmap": shape("M12 32 C18 22 25 18.5 32 18.5 C39 18.5 46 22 52 32 C46 42 39 45.5 32 45.5 C25 45.5 18 42 12 32 Z") + dot(32, 32, 9, "#292522") + dot(32, 32, 5, AMBER),
     "naabu": "".join(bar(15 + 12.5 * (i % 3), 15 + 12.5 * (i // 3), 9, 9, AMBER if i in (2, 4, 6) else DARK, 2) for i in range(9)),
     "fingerprintx": line("M20 41 C22 36 21 33 21.5 30 A10.5 10.5 0 0 1 42.5 30 C42.5 35 42.5 39 40.5 45", WHITE) + line("M17 33 C17 20 24 15 32 15 C38 15 43 18 45.5 23", WHITE)
                     + line("M27 45 C29.5 39 28 34 28.5 30 A3.5 3.5 0 0 1 35.5 30 C35.5 37 35 42 33 48", AMBER),
     "httpx": bar(15, 16, 34, 13, WHITE, 3) + bar(15, 34, 34, 13, WHITE, 3) + dot(22, 22.5, 2.6, "#C96F08") + dot(22, 40.5, 2.6, "#C96F08")
              + line("M31 22.5 H43 M31 40.5 H43", GREY, 2.5),
-    "gowitness": WINDOW + dot(32, 36, 6.5, AMBER) + dot(32, 36, 2.8, "#262B34"),
+    "gowitness": WINDOW + dot(32, 36, 6.5, AMBER) + dot(32, 36, 2.8, "#292522"),
     "testssl": line("M24 30 V24 a8 8 0 0 1 16 0 V30", WHITE, 3.5) + bar(18, 29, 28, 20, WHITE, 4) + line("M25.5 39 L30.5 43.5 L39 34.5", "#C96F08", 3.5),
     "katana": line("M18 46 L46 18", AMBER, 4) + dot(18, 46, 4.5) + line("M32 46 H46 V32 M18 32 V18 H32", WHITE),
     "ffuf": line("M14 23 H29 L35 41 H50 M14 41 H29 L35 23 H50", WHITE) + line("M46 18.5 L50.5 23 L46 27.5 M46 36.5 L50.5 41 L46 45.5", AMBER),
@@ -47,7 +47,7 @@ TOOLS = {
     "dirsearch": shape("M14 16 H24 L27 19 H34 V28 H14 Z") + shape("M32 34 H40 L43 37 H50 V48 H32 Z", AMBER) + line("M20 28 V41 H31", WHITE, 2.5),
     "nuclei": f'<g fill="none" stroke="{WHITE}" stroke-width="2.5"><ellipse cx="32" cy="32" rx="19" ry="7.5"/><ellipse cx="32" cy="32" rx="19" ry="7.5" transform="rotate(60 32 32)"/>'
               '<ellipse cx="32" cy="32" rx="19" ry="7.5" transform="rotate(120 32 32)"/></g>' + dot(32, 32, 5, AMBER),
-    "whatweb": GLOBE + dot(43, 43, 10, "#262B34") + line("M39.6 39.8 a3.6 3.6 0 1 1 5 3.3 C43.4 43.7 43.2 44.4 43.2 45.4", AMBER, 3) + dot(43.2, 50, 1.9, AMBER),
+    "whatweb": GLOBE + dot(43, 43, 10, "#292522") + line("M39.6 39.8 a3.6 3.6 0 1 1 5 3.3 C43.4 43.7 43.2 44.4 43.2 45.4", AMBER, 3) + dot(43.2, 50, 1.9, AMBER),
     "wafw00f": shape(SHIELD) + line("M19 28 H45 M20 37 H44 M32 19 V28 M25 28 V37 M39 28 V37 M32 37 V47", "#C96F08", 2.5),
     "arjun": ring(32, 32, 16) + ring(32, 32, 8, width=2.5) + dot(32, 32, 3) + line("M33 31 L48 16 M43 15 V21 H49", AMBER),
     # Validate

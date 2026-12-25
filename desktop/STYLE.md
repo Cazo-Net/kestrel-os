@@ -1,9 +1,9 @@
 # Style guide for Valcon's apps
 
-How an app looks at home on the Valcon desktop. The look is called Talon: dark and calm, lit
-softly from above, with one corner cut off. The desktop's own parts follow the same rules. Most
+How an app looks at home on the Valcon desktop. The look is called Plume: warm black and ivory,
+calm, with thin lines and one amber falcon. The desktop's own parts follow the same rules. Most
 of it costs nothing: a Qt app that leaves its colors, font and controls alone already fits, in
-all six themes.
+all seven themes.
 
 ## Colors
 
@@ -60,8 +60,8 @@ because not everyone can tell the colors apart.
   | Switch, slider's handle, check box | 5 to 8 px | 5 to 8 px |
 - Light comes from above: a card and a button are a little brighter at their top, and so is
   their border. Keep it that quiet. No shadows, no blur.
-- Windows have round corners of 12 px, except where they are maximized. The bar at the top is
-  square, the dock and all pop-ups are cards.
+- Windows have round corners of 12 px, except where they are maximized. The three pieces of the bar
+  and all pop-ups are cards.
 - Spacing in steps of 4 px: 8 between related controls, 12 between tiles, 18 inside a card and
   between cards, 36 inside the large card.
 - A page is at most 1000 px wide and stays in the middle of a wide window. Longer rows are hard
@@ -99,7 +99,7 @@ below them what to do first.
 
 ## Text
 
-- Interface text is Saira at the size the user chose: take `QApplication::font()`, 11 pt by
+- Interface text is Hanken Grotesk at the size the user chose: take `QApplication::font()`, 11 pt by
   default. Don't name the font. Titles of pages have 2.3 times that size, titles of rows 1.2
   times, headings of groups 1.15 times in the accent color.
 - Commands, hashes, addresses and output use the fixed-width font,
@@ -157,7 +157,7 @@ application, or else Qt turns its window around in Arabic and Hebrew.
   as `document-save`, `edit-find` or `view-refresh`. They follow the text color. New ones go into
   `desktops/kde/icons/lines.py`, on a grid of 22 with a line width of 1.35.
 - The icon for places that need a colored one, such as the store or a window list, is a drawing in
-  white and amber on a dark tile with a cut corner, on a grid of 64. Name yours `valcon-NAME`, put
+  ivory and sand on a dark tile, on a grid of 64. Name yours `valcon-NAME`, put
   it into your part's `includes/usr/share/icons/hicolor/scalable/apps/`, and copy the tile, its
   first path, from `art/client.svg`.
 - Pictures that carry a meaning need a text beside them.
@@ -177,12 +177,14 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 
 ## Parts of the desktop
 
-- The bar at the top is thin and always shows: the falcon, which opens the Start menu, the clock in
-  the middle, the status icons and the power button. No name stands beside the falcon.
-- The dock floats at the bottom with the icons in color, without names. It makes room for a window
-  that needs its place, and can stand at the left or right.
-- The Start menu has the search over its full width, the groups at the left with line icons, and four
-  apps in a row. It opens with the pinned ones and keeps its size whatever it shows.
+- The bar floats at the bottom in three pieces and always shows: the falcon, which opens the Start menu,
+  with the applications beside it, the clock with the date in the middle, and the status icons with the
+  power button. No name stands beside the falcon. The bar can stand at the left or right too.
+- The falcon and the mark below the active application are amber (`Kirigami.Theme.activeTextColor`, the `mark` of a
+  theme). Nothing else is: buttons, switches and selections have the accent color, ivory in Plume.
+- The Start menu opens with two columns: the pinned apps, each with what it is for, and beside them
+  the user, folders and settings. "All apps" shows groups with line icons and four apps in a row. The
+  search is below, beside the bar. The menu keeps its size whatever it shows.
 - Whatever opens from the bar stands a little away from it, with four round corners.
 - A notification has the app's icon at the left, and a line that shows how long it stays. Send yours
   with the hint `desktop-entry`, or it doesn't stay in the list behind the bell.
@@ -199,7 +201,7 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 - The window buttons are an arrow down, an arrow up (a diamond when maximized) and the X. They are
   drawn in `frame/frame.h`; the icons `window-minimize`, `window-maximize` and `window-restore` match.
 - Keep the desktop's window frame, and don't draw a title bar of your own.
-- Set the desktop file name in the app (`QGuiApplication::setDesktopFileName`), or the dock shows
+- Set the desktop file name in the app (`QGuiApplication::setDesktopFileName`), or the bar shows
   a second entry with a generic icon.
 - An app can offer its task on the home screen under "Continue where you stopped". It writes
   `~/.local/state/valcon/continue.json` and removes it when nothing is left to do:

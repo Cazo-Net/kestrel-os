@@ -212,7 +212,7 @@ class Window(QWidget):
     def desk(self, **other):
         """The desktop as it is set now. other says what is different in the drawing."""
         now = self.state
-        return miniature.Desk(**{"colors": self.colors(), "dock": now["dock"] or "bottom", "dock_hides": now["dock-hiding"] == "autohide", "bar_hides": now["bar-hiding"] == "autohide",
+        return miniature.Desk(**{"colors": self.colors(), "dock": now["dock"] or "bottom", "dock_hides": now["dock-hiding"] == "autohide",
                                  "snapped": now["tiling"] == "on", "gap": now["gaps"] or 0, "workspaces": now["workspaces"] or 4} | other)
 
     def colors(self):
@@ -228,7 +228,7 @@ class Window(QWidget):
         value = value or self.state["wallpaper"] or "theme"
         if value == "theme":
             themes = self.desktop.themes()
-            value = str(self.desktop.WALLPAPERS / themes.get(self.state["theme"], themes["dark"])["wallpaper"])
+            value = str(self.desktop.WALLPAPERS / themes.get(self.state["theme"], themes[self.desktop.DEFAULT])["wallpaper"])
         return self.desktop.small_picture(value)
 
     def picture(self):

@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 
 import scene
 from pictures import FAINT, INK, PALETTE_SIZE, font, levels, palette, png, ramp, text
+from drawing import falcon_color   # pictures knows where it is
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -82,7 +83,7 @@ def boot_screen(themes):
         cut(pieces, number, light[FALCON])
     (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
     for slug, t in themes.items():
-        (pieces / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
+        (pieces / f"{slug}.palette").write_bytes(palette(falcon_color(t)))
 
     text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
     text("Enter the passphrase of your Valcon storage", font(17, 400), INK, 28).save(theme / "storage.png")
@@ -150,7 +151,7 @@ def main():
     boot_screen(themes)
     pathlib.Path(sys.argv[3]).write_text(header())
     for slug, t in themes.items():
-        loading_screen(slug, t["ui"]["accent"])
+        loading_screen(slug, falcon_color(t))
         login_screen(slug, t)
     # Without a chosen theme, as in the live system
     (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")

@@ -1,6 +1,6 @@
+import QtCore
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import org.kde.coreaddons as KCoreAddons
 import org.kde.kirigami as Kirigami
 import org.kde.kitemmodels as KItemModels
@@ -13,44 +13,47 @@ import org.kde.plasma.private.sessions as Sessions
 import com.cazonet.valcon as Valcon
 import com.cazonet.valcon.system as System
 
-// The Start menu: the search, below it the groups at the left and the applications of the chosen one in a
-// grid, and at the bottom the user and what ends the work. It opens with the pinned applications.
+// The Start menu. It opens with two columns: the pinned applications at the left, the user, folders and
+// settings at the right. "All apps" shows the groups and a grid with the applications of the chosen one
+// instead. The search and what ends the work are at the bottom, beside the bar.
 // Everything can be reached with the arrow keys while the search field keeps the focus.
 FocusScope {
     id: sheet
 
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
-    readonly property int margin: 22
+    readonly property int margin: 14
     readonly property int beside: 196      // for the groups
-    readonly property int gap: 8           // around the card
-    readonly property int high: 20 + search.height + 14 + Math.max(groups.contentHeight, 4 * 110) + 12 + foot.height + 2 * gap
+    readonly property int gap: 12          // around the card, as around the bar
+    readonly property int high: margin + 8 * 60 + 58 + foot.height + 2 * gap
     readonly property int columns: Math.max(2, Math.floor(pages.width / 124))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
     // Where the bar is: the card comes from there.
     readonly property int fromX: Plasmoid.location === PlasmaCore.Types.LeftEdge ? -1 : Plasmoid.location === PlasmaCore.Types.RightEdge ? 1 : 0
     readonly property int fromY: Plasmoid.location === PlasmaCore.Types.TopEdge ? -1 : Plasmoid.location === PlasmaCore.Types.BottomEdge ? 1 : 0
     property Item current      // the entry that Enter starts
-    property int group: -1     // whose applications show, see Group.qml
+    property int group: -1     // whose applications show, see Group.qml. -1: the first page, with the pinned ones
     property var pinned: []    // the pinned applications that are installed
+    property var known: []     // the names of all applications
     property int turn          // counts up when applications came or went: the lists are new ones then
     property bool pointing     // the pointer moved since the last key: only then it selects
 
     onGroupChanged: {
         pages.contentY = 0;
-        if (!current?.isGroup) current = null;
+        if (group < 0 || !current?.isGroup) current = null;
     }
 
     // What of the pinned applications is on this computer, in the user's order.
     function pin() {
-        const known = {};
+        const found = {};
         for (let i = 0; i < everything.count; i++) {
             const tile = everything.itemAt(i);
-            if (tile) known[tile.app] = tile;
+            if (tile) found[tile.app] = tile;
         }
-        pinned = Plasmoid.configuration.favorites.filter(app => app in known).map(app => {
-            const { favoriteId, display, decoration, url } = known[app].entry;
-            return { favoriteId, display, decoration, url };
+        known = Object.keys(found);
+        pinned = Plasmoid.configuration.favorites.filter(app => app in found).map(app => {
+            const { favoriteId, display, decoration, url, description } = found[app].entry;
+            return { favoriteId, display, decoration, url, description };
         });
     }
     Connections {
@@ -70,7 +73,7 @@ FocusScope {
 
     function appear() {
         group = -1;
-        pages.contentY = groups.contentY = 0;
+        pages.contentY = groups.contentY = pins.contentY = 0;
         pointing = pointer.known = false;
         current = null;
         search.forceActiveFocus();
@@ -82,7 +85,7 @@ FocusScope {
         pointing = false;
         const inGroups = Boolean(current?.visible && current.isGroup);
         if (inGroups && dx <= 0) {     // Up and down open the groups on the way.
-            const next = Math.max(-1, Math.min(names.count - 1, group + dy));
+            const next = Math.max(0, Math.min(names.count - 1, group + dy));
             current = groups.item(next);
             group = next;
             groups.show(current);
@@ -109,11 +112,12 @@ FocusScope {
                 look(child);
             }
         };
-        look(content);
+        look(group < 0 ? first : content);
         if (best) {
             current = best;
-            pages.show(best);
-        } else if (dx < 0 && from) {
+            if (group >= 0) pages.show(best);
+            else if (best.app) pins.show(best);
+        } else if (dx < 0 && from && group >= 0) {
             current = groups.item(group);
         }
     }
@@ -144,7 +148,7 @@ FocusScope {
         }
     }
 
-    Keys.onEscapePressed: sheet.searching ? launcher.query = "" : launcher.close()
+    Keys.onEscapePressed: sheet.searching ? launcher.query = "" : sheet.group >= 0 ? sheet.group = -1 : launcher.close()
 
     Item {
         id: body
@@ -161,41 +165,9 @@ FocusScope {
             cut: 0
         }
 
-        PC3.TextField {
-            id: search
-            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 20; leftMargin: sheet.margin; rightMargin: sheet.margin }
-            height: 42
-            focus: true
-            leftPadding: 46
-            rightPadding: 14
-            font { pointSize: sheet.size * 1.1; weight: Font.Normal }
-            placeholderText: i18n("Search apps, files and settings")
-            text: launcher.query
-            onTextEdited: launcher.query = text
-            Accessible.name: placeholderText
-            Keys.onDownPressed: sheet.searching ? results.move(1) : sheet.move(0, 1)
-            Keys.onUpPressed: sheet.searching ? results.move(-1) : sheet.move(0, -1)
-            Keys.onLeftPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(-1, 0)
-            Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
-            onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
-            background: Rectangle {
-                radius: 12
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.045)
-                border { width: 1; color: Qt.alpha(Kirigami.Theme.highlightColor, 0.6) }
-                Valcon.LineIcon {
-                    x: 15
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 20
-                    height: 20
-                    line: "search"
-                    color: Kirigami.Theme.highlightColor
-                }
-            }
-        }
-
         Results {
             id: results
-            anchors { top: search.bottom; topMargin: 14 + come; bottom: foot.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
+            anchors { top: parent.top; topMargin: sheet.margin + come; bottom: foot.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
             visible: sheet.searching
             // The results rise into their place when the search begins.
             property int come: sheet.searching ? 0 : 24
@@ -207,16 +179,16 @@ FocusScope {
         // The groups
         Flickable {
             id: groups
-            anchors { top: search.bottom; topMargin: 14; bottom: foot.top; bottomMargin: 12; left: parent.left; leftMargin: sheet.margin - 6 }
+            anchors { top: parent.top; topMargin: sheet.margin; bottom: back.top; bottomMargin: 6; left: parent.left; leftMargin: sheet.margin }
             width: sheet.beside - sheet.margin
-            visible: !sheet.searching
+            visible: !sheet.searching && sheet.group >= 0
             clip: interactive
             contentHeight: list.height
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
 
             function item(number) {
-                return number < 0 ? first : names.itemAt(number);
+                return names.itemAt(number);
             }
             function show(item) {
                 contentY = Math.max(0, Math.min(contentHeight - height, Math.min(item.y, Math.max(contentY, item.y + item.height - height))));
@@ -225,16 +197,16 @@ FocusScope {
             Column {
                 id: list
                 width: groups.width
-                Group {
-                    id: first
-                    width: list.width
-                    number: -1
-                    text: i18n("Pinned")
-                    line: "pin"
-                }
                 Repeater {
                     id: names
                     model: launcher.rootModel
+                    // The group with this icon in the menu file
+                    function find(icon) {
+                        for (let i = 1; i < count; i++) {
+                            if (String(itemAt(i)?.model.decoration).startsWith(icon)) return i;
+                        }
+                        return -1;
+                    }
                     delegate: Group {
                         required property int index
                         required property var model
@@ -253,9 +225,17 @@ FocusScope {
                 }
             }
         }
+        Group {
+            id: back
+            anchors { bottom: foot.top; bottomMargin: 10; left: groups.left; right: groups.right }
+            visible: groups.visible
+            number: -1
+            text: i18n("Back")
+            line: "arrow-left"
+        }
         Rectangle {
-            anchors { top: groups.top; bottom: groups.bottom }
-            x: sheet.beside + 4
+            anchors { top: parent.top; bottom: foot.top; topMargin: 1 }
+            x: sheet.beside + 6
             width: 1
             visible: groups.visible
             color: sheet.line
@@ -264,8 +244,8 @@ FocusScope {
         // The applications
         Flickable {
             id: pages
-            anchors { top: groups.top; bottom: groups.bottom; left: parent.left; right: parent.right; leftMargin: sheet.beside + 12; rightMargin: sheet.margin - 8 }
-            visible: !sheet.searching
+            anchors { top: groups.top; bottom: foot.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: sheet.beside + 14; rightMargin: sheet.margin - 4 }
+            visible: groups.visible
             clip: interactive
             contentHeight: content.height
             boundsBehavior: Flickable.StopAtBounds
@@ -288,20 +268,6 @@ FocusScope {
                 id: content
                 width: pages.width
 
-                Grid {
-                    visible: sheet.group < 0
-                    columns: sheet.columns
-                    Repeater {
-                        model: sheet.pinned
-                        delegate: AppTile {
-                            required property var modelData
-                            entry: modelData
-                            width: Math.floor(content.width / sheet.columns)
-                            onStarted: everything.act(app, "")
-                            onToDesktop: everything.act(app, "addToDesktop")
-                        }
-                    }
-                }
                 Apps {
                     id: everything
                     visible: sheet.group === 0
@@ -319,63 +285,184 @@ FocusScope {
                     visible: sheet.group > 0
                     sourceModel: visible && sheet.turn >= 0 ? launcher.rootModel.modelForRow(sheet.group) : null
                 }
+            }
+        }
+
+        // The first page
+        Item {
+            id: first
+            anchors { top: parent.top; bottom: foot.top; left: parent.left; right: parent.right }
+            visible: !sheet.searching && sheet.group < 0
+
+            Flickable {
+                id: pins
+                anchors { top: parent.top; topMargin: sheet.margin; bottom: more.top; bottomMargin: 6; left: parent.left; leftMargin: sheet.margin }
+                width: Math.round(first.width * 0.565) - 2 * sheet.margin
+                clip: interactive
+                contentHeight: apps.height
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height
+                PC3.ScrollBar.vertical: PC3.ScrollBar {}
+
+                function show(item) {
+                    contentY = Math.max(0, Math.min(contentHeight - height, Math.min(item.y, Math.max(contentY, item.y + item.height - height))));
+                }
+
+                Column {
+                    id: apps
+                    width: pins.width
+                    Repeater {
+                        model: sheet.pinned
+                        delegate: AppRow {
+                            required property var modelData
+                            entry: modelData
+                            width: apps.width
+                            onStarted: everything.act(app, "")
+                            onToDesktop: everything.act(app, "addToDesktop")
+                        }
+                    }
+                }
                 Text {
-                    visible: sheet.group < 0 && sheet.pinned.length === 0
+                    visible: sheet.pinned.length === 0
                     width: parent.width
                     topPadding: 190
                     horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                     text: i18n("Right-click an app to pin it here")
                     color: Kirigami.Theme.disabledTextColor
                     renderType: Text.NativeRendering
                     font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.08 }
                 }
             }
+            Rectangle {
+                anchors { left: pins.left; right: pins.right; bottom: more.top; bottomMargin: 3 }
+                height: 1
+                color: sheet.line
+            }
+            Link {
+                id: more
+                anchors { left: pins.left; right: pins.right; bottom: parent.bottom; bottomMargin: 6 }
+                text: i18n("All apps")
+                line: "layout-grid"
+                leads: true
+                action: () => sheet.group = 0
+            }
+            Rectangle {
+                id: middle
+                anchors { top: parent.top; topMargin: 1; bottom: parent.bottom; left: pins.right; leftMargin: sheet.margin }
+                width: 1
+                color: sheet.line
+            }
+
+            Item {
+                id: who
+                anchors { top: parent.top; topMargin: sheet.margin; left: middle.right; right: parent.right; leftMargin: sheet.margin; rightMargin: sheet.margin }
+                height: 60
+                Rectangle {
+                    id: face
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
+                    border { width: 1; color: Qt.alpha(Kirigami.Theme.textColor, 0.35) }
+                    Text {
+                        anchors.centerIn: parent
+                        text: name.text.charAt(0).toUpperCase()
+                        textFormat: Text.PlainText
+                        color: Kirigami.Theme.textColor
+                        renderType: Text.NativeRendering
+                        font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.1; weight: Font.DemiBold }
+                    }
+                }
+                Text {
+                    id: name
+                    anchors { left: face.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: user.fullName || user.loginName
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Kirigami.Theme.textColor
+                    renderType: Text.NativeRendering
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.18; weight: Font.DemiBold }
+                }
+            }
+            Column {
+                anchors { top: who.bottom; left: who.left; right: who.right }
+                Folder { text: i18n("Documents"); line: "file-text"; place: StandardPaths.DocumentsLocation }
+                Folder { text: i18n("Downloads"); line: "download"; place: StandardPaths.DownloadLocation }
+                Folder { text: i18n("Pictures"); line: "photo"; place: StandardPaths.PicturesLocation }
+                Link {
+                    readonly property int games: names.find("applications-games")
+                    width: parent.width
+                    visible: games > 0
+                    text: i18n("Games")
+                    line: "device-gamepad-2"
+                    action: () => sheet.group = games
+                }
+                Program { text: i18n("Clients"); line: "briefcase"; app: "valcon-client.desktop" }
+                Item {
+                    width: parent.width
+                    height: 17
+                    Rectangle { x: 8; y: 8; width: parent.width - 16; height: 1; color: sheet.line }
+                }
+                Program { text: i18n("Settings"); line: "settings"; app: "valcon-settings.desktop" }
+                Program { text: i18n("Customize"); line: "palette"; app: "valcon-customize.desktop" }
+                Link {
+                    width: parent.width
+                    text: i18n("Security")
+                    line: "shield-check"
+                    action: () => { System.Shell.start("valcon-settings", ["security"]); launcher.close(); }
+                }
+                Program { text: i18n("Help"); line: "help-circle"; app: "valcon-welcome.desktop" }
+            }
         }
 
-        // Who works here, and what ends the work
+        // The search, and what ends the work
         Item {
             id: foot
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 60
+            height: 72
             Rectangle {
                 x: 1
                 width: parent.width - 2
-                height: parent.height - 1
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.035)
-                bottomLeftRadius: 17
-                bottomRightRadius: 17
-                Rectangle { width: parent.width; height: 1; color: sheet.line }
+                height: 1
+                color: sheet.line
             }
-            Rectangle {
-                id: face
-                anchors { left: parent.left; leftMargin: sheet.margin; verticalCenter: parent.verticalCenter }
-                width: 34
-                height: 34
-                radius: 17
-                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.14)
-                border { width: 1; color: Kirigami.Theme.highlightColor }
-                Text {
-                    anchors.centerIn: parent
-                    text: name.text.charAt(0).toUpperCase()
-                    textFormat: Text.PlainText
-                    color: Kirigami.Theme.highlightColor
-                    renderType: Text.NativeRendering
-                    font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.1; weight: Font.DemiBold }
+            PC3.TextField {
+                id: search
+                anchors { left: parent.left; leftMargin: sheet.margin + 2; verticalCenter: parent.verticalCenter }
+                width: Math.round(parent.width * 0.565) + 10
+                height: 42
+                focus: true
+                leftPadding: 46
+                rightPadding: 14
+                font { pointSize: sheet.size * 1.04; weight: Font.Normal }
+                placeholderText: i18n("Search apps, files and settings")
+                text: launcher.query
+                onTextEdited: launcher.query = text
+                Accessible.name: placeholderText
+                Keys.onDownPressed: sheet.searching ? results.move(1) : sheet.move(0, 1)
+                Keys.onUpPressed: sheet.searching ? results.move(-1) : sheet.move(0, -1)
+                Keys.onLeftPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(-1, 0)
+                Keys.onRightPressed: event => sheet.searching || !sheet.current ? event.accepted = false : sheet.move(1, 0)
+                onAccepted: sheet.searching ? results.accept() : sheet.current?.start()
+                background: Rectangle {
+                    radius: 10
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.03)
+                    border { width: 1; color: Qt.alpha(Kirigami.Theme.textColor, 0.22) }
+                    Valcon.LineIcon {
+                        x: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 19
+                        height: 19
+                        line: "search"
+                        color: Kirigami.Theme.disabledTextColor
+                    }
                 }
-            }
-            Text {
-                id: name
-                anchors { left: face.right; leftMargin: 12; right: power.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                text: user.fullName || user.loginName
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: Kirigami.Theme.textColor
-                renderType: Text.NativeRendering
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.08; weight: Font.Medium }
             }
             Row {
                 id: power
-                anchors { right: parent.right; rightMargin: sheet.margin - 10; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: sheet.margin; verticalCenter: parent.verticalCenter }
                 spacing: 2
                 PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
                 PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }
@@ -386,9 +473,28 @@ FocusScope {
         }
     }
 
+    // What the right column is made of
+    component Folder: Link {
+        property int place
+        width: parent.width
+        action: () => {
+            Qt.openUrlExternally(StandardPaths.writableLocation(place));
+            launcher.close();
+        }
+    }
+    component Program: Link {
+        property string app
+        width: parent.width
+        visible: sheet.known.includes(app)
+        action: () => {
+            everything.act(app, "");
+            launcher.close();
+        }
+    }
+
     // An application's menu, and dragging it to the desktop
     readonly property Kicker.DragHelper drag: Kicker.DragHelper { dragIconSize: 48 }
-    property AppTile asked
+    property Item asked
     function menu(tile, x, y) {
         asked = tile;
         appMenu.visualParent = tile;
@@ -465,8 +571,8 @@ FocusScope {
             launcher.close();
             action();
         }
-        width: 42
-        height: 42
+        width: 38
+        height: 40
         hoverEnabled: true
         Accessible.name: text
         contentItem: Item {

@@ -23,7 +23,7 @@ MESSAGES = {
     "dialog-information": disc("Highlight", "M32 30 V44 M32 20.4 V20.5", DARK),
     "dialog-question": disc("Highlight", "M25.5 26 a6.6 6.6 0 1 1 9.9 5.6 C33 33 32 34.5 32 37 M32 45.4 V45.5", DARK),
     "dialog-positive": disc("PositiveText", "M21.5 33 L29 40.5 L43 25"),
-    "dialog-password": '<circle cx="32" cy="32" r="25" fill="#303744"/>' + mark("key", 32, 32, 34, "#F2F4F7", 1, 2),
+    "dialog-password": '<circle cx="32" cy="32" r="25" fill="#303744"/>' + mark("key", 32, 32, 34, "#EFE8DE", 1, 2),
     "security-high": shield("PositiveText", "M23.5 32 L29.5 38 L40.5 26"),
     "security-medium": shield("NeutralText", "M32 21 V33 M32 42.4 V42.5", DARK),
     "security-low": shield("NegativeText", "M25.5 24.5 L38.5 37.5 M38.5 24.5 L25.5 37.5"),

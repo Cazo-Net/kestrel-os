@@ -41,7 +41,7 @@ Presentation {
                 wrapMode: Text.WordWrap
                 text: heading
                 color: "#DDE2E7"
-                font { family: "Saira Valcon"; pixelSize: 28; weight: Font.DemiBold }
+                font { family: "Hanken Valcon"; pixelSize: 28; weight: Font.DemiBold }
             }
             Text {
                 width: parent.width
@@ -50,7 +50,7 @@ Presentation {
                 lineHeight: 1.35
                 text: body
                 color: "#8D969F"
-                font { family: "Saira Valcon"; pixelSize: 16 }
+                font { family: "Hanken Valcon"; pixelSize: 16 }
             }
         }
     }

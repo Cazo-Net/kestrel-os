@@ -11,7 +11,7 @@ python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
 python3 "$part/wallpapers/generate.py" "$out"
 python3 "$part/terminal/symbols.py" "$out" art/logo.svg
-python3 "$part/fonts/generate.py" "$out" "$part/downloads/Saira.ttf"
+python3 "$part/fonts/generate.py" "$out" "$part/downloads/HankenGrotesk.ttf"
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
 python3 "$part/light/generate.py" "$out"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
@@ -62,8 +62,9 @@ done > "$out/usr/share/doc/valcon-loading/copyright"
 cc -O2 -Wall -Wextra -s -I"$protocols" -o "$out/usr/libexec/valcon-loading" "$part/startup/loading.c" \
 	"$protocols"/*.c -lpng -lwayland-client -lsystemd
 
-# The desktop and the startup write in Saira. Its licence goes with every copy.
-mkdir -p "$out/usr/share/doc/saira"
+# The desktop writes in Hanken Grotesk, the startup in Saira. Their licences go with every copy.
+mkdir -p "$out/usr/share/doc/hanken-grotesk" "$out/usr/share/doc/saira"
+cp "$part/downloads/HankenGrotesk-OFL.txt" "$out/usr/share/doc/hanken-grotesk/copyright"
 cp "$part/downloads/Saira-OFL.txt" "$out/usr/share/doc/saira/copyright"
 
 for f in "$out"/usr/share/wallpapers/*/contents/images/*.svg \

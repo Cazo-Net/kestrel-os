@@ -1,0 +1,47 @@
+import QtQuick
+import org.kde.kirigami as Kirigami
+
+// One pinned application: its icon, its name, and what it is for.
+App {
+    id: row
+
+    height: 60
+
+    Rectangle {
+        anchors { fill: parent; topMargin: 1; bottomMargin: 1 }
+        radius: 10
+        color: Qt.alpha(Kirigami.Theme.textColor, row.chosen ? 0.1 : 0)
+    }
+    Kirigami.Icon {
+        id: icon
+        x: 10
+        anchors.verticalCenter: parent.verticalCenter
+        width: 44
+        height: 44
+        source: row.entry.decoration
+        roundToIconSize: false
+        animated: false
+    }
+    Column {
+        anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        Text {
+            width: parent.width
+            text: row.entry.display ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Kirigami.Theme.textColor
+            renderType: Text.NativeRendering
+            font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 1.06; weight: Font.DemiBold }
+        }
+        Text {
+            width: parent.width
+            visible: text.length > 0
+            text: row.entry.description ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Kirigami.Theme.disabledTextColor
+            renderType: Text.NativeRendering
+            font { family: Kirigami.Theme.defaultFont.family; pointSize: sheet.size * 0.92 }
+        }
+    }
+}

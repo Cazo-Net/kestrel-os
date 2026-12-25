@@ -17,6 +17,11 @@ def mix(a, b, amount):
     return "#" + "".join(f"{round(x + (y - x) * amount):02X}" for x, y in zip(rgb(a), rgb(b)))
 
 
+def falcon_color(theme):
+    """The falcon has the accent color, except where a theme names one for it."""
+    return theme["ui"].get("mark", theme["ui"]["accent"])
+
+
 def smooth(points):
     """SVG curve commands that pass through all the points."""
     d = f"M{points[1][0]:.0f} {points[1][1]:.0f}"

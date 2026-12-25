@@ -1,4 +1,4 @@
-// The clock of the bar: the date and the time in one line, or below each other on a bar at a side.
+// The clock of the bar: the time with the date below it, in one line on a thin bar, or upright on a bar at a side.
 // It takes the place of DigitalClock.qml in a copy of Plasma's clock, which brings the calendar and the time zones.
 import QtQuick
 import QtQuick.Layouts
@@ -27,7 +27,7 @@ MouseArea {
 
     Layout.minimumHeight: vertical ? content.implicitHeight + 32 : -1
     Layout.maximumHeight: vertical ? Layout.minimumHeight : Infinity
-    Layout.minimumWidth: vertical ? -1 : content.implicitWidth + 24
+    Layout.minimumWidth: vertical ? -1 : content.implicitWidth + (height < 40 ? 24 : 56)
     Layout.maximumWidth: vertical ? Infinity : Layout.minimumWidth
 
     Accessible.role: Accessible.Button
@@ -52,13 +52,14 @@ MouseArea {
     }
 
     Rectangle {
-        anchors.fill: parent
+        anchors { fill: parent; margins: main.vertical || main.height < 40 ? 0 : 5 }
+        radius: 10
         color: Qt.alpha(Kirigami.Theme.textColor, main.containsMouse || main.activeFocus || root.expanded ? 0.07 : 0)
     }
     Loader {
         id: content
         anchors.centerIn: parent
-        sourceComponent: main.vertical ? tall : wide
+        sourceComponent: main.vertical ? tall : main.height < 40 ? wide : two
     }
     Component {
         id: wide
@@ -68,6 +69,21 @@ MouseArea {
                 family: Kirigami.Theme.defaultFont.family
                 pointSize: Kirigami.Theme.defaultFont.pointSize
                 weight: Font.Medium
+            }
+        }
+    }
+    Component {
+        id: two
+        ColumnLayout {
+            spacing: 1
+            Line {
+                text: Qt.formatTime(main.now, main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.18; weight: Font.DemiBold }
+            }
+            Line {
+                text: Qt.formatDate(main.now, "dddd d MMMM")
+                color: Kirigami.Theme.disabledTextColor
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.88 }
             }
         }
     }

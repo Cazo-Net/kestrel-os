@@ -308,21 +308,17 @@ class Windows(Live):
 
 
 class Bars(Live):
-    name, title, icon = "bar", "Bars", "layout-sidebar"
+    name, title, icon = "bar", "Bar", "layout-sidebar"
 
     def build(self):
-        self.part("Dock")
-        self.pictures("dock", 180, 3, [(side, side.capitalize(), None, dict(dock=side, dock_hides=False, bar_hides=False, wide=1280)) for side in DOCKS])
-        self.part("When the dock shows")
+        self.part("Where it is")
+        self.pictures("dock", 180, 3, [(side, side.capitalize(), None, dict(dock=side, dock_hides=False, wide=1280)) for side in DOCKS])
+        self.part("When it shows")
         self.pictures("dock-hiding", 180, 3, (
+            ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280)),
             ("dodgewindows", "Makes room", "For windows, then at the edge", dict(windows=1, dock_hides=False, wide=1280)),
-            ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer="dock", wide=1280)),
-            ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280))))
-        self.part("Bar at the top")
-        self.pictures("bar-hiding", 230, 2, (
-            ("none", "Always", "Windows leave room for it", dict(bar_hides=False, wide=1280)),
-            ("autohide", "Only at the edge", "When the pointer touches it", dict(bar_hides=True, pointer="bar", wide=1280))))
-        self.rows(Row("What is in them", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
+            ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer=True, wide=1280))))
+        self.rows(Row("What is in it", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
 
 
 class Shortcuts(Page):
@@ -417,7 +413,7 @@ class Startup(Page):
         self.drawn = None
 
     def falcon(self, size, scale):
-        theme = self.desktop.themes().get(self.main.state["theme"], self.desktop.themes()["dark"])
+        theme = self.desktop.themes().get(self.main.state["theme"], self.desktop.themes()[self.desktop.DEFAULT])
         picture = miniature.cover(theme["preview"].replace("preview.png", "splash.png"), size * scale)
         picture.setDevicePixelRatio(scale)
         return picture

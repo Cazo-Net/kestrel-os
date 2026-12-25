@@ -86,13 +86,13 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`. The window shows each choice as a small picture of your
 desktop with it.
 
-    valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
+    valcon-desktop theme forest      # plume, dark, light, arctic, forest, violet, crimson
+    valcon-desktop wallpaper radar   # one of the 23 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop dock left         # bottom, left or right
-    valcon-desktop bar-hiding autohide   # show the bar at the top only at the edge
+    valcon-desktop dock-hiding autohide   # show the bar only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -137,21 +137,21 @@ machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
 or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
 through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
-The dock at the bottom holds your applications and makes room when a window needs its place. A
-minimized window flows into its icon there. The thin bar at the top has the clock, the status
-icons and the power button.
+The bar at the bottom has three pieces: the falcon with your applications at the left, the clock in
+the middle, and the status icons with the power button at the right. A minimized window flows into
+its icon there.
 
-The falcon button at the top left, or the Meta key, opens the Start menu with the applications you
-pinned. The groups at the left hold all the others, and typing searches applications, files and
-settings. Right-click an application to pin it, to keep it in the dock or to add it to the desktop,
+The falcon button, or the Meta key, opens the Start menu with the applications you pinned, and with
+your folders and settings beside them. **All apps** shows all the others in groups, and typing searches
+applications, files and settings. Right-click an application to pin it, to keep it in the bar or to add it to the desktop,
 or drag it there. With the keyboard, the arrow keys move and Enter opens. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 `Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
 calculates: type `12*7`.
 
-A home folder from an older Valcon still has the bar and the dock of that time. It gets the
-new ones, and the new look of its theme, a few seconds after the first login.
+A home folder from an older Valcon still has the bars of that time. It gets the
+new one, and the new look of its theme, a few seconds after the first login.
 
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
@@ -355,7 +355,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
-| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
+| `desktops/kde/wallpapers/` | Draws the feathers of the theme Plume, and the wallpapers beside those that `themes/` draws |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
@@ -370,7 +370,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
-| `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
+| `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |

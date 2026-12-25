@@ -427,7 +427,41 @@ def silk():
     return p
 
 
-PICTURES = {"Radar": radar, "Aurora": aurora, "Dunes": dunes, "Neon": city, "Trail": contours,
+def feathers():
+    """A falcon's wing from close up, in warm black. The light comes from the left."""
+    rng = np.random.default_rng(4)
+    x0, y0 = 3840 * 1.02, 2160 * -.28     # where all feathers come from, outside the picture
+    light = np.full((H, W), .05, np.float32)
+    for row, (length, width) in enumerate(((3950, 260), (3300, 225), (2650, 195), (2000, 165), (1400, 135))):
+        for i in range(13):     # the long ones lie below
+            angle = np.radians(96 + i * 7.6 + row % 2 * 3.8)
+            long = length * (1 + .03 * rng.normal())
+            dx, dy = np.cos(angle), np.sin(angle)
+            along = ((X - x0) * dx + (Y - y0) * dy) / long     # 0 at its root, 1 at its tip
+            aside = (Y - y0) * dx - (X - x0) * dy + 60 * np.sin(along * 2.2)
+            tip = np.sqrt(np.clip(1 - np.clip((along - .72) / .28, 0, 1) ** 2.2, 0, 1))
+            half = width * np.clip(np.minimum(1, along * 3.2 + .2) * tip, 0, 1) + 1e-3
+            across = aside / half                               # -1 at the lit edge, 1 at the other
+            inside = np.clip((1 - np.abs(across)) * half * S / 2.2, 0, 1) * ((along > 0) & (along < 1))
+            light *= 1 - .72 * moved(soften(inside, 64), -18, 26) * (1 - inside)     # its shadow
+            barbs = np.sin(along * long * .30 + np.abs(aside) * .34) * .5 + .5
+            shine = (.14 + .27 * np.clip(.55 - across * .62, 0, 1) ** 1.5 + .03 * barbs * np.clip(1 - np.abs(across), 0, 1)
+                     + .20 * np.exp(-((across - .03) * half / 4) ** 2) * np.clip(1.1 - along, 0, 1)
+                     + .20 * np.exp(-((1 + across) * half / 5) ** 2))
+            shine *= (.62 + .10 * row) * (1 - .25 * np.clip(along - .6, 0, 1))
+            light += (shine - light) * inside
+    light *= 1.15 * (1 - .45 * ((X / 3840 - .55) ** 2 * 1.6 + (Y / 2160 - .45) ** 2 * 1.2))
+    return gradient(np.clip(light, 0, 1), (0, "#0B0A09"), (.2, "#1E1C1A"), (.5, "#57504A"), (1, "#CDBFAE"))
+
+
+def moved(mask, dx, dy):
+    """The mask at another place. Its edges are stretched into what gets free."""
+    row = np.clip(np.arange(H) - round(dy * S), 0, H - 1)
+    column = np.clip(np.arange(W) - round(dx * S), 0, W - 1)
+    return mask[row][:, column]
+
+
+PICTURES = {"Feathers": feathers, "Radar": radar, "Aurora": aurora, "Dunes": dunes, "Neon": city, "Trail": contours,
             "Eclipse": eclipse, "Network": network, "Paper": paper, "Silk": silk}
 
 

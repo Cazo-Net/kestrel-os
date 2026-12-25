@@ -12,14 +12,13 @@
   valcon-desktop workspaces COUNT
   valcon-desktop dock bottom|left|right
   valcon-desktop dock-hiding none|autohide|dodgewindows
-  valcon-desktop bar-hiding none|autohide
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
-  valcon-desktop renew               give a home folder from before the Start menu today's look
+  valcon-desktop renew               give a home folder with an older bar today's look
 
 Without a value, a setting prints the current one. "wallpaper current" does that for the
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
@@ -40,6 +39,7 @@ WALLPAPERS = pathlib.Path("/usr/share/wallpapers")
 OWN_PICTURES = pathlib.Path.home() / ".local/share/wallpapers"   # Plasma's own settings list these too
 PICTURE_TYPES = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "avif": ".avif", "heif": ".heif", "heic": ".heic",
                  "jxl": ".jxl", "tiff": ".tiff", "bmp": ".bmp", "gif": ".gif"}
+DEFAULT = "plume"
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
 SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
 SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
@@ -86,7 +86,7 @@ def themes():
                        "scheme": plugin["Name"].replace(" ", ""),
                        "wallpaper": theme_wallpaper(path),
                        "preview": str(path / "contents/previews/preview.png")}
-    return dict(sorted(found.items(), key=lambda item: item[0] != "dark"))
+    return dict(sorted(found.items(), key=lambda item: item[0] != DEFAULT))
 
 
 def current_theme():
@@ -146,7 +146,7 @@ def wallpaper():
 def picture(value):
     """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
     if value == "theme":
-        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["wallpaper"]
+        return WALLPAPERS / themes().get(current_theme(), themes()[DEFAULT])["wallpaper"]
     return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
 
 
@@ -297,45 +297,31 @@ def set_workspaces(count):
             dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.removeDesktop", desktop)
 
 
-PANELS = """for (const p of panels()) {
-    if (p.widgets("%s").length) { %s }
-}"""
+# The bar is made of three panels: the falcon with the applications, the clock, and the status icons.
+PIECES = ("launcher", "clock", "power")
 
 
-def dock(script):
-    """Run a line of Plasma's language for the dock, the panel with the applications."""
-    return plasma(PANELS % ("com.cazonet.valcon.tasks", script))
-
-
-def bar(script):
-    """The same for the bar at the top, the panel with the falcon."""
-    return plasma(PANELS % ("com.cazonet.valcon.launcher", script))
+def dock(script, pieces=PIECES[:1]):
+    """Run a line of Plasma's language for the bar: for the piece with the applications, or for more of them."""
+    return plasma("""for (const p of panels()) {
+        if (%s.some(name => p.widgets("com.cazonet.valcon." + name).length)) { %s }
+    }""" % (json.dumps(pieces), script))
 
 
 def set_dock(side):
     if side not in ("bottom", "left", "right"):
         sys.exit("Choose bottom, left or right")
     # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
-    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
-
-
-def set_hiding(panel, mode):
-    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
-    # A change of its size makes it do that.
-    panel(f'p.hiding = "{mode}"; p.height += 1;')
-    panel("p.height -= 1;")
+    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;', PIECES)
 
 
 def set_dock_hiding(mode):
     if mode not in ("none", "autohide", "dodgewindows"):
         sys.exit("Choose none, autohide or dodgewindows")
-    set_hiding(dock, mode)
-
-
-def set_bar_hiding(mode):
-    if mode not in ("none", "autohide"):
-        sys.exit("Choose none or autohide")
-    set_hiding(bar, mode)
+    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
+    # A change of its size makes it do that.
+    dock(f'p.hiding = "{mode}"; p.height += 1;', PIECES)
+    dock("p.height -= 1;", PIECES)
 
 
 def sound():
@@ -452,27 +438,31 @@ def reset():
     set_splash("on")
     set_workspaces(4)
     set_dock("bottom")
-    set_dock_hiding("dodgewindows")
-    set_bar_hiding("none")
+    set_dock_hiding("none")
     run("valcon-terminal", "reset")
     set_accent("theme")
-    set_theme("dark")
+    set_theme(DEFAULT)
     set_wallpaper("theme")
 
 
 def renew():
     """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
-    It has the bar and the dock of that time, and the older settings of its theme."""
-    layout = home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
-    if "org.kde.plasma.icontasks" not in layout.read_text():
-        return   # the user has taken the applications away
+    It has the bars of that time, and the older settings of its theme. So has a system after the update to
+    the bar in three pieces."""
+    older = plasma("""const has = (p, name) => p.widgets(name).length > 0;
+        const all = panels(), falcon = all.find(p => has(p, "com.cazonet.valcon.launcher"));
+        print(all.some(p => has(p, "org.kde.plasma.icontasks"))
+              || Boolean(falcon) && !has(falcon, "com.cazonet.valcon.tasks") && all.some(p => has(p, "com.cazonet.valcon.tasks")));""")
+    if older != "true":
+        return   # the user has taken the applications away, or moved the new bar
     name = current_theme()
-    set_theme(name if name in themes() else "dark")
+    # Dark was the theme that Valcon started with.
+    set_theme(name if name in themes() and name != "dark" else DEFAULT)
     state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
     state.mkdir(parents=True, exist_ok=True)
     shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
     plasma("""for (const p of panels()) {
-        if (p.widgets("com.cazonet.valcon.launcher").length || p.widgets("org.kde.plasma.icontasks").length) p.remove();
+        if (["com.cazonet.valcon.launcher", "com.cazonet.valcon.tasks", "org.kde.plasma.icontasks"].some(name => p.widgets(name).length)) p.remove();
     }
     loadTemplate("com.cazonet.valcon.bar");""")
 
@@ -509,12 +499,11 @@ def grouped_shortcuts():
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding, "performance": set_performance, "sound": set_sound,
+            "dock-hiding": set_dock_hiding, "performance": set_performance, "sound": set_sound,
             "splash": set_splash, "theme": set_theme,
             "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
            "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
-           "bar-hiding": lambda: bar("print(p.hiding);"),
            "performance": lambda: "on" if performance() else "off", "sound": lambda: "on" if sound() else "off",
            "splash": lambda: "on" if splash() else "off"}
 

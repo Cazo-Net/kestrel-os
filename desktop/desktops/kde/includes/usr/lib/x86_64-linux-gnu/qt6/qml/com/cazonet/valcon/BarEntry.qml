@@ -1,7 +1,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 
-// One entry of the dock: an icon. The active one stands on a lit card, and a mark shows an open window.
+// One entry of the dock: an icon. The active one stands on a lighter ground, and a mark shows an open window.
 MouseArea {
     id: entry
 
@@ -42,29 +42,23 @@ MouseArea {
         }
     }
 
-    Loader {
-        anchors { fill: parent; margins: 2 }
-        active: entry.active
-        sourceComponent: Card { radius: 13; cut: 0; warm: 0.32 }
-    }
     Rectangle {
-        anchors { fill: parent; margins: 2 }
-        radius: 13
-        visible: !entry.active && (entry.containsMouse || entry.activeFocus)
-        color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
+        anchors { fill: parent; margins: 5 }
+        radius: 10
+        color: Qt.alpha(Kirigami.Theme.textColor, entry.active ? 0.12 : entry.containsMouse || entry.activeFocus ? 0.07 : 0)
     }
     Rectangle {
         visible: entry.open || entry.active
         radius: 1.5
         x: entry.edge === Qt.RightEdge ? parent.width - width : entry.upright ? 0 : Math.round((parent.width - width) / 2)
         y: entry.edge === Qt.BottomEdge ? parent.height - height : entry.upright ? Math.round((parent.height - height) / 2) : 0
-        width: entry.upright ? 3 : 20
-        height: entry.upright ? 20 : 3
-        color: entry.active || entry.calling ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.35)
+        width: entry.upright ? 3 : 18
+        height: entry.upright ? 18 : 3
+        color: entry.active || entry.calling ? Kirigami.Theme.activeTextColor : Qt.alpha(Kirigami.Theme.textColor, 0.4)
     }
     LineIcon {
         id: icon
-        width: Math.round(Math.min(entry.width, entry.height) * 0.74 / 2) * 2
+        width: Math.round(Math.min(entry.width, entry.height) * 0.7 / 2) * 2
         height: width
         anchors.centerIn: parent
     }

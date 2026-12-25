@@ -3,15 +3,16 @@
 
 usage: generate.py OUTPUT_DIR
 
-For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, two wallpapers
-(SVG) and a global theme that ties them together. To add a theme, add a .toml file.
+For every NAME.toml this writes a color scheme, a Konsole profile, colors for code, its wallpapers
+(SVG) and a global theme that ties them together. To add a theme, add a .toml file. A theme whose
+[wallpaper] has only a name takes the picture of that name from wallpapers/generate.py.
 """
 import json
 import pathlib
 import sys
 import tomllib
 
-from drawing import FALCON, HEIGHT, WIDTH, mix, rgb, scene, svg
+from drawing import FALCON, HEIGHT, WIDTH, falcon_color, mix, rgb, scene, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -34,7 +35,7 @@ def toward_text(t, share):
 
 def line_falcon(t):
     """The wallpaper with the theme's name: a falcon of lines, without the surrounding svg element."""
-    u, accent = t["ui"], t["ui"]["accent"]
+    u, accent = t["ui"], falcon_color(t)
     ground = mix(u["view"], "#000000", .4) if t["dark"] else mix(u["window"], u["text"], .04)
     bright = mix(accent, "#FFFFFF", .38) if t["dark"] else mix(accent, "#000000", .12)
     # One line for every 10 pixels of a full HD screen. Inside the falcon they are thicker, most of
@@ -53,14 +54,16 @@ def line_falcon(t):
 
 
 def preview(t):
-    """The theme's wallpaper with a simple drawing of the bar, the dock and a window."""
+    """The theme's wallpaper with a simple drawing of the bar and a window."""
     u = t["ui"]
-    apps = "".join(f'<rect x="{1465 + i * 160}" y="1945" width="110" height="110" rx="30" fill="{u["accent"] if i == 0 else u["muted"]}"/>' for i in range(6))
+    apps = "".join(f'<rect x="{80 + i * 165}" y="1990" width="110" height="110" rx="30" fill="{falcon_color(t) if i == 0 else u["muted"]}"/>' for i in range(6))
     text = "".join(f'<rect x="1000" y="{900 + i * 150}" width="{w}" height="56" rx="16" fill="{c}"/>'
                    for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
-    return svg(scene(t["wallpaper"]) + f'''<rect width="{WIDTH}" height="70" fill="{u["window"]}"/>
-<rect x="1800" y="24" width="240" height="22" rx="11" fill="{u["muted"]}"/>
-<rect x="1410" y="1895" width="1020" height="210" rx="60" fill="{u["window"]}"/>
+    ground = scene(t["wallpaper"]) if "sky" in t["wallpaper"] else line_falcon(t)
+    bar = "".join(f'<rect x="{x}" y="1960" width="{w}" height="170" rx="46" fill="{u["window"]}" stroke="{toward_text(t, .2)}" stroke-width="6"/>'
+                  for x, w in ((30, 1040), (1720, 400), (3310, 500)))
+    return svg(ground + f'''{bar}
+<rect x="1800" y="2020" width="240" height="22" rx="11" fill="{u["text"]}"/><rect x="1840" y="2060" width="160" height="16" rx="8" fill="{u["muted"]}"/>
 {apps}<rect x="860" y="480" width="1900" height="1060" rx="50" fill="{u["view"]}" stroke="{toward_text(t, .2)}" stroke-width="8"/>
 <path d="M864 630 V530 A46 46 0 0 1 910 484 H2710 A46 46 0 0 1 2756 530 V630 Z" fill="{u["button"]}"/>
 <rect x="1650" y="545" width="320" height="26" rx="13" fill="{u["text"]}"/>
@@ -73,7 +76,7 @@ def color_scheme(t, scheme):
     header = toward_text(t, .016 if t["dark"] else .05)
     quiet = mix(u["muted"], u["text"], .55)
 
-    def group(name, background, alt, text=u["text"], muted=u["muted"], accent=u["accent"], link=ansi["blue"]):
+    def group(name, background, alt, text=u["text"], muted=u["muted"], accent=falcon_color(t), link=ansi["blue"]):
         values = {"BackgroundNormal": background, "BackgroundAlternate": alt,
                   "DecorationFocus": u["accent"], "DecorationHover": u["accent"],
                   "ForegroundNormal": text, "ForegroundInactive": muted, "ForegroundActive": accent,
@@ -104,8 +107,8 @@ def konsole(t, scheme):
     toward = "#FFFFFF" if t["dark"] else "#000000"
     text = ""
     for name, c in colors.items():
-        # The prompt and the falcon are bright yellow, so that has the theme's accent color.
-        bright = {"Background": c, "Color0": mix(c, u["muted"], .6), "Color3": u["accent"]}.get(name) or mix(c, toward, .3)
+        # The prompt and the falcon are bright yellow, so that has the color of the theme's falcon.
+        bright = {"Background": c, "Color0": mix(c, u["muted"], .6), "Color3": falcon_color(t)}.get(name) or mix(c, toward, .3)
         text += f"[{name}]\nColor={kde(c)}\n\n[{name}Intense]\nColor={kde(bright)}\n\n"
     write(f"konsole/{scheme}.colorscheme",
           text + f"[General]\nDescription=Valcon {t['name']}\nOpacity=1\nBlur=false\n")
@@ -162,8 +165,10 @@ def main():
         konsole(t, scheme)
         write(f"org.kde.syntax-highlighting/themes/{scheme}.theme", code(t))
         light = t["wallpaper"]["name"]
-        for folder, title, drawing in ((scheme, f"Valcon {t['name']}", line_falcon(t)),
-                                       (f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"]))):
+        drawings = [(scheme, f"Valcon {t['name']}", line_falcon(t))]
+        if "sky" in t["wallpaper"]:
+            drawings.append((f"Valcon{light}", f"Falcon {light.lower()}", scene(t["wallpaper"])))
+        for folder, title, drawing in drawings:
             write(f"wallpapers/{folder}/contents/images/3840x2160.svg", svg(drawing))
             write(f"wallpapers/{folder}/metadata.json", json.dumps({"KPlugin": {
                 "Authors": [{"Name": "CAZO NET"}], "License": "GPL-3.0-only", "Id": folder, "Name": title}}, indent=4) + "\n")

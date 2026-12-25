@@ -1,5 +1,5 @@
-// Valcon launcher: the falcon at the start of the bar. It opens the Start menu below
-// the bar, see Sheet.qml. The models for applications and search are Plasma's own.
+// Valcon launcher: the falcon at the start of the bar. It opens the Start menu
+// beside the bar, see Sheet.qml. The models for applications and search are Plasma's own.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -34,8 +34,8 @@ PlasmoidItem {
                 stop();
                 content.active = true;
                 look.active = true;
-                // Bars without Valcon's list of applications are from an older home folder.
-                if (!System.Shell.kept) System.Shell.renew();
+                // Bars without Valcon's list of applications, or with the falcon at the top, are from an older home folder.
+                if (!System.Shell.kept || Plasmoid.location === PlasmaCore.Types.TopEdge) System.Shell.renew();
             }
         }
     }
@@ -141,10 +141,11 @@ PlasmoidItem {
             value: Plasmoid.containment.screen
         }
 
-        Layout.minimumHeight: launcher.vertical ? 48 : -1
-        Layout.maximumHeight: launcher.vertical ? 48 : Infinity
-        Layout.minimumWidth: launcher.vertical ? -1 : 48
-        Layout.maximumWidth: launcher.vertical ? Infinity : 48
+        readonly property int room: Math.max(48, Math.min(64, launcher.vertical ? width : height))
+        Layout.minimumHeight: launcher.vertical ? room : -1
+        Layout.maximumHeight: launcher.vertical ? room : Infinity
+        Layout.minimumWidth: launcher.vertical ? -1 : room
+        Layout.maximumWidth: launcher.vertical ? Infinity : room
         hoverEnabled: true
         activeFocusOnTab: true
         Accessible.name: Plasmoid.title
@@ -158,27 +159,21 @@ PlasmoidItem {
         readonly property bool lit: containsMouse || activeFocus || window.visible
 
         Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha(Kirigami.Theme.textColor, compact.lit ? 0.08 : 0)
-        }
-        Rectangle {     // on the side of the screen's middle
-            visible: window.visible
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 2
-            color: Kirigami.Theme.highlightColor
+            anchors { fill: parent; margins: 5 }
+            radius: 10
+            color: Qt.alpha(Kirigami.Theme.textColor, window.visible ? 0.12 : compact.lit ? 0.07 : 0)
         }
         Valcon.LineIcon {
             anchors.centerIn: parent
-            width: Math.min(28, Math.round(Math.min(parent.width, parent.height) * 0.8))
+            width: Math.min(38, Math.round(Math.min(parent.width, parent.height) * 0.62))
             height: width
             line: "falcon"
-            color: Kirigami.Theme.highlightColor
+            color: Kirigami.Theme.activeTextColor
         }
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
             active: !window.visible   // it would cover the open menu
-            mainText: i18n("All apps")
+            mainText: i18n("Start")
             subText: i18n("Also opens with the Windows key")
         }
     }
@@ -218,7 +213,7 @@ PlasmoidItem {
         mainItem: Loader {
             id: content
             active: false
-            width: Math.min(780, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
+            width: Math.min(724, launcher.screen.width - (launcher.vertical ? launcher.width : 0))
             height: Math.min(launcher.screen.height - (launcher.vertical ? 0 : launcher.height), item?.high ?? 560)
             sourceComponent: Sheet {}
         }
