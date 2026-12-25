@@ -12,6 +12,9 @@
 # RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
+# SNAPSHOT   take Debian's packages as they were at this time, such as 20261224T000000Z, from Debian's
+#            archive of the past. With it, the same commit gives the same image, see README.md
+# PICTURES   a file to use as Debian's list of pictures of apps, instead of today's
 # APT_PROXY  optional HTTP proxy for package downloads, used only during the build
 set -eu
 
@@ -25,6 +28,17 @@ desktop=${DESKTOP:-kde}
 mirror=${MIRROR:-http://deb.debian.org/debian}
 security=${SECURITY:-http://deb.debian.org/debian-security}
 proxy=${APT_PROXY:-}
+snapshot=${SNAPSHOT:-}
+if [ -n "$snapshot" ]; then
+	mirror=http://snapshot.debian.org/archive/debian/$snapshot
+	security=http://snapshot.debian.org/archive/debian-security/$snapshot
+fi
+# Where the finished system gets Debian's packages. finish-apt.sh puts these in place of a snapshot.
+final=http://deb.debian.org/debian
+final_security=http://deb.debian.org/debian-security
+[ -z "$snapshot" ] || { final=$mirror; final_security=$security; }
+# The time that everything made by this build carries: that of the commit, not of the day of the build.
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%ct)}"
 suite=trixie
 
 [ "$(id -u)" = 0 ] || { echo "build.sh needs root, to create the build chroot" >&2; exit 1; }
@@ -46,12 +60,20 @@ trap 'exit 1' INT TERM
 
 cleanup
 mkdir -p "$out"
-if [ ! -f "$builder/.ready" ]; then
+# The compilers have to be from the same time as well.
+if [ "$(cat "$builder/.ready" 2>/dev/null || echo none)" != "$snapshot" ]; then
 	cleanup
 	rm -rf --one-file-system "$builder"
 	http_proxy=$proxy debootstrap --variant=minbase --keyring="$keyring" \
 		"$suite" "$builder" "$mirror" "$(ls /usr/share/debootstrap/scripts/$suite 2>/dev/null || echo /usr/share/debootstrap/scripts/sid)"
-	touch "$builder/.ready"
+	echo "$snapshot" > "$builder/.ready"
+fi
+# So do the packages that were compiled with them. The attack surface tools have a build of their own.
+if [ "$(cat "$out/snapshot" 2>/dev/null)" != "$snapshot" ]; then
+	for dir in "$out"/*/; do
+		case $dir in "$builder/" | "$out/tools/") ;; *) rm -f "$dir"*.deb "$dir"built-from ;; esac
+	done
+	echo "$snapshot" > "$out/snapshot"
 fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
@@ -84,8 +106,7 @@ in_builder "lb config \
 	--archive-areas 'main non-free-firmware' \
 	--mirror-bootstrap '$mirror' --mirror-chroot '$mirror' \
 	--mirror-chroot-security '$security' \
-	--mirror-binary http://deb.debian.org/debian \
-	--mirror-binary-security http://deb.debian.org/debian-security \
+	--mirror-binary '$final' --mirror-binary-security '$final_security' \
 	${proxy:+--apt-http-proxy '$proxy'} \
 	--apt-recommends false \
 	--backports true \
@@ -104,6 +125,8 @@ in_builder "lb config \
 c=$work/config
 mkdir -p "$c/archives"
 cp "$here"/common/archives/* "$c/archives/"
+# Debian's lists say how long they are valid. Those of the past no longer are. finish-apt.sh takes this out again.
+[ -z "$snapshot" ] || echo 'Acquire::Check-Valid-Until "false";' > "$c/archives/snapshot.conf"
 cp "$here/bootloader/kernels.hook.binary" "$c/hooks/normal/0100-valcon-kernels.hook.binary"
 for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here/desktops/$desktop" "$here/inspector" "$here/sandbox" "$here/privacy" "$here/settings" "$here/apps" "$here/graphics" "$here/gaming" "$here/security" "$here/setup"; do
 	cp "$part/packages.list" "$c/package-lists/$(basename "$part").list.chroot"
@@ -115,6 +138,7 @@ for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+[ -z "$snapshot" ] || sed -i "s,^URIs: http://deb.debian.org/debian$,URIs: $mirror," "$c/includes.chroot/etc/apt/sources.list.d/valcon-firmware.sources"
 # What has to be compiled of our own apps: the traffic counter of Valcon Monitor, Valcon Files
 # and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
@@ -132,9 +156,16 @@ find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
 # Where Debian's pictures of apps are today, for Valcon Store. The signed list in the release still
 # has their old addresses. Only addresses are taken from this one, and without it those pictures are missing.
 mkdir -p "$c/includes.chroot/usr/share/valcon-store"
-curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
-	"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
-	{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
+if [ -n "${PICTURES:-}" ]; then
+	cp "$PICTURES" "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"
+else
+	curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
+		"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
+		{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
+fi
+# Debian changes this list about once a month and keeps no old ones, so whoever builds the image again needs this copy.
+rm -f "$out/pictures.yml.xz"
+cp "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" "$out/" 2>/dev/null || true
 
 # ClamAV with fixes that Debian 13 does not have yet, see inspector/clamav/build.sh. The
 # packages are kept in output-desktop/clamav/ for the next build.
@@ -298,7 +329,7 @@ if [ -f "$here/desktops/$desktop/downloads.txt" ]; then
 		cp "$f" "$work/part/downloads/"
 	done < "$here/desktops/$desktop/downloads.txt"
 fi
-in_builder "part/prepare.sh config/includes.chroot"
+in_builder "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH part/prepare.sh config/includes.chroot"
 
 # Start menu: live-build's own GRUB files with our theme and menu in place of its own.
 mkdir -p "$c/bootloaders"
@@ -309,9 +340,22 @@ cp "$c/bootloaders/grub-pc/live-theme/screen.png" "$c/bootloaders/grub-pc/splash
 cp "$here/bootloader/"*.cfg "$c/bootloaders/grub-pc/"
 sed -i "s/@VERSION@/$version/g" "$c/bootloaders/grub-pc/grub.cfg"
 
+# Valcon's update source turns itself on at the first "apt update" that reaches CAZO's server. Not while the image
+# is built, or the image would depend on that. finish-apt.sh takes this out again.
+mkdir -p "$c/includes.chroot/var/lib/valcon"
+touch "$c/includes.chroot/var/lib/valcon/updates-auto-enabled"
+
+# Names what goes into this image, see storage/hooks/. The model has its checksum in models.toml.
+(cd "$c" && find includes.chroot hooks package-lists packages.chroot bootloaders \( -type f ! -name '*.gguf' -o -type l \) | LC_ALL=C sort |
+	tar -c --no-recursion --mtime=@0 --owner=0 --group=0 --numeric-owner -T - | sha256sum | cut -c1-64) > "$work/image-id"
+mv "$work/image-id" "$c/includes.chroot/usr/share/valcon/image-id"
+
 # zstd unpacks several times faster than live-build's default, xz. The larger blocks make up
 # for the size.
-in_builder "MKSQUASHFS_OPTIONS='-b 256K' lb build" 2>&1 | tee "$out/build.log"
+# These are the steps of "lb build", with one of our own before the system is packed.
+cp "$here/finish-apt.sh" "$work/"
+in_builder "export SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH MKSQUASHFS_OPTIONS='-b 256K'
+	lb bootstrap && lb chroot && sh finish-apt.sh chroot '$snapshot' && lb installer && lb binary && lb source" 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
 [ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
@@ -320,4 +364,10 @@ iso=$out/valcon-desktop-$version-amd64.iso
 mv "$work/valcon-desktop-amd64.hybrid.iso" "$iso"
 cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 (cd "$out" && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256")
+# What somebody needs to know to build the same image again, see README.md.
+{
+	echo "commit $(git -C "$top" rev-parse HEAD)$(git -C "$top" diff --quiet HEAD -- || echo ' with changes')"
+	echo "DESKTOP=$desktop TOOLS=${TOOLS:-0} AI=${AI:-0} RECON=${RECON:-0} SNAPSHOT=$snapshot"
+	(cd "$out" && sha256sum "$(basename "$iso")" $(ls pictures.yml.xz */*.deb 2>/dev/null))
+} > "$out/built-from.txt"
 ls -lh "$iso"

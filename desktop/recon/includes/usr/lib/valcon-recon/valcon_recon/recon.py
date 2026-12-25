@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, no_header, pace
+from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, harmless, no_header, pace, tries_a_list
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -25,13 +25,27 @@ SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
-NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
 NO_ANSWER = "the DNS servers gave no answer"
 REFUSED = "slowed or blocked the scan"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
 # What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
 SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
+
+# What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
+USUAL = {"1099": "Java RMI", "1521": "Oracle Database", "1883": "MQTT", "2049": "NFS", "2181": "ZooKeeper", "2375": "Docker", "2376": "Docker", "2379": "etcd",
+         "4369": "Erlang's port mapper", "4848": "GlassFish", "5555": "Android Debug Bridge", "5601": "Kibana", "5672": "RabbitMQ", "5984": "CouchDB",
+         "5985": "Windows Remote Management", "5986": "Windows Remote Management", "6000": "an X11 screen", "6066": "Spark", "6379": "Redis", "6443": "Kubernetes",
+         "7001": "WebLogic", "7474": "Neo4j", "8086": "InfluxDB", "8089": "Splunk", "8123": "ClickHouse", "8161": "ActiveMQ", "8200": "Vault", "8291": "MikroTik",
+         "8500": "Consul", "8834": "Nessus", "8983": "Solr", "9042": "Cassandra", "9090": "Prometheus", "9092": "Kafka", "9200": "Elasticsearch",
+         "9300": "Elasticsearch", "10250": "Kubernetes (kubelet)", "10255": "Kubernetes (kubelet)", "11211": "memcached", "11434": "Ollama", "15672": "RabbitMQ",
+         "27017": "MongoDB", "61616": "ActiveMQ"}
+
+
+def asked_for(saved):
+    """The ports and checks of a saved scan. An older Recon, after an undo, reads only the first two."""
+    asked = saved.get("asked")
+    return asked and [*asked[:2], *(["exposed"] if saved.get("exposed") else [])]
 
 
 @dataclass(frozen=True)
@@ -50,10 +64,15 @@ SECOND = [Stage("ports", "Ports", "naabu", "connects to common ports of each hos
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
+LISTS = Stage("lists", "Checks", "nuclei", "runs the checks that try a list")
 LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
-DEPTHS = {   # what the last stage tries
-    "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
+# Checks for services that anyone can use without a login. Nuclei files them under other tags than "quick" asks for, or as low or info.
+OPEN = ("couchdb-adminparty", "elasticsearch", "jenkins-script", "kafka-topics-list", "memcached-stats", "nfs-v3-exposed", "rsync-list-modules",
+        "unauth-mqtt-broker", "unauthenticated-jenkins", "x11-unauth-access")
+DEPTHS = {   # what the last stage tries. -severity, -tags and -id would all have to fit at once, so "quick" is one condition
+    "quick": ["-tc", "severity in ('critical','high','medium') && regex('[[ ](exposure|misconfig|kev)[] ]', tags)"      # tags look like [a b c] here
+                     f" || id in ({','.join(map(repr, OPEN))})"],
     "full": ["-severity", "critical,high,medium,low,info"]}
 
 
@@ -69,6 +88,12 @@ def without(network, excluded):
                 kept += part.address_exclude(out)
         parts = kept
     return parts
+
+
+def usual(port, p):
+    """What is usually behind a port, if the scan could not tell what this one is. Only a hint."""
+    known = p.get("title") or p.get("product") or p.get("tech") or p.get("service", "http") not in ("http", "https")
+    return None if known else USUAL.get(port)
 
 
 @functools.lru_cache(1 << 16)     # the window sorts all hosts at every change
@@ -119,7 +144,7 @@ class Recon:
             kinds = [tuple(findings.kind(i)) for i in self.issues]
             self.several = {k for k, n in collections.Counter(kinds).items() if n > 1}
             self.done, self.left_out = saved["done"], saved["left_out"]
-            self.asked = saved.get("asked")
+            self.asked = asked_for(saved)
 
     def clear(self):
         self.started = None
@@ -136,6 +161,7 @@ class Recon:
         self.skipped = []     # web servers that stopped answering during the checks
         self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
         self.ended = "done"   # how the checks ended
+        self.first = "done"   # and the part of them that ran before
         self.asks = []        # the web servers whose front page is asked for again
         self.unseen = ""      # why that didn't work
         self.at = None        # address -> the hosts that have it, once a port is reported
@@ -146,7 +172,8 @@ class Recon:
     def save(self):
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
-                                   "done": self.done, "left_out": self.left_out, "asked": self.asked}, indent=1, ensure_ascii=False))
+                                   "done": self.done, "left_out": self.left_out, "asked": self.asked and self.asked[:2],
+                                   "exposed": bool(self.asked) and "exposed" in self.asked}, indent=1, ensure_ascii=False))
         tmp.replace(self.path)
 
     # Starting
@@ -245,10 +272,16 @@ class Recon:
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
         # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
         # Redirects stay off. With -fhr it compares them with the Host header that a check sends, which can name another machine.
-        # -egm is for BLOCKED.
+        # -egm is for BLOCKED. A check that tries a list and stops at the first match would also stop at the first refusal, so
+        # those run by themselves before it, without BLOCKED.
+        lists = ",".join(tries_a_list())
+        if stage.key == "lists":
+            which, web, rest = ["-id", lists], web if lists else [], []
+        else:
+            which = [*(["-eid", lists] if lists else []), "-t", BLOCKED, "-egm"]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
-                 "-t", TEMPLATES, "-t", BLOCKED, "-egm", "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
+                 *harmless(), *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
+                 "-t", TEMPLATES, *which, "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM
 
@@ -356,13 +389,13 @@ class Recon:
             self.lost += text.startswith("{")
             if stage.key == "names" and (said := SOURCE.fullmatch(text)):
                 self.sources.append((int(said[2]), int(said[3])))
-            elif stage.key == "checks" and (said := SKIPPED.match(text)):
+            elif stage.tool == "nuclei" and (said := SKIPPED.match(text)):
                 self.skip(said[1])
             return []
         if not isinstance(r, dict):
             return []
         try:
-            return getattr(self, "on_" + stage.key)(r)
+            return self.on_checks(r, stage.key) if stage is LISTS else getattr(self, "on_" + stage.key)(r)
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ScopeError):
             return []  # a line that is not a result, or a host that is not approved
 
@@ -493,7 +526,7 @@ class Recon:
                 self.blocked[where] = 0
         return []
 
-    def on_checks(self, r):
+    def on_checks(self, r, key="checks"):
         if "percent" in r and "template-id" not in r:
             self.percent = min(100, int(r["percent"]))
             return []
@@ -513,7 +546,7 @@ class Recon:
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
-            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
+            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get(key),
             "matched": [line(r["matcher-name"], 100)] if r.get("matcher-name") else [], "numbers": numbers,
             "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
         return [name]
@@ -542,8 +575,12 @@ class Recon:
             result = "none of the public sources could be reached"
         if result == "done" and self.lost:
             result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
+        if stage.key == "lists":
+            self.first = result
+            if result not in ("done", "nothing to do"):
+                self.done["checks"] = result
         if stage.key == "checks":
-            self.ended = result
+            self.ended = self.first if result == "done" and self.first != "nothing to do" else result
             result = self.checked()
         self.done[stage.key] = result
         if stage.key == "look":     # what it saw is about the checks
@@ -591,7 +628,7 @@ class Recon:
         old = self.before[1]
         if not old or self.done.get("dns") != "done":
             return {}, ""
-        hosts, done, asked = old["hosts"], old["done"], old.get("asked")
+        hosts, done, asked = old["hosts"], old["done"], asked_for(old)
         found = {}
         names = done.get("names") == self.done.get("names")
         same = {k: done.get(k) == "done" == self.done.get(k) and asked is not None and asked == self.asked for k in ("ports", "web", "checks")}

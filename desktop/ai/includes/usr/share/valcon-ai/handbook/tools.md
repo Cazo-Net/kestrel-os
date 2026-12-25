@@ -195,7 +195,7 @@ Checks for thousands of known weaknesses. Each check is a small text file, a tem
 - `nuclei -u https://example.com -id CVE-2021-41773`: One check.
 - `nuclei -tl -tags wordpress`: List checks, without running them.
 - `nuclei -l web.txt -jsonl -o leads.jsonl`: Results for other programs.
-- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,bruteforce,default-login`. Valcon Recon always does something like that.
+- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,intrusive,instrusive,brute-force,bruteforce,default-login -eid /usr/share/valcon-ai/checks-left-out.txt`. The file names checks that change something, such as writing a file or creating an account. Valcon Recon and the assistant always leave all of these out.
 - Hidden callbacks are off. To find some weaknesses, Nuclei uses public servers, which then see your client's host names. `NUCLEI_CALLBACKS=1 nuclei …` turns that on. `-iserver` names a server of your own.
 - Newer checks. Valcon brings version 10.5.4 in `/usr/share/nuclei-templates`. To use newer ones, keep them in your own folder
 ```

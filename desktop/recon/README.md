@@ -12,7 +12,9 @@ Use it only on systems that you have written permission to test.
 2. **Your approval.** Recon lists the hosts it would test and what each step does. You choose the hosts, the depth and
    the speed. Nothing goes further without your yes.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, httpx finds and describes the web servers, fingerprintx names the other services, and Nuclei
-   checks for known weaknesses.
+   checks for known weaknesses. The quick checks also look for databases, message brokers and screens that anyone can use without a login.
+   When no program can name a service, the host's panel says what usually is on that port.
+   The checks that try a list run first, by themselves, because a server's refusal would end them early otherwise.
    After the checks httpx asks for each front page once more. If a server slowed or blocked the scan, or stopped answering, Recon names it and says
    that the checks are not complete. Ask the client to let this computer through, or scan again with fewer requests a second. Recon never tries to get round a block.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
@@ -42,6 +44,8 @@ mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of 
   lists that address.
 - Checks that Nuclei tags as able to crash a service, guess passwords or try default logins are always left out, and
   so are its public callback servers.
+- Checks that change something at the client are left out as well, also in a full scan. Nuclei has no tag for most of them, so
+  `/usr/share/valcon-ai/checks-left-out.txt` names them, with what they do. Run one by hand if your client agrees to it.
 - Checks that contact another company, for example to try a key that they found on the client's page, are left out too.
 - Each client has a separate workspace. A scan runs in a sandbox that holds the programs, its own list of targets and a
   home folder for this client. It cannot see other clients, your files or the findings. A program that gets one of your
@@ -209,6 +213,8 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - Quick checks at 50 requests a second need several minutes for each host. The full set takes hours.
 - One approved network can have at most 1,024 addresses. Split a larger one in `scope.toml`.
 - UDP ports are not scanned.
+- FTP that lets anyone in as "anonymous" is named as FTP, but not reported: Nuclei files that check under default logins, which Recon leaves out.
+- Nuclei's checks for open X11 and MQTT can miss one now and then, because two of its timers end at the same moment.
 - Of a name with several addresses, Naabu scans one. An address that has a name is tested under that name, unless the scope lists the address itself.
 - Names are looked up again when you approve, and every scanner is held to the addresses found then. One that starts to point
   elsewhere during the test is not followed, and not noticed.

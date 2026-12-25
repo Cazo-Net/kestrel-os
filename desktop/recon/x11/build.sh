@@ -13,6 +13,7 @@ dir=$(realpath "$1")
 out=$2
 version=0.8.3-1~valcon1
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+export SOURCE_DATE_EPOCH=1798000000	# fixed file times, so that every build gives the same package
 [ "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" = trixie ] || { echo "Needs Debian 13" >&2; exit 1; }
 
 apt-get update

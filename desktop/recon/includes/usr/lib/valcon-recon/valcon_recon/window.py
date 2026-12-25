@@ -26,7 +26,7 @@ from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, label, mark, surface, ui
 from .map import STATES, Map
-from .recon import AGAIN, CAZO, FIRST, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name
+from .recon import AGAIN, CAZO, FIRST, LISTS, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name, usual
 from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
@@ -1022,7 +1022,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             form.addRow(name, w)
         self.add(form)
         self.add(label("Quick looks for exposed files, unsafe settings and weaknesses that are being exploited now. "
-                                   "Checks marked as able to crash services or guess passwords are always left out.", "small"))
+                                   "Checks that could crash a service, change something or guess passwords are always left out. "
+                                   "The list is in /usr/share/valcon-ai/checks-left-out.txt, so you can run one by hand.", "small"))
         self.yes = button("", self.approve, main=True)
         # A click meant for something else must not approve it.
         self.yes.setEnabled(False)
@@ -1053,7 +1054,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.problem(e)
             return
         self.picked = ("host", "")
-        self.follow([AGAIN, *SECOND, LOOK])
+        self.follow([AGAIN, *SECOND[:-1], LISTS, SECOND[-1], LOOK])
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
@@ -1101,6 +1102,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             rest = [label(t, "muted", True) for t in (p.get("title"), p.get("product"), ", ".join(p.get("tech", []))) if t]
             if "status" in p:
                 rest.insert(0, label(f"Answers with status {p['status']}", "small"))
+            if hint := usual(port, p):
+                rest.append(label(f"Usually {hint}, going by the port's number", "muted", True))
             self.add(card(label(title, "strong"), *rest))
 
     def show_rules(self):
@@ -1249,7 +1252,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         counts = r.counts()
         waiting = self.waiting()
         for s in STAGES:
-            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage is LOOK and s.key == "checks") and self.runner is not None
+            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage in (LISTS, LOOK) and s.key == "checks") and self.runner is not None
             done = r.done.get(s.key)
             state = "running" if running else "failed" if done not in (None, "done", "nothing to do", "stopped") else done or "idle"
             text = ("Running" + (f", {r.percent}%" if r.percent is not None else "") if running else
@@ -1266,7 +1269,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         busy = []
         if self.runner:
             key = self.stage.key
-            busy = [n for n in r.hosts if (key == "dns" and r.hosts[n]["state"] == "found") or (self.stage in SECOND and r.testable(n))]
+            busy = [n for n in r.hosts if (key == "dns" and r.hosts[n]["state"] == "found") or (self.stage in (*SECOND, LISTS) and r.testable(n))]
         if all_of_it:
             self.map.refresh(busy)
             self.fill_tables()

@@ -6,6 +6,7 @@ game needs can't break another. Nothing here changes a game or its anti-cheat.
 """
 import contextlib
 import csv
+import hashlib
 import json
 import os
 import pathlib
@@ -47,9 +48,26 @@ HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|r
 INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?|x64|x86(?:_64)?|release|retail", re.I)
 # How games end that crash, as umu tells it: the last two digits of Windows' own number, such as 0xC0000005 for a wrong use of memory.
 CRASHED = {3, 5, 9, 29, 148}
+MISSING = 53  # the same for 0xC0000135: a part of Windows that the game needs isn't there
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
 
 
+def media(*codes):
+    """Kinds of video as Windows writes them down: "vids", then the four letters in an address that is the same for all."""
+    same = bytes.fromhex("00001000800000aa00389b71")
+    return "hex:" + b"".join(b"vids" + same + code + same for code in codes).hex(",")
+
+
+# What this version of Proton leaves out or sets badly, each tried with it. Look at them again when VERSION changes.
+SETTINGS = {
+    # It shows Windows' usual font as Times, and has nothing for the one of terminals.
+    r"HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements": {**dict.fromkeys(("Segoe UI", "Segoe UI Semibold"), '"Arial"'), "Consolas": '"Lucida Console"'},
+    # Java draws its text without any contrast if there is no number for that.
+    r"HKEY_CURRENT_USER\Control Panel\Desktop": {"FontSmoothingGamma": "dword:00000578"},
+    # Its decoder for MPEG-4 knows these names, but doesn't tell. Without them, intros in XviD or DivX end in an error.
+    **{rf"HKEY_LOCAL_MACHINE\Software\Classes\{part}MediaFoundation\Transforms\2d709e52-123f-49b5-9cbc-9af5cde28fb9": {
+        "InputTypes": media(b"M4S2", b"MP4S", b"MP4V", b"mp4v", b"XVID", b"DIVX", b"DX50", b"FMP4")} for part in ("", "Wow6432Node\\")},
+}
 since = None  # when a program of the game that runs was first seen
 
 
@@ -174,7 +192,7 @@ class Game:
         self.folder, self.note = folder, folder / "valcon-game.json"
         told = json.loads(self.note.read_text())
         self.name, self.setup, self.start = str(told["name"]), told.get("setup"), told.get("start")
-        self.played = float(told.get("played", 0))
+        self.played, self.settings = float(told.get("played", 0)), told.get("settings")
 
     @property
     def key(self):
@@ -183,13 +201,14 @@ class Game:
     def save(self, **changes):
         vars(self).update(changes)
         new = self.note.with_suffix(".new")
-        new.write_text(json.dumps({name: getattr(self, name) for name in ("name", "setup", "start", "played")}, indent=2) + "\n")
+        new.write_text(json.dumps({name: getattr(self, name) for name in ("name", "setup", "start", "played", "settings")}, indent=2) + "\n")
         new.replace(self.note)
 
     def helper(self, name):
         """True if this program doesn't start the game. The game's own name says nothing, such as Crash Bandicoot's."""
-        own = r"[\W_]*".join(re.escape(sign) for sign in self.name if sign.isalnum())  # files often leave out the spaces
-        return bool(HELPERS.search(re.sub(own, "", name, flags=re.I)))
+        signs = [re.escape(sign) for sign in self.name if sign.isalnum()]
+        own = r"[\W_]*".join(signs)  # files often leave out the spaces
+        return bool(HELPERS.search(re.sub(own, "", name, flags=re.I) if len(signs) > 2 else name))  # N++ would hide the n in unins000
 
     def programs(self):
         """What the game's installer has put there to start, as names with their files."""
@@ -316,6 +335,22 @@ def forget_unfinished(folder):
             changed.replace(note)
 
 
+def set_up(game):
+    """Put SETTINGS into the game's Windows, which Proton makes now if it isn't there yet. A new version of Proton sets some of them back."""
+    lines = [line for key, values in SETTINGS.items() for line in ("", f"[{key}]", *(f'"{name}"={value}' for name, value in values.items()))]
+    text = "\r\n".join(["REGEDIT4", *lines, ""])
+    done = f"{versions()[0].name} {hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    if game.settings == done:
+        return
+    with contextlib.suppress(OSError):  # the disk is full. The game may start all the same
+        file = game.folder / "valcon-settings.reg"
+        file.write_text(text, newline="")
+        code = subprocess.run([str(UMU), "regedit", "/S", str(file)], env=environment(game.folder), stdin=subprocess.DEVNULL).returncode
+        file.unlink()
+        if not code and (game.folder / "user.reg").exists():  # umu ends with 0 also when nothing has started
+            game.save(settings=done)
+
+
 def show(file, told):
     """Add to what Proton is told that Valve's container has to show the game all of its files, wherever they are. By itself it shows
     this account's home and the usual places for other disks. From elsewhere, such as /games, it shows only the folder of the program that
@@ -346,6 +381,9 @@ def run(links):
     closed.unlink(missing_ok=True)
     if installs:
         forget_unfinished(game.folder)
+    set_up(game)
+    if closed.exists():
+        return 0
     place = pathlib.Path(file).parent
     code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers, look)
     if installs:

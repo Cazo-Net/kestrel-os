@@ -115,7 +115,7 @@ TOOLS = {
     "nuclei": Tool(
         "Check web servers and services for known weaknesses.",
         "Sends test requests for known weaknesses. This is active testing.",
-        ["-l", "{list}", "-rl", "{rate}", "-ni", "-dr", "-etags", "dos,fuzz,intrusive", *PD],
+        ["-l", "{list}", "-rl", "{rate}", "-ni", "-dr", *PD],
         {"severity": Option("critical, high, medium, low or info", "-severity",
                             r"(critical|high|medium|low|info)(,(critical|high|medium|low|info))*"),
          "tags": Option("subjects such as cve,tls,exposure", "-tags", NAMES),
@@ -265,9 +265,11 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
     if rules and name == "nuclei":
         at = argv.index("-rl")
         argv[at:at + 2] = program.pace(rate)
-        argv[argv.index("-etags") + 1] += ",default-login,brute-force,bruteforce"  # programs forbid guessing passwords, and it can lock accounts
     if name == "nuclei":
-        argv += program.elsewhere()
+        argv += [*program.harmless(), *program.elsewhere()]
+        if kind := program.left_out(chosen.get("id", "")):
+            raise ToolError(f"Valcon doesn't run the check {chosen['id']}, because it {kind}. The tester can run it by hand, "
+                            "if the client agrees to that")
     if header and tool.web:
         if name == "nuclei":
             argv += program.no_header()

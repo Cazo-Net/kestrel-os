@@ -18,7 +18,7 @@ python3 "$part/light/generate.py" "$out"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"
-oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
+oggenc -Q -q 5 -s 1 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
 
 # The falcon as a line icon, for the bar
 install -D -m 644 art/logo.svg "$out/usr/share/valcon/lines/falcon.line.svg"

@@ -3,6 +3,34 @@
 set -e
 systemctl disable postgresql.service
 
+# Installing it made a database with a random number of its own and a random secret, the same in every
+# copy of this image. Each copy makes its own instead, when the database starts for the first time, with
+# the settings in /etc/postgresql that Debian made here. Those belong to the text form that they name.
+rm -r /var/lib/postgresql/17/main
+grep -q "^lc_messages = 'C.UTF-8'" /etc/postgresql/17/main/postgresql.conf
+install -d /etc/systemd/system/postgresql@17-main.service.d
+cat > /etc/systemd/system/postgresql@17-main.service.d/valcon-own-database.conf <<-'END'
+	[Service]
+	ExecStartPre=/usr/lib/valcon/own-database
+END
+install -d /usr/lib/valcon
+cat > /usr/lib/valcon/own-database <<-'END'
+	#!/bin/sh
+	# Make this computer's own, empty database, as Debian's pg_createcluster does. Before its first start.
+	set -e
+	data=/var/lib/postgresql/17/main
+	[ ! -e "$data" ] || exit 0
+	# Under another name until it is complete, in case the computer turns off in between.
+	rm -rf "$data.new"
+	cd /
+	runuser -u postgres -- /usr/lib/postgresql/17/bin/initdb -D "$data.new" --locale=C.UTF-8 \
+		--auth-local=peer --auth-host=scram-sha-256 --no-instructions
+	# The settings are in /etc/postgresql.
+	rm "$data.new/postgresql.conf" "$data.new/pg_hba.conf" "$data.new/pg_ident.conf"
+	mv "$data.new" "$data"
+END
+chmod 755 /usr/lib/valcon/own-database
+
 # The database brought Debian's default certificate. Its private key was made during this
 # build, so every copy of the image would share it. Each copy makes its own when it starts.
 rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem

@@ -153,6 +153,7 @@ Programs from the store and these commands are the same packages.
 - `sudo apt update`: Look for new versions.
 - `sudo apt upgrade`: Install them.
 - `apt search WORD`: Find a program. `apt show NAME` tells more about it.
+- `sudo apt install NAME/trixie-backports`: Add the newer version from Debian's backports. With `-t trixie-backports` you get Debian 13's version in Valcon.
 - `sudo apt install NAME`: Add it. This also works with a file: `sudo apt install ./file.deb`.
 - `sudo apt remove NAME`: Remove it. `purge` also removes its settings for the whole computer.
 - `sudo apt autoremove`: Remove what nothing needs any more.

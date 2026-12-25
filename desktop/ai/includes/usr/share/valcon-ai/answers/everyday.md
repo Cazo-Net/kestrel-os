@@ -201,8 +201,13 @@ No. Valcon starts and installs with Secure Boot on or off, so leave it on. Two t
 - Hibernate works only with Secure Boot off. Normal sleep doesn't need that.
 To see if it is on, open Valcon Settings, Security, Safety check. You change it in the computer's own firmware settings, not in Valcon. If Windows is on the disk with BitLocker, save its recovery key before you change it, because Windows can ask for it.
 
+## I forgot my vault password
+Keywords: forgot vault password, recover vault password, reset vault password, lost password of valcon vault, open vault without password, locked out of vault, forgotten
+Nobody can recover it, neither Valcon nor CAZO NET. Without the password, what is in that vault stays closed, and an older copy in a backup needs the password that it had then.
+Before you give up, try the keyboard language and Caps Lock, and look where you keep other passwords. Your other vaults have passwords of their own and still open. Don't delete the vault while you may still remember it.
+
 ## How do I delete a vault?
-Keywords: delete vault, remove vault, erase vault, get rid of vault, old vault, destroy vault, delete vault without password, forgot vault password start over, vault folder, empty vault
+Keywords: delete vault, remove vault, erase vault, get rid of vault, old vault, destroy vault, delete vault without password, vault folder, empty vault
 Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. Valcon Vault has no button for it, but a vault is a folder:
 - Lock the vault or close Valcon Vault.
 - In Valcon Files, open `Vaults` in your home folder and delete the folder with the vault's name. You don't need the password for this. Then empty the trash.

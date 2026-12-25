@@ -30,7 +30,8 @@ MEANINGS = {    # what a severity says, and how soon to act
     "medium": ("The harm is limited, or it takes special conditions.", "Within weeks"),
     "low": ("Little harm by itself. It helps with other attacks.", "With the next planned work"),
     "info": ("Not a weakness by itself, but good to know.", "No date")}
-DEPTHS = {"quick": "The checks looked for exposed files, unsafe settings and weaknesses that are being exploited now, of medium severity or higher.",
+DEPTHS = {"quick": "The checks looked for exposed files, unsafe settings and weaknesses that are being exploited now, of medium severity or higher, "
+                   "and for services that anyone can use without a login.",
           "full": "The checks were the full set, for all severities."}
 
 RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
@@ -221,7 +222,7 @@ def body(space, recon, summary, brand, shots=None, pages=None):
                 table(["Severity", "Meaning", "When to fix it"], [[chip(k), *MEANINGS[k]] for k in SEVERITIES], [15, 53, 32])]
 
     out.append("<h1>Limits</h1><p>This report describes the systems as they were when the runs below took place. Automated checks find known "
-               "weaknesses only, and checks that could crash a service or lock an account were left out. UDP ports were not scanned.</p>")
+               "weaknesses only, and checks that could crash a service, change something or log in with default passwords were left out. UDP ports were not scanned.</p>")
     unfinished = [f"{x.title}: {recon.done.get(x.key, 'not run')}" for x in STAGES if recon.done.get(x.key) not in ("done", "nothing to do")]
     if unfinished:
         out.append(f"<p><b>Not complete.</b> {text('; '.join(unfinished), 1500)}. There may be more to find.</p>")

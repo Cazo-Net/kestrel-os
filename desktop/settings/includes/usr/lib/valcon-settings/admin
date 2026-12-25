@@ -37,6 +37,7 @@ PROXY = pathlib.Path("/etc/apt/apt.conf.d/98valcon-proxy")
 SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .conf in it
 LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
+JOURNAL = "/var/lib/dpkg/updates"
 HOSTS = pathlib.Path("/etc/hosts")
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
 LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
@@ -220,10 +221,14 @@ def updates(what):
         run("apt-get", "clean")
         return
     # Keep the owner's own changes to configuration files.
-    in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
-            "--with-new-pkgs", "upgrade")
-    if os.access(OLDER_LINUX, os.X_OK):
-        run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own
+    if any(name.isdigit() for name in os.listdir(JOURNAL)):     # an update was cut off, and apt does nothing before that is finished
+        run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False)
+    try:
+        in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                "--with-new-pkgs", "upgrade")
+    finally:     # also after an error: it removes old versions of Linux, which may have filled the disk
+        if os.access(OLDER_LINUX, os.X_OK):
+            run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own
 
 
 def auto_updates(state):

@@ -137,7 +137,7 @@ class ToolsTest(unittest.TestCase):
         argv, targets = self.build("nuclei", ["www.example.com"], ["severity=high,critical"])
         self.assertEqual(argv[:3], ["nuclei", "-l", "/tmp/list"])
         self.assertIn("-ni", argv)
-        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")  # "-eid" follows where Nuclei's checks are installed
+        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")
         self.assertEqual(targets, ["www.example.com"])
         argv, _ = self.build("ffuf", ["www.example.com"])
         self.assertIn("https://www.example.com/FUZZ", argv)
@@ -178,7 +178,22 @@ class ToolsTest(unittest.TestCase):
                 (pathlib.Path(folder) / f"{name}.yaml").write_text(text.format(name))
             self.assertEqual(program.elsewhere(), ["-eid", "key,name"])
             argv = self.build("nuclei", ["https://example.com"])[0]
-        self.assertEqual(argv[argv.index("-eid") + 1], "key,name")
+        self.assertIn("key,name", argv)
+
+    def test_no_check_changes_something(self):
+        argv = self.build("nuclei", ["example.com"])[0]
+        self.assertEqual(argv[argv.index("-eid") + 1], program.LEFT_OUT)
+        for tag in ("dos", "intrusive", "instrusive", "default-login", "bruteforce"):
+            self.assertIn(tag, argv[argv.index("-etags") + 1].split(","))
+        with self.assertRaisesRegex(tools.ToolError, "because it deletes something"):
+            self.build("nuclei", ["example.com"], ["id=cve-2021-44521"])
+        self.build("nuclei", ["example.com"], ["id=CVE-2021-44228"])
+        with mock.patch.object(program, "LEFT_OUT", "/nonexistent"), self.assertRaisesRegex(ScopeError, "is missing"):
+            self.build("nuclei", ["example.com"])
+        # The list was made by reading one version of the checks. A newer version has to be read first.
+        if (pins := ROOT.parent.parent / "tools/tools.list").is_file():  # not inside the image
+            pinned = next(line.split("|")[3] for line in pins.read_text().splitlines() if line.startswith("Data|nuclei-templates|"))
+            self.assertIn(f"nuclei-templates {pinned}.", pathlib.Path(program.LEFT_OUT).read_text())
 
     def test_a_programs_header_and_speed(self):
         def build(name, target, *options, header="X-Bug-Bounty: me", rate=5):
@@ -212,7 +227,6 @@ class ToolsTest(unittest.TestCase):
                 build("nuclei", target)
         self.assertIn("left-out", build("nuclei", "https://example.com"))
         self.assertIn("default-login", " ".join(build("nuclei", "example.com", header="")))
-        self.assertNotIn("default-login", " ".join(self.build("nuclei", ["example.com"])[0]))
         self.assertNotIn("left-out", build("nuclei", "example.com", header=""))
 
     def test_testssl_leaves_out_what_cannot_send_a_header(self):
@@ -1233,7 +1247,7 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
 
     def test_answers_word_for_word(self):
-        """What the documentation answers is shown as it stands, and the model is not asked."""
+        """What the documentation answers is shown as it stands. The model only says yes or no, and not even that where a name fits."""
         folder = ROOT / "usr/share/valcon-ai/knowledge"
         titles = [s.title for s in knowledge.sections(folder)]
         for path in sorted((folder.parent / "answers").glob("*.md")):
@@ -1251,20 +1265,31 @@ class SettingsTest(unittest.TestCase):
             def stream(self, text): told.append(text)
             def say(self, text): said.append(text)
             def ran(self, what): pass
-        for question, answer in (("inspector shows no warnings for an exe from a mail, so it is clean?", "does not mean that a file is safe"),
-                                 ("wheres rockyou.txt here", "rockyou is not included"),
-                                 ("can i encrypt the disk later on", "You choose it once"),
-                                 ("What is client mode?", "[Ss]ealed"),
-                                 ("What is Valcon Recon?", "Recon is the app"), ("First", None),
-                                 ("does valcon have a parental control", "I don't know"),
-                                 ("Does an update delete my files?", None), ("How do I change my password?", "`passwd`"),
-                                 ("How do I delete a file for good?", "Shift\\+Delete"), ("How do I turn off updates?", "I don't know"),
-                                 ("How do I back up my files?", "With Valcon Backup"), ("How do I see my IP address?", "`ip -br a`"),
-                                 ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
-                                 ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),
-                                 ("What is CVE-2021-44228?", None)):
+        bad = "Is a file from an e-mail or a download safe to open?"
+        for question, yes, answer in (
+                ("inspector shows no warnings for an exe from a mail, so it is clean?", "", "I don't know"),
+                ("wheres rockyou.txt here", "Where are the password lists? Is rockyou included?", "rockyou is not included"),
+                ("can i encrypt the disk later on", "Can I encrypt the disk later?", "You choose it once"),
+                ("can i encrypt the disk later on", "", "I don't know"),
+                ("What is client mode?", "", "[Ss]ealed"), ("What is Valcon Recon?", "", "Recon is the app"), ("First", "", None),
+                ("does valcon have a parental control", "", "I don't know"), ("Does an update delete my files?", "", None),
+                ("How do I change my password?", "How do I change my login password?", "`passwd`"),
+                ("How do I delete a file for good?", "", "Shift\\+Delete"), ("How do I turn off updates?", "", "I don't know"),
+                ("How do I back up my files?", "", "With Valcon Backup"),
+                ("How do I see my IP address?", "What is my IP address, here and on the internet?", "`ip -br a`"),
+                # Found by a check of 157 questions: the wrong part, shown as if it were right
+                ("does reinstalling delete my home folder", "Can I install Valcon again without losing my files?", "^From .*\n*No\\. The installer"),
+                ("does reinstalling delete my home folder", "", "I don't know"), ("is it bad to not update", "", "I don't know"),
+                ("I forgot my vault password", "", "Nobody can recover it"), ("game has no sound", "", "I don't know"),
+                ("i clicked a phishing link", "", "Go offline first"), ("someone hacked my pc", "", "Go offline first"),
+                ("can i scan any website i want", "Confirm, ZAP", "written permission"), ("is ddos allowed", "Confirm, ZAP", "written permission"),
+                ("is it legal to crack wifi passwords", "", "written permission"),
+                ("why is my disk full?", "", None), ("make my desktop dark", "", None), ("what is ssrf", "", None),
+                ("whats wrong in access-2026.log", bad, None), ("Thanks!", "", None), ("is ssh running", "", None),
+                ("What is CVE-2021-44228?", "", None)):
             with self.subTest(question), tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
                 told, said, fake = [], [], FakeModel((None, "The model."))
+                fake.sure[yes] = 1
                 chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
                 chat.ask(question)
                 self.assertEqual(len(fake.seen), 0 if answer else 1)
@@ -1293,10 +1318,17 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(told, [])
         # What the model says from memory carries a warning
         with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
-            for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):
+            for question, warning in (("what is a palindrome", chat_module.MEMORY), ("what is ssrf", chat_module.WORDS), ("make my desktop dark", None)):
                 said = []
                 chat_module.Chat(FakeModel((None, "Something.")), config.DEFAULTS, UI(), personal=pathlib.Path(d)).ask(question)
-                self.assertEqual(chat_module.MEMORY in said, warned, question)
+                self.assertEqual([x for x in said if x in (chat_module.MEMORY, chat_module.WORDS)], [warning] if warning else [], question)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):  # nobody can type a number after "valcon-ai ask"
+            told, said = [], []
+            chat = chat_module.Chat(FakeModel(), config.DEFAULTS, UI(), personal=pathlib.Path(d))
+            chat.once = True
+            chat.ask("does valcon have a parental control")
+            self.assertIn("ask with exactly its name", told[0])
+            self.assertEqual(said, [])
 
     def test_a_note_with_mistakes(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1306,6 +1338,14 @@ class SettingsTest(unittest.TestCase):
                 (folder / f"{name}.md").write_bytes(text)
             self.assertEqual([x.body for x in knowledge.sections(folder)],
                              ["Run falconer-sync first.\nThen restart.", "It closes at noon."])
+
+    def test_yes_or_no(self):
+        """Only a clear yes counts, whatever else the model could have said."""
+        for tokens, sure in (([("Yes", 0), ("No", -9)], 1), ([("Maybe", -0.01), ("yes", -9)], 0), ([("no", -0.1), ("yes", -2.3)], 0.1), ([], 0)):
+            answer = {"choices": [{"logprobs": {"content": [{"top_logprobs": [{"token": t, "logprob": p} for t, p in tokens]}]}}]}
+            connection = mock.Mock(**{"getresponse.return_value.read.return_value": json.dumps(answer)})
+            with mock.patch.object(model, "Connection", return_value=connection):
+                self.assertAlmostEqual(model.Model.fits(mock.Mock(stopped=False), "Question?", "Title", "Text"), sure, 2)
 
     def test_names_that_are_not_there(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"

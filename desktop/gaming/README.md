@@ -166,6 +166,11 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
 - The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
   a game that hangs.
 
+- **Valcon sets three things** in each game's Windows, before the first start and again when Proton changes: its usual font is drawn like
+  Arial and not like Times, Java draws text with contrast, and videos in XviD and DivX find Proton's decoder. They are `SETTINGS` in
+  [proton.py](includes/usr/lib/valcon-gaming/proton.py). This adds about 7 seconds to the start, once.
+- **If a part of Windows is missing** that a game needs, the window says so. Proton itself says nothing then.
+
 - **Easy Anti-Cheat and BattlEye** need Valve's part for Linux beside Proton, if the game's maker allows Linux at all. Steam finds
   it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
   Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow

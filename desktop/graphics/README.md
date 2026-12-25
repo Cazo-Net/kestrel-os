@@ -48,6 +48,10 @@ the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
   updates, because fixes for these parts arrive only there. Debian's security team doesn't look after
   backports, so a fix can take days or weeks longer than for Debian 13's own kernel. A new version can also be a
   larger step, such as from 7.3 to 7.4.
+- **Old versions.** Two versions of the newest Linux and one 6.12 stay, always with the running one. Older ones are
+  removed. That is about 0.5 GB of the 2 GB in `/boot`, and up to 0.9 GB while a new version comes. If an update has no room
+  or the power goes, the start menu goes on with the newest Linux that is complete. The next updates finish it,
+  and a message says so if they can't.
 - **Nothing else from the backports.** What Valcon has from Debian 13 stays there, also when an automatic update fails or is held
   back. At the login, "updates could not be installed automatically" only counts what is really held back.
 - **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, for a

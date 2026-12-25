@@ -12,6 +12,29 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
+### Build the same image again
+
+Two builds of the same commit give the same image, byte for byte, when Debian's packages come from the same day:
+
+    SNAPSHOT=20261224T000000Z PICTURES=pictures.yml.xz sudo -E ./build.sh
+
+- `SNAPSHOT` takes the packages from [Debian's archive of the past](https://snapshot.debian.org). Without it the build
+  takes today's, which change with every update of Debian. The finished system gets its updates from Debian's usual
+  servers in both cases.
+- `PICTURES` is the list of app pictures for Valcon Store, which Debian changes about once a month without keeping
+  old ones. Each build puts the one that it used into `output-desktop/pictures.yml.xz`.
+- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well.
+
+`output-desktop/built-from.txt` names all of this for each image, with the checksums. Everything made by the build
+carries the time of the commit. To see what differs between two images:
+
+    sudo tests/compare_images.py FIRST.iso SECOND.iso
+
+A few rules keep it that way: a program is always compiled in the same folder, because its name ends up in the
+program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files.
+A commit that only changes how the image is built, and not what is in it, ends with the line
+`Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
+
 A live session first asks for the language, keyboard and time zone, and then whether to install
 or to try. Ready-made machines ask for the owner's account at the first start, and
 encrypt their disk if the owner turns that on. See [`setup/`](setup/README.md).
