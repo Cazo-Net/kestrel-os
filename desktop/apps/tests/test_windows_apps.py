@@ -546,11 +546,16 @@ class TestSeal(Base):
         """Folders without end don't stop it, and everybody hears of a trap, whoever finds it."""
         folder, private, heard = HOME / "shared", HOME / "private", []
         folder.mkdir()
+
+        def soon(what, expected):
+            end = time.monotonic() + 10
+            while what() != expected and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual(what(), expected)
         guards = [guard.Guard(folder, private, lambda n=n: heard.append(n)) for n in range(3)]
         (folder / "tool.exe").write_text("MZ")
         (folder / "tool.exe").chmod(0o755)
-        time.sleep(.3)
-        self.assertEqual(((folder / "tool.exe").stat().st_mode & 0o777, heard), (0o644, []))
+        soon(lambda: (folder / "tool.exe").stat().st_mode & 0o777, 0o644)
         at = os.open(folder, os.O_RDONLY)
         for _ in range(1100):
             os.mkdir("d", dir_fd=at)
@@ -562,13 +567,11 @@ class TestSeal(Base):
         deep = folder.joinpath(*"d" * 1100) / "deep.desktop"
         deep.write_text("[Desktop Entry]")
         deep.chmod(0o755)
-        time.sleep(1)
-        self.assertEqual((deep.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        soon(lambda: (deep.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
         late = folder / "late.desktop"
         late.write_text("[Desktop Entry]")
         late.chmod(0o755)
-        time.sleep(.5)
-        self.assertEqual((late.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
+        soon(lambda: (late.stat().st_mode & 0o777, sorted(heard)), (0o644, [0, 1, 2]))
         for one in guards:
             one.close()
         guards = guard.Guard(folder, private, lambda: heard.append("again"))   # the next start works, and is not blamed

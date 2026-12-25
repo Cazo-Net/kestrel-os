@@ -69,7 +69,7 @@ class Guard:
             if self.found and self.alarms() != self.heard:
                 self.found()
                 self.found = None
-            self.over.wait(min(2, 5 * (time.monotonic() - began)))   # a large folder must not keep the computer busy
+            self.over.wait(min(1, 2 * (time.monotonic() - began)))   # a large folder must not keep the computer busy
 
     def look(self):
         """Put everything right, and tell all if something was a trap."""
