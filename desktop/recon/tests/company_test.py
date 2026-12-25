@@ -35,7 +35,9 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButt
 
 from valcon_ai import program  # noqa: E402
 from valcon_ai.cli import create  # noqa: E402
+from valcon_ai.program import TEMPLATES  # noqa: E402
 from valcon_recon import bounty, recon, settings, window  # noqa: E402
+from valcon_recon.recon import OPEN  # noqa: E402
 
 checks = []
 HEADER = "X-Bug-Bounty: valcon-test"
@@ -97,6 +99,8 @@ def main():
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     fake_company.start()
+    there = subprocess.run(["grep", "-rhE", "--include=*.yaml", "^id: ", TEMPLATES], capture_output=True, text=True).stdout.split()
+    check("Nuclei still has the checks for services without a login", set(OPEN) <= set(there), str(sorted(set(OPEN) - set(there))))
     app = themed(a.theme)
 
     def spin(until, seconds):
@@ -123,7 +127,10 @@ def main():
     check("Every check that Valcon leaves out exists", unwanted == listed("-id", ",".join(unwanted)), str(unwanted - listed("-id", ",".join(unwanted))))
     for depth, options in recon.DEPTHS.items():
         chosen = listed(*program.harmless(), *program.elsewhere(), *options)
-        check(f"No {depth} scan changes something", len(chosen) > 100 and not chosen & unwanted, f"{len(chosen)} checks, {sorted(chosen & unwanted)}")
+        check(f"No {depth} scan changes something", len(chosen) > 100 and not chosen & unwanted and set(OPEN) <= chosen, f"{len(chosen)} checks, {sorted(chosen & unwanted)}")
+        lists = set(program.tries_a_list())
+        alone = listed(*program.harmless(), *program.elsewhere(), *options, "-id", ",".join(lists))
+        check(f"The checks that try a list are split off a {depth} scan", alone == chosen & lists and len(alone) > 20, f"{len(alone)} checks")
 
     folder = bounty_space(a.rate) if a.bounty else create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
                    "payroll.northwind.test 10.77.0.66").folder

@@ -8,6 +8,7 @@ Pin-Priority: 500
 
 # Everything else in the backports only counts for what was already taken from there. unattended-upgrades sets Debian 13's
 # own archive aside. Without these two, every newer version in the backports would then look like an update to it.
+# So "apt install -t trixie-backports NAME" takes Debian 13's version. "apt install NAME/trixie-backports" takes the newer one.
 Package: ?*:any
 Pin: version /~bpo13[+]/
 Pin-Priority: 100

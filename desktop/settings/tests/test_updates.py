@@ -54,6 +54,21 @@ class Waiting(unittest.TestCase):
         self.apt("", "E: Something about 6.12")      # its trouble is no reason to call the updates failed
         self.assertEqual(self.asked, 2)
 
+    def test_the_older_linux_comes_after_a_failed_update_too(self):
+        self.admin["updates"].__globals__["OLDER_LINUX"] = "/bin/true"     # it may make room for the next try
+        with self.assertRaisesRegex(SystemExit, "^E: No space left"):
+            self.apt("E: No space left", "")
+        self.assertEqual(self.asked, 2)
+
+    def test_an_update_that_was_cut_off_is_finished_first(self):
+        with tempfile.TemporaryDirectory() as journal:
+            self.admin["updates"].__globals__.update(JOURNAL=journal, OLDER_LINUX="/nothing")
+            self.apt("")
+            self.assertEqual(self.asked, 1)
+            pathlib.Path(journal, "0003").touch()
+            self.apt("", "")     # dpkg --configure and apt
+            self.assertEqual(self.asked, 3)
+
     def test_gives_up_in_plain_words(self):
         with self.assertRaisesRegex(SystemExit, "^Another program is still installing something"):
             self.apt(TAKEN[0])

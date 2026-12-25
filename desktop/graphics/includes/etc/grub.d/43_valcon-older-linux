@@ -1,8 +1,10 @@
 #!/bin/sh
 # A start with Debian 13's own Linux, for a computer where the newest one doesn't work. It is the first
-# entry as it would be without the newer one.
+# entry as it would be without the newer one. One without an initrd is not completely installed and can't start.
 set -e
-core=$(linux-version list | grep '^6\.12\.' | linux-version sort | tail -n 1)
+core=$(linux-version list | grep '^6\.12\.' | linux-version sort | while read -r core; do
+	[ ! -e "/boot/initrd.img-$core" ] || echo "$core"
+done | tail -n 1)
 [ -n "$core" ] && [ "$core" != "$(linux-version list | linux-version sort | tail -n 1)" ] && [ -e "/boot/vmlinuz-$core" ] || exit 0
 GRUB_TOP_LEVEL="/boot/vmlinuz-$core" /etc/grub.d/10_linux 2>/dev/null |
 	sed -n '/^menuentry /,/^}/ {
