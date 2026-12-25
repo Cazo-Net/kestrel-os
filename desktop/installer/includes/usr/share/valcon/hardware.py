@@ -191,9 +191,17 @@ def bluetooth(c):
 
 
 def camera(c):
-    if c.list("sys/class/video4linux/video*"):
+    intel = "Intel IPU"  # its image processor shows up as a row of cameras, even when nothing drives the camera behind it
+    cameras = [c.read(p / "name") for p in c.list("sys/class/video4linux/video*")]
+    if any(not name.startswith(intel) for name in cameras):
         return "Camera", UNSURE, "The driver works. No picture was taken, so try it before you rely on it."
-    return "Camera", MISSING, ""
+    if any(name.startswith("Intel IPU7") for name in cameras):
+        return "Camera", FAILS, "Built in behind Intel's newest image processor, which Valcon can't use yet."
+    if not cameras:
+        return "Camera", MISSING, ""
+    if all(c.read(p / "name").startswith(intel) for p in c.list("sys/class/video4linux/v4l-subdev*")):
+        return "Camera", FAILS, "Built in behind Intel's image processor, and no driver fits the camera itself."
+    return "Camera", UNSURE, "Built in behind Intel's image processor. Try it in Firefox: Valcon Camera can't show this kind."
 
 
 def laptop(c):

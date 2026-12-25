@@ -7,9 +7,9 @@ connects to them. Every target passes the scope check again just before its comm
 import datetime
 import ipaddress
 import json
-import subprocess
 from dataclasses import dataclass
 
+from valcon_ai.program import no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -20,7 +20,6 @@ SEVERITIES = ["critical", "high", "medium", "low", "info"]
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
-TEMPLATES = "/usr/share/nuclei-templates"
 
 
 @dataclass(frozen=True)
@@ -43,19 +42,6 @@ CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's server
 DEPTHS = {   # what the last stage tries
     "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
     "full": ["-severity", "critical,high,medium,low,info"]}
-
-
-def no_header():
-    """Nuclei's options that leave out the checks that can't send a header.
-
-    Nuclei adds it only to plain web requests. Other kinds go out without it, and so do web checks with a digest login
-    and those that send a bare HTTP/1.0 request. -ept leaves out a check of one kind, but runs one that mixes kinds, so all
-    of these are looked up and named.
-    """
-    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", r"^(tcp|network|javascript|websocket):|^ *digest-username:|^ *GET / HTTP/1\.0$",
-                            f"{TEMPLATES}/http", f"{TEMPLATES}/ssl"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    names = [f"{TEMPLATES}/{kind}" for kind in ("network", "javascript", "websocket")] + sorted(found.stdout.splitlines())
-    return ["-ept", "tcp,javascript,websocket", "-et", ",".join(names)]
 
 
 def without(network, excluded):
@@ -186,7 +172,7 @@ class Recon:
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
-        return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", "-rl", rate, "-ni", "-dr", "-sr", "-sj", "-si", "5",
+        return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
                  "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *quiet], web + rest)
 
     # CAZO EASM
