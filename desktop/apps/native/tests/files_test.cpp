@@ -497,6 +497,9 @@ private Q_SLOTS:
 		const KFileItem good(url(f("good.png")));
 		if (Previews::sandbox(Previews::program).isEmpty())
 			QSKIP("bubblewrap is not installed");
+		// The helpers of the tests before are still there, and they work
+		QProcess::execute("pkill", {"-KILL", "-P", QString::number(QCoreApplication::applicationPid()), "-f", was});
+		QTest::qWait(300);
 		Shown w(url(f("broken")));
 		QTRY_VERIFY_WITH_TIMEOUT(Previews::self().failed(good, 77), 20000);
 		w->go(url(s_home));

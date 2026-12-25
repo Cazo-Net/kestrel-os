@@ -179,9 +179,10 @@ class HostileFiles(Case):
         path = self.dir / "a.txt"
         path.write_bytes(b"hello")
         for seconds in (999_999_999_999, -99_999_999_999):
-            os.utime(path, (1, seconds))
+            self.assertEqual(inspector.date_text(seconds), "unknown")
+            os.utime(path, (1, seconds))    # ext4 keeps the nearest date that it can, other file systems this one
             r = inspector.inspect(str(path))
-            self.assertEqual(r["file"]["modified"], "unknown")
+            self.assertEqual(r["file"]["modified"], inspector.date_text(path.stat().st_mtime))
             report.as_html(r)
 
     def test_a_copy_that_is_stopped_leaves_nothing_open(self):

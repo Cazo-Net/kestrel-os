@@ -280,8 +280,8 @@ class TestReading(unittest.TestCase):
 
     def test_disks_are_not_counted_twice(self):
         from types import SimpleNamespace as S
-        (self.root / "block/sda/device").mkdir(parents=True)
-        both = {"sda": S(r=5, w=1), "dm-0": S(r=5, w=1)}
+        (self.root / "block/disk/device").mkdir(parents=True)    # no name of a real one, because Load looks at those too
+        both = {"disk": S(r=5, w=1), "dm-0": S(r=5, w=1)}
         self.assertEqual(model.Load(self.root).total(both, "block", "r", "w"), (5, 1))
         self.assertEqual(model.Load(self.root).total({"lo": S(r=9, w=9), "vda": S(r=5, w=1)}, "block", "r", "w"), (5, 1))
 
