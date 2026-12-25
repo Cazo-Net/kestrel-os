@@ -508,7 +508,9 @@ class Findings(Base):
         r.done["checks"] = "stopped"
         text = report.body(self.space, r, "", settings.DEFAULTS)
         self.assertNotIn("full set", text)
-        self.assertIn("100 most common TCP ports", text)
+        self.assertIn("100 most common TCP ports were tried.", text)     # a scan from before the ports of databases were added
+        r.approve({"www.example.com"}, "full", "1000")
+        self.assertIn("1,000 most common TCP ports were tried, and those of common databases", report.body(self.space, r, "", settings.DEFAULTS))
         r.done["ports"] = "stopped"
         self.assertNotIn("most common TCP ports were", report.body(self.space, r, "", settings.DEFAULTS))
 

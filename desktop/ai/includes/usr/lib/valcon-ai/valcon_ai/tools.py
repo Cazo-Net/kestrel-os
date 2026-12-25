@@ -80,7 +80,7 @@ TOOLS = {
         "Connects to many ports on each target. Firewalls and monitoring will notice.",
         ["-l", "{list}", "-s", "c", "-rate", "{rate}", *DNS, *PD],
         {"ports": Option("ports such as 80,443,8000-8100", "-p", PORTS),
-         "top": Option("the most common ports", "-top-ports", {"100": "100", "1000": "1000"})}, targets="host"),
+         "top": Option("the most common ports, databases and control panels", "-top-ports", {"100": "100", "1000": "1000"})}, targets="host"),
     "fingerprintx": Tool(
         "Identify the service behind an open port. Targets are HOST:PORT.",
         "Connects to each port and exchanges a few messages.",
@@ -257,6 +257,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
             argv += [o.flag, value]
         else:
             raise ToolError(f"{value!r} is not a valid value for {key}")
+    if name == "naabu" and "ports" not in chosen:
+        argv += [*([] if "top" in chosen else ["-top-ports", "100"]), "-p", program.EXPOSED]
     if rules and name == "ffuf":  # -ac sends six requests at once, whatever the limit is
         at = argv.index("-ac")
         argv[at:at + 1] = ["-acc", "valcon-7c1e", "-acc", "valcon-not-here-93b5d0"]

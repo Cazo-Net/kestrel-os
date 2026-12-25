@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import TEMPLATES, elsewhere, no_header, pace
+from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -44,7 +44,7 @@ class Stage:
 
 FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the domain's names"),
          Stage("dns", "DNS", "dnsx", "looks up the address of each name")]
-SECOND = [Stage("ports", "Ports", "naabu", "connects to the most common ports of each host"),
+SECOND = [Stage("ports", "Ports", "naabu", "connects to common ports of each host"),
           Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
           Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
@@ -224,7 +224,7 @@ class Recon:
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
         self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
-            return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
+            return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-p", EXPOSED, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
         open_ports = [(h, p) for h in chosen for p in self.hosts[h]["ports"]]
         if stage.tool == "httpx" and self.program:
@@ -342,9 +342,9 @@ class Recon:
         for name, h in self.hosts.items():
             h["chosen"] = name in names and h["state"] == "live"
         self.depth, self.ports, self.answered = depth, ports, set()
-        self.asked = [ports, depth]
+        self.asked = [ports, depth, "exposed"]    # a scan from before EXPOSED has no third entry, and is no measure for new ports
         self.space.log("approved", scan="active", targets=[n for n in self.hosts if self.testable(n)], depth=depth,
-                       ports=f"top {ports}", rate=self.rate)
+                       ports=f"top {ports}, databases and control panels", rate=self.rate)
 
     # Results
 
