@@ -20,6 +20,10 @@ ark
 # RAR archives for Ark, with /usr/local/bin/unar in front of it
 unar
 okular
+# DjVu files and e-books (EPUB) in Okular
+okular-extra-backends
+# Puts PDFs together, splits them, and turns and removes pages
+pdfarranger
 gwenview
 kde-spectacle
 kcalc
