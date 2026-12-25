@@ -55,7 +55,7 @@ class Accessibility(Page):
 
     def build(self):
         card = self.card("Seeing")
-        self.text = card.row("Text size", "", Choice(((9, "Small"), (11, "Normal"), (13, "Large"), (15, "Very large"), (18, "Huge"))), words="font bigger letters")
+        self.text = card.row("Text size", "Web pages have their own size: Ctrl and + in the browser.", Choice(((9, "Small"), (11, "Normal"), (13, "Large"), (15, "Very large"), (18, "Huge"))), words="font bigger letters")
         self.text.control.chosen.connect(lambda v: self.do(lambda: set_text_size(v)))
         self.zoom = card.row("Magnifier", "Meta and + zooms in, Meta and - zooms out.", Switch(), words="zoom enlarge")
         self.zoom.control.chosen.connect(lambda on: self.do(lambda: set_effect("zoom", on)))
