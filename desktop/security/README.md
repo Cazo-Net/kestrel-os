@@ -33,6 +33,8 @@ For everyone, also without the mode, this part of the image installs AppArmor wi
 Debian's profiles, keeps programs from looking inside unrelated programs, hides kernel
 addresses, and stops programs from loading modules into the sound server. Old terminal drivers load only for
 root, and ICMP redirects, with which another computer in the network could pull traffic to itself, are ignored.
+Programs also get the most random memory addresses that Linux offers. If a program that you built with
+GCC's ThreadSanitizer stops with "unexpected memory mapping", start it with `setarch -R ./program`.
 io_uring stays open outside the mode until Steam and a game have been tried without it.
 
 ## It can't lock the owner out
@@ -85,8 +87,22 @@ loads it only if the running Linux has the fix. So it opens by itself after the 
 | --- | --- | --- | --- |
 | `tls` | CVE-2026-145930 | 6.12.122, 7.3.9 | Bonding of network cards, and cards by Chelsio and Netronome for data centers |
 
+## Drivers that stay out
+
+This works all the time too. Any program can make Linux load a driver by asking for its protocol or file system, and
+many holes that make a program root were in drivers that hardly anyone uses. `/usr/lib/modprobe.d/valcon-rare.conf`
+stops that for 65 of them, such as SCTP, RxRPC, ATM and UFS. Usual disks, VPNs, Bluetooth and games don't need them.
+
+What you may notice: a program that uses SCTP says "Protocol not supported", and an old disk with UFS or Minix
+"unknown filesystem type". Load the driver by its name and try again; it stays until the next start:
+
+    sudo modprobe sctp
+
+Nmap's SCTP scans work without it. IPsec stays open, because VPN programs from Debian need it.
+
 ## Test
 
+    tests/test_rare_modules.sh        # the list names nothing that is needed
     sudo python3 ../tests/security_test.py
 
 It puts the image on a virtual disk and attacks it with the mode on and off, across
