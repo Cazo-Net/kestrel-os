@@ -613,18 +613,18 @@ class Window(hub.Hub, QMainWindow):
             app, old = for_windows.of_file(path), for_windows.older(path)
         except (OSError, ValueError):
             return "", []
-        name, ways, says, only = os.path.basename(path), [], [], "itself and your folder “Windows”"
+        ways, says, only = [], [], "itself and your folder “Windows”"
 
-        def way(words, what, *order, title=name, main=False):
+        def way(words, what, *order, main=False, of=app):
+            """A button that starts it. The hub comes to the front and says what happens then, as it does for what is picked there. of: the app that runs."""
             order = (what, *(("--key", key) if what == "open" and "--key" not in order else ()), *order)
-            ways.append(look.Pill(words, lambda: self.run_windows(title, *order), main=main))
-        if programs := app.known.get("programs"):
-            title = app.name
-            way(f"Open {title}", "start", app.key, str(app.first), title=title, main=True)
+            ways.append(look.Pill(words, lambda: self.hub_run("windows", of.key, self.called(of, path), order), main=main))
+        if app.known.get("programs"):
+            way(f"Open {app.name}", "start", app.key, str(app.first), main=True)
             way("Install it again", "open", path)
             says.append("You have the Windows version already.")
         elif old:
-            way(f"Update {old.name}", "open", "--update", old.key, path, main=not better)
+            way(f"Update {old.name}", "open", "--update", old.key, path, main=not better, of=old)
             way("Install it separately", "open", path)
             says.append(f"You have {old.name} already. An update keeps its settings.")
         else:
@@ -662,12 +662,12 @@ class Window(hub.Hub, QMainWindow):
     def play(self, path):
         """Let Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
         try:
-            key = windows_file.key(path)
-        except OSError:
+            key, app = windows_file.key(path), for_windows.of_file(path)
+        except (OSError, ValueError):
             return
         job = QProcess(self)
-        job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.run_windows(
-            os.path.basename(path), "open", "--key", key, *(["--with-folder"] if for_windows.may_show_folder(path) else []), path)))
+        job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.hub_run(
+            "windows", app.key, self.called(app, path), ["open", "--key", key, *(["--with-folder"] if for_windows.may_show_folder(path) else []), path])))
         job.start(GAMING[0], [*GAMING[1:], path])
 
     @staticmethod
@@ -676,23 +676,6 @@ class Window(hub.Hub, QMainWindow):
         if "VALCON_CLIENT" in os.environ:
             return words[0], list(words[1:])
         return "/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--expand-environment=no", "--slice=app.slice", *words]
-
-    def run_windows(self, name, *words):
-        """Run a program for Windows, and get what runs it before if that is missing."""
-        name = ui.plain(name, 40)
-
-        def go(job=None):
-            self.read_installed()
-            if job and job.answer.get("error"):
-                self.notice.say("Windows support couldn't be installed", ui.plain(job.answer["error"], 220), "Try again",
-                                self.again(lambda: self.run_windows(name, *words)), stay=True)
-            elif not job or job.answer.get("done"):
-                QProcess.startDetached(*self.apart(*WINDOWS, *words))
-                self.notice.say(f"Opening {name}", "The first time takes a little longer." if words[0] == "open" else "")
-        if support.ready():
-            go()
-        elif not any(j and j.kind == "windows" for j in (self.job, *self.queue)):
-            self.start(Job([*WINDOWS, "add"], "windows", then=go))
 
     def open_linux(self, path, facts):
         """Someone opened a program that was downloaded for Linux, or one for a system that Valcon can't stand in for."""
@@ -728,8 +711,8 @@ class Window(hub.Hub, QMainWindow):
                         "With your files, it can do everything that you can.")
             if missing := app.known.get("missing"):
                 says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}, which is not here.")
-            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--key", app.key, "--apart", path), main=not better),
-                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--key", app.key, "--with-my-files", path))]
+            start = lambda how: self.hub_run("linux", app.key, app.known.get("name") or for_linux.name_of(path), ["open", "--key", app.key, how, path])
+            ways += [look.Pill("Run it", lambda: start("--apart"), main=not better), look.Pill("Run it with your files", lambda: start("--with-my-files"))]
         elif run == "deb":
             if package:
                 title = f"{ui.plain(package['package'], 60)} {ui.plain(package.get('version', ''), 30)}"

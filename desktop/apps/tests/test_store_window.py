@@ -754,9 +754,13 @@ class TestWindow(unittest.TestCase):
             self.assertIn("113 MB", said())
             self.assertEqual(self.pills(), ["Run it", "Run it with its folder", "Inspect this file"])
             self.pill("Run it").click()
+            # The hub says what happens from here on, as it does for what is picked there.
+            row = self.page.rows["windows", window.windows_file.key(place)]
+            self.assertEqual((self.page.tab, row.name, row.words, started), ("Hub", "Thing", "Getting Windows support, 113 MB. This is needed only once.", []))
             self.until(lambda: started)
             self.assertEqual(self.log(), ["windows add"])
             self.assertEqual(started[0][1][-4:], ["open", "--key", window.windows_file.key(place), str(place)])
+            self.assertEqual((self.w.notice.words, self.page.rows["windows", window.windows_file.key(place)].words), ("", "Getting ready."))
             (place.parent / "Thing_Data").mkdir()
             self.w.come(f"open={place}")
             self.assertIn("“Thing_Data” beside it", said())
@@ -776,6 +780,25 @@ class TestWindow(unittest.TestCase):
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])
                 self.w.come(f"open={place}")
                 self.assertEqual(self.pills(), ["Open Good <b>App</b>", "Install it again", "Inspect this file"])
+                started.clear()
+                self.pill("Open Good <b>App</b>").click()
+                self.assertEqual((started[0][1][-3:], self.page.tab, self.page.rows["windows", app.key].name), (["start", app.key, "0"], "Hub", "Good <b>App</b>"))
+                # A newer installer of it: an update keeps the settings, and runs as the app that is here.
+                app.save(product=window.windows_file.product(place))
+                newer = place.with_name("Thing-2.0.exe")
+                newer.write_bytes(place.read_bytes() + b"2")
+                new = window.windows_file.key(newer)
+                self.w.come(f"open={newer}")
+                self.assertEqual(self.pills(), ["Update Good <b>App</b>", "Install it separately", "Inspect this file"])
+                for words, order, runs in (("Update Good <b>App</b>", ["open", "--key", new, "--update", app.key, str(newer)], app.key),
+                                           ("Install it separately", ["open", "--key", new, str(newer)], new)):
+                    self.w.come(f"open={newer}")
+                    self.w.picked.clear()
+                    started.clear()
+                    self.pill(words).click()
+                    self.assertEqual((started[0][1][-len(order):], list(self.w.picked)), (order, [("windows", runs)]))
+                newer.unlink()
+                self.w.come(f"open={place}")
                 # It is one of the user's apps, and can be opened and removed there.
                 type(self.w).read_installed(self.w)
                 self.w.show_tab("Updates")
@@ -795,12 +818,17 @@ class TestWindow(unittest.TestCase):
                 self.assertEqual(self.log()[-1], f"windows remove {app.key}")
             # A protected game is left to Gaming.
             gaming = pathlib.Path(home.name) / "gaming"
-            gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"It needs Windows.\"}'\n")
+            gaming.write_text("#!/bin/sh\n[ \"$2\" = --json ] || exit 10\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"It needs Windows.\"}'\n")
             gaming.chmod(0o755)
-            with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
+            with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]), mock.patch.object(window.support, "ready", READY):
                 self.w.come(f"open={place}")
                 self.assertIn("<b>This game. It needs Windows.", said())
                 self.assertEqual(self.pills(), ["See how to play it", "Inspect this file"])
+                # Gaming shows the ways to play it. Whoever wants to try it here anyway sees in the hub how that goes.
+                started.clear()
+                self.pill("See how to play it").click()
+                self.until(lambda: started, 30)
+                self.assertEqual((started[0][1][-5:], self.page.tab), (["open", "--key", window.windows_file.key(place), "--with-folder", str(place)], "Hub"))
 
     def test_a_program_downloaded_for_linux(self):
         """An AppImage, a package and things for other systems: what the store says and offers, and what the buttons start."""
@@ -818,9 +846,13 @@ class TestWindow(unittest.TestCase):
             self.assertIn("keeps it up to date", said)
             self.assertEqual((list(self.cards()), self.pills()), (["GIMP"], ["Install", "Run it", "Run it with your files", "Inspect this file"]))
             self.shot("appimage")
-            self.pill("Run it").click()
+            mine = window.for_linux.key_of(str(place / "GIMP-3.0-x86_64.AppImage"))
+            self.pill("Run it").click()   # the hub says what happens from here on, as it does for what is picked there
+            self.assertEqual((self.page.tab, self.page.rows["linux", mine].name, self.page.rows["linux", mine].words), ("Hub", "GIMP-3.0", "Getting ready."))
+            come("GIMP-3.0-x86_64.AppImage", app)
             self.pill("Run it with your files").click()
-            self.assertEqual([[*s[1][-5:-3], *s[1][-2:-1]] for s in started], [["open", "--key", "--apart"], ["open", "--key", "--with-my-files"]])
+            self.assertEqual([s[1][-5:] for s in started], [["open", "--key", mine, how, str(place / "GIMP-3.0-x86_64.AppImage")] for how in ("--apart", "--with-my-files")])
+            self.assertEqual((self.page.tab, self.w.notice.words), ("Hub", ""))
             said = come("Unheard_1.0.AppImage", app)
             self.assertNotIn("up to date", said)
             self.assertEqual(self.cards(), {})

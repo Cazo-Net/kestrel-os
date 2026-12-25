@@ -297,7 +297,7 @@ Later changes stay on the computer where you make them. For bookmarks and passwo
 
 ## Can I run an .exe file from Windows?
 Keywords: exe, .exe, msi, install exe, open exe, run exe, windows program, windows app, setup.exe, start exe file, wine, double click exe
-Many run. Double-click the file, and Matjon shows the same app for Valcon first, if there is one. If you want the Windows version, press "Run it". The first time, that also gets Windows support, 113 MB.
+Many run. Double-click the file, and Matjon shows the same app for Valcon first, if there is one. If you want the Windows version, press "Run it". The first time, that also gets Windows support, 113 MB. Matjon's page "Hub" does the same for a file that you pick or drop there, shows each step, and has "Stop".
 The program runs apart from your files: it sees only the folder `Windows` in your home folder. Drivers, the newest Microsoft Office and Adobe's programs don't work. Games are better started through Steam. Open only files from a maker that you trust.
 
 ## How do I hide the bar automatically?
