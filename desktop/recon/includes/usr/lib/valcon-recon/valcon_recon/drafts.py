@@ -20,7 +20,7 @@ FOLDER, PICTURES = "reports", "screenshots"
 SEVERITIES = ["critical", "high", "medium", "low"]
 LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the platform's form takes
 # What must not go to anyone: keys and sessions, which a copied request often holds. (what it is, how it looks)
-SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
+SECRETS = [("a cookie", re.compile(r"^\s*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
            ("a login header", re.compile(r"\bauthorization\s*:\s*(?:basic|bearer|token|digest)\s+[A-Za-z0-9._~+/=:-]{8,}", re.I)),
            ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
            ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
@@ -29,11 +29,11 @@ SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | 
 # quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
 NAME = r"""(?:passw(?:or)?d|passphrase|(?:(?<![a-z])|db|user|root|admin|mail|smtp)pass(?![a-z])|pwd(?!\s*=\s*/)|secret|token|(?:api|app|access|private|encryption)[_-]?key)[\w-]{0,40}"""
 VALUES = [re.compile(x, re.I) for x in (
-    # name = "value", "name": "value", 'name' => 'value', ['name'] = 'value', define('name', 'value'), name="..." value="..."
-    rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
-    rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
+    # name = "value", "name": "value", 'name' => 'value', define('name', 'value'), name="..." value="..."
+    rf"""({NAME}(?:\\?["'])?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
+    rf"""([?&][\w.-]{{0,40}}?{NAME}=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
     rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
-    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|$))(?!\\?["'])[^\s][^\n]*""",
+    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["'])?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|$))(?!\\?["'])[^\s][^\n]*""",
     r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
 SECRETS += [("a password or key", look) for look in VALUES]
 
@@ -114,11 +114,6 @@ def from_issue(i):
 def held(text):
     """The kinds of secrets that a text seems to hold."""
     return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
-
-
-def mask_body(text):
-    """The same for what a request sends. In a form, a value ends with its part."""
-    return mask("?" + text)[1:] if re.fullmatch(r"[\w.%\[\]-]+=\S*", text) else mask(text)
 
 
 def mask(text):

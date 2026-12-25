@@ -34,6 +34,12 @@ if echo "cc70620ee5d2a33c56170fc2ca0dd26b18ccd8e0ccd1acc3360557270b48fd06  /etc/
 	cp "$new/valcon-firmware.pref" "$new/valcon-linux.pref" /etc/apt/preferences.d/
 	cp "$new/valcon-firmware.sources" /etc/apt/sources.list.d/
 fi
+# Systems from before 26 December 2026: programs downloaded for Linux open with Valcon, like those for Windows. The list
+# only where it is the image's own.
+if echo "070e10c1256c4deaf72d3d9b580fad0769820fca2c1246d8bbffdd150f2aa0b9  /etc/xdg/mimeapps.list" | sha256sum -c --status 2>/dev/null; then
+	install -m 644 "$new/mimeapps.list" /etc/xdg/mimeapps.list
+fi
+install -D -m 755 "$new/xdg-open" /usr/local/bin/xdg-open
 # Debian starts thermald before the login screen. See valcon-background.target.
 [ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
 

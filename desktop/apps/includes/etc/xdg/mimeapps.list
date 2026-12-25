@@ -1,10 +1,18 @@
 [Default Applications]
 application/json=valcon-editor.desktop
+application/vnd.android.package-archive=valcon-open.desktop
+application/vnd.appimage=valcon-open.desktop
+application/vnd.debian.binary-package=valcon-open.desktop
 application/vnd.efi.img=valcon-disk-image.desktop
 application/vnd.efi.iso=valcon-disk-image.desktop
+application/vnd.flatpak.ref=valcon-open.desktop
+application/vnd.snap=valcon-open.desktop
+application/x-apple-diskimage=valcon-open.desktop
 application/x-cd-image=valcon-disk-image.desktop
 application/x-docbook+xml=valcon-editor.desktop
+application/x-iso9660-appimage=valcon-open.desktop
 application/x-raw-disk-image=valcon-disk-image.desktop
+application/x-rpm=valcon-open.desktop
 application/x-yaml=valcon-editor.desktop
 application/x-zerosize=valcon-editor.desktop
 audio/x-ms-wma=org.kde.haruna.desktop
