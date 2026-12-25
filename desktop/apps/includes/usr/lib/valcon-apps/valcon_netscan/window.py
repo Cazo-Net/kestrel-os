@@ -10,7 +10,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QLineEdit, QMainWindow,
                                QProgressBar, QSplitter, QStackedWidget)
 
-from valcon_ai.cli import create
+from valcon_ai.engagement import create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_apps import sandbox, tables, ui
 from valcon_apps.ui import box, button, label, plain, surface

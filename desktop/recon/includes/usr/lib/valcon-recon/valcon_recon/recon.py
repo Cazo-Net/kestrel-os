@@ -228,12 +228,15 @@ class Recon:
         same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
         if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
             self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
-            kind, found = findings.origin(issue)[:3], self.space.findings()
-            held = [i["id"] for f in found if "from" in f for i in findings.results(f, self.issues)]     # confirmed after an earlier scan
-            old = [i["id"] for f in found if "from" not in f for i in findings.results(f, self.issues)]
-            for i in self.issues:       # a second result of a kind can change what the first one is
-                if findings.origin(i)[:3] == kind:
-                    i["reported"] = i["id"] in held or i["reported"] and i["id"] in old
+            kind = findings.kind(issue)
+            near = [i for i in self.issues if findings.kind(i) == kind]
+            if len(near) == 2:
+                findings.several(self.space, kind)
+            found = self.space.findings()
+            held = [i["id"] for f in found if "from" in f for i in findings.results(f, near)]       # confirmed after an earlier scan
+            old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
+            for i in near:      # a second result of a kind can change what the first one is
+                i["reported"] = i["id"] in held or i["reported"] and i["id"] in old
 
     def testable(self, name):
         h = self.hosts[name]
@@ -375,7 +378,7 @@ class Recon:
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
-            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 1000)})
+            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 4000)})
         return [name]
 
     def finish(self, stage, result):
@@ -458,8 +461,11 @@ class Recon:
         return [i for i in self.issues if i is not issue and not i["reported"] and
                 ((i["check"], i["title"]) == (issue["check"], issue["title"]) or page(i) == page(issue) and page(i)[1] not in ("", "/"))]
 
-    def to_report(self, issue, title, severity, impact, fix, also=(), **more):
-        """Record an issue as a finding, in the tester's words, after they have confirmed it. also is where else they confirmed it."""
+    def to_report(self, issue, title, severity, impact, fix, also=(), alone=False, **more):
+        """Record an issue as a finding, in the tester's words, after they have confirmed it.
+
+        also is where else they confirmed it. alone says whether it was the only one of its kind, for when a new scan has not found it yet.
+        """
         output = " ".join(clean(self.space.output(issue["run"])).lower().split())
         evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
@@ -469,7 +475,8 @@ class Recon:
         finding["also"] = [at for at in dict.fromkeys(i["at"] for i in also) if at != issue["at"]]
         for i in also:
             self.space.scope.check(join(i["host"], i["port"]))
-        finding["from"] = [[*findings.origin(i), "alone"] if findings.alone(i, self.issues) else findings.origin(i) for i in (issue, *also)]
+        here = any(findings.kind(i) == findings.kind(issue) for i in self.issues)
+        finding["from"] = [findings.source(findings.origin(i), alone if i is issue and not here else findings.alone(i, self.issues)) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
         for i in (issue, *also):

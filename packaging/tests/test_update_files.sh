@@ -21,6 +21,7 @@ commit() {    # commit FILE [TEXT]
 git init -q "$work/valcon"
 cd "$work/valcon"
 commit desktop/common/packages.list old-package
+commit desktop/common/hooks/0100-old.hook.chroot
 commit desktop/desktops/kde/apps/build.sh 'version=$source+~valcon1'
 mkdir packaging
 sed "s/^base=.*/base=$(git rev-parse HEAD)/" "$top/packaging/update-files.sh" > packaging/update-files.sh
@@ -33,6 +34,14 @@ sh packaging/update-files.sh "$work/carried"
 	fail "the new files of Valcon are not what it copies"
 [ "$(sh packaging/update-files.sh --needs)" = new-package ] || fail "it doesn't name the new package"
 pass "it copies the new files of Valcon and names the new package"
+
+commit desktop/ai/includes/usr/share/valcon-ai/note.md
+commit desktop/ai/README.md
+commit desktop/common/hooks/0100-old.hook.chroot more
+sed -i '$d' desktop/common/hooks/0100-old.hook.chroot
+git -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -qam back
+[ "$(sh packaging/update-files.sh --list | grep -c 'md$')" = 1 ] || fail "it leaves out a text of Valcon AI, or takes a README"
+pass "it takes the texts of Valcon AI, and goes on after a change that was taken back"
 
 # Two files of one part, and one that two parts share.
 commit desktop/apps/native/files/window.cpp

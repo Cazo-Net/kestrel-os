@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-import urllib.request
 
 from valcon_apps.addon import Problem, download, say
 from valcon_apps.launch import fastest, start_unit
@@ -36,6 +35,7 @@ def version():
 
 
 def fetch(name):
+    import urllib.request   # not above: it would hold up the window
     return urllib.request.urlopen(SITE + name, timeout=60)
 
 

@@ -1,4 +1,5 @@
 """The Client mode window: choose a client, then open programs in that client's sealed workspace."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -8,10 +9,10 @@ from PySide6.QtCore import QSocketNotifier, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit, QMainWindow, QStackedWidget
 
-from valcon_ai.cli import HOME, create
+from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
-from valcon_apps import ui
+from valcon_apps import single, ui
 from valcon_apps.ui import surface
 
 from .gallery import Gallery, Reader
@@ -42,6 +43,11 @@ def testers():
         yield "caido", "Caido", "shield"
 
 
+def door_name(folder):
+    """Where the window of this client's open workspace can be called."""
+    return "valcon-client-of" + hashlib.sha256(os.fsencode(os.path.realpath(folder))).hexdigest()[:16]
+
+
 def outside(space):
     """Valcon's own programs for this client. They run outside the seal, and keep their own checks and approvals."""
     found = []
@@ -59,6 +65,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         super().__init__()
         self.space = self.desk = self.shots = self.reader = self.gallery = None
         self.watches = []
+        self.door = single.Door()
+        self.door.lead_to(self)
         self.setWindowTitle("Client mode")
         self.resize(820, 680)
         self.pages = QStackedWidget()
@@ -125,7 +133,13 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     # The workspace
 
+    def come(self, _page="", token=""):
+        """Another start asked for the client that is open here."""
+        ui.to_front(self, token)
+
     def open(self, folder):
+        if self.door.shown_by_another(door_name(folder)):
+            return
         space = None
         try:
             space = Sealed(folder)
@@ -133,6 +147,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (ScopeError, OSError, Busy) as e:
             if space:
                 space.close()
+            self.door.leave(door_name(folder))
             self.fill()
             ui.tell(self, "The workspace was not opened", clean(surface.reason(e)))
             return
@@ -241,6 +256,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             ui.tell(self, "The workspace has ended", "Its programs are closed. The files are kept, and you can open it again.")
 
     def finish(self):
+        self.door.leave(door_name(self.space.folder))
         for watch in self.watches:
             watch.setEnabled(False)
             os.close(watch.socket())
@@ -280,4 +296,12 @@ def main():
         folder = next((f for f in (Path(sys.argv[1]), HOME / sys.argv[1]) if (f / "scope.toml").is_file()), None)
         if not folder:
             sys.exit(f"valcon-client: there is no client folder {sys.argv[1]!r}")
-    ui.start("valcon-client", "Client mode", lambda: Window(folder))
+
+    def window():
+        w = Window()
+        if folder:
+            if w.door.shown_by_another(door_name(folder), os.environ.get("XDG_ACTIVATION_TOKEN", "")):
+                os._exit(0)   # as ui.start does
+            w.open(folder)
+        return w
+    ui.start("valcon-client", "Client mode", window)

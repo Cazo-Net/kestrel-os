@@ -93,6 +93,21 @@ def tool_count():
     return len([s for s in stages if s != "Data"])
 
 
+class Icon(QLabel):
+    """An icon, loaded when its page is first seen."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.name = name
+        self.setFixedSize(44, 44)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.name:
+            self.setPixmap(QIcon.fromTheme(self.name, QIcon.fromTheme("valcon")).pixmap(self.size(), self.devicePixelRatioF()))
+            self.name = ""
+
+
 class Door(surface.Reached, QAbstractButton):
     """A card that opens something, wherever one clicks on it."""
 
@@ -116,10 +131,7 @@ class Door(surface.Reached, QAbstractButton):
 
 def about(icon, title, text):
     """A picture, and a title with a sentence."""
-    picture = QLabel()
-    picture.setFixedSize(44, 44)
-    picture.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("valcon")).pixmap(picture.size(), picture.devicePixelRatioF()))
-    return ui.box(picture, 1), ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4)
+    return ui.box(Icon(icon), 1), ui.box(ui.label(title, "heading"), ui.label(text, muted=True), 1, gap=4)
 
 
 def card(icon, title, text):
@@ -176,9 +188,15 @@ class Choice(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        ratio = self.devicePixelRatioF()
-        self.picture = QPixmap(theme["preview"]).scaled(self.PICTURE * ratio, mode=Qt.TransformationMode.SmoothTransformation)
-        self.picture.setDevicePixelRatio(ratio)
+        self.preview, self.picture = theme["preview"], None
+
+    def showEvent(self, event):
+        """Load the picture when it is first seen. The tour opens with another page."""
+        super().showEvent(event)
+        if self.picture is None:
+            ratio = self.devicePixelRatioF()
+            self.picture = QPixmap(self.preview).scaled(self.PICTURE * ratio, mode=Qt.TransformationMode.SmoothTransformation)
+            self.picture.setDevicePixelRatio(ratio)
 
     def sizeHint(self):
         return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)

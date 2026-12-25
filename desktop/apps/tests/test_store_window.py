@@ -35,8 +35,12 @@ say = lambda **k: print(json.dumps(k), flush=True)
 kind, job, *refs = sys.argv[1:]
 log = pathlib.Path(sys.argv[0]).with_name("log")
 with log.open("a") as f: f.write(" ".join(sys.argv[1:]) + "\\n")
+if "frozen" in "".join(refs): say(percent=30); say(waiting=True); time.sleep(1); say(waiting=False); time.sleep(1)
 if "slow" in "".join(refs): say(percent=10); time.sleep(3 if "short" in refs[0] else 20)
-if "broken" in "".join(refs): say(error="<b>No space left</b>"); sys.exit(1)
+if "broken" in "".join(refs): say(error="<b>Something odd</b>"); sys.exit(1)
+if "refused" in "".join(refs): say(error="This app doesn't fit beside: chat", final=True); sys.exit(1)
+if job == "updates" and log.with_name("offline").exists(): say(error="No such ref", offline=True); sys.exit(1)
+if "failing" in "".join(refs) and job == "update": say(error="Hash sum mismatch"); sys.exit(1)
 if "dismissed" in "".join(refs): print("Error executing command as another user: Not authorized", file=sys.stderr); sys.exit(127)
 if "nobody" in "".join(refs): print("Error executing command as another user: No authentication agent found.", file=sys.stderr); sys.exit(127)
 if job == "updates": say(done=True, updates=["app/a.Music/x86_64/stable", "runtime/b.B/x86_64/1"])
@@ -68,8 +72,9 @@ def entry(key, name, source="debian", ref="", verified=None, free=True, categori
 SHOTS_OF = json.dumps([["https://dl.flathub.org/media/1.png", 752, 408], ["https://dl.flathub.org/media/2.png", 600, 600]])
 ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub", "app/a.Chat/x86_64/stable", True), entry("dismissed", "Dismissed"), entry("nobody", "Nobody"),
            entry("music", "Music", "flathub", "app/a.Music/x86_64/stable", False, False, ["Audio"], homepage="file:///etc/passwd", about="<b>bold</b> text"),
-           entry("broken", "Broken"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
+           entry("broken", "Broken"), entry("refused", "Refused"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
            entry("short", "Short", "flathub", "app/a.slowshort/x86_64/stable", True), entry("plain", "Plain"),
+           entry("failing", "Failing", "flathub", "app/a.failing/x86_64/stable", True), entry("frozen", "Frozen", "flathub", "app/a.frozen/x86_64/stable", True),
            entry("org.openrgb.openrgb", "OpenRGB", "flathub", "app/org.openrgb.OpenRGB/x86_64/stable", True),
            *(entry(f"game{n}", f"Game {n:02}", categories=["Game"]) for n in range(25))]
 
@@ -329,7 +334,7 @@ class TestWindow(unittest.TestCase):
         self.open("Broken")
         self.page.go.click()
         self.wait()
-        self.assertEqual((self.w.notice.words, self.w.notice.more), ("Broken couldn't be installed", "<b>No space left</b>"))
+        self.assertEqual((self.w.notice.words, self.w.notice.more), ("Broken couldn't be installed", "<b>Something odd</b>"))
         self.assertFalse(self.w.notice.timer.isActive())  # it stays until it is read
         self.shot("failed")
         self.w.notice.pill.click()
@@ -337,6 +342,11 @@ class TestWindow(unittest.TestCase):
         self.assertEqual(self.log().count("root install broken"), 2)
         self.w.notice.shut.click()
         self.assertTrue(self.w.notice.isHidden())
+        self.open("Refused")
+        self.page.go.click()
+        self.wait()
+        self.assertEqual((self.w.notice.more, self.w.notice.pill.isHidden()), ("This app doesn't fit beside: chat", True))  # trying again would not help
+        self.w.notice.shut.click()
         self.open("Dismissed")
         self.page.go.click()
         self.wait()
@@ -346,6 +356,19 @@ class TestWindow(unittest.TestCase):
         self.page.go.click()
         self.wait()
         self.assertIn("couldn't be installed", self.w.notice.words)  # but it is one if no box can open
+        self.assertIn("question for your password", self.w.notice.more)
+
+    def test_a_failed_update_is_tried_again(self):
+        self.w.installed = {("flathub", "app/a.failing/x86_64/stable")}
+        self.w.updates, self.w.looked = ["app/a.failing/x86_64/stable"], True
+        self.open("Failing")
+        self.page.go.click()
+        self.wait()
+        self.until(lambda: not self.w.looking)
+        self.w.updates = ["app/a.Music/x86_64/stable"]  # even if the list says something else by now
+        self.w.notice.pill.click()
+        self.wait()
+        self.assertEqual((self.log().count("flathub update app/a.failing/x86_64/stable"), self.launched), (2, []))
 
     def test_queue_and_stop(self):
         self.open("Slow")
@@ -371,11 +394,80 @@ class TestWindow(unittest.TestCase):
         self.w.showMinimized()
         self.w.come("", "")
         self.assertFalse(self.w.isMinimized())
+        self.w.leaving = True  # it was closed while it installed something, and opened again before that was over
+        self.w.come("", "")
+        self.assertFalse(self.w.leaving)
         self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
 
     def test_another_app_asks_for_a_search(self):
         self.w.come("find=Slow")
         self.assertEqual((self.w.place(), self.w.find.text()), ("search", "Slow"))
+
+    def test_what_people_type(self):
+        for text in ("musci", "music app", "MUSIC!"):
+            self.type(text)
+            self.assertEqual(next(iter(self.cards()), None), "Music", text)
+        self.type("netflix")
+        self.assertIn("Open netflix.com", self.pills())
+
+    def test_a_tool_that_no_list_of_apps_has(self):
+        def ask(_w, argv, done):
+            done(["hydra", "chat", "hydra-gtk", "musci"] if argv[1] == "pkgnames" else [f"{argv[-1][1:-1]} - very fast network logon cracker"] if argv[-1] in ("^hydra$", "^musci$") else [])
+        with mock.patch.object(window.Window, "ask", ask):
+            self.type("hydra")
+            self.assertEqual(next(iter(self.cards())), "hydra")
+            self.assertNotIn("Nothing has this name.", self.words())
+            self.type("chat")
+            self.assertEqual(list(self.cards()).count("chat"), 0)  # the app has it already
+            self.type("musci")  # not a misspelled "music" then
+            self.assertEqual(list(self.cards()), ["musci"])
+            self.assertNotIn("Nothing is called", self.words())
+            self.type("hydra")
+            self.cards()["hydra"].pill.click()
+            self.wait()
+        self.assertIn("root install hydra", self.log())
+        self.assertEqual((self.w.notice.words, self.w.notice.more), ("hydra is ready", "It works in the terminal."))
+
+    def test_updates_without_the_internet(self):
+        offline = pathlib.Path(home.name) / "offline"
+        offline.touch()
+        self.addCleanup(lambda: offline.unlink(missing_ok=True))
+        self.w.installed = {("flathub", "app/a.Music/x86_64/stable")}
+        self.w.show_tab("Updates")
+        self.until(lambda: "can't be reached" in self.page.words)
+        self.assertNotIn("up to date", self.words())
+        offline.unlink()
+        self.w.show_tab("Discover")
+        self.w.show_tab("Updates")
+        self.until(lambda: "Update all" in self.pills())
+
+    def test_updates_that_nobody_can_look_for(self):
+        self.w.installed = {("flathub", "app/a.Music/x86_64/stable")}
+        self.w.updates, self.w.looking, self.w.looked = ["app/a.Music/x86_64/stable"], True, True
+        job = window.Job([])
+        job.answer = {"error": "Could not get lock"}
+        self.w.found_updates(job)
+        self.assertEqual(self.w.updates, ["app/a.Music/x86_64/stable"])  # what was known stays
+        self.w.updates = None
+        self.w.show_tab("Updates")
+        self.assertIn("Looking for updates didn't work. Another program", self.page.words)
+        self.until(lambda: "Update all" in self.pills())  # it looks again by itself
+        self.w.installed, self.w.looked = {("debian", "chat")}, False
+        self.w.show_tab("Updates")
+        self.w.show_tab("Updates")
+        self.assertNotIn("up to date", self.page.words)  # Debian's apps weren't looked at
+
+    def test_an_app_that_valcon_needs(self):
+        base = pathlib.Path(home.name)
+        (base / "part").write_text("chat plain valcon-tools")
+        gone = {"chat": ["Remv valcon-tools [1]", "Remv chat [1]"], "plain": ["Remv plain [1]"]}
+        self.w.installed = {("debian", "chat"), ("debian", "plain")}
+        with mock.patch.object(window, "PART_OF_VALCON", base / "part"), mock.patch.object(window.Window, "ask", lambda _w, argv, done: done(gone.get(argv[-1], []))):
+            self.open("Chat")
+            self.assertNotIn("Remove", self.pills())
+            self.w.back()
+            self.open("Plain")
+            self.assertIn("Remove", self.pills())
 
     def test_a_search_before_the_list_is_here(self):
         base = pathlib.Path(home.name)
@@ -389,6 +481,56 @@ class TestWindow(unittest.TestCase):
         job.answer = {"done": True}
         self.w.freshened(job)                # the whole list came
         self.assertIn("OpenRGB", self.cards())
+
+    def test_the_list_changes_under_a_page(self):
+        """A card must keep to its app, whatever number that has in the new list."""
+        base = pathlib.Path(home.name)
+        old = self.w.catalog.by_keys(["music", "chat"])
+        catalog.build(base / "new.db", [e for e in reversed(ENTRIES) if e["key"] != "chat"])
+        self.w.catalog = catalog.Catalog(base / "new.db")
+        self.assertEqual([(i.name, i.offers[0]["ref"]) for i in self.w.items(old)], [("Music", "app/a.Music/x86_64/stable")])
+
+    def test_the_first_start_without_the_internet(self):
+        with mock.patch.object(window.Window, "has_flathub", lambda _w: False):
+            self.w.fetch()
+            self.w.finish = lambda *_a: None
+            self.w.freshened(window.Job([]))
+            self.assertTrue(self.w.later.isActive())
+            self.type("chat")
+            self.assertFalse(self.w.fetching)  # it has just tried
+            with mock.patch.object(window.QTimer, "remainingTime", lambda _t: 0):
+                self.type("cha")
+            self.assertTrue(self.w.fetching)
+
+    def test_enter_opens_what_is_shown(self):
+        self.type("game")
+        first = self.page.grid.cards[0].item.key
+        with mock.patch.object(self.w, "search", side_effect=AssertionError):
+            self.w.first_result()
+        self.assertEqual((self.page.tab, self.w.item.key), ("app", first))
+
+    def test_a_long_name_stays_inside(self):
+        self.w.resize(look.px(620), look.px(480))
+        self.type("w" * 90)
+        pause(50)
+        self.assertLessEqual(self.page.widget().width(), self.page.viewport().width())
+
+    def test_a_damaged_package(self):
+        path = pathlib.Path(home.name) / "tool.deb"
+        path.write_text("<html>Not found</html>")
+        self.w.come(f"open={path}")
+        self.assertIn("This file is damaged", self.words())
+        self.assertNotIn("Windows", self.words())
+
+    def test_the_internet_goes_away(self):
+        self.open("Frozen")
+        go = self.page.go
+        go.click()
+        self.until(lambda: go.text() == "No internet")
+        self.assertTrue(go.stops)
+        self.until(lambda: go.text() == "30 %")
+        self.wait()
+        self.assertEqual(self.w.notice.words, "Frozen is ready")
 
     def test_a_double_click_does_not_stop(self):
         self.open("Slow")
@@ -599,7 +741,7 @@ class TestWindow(unittest.TestCase):
             self.shot("appimage")
             self.pill("Run it").click()
             self.pill("Run it with your files").click()
-            self.assertEqual([s[1][-3:-1] for s in started], [["open", "--apart"], ["open", "--with-my-files"]])
+            self.assertEqual([[*s[1][-5:-3], *s[1][-2:-1]] for s in started], [["open", "--key", "--apart"], ["open", "--key", "--with-my-files"]])
             said = come("Unheard_1.0.AppImage", app)
             self.assertNotIn("up to date", said)
             self.assertEqual(self.cards(), {})
@@ -620,7 +762,7 @@ class TestWindow(unittest.TestCase):
                     self.pill("Install this file").click()
                     self.wait()
                     remember.assert_called_with("good-tool")
-                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'}")
+                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'} {window.for_linux.key_of(place / 'x.deb')}")
         # They are among the user's apps, and can be removed there.
         mine = window.for_linux.App("a" * 24)
         mine.place.mkdir(parents=True)

@@ -30,7 +30,7 @@ class ProtonPages:
         links = [Link("Steam and other stores", partial(self.turn_to, steam))]
         if runs:
             self.game = next(iter(games), None)
-            text = f"{self.opens()} is open. Alt + Tab goes to it. What you change below works in a running game at once."
+            text = f"{self.opens()} is open. Alt + Tab goes to it. If there is nothing to see of it, close it here."
             return self.offer(problem or text, Main("Close it", self.close_game), links, accent=bool(problem))
         if not proton.ready():
             text = "Play Windows games that you have as files, and Blizzard's games through Battle.net, without Steam. The first time, " \

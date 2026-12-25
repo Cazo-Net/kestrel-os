@@ -137,6 +137,8 @@ if not only or "Search" in only:
     for words, wanted in (("wifi", "Internet"), ("firewall", "Firewall"), ("dark", "Theme"), ("microphone", "Microphone"), ("watt", "Energy")):
         window.search.setText(words)
         spin(0.5)
+        while window.builder.isActive():    # the first search builds all pages
+            spin(0.1)
         titles = [r.title_text for r in window.results.rows()][:8]
         report(f"Search finds {words}", any(wanted.lower() in t.lower() for t in titles) or (wanted == "Theme" and titles), ", ".join(titles))
     window.search.clear()

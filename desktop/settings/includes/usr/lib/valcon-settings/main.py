@@ -87,7 +87,7 @@ class Window(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, ICONS[title])
             item.setToolTip(title)
             self.menu.addItem(item)
-        # The window opens with one page. The others follow while the user looks at it.
+        # A page is built when it is opened, and all of them for a search, one after the other.
         self.builder = QTimer(self, interval=0)
         self.builder.timeout.connect(self.build_next)
         self.results = Results(self)
@@ -149,11 +149,6 @@ class Window(QWidget):
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
 
-    def build_rest(self):
-        """Build the other pages, once the first one shows what the system says."""
-        if len(self.pages) < len(self.kinds) and not self.builder.isActive():
-            QTimer.singleShot(300, self.builder.start)
-
     def page(self, name):
         """A page, built when it is first needed."""
         if name not in self.pages:
@@ -165,11 +160,15 @@ class Window(QWidget):
         return self.pages[name]
 
     def build_next(self):
-        for name in self.kinds:
-            if name not in self.pages:
-                self.page(name)
-                return
+        """Build one more page for the search, so that typing goes on meanwhile."""
+        words = self.search.text()
+        left = [name for name in self.kinds if name not in self.pages]
+        if words.strip() and left:
+            self.page(left[0])
+            return
         self.builder.stop()
+        if words.strip():
+            self.results.show_for(words)
 
     def group_of(self, name):
         return next(i for i, (_title, kinds) in enumerate(GROUPS) if self.kinds[name] in kinds)
@@ -240,8 +239,8 @@ class Window(QWidget):
 
     def find(self, words):
         if words.strip():
-            for name in self.kinds:
-                self.page(name)
+            if len(self.pages) < len(self.kinds):
+                self.builder.start()
             self.results.show_for(words)
             self.heading.setText("Search")
             self.heading.show()
@@ -251,6 +250,8 @@ class Window(QWidget):
             self.show_again()
 
     def open_first(self):
+        while self.builder.isActive():
+            self.build_next()
         if self.results.found:
             self.results.found[0]()
 

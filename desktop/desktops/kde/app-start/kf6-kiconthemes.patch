@@ -1,0 +1,20 @@
+Description: Load one picture plugin for an SVG icon, not all of them
+ An icon that follows the colors of the theme is given to Qt as data in memory, with its format.
+ Qt still went through its plugins one after the other and loaded each, about thirty, until one
+ said that it can read SVG. Every program did so for its first icon.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-25
+---
+--- a/src/kiconloader.cpp
++++ b/src/kiconloader.cpp
+@@ -712,6 +712,9 @@
+         buffer.setData(processSvg(path, state, colors));
+         reader.setDevice(&buffer);
+         reader.setFormat("svg");
++        // The format is known. Without this, Qt loads its plugins one after the other,
++        // about thirty, until one of them says that it can read SVG.
++        reader.setAutoDetectImageFormat(false);
+     } else {
+         reader.setFileName(path);
+     }

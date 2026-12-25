@@ -1,5 +1,6 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
 import contextlib
+import functools
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,12 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QWidget)
 
-from valcon_ai.cli import HOME, create
+from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import bounty_page, drafts, explain, findings, report, settings
+# The pages about bug bounties and the finished report are loaded where they are used, because most starts of Recon don't need them.
+from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
@@ -95,11 +97,6 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_start())
         self.pages.addWidget(self.make_main())
-        self.bounty = bounty_page.Start(HOME)
-        self.bounty.left.connect(self.go_back)
-        self.bounty.opened.connect(self.begin_bounty)
-        self.bounty.resumed.connect(self.resume)
-        self.pages.addWidget(self.bounty)
         if folder:
             self.open(folder)
         else:
@@ -154,6 +151,17 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (ScopeError, OSError) as e:
             self.form_error.setText(clean(surface.reason(e)))
             self.form_error.show()
+
+    @functools.cached_property
+    def bounty(self):
+        """The pages about bug bounties, built when they are first needed."""
+        from .bounty_page import Start
+        page = Start(HOME)
+        page.left.connect(self.go_back)
+        page.opened.connect(self.begin_bounty)
+        page.resumed.connect(self.resume)
+        self.pages.addWidget(page)
+        return page
 
     def start_bounty(self):
         self.pages.setCurrentWidget(self.bounty)
@@ -279,8 +287,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowTitle("Valcon Recon")
         self.fill_start()
         if hunting:         # back to where it was opened
+            from .bounty_page import MINE
             self.pages.setCurrentWidget(self.bounty)
-            self.bounty.show_tab(bounty_page.MINE)
+            self.bounty.show_tab(MINE)
         else:
             self.pages.setCurrentIndex(0)
 
@@ -518,11 +527,13 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def summary(self):
         """The tester's own summary, or one made from the records."""
+        from . import report
         path = self.space.folder / "summary.txt"
         own = path.read_text() if path.exists() else ""
         return own if own.strip() else report.draft(self.space, self.recon)
 
     def write_report(self):
+        from . import report
         try:
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
@@ -536,6 +547,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def show_report(self, path=None):
+        from . import report
         self.clear_panel()
         self.picked = ("report", None)
         brand, found = settings.load(), findings.ranked(self.space)
@@ -617,7 +629,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         """
         self.clear_panel()
         if key and not issue:
-            f = f | {"target": f.get("target") or key[2], "from": [list(key)]}
+            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone"))]}
             self.unsaved[key] = f
         key = key or (tuple(findings.origin(issue)) if issue else number)
         self.picked = ("finding", key)
@@ -680,6 +692,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         def changed():
             now = values()
             return None if now == before and key not in self.restored else f | now
+        if issue and "alone" not in f:
+            f = f | {"alone": findings.alone(issue, self.recon.issues)}       # known now, but not if a new scan lacks it
         self.typing = key, changed
 
         def bring():
@@ -703,7 +717,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             v = values()
             try:
                 if issue:
-                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]],
+                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]], alone=f.get("alone", False),
                                          **{k: v[k] for k in (*texts, "pictures")})
                 elif own:
                     kept = {k: f[k] for k in ("also", "from") if k in f}
@@ -711,6 +725,8 @@ class Window(ui.ThemeWatch, QMainWindow):
                     if number:
                         findings.put(self.space, number, new)
                     else:
+                        if key and sum(findings.kind(i) == list(key[:3]) for i in self.recon.issues) > 1:
+                            new["from"] = [list(key)]
                         self.space.add_finding(new)
                         self.space.log("finding added", finding=new)
                         self.recon.confirmed(new)
@@ -749,7 +765,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         """The issue with this origin in the present list, also if it shows something else now, or None."""
         issues = self.recon.issues
         return next((i for i in issues if findings.origin(i) == list(origin)), None) or \
-            next((i for i in issues if findings.origin(i)[:3] == list(origin[:3]) and findings.alone(i, issues)), None)
+            next((i for i in issues if findings.kind(i) == list(origin[:3]) and findings.alone(i, issues)), None)
 
     def done_typing(self):
         """The text in the form is saved, or isn't wanted."""
@@ -798,6 +814,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.boxes = {}
         self.allowed = None
         if program := self.recon.program:
+            from . import bounty_page
             self.add(label(bounty_page.read_on(program), "strong"))
             for part in bounty_page.rule_cards(program):
                 self.add(part)
@@ -907,6 +924,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_rules(self):
         """The rules of the bug bounty program, as they were when its scope was read."""
+        from . import bounty_page
         self.clear_panel()
         self.picked = ("rules", None)
         p = self.recon.program
@@ -1112,7 +1130,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.read(last=True)
             self.recon.finish(self.stage, "stopped")
         self.explainer.close()
-        self.bounty.wait()
+        if "bounty" in vars(self):
+            self.bounty.wait()
         self.leave()
         event.accept()
 

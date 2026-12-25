@@ -70,21 +70,29 @@ class Bluetooth(unittest.TestCase):
 
 
 class Printers(unittest.TestCase):
-    def switched(self, state, cable):
-        """What the switch does, in order. cable: a new USB printer is plugged in, which needs Avahi too."""
+    def switched(self, state, cable=False, masked=False):
+        """What the switch does, in order. cable: a new USB printer is plugged in, which needs Avahi too. masked: in security mode."""
         admin, did = helper("admin"), []
 
         def run(*command, check=True):
-            did.append(" ".join(command[:2]))
-            return mock.Mock(returncode=0 if cable or "ipp-usb.service" not in command else 3)
-        with mock.patch.object(admin, "run", run), mock.patch.object(admin, "both") as firewall:
-            admin.discovery(state)
-        return did, firewall.call_args.args[0]
+            did.append(command[1])
+            self.assertFalse(masked and command[1] == "restart", "systemd refuses this")
+            return mock.Mock(returncode=0 if cable or "ipp-usb.service" not in command else 3, stdout="masked-runtime\n" if masked else "disabled\n")
+        with tempfile.TemporaryDirectory() as folder:
+            link = pathlib.Path(folder, "avahi-daemon.service")
+            link.symlink_to("/dev/null")
+            with mock.patch.multiple(admin, run=run, both=did.append, LINKS=[link, pathlib.Path(folder, "missing")]):
+                admin.discovery(state)
+            self.assertEqual(link.is_symlink(), not masked)
+        return did
 
     def test_search_on_the_network(self):
-        self.assertEqual(self.switched("on", cable=True), (["systemctl enable", "systemctl is-active", "systemctl restart"], "--add-service=mdns"))
-        self.assertEqual(self.switched("off", cable=True), (["systemctl disable", "systemctl is-active", "systemctl restart"], "--remove-service=mdns"))
-        self.assertEqual(self.switched("off", cable=False)[0][-1], "systemctl stop")
+        self.assertEqual(self.switched("on"), ["enable", "restart", "--add-service=mdns"])
+        self.assertEqual(self.switched("off", cable=True), ["--remove-service=mdns", "disable", "is-enabled", "is-active", "restart"])
+        self.assertEqual(self.switched("off")[-1], "stop")
+
+    def test_search_goes_off_in_security_mode_too(self):
+        self.assertEqual(self.switched("off", cable=True, masked=True), ["--remove-service=mdns", "disable", "is-enabled"])
 
     def test_the_way_to_a_network_printer_is_named(self):
         page = printers.Printers(mock.Mock(modules=()))

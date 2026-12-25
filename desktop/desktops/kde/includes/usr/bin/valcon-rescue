@@ -11,6 +11,7 @@ a game closed if memory ran out, and "layout" brings back a bar that keeps crash
 import html
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -169,16 +170,21 @@ def desktop_is_new():
     return inner is None or (inner - outer > 5 * ticks and now - inner < 30 * ticks)
 
 
-def ran_out(*which):
-    """If systemd has said that memory ran out in this unit, or in this run of one."""
-    return bool(subprocess.run(["journalctl", "--user", "--quiet", "--lines=1", "--output=cat", f"MESSAGE_ID={OUT_OF_MEMORY}", *which],
-                               capture_output=True).stdout.strip())
+def ran_out(which):
+    """The units in which systemd has said that memory ran out, of the entries of its log that this picks."""
+    return subprocess.run(["journalctl", "--user", "--quiet", "--output=cat", "--output-fields=USER_UNIT", f"MESSAGE_ID={OUT_OF_MEMORY}", which],
+                          capture_output=True, text=True).stdout.split()
+
+
+def owner(unit):
+    """What all units of an app in Flatpak's sandbox have in common. Steam's own part starts each game in a new one."""
+    return re.sub(r"^(app-flatpak-.+)-\d+\.scope$", r"\1", unit)
 
 
 def game(unit):
     """Run by game mode when a game has ended. The unit it was in, such as Steam's, often goes on, so that no unit has failed."""
     time.sleep(1)   # systemd writes it down at the same moment
-    if ran_out("--since=-20s", f"USER_UNIT={unit}") and (unit.endswith(".scope") or systemctl("is-active", unit) == "active"):
+    if owner(unit) in map(owner, ran_out("--since=-20s")) and (unit.endswith(".scope") or systemctl("is-active", unit) == "active"):
         tell("The game was closed", NO_MEMORY)
 
 
@@ -195,7 +201,7 @@ def crashed():
         return
     if systemctl("is-active", "graphical-session.target") != "active":
         return   # the user is logging out
-    memory = result == "oom-kill" or status == "KILL" and ran_out(f"USER_INVOCATION_ID={run}")
+    memory = result == "oom-kill" or status == "KILL" and bool(ran_out(f"USER_INVOCATION_ID={run}"))
     name = apps.title(file)
     if memory:
         head, text = f"{name} was closed", NO_MEMORY
@@ -203,6 +209,10 @@ def crashed():
         head, text = f"{name} was closed", "The part of Valcon that draws the screen crashed and started again, and this app could not stay open."
     elif status in CRASHES or status in CRASH_CODES:
         head, text = f"{name} crashed", "It stopped because of a fault in the app. The rest of the computer is fine."
+    elif status == "127":  # this and 126 are what the shell says about a program that it can't start
+        head, text = f"{name} did not start", "A part that it needs is missing on this computer."
+    elif status == "126":
+        head, text = f"{name} did not start", "This computer can't run its file. It may be damaged, or made for another kind of computer."
     else:
         return
     # A crash within a minute of the last one adds nothing. Later ones get a new message, because

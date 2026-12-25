@@ -43,7 +43,14 @@ STORES = {"battlenet": "battlenet", "eaapp": "ea", "ubisoftconnect": "ubisoft"}
 # Programs that come with games but don't start them.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|report|update|helper|service|readme|manual|"
                      r"support|website|web site|license|eula|folder|app recovery", re.I)
+# Folders inside a game's own folder that hold its programs. Their names don't say which game it is.
+INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?|x64|x86(?:_64)?|release|retail", re.I)
+# How games end that crash, as umu tells it: the last two digits of Windows' own number, such as 0xC0000005 for a wrong use of memory.
+CRASHED = {3, 5, 9, 29, 148}
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
+
+
+since = None  # when a program of the game that runs was first seen
 
 
 def versions():
@@ -68,6 +75,8 @@ def environment(folder, number="umu-default", store="none"):
 def fetch():
     say(f"\n== Getting {NAME}")
     PLACE.mkdir(parents=True, exist_ok=True)
+    for left in PLACE.glob("new-*"):  # after a power cut, up to 3 GB
+        shutil.rmtree(left, ignore_errors=True)
     if shutil.disk_usage(PLACE).free < FREE_GB * 10**9:
         raise Problem(f"At least {FREE_GB} GB of free disk space is needed, before any games.")
     with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
@@ -84,7 +93,9 @@ def fetch():
             (new / VERSION).rename(PLACE / VERSION)
         # umu gets Valve's container the first time it starts, and checks it.
         tell(.8, "Getting Valve's container")
-        if subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows"), stdin=subprocess.DEVNULL).returncode:
+        failed = subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows"), stdin=subprocess.DEVNULL).returncode
+        # umu ends with 0 also when it got nothing. Only Proton makes this file, and it runs in the container.
+        if failed or not (new / "windows/system.reg").exists():
             raise Problem("Valve's container did not arrive. Check your connection and try again.")
         (new / "umu/umu-run").replace(UMU)
     for folder in versions()[1:]:
@@ -111,7 +122,7 @@ def fetch_battlenet():
 
 def plain(name):
     """A name without what people write differently: marks, spaces, and large or small letters."""
-    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name).casefold())
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name.replace("™", "")).casefold())  # it would become "tm"
 
 
 def fixes(name):
@@ -145,11 +156,14 @@ def guess(file):
     file = pathlib.Path(file)
     word = r"(?:setup|installer|install)"
     installs = file.suffix.lower() == ".msi" or bool(re.search(word, file.stem, re.I)) or made_by_an_installer(file)
+    folder = next((folder for folder in file.parents if not INSIDE.fullmatch(folder.name)), file.parent)
     # A game that is installed already lies in a folder with its name, but not in one where downloads end up.
-    own = installs or file.parent in (HOME, HOME / "Downloads", HOME / "Desktop")
-    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else file.parent.name
-    name = re.sub(r"[ _]+", " ", re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)).strip(" -.")
-    name = name or file.parent.name
+    own = installs or folder in (HOME, HOME / "Downloads", HOME / "Desktop")
+    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else folder.name
+    name = re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)
+    name = re.sub(r"[ _-](?:win(?:dows)?[ _-]?(?:x?64|x86(?:_64)?|32)|x64|x86(?:_64)?)$", "", name, flags=re.I)  # which Windows it is for
+    name = re.sub(r"[ _]+", " ", name).strip(" -.")
+    name = name or folder.name
     return name.title() if name.islower() else name, installs
 
 
@@ -172,17 +186,22 @@ class Game:
         new.write_text(json.dumps({name: getattr(self, name) for name in ("name", "setup", "start", "played")}, indent=2) + "\n")
         new.replace(self.note)
 
+    def helper(self, name):
+        """True if this program doesn't start the game. The game's own name says nothing, such as Crash Bandicoot's."""
+        own = r"[\W_]*".join(re.escape(sign) for sign in self.name if sign.isalnum())  # files often leave out the spaces
+        return bool(HELPERS.search(re.sub(own, "", name, flags=re.I)))
+
     def programs(self):
         """What the game's installer has put there to start, as names with their files."""
         drive = self.folder / "drive_c"
         found = {}
         for menu in ("users/*/Desktop", "users/*/AppData/Roaming/Microsoft/Windows/Start Menu", "ProgramData/Microsoft/Windows/Start Menu"):
             for file in sorted(place for folder in drive.glob(menu) for place in folder.rglob("*.lnk")):
-                if not HELPERS.search(file.stem):
+                if not self.helper(file.stem):
                     found.setdefault(file.stem, file)
         if not found:
             files = [file for folder in drive.glob("*") if folder.name not in ("windows", "users", "ProgramData")
-                     for file in folder.rglob("*") if file.suffix.lower() == ".exe" and not HELPERS.search(file.stem)
+                     for file in folder.rglob("*") if file.suffix.lower() == ".exe" and not self.helper(file.stem)
                      and file.is_file() and not OWN.intersection(part.lower() for part in file.relative_to(drive).parts)
                      and not any(part.startswith(".") for part in file.relative_to(drive).parts)]  # half unpacked by Battle.net's installer
             for file in sorted(files, key=lambda file: -file.stat().st_size)[:8]:
@@ -263,8 +282,16 @@ def below(number):
     return found - {number}
 
 
+def look():
+    global since
+    if since is None and showing():
+        since = time.monotonic()
+
+
 def close():
     """End the game that runs, also when it hangs."""
+    with contextlib.suppress(OSError):
+        (PLACE / "closed").touch()  # so the way it ends says nothing about the game
     for server in servers():  # it writes down what the game changed in its Windows, and takes most programs with it
         with contextlib.suppress(ProcessLookupError):
             os.kill(int(server), signal.SIGTERM)
@@ -289,8 +316,21 @@ def forget_unfinished(folder):
             changed.replace(note)
 
 
+def show(file, told):
+    """Add to what Proton is told that Valve's container has to show the game all of its files, wherever they are. By itself it shows
+    this account's home and the usual places for other disks. From elsewhere, such as /games, it shows only the folder of the program that
+    starts, but many games keep the rest beside that folder."""
+    file = pathlib.Path(file).resolve()
+    if not file.is_relative_to(HOME.resolve()):
+        others = told.get("PRESSURE_VESSEL_FILESYSTEMS_RW")
+        told["PRESSURE_VESSEL_FILESYSTEMS_RW"] = ":".join(filter(None, [others, str(pathlib.Path(*file.parts[:2]))]))
+    return told
+
+
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
+    global since
+    since = None
     if running():
         return 0  # the window says so
     game = next((game for game in games() if game.key in links[:1]), None)
@@ -300,15 +340,18 @@ def run(links):
     file = game.setup if installs else game.start
     if not file or not pathlib.Path(file).exists():
         return 0  # the window asks for it
-    game.save(played=time.time())
+    with contextlib.suppress(OSError):  # the disk is full, and many games start all the same
+        game.save(played=time.time())
+    closed = PLACE / "closed"
+    closed.unlink(missing_ok=True)
     if installs:
         forget_unfinished(game.folder)
     place = pathlib.Path(file).parent
-    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=environment(game.folder, *fixes(game.name)), cwd=place), servers)
+    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers, look)
     if installs:
         found = list(game.programs().values())
         # An installer makes its menu entries last. A program without one may be all that a stopped installer has left.
         if not game.start and len(found) == 1 and found[0].suffix == ".lnk":
             game.save(start=str(found[0]))
         return 0  # installers end with all kinds of numbers
-    return code
+    return 0 if closed.exists() else code

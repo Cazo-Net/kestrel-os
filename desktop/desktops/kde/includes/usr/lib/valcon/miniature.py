@@ -1,6 +1,7 @@
 """A small drawing of the desktop. It shows what a theme or a setting does before it is chosen."""
 import configparser
 import dataclasses
+import functools
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImageIOHandler, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
@@ -26,6 +27,7 @@ class Colors:
         return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText)))
 
     @classmethod
+    @functools.cache
     def of_scheme(cls, scheme):
         """Those of a color scheme, like ValconDark."""
         file = configparser.RawConfigParser(strict=False, delimiters=("=",))
