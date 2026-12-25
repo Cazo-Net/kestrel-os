@@ -204,11 +204,12 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - Quick checks at 50 requests a second need several minutes for each host. The full set takes hours.
 - One approved network can have at most 1,024 addresses. Split a larger one in `scope.toml`.
 - UDP ports are not scanned.
+- Of a name with several addresses, Naabu scans one. An address that has a name is tested under that name, unless the scope lists the address itself.
 - Names are looked up again when you approve, and every scanner is held to the addresses found then. One that starts to point
   elsewhere during the test is not followed, and not noticed.
 - CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
 - Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
 - fingerprintx can't send a program's header or limit its speed. So httpx finds the web servers first, with both, and
   fingerprintx only asks the other ports, one connection after the other. Below 10 requests a second it only tries what usually is on a port.
-- For a program, Nuclei spreads its requests evenly over each second. httpx still sends a second's requests together, so two seconds' worth can fall within one.
-- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, those that send a bare HTTP/1.0 request, and those that hide a second request in the first.
+- For a program, Nuclei spreads its requests evenly over each second. httpx can send two seconds' worth within one, so it gets half the program's speed.
+- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, those that send a bare HTTP/1.0 request, and those that hide a second request in the first. It then only gets web servers, not other open ports.
