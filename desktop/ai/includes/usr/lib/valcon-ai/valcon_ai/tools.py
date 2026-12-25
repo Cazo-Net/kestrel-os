@@ -113,9 +113,9 @@ TOOLS = {
          "status": Option("status codes to show", "-mc", r"\d{3}(,\d{3})*")},
         targets="url", single=True, path="/FUZZ", web="-H"),
     "nuclei": Tool(
-        "Check web servers and services for known weaknesses.",
+        "Check web servers and services for known weaknesses. It follows no redirect, so give it the page that httpx shows one to as well.",
         "Sends test requests for known weaknesses. This is active testing.",
-        ["-l", "{list}", "-rl", "{rate}", "-ni", "-dr", *PD],
+        ["-l", "{list}", "-rl", "{rate}", "-ni", "-dr", "-nc", "-duc"],   # -silent would hide which hosts it gave up on
         {"severity": Option("critical, high, medium, low or info", "-severity",
                             r"(critical|high|medium|low|info)(,(critical|high|medium|low|info))*"),
          "tags": Option("subjects such as cve,tls,exposure", "-tags", NAMES),
@@ -186,8 +186,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
         rate = min(rate, rules.rate)
         if name in ("httpx", "katana"):  # after a pause they send up to twice their limit in a second
             rate = max(1, rate // 2)
-        if name == "ffuf":  # it sends the two requests of -acc at once
-            rate = max(1, rate - 2)
+        if name == "ffuf":  # it repeats a request that failed without counting it, and sends the two requests of -acc at once
+            rate = max(1, (rate - 2) // 2)
     scope.check_open()
     checked = [scope.check(t, passive=tool.passive) for t in dict.fromkeys(targets)]
 
@@ -262,6 +262,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
     if rules and name == "ffuf":  # -ac sends six requests at once, whatever the limit is
         at = argv.index("-ac")
         argv[at:at + 1] = ["-acc", "valcon-7c1e", "-acc", "valcon-not-here-93b5d0"]
+    if rules and name == "katana":  # it doesn't count a request that it repeats either
+        argv += ["-retry", "0"]
     if rules and name == "nuclei":
         at = argv.index("-rl")
         argv[at:at + 2] = program.pace(rate)
@@ -270,6 +272,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
         if kind := program.left_out(chosen.get("id", "")):
             raise ToolError(f"Valcon doesn't run the check {chosen['id']}, because it {kind}. The tester can run it by hand, "
                             "if the client agrees to that")
+        if Path(program.BLOCKED).is_file():
+            argv = seeing_refusals(argv)
     if header and tool.web:
         if name == "nuclei":
             argv += program.no_header()
@@ -279,6 +283,17 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
     if tool.last:
         argv.append(checked[0].text)
     return argv, list(dict.fromkeys(t.text for t in checked))
+
+
+def seeing_refusals(argv):
+    """Nuclei's command, so that it also reports each answer of a server that slows or blocks it. That sends no request more."""
+    for flag in ("-tags", "-id"):
+        if flag in argv:
+            argv[argv.index(flag) + 1] += f",{program.BLOCKING}"
+    if "-severity" in argv:     # all of nuclei's filters must fit at once, and this one has no name for it
+        at = argv.index("-severity")
+        argv[at:at + 2] = ["-tc", f"severity in ({','.join(map(repr, argv[at + 1].split(',')))}) || id == '{program.BLOCKING}'"]
+    return [*argv, "-t", program.TEMPLATES, "-t", program.BLOCKED, "-egm"]
 
 
 def service(row):
