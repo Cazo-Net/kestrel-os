@@ -55,7 +55,8 @@ public:
 			paintRow(p, option, index);
 		if (m_view->isTarget(index)) {
 			p->setPen(QPen(option.palette.color(QPalette::Highlight), 2));
-			p->drawRect(QRectF(option.rect).adjusted(2, 2, -2, -2));
+			p->setRenderHint(QPainter::Antialiasing);
+			p->drawRoundedRect(QRectF(option.rect).adjusted(2, 2, -2, -2), 8, 8);
 		}
 		p->restore();
 	}
@@ -171,7 +172,8 @@ private:
 			drawGround(p, o);
 		if (o.state & QStyle::State_HasFocus && o.state & QStyle::State_KeyboardFocusChange && !(o.state & QStyle::State_Selected)) {
 			p->setPen(o.palette.color(QPalette::Highlight));
-			p->drawRect(o.rect.adjusted(0, 0, -1, -1));
+			p->setRenderHint(QPainter::Antialiasing);
+			p->drawRoundedRect(QRectF(o.rect).adjusted(.5, .5, -.5, -.5), 8, 8);
 		}
 		const QRect inside = o.rect.adjusted(INSIDE, INSIDE, -INSIDE, -INSIDE);
 		drawPicture(p, {inside.center().x() - picture / 2, inside.top(), picture, picture}, index);
@@ -240,8 +242,11 @@ public:
 		this->setMouseTracking(true);
 		this->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 		this->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-		if constexpr (std::is_same_v<Base, QListView>)
+		if constexpr (std::is_same_v<Base, QListView>) {
 			this->setViewportMargins(8, 8, 8, 0);
+			this->setBackgroundRole(QPalette::Base);	// the space around the icons is no frame
+			this->setAutoFillBackground(true);
+		}
 	}
 
 	/** Give all files their places now, so that it is known how far one can scroll. */
