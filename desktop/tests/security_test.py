@@ -241,12 +241,12 @@ def attack(vm, check):
     # The way a person does it: open the window and click once.
     vm.run("(kstart -- valcon-security window >/dev/null 2>&1 &)")
     start, seen = time.time(), False
-    while not seen and time.time() < start + 90 * SLOW:   # its button is amber, on a dark window
+    while not seen and time.time() < start + 90 * SLOW:   # its button is ivory, on a dark window
         time.sleep(2)
         x, y = BUTTON
-        row = vm.rows(left=x - 80, top=y - 13, right=x + 80, bottom=y - 12)[0]   # above its words
-        below = vm.rows(left=x - 80, top=y + 60, right=x + 80, bottom=y + 61)[0]   # the wallpaper's sun is amber too
-        seen = sum(row[i] > 220 and row[i + 2] < 120 for i in range(0, len(row) - 2, 3)) > 80 and max(below) < 60
+        row = vm.rows(left=x - 80, top=y - 9, right=x + 80, bottom=y - 8)[0]   # above its words
+        below = vm.rows(left=x - 80, top=y + 60, right=x + 80, bottom=y + 61)[0]   # not something else as bright
+        seen = sum(row[i] > 215 and row[i + 2] > 180 for i in range(0, len(row) - 2, 3)) > 80 and max(below) < 60
     print(f"The window is there after {time.time() - start:.0f} s", vm.run("pgrep -a ksplash; uptime")[1], flush=True)
     time.sleep(2 * SLOW)
     vm.screenshot("1-off")
@@ -418,8 +418,9 @@ def recovery(vm, check):
     check("What was stopped runs again", out == "active", out)
 
 
-# The main button, in the middle of a 1920x1080 screen where KWin puts the window.
-BUTTON = (664, 368)
+# The main button, in the middle of a 1920x1080 screen where KWin puts the window. It stands some
+# pixels lower while the mode is off, because its text is a line longer. This is on the button in both cases.
+BUTTON = (667, 309)
 
 if __name__ == "__main__":
     sys.exit(main())

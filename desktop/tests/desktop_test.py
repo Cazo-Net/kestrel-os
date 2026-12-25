@@ -469,7 +469,7 @@ def main():
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "* plume" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "plume" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
 
         state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
                  " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"

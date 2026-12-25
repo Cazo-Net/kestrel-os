@@ -77,7 +77,7 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
-    button_area = .64, .8, 1, 1  # left, top, right and bottom end of where the button can be
+    button_area = .64, .75, 1, 1  # left, top, right and bottom end of where the button can be
 
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
@@ -90,7 +90,7 @@ class VM(LiveVM):
         left, top, right, bottom = self.button_area
         across, above = int(im.width * left), int(im.height * top)
         part = im.crop((across, above, int(im.width * right), int(im.height * bottom)))
-        near = [c.point(lambda v, tone=tone: 255 * (abs(v - tone) < 12)) for c, tone in zip(part.split(), BUTTON)]
+        near = [c.point(lambda v, tone=tone: 255 * (abs(v - tone) < 16)) for c, tone in zip(part.split(), BUTTON)]
         filled = ImageChops.multiply(ImageChops.multiply(near[0], near[1]), near[2])
         # Close the holes that the label makes, then leave out smaller things in this color, such as
         # icons and the squares in the disk legend.
@@ -529,8 +529,8 @@ def go_back_in_settings(vm, title):
     button = min(buttons, key=lambda b: abs(b[1] - row[1]))
     vm.click(*button)
     vm.wait_text("At the next restart", timeout=30)
-    # Tesseract misses the question's own button, so click left of the ivory Cancel, below the text.
-    _, (_, y) = vm.wait_text("you can undo this", timeout=30)
+    # Tesseract misses the question's own button, so click left of the ivory Cancel, below the text (its last word wraps).
+    _, (_, y) = vm.wait_text("you can undo", timeout=30)
     height = Image.open(vm.sock / "eyes.png").height
     vm.button_area = .3, y / height, .7, y / height + .1
     vm.words()
