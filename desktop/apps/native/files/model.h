@@ -57,8 +57,6 @@ public:
 
 	int sortColumn() const;
 	Qt::SortOrder sortOrder() const;
-	/** Recent files have the last one first, until the user asks for another order. */
-	bool isRanked() const;
 	void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
 	int rowCount(const QModelIndex &parent = {}) const override;
@@ -121,5 +119,5 @@ private:
 	QSet<QUrl> m_cut;
 	int m_pictures = 0, m_column = Name;
 	Qt::SortOrder m_order = Qt::AscendingOrder;
-	bool m_busy = false, m_ranked = false;
+	bool m_busy = false, m_ranked = false;	// recent files have the last one first, until the user asks for another order
 };

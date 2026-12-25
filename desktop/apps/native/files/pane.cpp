@@ -201,6 +201,8 @@ QString Pane::titleOf(const QUrl &url)
 		return QStringLiteral("This computer");
 	if (url.scheme() == TRASH && url.path().size() < 2)
 		return QStringLiteral("Trash");
+	if (url.scheme() == QLatin1String("recentlyused"))
+		return url.path() == QLatin1String("/locations") ? QStringLiteral("Recent locations") : QStringLiteral("Recent files");
 	const QString name = url.adjusted(QUrl::StripTrailingSlash).fileName();
 	if (!name.isEmpty())
 		return Look::plain(name, 60);

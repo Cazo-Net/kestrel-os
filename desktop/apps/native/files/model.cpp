@@ -300,11 +300,6 @@ Qt::SortOrder FolderModel::sortOrder() const
 	return m_order;
 }
 
-bool FolderModel::isRanked() const
-{
-	return m_ranked;
-}
-
 void FolderModel::sort(int column, Qt::SortOrder order)
 {
 	if (column < 0 || column >= Columns || (column == m_column && order == m_order && !m_ranked))
