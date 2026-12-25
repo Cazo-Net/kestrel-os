@@ -130,13 +130,14 @@ protected:
         const Colors colors(this);
         const Sizes sizes(titleFont());
         QPainter p(this);
-        QPainterPath sheet;
-        sheet.addRect(rect());
-        if (framed(window())) {     // its upper corners are the window's, one line further in
+        if (framed(window())) {     // it covers the window's upper corners, and so draws the line around them again
+            const QRectF frame = QRectF(rect()).adjusted(-Frame::Line, -Frame::Line, Frame::Line, 2 * Frame::Foot);
             p.setRenderHint(QPainter::Antialiasing);
-            sheet = Frame::shape(QRectF(rect()).adjusted(-Frame::Line, -Frame::Line, Frame::Line, 2 * Frame::Foot), true);
+            p.fillPath(Frame::shape(frame, true), colors.sheet);
+            Frame::outline(&p, frame, Frame::edge(colors.sheet, colors.text, colors.active));
+        } else {
+            p.fillRect(rect(), colors.sheet);
         }
-        p.fillPath(sheet, colors.sheet);
         for (const Part part : {NewTab, Minimize, Maximize, Close}) {
             const QRect cell = place(part);
             const bool over = part == m_over, close = part == Close;
