@@ -54,6 +54,7 @@ class Case(unittest.TestCase):
         self.checks = self.enterContext(mock.patch.object(anticheat, "checks", return_value=GOOD))
         self.strict = self.enterContext(mock.patch.object(anticheat, "strict", return_value=False))
         self.served = self.enterContext(mock.patch.object(anticheat, "served", return_value=True))
+        self.reported = self.enterContext(mock.patch.object(anticheat, "reported", return_value=[]))
 
     def tearDown(self):
         for place in HOME.iterdir():
@@ -186,7 +187,7 @@ class TestLook(Case):
         print(f"valcon-gaming can-run --json: {time.monotonic() - began:.2f} s", file=sys.stderr)
         told = json.loads(said.stdout)
         self.assertEqual((said.returncode, told["answer"], told["guard"]), (0, "no", ["Riot Vanguard"]))
-        self.assertEqual(set(told), {"game", "guard", "answer", "title", "text", "missing", "ways"})
+        self.assertEqual(set(told), {"game", "guard", "answer", "title", "text", "missing", "ways", "doubts"})
         said = subprocess.run([TOOL, "can-run", "--json", "/nowhere\n"], capture_output=True, text=True)
         self.assertEqual((said.returncode, json.loads(said.stdout)["answer"]), (0, "none"))
 
@@ -206,6 +207,16 @@ class TestJudge(Case):
         self.checks.return_value = [("Secure Boot", False, "Turn it on."), *GOOD[1:]]
         verdict = self.judge("Fortnite")
         self.assertEqual((verdict.missing, [key for key, _ in verdict.ways]), ([["Secure Boot", "Turn it on."]], ["geforcenow"]))
+
+    def test_what_players_report_besides_is_said_and_stops_nothing(self):
+        self.assertIn("This computer meets the conditions.", self.judge("Fortnite").text)
+        self.reported.return_value = [("Processor", "Players report that it asks for AVX-512.")]
+        verdict = self.judge("Fortnite")
+        self.assertEqual((verdict.answer, verdict.missing, verdict.doubts, verdict.ways[0][0]),
+                         ("locked-start", [], [["Processor", "Players report that it asks for AVX-512."]], "locked-start"))
+        self.assertIn("maybe not all that players report", verdict.text)
+        self.assertNotIn("meets the conditions", verdict.text)
+        self.assertEqual(self.judge("Counter-Strike 2").doubts, [])      # it is about games that check the start
 
     def test_the_others(self):
         self.assertEqual((self.judge("ARC Raiders").answer, self.judge("ARC Raiders").ways[0][0]), ("yes", "steam"))
@@ -243,6 +254,32 @@ class TestJudge(Case):
         self.assertEqual(can_run.search("fortn")[0].name, "Fortnite")
         self.assertEqual(can_run.search("rainbow six siege x")[0].name, "Tom Clancy's Rainbow Six® Siege X")
         self.assertEqual(can_run.search(" ™ "), [])
+
+
+class TestReported(unittest.TestCase):
+    """The list's note for Fortnite names Linux 7.3 and AVX512F. This computer is made of two files."""
+
+    def test_only_what_this_computer_lacks(self):
+        note = " ".join(next(game for game in can_run.known()[0] if game.name == "Fortnite").notes)
+        self.assertIn("Linux 7.3+", note)       # if players take these away, the warnings have to go too
+        self.assertIn("AVX512F", note)
+        with tempfile.TemporaryDirectory() as place, mock.patch.object(anticheat, "PROC", pathlib.Path(place)):
+            place = pathlib.Path(place)
+            (place / "sys/kernel").mkdir(parents=True)
+            self.assertEqual(anticheat.reported(), [])      # nothing can be read, so nothing is claimed
+            for linux, flags, names in (("7.3.8+deb13-amd64", "fpu avx2 avx512f avx512dq", []), ("7.10.1", "avx512f", []), ("8.0.0", "avx512f", []),
+                                        ("6.12.122+deb13-amd64", "fpu avx2 avx512f", ["Linux"]), ("7.2.9", "avx512f", ["Linux"]),
+                                        ("7.3.8", "fpu avx avx2 avx512_fake", ["Processor"]), ("6.12.122", "fpu sse4_2", ["Linux", "Processor"]),
+                                        ("\x1b[2J", "", ["Processor"])):
+                (place / "sys/kernel/osrelease").write_text(linux + "\n")
+                (place / "cpuinfo").write_text(f"processor\t: 0\nmodel name\t: Some avx512f CPU\nflags\t\t: {flags}\nbugs\t\t: x\n\nprocessor\t: 1\nflags\t\t: {flags}\n")
+                found = anticheat.reported()
+                self.assertEqual([name for name, _text in found], names, (linux, flags))
+                for _name, text in found:
+                    self.assertIn("Players report", text)
+                    self.assertNotIn("\x1b", text)
+            (place / "sys/kernel/osrelease").write_text("6.12.122+deb13-amd64\n")
+            self.assertIn("runs Linux 6.12. ", anticheat.reported()[0][1])
 
 
 class TestKeys(unittest.TestCase):
@@ -350,6 +387,14 @@ class TestWindow(Case):
         with mock.patch.object(can_run_window, "leave") as leave:
             self.press("Restart")
         leave.assert_called_once_with("Reboot")
+
+    def test_what_players_report_besides_is_shown_with_the_conditions(self):
+        self.reported.return_value = [("Processor", "Players report that the anti-cheat asks for a processor with AVX-512, and this one doesn't have it.")]
+        self.open(put("Downloads/FortniteLauncher.exe"))
+        self.assertIn("maybe not all that players report", self.reads())
+        self.assertIn("a processor with AVX-512, and this one doesn't have it", self.reads())
+        self.assertIn("Restart for it", self.reads())      # it is a report, so the way stays open
+        self.shot("reported")
 
     def test_what_is_missing(self):
         self.checks.return_value = [("Secure Boot", False, "Turn it on in your computer's BIOS."), *GOOD[1:3],

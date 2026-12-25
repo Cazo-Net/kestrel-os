@@ -20,6 +20,7 @@ UPDATER = "valcon-anticheat.timer"  # looks for a newer one in each start of thi
 ENTRY = pathlib.Path("/etc/grub.d/44_valcon-anticheat")
 NAME = "valcon-anticheat"  # what the start menu calls it by
 SYS = pathlib.Path("/sys")
+PROC = pathlib.Path("/proc")
 SECURE_BOOT = "firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
 KEYS = "firmware/efi/efivars"
@@ -83,6 +84,24 @@ def checks():
         ("Memory protection", shield, "Found" if shield else "Turn on IOMMU in the BIOS. It is also called VT-d or AMD-Vi."),
         ("Drivers", not own and not keys, signers),
     ]
+
+
+def reported():
+    """What players report that Fortnite's anti-cheat asks for besides, and this computer doesn't have: (name, what that means).
+
+    It is their note in the list of games (anticheat-games.json): Linux 7.3 or newer, and a processor with AVX-512. Epic's
+    conditions above don't name them, so they are warnings and stop nothing. Nothing is said where it can't be read.
+    """
+    found = []
+    linux = re.match(rb"(\d+)\.(\d+)", read(PROC / "sys/kernel/osrelease"))
+    if linux and (int(linux[1]), int(linux[2])) < (7, 3):
+        found.append(("Linux", f"This start runs Linux {int(linux[1])}.{int(linux[2])}. Players report that the anti-cheat asks for 7.3 or newer. "
+                               "Valcon's usual start has a newer one."))
+    flags = re.search(rb"^flags\s*:(.*)$", read(PROC / "cpuinfo"), re.M)
+    if flags and b"avx512f" not in flags[1].split():
+        found.append(("Processor", "Players report that the anti-cheat asks for a processor with AVX-512, and this one doesn't have it. "
+                                   "Then Fortnite may not start here, and no setting changes that."))
+    return found
 
 
 def strict():

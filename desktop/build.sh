@@ -234,6 +234,12 @@ fi
 # they need compilers, and a hook.
 if [ "${TOOLS:-0}" = 1 ]; then
 	[ -d "$out/tools" ] || { echo "Build the tools first, see tools/README.md" >&2; exit 1; }
+	# tools/build-packages.sh writes down which time of Debian its packages are from. An unpinned image takes
+	# packages from before that was written down; a pinned one does not, because nothing says what they are.
+	tools_snapshot=$(cat "$out/tools/snapshot" 2>/dev/null || true)
+	[ "$tools_snapshot" = "$snapshot" ] || {
+		echo "The tools in $out/tools are from SNAPSHOT=${tools_snapshot:-(none)}, this image from SNAPSHOT=${snapshot:-(none)}." >&2
+		echo "Build the tools again with the same SNAPSHOT, see tools/README.md" >&2; exit 1; }
 	mkdir -p "$c/packages.chroot"
 	cp "$out"/tools/*.deb "$c/packages.chroot/"
 	cp "$here/tools/packages.list" "$c/package-lists/tools.list.chroot"
@@ -250,16 +256,24 @@ if [ "${AI:-0}" = 1 ]; then
 	mkdir -p "$out/ai" "$c/packages.chroot" "$c/includes.chroot/usr/share/valcon-ai/models" \
 		"$c/includes.chroot/usr/share/icons/hicolor/scalable/apps"
 	cp "$here/art/logo.svg" "$c/includes.chroot/usr/share/icons/hicolor/scalable/apps/valcon-ai.svg"  # an icon theme can replace it
-	if ! ls "$out"/ai/valcon-ai-runtime_*.deb >/dev/null 2>&1; then
+	# Built again when ai/runtime/ changes, like the parts of KDE above. The model stays.
+	if ! (cd "$here/ai/runtime" && sha256sum *) | cmp -s - "$out/ai/built-from"; then
 		rm -rf "$work/ai-runtime"
+		rm -f "$out"/ai/*.deb "$out/ai/built-from"
 		cp -r "$here/ai/runtime" "$work/ai-runtime"
 		in_builder "sh ai-runtime/build.sh /work/ai-runtime/debs"
 		cp "$work"/ai-runtime/debs/*.deb "$out/ai/"
+		(cd "$here/ai/runtime" && sha256sum *) > "$out/ai/built-from"
+		rm -rf "$work/ai-runtime"
 	fi
 	cp "$out"/ai/*.deb "$c/packages.chroot/"
 	model() { sed -n "/^\[standard\]/,/^\[/s/^$1 = \"\(.*\)\"/\1/p" "$here/ai/includes/usr/share/valcon-ai/models.toml"; }
 	file=$(model file)
-	if [ ! -f "$out/ai/$file" ]; then
+	# The kept model is checked each time, which takes seconds: nothing else in the build looks inside it.
+	model_ok() { echo "$(model sha256)  $1" | sha256sum -c --status 2>/dev/null; }
+	if ! model_ok "$out/ai/$file"; then
+		[ ! -e "$out/ai/$file" ] || echo "$out/ai/$file does not match models.toml, downloading it again" >&2
+		rm -f "$out/ai/$file"
 		curl -fL --retry 3 -C - -o "$out/ai/$file.part" "$(model url)"
 		echo "$(model sha256)  $out/ai/$file.part" | sha256sum -c || { rm "$out/ai/$file.part"; exit 1; }
 		mv "$out/ai/$file.part" "$out/ai/$file"

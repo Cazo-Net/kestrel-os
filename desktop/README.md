@@ -23,7 +23,8 @@ Two builds of the same commit give the same image, byte for byte, when Debian's 
   servers in both cases.
 - `PICTURES` is the list of app pictures for Valcon Store, which Debian changes about once a month without keeping
   old ones. Each build puts the one that it used into `output-desktop/pictures.yml.xz`.
-- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well.
+- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well. `tools/build-packages.sh` writes it to
+  `output-desktop/tools/snapshot`, and `build.sh` stops when it is not the image's.
 
 `output-desktop/built-from.txt` names all of this for each image, with the checksums. Everything made by the build
 carries the time of the commit. To see what differs between two images:
@@ -34,6 +35,8 @@ A few rules keep it that way: a program is always compiled in the same folder, b
 program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files. A file
 that a build keeps for the next one, such as the model, must not bring its own date: `build.sh` gives every file it
 adds the commit's time.
+A kept part is only used again when it is what this build would make: a compiled part when the files it was built
+from are the same (`built-from` beside it), the model when it has the checksum in `models.toml`.
 A commit that only changes how the image is built, and not what is in it, ends with the line
 `Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
 
@@ -656,6 +659,8 @@ store, because a wrong one can overheat a card. `settings/tests/test_card_power.
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
 its text messages. It is off until the user turns it on, and then runs only in the networks chosen there:
 
+- Turning it on chooses the networks of that moment. A network that the user gave a firewall zone of its own,
+  such as `public`, is left out: its own switch opens the link there, after a question that names the zone.
 - A chosen network is in the firewall zone `valcon-phone`, which opens KDE Connect's ports on that
   connection alone. In every other network, and in security mode, KDE Connect does not run
   (`settings/includes/usr/lib/valcon-settings/phone-link`).

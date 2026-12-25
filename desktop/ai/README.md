@@ -134,7 +134,8 @@ the model:
 Add `TOOLS=1` for the scanners and their CVE records. An image with both has not been built yet.
 
 The first build compiles the model server (about 8 minutes on 4 cores) and downloads the 2.5 GB model. Both are kept in
-`output-desktop/ai/`. An image built without `AI=1` is unchanged.
+`output-desktop/ai/`: the server until `runtime/` changes, the model as long as it has the checksum in `models.toml`,
+which each build checks. An image built without `AI=1` is unchanged.
 
 ## Test
 

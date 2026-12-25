@@ -83,9 +83,10 @@ def literal(text):
     return text.replace("{", "{{").replace("}", "}}")
 
 
-def cage(*folders):
-    """The start of a command line for a program that can change nothing but these folders."""
-    return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", *(a for f in map(os.path.realpath, folders) for a in ("--bind", f, f))]
+def cage(*folders, network):
+    """The start of a command line for a program that can change nothing but these folders, and reaches no other computer without network."""
+    return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", *(() if network else ("--unshare-net",)),
+            *(a for f in map(os.path.realpath, folders) for a in ("--bind", f, f))]
 
 
 def borg_runs():
@@ -375,14 +376,16 @@ class Repo:
         """Bring files back into staging/files. staging is a new private folder.
 
         Borg before 1.4.5 follows links in a backup that was made to do harm (CVE-2026-62268). So it is shut in while it writes files:
-        it can change only staging and the backup itself, which gets its lock.
+        it can change only staging and the backup itself, which gets its lock. It can read the rest of the computer, so it gets
+        a network only when the backup is on a server.
         """
         files, own, keys = staging / "files", staging / "borg", CONFIG.parent / "borg/keys"
         for folder in (files, own):
             folder.mkdir()
         writable = [staging, self.address] if self.on_disk else [staging]
         try:
-            return self.run("extract", "--progress", *map(only, paths), archive=archive, cwd=files, note=note, within=cage(*writable),
+            return self.run("extract", "--progress", *map(only, paths), archive=archive, cwd=files, note=note,
+                            within=cage(*writable, network=not self.on_disk),
                             BORG_BASE_DIR=str(own), **({"BORG_KEYS_DIR": str(keys)} if keys.is_dir() else {}))
         except BorgError as e:
             if e.kind == "NoSpace":

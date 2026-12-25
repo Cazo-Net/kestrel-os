@@ -344,12 +344,16 @@ def overview():
 
 
 def explain(word):
+    if word not in ALL:
+        # Nothing is known about a program outside the table, and many open their window whatever comes after their name.
+        print(f"valcon {word}: starts the program valcon-{word}")
+        return
     if word not in OWN:
         # These know no --help: they would open a window with it.
         if word in ("settings", "recon", "client", "sandbox"):
             print(f"valcon {word}: {ALL[word].about}")
             return
-        os.execv(program(word), [program(word), *(ALL[word].first if word in ALL else ()), "--help"])
+        os.execv(program(word), [program(word), *ALL[word].first, "--help"])
     print(f"valcon {word}: {ALL[word].about}")
 
 
