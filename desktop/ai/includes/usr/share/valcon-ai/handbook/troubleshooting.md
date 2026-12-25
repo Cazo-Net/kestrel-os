@@ -138,8 +138,7 @@ The program is not installed. These are left out at first. Some need `sudo`. If 
 ### The store shows nothing, or an install stops
 It needs the internet, and the first time it gets a list of about 115 MB. If an install stopped, start it again. When Valcon runs from a stick that keeps nothing, apps are gone after a shutdown.
 ### The disk is full
-- `df -h` shows how full it is.
-- Firefox then says that its profile is missing or cannot be loaded. Nothing is lost: it starts again once there is room.
+- `df -h` shows how full it is. When it is full, Firefox says that its profile is missing or cannot be loaded. Nothing is lost: it starts again once there is room.
 - Empty the trash and clear old update files, in Settings under Storage.
 - `du -h --max-depth=1 ~ | sort -h` shows your largest folders.
 - `flatpak uninstall --unused` removes parts that no app needs.
