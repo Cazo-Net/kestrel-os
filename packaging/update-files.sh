@@ -43,10 +43,15 @@ list() {
 		case $file in
 			desktop/*/includes/*.md) path=${file#desktop/*/includes} ;;    # the knowledge of Valcon AI
 			# Not in an image, in a package of its own, or in ready-made disks alone.
-			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
+			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/ai/handbook.py | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/security/hooks/08[12]0-valcon-*.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/apps/hooks/0540-apps.hook.chroot)    # dpkg makes the two indexes when an update brings their files
+				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
+				stop "$file" "an update only carries the indexes of the kinds of files" ;;
+			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
 				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the time of the minimize motion" ;;

@@ -4,11 +4,12 @@ It holds only what the records hold: the scope, the findings that the tester con
 hosts, and the commands that ran. An issue that nobody confirmed appears as a number only.
 """
 import datetime
+import re
 from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt, QUrl
-from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextCursor, QTextDocument, QTextFormat, QTextOption
+from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat, QTextOption
 
 from valcon_ai.engagement import SEVERITIES
 from valcon_ai.text import clean, line
@@ -32,13 +33,19 @@ MEANINGS = {    # what a severity says, and how soon to act
 DEPTHS = {"quick": "The checks looked for exposed files, unsafe settings and weaknesses that are being exploited now, of medium severity or higher.",
           "full": "The checks were the full set, for all severities."}
 
+RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
+SHAPED = re.compile("\\w?[\u0300-\u1fff\u200c\u200d\ua000-\ufffd]+")      # all scripts from Greek on, and accents that are characters of their own
+MIRRORED = re.compile(SHAPED.pattern + r"|[()\[\]{}<>«»]")      # shaping also turns the brackets around between such words
+
 
 def text(value, limit=300):
     return escape(line(value, limit))
 
 
 def block(value):
-    return "<br>".join(escape(clean(value).strip()).split("\n"))
+    """Paragraphs. Each finds its own direction, so an English one after an Arabic one starts at the left."""
+    parts = re.split(r"\n{2,}", escape(clean(value).strip()))
+    return "".join(f"<p>{part.replace(chr(10), '<br>')}</p>" for part in parts)
 
 
 def code(value):
@@ -92,9 +99,13 @@ def period(space, recon):
     return first if first == last else f"{first} to {last}"
 
 
+def shown(space):
+    return [findings.printed(f) for f in findings.ranked(space)]
+
+
 def draft(space, recon):
     """A summary made from the records alone, for a tester who has not written one."""
-    found = findings.ranked(space)
+    found = shown(space)
     out = f"We tested {tested(recon)} for {line(space.scope.client)}. Dates of the test: {period(space, recon)}."
     if not found:
         return out + " We did not confirm any findings."
@@ -141,7 +152,7 @@ def full(f, shots):
     if len(where) > 1:
         out.append("<h3>Also found at</h3><p>" + "<br>".join(text(w, 500) for w in where[1:]) + "</p>")
 
-    def part(name, key, shape=lambda v: f"<p>{block(v)}</p>"):
+    def part(name, key, shape=block):
         if f.get(key, "").strip():
             out.append(f"<h3>{name}</h3>{shape(f[key])}")
     part("What is wrong", "about")
@@ -161,10 +172,10 @@ def full(f, shots):
 
 def body(space, recon, summary, brand, shots=None, pages=None):
     """The report after its cover, as the HTML that QTextDocument understands. pages says where each finding is, once that is known."""
-    s, found, pages = space.scope, findings.ranked(space), pages or {}
+    s, found, pages = space.scope, shown(space), pages or {}
     still = [f for f in found if not f.get("fixed")]
     again = len(still) < len(found)
-    out = ["<h1>Summary</h1>", f"<p>{block(summary)}</p>" if summary.strip() else ""]
+    out = ["<h1>Summary</h1>", block(summary) if summary.strip() else ""]
     if found:
         if again:
             out.append("<h3>Still open after the second test</h3>")
@@ -258,12 +269,28 @@ def cover(p, space, recon, brand, logo, contents):
 
 def plain_shapes(font):
     """Without joined shapes such as the one for //, which cannot be copied out of the PDF as text."""
-    font.setStyleStrategy(QFont.StyleStrategy.PreferNoShaping)     # scripts that need shaping, such as Arabic, still get it
+    font.setStyleStrategy(QFont.StyleStrategy.PreferNoShaping)
     return font
 
 
+def shape(doc):
+    """Turn shaping on again for the words that need it: without it, the letters of Arabic or Hindi stand apart."""
+    how = QTextCharFormat()
+    how.setFontStyleStrategy(QFont.StyleStrategy.PreferDefault)
+    b = doc.begin()
+    while b.isValid():
+        words = b.text()
+        for m in (MIRRORED if RIGHT_TO_LEFT.search(words) else SHAPED).finditer(words):
+            start, end = (b.position() + len(words[:i].encode("utf-16-le")) // 2 for i in m.span())     # Qt counts an emoji as two
+            cursor = QTextCursor(doc)
+            cursor.setPosition(start)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeCharFormat(how)
+        b = b.next()
+
+
 def write(p, x, y, value, size, colour, bold=False):
-    f = plain_shapes(QFont("Inter"))
+    f = QFont("Inter") if SHAPED.search(line(value)) else plain_shapes(QFont("Inter"))
     f.setPointSizeF(size)
     f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
     p.setFont(f)
@@ -333,6 +360,7 @@ def lay_out(out, html, brand, shots):
         "h2 { font-size: 12.5pt; font-weight: 600; margin-top: 22px; margin-bottom: 4px; }"
         "h3 { font-size: 10pt; font-weight: 600; margin-top: 8px; margin-bottom: 0px; } p, td { font-size: 10pt; } p { margin-top: 4px; margin-bottom: 8px; }")
     doc.setHtml(f"<body>{html}</body>")
+    shape(doc)
     high = HIGH - TOP - BOTTOM
     doc.setPageSize(QSizeF(WIDE - 2 * EDGE, high))
     keep_together(doc, high)

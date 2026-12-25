@@ -4,11 +4,13 @@ A scan has two halves. The first looks names up, and touches only public sources
 Then the tester sees which hosts would be tested and approves the second half, which
 connects to them. Every target passes the scope check again just before its command runs.
 """
+import collections
 import datetime
 import ipaddress
 import json
 from dataclasses import dataclass
 
+from valcon_ai.engagement import Damaged
 from valcon_ai.program import no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
@@ -72,6 +74,7 @@ class Recon:
 
     def __init__(self, space, rate=50):
         self.space = space
+        self.several = set()      # kinds of results of which there was ever more than one at a time
         self.program = bounty.load(space.folder)      # the rules of a bug bounty program, if this is one
         self.rate = self.program["rate"] if self.program else rate
         self.path = space.folder / "recon.json"
@@ -80,6 +83,8 @@ class Recon:
         if self.path.exists():
             saved = json.loads(self.path.read_text())
             self.started, self.hosts, self.issues = saved["started"], saved["hosts"], saved["issues"]
+            kinds = [tuple(findings.kind(i)) for i in self.issues]
+            self.several = {k for k, n in collections.Counter(kinds).items() if n > 1}
             self.done, self.left_out = saved["done"], saved["left_out"]
             self.asked = saved.get("asked")
 
@@ -230,9 +235,14 @@ class Recon:
             self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
             kind = findings.kind(issue)
             near = [i for i in self.issues if findings.kind(i) == kind]
+            if len(near) > 1:
+                self.several.add(tuple(kind))
             if len(near) == 2:
                 findings.several(self.space, kind)
-            found = self.space.findings()
+            try:
+                found = self.space.findings()
+            except Damaged:     # the window says so. The scan's results are kept all the same
+                return
             held = [i["id"] for f in found if "from" in f for i in findings.results(f, near)]       # confirmed after an earlier scan
             old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
             for i in near:      # a second result of a kind can change what the first one is
@@ -372,13 +382,14 @@ class Recon:
         if known.get("cvss-score"):
             numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
         name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
+        asked = clean(r.get("curl-command") or "").strip()      # with its line breaks, which are part of the request
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
-            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 4000)})
+            "numbers": numbers, "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
         return [name]
 
     def finish(self, stage, result):
@@ -466,8 +477,12 @@ class Recon:
 
         also is where else they confirmed it. alone says whether it was the only one of its kind, for when a new scan has not found it yet.
         """
-        output = " ".join(clean(self.space.output(issue["run"])).lower().split())
-        evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
+        output = self.space.output(issue["run"])
+        if issue["at"] in output and "\x1b" not in output:      # to clean a large output takes seconds
+            evidence = issue["at"]
+        else:
+            output = " ".join(clean(output).lower().split())
+            evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
                                             "run": issue["run"], "evidence": evidence})
         finding |= findings.words(more | {"impact": impact, "fix": fix})
@@ -476,7 +491,7 @@ class Recon:
         for i in also:
             self.space.scope.check(join(i["host"], i["port"]))
         here = any(findings.kind(i) == findings.kind(issue) for i in self.issues)
-        finding["from"] = [findings.source(findings.origin(i), alone if i is issue and not here else findings.alone(i, self.issues)) for i in (issue, *also)]
+        finding["from"] = [findings.source(findings.origin(i), alone and tuple(findings.kind(i)) not in self.several if i is issue and not here else findings.alone(i, self.issues)) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
         for i in (issue, *also):

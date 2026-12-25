@@ -25,6 +25,7 @@ Without a value, a setting prints the current one. "wallpaper current" does that
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
 """
 import configparser
+import filecmp
 import json
 import os
 import pathlib
@@ -55,6 +56,50 @@ def run(*command, check=True):
 
 def read(*where, default=""):
     return run("kreadconfig6", *where, "--default", default)
+
+
+def write(path, text):
+    """Write a settings file whole or not at all, so that a full disk leaves the old one."""
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".new")
+    try:
+        temporary.write_text(text, errors="surrogateescape")
+        if path.exists():
+            shutil.copymode(path, temporary)
+        temporary.replace(path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def ini(*files):
+    """KDE's settings from these files. What isn't a setting, such as the zeros that a power cut leaves, is passed over like KDE does."""
+    parser = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
+    parser.optionxform = str
+    for file in files:
+        try:
+            lines = [line.strip() for line in pathlib.Path(file).read_text(errors="replace").split("\n")]
+        except OSError:
+            continue
+        groups = [n for n, line in enumerate(lines) if re.match(r"\[.+\]", line)]
+        parser.read_string("\n".join(line for line in lines[groups[0] if groups else len(lines):] if re.match(r"\[.+\]|[^=]+=", line)))
+    return parser
+
+
+def color_code(value):
+    """One of KDE's colors, such as 255,136,0, as #FF8800. None if it is not a color."""
+    parts = re.match(r"(\d{1,3}), *(\d{1,3}), *(\d{1,3})", value)
+    if parts:
+        return "#" + "".join(f"{min(int(n), 255):02X}" for n in parts.groups())
+    return value.upper() if re.fullmatch("#[0-9A-Fa-f]{6}", value) else None
+
+
+def said(error):
+    """What went wrong with a file, in plain words."""
+    sys.path.insert(0, "/usr/lib/valcon")
+    from surface import reason   # only needed here, and slow to load
+    return f"{reason(error)}."
 
 
 def dbus(service, path, method, *args, check=True):
@@ -125,7 +170,7 @@ def wallpapers():
 
 
 def own_pictures():
-    return sorted((p for p in OWN_PICTURES.glob("*") if p.is_file() and p.suffix.lower() in PICTURE_TYPES.values()),
+    return sorted((p for p in OWN_PICTURES.glob("*") if os.path.isfile(p) and p.suffix.lower() in PICTURE_TYPES.values()),
                   key=lambda p: p.name.lower())
 
 
@@ -201,12 +246,17 @@ def keep_picture(path):
     # Plasma puts the name in a script and in an address, so only plain characters stay.
     name = re.sub(r"[^\w .-]+", "-", path.stem).strip(" .-")[:80] or "picture"
     copy, number = OWN_PICTURES / f"{name}{kind}", 1
-    while copy.exists() and copy.read_bytes() != path.read_bytes():
+    while copy.exists() and not filecmp.cmp(copy, path, shallow=False):
         number += 1
         copy = OWN_PICTURES / f"{name}-{number}{kind}"
     if not copy.exists():
         OWN_PICTURES.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, copy)
+        part = OWN_PICTURES / f".{os.getpid()}.part"     # half a picture must not look like one, for example when the disk is full
+        try:
+            shutil.copyfile(path, part)
+            part.replace(copy)
+        finally:
+            part.unlink(missing_ok=True)
     return copy
 
 
@@ -223,7 +273,7 @@ def remove_picture(value):
 
 def accent():
     color = read("--file", "kdeglobals", "--group", "General", "--key", "AccentColor")
-    return "#" + "".join(f"{int(n):02X}" for n in color.split(",")[:3]) if color else "theme"
+    return color_code(color) or "theme"
 
 
 def set_accent(color):
@@ -274,6 +324,8 @@ def gaps():
 
 
 def set_gaps(pixels):
+    if not 0 <= int(pixels) <= 200:
+        sys.exit("Choose between 0 and 200 pixels")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, str(int(pixels)))
     reload_kwin()
@@ -382,20 +434,24 @@ def light_model():
     return "(installed)" in listed[0] if listed else None
 
 
-def use_light_model():
-    """Choose the smaller model. Returns the user's own model line, to put back later."""
-    text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
-    mine = AI_MODEL.search(text)
-    AI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    AI_CONFIG.write_text('model = "light"\n' + AI_MODEL.sub("", text))
+def own_model():
+    """The user's own model line, to put back later."""
+    mine = AI_MODEL.search(AI_CONFIG.read_text()) if AI_CONFIG.is_file() else None
     return mine[0].strip() if mine else ""
+
+
+def use_light_model():
+    """Choose the smaller model. Returns the user's own model line."""
+    mine = own_model()
+    write(AI_CONFIG, 'model = "light"\n' + AI_MODEL.sub("", AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""))
+    return mine
 
 
 def restore_model(line):
     text = AI_CONFIG.read_text() if AI_CONFIG.is_file() else ""
     now = AI_MODEL.search(text)
     if now and now[1].strip('"') == "light":  # otherwise the user has chosen another one since
-        AI_CONFIG.write_text((line + "\n" if line else "") + AI_MODEL.sub("", text))
+        write(AI_CONFIG, (line + "\n" if line else "") + AI_MODEL.sub("", text))
 
 
 def apply_lighter():
@@ -414,19 +470,27 @@ def set_performance(state):
     if state == "status":
         return print("Performance mode is " + ("on" if performance() else "off"))
     on = {"on": True, "off": False}[state]
-    saved = json.loads(PERFORMANCE.read_text()) if performance() else {}
+    saved = {}
+    if performance():
+        try:
+            saved = json.loads(PERFORMANCE.read_text())
+            saved["settings"].items()
+        except (ValueError, KeyError, TypeError, AttributeError):   # damaged. Turning it off then brings back Valcon's own values
+            saved = {"settings": {}, "model": ""}
     if on:
         # Keep the user's own values, also when it is turned on twice.
         saved.setdefault("settings", {key: read("--file", file, "--group", group, "--key", key)
                                       for file, group, key, _ in LIGHTER})
-        if light_model() and "model" not in saved:
-            saved["model"] = use_light_model()
-        PERFORMANCE.parent.mkdir(parents=True, exist_ok=True)
-        PERFORMANCE.write_text(json.dumps(saved))
+        lighter_model = light_model() and "model" not in saved
+        if lighter_model:
+            saved["model"] = own_model()
+        write(PERFORMANCE, json.dumps(saved))   # before anything changes, so that nothing is lost if this fails
+        if lighter_model:
+            use_light_model()
     elif not saved:
         return print("Performance mode is off")
     for file, group, key, lighter in LIGHTER:
-        value = lighter if on else saved["settings"][key]
+        value = lighter if on else saved["settings"].get(key)
         run("kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, *([value] if value else ["--delete"]))
     if not on:
         if "model" in saved:
@@ -440,31 +504,37 @@ def set_performance(state):
 
 
 def reset():
-    set_performance("off")
+    """All of it, also when a part can't be reset, such as a bar that does not answer."""
+    problems = []
+    for step in (lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
+                 lambda: set_dock("bottom"), lambda: set_dock_hiding("dodgewindows"), lambda: set_bar_hiding("none"),
+                 lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme("dark"), lambda: set_wallpaper("theme")):
+        try:
+            step()
+        except SystemExit as problem:
+            problems.append(str(problem))
+        except OSError as error:
+            problems.append(said(error))
+    if problems:
+        sys.exit("\n".join(dict.fromkeys(problems)))
+
+
+def reset_tiling():
     run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "--delete")
     for key in GAPS:
         run("kwriteconfig6", *TILING, "--key", key, "--delete")
     # Where the system has a default, that only hid it, with a line such as "screenGapLeft[$d]".
-    config = pathlib.Path.home() / ".config/kwinrc"
-    config.write_text(re.sub(r"^\w+\[\$d\]\n", "", config.read_text(), flags=re.M))
+    config = home("XDG_CONFIG_HOME", ".config") / "kwinrc"
+    if config.is_file():
+        write(config, re.sub(r"^\w+\[\$d\]\n", "", config.read_text(errors="surrogateescape"), flags=re.M))
     reload_kwin()
-    set_sound("on")
-    set_splash("on")
-    set_workspaces(4)
-    set_dock("bottom")
-    set_dock_hiding("dodgewindows")
-    set_bar_hiding("none")
-    run("valcon-terminal", "reset")
-    set_accent("theme")
-    set_theme("dark")
-    set_wallpaper("theme")
 
 
 def renew():
     """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
     It has the bar and the dock of that time, and the older settings of its theme."""
     layout = home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
-    if "org.kde.plasma.icontasks" not in layout.read_text():
+    if not layout.is_file() or "org.kde.plasma.icontasks" not in layout.read_text(errors="replace"):
         return   # the user has taken the applications away
     name = current_theme()
     set_theme(name if name in themes() else "dark")
@@ -485,11 +555,9 @@ def shortcuts():
 def grouped_shortcuts():
     """The same, as [(group, description, keys)]."""
     rows, group = [], ""
-    config = configparser.RawConfigParser(strict=False, delimiters=("=",), interpolation=None)
-    config.optionxform = str
     # Plasma leaves out of the user's file what equals an application's own default.
     saved = ".config/kglobalshortcutsrc"
-    config.read([pathlib.Path("/etc/skel") / saved, pathlib.Path.home() / saved])
+    config = ini(pathlib.Path("/etc/skel") / saved, pathlib.Path.home() / saved)
     for line in pathlib.Path("/usr/share/valcon/shortcuts.tsv").read_text().splitlines():
         if line.startswith("== "):
             group = line[3:]
@@ -502,8 +570,9 @@ def grouped_shortcuts():
                     continue
                 if keys == [None]:  # the application brings its own key
                     keys = re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1]
-            keys = [key.replace("\\\\\\\\", "\\")   # escaped twice
-                    for value in keys if value for key in value.split(",")[0].split("\\t")]
+            # Up to the first comma that is not a key itself. A backslash and a comma are escaped twice.
+            keys = [re.match(r"(?:\\{4}|\\\\,|\\[^\\]|[^,\\])*", value)[0] for value in keys if value]
+            keys = [key.replace("\\\\,", ",").replace("\\\\\\\\", "\\") for value in keys for key in value.split("\\t")]
             rows.append((group, text, " or ".join(k for k in keys if k not in ("", "none", "Screensaver")) or "Not set"))
     return rows
 
@@ -556,4 +625,7 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except OSError as error:
+        sys.exit(said(error))

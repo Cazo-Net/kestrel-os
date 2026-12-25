@@ -3,16 +3,21 @@
 
 Needs python3-yaml. It uses made-up lists and neither installs anything nor goes online.
 """
+import configparser
 import gzip
 import json
 import os
 import pathlib
+import subprocess
+import re
 import sys
 import tempfile
 import time
 import types
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
+import urllib.parse
 
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
@@ -34,6 +39,7 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
 from valcon_store import catalog, debian, finding, flathub, ratings, trouble, windows
 
 ENTRY = (LIB if LIB.is_dir() else pathlib.Path("/usr/lib/valcon-apps")).parents[1] / "share/applications/valcon-store.desktop"
+INCLUDES = ENTRY.parents[3]
 
 DEBIAN = """---
 File: DEP-11
@@ -223,6 +229,24 @@ class TestWindows(unittest.TestCase):
         kinds = [t for e in picks["opens"] for t in e["types"]]
         self.assertEqual(entry.rstrip(";").split(";")[-len(kinds):], kinds)
         self.assertTrue(all(e["use"] for e in picks["opens"]))
+        # KDE doesn't put an app before the store by itself: without a line here it is one or the other, by chance.
+        defaults = configparser.ConfigParser(delimiters="=", interpolation=None)
+        defaults.optionxform = str
+        defaults.read(INCLUDES / "etc/xdg/mimeapps.list")
+        other = {a.get("type"): kind.get("type") for kind in ElementTree.parse(INCLUDES / "usr/share/mime/packages/valcon-office.xml").getroot()
+                 for a in kind.findall("{*}alias")}
+        for e in picks["opens"]:
+            for t in e["types"]:
+                self.assertTrue(t == t.lower() or other.get(t) == t.lower(), f"KDE finds no app for {t}")
+                first = defaults["Default Applications"].get(t.lower(), "").lower()
+                self.assertNotIn("valcon-store", first)
+                self.assertTrue(all(app in first for app in e["use"][:1]), t)
+        # The command takes each of these links for a link, not for the name of a file.
+        command = (ENTRY.parents[2] / "bin/valcon-store").read_text()
+        whole = {"re": re, "os": os, "urllib": urllib}
+        exec(command[command.index("def whole"):command.index("if not sys.argv")], whole)
+        for scheme in [t.partition("/")[2] for t in kinds if t.startswith("x-scheme-handler/")]:
+            self.assertEqual(whole["whole"](scheme + ":x?y=1"), scheme + ":x?y=1")
         for e in picks["instead"]:
             self.assertIn("title", e)
             self.assertRegex(e.get("own", "valcon-"), "^valcon-")
@@ -355,7 +379,7 @@ class TestDebian(unittest.TestCase):
 
     def test_what_comes_along(self):
         """What Debian recommends and what is missing here, but no mail server and no second Wine."""
-        said = {"show": "Package: x\nRecommends: gcc | g++, gdb (>= 1), www-browser, default-mta | mail-transport-agent, wine, only-virtual | real:any, gone\n",
+        said = {"show": "Package: x\nRecommends: gcc | g++, gdb (>= 1), www-browser, default-mta | mail-transport-agent, wine, apache2 | httpd, only-virtual | real:any, gone\n",
                 "--show": "installed\tfirefox-esr\twww-browser, gnome-www-browser (= 1)\ndeinstall\tgdb\t\n",
                 "policy": "".join(f"{n}:\n  Installed: (none)\n  Candidate: {v}\n" for n, v in (("gcc", "4"), ("g++", "4"), ("gdb", "1"), ("only-virtual", "(none)"), ("real", "1")))}
         with mock.patch.object(debian, "ask", lambda _p, job, *_a: said[job]):
@@ -443,6 +467,23 @@ class TestFlathub(unittest.TestCase):
                 count.write_text("")
                 with mock.patch.object(flathub, "command", lambda _n: ["/bin/sh", "-c", f"echo >> {count}; {script}"]):
                     self.assertEqual((flathub.launch("a.b", 1), len(count.read_text())), (why, times), script)
+
+    def test_an_app_that_talks_a_lot(self):
+        """What it says must not pile up in memory, and it must be able to go on when the store is gone."""
+        with tempfile.TemporaryDirectory() as folder:
+            done = pathlib.Path(folder) / "done"
+            script = f"sleep 1; head -c 3000000 /dev/zero >&2; echo still here >&2 && echo $$ > {done}; sleep 2"
+            files, make = [], tempfile.TemporaryFile
+            with mock.patch.object(flathub, "command", lambda _n: ["/bin/sh", "-c", script]), \
+                    mock.patch.object(flathub.tempfile, "TemporaryFile", lambda: files.append(make()) or files[-1]):
+                self.assertEqual(flathub.launch("a.b", .2), "")
+                self.assertTrue(files[0].closed)
+                until = time.time() + 10
+                while not (done.exists() and done.read_text()) and time.time() < until:
+                    time.sleep(.05)
+            self.assertTrue(done.exists())
+        limited = subprocess.run(flathub.READER, input=b"x" * 3000000, capture_output=True).stdout
+        self.assertEqual(len(limited), 65536)
 
     def test_removing_an_open_app(self):
         opened, said = [True], []

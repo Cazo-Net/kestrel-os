@@ -685,7 +685,7 @@ bool FileView::takes(const QDropEvent *event, const QModelIndex &index) const
 	if (!index.isValid() && m_model->folder().isNull())
 		return false;
 	// A hand that slips a little must not ask what to do with a file that stays where it is
-	const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+	const bool plain = !(event->modifiers() & Qt::ControlModifier);	// with Shift, it is moved to where it is
 	for (const QUrl &url : urls) {
 		if (url.matches(folder, QUrl::StripTrailingSlash) || (plain && url.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash).matches(folder, QUrl::StripTrailingSlash)))
 			return false;

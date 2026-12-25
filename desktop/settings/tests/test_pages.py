@@ -183,19 +183,19 @@ class Wifi(unittest.TestCase):
         self.page = network.Network(mock.Mock(modules={}))
         self.addCleanup(self.page.deleteLater)
 
-    def test_disconnect_finds_a_network_saved_under_another_name(self):
-        state = {"range": [{"name": "Home", "used": True, "signal": 80, "security": "WPA2"}],
-                 "saved": [{"name": "Upstairs", "uuid": "u-1", "kind": "802-11-wireless", "active": "yes"}]}
-        self.assertEqual(network.known(state), {"Upstairs": "u-1", "Home": "u-1"})
+    def test_disconnect_finds_the_connection_that_is_in_use(self):
+        def uuids(used, *rows):
+            return network.known({"range": [{"name": name, "used": True, "device": device} for device, name in used.items()],
+                                  "saved": [{"name": name, "uuid": f"u-{name}", "kind": "802-11-wireless", "device": device} for name, device in rows]})
+        self.assertEqual(uuids({"wlan0": "Home"}, ("Upstairs", "wlan0"))["Home"], "u-Upstairs", "saved under another name")
+        self.assertEqual(uuids({"wlan0": "Home", "wlan1": "Lab"}, ("Home", "wlan0"), ("Lab", "wlan1")), {"Home": "u-Home", "Lab": "u-Lab"})
+        self.assertEqual(uuids({"wlan0": "A"}, ("A 1", "wlan0"), ("A", ""), ("Hotspot", "wlan1"))["A"], "u-A 1", "an older one has its name")
 
-    def test_with_two_adapters_each_network_has_its_own_connection(self):
-        def state(used, *active):
-            return {"range": [{"name": name, "used": True, "signal": 80, "security": "WPA2"} for name in used],
-                    "saved": [{"name": name, "uuid": f"u-{name}", "kind": "802-11-wireless", "active": "yes"} for name in active]}
-        self.assertEqual(network.known(state(["Home", "Lab"], "Home", "Lab")), {"Home": "u-Home", "Lab": "u-Lab"})
-        self.assertEqual(network.known(state(["Lab"], "Hotspot", "Lab"))["Lab"], "u-Lab")
-        self.assertEqual(network.known(state(["Home", "Lab"], "Home", "Upstairs"))["Lab"], "u-Upstairs")
-        self.assertNotIn("Lab", network.known(state(["Lab"], "Hotspot", "Upstairs")), "either of them could be it")
+    def test_what_nmcli_says(self):
+        said = {"device": "*:wlan0:Home:80:WPA2\n :wlan0:Cafe\\: free:40:", "connection": "Upstairs:u-1:802-11-wireless:yes:wlan0\nOld:u-2:802-11-wireless:no:"}
+        with mock.patch.object(network, "run", lambda *command, **_: said[next(c for c in command if c in said)]):
+            self.assertEqual([(n["name"], n["used"]) for n in network.networks()], [("Home", True), ("Cafe: free", False)])
+            self.assertEqual(network.known({"range": network.networks(), "saved": network.saved()}), {"Upstairs": "u-1", "Old": "u-2", "Home": "u-1"})
 
     def test_an_old_password_says_what_to_do(self):
         with mock.patch.object(network, "run", side_effect=Failed("Error: Connection activation failed: Secrets were required, but not provided")):

@@ -7,6 +7,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -18,9 +19,9 @@ sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 sys.path.append(str(LIB.parents[4] / "desktops/kde/includes/usr/lib/valcon"))     # what all of Valcon's windows are made of
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith(("-", "Test")) else None
 
-from PySide6.QtCore import QBuffer, QMimeData, QTimer
-from PySide6.QtGui import QColor, QImage, QPalette
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtCore import QBuffer, QEvent, QMimeData, QPointF, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QColor, QContextMenuEvent, QDragEnterEvent, QDragMoveEvent, QDropEvent, QImage, QKeyEvent, QPalette
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPlainTextEdit, QPushButton
 
 from valcon_apps import ui
 from valcon_vault import picture, store, window
@@ -63,6 +64,7 @@ class TestWindow(unittest.TestCase):
         self.wait()
         self.w.dirty = False
         self.w.close()
+        self.w.idle_timer.stop()   # it would lock this window during another test, and close the dialogs there
 
     def wait(self, seconds=.05):
         end = time.time() + seconds
@@ -283,6 +285,129 @@ class TestWindow(unittest.TestCase):
         self.w.show_log()
         self.assertIsNone(self.w.vault)
 
+    def test_a_new_title_stays_when_coming_back(self):
+        w = self.w
+        self.entry("One", "1")
+        self.entry("Two", "2")
+        two = w.entry
+        w.title.setText("Two, but better")
+        w.title.textEdited.emit(w.title.text())
+        w.list.setCurrentRow(1)
+        self.assertEqual(w.list.item(0).text(), "Two, but better")
+        w.list.setCurrentRow(0)
+        self.assertEqual((w.entry, w.title.text()), (two, "Two, but better"))
+        w.editor.setPlainText("2 changed")
+        w.save()
+        self.assertEqual(w.vault.entries()[0]["title"], "Two, but better")
+
+    def test_the_open_entry_stays_while_its_text_changes(self):
+        """The text that is typed no longer has the word that was searched. Its page may not close under the hands."""
+        w = self.w
+        self.entry("One", "apple")
+        self.entry("Two", "pear")
+        w.search.setText("apple")
+        w.list.setCurrentRow(0)
+        one = w.entry
+        w.editor.setPlainText("app")
+        w.save_timer.timeout.emit()
+        self.assertEqual((w.entry, w.right.currentIndex(), w.list.count()), (one, 1, 1))
+        w.search.setText("apples")
+        self.assertEqual((w.entry, w.list.count()), (None, 0))
+
+    def drop(self, data):
+        view = self.w.editor.viewport()
+        at, copy, left, no = view.rect().center(), Qt.DropAction.CopyAction, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        app.sendEvent(view, QDragEnterEvent(at, copy, data, left, no))
+        app.sendEvent(view, QDragMoveEvent(at, copy, data, left, no))
+        app.sendEvent(view, QDropEvent(QPointF(at), copy, data, left, no))
+        self.wait()
+
+    def test_files_dropped_on_the_text_are_added(self):
+        self.entry("One", "1")
+        data = QMimeData()
+        data.setUrls([QUrl.fromLocalFile(__file__)])
+        self.drop(data)
+        self.assertEqual(self.w.editor.toPlainText(), "1")
+        self.assertEqual([f["name"] for f in self.w.entries[self.w.entry]["files"]], ["test_vault_window.py"])
+        link = QMimeData()
+        link.setUrls([QUrl("https://valcon.test/")])
+        self.w.editor.insertFromMimeData(link)
+        self.assertIn("https://valcon.test/", self.w.editor.toPlainText())
+
+    def test_nothing_is_dropped_silently_during_other_work(self):
+        w = self.w
+        self.entry("One", "1")
+        go = threading.Event()
+        w.busy(lambda _stopped: go.wait(20), "")
+        w.paste_picture(png(5, 5))
+        go.set()
+        self.wait()
+        self.assertEqual(self.said, ["Valcon Vault is still busy"])
+
+    def test_the_check_stops_for_the_lock(self):
+        w = self.w
+        self.entry("One", "1")
+        ended = []
+
+        def check(stopped=None):
+            ended.append(bool(stopped) and stopped.__self__.wait(20))
+            return []
+        with mock.patch.object(w.vault, "check", check):
+            w.check()
+            w.on_signal(True)
+            self.wait()
+        self.assertEqual((ended, w.vault), ([True], None))
+
+    def test_the_result_is_seen_without_an_open_entry(self):
+        w = self.w
+        self.assertIsNone(w.entry)
+        w.check()
+        self.wait()
+        self.assertEqual(self.said, ["Everything in this vault is intact"])
+
+    def test_the_screen_locks_while_a_result_is_shown(self):
+        w = self.w
+        self.assertIsNone(w.entry)
+        with mock.patch.object(ui, "tell", lambda *_a: w.on_signal(True)), mock.patch.object(sys, "excepthook") as crashed:
+            self.change_password(GOOD, OTHER)
+        crashed.assert_not_called()
+        self.assertIsNone(w.vault)
+        self.unlock(OTHER)
+        self.wait(.2)
+        self.assertFalse(w.vault.unfinished)
+
+    def test_the_screen_locks_while_a_vault_opens(self):
+        w = self.w
+        w.lock()
+        w.password.setText(GOOD)
+        w.unlock()
+        w.on_signal(True)
+        self.wait()
+        self.assertIsNone(w.vault)
+        self.assertEqual(w.pages.currentIndex(), 1)
+        self.unlock()
+        self.assertIsNotNone(w.vault)
+        w.check()
+        self.wait()
+        self.assertIsNotNone(w.vault)
+
+    def test_closing_and_locking_during_work(self):
+        w = self.w
+        self.entry("One", "1")
+        w.busy(lambda stopped: stopped.__self__.wait(20), "")
+        w.close()
+        w.on_signal(True)
+        self.wait()
+        self.assertFalse(w.isVisible())
+
+    def test_closed_dialogs_keep_no_secrets(self):
+        self.entry("One", "1")
+        self.change_password("wrong", OTHER)
+        QTimer.singleShot(200, lambda: self.w.on_signal(True))
+        self.w.show_log()
+        self.wait(.1)
+        self.assertEqual([d for d in self.w.findChildren(QDialog) if d.layout()], [])
+
     def test_delete(self):
         self.entry("One", "1")
         self.w.attach([__file__])
@@ -297,6 +422,37 @@ class TestWindow(unittest.TestCase):
         data = self.w.editor.createMimeDataFromSelection()
         self.assertEqual((data.text(), bytes(data.data("x-kde-passwordManagerHint"))), ("secret text", b"secret"))
         self.assertFalse(data.hasHtml())
+
+        def copy():
+            text = next(d for d in self.w.findChildren(QDialog) if d.isVisible()).findChild(QPlainTextEdit)
+            text.selectAll()
+            found.append(text.createMimeDataFromSelection().hasFormat("x-kde-passwordManagerHint"))
+            self.w.on_signal(True)
+        found = []
+        QTimer.singleShot(200, copy)
+        self.w.show_log()
+        self.assertEqual(found, [True])
+
+    def test_a_copied_title_stays_out_of_it_too(self):
+        self.entry("Secret title", "1")
+        title, clipboard = self.w.title, app.clipboard()
+        for key, left in ((Qt.Key.Key_C, "Secret title"), (Qt.Key.Key_X, "")):
+            clipboard.clear()
+            title.selectAll()
+            app.sendEvent(title, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.ControlModifier))
+            data = clipboard.mimeData()
+            self.assertEqual((data.text(), bytes(data.data("x-kde-passwordManagerHint"))), ("Secret title", b"secret"))
+            self.assertEqual(title.text(), left)
+        self.assertTrue(self.w.dirty)
+        title.setText("Secret title")
+        for name in ("edit-copy", "edit-cut"):
+            clipboard.clear()
+            title.selectAll()
+            QTimer.singleShot(200, lambda name=name: (app.activePopupWidget().findChild(QAction, name).trigger(), app.activePopupWidget().close()))
+            app.sendEvent(title, QContextMenuEvent(QContextMenuEvent.Reason.Keyboard, title.rect().center(), title.mapToGlobal(title.rect().center())))
+            self.wait(.4)
+            self.assertTrue(clipboard.mimeData().hasFormat("x-kde-passwordManagerHint"), name)
+        clipboard.clear()   # Python and Qt would both take it apart at the end
 
     def test_names_are_never_html(self):
         self.entry("<b>x</b>", "<img src=file:///etc/passwd>")

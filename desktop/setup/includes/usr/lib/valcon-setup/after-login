@@ -12,6 +12,16 @@ if [ "$next" != install ] && [ ! -e "$folder/typing-shown" ] && id -nG | grep -q
 		;;
 	esac
 fi
+# Firefox is in English until its own package for the language is there. Settings gets it, with the spelling.
+if [ "$next" != install ] && [ ! -e "$folder/firefox-shown" ] && id -nG | grep -qw sudo; then
+	case ${LANG:-C} in
+	C* | POSIX | en_US*) ;;
+	*)
+		mkdir -p "$folder" && touch "$folder/firefox-shown"
+		ls /usr/lib/firefox-esr/browser/extensions/langpack-"${LANG%%_*}"* >/dev/null 2>&1 || next="$next firefox"
+		;;
+	esac
+fi
 [ -n "$next" ] || exit 0
 running() { pgrep -u "$(id -u)" "$@" >/dev/null; }
 while running -x ksplashqml; do sleep 1; done
@@ -23,6 +33,10 @@ for what in $next; do
 	case $what in
 	typing) valcon-settings keyboard ;;
 	backup) valcon-backup ;;
+	firefox) # A small message, as for the games
+		[ "$(notify-send -a "Valcon Settings" -i firefox-esr -t 12000 --action=open="Open Settings" "Firefox in your language" \
+			"Get it, and the spelling, in Settings, under System, Time and language.")" != open ] || valcon-settings region
+		;;
 	games) # A small message, not a window. It goes away by itself.
 		[ "$(notify-send -a "Valcon Gaming" -i valcon-gaming -t 12000 --action=open="Open Games" "Ready for your games" \
 			"Get Steam and the driver for your graphics card in Settings, under System, Games.")" != open ] || valcon-settings games

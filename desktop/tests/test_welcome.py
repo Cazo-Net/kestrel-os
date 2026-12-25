@@ -171,6 +171,33 @@ class Moving(Case):
             tour.running.waitForFinished(5000)
         self.assertEqual(log.read_text().split(), ["dark", "forest"])
 
+    def test_closing_it_waits_for_the_last_theme(self):
+        log, tool = self.dir / "log", self.dir / "tool"
+        tool.write_text(f"#!/bin/sh\nsleep 0.2\necho $2 >> {log}\n")
+        tool.chmod(0o755)
+        self.patch(welcome, TOOL=str(tool))
+        tour = welcome.Tour()
+        tour.show()
+        for name in ("light", "forest"):
+            tour.set_theme(name)
+        tour.close()
+        self.assertEqual(log.read_text().split(), ["light", "forest"])
+
+    def test_a_theme_that_does_not_start_does_not_block_the_next(self):
+        self.patch(welcome, TOOL="/nowhere/tool")
+        tour = welcome.Tour()
+        tour.show()
+        with mock.patch.object(welcome.ui, "tell") as said:
+            tour.set_theme("light")
+            tour.set_theme("forest")
+            tour.close()
+        self.assertEqual(said.call_count, 2)
+        self.assertIsNone(tour.running)
+
+    def test_opens_on_a_full_disk(self):
+        with mock.patch.object(pathlib.Path, "touch", side_effect=OSError(28, "No space left on device")):
+            self.assertIsInstance(welcome.tour(), welcome.Tour)
+
     def test_a_new_theme_recolors_the_open_tour(self):
         old = self.app.palette()
         self.addCleanup(self.app.setPalette, old)

@@ -161,6 +161,61 @@ class TestFiles(unittest.TestCase):
             self.bring("Pictures")
         self.assertFalse([p for p in self.home.rglob(".valcon-move*")])
 
+    def test_a_folder_where_a_file_has_its_name(self):
+        write(self.home / "Documents/Work", "mine")
+        got = self.bring("Documents")
+        self.assertEqual((got["copied"], got["failed"]), (3, []))
+        self.assertEqual((self.home / "Documents/Work").read_text(), "mine")
+        self.assertEqual((self.home / "Documents/Work (2)/plan.txt").read_text(), "plan")
+        self.assertEqual(self.bring("Documents")["there"], 3)
+
+    def test_names_that_are_too_long_here(self):
+        """Windows counts 255 letters, Linux 255 bytes."""
+        long = {"я" * 200 + n + ".txt": write(self.root / f"long{n}", f"text{n}") for n in "ab"}
+        long["ю" * 200] = self.root / "folder"
+        write(self.root / "folder/x.txt")
+        real = {f: getattr(os, f) for f in ("listdir", "lstat")} | {"open": open}
+
+        def at(path):
+            for name, there in long.items():
+                if str(path).startswith(str(self.anna)):
+                    path = str(path).replace(str(self.anna / "Videos" / name), str(there))
+            return path
+        with mock.patch.object(files.os, "listdir", lambda p: list(long) if p == str(self.anna / "Videos") else real["listdir"](at(p))), \
+                mock.patch.object(files.os, "lstat", lambda p: real["lstat"](at(p))), mock.patch("builtins.open", lambda p, *a: real["open"](at(p), *a)):
+            self.assertEqual((self.bring("Videos")["copied"], self.bring("Videos")["there"]), (3, 3))
+        found = {p.read_text(): p.name for p in (self.home / "Videos").glob("я*")}
+        self.assertEqual(sorted(found), ["texta", "textb"])
+        self.assertTrue(all(n.endswith(".txt") for n in found.values()), found)
+
+    def test_a_long_name_directly_in_onedrive(self):
+        drive = self.anna / "OneDrive"
+        with mock.patch.object(files, "listed", lambda p, real=files.listed: [drive / ("я" * 200 + ".txt")] if p == drive else real(p)):
+            [(_from, to)] = files.sources(self.anna)["OneDrive"]
+        self.assertLessEqual(len(os.fsencode(os.path.basename(to))), 240)
+        self.assertTrue(to.endswith(".txt"))
+
+    def test_dates_that_the_disk_cannot_keep(self):
+        """Windows writes 1601 where it knows no date. ext4 begins in 1901, and the next try has to know the file again."""
+        real = os.utime
+        for when in (-11644473600, 99999999999):
+            write(self.anna / "Pictures/a.jpg", "x", when)
+            with mock.patch.object(files.os, "utime", lambda p, t: real(p, tuple(min(max(x, -(1 << 31)), 15032385535) for x in t))):
+                self.assertEqual((self.bring("Pictures")["copied"], self.bring("Pictures")["there"]), (1, 1))
+
+    def test_browsers_in_a_closed_folder(self):
+        real = os.stat
+
+        def stat(path, *args, **kw):
+            if "AppData/" in str(path) or "OneDrive/" in str(path):
+                raise PermissionError(13, "Permission denied")
+            return real(path, *args, **kw)
+        with mock.patch.object(os, "stat", stat), mock.patch.object(files, "listed", lambda p, real=files.listed: [] if p.name == "OneDrive" else real(p)):
+            self.home.mkdir()
+            seen = worker.look({"user": str(self.anna)})
+        self.assertEqual((seen["kinds"]["Documents"]["count"], seen["bookmarks"]), (2, {}))
+        self.assertIn("OneDrive", seen["kinds"])
+
     def test_bookmarks(self):
         found = {b["title"]: b["children"] for b in worker.read_bookmarks(self.anna)}
         self.assertEqual(list(found), ["Chrome on Windows", "Firefox on Windows"])
@@ -318,6 +373,29 @@ sys.exit(worker.main(sys.argv[1][2:]))
                 self.until("doesn't open" if problem else "Whose files?")
         self.assertEqual(self.w.opened, [("/dev/dm-9", "/dev/x1")])
         self.w.opened.clear()
+
+    def test_a_disk_that_is_pulled_out(self):
+        self.press("Open")
+        self.press("Choose")
+        self.until("What should come along?")
+        (self.root / "Users").rename(self.root / "away")
+        self.press("Bring them over")
+        self.until("disconnected")
+
+    def test_closing_when_the_work_ends_first(self):
+        """The question whether to stop is still open, and then there is nothing left to stop."""
+        self.press("Open")
+        self.press("Choose")
+
+        def ask(*_a, **_k):
+            self.until("What should come along?")
+            return True
+        with mock.patch.object(window.ui, "ask", ask):
+            self.w.close()
+        end = time.time() + 2
+        while self.w.isVisible() and time.time() < end:
+            app.processEvents()
+        self.assertFalse(self.w.isVisible())
 
     def test_stop(self):
         (self.root / "slow").touch()

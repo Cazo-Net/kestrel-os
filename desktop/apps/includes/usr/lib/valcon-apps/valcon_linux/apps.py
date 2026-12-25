@@ -26,6 +26,7 @@ import time
 from valcon_apps import way
 from valcon_apps.addon import Problem
 from valcon_windows.apps import clean, png
+from valcon_windows.guard import Guard
 
 from . import look, seal
 
@@ -295,7 +296,7 @@ def run(app):
             raise Problem(f"{app.name} is just being removed or prepared. Try again in a moment.")
         if not (app.place / "app").exists():
             raise Problem("This app is not here any more. Open its file again.")
-        door = None
+        door, caught = None, threading.Event()
         if everything:
             root = app.place / "app/squashfs-root"
             process = subprocess.Popen(["/usr/bin/python3", "-I", seal.INSIDE, "run", root / "AppRun"], env={**os.environ, "APPDIR": str(root)},
@@ -305,6 +306,15 @@ def run(app):
             command = seal.command(app.place / "app", ["/usr/bin/python3", "-I", seal.INSIDE, "run", f"{seal.APP}/squashfs-root/AppRun"], new_home(app),
                                    seal.folder(app.place / "tmp"), seal.folder(FILES), door.path, python if python.is_dir() else None, terminal=terminal)
             process = seal.start(command, **ways)
+
+            def trapped():
+                if caught.is_set():   # it may leave more while it is ending
+                    return
+                caught.set()
+                process.kill()
+                tell(f"{app.name} was closed", "A program left something in your folder Apps that would have run without protection. "
+                     "It can't run any more. To be safe, all apps that use this folder were closed.")
+            watch = Guard(FILES, PLACE, trapped)
         said = []
 
         def listen():
@@ -323,8 +333,13 @@ def run(app):
                 process.wait()
                 return 0
         finally:
-            if door:
+            if door:   # it is sealed
                 door.close()
+                process.kill()
+                process.wait()
+                watch.close()
+    if caught.is_set():
+        return 1
     time.sleep(.2)
     missing = re.search(rb"([\w.+-]+): cannot open shared object file", b"".join(said))
     missing = clean(missing[1].decode()) if missing else ""

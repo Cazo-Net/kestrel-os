@@ -93,6 +93,8 @@ def tests(d):
     # the test's own server in resolv.conf, which is the only one that knows this name.
     pathlib.Path(f"{d}/resolv.conf").write_text(f"nameserver 127.0.0.1:{DNS}\n")
     own = f"bwrap --dev-bind / / --ro-bind {d}/resolv.conf {os.path.realpath('/etc/resolv.conf')} --"
+    pathlib.Path(f"{d}/short.conf").write_text("search valcon.internal\nnameserver 127.0.0.1\n")
+    dnsmasq = shutil.which("dnsmasq") or "/usr/sbin/dnsmasq"
     site = "www.valcon.internal"
     msf = f"use auxiliary/scanner/http/http_version; set RHOSTS 127.0.0.1; set RPORT {WEB}; run; exit"
     return {
@@ -106,9 +108,12 @@ def tests(d):
         "httpx": (f"echo http://{site}:{WEB} | {own} httpx -duc -silent -title -status-code -web-server -no-color; "
                   f"httpx -duc -silent -u {URL} -screenshot -screenshot-timeout 300s -srd {d}/httpx >&2; find {d}/httpx",
                   r"(?s)200.*Valcon test site.*Apache/2\.4\.49.*\.png"),
-        "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
-                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
-                      f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
+        # It opens pages that nobody trusts, so Chromium's own sandbox has to be on. Root can't have it.
+        "gowitness": (f"cd {d} && printf '#!/bin/sh\\necho \"$@\" >> {d}/started\\nexec /usr/bin/chromium \"$@\"\\n' > browser && chmod +x browser; "
+                      f"for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
+                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path {d}/browser 2>&1; done; "
+                      f"head -c 4 {d}/shots/* | od -An -tx1; [ $(id -u) = 0 ] || ! grep -oe --no-sandbox {d}/started || echo UNSAFE",
+                      r"(?s)(ff d8 ff|89 50 4e 47)(?!.*UNSAFE)"),
         "testssl": (f"testssl --quiet --color 0 --protocols --server-defaults --ip 127.0.0.1 https://localhost:{TLS}", r"(?s)TLS 1\.3.*test\.valcon\.internal"),
         "katana": (f"{own} katana -duc -silent -u http://{site}:{WEB} -d 3", r"/deep/hidden-by-link"),
         "ffuf": (f"ffuf -s -u {URL}/FUZZ -w {words}", r"(?m)^admin\nlogin$|^login\nadmin$"),
@@ -116,10 +121,15 @@ def tests(d):
                      f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
         "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
         # Its web checks don't accept a DNS server with a port, so a DNS check asks for the name.
-        # The last run gives no http://, so nuclei first looks for a website, with another client.
+        # The last run gives a short name without http://, so nuclei first looks for a website, with
+        # another client. That needs port 53, so it runs in a network of its own.
         "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}; "
                    f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}; "
-                   f"{own} nuclei -no-color -no-interactsh -u {site}:{WEB} -t {git_template} 2>&1",
+                   f"bwrap --unshare-net --unshare-pid --unshare-user --cap-add CAP_NET_BIND_SERVICE --dev-bind / / "
+                   f"--proc /proc --ro-bind {d}/short.conf {os.path.realpath('/etc/resolv.conf')} -- sh -c '"
+                   f"{dnsmasq} --keep-in-foreground --no-resolv --no-hosts --conf-file=/dev/null --address=/{site}/127.0.0.1 --local=/valcon.internal/ --user= --pid-file= & a=$!; "
+                   f"python3 -m http.server {WEB} -d {d} >/dev/null 2>&1 & b=$!; sleep 1; "
+                   f"nuclei -no-color -no-interactsh -u www:{WEB} -t {git_template} 2>&1; kill $a $b'",
                    r"(?s)\[git-config\].*\.git/config.*only-known-here.*Found 1 URL from httpx"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
         "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),

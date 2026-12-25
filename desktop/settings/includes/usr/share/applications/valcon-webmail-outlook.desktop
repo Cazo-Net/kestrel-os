@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Outlook, in the browser
+Comment=Write emails in the browser
+Exec=/usr/lib/valcon-settings/webmail outlook %u
+# A choice for email in Settings. No MimeType, or it would be used before anyone has chosen it.
+Icon=internet-mail
+Categories=Network;Email;
+NoDisplay=true

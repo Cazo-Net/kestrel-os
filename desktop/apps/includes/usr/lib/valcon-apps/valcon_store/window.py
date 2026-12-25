@@ -290,7 +290,7 @@ class Window(QMainWindow):
             return {"key": f"windows:{key}", "name": name, "summary": summary, "about": about, "icon": icon, "launch": "", "kind": "desktop-application",
                     "categories": "", "shots": "", "offers": [{"source": "windows", "ref": key, "maker": "", "license": "", "free": None, "verified": None,
                                                               "homepage": "", "version": ""}]}
-        return [*(one(app.key, app.name, "A program for Windows", str(app.icon(0)) if app.icon(0).exists() else "") for app in for_windows.apps()),
+        return [*(one(app.key, app.name, "A program for Windows", str(app.icon(app.first)) if app.icon(app.first).exists() else "") for app in for_windows.apps()),
                 one("support", "Windows support", "Runs programs for Windows", WINDOWS_ICON, "Removing it also removes your programs for Windows with their settings. "
                     "Your folder “Windows” stays.")]
 
@@ -573,6 +573,8 @@ class Window(QMainWindow):
         elif needs:
             note = f"{thing.capitalize()}s like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the {thing} again." if apps else \
                 FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
+            if path.startswith("mailto:"):
+                note += " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps."
         elif path.lower().endswith((".deb", ".appimage", ".flatpakref")):  # but nothing in it looks like that
             note = f"This file is damaged. Download it again{', or get the app here' if kind == 'same' else ''}."
         elif not apps:
@@ -598,16 +600,18 @@ class Window(QMainWindow):
         if guard := self.guarded(path):
             return guard, [look.Pill("See how to play it", lambda: self.play(path))]
         try:
+            key = windows_file.key(path)   # before it is read, so that a file that is exchanged later is refused
             app, old = for_windows.of_file(path), for_windows.older(path)
         except (OSError, ValueError):
             return "", []
         name, ways, says, only = os.path.basename(path), [], [], "itself and your folder “Windows”"
 
-        def way(words, *order, title=name, main=False):
+        def way(words, what, *order, title=name, main=False):
+            order = (what, *(("--key", key) if what == "open" else ()), *order)
             ways.append(look.Pill(words, lambda: self.run_windows(title, *order), main=main))
         if programs := app.known.get("programs"):
-            title = programs[0]["name"]
-            way(f"Open {title}", "start", app.key, "0", title=title, main=True)
+            title = app.name
+            way(f"Open {title}", "start", app.key, str(app.first), title=title, main=True)
             way("Install it again", "open", path)
             says.append("You have the Windows version already.")
         elif old:
@@ -643,9 +647,13 @@ class Window(QMainWindow):
 
     def play(self, path):
         """Let Valcon Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
+        try:
+            key = windows_file.key(path)
+        except OSError:
+            return
         job = QProcess(self)
         job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.run_windows(
-            os.path.basename(path), "open", *(["--with-folder"] if for_windows.may_show_folder(path) else []), path)))
+            os.path.basename(path), "open", "--key", key, *(["--with-folder"] if for_windows.may_show_folder(path) else []), path)))
         job.start(GAMING[0], [*GAMING[1:], path])
 
     @staticmethod
@@ -990,7 +998,8 @@ class Window(QMainWindow):
             self.run(Job([*WORKER, "launch", o["ref"]], then=lambda job: self.launched(job, item, o)))
         elif o["source"] == "windows":
             app = for_windows.App(o["ref"])
-            QProcess.startDetached(*self.apart("start", app.key, "0") if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
+            here = app.known.get("programs") or app.known.get("alone")
+            QProcess.startDetached(*self.apart(*WINDOWS, *(["start", app.key, str(app.first)] if here else ["open", app.known.get("file", "")])))
         elif o["source"] == "file":
             self.run_linux(item.name, "start", o["ref"])
         else:

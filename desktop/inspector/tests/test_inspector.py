@@ -148,6 +148,52 @@ class HostileFiles(Case):
                 # Damage may stop a check, but must not crash or hang the analysis program.
                 self.assertNotIn("crashed", str(r["checks"]))
 
+    def test_evidence_after_the_end_does_not_hide_the_rest(self):
+        """A large signed program has its signature after the analyzed part, and a hostile file can point anywhere."""
+        program = bytearray(samples.SUSPICIOUS["writable.exe"][0])
+        header = int.from_bytes(program[60:64], "little")
+        table = header + 24 + (112 if program[header + 24:header + 26] == b"\x0b\x02" else 96) + 4 * 8
+        program[table:table + 8] = (200 << 20).to_bytes(4, "little") + (5000).to_bytes(4, "little")
+        r = self.inspect("setup.exe", bytes(program))
+        self.assertEqual([c for c in r["checks"] if c["status"] != "done"], [])
+        self.assertLessEqual({"pe-writable-code", "pe-signature-present"}, self.ids(r))
+        archive = bytearray(samples.zipped({"tool.exe": b"MZ"}))
+        place = archive.find(b"PK\1\2") + 42
+        archive[place:place + 4] = (0x7ffffff0).to_bytes(4, "little")
+        r = self.inspect("far.zip", bytes(archive))
+        self.assertEqual([c for c in r["checks"] if c["status"] != "done"], [])
+        self.assertIn("archive-program", self.ids(r))
+
+    def test_a_damaged_member_does_not_hide_the_next(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("a.bin", b"abc" * 2000, compress_type=zipfile.ZIP_LZMA)
+            z.writestr("invoice.pdf.exe", b"MZ")
+        archive = bytearray(out.getvalue())
+        archive[47:75] = b"\xff" * 28     # after the header, the name and the settings of LZMA
+        r = self.inspect("damaged.zip", bytes(archive))
+        self.assertIn("archive-disguised", self.ids(r))
+        self.assertIn("too many or damaged", " ".join(r["not_checked"]))
+
+    def test_a_date_that_no_calendar_has(self):
+        path = self.dir / "a.txt"
+        path.write_bytes(b"hello")
+        for seconds in (999_999_999_999, -99_999_999_999):
+            self.assertEqual(inspector.date_text(seconds), "unknown")
+            os.utime(path, (1, seconds))    # ext4 keeps the nearest date that it can, other file systems this one
+            r = inspector.inspect(str(path))
+            self.assertEqual(r["file"]["modified"], inspector.date_text(path.stat().st_mtime))
+            report.as_html(r)
+
+    def test_a_copy_that_is_stopped_leaves_nothing_open(self):
+        def stop(*_):
+            raise sandbox.InspectorError("Stopped.")
+        path = self.file(b"hello")
+        before = len(os.listdir("/proc/self/fd"))
+        with self.assertRaises(sandbox.InspectorError):
+            sandbox.Snapshot(path, stop)
+        self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+
     def test_hostile_text_cannot_reach_the_terminal_or_the_page(self):
         name = "\x1b]0;x\x07<script>alert(1)</script>\u202e.txt".replace("/", "")
         r = self.inspect(name, b"http://192.0.2.1/<img src=x>\x1b[2J" + samples.EICAR)
@@ -268,6 +314,26 @@ class KnownMalware(Case):
         state = malware.status(now + datetime.timedelta(days=3, hours=1))
         self.assertEqual((state["age_days"], state["old"], state["signatures"]), (3, False, 2000))
         self.assertTrue(malware.status(now + datetime.timedelta(days=8))["old"])
+
+    def test_a_damaged_date_is_not_a_database(self):
+        for name in ("main.cvd", "daily.cvd"):
+            head = f"ClamAV-VDB:01 Jan 2026 00-00 +0000:27:1000:90:{'0' * 32}:sig:builder:{10 ** 20}"
+            (self.folder / name).write_bytes(head.encode().ljust(512))
+        self.assertIsNone(self.inspect("a.txt", b"hello")["malware_database"])
+
+    def test_a_scan_that_cannot_start_leaves_the_other_checks(self):
+        self.folder.chmod(0o500)    # it can't make its lock
+        self.addCleanup(self.folder.chmod, 0o700)
+        r = self.scan("a.txt", samples.EICAR)
+        self.assertIn("eicar-test-file", self.ids(r))
+        self.assertIn("could not start", " ".join(r["not_checked"]))
+
+    def test_an_update_without_a_place_says_why(self):
+        self.data.chmod(0o500)
+        self.addCleanup(self.data.chmod, 0o700)
+        with unittest.mock.patch.object(malware, "folder", lambda: str(self.data / "new/database")), \
+                self.assertRaisesRegex(sandbox.InspectorError, "could not be updated: Permission denied"):
+            malware.update()
 
     def test_nothing_is_downloaded_during_an_inspection(self):
         with unittest.mock.patch.object(malware, "update_command", side_effect=AssertionError):

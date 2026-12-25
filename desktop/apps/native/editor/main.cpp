@@ -1,4 +1,5 @@
 /* Valcon Editor: one process for all its windows, so that the second one opens at once. */
+#include "look.h"
 #include "quiet.h"
 #include "shelf.h"
 #include "window.h"
@@ -57,6 +58,7 @@ int main(int argc, char **argv)
 	app.setApplicationName(QStringLiteral("valcon-editor"));
 	app.setApplicationDisplayName(QStringLiteral("Valcon Editor"));
 	app.setDesktopFileName(QStringLiteral("valcon-editor"));
+	Look::english();
 	QCommandLineParser parser;
 	describe(parser);
 	parser.process(app);

@@ -55,6 +55,7 @@ static const qint64 LARGE = 200'000'000;
 static const int RECENT = 40, CLOSED = 20;
 static const char AT[] = "at";	// where to go in a text that nobody has looked at yet
 static const char NAME[] = "name";	// for a text that is no file, and never becomes one
+static const char MIXED[] = "mixed";	// for one that saving changes, if someone wants it all the same
 
 static QList<Window *> s_windows;
 
@@ -413,8 +414,8 @@ void Window::buildActions()
 		saveAs(document());
 	});
 	add("save-all", "Save all", "document-save-all", {}, [this] {
-		for (Document *d : QList(m_documents)) {
-			if (d->isModified() && !save(d))
+		for (const QPointer<Document> &d : QList<QPointer<Document>>(m_documents.begin(), m_documents.end())) {	// one can go while another waits for a password
+			if (d && d->isModified() && !save(d))
 				return;
 		}
 	});
@@ -480,8 +481,8 @@ void Window::buildActions()
 		KTextEditor::Editor::instance()->configDialog(this);
 	});
 	add("quit", "Close all windows", "application-exit", {key("Ctrl+Q")}, [] {
-		for (Window *w : QList(s_windows)) {
-			if (!w->close())
+		for (const QPointer<Window> &w : QList<QPointer<Window>>(s_windows.begin(), s_windows.end())) {	// one can go while another waits for a password
+			if (w && !w->close())
 				return;
 		}
 	});
@@ -926,11 +927,25 @@ bool Window::write(Document *document, const QUrl &url)
 {
 	if (m_saving)
 		return false;
-	/* KTextEditor writes a new file beside the old one and swaps them. Where that fails it writes over the old one
-	 * instead, and on a full disk that leaves an empty file. */
-	if (url.isLocalFile() && !Disk::room(url.toLocalFile(), document->text().toUtf8().size())) {
+	// KTextEditor writes over the old file, and on a full disk that leaves an empty one
+	if (url.isLocalFile() && !Disk::room(url.toLocalFile(), Disk::size(document))) {
 		say(s("“%1” is not saved, because the disk is full. The file is still as it was. Make some room, then save again.").arg(Look::plain(url.fileName(), 60)));
 		return false;
+	}
+	QString risk;
+	if (document->property(MIXED).toBool())
+		;
+	else if (url.isLocalFile() && QFileInfo::exists(url.toLocalFile()) && document->text().contains(QChar(QChar::Null)))	// all ends of lines become the same, and in a picture such bytes mean something else
+		risk = s("“%1” is not only text. If you save it here, it can be damaged, and the program that made it may not read it any more.");
+	else if (!document->isReadWrite() && !document->property(NAME).isValid() && !document->isDataRecoveryAvailable())	// KTextEditor cut its long lines, or could not read all letters
+		risk = s("“%1” has very long lines or letters that the editor can't show as they are. What you save differs from the file that you opened, and a program may not read it any more.");
+	if (!risk.isEmpty()) {
+		QMessageBox box(QMessageBox::Warning, s("Save this file?"), risk.arg(Look::plain(document->url().isEmpty() ? url.fileName() : document->url().fileName(), 60)), QMessageBox::Save | QMessageBox::Cancel, this);
+		box.setTextFormat(Qt::PlainText);
+		box.setDefaultButton(QMessageBox::Cancel);
+		if (box.exec() != QMessageBox::Save)
+			return false;
+		document->setProperty(MIXED, true);
 	}
 	m_saving = document;	// it must not go away until this is over, and a password can take a while
 	const bool own = url == document->url();
@@ -1050,7 +1065,7 @@ bool Window::mayClose(const QList<Document *> &documents)
 			if (d && !save(d))
 				return false;
 		}
-		return true;
+		return mayClose(documents);	// while a file waited for the password, someone may have written in another
 	case QMessageBox::Discard:
 		return true;
 	default:
@@ -1130,8 +1145,9 @@ void Window::tabMenu(Document *document, const QPoint &where)
 			close(d, m_side);
 	});
 	QAction *others = menu->addAction(s("Close the others"), this, [this, d] {
-		for (Document *o : m_side->documents()) {
-			if (o != d && !close(o, m_side))
+		const QList<Document *> all = m_side->documents();
+		for (const QPointer<Document> &o : QList<QPointer<Document>>(all.begin(), all.end())) {
+			if (o && o != d && !close(o, m_side))
 				return;
 		}
 	});

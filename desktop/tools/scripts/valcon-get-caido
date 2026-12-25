@@ -1,16 +1,25 @@
 #!/bin/sh
 # Install Caido, a web security proxy. Caido is not free software, so Valcon cannot include
 # it in the image; its licence allows this download from Caido's own server. Needs the internet.
+#
+# The download and its check run as root too. In a folder of the user, another program could
+# exchange the file after the check, while the password is typed.
 set -eu
 case $(uname -m) in
 	x86_64) arch=x86_64 ;;
 	aarch64) arch=aarch64 ;;
 	*) echo "Caido has no build for $(uname -m)." >&2; exit 1 ;;
 esac
+if [ "$(id -u)" != 0 ]; then
+	echo "Installing Caido (asks for your password)..."
+	exec pkexec /usr/bin/valcon-get-caido
+fi
+umask 022
 tmp=$(mktemp -d)
+chmod 755 "$tmp"	# apt reads the file as a user without rights
 trap 'rm -rf "$tmp"' EXIT
 echo "Looking up the latest Caido release..."
-curl -fsSL https://api.caido.io/releases/latest -o "$tmp/latest.json"
+curl --proto =https -fsSL https://api.caido.io/releases/latest -o "$tmp/latest.json"
 pick() {
 	python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1]))
@@ -23,7 +32,7 @@ else:
 link=$(pick link)
 hash=$(pick hash)
 echo "Downloading $link"
-curl -fsSL "$link" -o "$tmp/caido.deb"
+curl --proto =https -fsSL "$link" -o "$tmp/caido.deb"
 # Caido publishes a base64-encoded SHA-512 of each file.
 printf '%s' "$hash" | base64 -d > "$tmp/want" 2>/dev/null
 openssl dgst -sha512 -binary "$tmp/caido.deb" > "$tmp/got"
@@ -31,6 +40,6 @@ if ! cmp -s "$tmp/want" "$tmp/got"; then
 	echo "The download did not match Caido's published checksum. Nothing was installed." >&2
 	exit 1
 fi
-echo "Checksum verified. Installing (asks for your password)..."
-pkexec apt-get install -y "$tmp/caido.deb"
+echo "Checksum verified. Installing..."
+apt-get install -y "$tmp/caido.deb"
 echo "Caido is installed. Open it from the menu; in Client mode it appears per client."

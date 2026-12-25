@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from pages.about import first
 from pages.security import firewall, lock_after, ports, strict
-from pages.updates import RESTART, by_itself, checked, live, waiting
+from pages.updates import by_itself, checked, live, restart, waiting
 from system import as_root, has, read_bool, run
 from widgets import Page, Row, Switch, button
 
@@ -73,7 +73,7 @@ def updates():
     safety = sum(security for _name, _version, security in waiting())
     if safety:
         return CARE, f"{'One update closes' if safety == 1 else f'{safety} updates close'} a security hole and {'waits' if safety == 1 else 'wait'} to be installed.", "updates"
-    if RESTART.exists():
+    if restart():
         return CARE, "Installed, but an update takes effect only after a restart.", "updates"
     if not when or datetime.datetime.now() - when > datetime.timedelta(days=OLD):
         return CARE, "Valcon has not looked for updates for a while. Connect to the internet and check now.", "updates"

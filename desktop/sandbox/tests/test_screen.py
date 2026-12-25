@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 for place in ("/usr/lib/valcon-sandbox", os.path.join(os.path.dirname(os.path.realpath(__file__)), "../includes/usr/lib/valcon-sandbox")):
     sys.path.insert(0, place)
 
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication
 
 from screen import KEYS, POINTER, RAW, SIZE, Screen, scancode
@@ -63,6 +64,22 @@ class Pictures(unittest.TestCase):
         screen, why = self.feed(HELLO + b"\3\0\0\0" + struct.pack(">I", 5) + b"steal" + part(0, 0, 1, 1, RAW, bytes(4)))
         self.assertEqual(why, [])
         self.assertNotIn("steal", QApplication.clipboard().text())
+
+    def test_a_black_theme_is_seen_too(self):
+        def shows(paint):
+            screen, seen = Screen(), []
+            screen.ready.connect(lambda: seen.append(True))
+            screen._resize(1280, 800)
+            painter = QPainter(screen.image)
+            paint(painter)
+            painter.end()
+            screen._first()
+            return bool(seen)
+        white = QColor(255, 255, 255)
+        self.assertFalse(shows(lambda p: None))
+        self.assertFalse(shows(lambda p: p.fillRect(0, 4, 900, 16, white)))      # the kernel's line of text
+        self.assertTrue(shows(lambda p: p.fillRect(500, 380, 300, 40, white)))   # a name in the middle of a black window
+        self.assertTrue(shows(lambda p: p.fillRect(0, 0, 1280, 800, QColor(12, 14, 17))))
 
     def test_nonsense(self):
         for name, data in {"outside": part(63, 0, 2, 1, RAW, bytes(8)), "huge": part(0, 0, 65535, 65535, SIZE), "none": part(0, 0, 0, 5, SIZE), "pointer": part(0, 0, 5000, 5000, POINTER),
