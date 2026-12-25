@@ -28,6 +28,20 @@ WRONG = "minecraft-enum"     # takes Redis, memcached and Cassandra for a game s
 EXPOSED = ("1099,1521,1883,2181,2222,2375,2376,2379,4040,4369,4443,4848,5555,5601,5672,5984,5985,5986,6066,6379,6443,7001,7443,7474,8086,8089,"
            "8123,8161,8200,8291,8500,8834,8983,9000,9001,9042,9090,9092,9200,9300,9443,10250,10255,10443,11211,11434,15672,27017,50000,61616")
 HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
+# fingerprintx has no speed limit, and waits for ever for a server that breaks off in the middle of an answer. So it runs once for each
+# port, which ends in time, and the next port waits until the program's speed allows it. A port that never answers takes it 65 seconds.
+LONGEST = 120
+SLOW = 10                        # below this speed it only tries what usually is on a port, with --fast
+CONNECTIONS = {True: 2, False: 32}      # the most that it opens to one port, with --fast and without. A server that hangs up gets them at once
+EACH = """list=$1 pause=$2 longest=$3 failed=0; shift 3
+while read -r target; do
+    sleep "$pause" &
+    timeout -k 5 "$longest" "$@" -t "$target" </dev/null; code=$?
+    [ $code != 124 ] && [ $code != 137 ] || echo "gave up on $target"
+    [ $code = 0 ] || [ $code = 124 ] || [ $code = 137 ] || failed=$code
+    wait
+done <"$list"
+exit $failed"""
 FIXED = re.compile(r"""^ *(?:@Host:|-) *["']?https?://[A-Za-z0-9]""")     # a fixed address in a check
 
 
@@ -70,6 +84,13 @@ def pace(rate):
     would send twice as many as it may.
     """
     return [*(["-rl", "1", "-rld", f"{-(-1000 // rate)}ms"] if rate <= 100 else ["-rl", str(rate // 11), "-rld", "100ms"]), "-retries", "0"]
+
+
+def port_by_port(argv, rules=None):
+    """The command that runs fingerprintx on its list one port after the other, on average no faster than the program allows."""
+    at = argv.index("-l")
+    pause = CONNECTIONS["--fast" in argv] / rules.rate if rules else 0
+    return ["sh", "-c", EACH, "sh", argv[at + 1], f"{pause:.3f}", str(LONGEST), *argv[:at], *argv[at + 2:]]
 
 
 def hides_a_request(check):

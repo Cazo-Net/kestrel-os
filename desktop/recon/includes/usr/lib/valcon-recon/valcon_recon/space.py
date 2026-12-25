@@ -8,7 +8,7 @@ import socket
 from pathlib import Path
 
 from valcon_ai.engagement import Engagement
-from valcon_ai.program import TEMPLATES
+from valcon_ai.program import TEMPLATES, load, port_by_port
 from valcon_ai.sandbox import PATH
 
 HOME = "/home/tester"           # the home folder that a tool sees
@@ -18,16 +18,6 @@ BLOCKED = "/tmp/blocked.yaml"   # what nuclei knows a server by that slowed or b
 FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
           ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
           ("First day", "2027-01-31, optional"), ("Last day", "2027-01-31, optional"))
-# fingerprintx waits for ever for a server that breaks off in the middle of an answer. So it runs once for each port, which ends in time.
-# A port that never answers takes it 65 seconds.
-LONGEST = 120
-EACH = f"""failed=0
-while read -r target; do
-    timeout -k 5 "$LONGEST" "$@" -t "$target" </dev/null; code=$?
-    [ $code != 124 ] && [ $code != 137 ] || echo "gave up on $target"
-    [ $code = 0 ] || [ $code = 124 ] || [ $code = 137 ] || failed=$code
-done <{TARGETS}
-exit $failed"""
 API_KEY = ".config/valcon/api-key"   # for the CAZO server, and only the valcon command gets it
 KEYS = ".config/subfinder/provider-config.yaml"  # the user's own keys for public sources
 
@@ -124,8 +114,7 @@ class Space(Engagement):
                             ("HF_MAX_HOSTS", "10000000")):    # or the scanners read only 4096 names of the hosts file, and ask DNS for the rest. HF_LOAD_ALL would let the names expire after 5 minutes:
             args += ["--setenv", name, value]
         if argv[0] == "fingerprintx":
-            args += ["--setenv", "LONGEST", str(LONGEST)]
-            argv = ["sh", "-c", EACH, "sh", *(a for a in argv if a not in ("-l", TARGETS))]
+            argv = port_by_port(argv, load(self.folder))
         return [*args, "--chdir", "/tmp", "--", *argv]
 
     def run(self, number, argv, targets, timeout):

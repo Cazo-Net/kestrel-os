@@ -1155,7 +1155,7 @@ class Trouble(Base):
         tool.write_text('#!/bin/sh\ncase "$*" in *a:1) exec sleep 60;; *) echo "$@";; esac\n')
         tool.chmod(0o755)
         r = self.tested()
-        with mock.patch.object(spaces, "PATH", f"{spaces.HOME}:{spaces.PATH}"), mock.patch.object(spaces, "LONGEST", 1):
+        with mock.patch.object(spaces, "PATH", f"{spaces.HOME}:{spaces.PATH}"), mock.patch("valcon_ai.program.LONGEST", 1):
             record = self.space.run(1, ["fingerprintx", "-l", spaces.TARGETS, "--json"], ["a:1", "b:2"], 20)
         self.assertEqual((record["result"], self.space.output(1)), ("exit 0", "gave up on a:1\n--json -t b:2\n"))
         for said in self.space.output(1).splitlines():

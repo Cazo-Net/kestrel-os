@@ -461,6 +461,7 @@ class Chat:
         """What a scan does to keep a bug bounty program's rules, and what it can't do, for the approval question."""
         tool = tools.TOOLS[name]
         said = [f"at most {rules.rate} requests a second" if "{rate}" in tool.args
+                else f"at most {rules.rate} connections a second on average" if name == "fingerprintx"
                 else f"{name} can't keep to {rules.rate} requests a second. Check that the program allows it"]
         if rules.header and tool.web:
             said.append(f"every web request sends {line(rules.header)}")

@@ -236,7 +236,7 @@ class Workspace:
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
         env["HF_MAX_HOSTS"] = "10000000"  # or httpx, katana and nuclei read only 4096 names of the hosts file, and ask DNS for the rest. HF_LOAD_ALL would let the names expire after 5 minutes
-        held = argv
+        held = program.port_by_port(argv, program.load(self.folder)) if Path(argv[0]).name == "fingerprintx" else argv
         if pins and Path(argv[0]).name == "testssl":  # it asks DNS when a name has two addresses in the hosts file
             address = next((a for found in pins.values() for a in found if ":" not in a), None) or next(iter(pins.values()))[0]
             held = [argv[0], *(["-6"] if ":" in address else []), "--ip", address, *argv[1:]]

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import EXPOSED, SKIPPED, TEMPLATES, elsewhere, harmless, looks_behind, no_header, pace, tries_a_list
+from valcon_ai.program import EXPOSED, SKIPPED, SLOW, TEMPLATES, elsewhere, harmless, looks_behind, no_header, pace, tries_a_list
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -34,7 +34,7 @@ CUT = "cut off, because Recon ended during it"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
 # What subfinder says about each source, with its results, requests and errors.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
-GAVE_UP = re.compile(r"gave up on (\S+)")       # what space.EACH says
+GAVE_UP = re.compile(r"gave up on (\S+)")       # what valcon_ai.program.EACH says
 
 # What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
 USUAL = {"1099": "Java RMI", "1521": "Oracle Database", "1883": "MQTT", "2049": "NFS", "2181": "ZooKeeper", "2375": "Docker", "2376": "Docker", "2379": "etcd",
@@ -321,9 +321,8 @@ class Recon:
                     self.space.pins[name], rest = [a], [f"{name}:{p}" if t == join(h, p) else t for t in rest]
                     self.stood.setdefault((name, p), []).append(h)
             rest = list(dict.fromkeys(rest))        # two names can share the address
-            # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
-            # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
-            return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
+            # It can't send a program's header, so httpx finds the web servers before it. Space keeps it to the program's speed.
+            return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < SLOW else [])], rest
         # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
         # Redirects stay off. With -fhr it compares them with the Host header that a check sends, which can name another machine.
         # -egm is for BLOCKED. A check that tries a list and stops at the first match would also stop at the first refusal, so
