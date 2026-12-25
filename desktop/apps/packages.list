@@ -25,6 +25,11 @@ python3-seccomp
 python3-yaml
 qt6-svg-plugins
 udisks2
+# Programs for Windows in plain Wine play films and music through the system's GStreamer, which the seal shows them with /usr. Without
+# these two, programs that ask Windows itself (Media Foundation, DirectShow, MCI) get no H.264, HEVC, AAC, MPEG-4, WMV or WMA. Both are
+# small: their FFmpeg is here already.
+gstreamer1.0-libav
+gstreamer1.0-plugins-ugly
 # native/: Valcon Files and Valcon Editor, their terminal, small pictures of PDFs and films, what saves a file of
 # the system after asking for the password, and what programs call to open a folder
 kio-extras
