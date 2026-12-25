@@ -41,7 +41,7 @@ list() {
 		case $file in
 			desktop/*/includes/*.md) path=${file#desktop/*/includes} ;;    # the knowledge of Valcon AI
 			# Not in an image, in a package of its own, or in ready-made disks alone.
-			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
+			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/ai/handbook.py | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
