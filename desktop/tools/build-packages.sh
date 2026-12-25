@@ -181,8 +181,16 @@ save_git_source() {
 	git -C "$work/git-$1" archive --prefix="$1/" "$3" | xz -T0 > "$out/sources/$1.tar.xz"
 }
 
+# own_dns SCRIPT NAME ROOT: make SCRIPT the command NAME, and keep the program in /usr/lib/valcon
+own_dns() {
+	mkdir -p "$3/usr/lib/valcon"
+	mv "$3/usr/bin/$2" "$3/usr/lib/valcon/$2"
+	sed -e "s/@COMMAND@/$2/" -e "/^@OWN_DNS@\$/{r $here/own-dns.sh" -e 'd}' "$here/$1" > "$3/usr/bin/$2"
+	chmod 755 "$3/usr/bin/$2"
+}
+
 build_go() {
-	local name=$1 module sub dir root docs deps=libc6
+	local name=$1 module sub dir root docs deps=libc6 revision=
 	tool "$name"
 	# "origin" is the module path plus the directory of the command inside it.
 	module=${origin%%/cmd/*}
@@ -217,11 +225,12 @@ build_go() {
 			# Use the packaged templates unless the user chose a folder, and don't
 			# contact the update server at every start.
 			deps="$deps, valcon-nuclei-templates"
-			mkdir -p "$root/usr/lib/valcon"
-			mv "$root/usr/bin/nuclei" "$root/usr/lib/valcon/nuclei"
-			install -m 755 "$here/nuclei.sh" "$root/usr/bin/nuclei" ;;
+			own_dns nuclei.sh nuclei "$root" ;;
 	esac
-	package "$name" "$version" "$deps" "$root"
+	case $name in naabu|dnsx|httpx|katana) own_dns own-dns-tool.sh "$name" "$root" ;; esac
+	# The number after the version rises when only our own part of a package changes.
+	case $name in naabu|dnsx|httpx|katana|nuclei) revision=-1 ;; esac
+	package "$name" "$version$revision" "$deps" "$root"
 	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"
 	rm -rf "$dir" "$root"
@@ -368,7 +377,7 @@ build_bloodhound() {
 build_meta() {
 	local root=$work/root-tools stage name source run
 	# Debian's dirsearch needs the first one but does not say so. The rest are for test.py.
-	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base"
+	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base, bubblewrap"
 	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
 		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
 	cp "$here/tools.list" "$here/test.py" "$root/usr/share/valcon-tools/"
