@@ -18,7 +18,7 @@ sys.path.append(str(SOURCE.parents[2] / "apps/includes/usr/lib/valcon-apps"))
 
 try:
     from PySide6.QtCore import QTimer
-    from PySide6.QtGui import QColor, QImage, QPalette, QPixmap
+    from PySide6.QtGui import QColor, QPalette, QPixmap
     from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")

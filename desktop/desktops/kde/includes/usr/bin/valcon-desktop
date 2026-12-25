@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 
 PACKAGES = pathlib.Path("/usr/share/plasma/look-and-feel")
@@ -312,7 +313,13 @@ def set_dock(side):
     if side not in ("bottom", "left", "right"):
         sys.exit("Choose bottom, left or right")
     # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
-    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;', PIECES)
+    # KWin has to see that it shows, that it moves and that it hides, so these can't be one script.
+    hiding = dock("print(p.hiding);")
+    set_dock_hiding("none")
+    dock(f'p.location = "{side}";', PIECES)
+    if hiding != "none":
+        time.sleep(.5)   # until the pieces have arrived there
+    set_dock_hiding(hiding)
 
 
 def set_dock_hiding(mode):

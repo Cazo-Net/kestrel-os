@@ -7,7 +7,7 @@ question there. Without KVM the processor is emulated and the model
 may not finish an answer in time; that check is then recorded as not done, not as passed.
 Results go to tests/results-ai/.
 """
-import argparse, base64, json, pathlib, sys, time
+import argparse, base64, json, pathlib, sys, time, tomllib
 
 from desktop_test import DESKTOP_READY, HERE, KVM, TOP, VERSION, VM
 
@@ -22,6 +22,8 @@ SEEN = {
     "dock": PLASMA + """ 'for (const p of panels()) { if (p.widgets("com.cazonet.valcon.tasks").length) print(p.location) }'""",
     "workspaces": "qdbus6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.count",
 }
+# The light theme's windows, as KDE writes the color down: red,green,blue
+WHITE = ",".join(str(v) for v in bytes.fromhex(tomllib.loads((TOP / "desktop/desktops/kde/themes/light.toml").read_text())["ui"]["window"][1:]))
 PICTURE = "/usr/share/plasma/look-and-feel/com.cazonet.valcon.crimson/contents/previews/preview.png"
 CHANGES = (("theme", "white", "theme", "light"), ("accent", "pink", "accent", None), ("wallpaper", "~/mine.png", "wallpaper", "mine.png"),
            ("text-size", "bigger", "text-size", None), ("dock", "right", "dock", "right"), ("workspaces", "2", "workspaces", "2"))
@@ -74,7 +76,7 @@ def main():
             check(f"The assistant changes the {setting}{label}", ok, f"{before[seen]!r} to {now!r}" if rc == 0 else out)
         time.sleep(10 * slow)
         out = vm.run("kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal")[1].strip()
-        check(f"The desktop is still white after the other changes{label}", out.startswith("240,"), out)
+        check(f"The desktop is still white after the other changes{label}", out == WHITE, out)
         unlock()
         vm.screenshot("1-look-changed" + newer)
         for setting, _, seen, _ in reversed(CHANGES):

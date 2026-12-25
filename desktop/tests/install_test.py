@@ -18,6 +18,7 @@ WIDTH, HEIGHT = 1920, 1080
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret"}
 # Keys that are elsewhere on a German keyboard, for --layout de.
 GERMAN = {"y": "z", "z": "y", "-": "slash"}
+BUTTON = 0xE3, 0xD6, 0xC4   # the color of the main button, in the setup, the installer and the desktop
 
 
 class VM(LiveVM):
@@ -76,7 +77,7 @@ class VM(LiveVM):
             time.sleep(0.2)
 
     # Eyes
-    button_area = .64, .8, 1, 1  # left, top, right and bottom end of where the button can be
+    button_area = .64, .75, 1, 1  # left, top, right and bottom end of where the button can be
 
     def words(self):
         """The text on the screen, as [(line text, [(word, x, y)])]."""
@@ -84,16 +85,16 @@ class VM(LiveVM):
         self.qmp("screendump", filename=str(shot), format="png")
         im = Image.open(shot).convert("RGB")
         parts = [((0, 0), ImageOps.invert(im.convert("L")), "11")]
-        # Tesseract misses the dark text on the orange button, so read that on its own.
-        # On most pages it is at the bottom right, beside the dock's orange icons.
+        # Tesseract misses the dark text on the main button, so read that on its own.
+        # On most pages it is at the bottom right, above the bar with the status icons.
         left, top, right, bottom = self.button_area
         across, above = int(im.width * left), int(im.height * top)
-        red, green, blue = (c.crop((across, above, int(im.width * right), int(im.height * bottom))) for c in im.split())
-        orange = ImageChops.multiply(red.point(lambda v: 255 * (v > 235)), blue.point(lambda v: 255 * (v < 80)))
-        orange = ImageChops.multiply(orange, green.point(lambda v: 255 * (135 < v < 180)))
-        # Close the holes that the label makes, then leave out smaller orange things, such as
-        # the squares in the disk legend.
-        if box := orange.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
+        part = im.crop((across, above, int(im.width * right), int(im.height * bottom)))
+        near = [c.point(lambda v, tone=tone: 255 * (abs(v - tone) < 16)) for c, tone in zip(part.split(), BUTTON)]
+        filled = ImageChops.multiply(ImageChops.multiply(near[0], near[1]), near[2])
+        # Close the holes that the label makes, then leave out smaller things in this color, such as
+        # icons and the squares in the disk legend.
+        if box := filled.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(31)).getbbox():
             box = (across + box[0], above + box[1], across + box[2], above + box[3])   # without its round edge
         if box and box[2] - box[0] < 260 and box[3] - box[1] < 70:
             parts.append((box[:2], im.convert("L").crop(box), "7"))
@@ -149,7 +150,7 @@ class VM(LiveVM):
             time.sleep(pause)
 
     def forward(self, page, timeout=60):
-        """Press the orange button, Next or Install, and wait for text on the page it leads to."""
+        """Press the main button, Next or Install, and wait for text on the page it leads to."""
         time.sleep(2 * SLOW)
         end = time.time() + timeout * SLOW
         while not self.words() or not self.button:
@@ -511,7 +512,7 @@ def log_in(vm, a, number, check):
     vm.key("ret")
     check("The owner logs in with the chosen password", wait_desktop(vm, USER))
     end = time.time() + 120 * SLOW  # the first start of a new user's desktop is the slowest
-    date = vm.sh("LC_ALL=C date '+%b %-d'")[1].strip()  # as the bar at the top writes it
+    date = vm.sh("LC_ALL=C date '+%A %-d %B'")[1].strip()  # as the clock in the bar writes it
     while not (bar := vm.find(date)) and time.time() < end:
         time.sleep(3)
     check("The desktop shows its bar", bar, date)
@@ -528,8 +529,8 @@ def go_back_in_settings(vm, title):
     button = min(buttons, key=lambda b: abs(b[1] - row[1]))
     vm.click(*button)
     vm.wait_text("At the next restart", timeout=30)
-    # Tesseract misses the question's own button, so click left of the orange Cancel, below the text.
-    _, (_, y) = vm.wait_text("you can undo this", timeout=30)
+    # Tesseract misses the question's own button, so click left of the ivory Cancel, below the text (its last word wraps).
+    _, (_, y) = vm.wait_text("you can undo", timeout=30)
     height = Image.open(vm.sock / "eyes.png").height
     vm.button_area = .3, y / height, .7, y / height + .1
     vm.words()
