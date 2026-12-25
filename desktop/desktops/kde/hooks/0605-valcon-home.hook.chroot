@@ -46,6 +46,15 @@ change(home / "contents/ui/main.qml",
                 return;
             }
 """))
+# Icons and widgets have the whole screen down to the bar, see freeRoom in system/system.cpp.
+main = home / "contents/ui/main.qml"
+main.write_text(main.read_text().replace("root.availableScreenRect", "root.freeRoom"))
+change(main, (r"\nContainmentItem \{\n    id: root\n", """
+ContainmentItem {
+    id: root
+
+    readonly property rect freeRoom: System.Shell.freeRoom(availableScreenRect, screenGeometry)
+"""), (r"\n(?=import )", "\nimport com.cazonet.valcon.system as System\n"))
 # The right-click menu leads to Valcon Customize. What Plasma's own window sets for the desktop is one entry of it.
 change(home / "contents/ui/FolderViewLayer.qml",
        (r"(?=        for \(let i = 0, len = sharedActions.length)",

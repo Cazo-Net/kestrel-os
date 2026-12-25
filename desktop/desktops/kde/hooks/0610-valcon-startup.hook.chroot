@@ -6,7 +6,7 @@ plymouth-set-default-theme valcon
 # on the picture that the firmware left instead. A driver that comes later takes the picture along.
 sed -i 's/^Theme=valcon$/&\nDeviceTimeout=0.5/' /etc/plymouth/plymouthd.conf
 grep -q '^DeviceTimeout' /etc/plymouth/plymouthd.conf
-for theme in dark light arctic forest violet crimson; do
+for theme in plume dark light arctic forest violet crimson; do
 	test -f /usr/share/valcon/startup/$theme.palette
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.conf
 	test -f /usr/share/sddm/themes/valcon/palettes/$theme.png

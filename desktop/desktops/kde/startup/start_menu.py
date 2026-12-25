@@ -26,7 +26,7 @@ from pictures import HERE, INK, SAIRA, font, levels, ramp
 from drawing import falcon_color   # pictures knows where it is
 
 THEMES = {path.stem: falcon_color(tomllib.loads(path.read_text())) for path in sorted((HERE.parent / "themes").glob("*.toml"))}
-ACCENT = THEMES["dark"]
+ACCENT = THEMES["plume"]
 SCENE = scene.Scene(sys.argv[1])
 QUIET, LINE, CHOSEN = "#8D969F", "#363C44", "#21160A"
 ROW, WIDTH, GAP, ROWS = 62, 556, 4, 8

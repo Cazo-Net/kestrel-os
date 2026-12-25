@@ -3,6 +3,7 @@
 the package does not undo it: dpkg puts its new version beside ours, as FILE.distrib."""
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -32,7 +33,21 @@ replace(notices / "delegates/DelegatePopup.qml", lambda _: (ours / "DelegatePopu
 replace(notices / "delegates/DelegateHistory.qml", lambda _: "DelegatePopup {}\n")
 replace(notices / "components/ActionContainer.qml", lambda text: text.replace(
     "                flat: false\n", "                flat: false\n                leftPadding: Kirigami.Units.largeSpacing\n                rightPadding: leftPadding\n"))
-replace(notices / "global/Globals.qml", lambda text: text.replace("gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21"))
+# The notifications stand as far from the edges as the bar does, on the side of the screen where the bell is. Plasma keeps
+# them within the length of the bell's bar, and they are wider than our short one: they would reach over the edge.
+# It also leaves room for three bars, see freeRoom in system/system.cpp, and for a bar that hides: it can come at any time.
+replace(notices / "global/Globals.qml", lambda text: text.replace(
+    "gridUnit * 22 : Kirigami.Units.gridUnit * 18", "gridUnit * 22 : Kirigami.Units.gridUnit * 21").replace(
+    "popupEdgeDistance: Kirigami.Units.gridUnit * 2", "popupEdgeDistance: 12").replace(
+    "containment.availableScreenRect", "free").replace(
+    "const containment = plasmoid.containment;", """const containment = plasmoid.containment;
+        const screen = containment.screenGeometry;
+        containment.availableScreenRect;   // changes when the bar moves
+        const free = System.Shell.freeRoom(Qt.rect(screen.width / 2, screen.height / 2, 0, 0), screen);""").replace(
+    "import org.kde.plasma.core as PlasmaCore\n", "import org.kde.plasma.core as PlasmaCore\nimport com.cazonet.valcon.system as System\n").replace(
+    "if (visualParent && notificationSettings", "if (false && notificationSettings").replace(
+    "visualParent.mapToItem(null /*mapToScene*/, 0, 0).x + visualParent.width / 2", "visualParent.mapToGlobal(visualParent.width / 2, 0).x").replace(
+    "iconHCenter < visualParentWindow.width / 2", "iconHCenter < screenRect.x + screenRect.width / 2"))
 shutil.rmtree(ours)
 
 # While widgets are being added, Plasma shows a picture of the desktop that only a graphics card can
@@ -47,14 +62,49 @@ replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", la
 replace(shell / "views/Panel.qml", lambda text: text.replace(
     "readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"))
 
-# Everything that opens from a bar stands a little away from it, with four round corners.
-# Plasma does that only for a bar that itself floats.
-FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
-replace(shell / "applet/CompactApplet.qml", lambda text: text.replace(FLOATS, "Kirigami.Units.largeSpacing"))
+# In Arabic and Hebrew too the falcon stands at the left end of the bar: Plasma would turn each piece around
+# but leave it at its side, and the falcon would be beside the clock.
+replace(plasma / "plasmoids/org.kde.panel/contents/ui/main.qml", lambda text: text.replace("Qt.application.layoutDirection", "Qt.LeftToRight"))
 
-# In a bar at the bottom the status icons stand in one row, like everything else there.
-replace(plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui/main.qml", lambda text: text.replace(
-    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "Kirigami.Units.largeSpacing"))
+# Everything that opens from a bar stands as far from it as the bar does from the edge, with four round corners.
+# Plasma does that only for a bar that itself floats. While it is open, its icon gets a quiet card instead of a
+# box with a bright line. Valcon's own icons draw that themselves.
+FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
+
+
+def quiet(text):
+    new, found = re.subn(r"\n( *)prefix: \{\n.*?\n\1\}", r'\n\1prefix: "hover"', text.replace('"widgets/tabbar"', '"widgets/viewitem"'), count=1, flags=re.S)
+    assert found
+    return new
+
+
+replace(shell / "applet/CompactApplet.qml", lambda text: quiet(text).replace(FLOATS, "12").replace(
+    "visible: opacity > 0\n", 'visible: opacity > 0 && !Plasmoid.pluginName.startsWith("com.cazonet.")\n'))
+
+# In a bar at the bottom the status icons stand in one row, like everything else there. The arrow for the hidden
+# ones shows only when one of them belongs to a program: Plasma's own come out by themselves when they have something
+# to say, and the quick panel has the rest.
+tray = plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui"
+replace(tray / "main.qml", lambda text: text.replace(
+    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "12").replace(
+    "visible: root.hiddenLayout.itemCount > 0", "visible: programs.count > 0").replace("""    Instantiator {
+        id: hiddenInstantiator
+""", """    KItemModels.KSortFilterProxyModel {
+        id: programs
+        sourceModel: hiddenModel
+        filterRoleName: "itemType"
+        filterString: "StatusNotifier"
+    }
+
+    Instantiator {
+        id: hiddenInstantiator
+"""))
+replace(tray / "CurrentItemHighLight.qml", lambda text: quiet(text).replace("        highlightedItem = nextItem;\n", """        if (location === PlasmaCore.Types.TopEdge || location === PlasmaCore.Types.BottomEdge) {
+            y += Math.max(0, height - 34) / 2;
+            height = Math.min(height, 34);
+        }
+        highlightedItem = nextItem;
+"""))
 
 # No news is a quiet bell, not a large green tick.
 replace(notices / "FullRepresentation.qml", lambda text: text.replace(

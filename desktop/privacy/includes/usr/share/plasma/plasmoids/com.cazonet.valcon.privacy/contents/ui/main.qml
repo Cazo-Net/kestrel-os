@@ -168,7 +168,10 @@ PlasmoidItem {
         onClicked: root.expanded = !wasOpen
 
         Rectangle {
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: button.wordy ? parent.width : Math.min(parent.width, parent.height, 34)
+            height: Math.min(parent.height, 34)
+            radius: 9
             color: Kirigami.Theme.textColor
             opacity: root.expanded ? 0.14 : button.containsMouse || button.activeFocus ? 0.08 : 0
         }
@@ -180,7 +183,6 @@ PlasmoidItem {
             source: root.symbol
             isMask: true
             color: root.ink
-            opacity: root.now.state === "off" ? 0.7 : 1
         }
         // What a tester types all day: a click copies it.
         MouseArea {

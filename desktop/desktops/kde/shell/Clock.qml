@@ -30,6 +30,9 @@ MouseArea {
     Layout.maximumHeight: vertical ? Layout.minimumHeight : Infinity
     Layout.minimumWidth: vertical ? -1 : content.implicitWidth + (height < 40 ? 24 : 56)
     Layout.maximumWidth: vertical ? Infinity : Layout.minimumWidth
+    // Or else Plasma puts an empty place after it, and it doesn't stand in the middle of its piece.
+    Layout.fillWidth: !vertical
+    Layout.fillHeight: vertical
 
     Accessible.role: Accessible.Button
     Accessible.onPressAction: root.expanded = !root.expanded
@@ -45,7 +48,12 @@ MouseArea {
         }
     }
 
-    System.Room {}
+    System.Room { id: piece }
+    Binding {
+        target: Plasmoid
+        property: "status"
+        value: piece.called ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+    }
 
     component Line: Text {
         Layout.alignment: Qt.AlignHCenter

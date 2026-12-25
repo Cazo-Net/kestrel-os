@@ -40,7 +40,7 @@ Controls.AbstractButton {
         background: Rectangle {
             radius: 11
             color: config.sheet
-            border.color: config.line
+            border.color: Qt.alpha(config.text, 0.17)
         }
     }
 }

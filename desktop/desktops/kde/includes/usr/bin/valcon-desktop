@@ -448,7 +448,7 @@ def reset():
 def renew():
     """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
     It has the bars of that time, and the older settings of its theme. So has a system after the update to
-    the bar in three pieces."""
+    the bar in three pieces. The user's applications stay in the bar, and it stays at the side where they were."""
     older = plasma("""const has = (p, name) => p.widgets(name).length > 0;
         const all = panels(), falcon = all.find(p => has(p, "com.cazonet.valcon.launcher"));
         print(all.some(p => has(p, "org.kde.plasma.icontasks"))
@@ -461,10 +461,26 @@ def renew():
     state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
     state.mkdir(parents=True, exist_ok=True)
     shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
+    old = json.loads(plasma("""let old = {};
+    for (const p of panels()) {
+        for (const w of [...p.widgets("com.cazonet.valcon.tasks"), ...p.widgets("org.kde.plasma.icontasks")]) {
+            w.currentConfigGroup = ["General"];
+            old = {side: p.location, hiding: p.hiding, launchers: [].concat(w.readConfig("launchers", []))};
+        }
+    }
+    print(JSON.stringify(old));"""))
     plasma("""for (const p of panels()) {
         if (["com.cazonet.valcon.launcher", "com.cazonet.valcon.tasks", "org.kde.plasma.icontasks"].some(name => p.widgets(name).length)) p.remove();
     }
     loadTemplate("com.cazonet.valcon.bar");""")
+    if launchers := [app for app in old.get("launchers", ()) if app]:
+        dock("""const w = p.widgets("com.cazonet.valcon.tasks")[0];
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("launchers", %s);""" % json.dumps(launchers))
+    if old.get("side") in ("left", "right"):
+        set_dock(old["side"])
+    if old.get("hiding") == "autohide":     # the old dock always made room for windows, so that says nothing
+        set_dock_hiding("autohide")
 
 
 def shortcuts():

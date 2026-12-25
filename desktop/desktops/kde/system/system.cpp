@@ -172,6 +172,222 @@ private:
     int m_progress = -1;
 };
 
+// The edge of the screen where one of Plasma's bars stands
+static Qt::Edge edgeOf(const QWindow *bar)
+{
+    switch (LayerShellQt::Window::get(const_cast<QWindow *>(bar))->exclusiveEdge()) {
+    case LayerShellQt::Window::AnchorLeft:
+        return Qt::LeftEdge;
+    case LayerShellQt::Window::AnchorTop:
+        return Qt::TopEdge;
+    case LayerShellQt::Window::AnchorRight:
+        return Qt::RightEdge;
+    default:
+        return Qt::BottomEdge;
+    }
+}
+
+// One piece of the bar. The pieces are bars of their own to Plasma, so this makes them act as one:
+//
+// - Each bar that keeps room free of windows would push the next one away from the edge, so only the piece with
+//   the applications does, for all of them. Plasma leaves out the gap below a floating bar, because its own bars
+//   go to the edge when a window comes near.
+// - Where the bar hides, all pieces come when one is used or the pointer touches the edge anywhere, and go together.
+// - The applications learn how much space there is until the next piece.
+class Room : public QQuickItem
+{
+    Q_OBJECT
+    Q_PROPERTY(int gap MEMBER m_gap)    // around the bar. -1: no room, beside the piece with the applications
+    Q_PROPERTY(bool called READ called NOTIFY calledChanged)    // the bar is used, so this piece has to show too
+    Q_PROPERTY(int space READ space NOTIFY spaceChanged)        // from this item to the next piece
+
+public:
+    explicit Room(QQuickItem *parent = nullptr)
+        : QQuickItem(parent)
+    {
+        s_all.append(this);
+        // As long as Plasma waits before it hides a bar
+        m_leave.setInterval(500);
+        m_touch.setInterval(1200);  // for the pointer to arrive on the bar
+        for (QTimer *timer : {&m_leave, &m_touch}) {
+            timer->setSingleShot(true);
+            connect(timer, &QTimer::timeout, this, &Room::decide);
+        }
+    }
+
+    ~Room() override
+    {
+        s_all.removeOne(this);
+        tellSpace();
+    }
+
+    bool called() const
+    {
+        return m_called;
+    }
+
+    int space() const
+    {
+        return m_space;
+    }
+
+    /** The pointer has touched the edge of this display. */
+    static void touch(const QString &screen)
+    {
+        for (Room *room : std::as_const(s_all)) {
+            if (room->m_bar && room->m_bar->screen() && room->m_bar->screen()->name() == screen) {
+                room->call(true);
+                room->m_touch.start();
+            }
+        }
+    }
+
+Q_SIGNALS:
+    void calledChanged();
+    void spaceChanged();
+
+protected:
+    void itemChange(ItemChange change, const ItemChangeData &data) override
+    {
+        if (change == ItemSceneChange) {
+            if (m_bar) {
+                m_bar->disconnect(this);
+                LayerShellQt::Window::get(m_bar)->disconnect(this);
+                m_bar->removeEventFilter(this);
+            }
+            m_bar = data.window && data.window->inherits("PanelView") ? data.window : nullptr;
+            if (m_bar) {
+                connect(LayerShellQt::Window::get(m_bar), &LayerShellQt::Window::exclusionZoneChanged, this, &Room::keep);
+                QMetaObject::invokeMethod(this, &Room::keep, Qt::QueuedConnection);     // when the gap is known
+                m_bar->installEventFilter(this);
+                for (auto changed : {&QWindow::xChanged, &QWindow::yChanged, &QWindow::widthChanged, &QWindow::heightChanged}) {
+                    connect(m_bar, changed, this, &Room::tellSpace);
+                }
+            }
+            tellSpace();
+        }
+        QQuickItem::itemChange(change, data);
+    }
+
+    void geometryChange(const QRectF &now, const QRectF &before) override
+    {
+        QQuickItem::geometryChange(now, before);
+        measure();
+    }
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::Enter:
+        case QEvent::DragEnter:
+            m_pointer = true;
+            decide();
+            break;
+        case QEvent::Leave:
+        case QEvent::DragLeave:
+        case QEvent::Drop:
+            m_pointer = false;
+            m_leave.start();
+            break;
+        default:
+            break;
+        }
+        return QQuickItem::eventFilter(object, event);
+    }
+
+private:
+    QList<Room *> together() const
+    {
+        QList<Room *> pieces;
+        for (Room *room : std::as_const(s_all)) {
+            if (m_bar && room->m_bar && room->m_bar->screen() == m_bar->screen() && edgeOf(room->m_bar) == edgeOf(m_bar)) {
+                pieces.append(room);
+            }
+        }
+        return pieces;
+    }
+
+    /** Whether someone uses this piece: the pointer is on it or on its way, or a menu or a pop-up of it is open. */
+    bool used()
+    {
+        const QWindowList windows = QGuiApplication::topLevelWindows();
+        return m_pointer || m_touch.isActive() || std::any_of(windows.begin(), windows.end(), [this](QWindow *window) {
+            if (window->transientParent() != m_bar || !window->isVisible() || window->flags().testFlag(Qt::ToolTip)) {
+                return false;
+            }
+            connect(window, &QWindow::visibleChanged, &m_leave, qOverload<>(&QTimer::start), Qt::UniqueConnection);
+            return true;
+        });
+    }
+
+    void decide()
+    {
+        const QList<Room *> pieces = together();
+        const bool used = std::any_of(pieces.begin(), pieces.end(), [](Room *room) { return room->used(); });
+        for (Room *room : pieces) {
+            room->call(used);
+        }
+    }
+
+    void call(bool called)
+    {
+        if (called != m_called) {
+            m_called = called;
+            Q_EMIT calledChanged();
+        }
+    }
+
+    void keep()
+    {
+        if (!m_bar) {
+            return;
+        }
+        auto bar = LayerShellQt::Window::get(m_bar);
+        // 0: the bar hides or lets windows go below it.
+        const int room = m_gap < 0 ? -1 : bar->exclusionZone() > 0 ? m_bar->property("thickness").toInt() + m_gap : bar->exclusionZone();
+        if (bar->exclusionZone() != room) {
+            bar->setExclusiveZone(room);
+        }
+    }
+
+    static void tellSpace()
+    {
+        for (Room *room : std::as_const(s_all)) {
+            QMetaObject::invokeMethod(room, &Room::measure, Qt::QueuedConnection);
+        }
+    }
+
+    void measure()
+    {
+        if (!m_bar || !m_bar->screen()) {
+            return;
+        }
+        const Qt::Edge edge = edgeOf(m_bar);
+        const bool upright = edge == Qt::LeftEdge || edge == Qt::RightEdge;
+        const QRect screen = m_bar->screen()->geometry();
+        const int own = upright ? m_bar->y() : m_bar->x();
+        int end = upright ? screen.bottom() + 1 : screen.right() + 1;
+        for (const Room *room : together()) {
+            const int start = upright ? room->m_bar->y() : room->m_bar->x();
+            if (start > own) {
+                end = std::min(end, start);
+            }
+        }
+        const QPointF here = mapToScene({});
+        const int space = end - own - qRound(upright ? here.y() : here.x());
+        if (space != m_space) {
+            m_space = space;
+            Q_EMIT spaceChanged();
+        }
+    }
+
+    static inline QList<Room *> s_all;
+    QPointer<QQuickWindow> m_bar;
+    QTimer m_leave, m_touch;
+    int m_gap = -1, m_space = 0;
+    bool m_pointer = false, m_called = false;
+};
+
 // One object for all widgets: the bar tells the home screen here where it hides. KWin has one too,
 // and hears over D-Bus from the dock which application is opening.
 class Shell : public QObject
@@ -191,6 +407,8 @@ public:
         : QObject(parent)
     {
         qGuiApp->installEventFilter(this);
+        QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/com/cazonet/valcon/Edge"), QStringLiteral("com.cazonet.valcon.Edge"),
+                                              QStringLiteral("touched"), this, SLOT(touch(QString)));
     }
 
     bool eventFilter(QObject *object, QEvent *event) override
@@ -236,6 +454,32 @@ public:
     {
         QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/com/cazonet/valcon/Opening"), QStringLiteral("com.cazonet.valcon.Opening"),
                                               QStringLiteral("changed"), this, SLOT(setOpening(QString)));
+    }
+
+    /** The same way, KWin tells the bar that the pointer has touched the edge where it hides. */
+    Q_INVOKABLE void tellTouch(const QString &screen) const
+    {
+        QDBusMessage message = QDBusMessage::createSignal(QStringLiteral("/com/cazonet/valcon/Edge"), QStringLiteral("com.cazonet.valcon.Edge"), QStringLiteral("touched"));
+        message << screen;
+        QDBusConnection::sessionBus().send(message);
+    }
+
+    /** The part of a screen that no bar takes. Plasma's answer has room for three bars where ours stands, one for each piece. */
+    Q_INVOKABLE QRectF freeRoom(const QRectF &plasmas, const QRectF &screen) const
+    {
+        int left = 0, top = 0, right = 0, bottom = 0;
+        const QWindowList windows = QGuiApplication::topLevelWindows();
+        for (const QWindow *bar : windows) {
+            if (bar->inherits("PanelView") && bar->isVisible() && bar->screen() && QRectF(bar->screen()->geometry()) == screen) {
+                const int room = bar->property("thickness").toInt() + (bar->property("floating").toBool() ? 12 : 0);     // as in plasma-style/generate.py
+                const Qt::Edge edge = edgeOf(bar);
+                int &side = edge == Qt::LeftEdge ? left : edge == Qt::TopEdge ? top : edge == Qt::RightEdge ? right : bottom;
+                side = std::max(side, room);
+            }
+        }
+        // Plasma leaves out the bars that hide.
+        return QRectF(0, 0, screen.width(), screen.height()).adjusted(std::min<qreal>(left, plasmas.left()), std::min<qreal>(top, plasmas.top()),
+            -std::min<qreal>(right, screen.width() - plasmas.right()), -std::min<qreal>(bottom, screen.height() - plasmas.bottom()));
     }
 
     /** The icon of an installed application, for its link on the desktop. Anything else has none here. */
@@ -315,6 +559,11 @@ Q_SIGNALS:
     void searchAsked(const QRect &screen);
 
 private Q_SLOTS:
+    void touch(const QString &screen)
+    {
+        Room::touch(screen);
+    }
+
     void setOpening(const QString &icon)
     {
         m_opening = icon;
@@ -420,48 +669,6 @@ private:
     bool m_stale = true;
 };
 
-// How much room the bar around it keeps free of windows. Each bar that keeps some would push the next one away
-// from the edge, so only the piece with the applications does, for all of them. Plasma leaves out the gap below a
-// floating bar, because its own bars go to the edge when a window comes near.
-class Room : public QQuickItem
-{
-    Q_OBJECT
-    Q_PROPERTY(int gap MEMBER m_gap)    // -1: no room, beside another piece
-
-public:
-    using QQuickItem::QQuickItem;
-
-protected:
-    void itemChange(ItemChange change, const ItemChangeData &data) override
-    {
-        if (change == ItemSceneChange) {
-            disconnect(m_connection);
-            if (data.window && data.window->inherits("PanelView")) {
-                m_connection = connect(LayerShellQt::Window::get(data.window), &LayerShellQt::Window::exclusionZoneChanged, this, &Room::keep);
-                QMetaObject::invokeMethod(this, &Room::keep, Qt::QueuedConnection);     // when the gap is known
-            }
-        }
-        QQuickItem::itemChange(change, data);
-    }
-
-private:
-    void keep()
-    {
-        if (!window()) {
-            return;
-        }
-        auto bar = LayerShellQt::Window::get(window());
-        // 0: the bar hides or lets windows go below it.
-        const int room = m_gap < 0 ? -1 : bar->exclusionZone() > 0 ? window()->property("thickness").toInt() + m_gap : bar->exclusionZone();
-        if (bar->exclusionZone() != room) {
-            bar->setExclusiveZone(room);
-        }
-    }
-
-    int m_gap = -1;
-    QMetaObject::Connection m_connection;
-};
-
 // A timer that also runs while nothing on the desktop moves. QML's own Timer belongs to the animations: right
 // after login it stood still until the first menu opened.
 class Clock : public QTimer
@@ -490,7 +697,7 @@ class ValconSystemPlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
-                qmlRegisterType<Clock>(uri, 1, 0, "Clock");
+        qmlRegisterType<Clock>(uri, 1, 0, "Clock");
         qmlRegisterType<Line>(uri, 1, 0, "Line");
         qmlRegisterType<Load>(uri, 1, 0, "Load");
         qmlRegisterType<Work>(uri, 1, 0, "Work");

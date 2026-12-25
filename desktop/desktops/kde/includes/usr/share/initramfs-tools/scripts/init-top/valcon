@@ -6,7 +6,7 @@ case ${1-} in
 prereqs) exit 0 ;;
 esac
 
-theme=dark splash=
+theme=plume splash=
 for option in $(cat /proc/cmdline); do
 	case $option in
 	splash) splash=y ;;

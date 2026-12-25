@@ -44,7 +44,11 @@ MouseArea {
     }
 
     Rectangle {
-        anchors { fill: parent; margins: 5 }
+        // Among many entries it gets as narrow as they are, but not a tall strip.
+        readonly property int inset: Math.min(parent.width, parent.height) < 50 ? 2 : 5
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * inset, parent.height - 2 * inset + 8)
+        height: Math.min(parent.height - 2 * inset, parent.width - 2 * inset + 8)
         radius: 10
         color: Qt.alpha(Kirigami.Theme.textColor, entry.active ? 0.12 : entry.containsMouse || entry.activeFocus ? 0.07 : 0)
     }

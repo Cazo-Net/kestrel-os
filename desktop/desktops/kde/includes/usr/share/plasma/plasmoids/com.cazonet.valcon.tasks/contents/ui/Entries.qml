@@ -17,15 +17,17 @@ ListView {
     readonly property int extent: vertical ? height : width
     readonly property int full: Math.min(56, vertical ? width : height)
     readonly property int least: 40
+    // Until the next piece of the bar, without the end of this one
+    readonly property int most: Math.max(3 * (least + spacing), room.space - 20)
     // Entries get smaller when there are many, and below a point the list scrolls.
     readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / Math.max(1, count)) - spacing))
 
-    Layout.minimumHeight: vertical ? 4 * (least + spacing) : -1
-    Layout.preferredHeight: vertical ? Math.max(1, count) * (full + spacing) - spacing : -1
+    Layout.minimumHeight: vertical ? Math.min(3 * (least + spacing), Layout.preferredHeight) : -1
+    Layout.preferredHeight: vertical ? Math.min(most, Math.max(1, count) * (full + spacing) - spacing) : -1
     Layout.maximumHeight: Layout.preferredHeight
     Layout.fillHeight: vertical
-    Layout.minimumWidth: vertical ? -1 : 4 * (least + spacing)
-    Layout.preferredWidth: vertical ? -1 : Math.max(1, count) * (full + spacing) - spacing
+    Layout.minimumWidth: vertical ? -1 : Math.min(3 * (least + spacing), Layout.preferredWidth)
+    Layout.preferredWidth: vertical ? -1 : Math.min(most, Math.max(1, count) * (full + spacing) - spacing)
     Layout.maximumWidth: Layout.preferredWidth
     Layout.fillWidth: !vertical
 
@@ -35,6 +37,20 @@ ListView {
     interactive: vertical ? contentHeight > height : contentWidth > width
     boundsBehavior: Flickable.StopAtBounds
     keyNavigationEnabled: true
+    // The wheel moves a list that is too long, also in a bar at the bottom, and the open window's entry is always in it.
+    WheelHandler {
+        parent: entries
+        enabled: entries.interactive
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: wheel => {
+            const by = (wheel.angleDelta.y || wheel.angleDelta.x) / 120 * (entries.least + entries.spacing);
+            if (entries.vertical) {
+                entries.contentY = Math.max(entries.originY, Math.min(entries.originY + entries.contentHeight - entries.height, entries.contentY - by));
+            } else {
+                entries.contentX = Math.max(entries.originX, Math.min(entries.originX + entries.contentWidth - entries.width, entries.contentX - by));
+            }
+        }
+    }
     // With a first entry chosen, Qt keeps drawing the entry of a window that was open when the bar
     // started, also after that window is closed.
     currentIndex: -1
@@ -46,6 +62,7 @@ ListView {
         }
     }
 
+    System.Room { id: room; parent: entries; gap: 12 }      // as in plasma-style/generate.py
     TaskManager.VirtualDesktopInfo { id: desks }
     TaskManager.ActivityInfo { id: activities }
     Actions { id: actions }
@@ -61,6 +78,7 @@ ListView {
         launchInPlace: true
         separateLaunchers: true
         hideActivatedLaunchers: true
+        onActiveTaskChanged: if (activeTask.valid) entries.positionViewAtIndex(activeTask.row, ListView.Contain)
         onLauncherListChanged: Plasmoid.configuration.launchers = launcherList
         Component.onCompleted: {
             launcherList = Plasmoid.configuration.launchers;
@@ -73,11 +91,11 @@ ListView {
             tasks.launcherList = Plasmoid.configuration.launchers;
         }
     }
-    // The hidden bar comes out when a window wants attention.
+    // The hidden bar comes out when a window wants attention, and with its other pieces.
     Binding {
         target: Plasmoid
         property: "status"
-        value: tasks.anyTaskDemandsAttention ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
+        value: tasks.anyTaskDemandsAttention || room.called ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
     }
 
     model: tasks
@@ -124,11 +142,17 @@ ListView {
         onAnother: tasks.requestNewInstance(place)
         onMenuAsked: actions.all(entry)
 
+        // Its menus keep the same distance from the bar as everything else that opens there.
+        readonly property alias away: around
+        Item {
+            id: around
+            anchors { fill: parent; leftMargin: entries.vertical ? -10 : 0; rightMargin: anchors.leftMargin; topMargin: entries.vertical ? 0 : -10; bottomMargin: anchors.topMargin }
+        }
         PlasmaCore.ToolTipArea {
             anchors.fill: parent
             location: Plasmoid.location
             mainText: entry.name
-            subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display
+            subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display === entry.name ? "" : entry.model.display
             textFormat: Text.PlainText
         }
 

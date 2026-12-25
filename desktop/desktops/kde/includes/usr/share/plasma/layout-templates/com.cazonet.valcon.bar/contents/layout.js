@@ -26,6 +26,11 @@ tasks.writeConfig("launchers", [
 piece("center").addWidget("com.cazonet.valcon.clock");
 
 const status = piece("right");
+// The same room before the first icon as after the last one
+const start = status.addWidget("org.kde.plasma.panelspacer");
+start.currentConfigGroup = ["General"];
+start.writeConfig("expanding", false);
+start.writeConfig("length", 6);
 if (known.includes("com.cazonet.valcon.privacy")) {
     status.addWidget("com.cazonet.valcon.privacy");
 }
@@ -34,7 +39,8 @@ const tray = status.addWidget("org.kde.plasma.systemtray");
 const trayItems = desktopById(tray.readConfig("SystrayContainmentId"));
 if (trayItems) {
     trayItems.currentConfigGroup = ["General"];
-    trayItems.writeConfig("shownItems", ["org.kde.plasma.notifications", "org.kde.kscreen"]);
+    trayItems.writeConfig("shownItems", ["org.kde.plasma.notifications"]);
+    trayItems.writeConfig("iconSpacing", 4);     // as wide as in the quick panel's icons
     // The quick panel shows these, so the tray does not show them again.
     trayItems.writeConfig("hiddenItems", [
         "org.kde.plasma.networkmanagement", "org.kde.plasma.bluetooth", "org.kde.plasma.volume",

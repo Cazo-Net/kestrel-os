@@ -5,7 +5,7 @@
 set -e
 case $GRUB_GFXMODE in 1280x800*) size=virtual ;; *) size=screen ;; esac
 cat <<END
-if [ -z "\$valcon_theme" ] ; then set valcon_theme=dark ; fi
+if [ -z "\$valcon_theme" ] ; then set valcon_theme=plume ; fi
 export valcon_theme
 set valcon_letters=\$theme
 export valcon_letters
