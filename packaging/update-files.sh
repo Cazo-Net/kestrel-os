@@ -65,7 +65,8 @@ list() {
 			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/hooks/9910-valcon-qml.hook.chroot) continue ;;    # an installed system compiles at the first login
 			desktop/desktops/kde/prepare.sh | desktop/common/hooks/0900-valcon-fast-boot.hook.chroot)    # for that hook, and for live systems
-				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" > "$kept"
+				# The same sound with another number of the file
+				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" | sed 's/^\(oggenc .*\) -s 1 /\1 /' > "$kept"
 				git -C "$top" show "$base:$file" | cmp -s - "$kept" && continue
 				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
