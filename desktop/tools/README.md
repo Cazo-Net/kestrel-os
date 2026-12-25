@@ -92,8 +92,13 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   client once installed, like Burp Suite.
 - **NetExec** is free and open (BSD-2-Clause), but it bundles third-party Windows helpers
   (Microsoft's ProcDump among them) whose licences do not let Valcon redistribute them. So it is
-  not built into the image. "Get NetExec" (`valcon-get-netexec`) installs it with `pipx` from its
-  own source (`nxc`).
+  not built into the image. "Get NetExec" (`valcon-get-netexec`) installs it from its own
+  source (`nxc`), for all users. Everything it downloads is pinned: the libraries by the checksums
+  in `netexec/`, NetExec itself and two libraries by their commit. For a new version, change the
+  commits in the script and make the two files again: `requirements.lock` with `uv export --frozen
+  --no-dev --no-emit-project` in NetExec's source, without the lines for Windows, `netifaces` and
+  the two from GitHub; `build.lock` with `uv pip compile --generate-hashes` for `poetry-core`,
+  `poetry-dynamic-versioning`, `setuptools` and `wheel`.
 - **Maltego** is not included, because its licence does not allow others to distribute it. The
   menu entry opens the official download page.
 
