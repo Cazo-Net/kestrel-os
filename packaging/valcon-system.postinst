@@ -55,12 +55,22 @@ esac
 # Programs in Python with Qt open sooner. apt has read its settings already, so this time pyside-start runs from here.
 [ -e /etc/apt/apt.conf.d/50valcon-pyside-start ] || cp "$new/50valcon-pyside-start" /etc/apt/apt.conf.d/
 /usr/lib/valcon-apps/pyside-start || true    # without it, they start as before
-# Systems from before 26 December 2026: programs downloaded for Linux open with Valcon, like those for Windows. The list
-# only where it is the image's own.
-if echo "070e10c1256c4deaf72d3d9b580fad0769820fca2c1246d8bbffdd150f2aa0b9  /etc/xdg/mimeapps.list" | sha256sum -c --status 2>/dev/null; then
-	install -m 644 "$new/mimeapps.list" /etc/xdg/mimeapps.list
-fi
-install -D -m 755 "$new/xdg-open" /usr/local/bin/xdg-open
+# Files that the image has in no package, such as the list of what opens what. Only where the owner has not changed or
+# deleted them: files.known has every content that Valcon gave them so far.
+(cd "$new/files" && find . -type f) | while read -r file; do
+	to=${file#.}
+	if [ -e "$to" ]; then
+		grep -qxF "$(sha256sum < "$to" | cut -d' ' -f1)  $to" "$new/files.known" || continue
+	else
+		! grep -qxF "image  $to" "$new/files.known" || continue
+	fi
+	mkdir -p "$(dirname "$to")"
+	cp --preserve=mode "$new/files$to" "$to.valcon-new"
+	mv "$to.valcon-new" "$to"
+done
+# The names of KDE's programs in the Start menu.
+"$new/app-names" > /dev/null || true
+
 # Debian starts thermald before the login screen. See valcon-background.target.
 [ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
 
