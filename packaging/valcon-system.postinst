@@ -12,7 +12,14 @@ done
 # Before systemd reads its files again, as the driver 580 gets some for sleep.
 python3 -c 'import sys; sys.path.insert(0, "/usr/lib/valcon-apps"); from valcon_graphics import drivers; drivers.save_battery()' || true
 
+# The accounts of the Bluetooth and Wi-Fi services. They come first: without them, neither service would start again.
+# The message bus and udev have to look them up. The services change to them at their next start, normally with the
+# computer: a restart now would cut off the network and wireless keyboards.
+systemd-sysusers valcon-bluetooth.conf valcon-wifi.conf
 if [ -d /run/systemd/system ]; then
+	systemctl reload dbus.service || true
+	systemctl try-restart systemd-udevd.service || true
+	udevadm trigger --subsystem-match=misc --subsystem-match=hidraw || true
 	systemctl daemon-reload
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
@@ -22,6 +29,9 @@ fi
 
 # Systems from before this update: root's terminal has Debian's plain prompt.
 [ -n "$2" ] || /usr/lib/valcon/root-terminal
+
+# Two programs less that run as root for any user. It leaves the owner's own choices alone, so it can run each time.
+/usr/lib/valcon/fewer-setuid
 
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
