@@ -1,6 +1,11 @@
 """Printers and scanners. CUPS prints; most printers of the last ten years need no driver."""
+import pathlib
+
 from system import as_admin, has, open_app, open_module, run
 from widgets import Page, Row, Switch, button
+
+
+AVAHI = pathlib.Path("/etc/systemd/system/multi-user.target.wants/avahi-daemon.service")   # there while the search is on
 
 
 def printers():
@@ -9,7 +14,8 @@ def printers():
 
 
 def looking():
-    return run("systemctl", "is-enabled", "avahi-daemon.service", check=False) == "enabled"
+    # systemctl would say "masked" in security mode, whatever comes back after it.
+    return AVAHI.is_symlink()
 
 
 class Printers(Page):

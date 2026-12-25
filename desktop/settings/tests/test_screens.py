@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Several screens keep their places when one of them changes. Needs Valcon's files where the image has them."""
+import re
 import sys
 import unittest
 
@@ -45,6 +46,14 @@ class Screens(unittest.TestCase):
         self.assertEqual(display.side_by_side(row, "DP-1", {"scale": 2}), ["output.A.position.1280,120", "output.B.position.2560,480"])
         middle = [screen("A", 0, 0, 1280, 720), screen("DP-1", 1280, 0, 2560, 1440), screen("B", 3840, 840, 1280, 600)]
         self.assertEqual(display.side_by_side(middle, "DP-1", {"enabled": False}), ["output.B.position.1280,120"])
+
+    def test_the_desktop_starts_at_zero(self):
+        row = [screen("A", 0, 0, 1280, 600), screen("B", 1280, 500, 1280, 600), screen("C", 2560, 0, 1280, 600)]
+        moved = dict(re.findall(r"output\.(\w+)\.position\.(-?\d+,-?\d+)", " ".join(display.side_by_side(row, "B", {"enabled": False}))))
+        self.assertEqual(moved, {"C": "1280,0"})
+        wall = [screen("DP-1", 0, 0, 2560, 1440), screen("A", 2560, 1000, 1280, 720), screen("B", 3840, 0, 1280, 1080)]
+        places = [int(n) for move in display.side_by_side(wall, "DP-1", {"scale": 2}) for n in move.rpartition(".")[2].split(",")]
+        self.assertEqual(min(places), 0)
 
     def test_nothing_else_moves(self):
         both = [self.laptop, self.beside]

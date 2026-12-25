@@ -3,7 +3,9 @@
 # /usr/share/alsa/ucm2/valcon-soundwire/sof-soundwire.conf. Run by the image and by updates.
 set -e
 # Without that package there is nothing to replace, and an update must go on.
-[ "$(dpkg-query -W -f '${db:Status-Status}' alsa-ucm-conf 2>/dev/null)" = installed ] || exit 0
+case $(dpkg-query -W -f '${db:Status-Status}' alsa-ucm-conf 2>/dev/null) in
+	"" | not-installed | config-files) exit 0 ;;
+esac
 dpkg --compare-versions "$(dpkg-query -W -f '${Version}' alsa-ucm-conf)" lt 1.2.15 || exit 0
 for card in sof-soundwire amd-soundwire; do
 	link=/usr/share/alsa/ucm2/conf.d/$card/$card.conf
