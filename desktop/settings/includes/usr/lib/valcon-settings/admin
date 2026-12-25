@@ -32,7 +32,8 @@ os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 READING = tuple("ara chi-sim chi-tra deu fra hin ind ita jpn kor msa nld pol por rus spa tur ukr".split())
-VPNS = {"ikev2": "network-manager-strongswan", "l2tp": "network-manager-l2tp"}
+# The two libcharon packages have the ways to sign in with a user name, and Debian only recommends them.
+VPNS = {"ikev2": ["network-manager-strongswan", "libcharon-extauth-plugins", "libcharon-extra-plugins"], "l2tp": ["network-manager-l2tp"]}
 PROXY = pathlib.Path("/etc/apt/apt.conf.d/98valcon-proxy")
 SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .conf in it
 LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
@@ -283,7 +284,7 @@ def reading(language):
 
 
 def vpn(kind):
-    install(lambda: [VPNS[kind]])
+    install(lambda: VPNS[kind])
     # It would wait for calls from outside at every start. NetworkManager starts its own when a VPN is turned on.
     run("systemctl", "disable", "--now", "strongswan-starter.service", check=False)
 

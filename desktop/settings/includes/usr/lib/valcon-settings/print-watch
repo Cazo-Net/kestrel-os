@@ -5,8 +5,8 @@ last=0
 dbus-monitor --system "type='signal',interface='org.cups.cupsd.Notifier',member='PrinterStateChanged'" 2>/dev/null | while read -r line; do
 	case $line in signal\ time=*) ;; *) continue ;; esac
 	when=${line#signal time=}
-	# What came while print-tell was looking is old news.
-	[ "${when%%.*}" -gt "$last" ] || continue
+	# What came while print-tell was looking is old news, unless the clock was set back since.
+	[ "${when%%.*}" -gt "$last" ] || [ "$last" -gt "$(date +%s)" ] || continue
 	/usr/lib/valcon-settings/print-tell </dev/null
 	last=$(date +%s)
 done

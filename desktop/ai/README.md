@@ -41,8 +41,10 @@ So Valcon looks a question up itself first (`knowledge.py`, a keyword search tha
 
 - **A part has exactly the name that was asked for** ("How do I delete a file for good?", "What is Valcon Recon?"): it is shown word for
   word with its source, at once and without the model.
-- **What a guess must not decide** (`ALWAYS`): "can I scan any website" always gets the part about permission, and "I clicked a phishing
-  link" the one about what to do first.
+- **What a guess must not decide** (`ALWAYS`): "can I scan any website" gets the part about permission, and "I clicked a phishing link" the
+  one about what to do first. A few clear words settle it, and for others the model says yes or no to what the question is about: words
+  alone took "can I scan any file for viruses" for a question about the law. In `tests/results/questions-always.txt`, 100 of 104 were right, after
+  the rules had been changed with a part of them. The four others were missed, none got a part that doesn't belong to it.
 - **Some parts might answer it:** the model says yes or no to each of the best three, about 3 seconds each. It can check a text much better
   than it can retell one, or choose among several. A sure yes, and that part is shown word for word.
 - **None does:** the assistant says that it doesn't know, and lists the nearest parts to read by number.

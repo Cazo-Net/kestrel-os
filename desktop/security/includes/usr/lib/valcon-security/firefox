@@ -56,18 +56,21 @@ def downloads():
 
 
 def look():
-    """The desktop's font, size of text and window buttons, as a file for GTK. Firefox can't ask for them inside: it
-    came up in another font, and without the buttons for minimize and maximize."""
+    """The desktop's font, size of text, window buttons and proxy, as a file for GTK. Firefox can't ask for them inside: it
+    came up in another font, without the buttons for minimize and maximize, and went past a company's proxy."""
     text = ""
-    for schema in ("org.gnome.desktop.interface", "org.gnome.desktop.wm.preferences"):
+    for schema, group in (("org.gnome.desktop.interface", "org/gnome/desktop/interface"), ("org.gnome.desktop.wm.preferences", "org/gnome/desktop/wm/preferences"),
+                          ("org.gnome.system.proxy", "system/proxy"), ("org.gnome.system.proxy.http", "system/proxy/http"),
+                          ("org.gnome.system.proxy.https", "system/proxy/https")):
         try:
             said = subprocess.run(["gsettings", "list-recursively", schema], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.TimeoutExpired):
             continue
-        text += f"[{schema.replace('.', '/')}]\n"
+        text += f"[{group}]\n"
         for line in said.splitlines():
-            _, key, value = line.split(" ", 2)
-            text += f"{key}={value}\n"
+            of, key, value = line.split(" ", 2)
+            if of == schema:     # it also names those below
+                text += f"{key}={value}\n"
     file = os.memfd_create("look", 0)
     os.write(file, text.encode())
     os.lseek(file, 0, os.SEEK_SET)

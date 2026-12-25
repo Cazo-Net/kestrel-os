@@ -36,6 +36,9 @@ class Player(unittest.TestCase):
         self.assertEqual([urllib.parse.unquote(line) for line in lines[:-1]], songs)
         self.assertEqual(lines[-1], "https://example.org/a%20b.mp3")
 
+    def test_an_option_is_not_a_song(self):
+        self.assertEqual(self.play("--ytdlfs", "best", "/a/film.mp4"), ["--ytdlfs", "best", "/a/film.mp4"])
+
 
 if __name__ == "__main__":
     unittest.main()

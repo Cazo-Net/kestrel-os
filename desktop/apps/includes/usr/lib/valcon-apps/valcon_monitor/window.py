@@ -165,6 +165,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def tick(self):
         if not self.windowHandle().isExposed():
             return   # minimized
+        time.tzset()   # or the times stay in the zone where the computer was when this window opened
         before, self.at = self.at, now()
         if self.at - before > 3:   # it was hidden or asleep, and the charts have no gaps to show that
             for chart in self.charts:

@@ -165,6 +165,12 @@ class Base(unittest.TestCase):
         path.write_bytes(program(more=name.encode(), **how))
         return path
 
+    def app(self, key="a" * 24, **known):
+        app = apps.App(key)
+        app.place.mkdir(parents=True)
+        app.save(**{"worked": True, "name": "file", **known})
+        return app
+
 
 class TestLook(Base):
     def test_kinds(self):
@@ -235,12 +241,6 @@ class TestLook(Base):
 
 
 class TestApps(Base):
-    def app(self, key="a" * 24, **known):
-        app = apps.App(key)
-        app.place.mkdir(parents=True)
-        app.save(**{"worked": True, "name": "file", **known})
-        return app
-
     def test_names_from_a_program_are_harmless(self):
         app = self.app()
         app.got_programs([{"name": "Evil\nExec=touch x\n[Desktop Action a]\x1b[31m\u202e" + "x" * 200, "path": "a.lnk", "icon": ""},
@@ -427,6 +427,38 @@ class TestInside(unittest.TestCase):
         self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
                                *(more for _version, more in inside.WAYS.values())])
 
+    def test_what_is_said_to_single_programs(self):
+        """ImageGlass, a setup by Squirrel, and others."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, got = pathlib.Path(folder), []
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.quiet, starter.say = [], lambda **what: None
+            starter.attempt = lambda command, *rest: got.append(command) or "worked"
+            for name, content in (("ImageGlass.lnk", ""), ("systeminformer-3-setup.exe", ""), ("SystemInformer.exe", ""), ("Setup.exe", "%LocalAppData%\\SquirrelTemp")):
+                (place / name).write_bytes(b"MZ" + content.encode("utf-16-le"))
+                with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"):
+                    starter.start({"path": place / name})
+                    starter.start({"path": place / name, "console": True})
+        self.assertEqual([command[command.index(next(word for word in command if folder in word)) + 1:] for command in got[::2]],
+                         [["/ShouldUseExplorerSortOrder=false"], ["-install", "-silent"], [], ["--silent"]])
+        self.assertTrue(all(folder.replace("/", "\\") in command[-1] for command in got[1::2]))
+
+
+class TestDownloads(Base):
+    def test_one_that_was_cut_off_goes_away(self):
+        code = f"import sys, time; sys.path.insert(0, {str(pathlib.Path(apps.__file__).parents[1])!r}); from valcon_windows import support\n" \
+               "with support.fresh() as new: (new / 'part').touch(); print(flush=True); time.sleep(60)"
+        support.PLACE.mkdir(parents=True)
+        with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as other:
+            other.stdout.readline()
+            support.tidy()   # it is still in use
+            self.assertEqual(len(list(support.PLACE.glob("new-*/part"))), 1)
+            other.kill()
+        self.assertEqual(len(list(support.PLACE.glob("new-*/part"))), 1)
+        with mock.patch.object(support, "download", side_effect=support.Problem("cut off")), self.assertRaises(support.Problem):
+            support.add_proton()
+        self.assertEqual([path.name for path in support.PLACE.iterdir()], ["proton.lock"])
+
 
 class TestNet(Base):
     def test_which_version(self):
@@ -512,16 +544,51 @@ class TestSeal(Base):
         path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
         apps.open_file(path, choice="proton")
         app = apps.of_file(path)
-        self.assertEqual((app.known["choice"], app.known["way"], list(app.offers())), ("Proton", "Proton", ["wine", "best"]))
+        self.assertEqual((app.known["choice"], app.proton_next(), list(app.offers()), apps.learned()), ("Proton", True, ["wine", "best"], {}))
         entry = app.entry(0).read_text()
         self.assertIn(f"\nActions=wine;best;\n\n[Desktop Action wine]\nName=Open with Wine from now on\nExec=/usr/bin/valcon-windows start --with wine {app.key} 0\n", entry)
         apps.choose(app.key, "wine")
         self.told.clear()
         apps.start(app.key, 0)
         self.assertEqual([title for title, *_ in self.told], ["Good Tool 1.0 did not start"])   # and it is not tried with Proton against the user's word
-        apps.choose(app.key, "best")
+        apps.choose(app.key, "best")   # only the user had chosen Proton, so Valcon begins with Wine again, and finds out by itself
         app = apps.of_file(path)
-        self.assertEqual((app.proton_next(), list(app.offers())), (True, ["wine"]))
+        self.assertEqual((app.proton_next(), list(app.offers())), (False, ["proton"]))
+        apps.start(app.key, 0)
+        self.assertEqual((apps.App(app.key).proton_next(), apps.learned()), (True, {"goodtool": "Proton"}))
+        for word, proton in (("wine", False), ("best", True)):   # what Valcon found stays, whatever the user tries
+            apps.choose(app.key, word)
+            self.assertEqual(apps.App(app.key).proton_next(), proton)
+        # A program that runs in Wine goes back to it.
+        apps.open_file(easy := self.file("easy.exe", product="Easy 1.0", subsystem=3), choice="proton")
+        apps.choose((app := apps.of_file(easy)).key, "best")
+        self.assertEqual((apps.App(app.key).proton_next(), "easy" in apps.learned()), (False, False))
+
+    def test_while_proton_is_fetched(self):
+        path, seen = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3), []
+
+        def fetch():
+            key = apps.of_file(path).key
+            for job in (lambda: apps.open_file(path), lambda: apps.choose(key, "wine"), lambda: apps.App(key).remove(), apps.remove_all):
+                try:
+                    job()
+                except apps.Problem as error:
+                    seen.append(str(error))
+            self.add_proton()
+        app = self.app(look.key(path), files=[look.key(path)], alone=True)
+        with mock.patch.object(support, "add_proton", fetch):
+            apps.open_file(path, choice="proton")
+        self.assertEqual(seen, ["Proton is still being downloaded for file, which opens when it is here."] * 3 + ["file is open. Close it first."])
+        self.assertEqual((apps.App(app.key).known["choice"], apps.App(app.key).known["worked"]), ("Proton", True))
+        apps.choose(app.key, "wine")   # and afterwards it is free again
+
+    def test_open_and_another_choice(self):
+        app = self.app(key := look.key(path := self.file("a.exe")), files=[key])
+        with mock.patch.object(apps, "ask", return_value=True), mock.patch.object(support, "ready", lambda: HOME):
+            with self.assertRaisesRegex(apps.Problem, "is open. Close it first"):
+                apps.open_file(path, choice="proton")
+            self.assertEqual(apps.open_file(path), 0)
+        self.assertNotIn("choice", apps.App(app.key).known)
 
     def test_a_program_that_attacks(self):
         listeners = []

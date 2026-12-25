@@ -31,7 +31,9 @@ carries the time of the commit. To see what differs between two images:
     sudo tests/compare_images.py FIRST.iso SECOND.iso
 
 A few rules keep it that way: a program is always compiled in the same folder, because its name ends up in the
-program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files.
+program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files. A file
+that a build keeps for the next one, such as the model, must not bring its own date: `build.sh` gives every file it
+adds the commit's time.
 A commit that only changes how the image is built, and not what is in it, ends with the line
 `Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
 

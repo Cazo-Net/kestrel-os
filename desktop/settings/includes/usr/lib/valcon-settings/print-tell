@@ -10,16 +10,17 @@ from printing import MINOR, REFUSED, look, trouble
 from system import Failed
 
 PAUSE = 5   # seconds between two looks. Trouble counts when it is there twice: a printer that wakes up is silent at first.
+LONGEST = 60   # while nothing changes, the pause grows to this: a printer can be off for days
 
 
 def tell(printer, problem, title):
     """Say it with a button that shows the page with the printers. The title of a page can come from a website."""
     subprocess.Popen(["sh", "-c", '[ "$(notify-send "$@")" != 0 ] || exec valcon-settings printers', "sh", "--app-name=Printers", "--icon=printer",
-                      "--action=Show", "--expire-time=30000", f"{printer}: {problem}", html.escape(title, quote=False)], stdin=subprocess.DEVNULL, start_new_session=True)
+                      "--action=Show", "--expire-time=30000", "--", f"{printer}: {problem}", html.escape(title, quote=False)], stdin=subprocess.DEVNULL, start_new_session=True)
 
 
 def watch():
-    before, told, mine = set(), set(), set()
+    before, told, mine, seen, pause = set(), set(), set(), None, PAUSE
     while True:
         known, waiting, refused = look()
         now = set()
@@ -36,8 +37,9 @@ def watch():
         mine = {name for _, _, name, _ in waiting}
         if not waiting:
             return
-        before = now
-        time.sleep(PAUSE)
+        pause = min(2 * pause, LONGEST) if (now, waiting) == seen else PAUSE
+        before, seen = now, (now, waiting)
+        time.sleep(pause)
 
 
 if __name__ == "__main__":

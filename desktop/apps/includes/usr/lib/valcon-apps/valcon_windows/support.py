@@ -4,6 +4,7 @@ Proton, which is Wine with many repairs for games, comes later and only for prog
 It lies in the user's own folder, so nothing here needs the administrator's password. Both come from their makers on GitHub
 and are checked. Wine is the version of winehq.org, built by Kron4ek so that it runs 32-bit programs without a 32-bit Linux.
 """
+import contextlib
 import fcntl
 import os
 import pathlib
@@ -59,14 +60,44 @@ def ready(proton=False):
     return next((folder for folder in found if folder.name == f"{kind}-{version}"), found[-1] if found else None)
 
 
+@contextlib.contextmanager
+def locked(folder, how=0):
+    """Hold a folder's own lock. It ends with this process, however that ends."""
+    lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | how)
+        yield
+    finally:
+        os.close(lock)
+
+
+@contextlib.contextmanager
+def fresh():
+    """A new folder for a download. Its lock tells tidy() that it is in use."""
+    with contextlib.ExitStack() as stack:
+        with locked(PLACE):   # so tidy() never sees it without its lock
+            new = stack.enter_context(tempfile.TemporaryDirectory(dir=PLACE, prefix="new-"))
+            stack.enter_context(locked(new))
+        yield pathlib.Path(new)
+
+
+def tidy():
+    """Delete what a download left that was cut off, such as by switching the computer off."""
+    with locked(PLACE):
+        for left in PLACE.glob("new-*"):
+            with contextlib.suppress(FileNotFoundError, BlockingIOError), locked(left, fcntl.LOCK_NB):   # it is gone, or still in use
+                shutil.rmtree(left, ignore_errors=True)
+
+
 def add():
     if (old := ready()) and old.name == f"support-{VERSION}":
         return
     PLACE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tidy()
     if shutil.disk_usage(PLACE).free < FREE_GB * 10**9:
         raise Problem(f"Windows support needs {FREE_GB} GB of free disk space.")
-    with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
-        new = pathlib.Path(new) / "support"
+    with fresh() as new:
+        new = new / "support"
         wine = new / "wine"
         (wine / "share/wine/mono").mkdir(parents=True)
         (new / "CACHEDIR.TAG").write_text(TAG)
@@ -92,10 +123,11 @@ def add_proton():
 
 
 def fetch_proton():
+    tidy()
     if shutil.disk_usage(PLACE).free < PROTON_FREE_GB * 10**9:
         raise Problem(f"Proton needs {PROTON_FREE_GB} GB of free disk space.")
-    with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
-        new = pathlib.Path(new) / "support"
+    with fresh() as new:
+        new = new / "support"
         (new / "wine").mkdir(parents=True)
         (new / "CACHEDIR.TAG").write_text(TAG)
         file = new / "download"
@@ -144,11 +176,11 @@ def net_missing(kind, wanted):
 
 def add_net(kind, version):
     """Get a version of .NET. Programs that run already see it too, and its last part is the one that they look for first."""
-    number = NET_VERSIONS[version]
-    if shutil.disk_usage(net()).free < 10**9:
+    number, place = NET_VERSIONS[version], net()
+    tidy()
+    if shutil.disk_usage(place).free < 10**9:
         raise Problem("It needs 1 GB of free disk space.")
-    with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
-        new = pathlib.Path(new)
+    with fresh() as new:
         for part in NET_PARTS:
             file, package = new / "download", f"microsoft.{part}.app.runtime.win-{kind}"
             download(f"https://api.nuget.org/v3-flatcontainer/{package}/{number}/{package}.{number}.nupkg", NET[kind, version][part], file)

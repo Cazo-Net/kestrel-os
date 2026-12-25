@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Printers
+Comment=Add a printer, print a test page and see what waits
+Exec=valcon-settings printers
+Icon=printer
+Categories=Settings;Qt;
+Keywords=print;printer;paper;ink;toner;queue;scanner;

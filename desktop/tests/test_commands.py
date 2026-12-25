@@ -158,6 +158,14 @@ class OwnPictures(Case):
         self.assertEqual((done.returncode, done.stderr), (1, "The disk is full.\n"))
         self.assertEqual(list(self.kept.iterdir()), [])
 
+    def test_a_full_disk_changes_nothing(self):
+        with mock.patch.dict(os.environ, PYTHONPATH=str(self.bin)):
+            (self.bin / "sitecustomize.py").write_text("import shutil\nshutil.disk_usage = lambda path: shutil._ntuple_diskusage(9, 9, 0)\n")
+            for change in ("wallpaper", str(self.file)), ("theme", "dark"), ("reset",):
+                done = self.desktop(*change)
+                self.assertEqual((done.returncode, done.stderr), (1, "The disk is full.\n"), change)
+        self.assertFalse(self.kept.exists())
+
     @unittest.skipIf(os.getuid() == 0, "root may read everything")
     def test_a_picture_in_a_closed_folder(self):
         self.kept.mkdir(parents=True)

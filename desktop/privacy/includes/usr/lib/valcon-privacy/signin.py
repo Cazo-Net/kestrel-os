@@ -12,6 +12,7 @@ import os
 import pathlib
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -106,10 +107,23 @@ class Folder:
         shutil.rmtree(self.path, ignore_errors=True)
 
 
-def through_proxy():
-    """A company that wants a proxy lets nothing else out, so no answer means nothing there."""
-    return subprocess.run(["kreadconfig6", "--file", "kioslaverc", "--group", "Proxy Settings", "--key", "ProxyType", "--default", "0"],
-                          text=True, capture_output=True).stdout.strip() != "0"
+def proxy(key, usual=""):
+    return subprocess.run(["kreadconfig6", "--file", "kioslaverc", "--group", "Proxy Settings", "--key", key, "--default", usual],
+                          text=True, capture_output=True).stdout.strip()
+
+
+def silent_proxy():
+    """The proxy that was set for every program, when nothing answers there, or "". It stays on in the next network."""
+    if proxy("ProxyType", "0") != "1":
+        return ""
+    host, _, port = proxy("httpProxy").removeprefix("http://").replace(" ", ":").rstrip("/").rpartition(":")
+    for _ in range(2):
+        try:
+            socket.create_connection((host.strip("[]"), int(port)), 5).close()
+            return ""
+        except (OSError, ValueError):
+            time.sleep(2)
+    return f"{host}:{port}"
 
 
 def plain(name):
@@ -137,9 +151,14 @@ def look():
                 break
             time.sleep(3)
     SEEN.write_text(now)
-    if said == "yes" or not said and through_proxy():
+    silent = said != "portal" and silent_proxy()
+    # A company that wants a proxy lets nothing else out, so no answer means nothing there.
+    if not silent and (said == "yes" or not said and proxy("ProxyType", "0") != "0"):
         return
-    if said:
+    if silent:
+        expire, act, words = "30000", "Open Settings", ("Your proxy does not answer in this network", f"Your programs and the updates go through {plain(silent)}. "
+                                                        "Until you are back in the network that has it, turn it off under Proxy in the advanced settings.")
+    elif said:
         expire, act, words = "0", "Sign in", ("This network wants you to sign in", f"{plain(here['name'])} lets you onto the internet after that.")
     else:
         expire, act, words = "-1", "Find the cause", ("Connected, but no internet", f"{plain(here['name'])} works, but the internet behind it does not answer.")
@@ -152,7 +171,7 @@ def look():
             SEEN.unlink(missing_ok=True)
             return
     if ask.stdout.read().strip() == "open":
-        subprocess.Popen(["systemd-run", "--user", "--quiet", "--collect", *((TOOL, "signin") if said else ("valcon-settings", "network"))])
+        subprocess.Popen(["systemd-run", "--user", "--quiet", "--collect", *((TOOL, "signin") if said == "portal" else ("valcon-settings", "network"))])
 
 
 def in_the_way():

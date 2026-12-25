@@ -18,6 +18,7 @@ PlasmoidItem {
     property var known: []
     readonly property string address: now.address ?? ""   // this computer's own one in the VPN
     property bool copied: false
+    property bool byKeys: false   // whether the panel was opened with the keyboard
     property string running: ""
     property string problem: ""
     readonly property bool warns: !["on", "off"].includes(now.state) && now.title !== "Checking"
@@ -53,6 +54,10 @@ PlasmoidItem {
         expanded = false;
     }
 
+    function toggle() {
+        byKeys = true;
+        expanded = !expanded;
+    }
     function copyAddress() {
         clipboard.text = address;
         clipboard.selectAll();
@@ -157,15 +162,18 @@ PlasmoidItem {
 
         Accessible.name: root.toolTipMainText
         Accessible.role: Accessible.Button
-        Accessible.onPressAction: root.expanded = !root.expanded
+        Accessible.onPressAction: root.toggle()
         activeFocusOnTab: true
-        Keys.onReturnPressed: root.expanded = !root.expanded
-        Keys.onSpacePressed: root.expanded = !root.expanded
+        Keys.onReturnPressed: root.toggle()
+        Keys.onSpacePressed: root.toggle()
         hoverEnabled: true
         Layout.minimumWidth: root.upright ? -1 : side + (wordy ? room.width + Kirigami.Units.smallSpacing * 2 : 0)
         Layout.minimumHeight: root.upright ? side : -1
         onPressed: wasOpen = root.expanded
-        onClicked: root.expanded = !wasOpen
+        onClicked: {
+            root.byKeys = false;
+            root.expanded = !wasOpen;
+        }
 
         Rectangle {
             anchors.centerIn: parent

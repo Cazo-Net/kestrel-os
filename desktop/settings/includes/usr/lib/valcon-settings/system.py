@@ -194,6 +194,8 @@ def write(*where_and_value):
     *where, value = where_and_value
     kind = ["--type", "bool"] if isinstance(value, bool) else []
     text = str(value).lower() if isinstance(value, bool) else str(value)
+    if shutil.disk_usage(pathlib.Path.home()).free < 1 << 20:   # kwriteconfig6 reports success on a full disk too
+        raise Failed("The disk is full, so that was not saved. Make room, for example by emptying the trash, then try again.")
     run("kwriteconfig6", "--notify", *_where(where), *kind, "--", text)
 
 

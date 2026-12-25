@@ -106,6 +106,8 @@ class CompanyNetwork(Form):
         if path.lower().endswith((".p12", ".pfx")):
             self.key = path
             self.way.show_value("tls")
+            if self.known.get("servers"):   # the profile still says how to recognize the network
+                self.known |= {"method": "tls", "inner": ""}
             said = f"Personal certificate: {pathlib.Path(path).name}"
         else:
             try:
