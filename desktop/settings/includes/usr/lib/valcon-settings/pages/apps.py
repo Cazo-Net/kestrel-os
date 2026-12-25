@@ -9,7 +9,9 @@ from widgets import Choice, Page, Row, Switch, button
 
 HOME = pathlib.Path.home()
 CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
-DATA = [pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"), pathlib.Path("/usr/local/share"), pathlib.Path("/usr/share")]
+OWN = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+DATA = [OWN, *(place / "exports/share" for place in (OWN / "flatpak", pathlib.Path("/var/lib/flatpak"))),   # apps from Flathub
+        pathlib.Path("/usr/local/share"), pathlib.Path("/usr/share")]
 # Title, the types that one choice covers, and the category that keeps odd candidates out of the list.
 KINDS = (("Web browser", ("x-scheme-handler/https", "x-scheme-handler/http", "text/html"), "WebBrowser"),
          ("Email", ("x-scheme-handler/mailto",), "Email"),
