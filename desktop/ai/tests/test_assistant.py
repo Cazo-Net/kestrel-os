@@ -921,6 +921,7 @@ class SettingsTest(unittest.TestCase):
                                  ("How do I turn on the VPN?", "shield icon"),
                                  ("How do I send a bug bounty report to HackerOne?", "Send to HackerOne"),
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
+                                 ("How do I open an AppImage that I downloaded?", "Run it with your files"),
                                  ("How do I download a larger model?", "model get NAME"),
                                  ("An update broke something. How do I undo it?", "valcon-undo back")):
             with self.subTest(question):

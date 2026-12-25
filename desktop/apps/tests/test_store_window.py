@@ -41,6 +41,7 @@ if "dismissed" in "".join(refs): print("Error executing command as another user:
 if "nobody" in "".join(refs): print("Error executing command as another user: No authentication agent found.", file=sys.stderr); sys.exit(127)
 if job == "updates": say(done=True, updates=["app/a.Music/x86_64/stable", "runtime/b.B/x86_64/1"])
 elif job == "about": say(done=True, download=5e6, installed=2e9, permissions=[[True, "Can read all your files"]], old="")
+elif kind == "package": say(done=True, package="good-tool")
 else: say(percent=50, bytes=5e6); say(done=True)
 """)
 
@@ -579,6 +580,67 @@ class TestWindow(unittest.TestCase):
                 self.w.come(f"open={place}")
                 self.assertIn("<b>This game. It needs Windows.", said())
                 self.assertEqual(self.pills(), ["See how to play it", "Inspect this file"])
+
+    def test_a_program_downloaded_for_linux(self):
+        """An AppImage, a package and things for other systems: what the store says and offers, and what the buttons start."""
+        place = pathlib.Path(home.name) / "Downloads"
+        place.mkdir(exist_ok=True)
+        app, started = b"\x7fELF\2\1\1\0AI\2".ljust(18, b"\0") + b"\x3e\0" + bytes(100), []
+
+        def come(name, data):
+            (place / name).write_bytes(data)
+            self.w.come(f"open={place / name}")
+            return self.page.words
+        with mock.patch.object(window.QProcess, "startDetached", lambda *words: started.append(words)), \
+                mock.patch.object(window, "PACKAGE", ["/usr/bin/env", sys.executable, str(FAKE), "package"]):
+            said = come("GIMP-3.0-x86_64.AppImage", app)
+            self.assertIn("keeps it up to date", said)
+            self.assertEqual((list(self.cards()), self.pills()), (["GIMP"], ["Install", "Run it", "Run it with your files", "Inspect this file"]))
+            self.shot("appimage")
+            self.pill("Run it").click()
+            self.pill("Run it with your files").click()
+            self.assertEqual([s[1][-3:-1] for s in started], [["open", "--apart"], ["open", "--with-my-files"]])
+            said = come("Unheard_1.0.AppImage", app)
+            self.assertNotIn("up to date", said)
+            self.assertEqual(self.cards(), {})
+            for name, data, words in (("gimp.rpm", b"\xed\xab\xee\xdb", "Fedora"), ("Gimp.apk", b"PK\3\4", "Android")):
+                self.assertIn(words, come(name, data))
+                self.assertEqual((list(self.cards()), self.pills()), (["GIMP"], ["Install", "Inspect this file"]))
+            ref = "[Flatpak Ref]\nName=a.Music\nUrl=https://{}/repo/\n"
+            come("music.flatpakref", ref.format("dl.flathub.org").encode())
+            self.assertEqual(list(self.cards()), ["Music"])
+            self.assertIn("comes from evil.example", come("music.flatpakref", ref.format("evil.example").encode()))
+            self.assertEqual(self.cards(), {})
+            self.assertIn("damaged", come("x.deb", b"!<arch>\ndebian-binary   "))
+            self.assertEqual(self.pills(), ["Inspect this file"])
+            with mock.patch.object(window.linux_file, "package", lambda path: {"package": "good<b>tool", "version": "1.0"}):
+                self.assertIn("installs good<b>tool 1.0", come("x.deb", b"!<arch>\ndebian-binary   "))
+                self.shot("deb")
+                with mock.patch.object(window.for_linux, "remember") as remember:
+                    self.pill("Install this file").click()
+                    self.wait()
+                    remember.assert_called_with("good-tool")
+                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'}")
+        # They are among the user's apps, and can be removed there.
+        mine = window.for_linux.App("a" * 24)
+        mine.place.mkdir(parents=True)
+        mine.save(worked=True, name="Good App")
+        with mock.patch.object(window.for_linux, "packages", lambda: {"good-tool": None}), \
+                mock.patch.object(window, "LINUX", [sys.executable, str(FAKE), "linux"]):
+            type(self.w).read_installed(self.w)
+            self.w.show_tab("Updates")
+            self.w.open_app(self.cards()["good-tool"].item)
+            self.w.toggle_about()
+            self.assertIn("From a package file", self.words())
+            self.w.start_removing(self.w.item, self.w.item.offers[0])
+            self.wait()
+            self.assertEqual(self.log()[-1], "root remove good-tool")
+            self.w.show_tab("Updates")
+            self.w.open_app(self.cards()["Good App"].item)
+            self.assertIn("Remove", self.pills())
+            self.w.start_removing(self.w.item, self.w.item.offers[0])
+            self.wait()
+            self.assertEqual(self.log()[-1], f"linux remove {mine.key}")
 
     def test_lights_need_the_system_too(self):
         """An app for lights gets its access with the install, and loses it when it goes."""
