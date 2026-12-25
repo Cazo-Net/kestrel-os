@@ -499,8 +499,10 @@ def main():
         r = record(a, disk, "plain", ANSWERS)
         entries = r.entries()
         with Judge(a) as j:
-            check("Without encryption: the account and its files stay from the moment that the setup is done", r,
-                  [*dice.sample(sorted(cuts("letter", "end")), 8), 1 + sum(e[0] < r.marks["letter"] for e in entries)],
+            done, letter = (sum(e[0] < r.marks[m] for e in entries) for m in ("done", "letter"))
+            check("Without encryption: the account stays from the moment that the setup is done", r, range(done, letter),
+                  lambda after: fault_of(a, j, after, start={"setup": False, "owner": True}))
+            check("Without encryption: the letter stays from the moment that it is saved", r, range(letter, len(entries) + 1),
                   lambda after: fault_of(a, j, after, start={"setup": False, "owner": True, "letter": True}))
     return bool(bad)
 
