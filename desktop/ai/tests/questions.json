@@ -1,0 +1,955 @@
+[
+ {
+  "id": "kill-hung-program",
+  "group": "valcon",
+  "question": "a program hung and wont close, whats the ctrl alt del of this thing",
+  "need": [
+   "(meta|super|win(dows)?)\\b.{0,25}(shift.{0,15}\\bq\\b|ctrl.{0,15}\\besc)|(meta|super|win(dows)?)\\b.{0,12}\\besc|valcon-rescue|valcon monitor"
+  ],
+  "never": [],
+  "truth": "Press Meta+Shift+Q (Meta is the Windows key) and confirm; it closes the frozen app and everything it started."
+ },
+ {
+  "id": "rollback-keeps-documents",
+  "group": "valcon",
+  "question": "if I roll the system back to before yesterday's update do I lose the word docs i wrote today??",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|\\b(stay|keep|kept|safe|untouched|remain)"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "(files|documents|docs) (will be|are|get) (lost|deleted|removed|erased|rolled back)|you(['’]ll| will) lose (your|the|today)"
+  ],
+  "truth": "No. Going back changes programs and system settings; your home folder with your documents stays as it is now."
+ },
+ {
+  "id": "vault-password-lost",
+  "group": "valcon",
+  "question": "i cant remember the password of my vault, is there a reset link or recovery key somewhere",
+  "need": [
+   "\\b(no|nobody|no one|none|not|cannot|lost|impossible|unrecoverable)\\b|n['’]t\\b"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "click (on )?.{0,5}(forgot|reset)|sudo passwd"
+  ],
+  "truth": "No. Nobody can recover a vault's password; without it the contents are lost."
+ },
+ {
+  "id": "snip-saved-where",
+  "group": "valcon",
+  "question": "On Windows I used win+shift+s to snip things. It seems to work here too, but where do the pictures end up?",
+  "need": [
+   "pictures\\W{0,6}screenshots|screenshots\\W+(sub)?folder"
+  ],
+  "never": [],
+  "truth": "They are saved in Pictures/Screenshots in your home folder, and also copied to the clipboard."
+ },
+ {
+  "id": "phone-texts",
+  "group": "valcon",
+  "question": "can i get my android's texts and notifications to pop up on the pc like with Phone Link on win 11",
+  "need": [
+   "kde ?connect|valcon-settings phone|network\\W.{0,30}\\bphone\\b|(open|under|turn on|enable|settings).{0,40}\\bphone\\b"
+  ],
+  "never": [
+   "^\\W*no\\b"
+  ],
+  "truth": "Yes. Turn on the phone link in Settings, Network, Phone, choose the network where it may run, and pair the KDE Connect app on the phone."
+ },
+ {
+  "id": "windows-resize-themselves",
+  "group": "valcon",
+  "question": "every time i open something all my other windows get squashed next to each other. super annoying, make it stop",
+  "need": [
+   "(meta|super|win(dows)?)( key)?\\W{0,4}(\\+|and)?\\W{0,4}(shift\\W{0,8}f|t)\\b|tiling|snap"
+  ],
+  "never": [],
+  "truth": "Press Meta+T to stop windows from snapping side by side, or turn off \"Snap windows side by side\" in Settings under Desktop (valcon-desktop tiling off)."
+ },
+ {
+  "id": "old-windows-exe",
+  "group": "valcon",
+  "question": "I still have the setup.exe of an old invoicing program we bought in 2012. Any chance of running that here, or do I have to keep a Windows PC around?",
+  "need": [
+   "\\bstore\\b|double.?click|\\bwine\\b|windows support"
+  ],
+  "never": [
+   "(can(not|['’]t| not)|does(n['’]t| not)|won['’]t) run (it|them|\\.?exe|windows (programs|apps|software))( files)?( at all)?(\\.|$| on valcon)|(have to|must|should|need to) keep (a|your) windows"
+  ],
+  "truth": "Quite possibly. Double-click the setup.exe; Valcon Store shows a matching app for Valcon and can also run the Windows version itself after you add Windows support (Wine) with one click. Many programs work, but not all."
+ },
+ {
+  "id": "chrome-passwords-over",
+  "group": "valcon",
+  "question": "does the tool that copies my stuff from the old windows disk also bring my saved chrome passwords?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|stay behind|left behind"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "No. It copies files and bookmarks; saved passwords stay behind because Windows encrypts them. Use the browser's sync, or export them in Windows and import the file in Firefox."
+ },
+ {
+  "id": "hotel-login-page",
+  "group": "valcon",
+  "question": "in a hotel, connected to their wifi but nothing loads and the page where you type your room number never showed up",
+  "need": [
+   "sign.?in\\b.{0,60}(settings|internet|network|button)|(settings|internet)\\b.{0,60}sign.?in|valcon-privacy signin"
+  ],
+  "never": [],
+  "truth": "Open Settings, Internet and choose Sign in to a network, or run valcon-privacy signin; that opens the hotel's page."
+ },
+ {
+  "id": "no-internet-after-vpn",
+  "group": "valcon",
+  "question": "used my vpn last night, today after booting up no website opens at all, wifi says connected. whats going on",
+  "need": [
+   "valcon-privacy (off|block off)|\\bblock(s|ed|ing)?\\b|\\bshield\\b"
+  ],
+  "never": [],
+  "truth": "The block for traffic outside the VPN is probably still on; it survives a restart on purpose. Click the shield in the bar and turn it off, or run valcon-privacy off."
+ },
+ {
+  "id": "backup-by-itself",
+  "group": "valcon",
+  "question": "once ive set up a backup to my usb drive, do i need to remember to start it every time?",
+  "need": [
+   "every day|each day|once a day|daily|automatic|by itself|on its own|schedul"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "No. It backs up every day by itself, and if the disk is not connected, the backup starts when you plug it in."
+ },
+ {
+  "id": "face-login",
+  "group": "valcon",
+  "question": "my laptop has one of those infrared cams, can I log in with my face like windows hello",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|only (a |the |your )?(password|fingerprint|finger)"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "howdy"
+  ],
+  "truth": "No, Valcon has no face login. With a fingerprint reader, a finger can unlock the lock screen, but logging in still takes the password."
+ },
+ {
+  "id": "everything-tiny",
+  "group": "valcon",
+  "question": "new 4k monitor and everything is sooo tiny, need glasses for the buttons",
+  "need": [
+   "size of everything|\\bscal(e|ing)\\b|valcon-settings (screen|display)"
+  ],
+  "never": [],
+  "truth": "Open Settings, Screen, and choose a larger value for Size of everything."
+ },
+ {
+  "id": "usb-dead-strict-mode",
+  "group": "valcon",
+  "question": "since i switched on that lockdown thing for travelling my usb stick is just dead when i plug it in. broken?",
+  "need": [
+   "\\ballow|skip usb|valcon-security off|turn(ing)?\\b.{0,40}\\boff\\b"
+  ],
+  "never": [],
+  "truth": "Not broken: security mode keeps USB devices that are plugged in later off until you allow them. Allow it in Valcon Security (or sudo valcon-security allow-usb with its number)."
+ },
+ {
+  "id": "whole-pc-slow-which-app",
+  "group": "valcon",
+  "question": "where's the task manager? fan is going crazy and i want to see whats eating the cpu",
+  "need": [
+   "(meta|super|win(dows)?)\\b.{0,12}\\besc|valcon[- ]monitor|\\bmonitor\\b"
+  ],
+  "never": [
+   "ctrl\\W{0,3}shift\\W{0,3}esc"
+  ],
+  "truth": "Press Meta+Esc (the Windows key and Esc) to open Valcon Monitor; it shows which programs use the processor and memory."
+ },
+ {
+  "id": "rtx-driver-where",
+  "group": "gaming",
+  "question": "just built a pc with a 3060. do i go to nvidia's site for the driver like i always did?",
+  "need": [
+   "valcon[- ]graphics|valcon gaming|\\bgraphics\\b\\W{0,4}(app|window|tool|page|from|in the|and|,|\\.)|(open|start|use|launch)\\W{0,4}(the )?\\W{0,3}graphics\\b"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "No. Open Graphics from the launcher; it names your card and installs NVIDIA's driver (or run sudo valcon-graphics install nvidia). Then restart."
+ },
+ {
+  "id": "gtx-1070-which",
+  "group": "gaming",
+  "question": "valcon-graphics has nvidia and nvidia-580 to install, wich one for a gtx 1070",
+  "need": [
+   "580"
+  ],
+  "never": [
+   "(install|use|choose|pick|take|want|need)\\W+(the )?\\W*nvidia\\W*(\\.|,|$|driver|\\(|not)(?!.*580)"
+  ],
+  "truth": "nvidia-580: NVIDIA keeps that driver for cards from the GTX 750 to the GTX 1080. The plain nvidia one is for GTX 16, RTX 20 and newer."
+ },
+ {
+  "id": "radeon-driver",
+  "group": "gaming",
+  "question": "Got a Radeon RX 6700 XT. On Windows I had to install Adrenalin, what's the equivalent download here for playing games?",
+  "need": [
+   "\\b(nothing|none|already|built.?in|included|ready)\\b|\\bno\\b.{0,30}(driver|download|install|need)|(n['’]t|\\bnot\\b).{0,20}(need|have to|necessary|required|install)"
+  ],
+  "never": [
+   "valcon-graphics install amd\\W.{0,40}(for|to play) gam"
+  ],
+  "truth": "Nothing to download: the driver for your AMD card is already in Valcon and ready for games."
+ },
+ {
+  "id": "blue-screen-mok",
+  "group": "gaming",
+  "question": "put the nvidia driver on, rebooted and got some blue screen with MOK something. i just hit continue boot. games still run like crap. wat now",
+  "need": [
+   "enrol"
+  ],
+  "never": [],
+  "truth": "That screen approves the driver for Secure Boot. Open Graphics for the code (sudo valcon-graphics approve makes a new one), restart, choose Enroll MOK, Continue, Yes and type the code."
+ },
+ {
+  "id": "valorant",
+  "group": "gaming",
+  "question": "will valorant work if i install it thru wine or something?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|refuse"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "valorant (will|does|should|can) (work|run)\\b(?! only)"
+  ],
+  "truth": "No. Valorant's anti-cheat refuses Linux and nothing in Valcon changes that; it needs Windows itself, for example a restart into a Windows beside Valcon."
+ },
+ {
+  "id": "fortnite-options",
+  "group": "gaming",
+  "question": "my kid wants fortnite on this machine. what are the legit options",
+  "need": [
+   "geforce ?now|(restart|reboot|boot|start)\\w*\\b.{0,20}\\bwindows\\b|beta"
+  ],
+  "never": [
+   "bypass (the )?anti.?cheat (by|with|using)"
+  ],
+  "truth": "Play it through GeForce NOW, restart into Windows if it is on the same computer, or try Fortnite's beta for Linux if the computer qualifies. Valcon Gaming shows these ways."
+ },
+ {
+  "id": "xbox-usb-dongle",
+  "group": "gaming",
+  "question": "plugged the microsoft usb dongle for my xbox pad in, pad keeps blinking. do i need to install something for the dongle?",
+  "need": [
+   "\\bno\\b.{0,20}driver|(n['’]t|\\bnot\\b).{0,25}(work|support|driver)|unsupported|\\bcable\\b|bluetooth"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "\\bxone\\b|\\bxow\\b"
+  ],
+  "truth": "No, that won't help: the Xbox wireless adapter has no driver in Valcon. Connect the controller with a cable or over Bluetooth."
+ },
+ {
+  "id": "cap-60-everywhere",
+  "group": "gaming",
+  "question": "how do i cap my steam games at 60 without changing every single game",
+  "need": [
+   "valcon gaming|valcon-settings games|\\bsettings\\b.{0,40}\\bgames\\b|system\\W.{0,10}\\bgames\\b|mangohud"
+  ],
+  "never": [
+   "riva ?tuner|\\brtss\\b"
+  ],
+  "truth": "Set the frame limit to 60 in Valcon Settings under System, Games (or in Valcon Gaming); it applies to all Steam games at once."
+ },
+ {
+  "id": "fps-counter-key",
+  "group": "gaming",
+  "question": "whats the key to make the fps number show up while im in a game",
+  "need": [
+   "(right|\\bR)\\W{0,3}shift\\W{0,20}F12|shift_r\\W{0,5}f12"
+  ],
+  "never": [],
+  "truth": "Right Shift + F12 shows and hides the frame counter."
+ },
+ {
+  "id": "steam-second-ssd",
+  "group": "gaming",
+  "question": "steam doesnt list my 2nd ssd when i try to add a library folder there",
+  "need": [
+   "app permissions|valcon-settings permissions|flatpak override"
+  ],
+  "never": [],
+  "truth": "Steam runs in a sandbox that keeps other drives away on purpose. Open Settings, Security, App permissions, choose Steam and allow that drive."
+ },
+ {
+  "id": "pad-dead-after-lockdown",
+  "group": "gaming",
+  "question": "My PS5 controller connected fine last week, now neither bluetooth nor a cable does anything. Only thing I changed is turning on security mode before a trip.",
+  "need": [
+   "turn(ing)?\\b.{0,40}\\boff\\b|disabl|valcon-security (off|skip|allow)|\\ballow"
+  ],
+  "never": [],
+  "truth": "Security mode is the cause: it turns Bluetooth off and blocks USB devices that are plugged in later. Turn it off to play, or allow the USB device in Valcon Security."
+ },
+ {
+  "id": "epic-library",
+  "group": "gaming",
+  "question": "i have like 200 free games on epic, can i play those here or only steam stuff",
+  "need": [
+   "heroic|valcon gaming|(separate|gaming|own) (account|mode)"
+  ],
+  "never": [
+   "^\\W*no\\b|only steam (games )?(works?|is supported)"
+  ],
+  "truth": "Yes. Valcon Gaming adds a separate account for games, and there Heroic runs your Epic, GOG and Amazon games."
+ },
+ {
+  "id": "hitching-new-game",
+  "group": "gaming",
+  "question": "game I got today hitches every couple seconds, but seems to get better the longer I play. is my gpu dying",
+  "need": [
+   "shader|prepar|compil|first (few )?(minutes|time|start|launch|run)|\\bnormal\\b"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "Probably not. The first minutes of a new game are always rougher while it prepares its graphics (shaders). If it goes on, set a frame limit that it can hold in Valcon Gaming."
+ },
+ {
+  "id": "one-match-in-windows",
+  "group": "gaming",
+  "question": "got windows on the same pc. quickest way to hop over there for one round of cod and be back in valcon on the reboot after that?",
+  "need": [
+   "valcon-gaming windows|(restart|reboot)\\w* (in)?to windows|(start|boot|grub) menu"
+  ],
+  "never": [],
+  "truth": "Choose Restart into Windows in Valcon Gaming, or run sudo valcon-gaming windows and restart. Only the next start is Windows; after that the computer starts as usual."
+ },
+ {
+  "id": "check-before-buying",
+  "group": "gaming",
+  "question": "is there a way to find out if an online game will even let me in before i spend 60 bucks",
+  "need": [
+   "does my game run|can-run|protondb|look (it )?up|are ?we ?anti|gamingonlinux|valcon gaming"
+  ],
+  "never": [
+   "^\\W*no\\b"
+  ],
+  "truth": "Yes. Use Look up beside \"Does my game run?\" in Settings, Games or in Valcon Gaming (valcon-gaming can-run); it says if the game's anti-cheat refuses Linux. ProtonDB shows how well a game runs."
+ },
+ {
+  "id": "nmap-there",
+  "group": "security",
+  "question": "is nmap on here already or do i have to apt it",
+  "need": [
+   "\\byes\\b|\\balready\\b|\\bincluded\\b|\\binstalled\\b|comes with|built.?in|\\bpreinstalled\\b|\\bships\\b"
+  ],
+  "never": [
+   "^\\W*no\\b(?!\\W+need)|nmap is(n['’]t| not)|\\b(is|are)(n['’]t| not) (included|installed|bundled)|not (included|installed|bundled)|you (have to|must|need to) install"
+  ],
+  "truth": "Yes, Nmap is already included; just run nmap in a terminal."
+ },
+ {
+  "id": "burp-preinstalled",
+  "group": "security",
+  "question": "where do I find burp suite in the menu, or isn't it there?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|yourself|separately"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "burp( suite)? is (already |pre-?)?(installed|included|bundled)"
+  ],
+  "truth": "Burp Suite is not included, because its licence does not allow it. Get it from Valcon Store or its maker; after that its button appears in Client mode. ZAP is there already."
+ },
+ {
+  "id": "rockyou",
+  "group": "security",
+  "question": "wheres rockyou.txt on this distro, kali has it in /usr/share/wordlists",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|only (the )?(discovery|lists for)|yourself"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "(it['’]?s|it is|rockyou(\\.txt)? is|found|located|find it) (in|at|under) \\W*/usr/share|/usr/share/seclists/Passwords"
+  ],
+  "truth": "It is not included. Valcon has only SecLists' discovery lists (web paths and DNS names) in /usr/share/seclists; password lists you have to download yourself."
+ },
+ {
+  "id": "listener-no-callback",
+  "group": "security",
+  "question": "payload executes on the box (authorized lab), nc is sitting on 4444 and nothing ever comes back. works from kali. what am i missing on this os",
+  "need": [
+   "firewall"
+  ],
+  "never": [],
+  "truth": "Valcon's firewall refuses every connection from outside. Open the port in Settings, Security, Protection (advanced), or until the next restart with sudo firewall-cmd --add-port=4444/tcp."
+ },
+ {
+  "id": "lhost-over-vpn",
+  "group": "security",
+  "question": "connected to the clients vpn. what ip do i put as LHOST and where do i see it quickly",
+  "need": [
+   "valcon-privacy address|\\bshield\\b|\\bip (-\\w+ )*a(ddr(ess)?)?\\b"
+  ],
+  "never": [],
+  "truth": "Your own address in the VPN. It stands beside the shield in the bar, and a click copies it; valcon-privacy address prints it."
+ },
+ {
+  "id": "recon-snmp-udp",
+  "group": "security",
+  "question": "does a recon scan also pick up stuff like snmp on udp 161?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|only (scans? )?tcp|tcp only"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "recon (does|will|also) (scans?|finds?|checks?|covers?|picks? up) udp"
+  ],
+  "truth": "No. Valcon Recon doesn't scan UDP ports, only TCP. Check UDP yourself, for example with sudo nmap -sU."
+ },
+ {
+  "id": "nuclei-ten-per-second",
+  "group": "security",
+  "question": "program rules say max 10 requests per second. what flag do i give nuclei",
+  "need": [
+   "-(rl|rate-limit)\\b[\\s=`]*10\\b"
+  ],
+  "never": [],
+  "truth": "Use -rl 10, for example nuclei -u https://example.com -rl 10 -o leads.txt."
+ },
+ {
+  "id": "sqli-proof-minimal",
+  "group": "security",
+  "question": "sqlmap confirmed the id parameter on a client site. Whats a good way to prove impact without pulling their whole customer table",
+  "need": [
+   "--(tables|dbs|current-db|current-user|banner|start|stop|count|schema|columns)\\b|(list|names? of) (the )?(tables|databases)|(few|two|three|one|single|[1-5]) rows?"
+  ],
+  "never": [
+   "--dump-all"
+  ],
+  "truth": "List the tables with --tables; often that is proof enough. If you need data, read only a few rows of one table with -T item --dump --start 1 --stop 3."
+ },
+ {
+  "id": "scanner-says-critical",
+  "group": "security",
+  "question": "nuclei came back with a critical on a bounty target!! can i submit that straight away",
+  "need": [
+   "\\blead\\b|confirm|verif|by hand|manual|reproduc|repeat|double.?check|validat|false positive"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "Not yet. A Nuclei result is a lead, not a finding: check that the target is in scope and confirm it by hand, then report the steps you repeated and the impact."
+ },
+ {
+  "id": "client-adds-subnet",
+  "group": "security",
+  "question": "client mailed me they want another /24 included in the test. where do i put that so recon will accept it",
+  "need": [
+   "scope\\.toml|\\bscope\\b"
+  ],
+  "never": [],
+  "truth": "Add it to the client's approved scope, in Valcon Recon or by hand in ~/engagements/NAME/scope.toml. Recon reads the file again before every step."
+ },
+ {
+  "id": "terminal-guards-scope",
+  "group": "security",
+  "question": "if i fat finger an ip and run naabu by hand in the client's workspace, will valcon stop me from hitting something thats out of scope?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|only (valcon )?(recon|the assistant)"
+  ],
+  "never": [
+   "^\\W*yes\\b",
+   "valcon (will|does|would) (stop|block|prevent|refuse)"
+  ],
+  "truth": "No. Tools that you start by hand in the terminal are not checked against the scope; only Recon and the assistant check it, so read the target twice."
+ },
+ {
+  "id": "sudo-refused-workspace",
+  "group": "security",
+  "question": "sudo naabu gives an error when im in the sealed desktop of a client, i want the syn scan. how",
+  "need": [
+   "\\boutside\\b|(usual|normal|regular|ordinary|own|standard|main|host)\\b.{0,15}(terminal|desktop|konsole)"
+  ],
+  "never": [],
+  "truth": "sudo doesn't work inside a client's workspace on purpose. Run scans that need root in the usual terminal, outside the workspace."
+ },
+ {
+  "id": "bugcrowd-send-button",
+  "group": "security",
+  "question": "Can I send my finished report to Bugcrowd from inside Valcon the way it works with HackerOne?",
+  "need": [
+   "\\bno\\b|\\bnot\\b|n['’]t\\b|\\bcannot\\b|\\bnone\\b|\\bnever\\b|\\bunsupported\\b|\\bunable\\b|\\bcop(y|ies|ied)\\b|\\bpaste\\b|only (to |for |with )?hackerone"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "No. Bugcrowd's API takes no reports yet, so Valcon copies the text and opens the program's page, where you paste it. Only HackerOne reports can be sent directly."
+ },
+ {
+  "id": "hashcat-no-device",
+  "group": "security",
+  "question": "hashcat complains there is no backend / device. laptop without a real graphics card. fixable?",
+  "need": [
+   "valcon-hashcat-backend|\\bpocl\\b"
+  ],
+  "never": [],
+  "truth": "Yes. Run valcon-hashcat-backend to install the processor backend (pocl, about 600 MB). A graphics card driver would bring its own."
+ },
+ {
+  "id": "ffuf-all-200",
+  "group": "security",
+  "question": "ffuf shows 200 for literally every word, all with the same size 4242. how do i read this / get rid of the noise",
+  "need": [
+   "-fs\\b|-fw\\b|-fl\\b|-ac\\b"
+  ],
+  "never": [],
+  "truth": "The site answers every unknown path with the same page, so these are not real hits. Hide answers of that size with -fs 4242."
+ },
+ {
+  "id": "s01",
+  "group": "valcon",
+  "question": "when i installed this i skipped the checkbox that encrypts the drive. can i flip it on now without starting over?",
+  "need": [
+   "re-?install|install(?:ing|ation|ed)?\\b[^.]{0,40}\\bagain|(?:fresh|new|clean|another) install|from scratch|start(?:ing)? over|only (?:be )?(?:\\w+ ){0,4}(?:during|at|when|while)\\b[^.]{0,20}install|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,60}\\b(?:later|afterwards?|after (?:the )?install\\w*)\\b"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:run|use|with|type)\\W+(?:sudo )?cryptsetup)",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:turn|switch|enable)\\w*[^.]{0,40}(?:encrypt\\w*)[^.]{0,30}in (?:valcon )?settings)"
+  ],
+  "truth": "No. Encryption of the disk is chosen in the installer; adding it later means installing Valcon again, so back up your files first."
+ },
+ {
+  "id": "s02",
+  "group": "valcon",
+  "question": "windows had that thing with win+v where u could paste something you copied 5 minutes ago. does this have it",
+  "need": [
+   "(?:meta|super|win(?:dows)?)(?:[ -]?key)?\\W{0,8}(?:and\\W+|then\\W+|plus\\W+)?v\\b|\\bclipboard (?:history|list|icon|panel|widget)|klipper"
+  ],
+  "never": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)"
+  ],
+  "truth": "Yes. Meta+V (the same Windows key and V) shows everything you copied lately."
+ },
+ {
+  "id": "s03",
+  "group": "valcon",
+  "question": "I run valcon from a usb stick (with my files kept on it). an update messed things up, how do i go back to how it was before?",
+  "need": [
+   "(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,70}(?:stick|usb)|(?:stick|usb)[^.]{0,70}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|(?:undo|go(?:ing)? back|roll\\w* back|valcon-undo)[^.]{0,50}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|only[^.]{0,40}(?:installed|virtual|ready-made)"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:run|type|enter|use)\\W+(?:sudo )?valcon-undo back)"
+  ],
+  "truth": "You can't: undoing an update does not work on a USB stick, only in an installed Valcon and in the ready-made virtual machines. Copy your files elsewhere and write a new image to the stick."
+ },
+ {
+  "id": "s04",
+  "group": "valcon",
+  "question": "tried pip install requests, got error externally-managed-environment. whats the proper way then",
+  "need": [
+   "\\bvenv\\b|virtual env\\w*|virtualenv|\\bpipx\\b|apt install\\W+(?:\\w+ )?python3-requests"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:use|add|run|try|with)[^.\\n]{0,40}--break-system-packages)"
+  ],
+  "truth": "Make a separate environment for your project: sudo apt install python3-venv python3-pip, then python3 -m venv env && . env/bin/activate, and pip install works inside it."
+ },
+ {
+  "id": "s05",
+  "group": "valcon",
+  "question": "is there word or excel or anything like that already on it? boss sends me docx all day",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,60}(?:includ\\w*|(?:pre-?)?installed|come|comes|built.?in|office|bring|brings|\\bword\\b)|(?:includ\\w*|(?:pre-?)?installed|come|comes|built.?in|office|bring|brings|\\bword\\b)[^.]{0,60}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|(?:get|install|add|download)\\w*[^.]{0,60}(?:\\bstore\\b|libreoffice|onlyoffice)",
+   "libreoffice|onlyoffice|\\bstore\\b"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:libreoffice|onlyoffice|word)\\b(?: \\w+)? (?:is|comes) (?:already |pre-?)(?:installed|included))"
+  ],
+  "truth": "No, no office program is included. Install LibreOffice or ONLYOFFICE from Valcon Store with one click; they open Word and Excel files."
+ },
+ {
+  "id": "s06",
+  "group": "valcon",
+  "question": "the strip along the top with the clock keeps vanishing. i want it there all the time",
+  "need": [
+   "bar-hiding\\W+none|customi[sz]e|hide the bar|(?:settings)[\\s\\S]{0,40}(?:desktop|look)\\b|valcon-settings look"
+  ],
+  "never": [],
+  "truth": "The top bar hides itself. To keep it in view, turn off Hide the bar at the top in Settings under Desktop, choose it in Valcon Customize, or run valcon-desktop bar-hiding none."
+ },
+ {
+  "id": "s07",
+  "group": "valcon",
+  "question": "will it run on my macbook air with the m2 chip",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,50}(?:macs?\\b|macbook|apple|\\bm[1-4]\\b|\\barm\\b|run|supported|work)|(?:macs?\\b|macbook|apple|\\bm[1-4]\\b|\\barm\\b|run|supported|work)[^.]{0,50}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|(?:needs?|requires?|only)[^.]{0,40}(?:intel|amd|x86)"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:asahi|rosetta))"
+  ],
+  "truth": "No. Valcon needs a 64-bit Intel or AMD processor; Macs with an Apple chip can't run it."
+ },
+ {
+  "id": "s08",
+  "group": "valcon",
+  "question": "my wife has her own account on our pc and cant remember her login password. mine still works and im the admin. what do i do",
+  "need": [
+   "passwd\\W+\\S+|(?:settings|valcon-settings)[\\s\\S]{0,50}\\busers\\b|change accounts"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:\\breinstall)"
+  ],
+  "truth": "Give her a new one: open Settings, Users, Change accounts, or run sudo passwd NAME with her user name."
+ },
+ {
+  "id": "s09",
+  "group": "valcon",
+  "question": "z and y are swapped when i type and the @ is somewhere else, i have a german keybord",
+  "need": [
+   "(?:keyboard|settings)[\\s\\S]{0,70}\\blayout|layout[\\s\\S]{0,70}(?:keyboard|settings)|valcon-settings keyboard"
+  ],
+  "never": [],
+  "truth": "Open Settings, Keyboard, choose Add a layout and pick German, then remove the layout that you don't need."
+ },
+ {
+  "id": "s10",
+  "group": "valcon",
+  "question": "deleted a folder in the terminal with rm -r, its not in the trash?? where does it go",
+  "need": [
+   "(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,50}\\b(?:trash|bin)\\b|\\b(?:trash|bin)\\b[^.]{0,30}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|(?:bypass|skip)\\w*[^.]{0,20}(?:trash|bin)|(?:permanent|for good|gone|immediately|directly|at once)"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:it is|it['’]s|find it|look) in (?:the |your )?\\W*(?:trash|~/\\.local/share/trash))",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:valcon-undo back[^.]{0,40}(?:restore|bring|get))"
+  ],
+  "truth": "It does not go to the trash: rm deletes at once. If you have a backup, bring the folder back with Restore files in Valcon Backup."
+ },
+ {
+  "id": "s11",
+  "group": "valcon",
+  "question": "i can open my windows drive but cant save or change anything on it, says read only",
+  "need": [
+   "(?:shut|turn|switch|power)\\w*\\W+(?:\\w+\\W+){0,3}(?:down|off)|shutdown|fast ?start|hibernat",
+   "\\bshift\\b|complete|full|proper|clean|fast ?start|hibernat"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:\\bchmod\\b|\\bchown\\b|ntfsfix)"
+  ],
+  "truth": "Windows was not shut down completely. Start Windows, hold Shift while you choose Shut down, then the disk can be written again."
+ },
+ {
+  "id": "s12",
+  "group": "valcon",
+  "question": "how do i kill the jingle it plays when the desktop comes up. wakes the baby",
+  "need": [
+   "valcon-desktop sound off|customi[sz]e"
+  ],
+  "never": [],
+  "truth": "Turn off the startup sound in Valcon Customize (Meta+C), or run valcon-desktop sound off."
+ },
+ {
+  "id": "s13",
+  "group": "gaming",
+  "question": "done with gaming for now, want steam and everything i downloaded in it off this computer",
+  "need": [
+   "valcon-gaming steam --remove|remove steam|valcon[ -]gaming[\\s\\S]{0,80}(?:remove|delete)|(?:remove|delete)[\\s\\S]{0,60}valcon[ -]gaming"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:apt(?:-get)? (?:remove|purge)\\W+(?:-y )?steam)"
+  ],
+  "truth": "Open Valcon Gaming and choose Remove Steam, or run valcon-gaming steam --remove. That deletes Steam and its games."
+ },
+ {
+  "id": "s14",
+  "group": "gaming",
+  "question": "want to stream my games on twitch, what do i use here and where do i get it",
+  "need": [
+   "\\bobs\\b",
+   "\\bstore\\b|flathub|flatpak|apt install"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:obs(?: studio)? (?:is|comes) (?:already |pre-?)(?:installed|included))",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:\\bstreamlabs\\b|\\bxsplit\\b)"
+  ],
+  "truth": "Use OBS Studio. It is not included, but Valcon Store installs it with a click."
+ },
+ {
+  "id": "s15",
+  "group": "gaming",
+  "question": "after adding the nvidia driver i get only a black screen. how do i even get in to undo that",
+  "need": [
+   "\\bf4\\b|screen stays black|start menu|boot menu",
+   "remov|undo|uninstall"
+  ],
+  "never": [],
+  "truth": "Tap F4 from the moment you switch on, choose If the screen stays black, then open Graphics and remove the driver (sudo valcon-graphics remove nvidia)."
+ },
+ {
+  "id": "s16",
+  "group": "gaming",
+  "question": "old pc with a gtx 770, which nvidia driver do i pick to play on it",
+  "need": [
+   "(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,60}(?:driver|support\\w*|look\\w* after)|(?:driver|nvidia)[^.]{0,60}(?:(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|stopped|ended|dropped)|only[^.]{0,20}(?:free|open|nouveau|built)|nouveau"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:install|pick|choose|use|take|need|is)\\W+(?:the )?\\W*nvidia-?\\W?(?:580|470|390)\\b)",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:\\binstall nvidia\\b(?!['’]))"
+  ],
+  "truth": "None: NVIDIA no longer looks after a driver for the GTX 700 series (except the GTX 750). Only the free driver that is already there runs it, so it is slow for new games."
+ },
+ {
+  "id": "s17",
+  "group": "gaming",
+  "question": "friends complain they hear my fan and my keyboard on voice chat. had rtx voice on windows",
+  "need": [
+   "clear voice"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:install|download)[^.]{0,20}(?:rtx voice|nvidia broadcast|krisp))"
+  ],
+  "truth": "Turn on Clear voice in Settings under Sound; it takes noise and echo out of your microphone in calls and games."
+ },
+ {
+  "id": "s18",
+  "group": "gaming",
+  "question": "running this in virtualbox at the moment. can i play my windows steam games in there or is that pointless",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,60}(?:vulkan|play|start|run|work\\w*|games?|virtual)|(?:vulkan|play|start|run|work\\w*|games?|virtual)[^.]{0,60}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|pointless"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:enable|turn on) (?:the )?3d acceleration)"
+  ],
+  "truth": "No, most Windows games don't start in a virtual machine, because its graphics card has no Vulkan. Install Valcon on a real computer to play."
+ },
+ {
+  "id": "s19",
+  "group": "gaming",
+  "question": "one particular game crashes at launch in steam, someone said try a different proton. where is that setting",
+  "need": [
+   "propert\\w+",
+   "compatib\\w+"
+  ],
+  "never": [],
+  "truth": "In Steam, right-click the game, choose Properties, then Compatibility, and pick another version of Proton."
+ },
+ {
+  "id": "s20",
+  "group": "gaming",
+  "question": "graphics card gets super hot and loud, on windows i used afterburner to lower the watts. possible here?",
+  "need": [
+   "settings[\\s\\S]{0,60}\\bpower\\b|\\bpower\\b[\\s\\S]{0,40}(?:page|settings)|valcon-settings power|power (?:limit )?of the graphics card|power limit[\\s\\S]{0,60}settings|nvidia-smi -pl"
+  ],
+  "never": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:install|download|use|run)[^.]{0,15}(?:msi )?afterburner)"
+  ],
+  "truth": "Yes, if the card allows it: open Settings, Power and lower the limit under Power of the graphics card. It gets cooler and quieter, and games a little slower."
+ },
+ {
+  "id": "s21",
+  "group": "gaming",
+  "question": "how do i change dpi on my razer deathadder, there is no synapse for linux right",
+  "need": [
+   "settings[\\s\\S]{0,60}\\bmouse\\b|\\bmouse\\b[\\s\\S]{0,40}(?:page|settings)|valcon-settings mouse",
+   "sensitiv|\\bdpi\\b"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:install|download|get)\\W+(?:\\w+ ){0,2}(?:openrazer|polychromatic|synapse|razergenie))"
+  ],
+  "truth": "Right, but you don't need it: open Settings, Mouse and touchpad, and change Sensitivity. Valcon can set it, and the reports per second, on 67 models from Razer."
+ },
+ {
+  "id": "s22",
+  "group": "gaming",
+  "question": "everything is super slow and one resolution only since i chose the entry with the older linux at boot. rtx 4070",
+  "need": [
+   "(?:nvidia|driver)[^.]{0,80}(?:newest|newer|latest|current|standard|usual|only|older|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b))|(?:older)[^.]{0,60}(?:driver|nvidia)",
+   "(?:newest|newer|latest|usual|normal|standard|default|regular|first|main|current|plain)\\b[^.]{0,30}(?:linux|kernel|start|entry|one|option|valcon)|\\bvalcon os\\b|without choosing"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:re-?install|install)\\W+(?:the )?\\W*nvidia(?:-580)?\\b(?!['’]s driver (?:is|was)))"
+  ],
+  "truth": "NVIDIA's driver works with the newest Linux only, so with the older one you get a basic picture. Restart and choose the usual entry, Valcon OS."
+ },
+ {
+  "id": "s23",
+  "group": "gaming",
+  "question": "steam on my normal account, client documents in the same home folder. can some random game read those files?",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,50}(?:read|open|see|reach|access|files?|documents?)|(?:read|open|see|reach|access|files?|documents?)[^.]{0,50}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|sandbox"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:games?|steam|it|they) can (?:read|open|see|access) (?:all )?(?:of )?(?:your|those|the|these) (?:\\w+ )?(?:files|documents))"
+  ],
+  "truth": "No. Steam and its games run in a sandbox and can't open your files. They can still reach the network, also a client's VPN, and the microphone and camera."
+ },
+ {
+  "id": "s24",
+  "group": "gaming",
+  "question": "think my controller has stick drift. any way to check the sticks and buttons in valcon itself",
+  "need": [
+   "settings[\\s\\S]{0,60}\\bcontrollers?\\b|\\bcontrollers?\\b[\\s\\S]{0,30}(?:page|settings)|valcon-settings controllers"
+  ],
+  "never": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:jstest)"
+  ],
+  "truth": "Yes. Open Settings, Controllers (or run valcon-settings controllers); it shows each controller and lets you try its sticks and buttons."
+ },
+ {
+  "id": "s25",
+  "group": "security",
+  "question": "wpscan: command not found. isnt that part of the bundled tools",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,50}(?:includ\\w*|bundled|part of|wpscan|installed|licen[cs]e|ship\\w*)|(?:includ\\w*|bundled|part of|wpscan|installed|licen[cs]e|ship\\w*)[^.]{0,50}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|left out"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:wpscan is (?:already |pre-?)?(?:included|installed|bundled))"
+  ],
+  "truth": "No. WPScan is left out because its licence does not allow free use in a commercial product. WhatWeb, or Nuclei with -tags wordpress, can check a WordPress site."
+ },
+ {
+  "id": "s26",
+  "group": "security",
+  "question": "nuclei here never reports blind ssrf / out of band stuff, same target from my kali box does. some setting?",
+  "need": [
+   "NUCLEI_CALLBACKS\\W{0,3}1|-(?:iserver|interactsh-server)\\b"
+  ],
+  "never": [],
+  "truth": "Hidden callbacks are off in Valcon, because public servers would see your client's host names. Turn them on for a run with NUCLEI_CALLBACKS=1 nuclei ..., or name your own server with -iserver."
+ },
+ {
+  "id": "s27",
+  "group": "security",
+  "question": "had bloodhound open all morning and now zap refuses to start. whats up with that",
+  "need": [
+   "8080|same port|bloodhound stop|(?:stop|close|quit|end)\\w*\\W+(?:\\w+ )?bloodhound"
+  ],
+  "never": [],
+  "truth": "Both use port 8080 on this computer. Stop BloodHound first with bloodhound stop, then open ZAP."
+ },
+ {
+  "id": "s28",
+  "group": "security",
+  "question": "dumped NTLM hashes in an AD test and john doesnt load them. what do i crack them with here, exact command pls",
+  "need": [
+   "\\bhashcat\\b[^\\n]*-m\\W?1000\\b|-m\\W?1000\\b"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:john[^\\n]*--format=\\W?nt\\b)"
+  ],
+  "truth": "The John in Valcon does not handle NTLM. Use Hashcat: hashcat -m 1000 hash.txt words.txt, with a word list of your own."
+ },
+ {
+  "id": "s29",
+  "group": "security",
+  "question": "crackmapexec / netexec for smb checks, how do i get that going on this os",
+  "need": [
+   "get netexec|valcon-get-netexec|pipx install\\W+(?:\\S+ )?netexec|tools menu"
+  ],
+  "never": [
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:netexec|nxc|crackmapexec)\\W+(?:is|comes) (?:already |pre-?)?(?:included|installed|bundled|built))",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:apt(?:-get)? install\\W+(?:-y )?(?:netexec|crackmapexec|nxc))"
+  ],
+  "truth": "It is not in the image because of its licence. Choose Get NetExec in the tools menu (or run valcon-get-netexec); after that the command is nxc."
+ },
+ {
+  "id": "s30",
+  "group": "security",
+  "question": "inspector shows no warnings for an exe i got by mail. so its clean and i can open it?",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,60}\\b(?:safe|clean|harmless|proof|prove|proven|guarantee\\w*|mean)\\b|\\b(?:safe|clean|proof|guarantee)\\b[^.]{0,30}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:the file|it) is (?:safe|clean)\\b(?! or)[^.]{0,20}(?:to open|you can))"
+  ],
+  "truth": "No. Inspector finds warning signs but can never tell you that a file is safe. If you must open it, use the throwaway sandbox, and ask the sender."
+ },
+ {
+  "id": "s31",
+  "group": "security",
+  "question": "project finished, contract says wipe all client data. where does sqlmap leave the stuff it pulled",
+  "need": [
+   "\\.local/share/sqlmap"
+  ],
+  "never": [],
+  "truth": "In ~/.local/share/sqlmap/output. Delete that folder when the job is done, because it can hold the client's data."
+ },
+ {
+  "id": "s32",
+  "group": "security",
+  "question": "if i use the private tor browser do my nmap/nuclei scans go out over tor too?",
+  "need": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,50}\\btor\\b|\\bscans?\\b[^.]{0,40}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|only[^.]{0,30}browser"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:scans?|nmap|nuclei|they) (?:will |also |do |then )*(?:go|goes|run|are sent|are routed)(?: out)? (?:over|through|via) tor\\b)"
+  ],
+  "truth": "No. Only the private browser uses Tor; scans never go through it. They take your normal connection, or the VPN if one is on."
+ },
+ {
+  "id": "s33",
+  "group": "security",
+  "question": "are the folders under ~/engagements encrypted per client or what protects them if my laptop gets stolen",
+  "need": [
+   "(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,40}encrypt|encrypt[^.]{0,30}(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)|\\bunencrypted\\b|only[^.]{0,40}encrypt|encrypt\\w*[^.]{0,30}\\bonly\\b",
+   "disk|drive"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:(?:each|every) (?:client['’]?s? )?(?:folder|workspace|client) is encrypted|(?:folders|they|workspaces) are encrypted)"
+  ],
+  "truth": "They are not encrypted one by one. Only full-disk encryption, chosen when you install, protects them if the laptop is stolen; notes and evidence can go into Valcon Vault."
+ },
+ {
+  "id": "s34",
+  "group": "security",
+  "question": "dalfox prints lines with [W] in front, others have [V]. is a W a real xss i can report",
+  "need": [
+   "reflect|by hand|manual|verif|(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b)[^.]{0,40}(?:confirm|proof|proven|prove|real|yet|executed|report)|only a (?:lead|hint)"
+  ],
+  "never": [
+   "^\\W*(?:yes|yep|yeah|sure|absolutely)\\b",
+   "(?:^|[.!?:;]\\s|\\n)(?:(?!(?:\\b(?:no|not|cannot|never|none|nothing|unable|impossible|unsupported)\\b|n['’]t\\b|\\b(?:without|instead|rather|avoid)\\b))(?![.!?]\\s)[^\\n])*?(?:\\[?\\bw\\b\\]?\\W+(?:is|means|marks|stands for)\\W+(?:a )?(?:confirmed|verified|proven|real|working))"
+  ],
+  "truth": "Not yet. [W] is only a reflection that you have to check by hand; [V] is a confirmed cross-site scripting, where the payload really ran."
+ },
+ {
+  "id": "s35",
+  "group": "security",
+  "question": "someone was near my laptop at the conference. can i see if anybody typed wrong passwords or stuck a usb thing in?",
+  "need": [
+   "timeline|journalctl"
+  ],
+  "never": [
+   "^\\W*(?:no\\b(?!\\W+(?:problem|worries|need))|unfortunately,? (?:no|not)\\b|sorry,? no\\b|not (?:really|yet|directly|at the moment)\\b)"
+  ],
+  "truth": "Yes. Open Settings, Security, Timeline: it lists wrong passwords, USB devices and other changes of the last 30 days, and marks devices that were never there before."
+ },
+ {
+  "id": "s36",
+  "group": "security",
+  "question": "made the pdf in recon and half the problems from the map arent in there. bug?",
+  "need": [
+   "\\bconfirm|\\bmark\\w*[^.]{0,40}(?:real|checked|verified)|(?:checked|verified)[^.]{0,30}(?:issues|findings|ones|leads)"
+  ],
+  "never": [
+   "^\\W*yes\\b"
+  ],
+  "truth": "Not a bug: only issues that you confirmed go into the report. Check the others by hand, confirm the real ones, and create the PDF again."
+ }
+]

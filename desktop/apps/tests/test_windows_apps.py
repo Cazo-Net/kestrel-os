@@ -646,6 +646,68 @@ class TestSeal(Base):
         guards.close()
         self.assertEqual(sorted(heard), [0, 1, 2])
 
+    def test_the_guard_and_folders_without_rights(self):
+        folder, private, heard = HOME / "shared", HOME / "private", []
+        for mode in (0, 0o100, 0o200, 0o300, 0o400, 0o444, 0o600):
+            inner = folder / oct(mode) / "inner"
+            inner.mkdir(parents=True)
+            for place in (inner, inner.parent):
+                (place / "x.desktop").write_text("[Desktop Entry]")
+                (place / "x.desktop").chmod(0o755)
+                place.chmod(mode)
+        shut = folder / "links"   # nothing can be deleted in it
+        shut.mkdir()
+        (shut / "out").symlink_to(private)
+        shut.chmod(0o500)
+        folder.chmod(0)
+        one = guard.Guard(folder, private, lambda: heard.append(1))
+        try:
+            files = list(folder.rglob("x.desktop"))
+            self.assertEqual((len(files), {file.stat().st_mode & 0o777 for file in files}), (14, {0o644}))
+            self.assertEqual((os.path.lexists(shut / "out"), heard), (False, []))
+            later = files[0].parent
+            files[0].chmod(0o755)
+            later.chmod(0o300)
+            end = time.monotonic() + 10
+            while not heard and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual((heard, files[0].stat().st_mode & 0o777), ([1], 0o644))
+        finally:
+            one.close()
+            subprocess.run(["chmod", "-R", "u+rwX", str(folder)], check=True)   # for whoever tidies up
+
+    def test_the_guard_and_very_deep_folders(self):
+        """Linux opens no name of more than 4096 signs, but two links can lead there."""
+        folder, private = HOME / "shared", HOME / "private"
+        folder.mkdir()
+        at, name = os.open(folder, os.O_RDONLY), "d" * 200
+        for _ in range(40):
+            os.mkdir(name, dir_fd=at)
+            inner, _old = os.open(name, os.O_RDONLY, dir_fd=at), os.close(at)
+            at = inner
+        file = os.open("x.desktop", os.O_WRONLY | os.O_CREAT, 0o755, dir_fd=at)
+        os.write(file, b"[Desktop Entry]")
+        os.fchmod(file, 0o755)
+        os.symlink(private / "not-there-yet", "link", dir_fd=at)
+        guard.Guard(folder, private, None).close()
+        self.assertNotIn("link", os.listdir(at))
+        self.assertEqual(os.fstat(file).st_mode & 0o777, 0o644)
+        os.close(file), os.close(at)
+
+    def test_the_guard_follows_no_link(self):
+        """Even if the shared folder itself becomes one."""
+        folder, private, mine, heard = HOME / "shared", HOME / "private", self.file("mine", HOME / "bin"), []
+        folder.mkdir()
+        mine.chmod(0o755)
+        one = guard.Guard(folder, private, lambda: heard.append(1))
+        folder.rename(HOME / "gone")
+        folder.symlink_to(HOME / "bin")
+        end = time.monotonic() + 10
+        while not heard and time.monotonic() < end:
+            time.sleep(.05)
+        one.close()
+        self.assertEqual((heard, mine.stat().st_mode & 0o777), ([1], 0o755))
+
     def test_a_shared_folder_on_another_disk(self):
         disk = HOME / "disk"
         disk.mkdir()

@@ -136,6 +136,8 @@ class Worker(QThread):
             self.model.wait(self.loading.emit)
             self.warming.emit()   # loaded; reading the instructions takes a while on a slow computer
             self.open(self.engagement)
+            if self.model.note:
+                self.say(self.model.note)
             self.ready.emit()
             while (job := self.jobs.get()) is not None:
                 try:
@@ -187,7 +189,7 @@ class Worker(QThread):
     def finish(self):
         self.end()
         if not self.wait(8000) and self.model:
-            self.model.proc.kill()
+            self.model.kill()
             self.wait(2000)
 
 
