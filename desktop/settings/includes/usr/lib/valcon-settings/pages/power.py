@@ -127,7 +127,10 @@ def reload():
 
 def battery():
     """The battery as (percent, state, seconds left, health), or None."""
-    whole = get_all(UPOWER, "/org/freedesktop/UPower/devices/DisplayDevice", f"{UPOWER}.Device", system=True)
+    try:
+        whole = get_all(UPOWER, "/org/freedesktop/UPower/devices/DisplayDevice", f"{UPOWER}.Device", system=True)
+    except Failed:      # its service is not there, and the rest of the page does not need it
+        return None
     if not whole.get("IsPresent") or whole.get("Type") != 2:
         return None
     health = 0
@@ -192,7 +195,10 @@ class Power(Page):
     def load(self):
         now, modes = mode()
         allowed = [(value, words) for value, words in ACTIONS if (value != SLEEP or can("Suspend")) and (value != HIBERNATE or can("Hibernate"))]
-        lid = get_all(UPOWER, "/org/freedesktop/UPower", UPOWER, system=True).get("LidIsPresent")
+        try:
+            lid = get_all(UPOWER, "/org/freedesktop/UPower", UPOWER, system=True).get("LidIsPresent")
+        except Failed:
+            lid = None
         return {"battery": battery(), "mode": now, "modes": modes, "lid": lid, "actions": allowed, "sleep": can("Suspend"),
                 "hibernation": hibernation(), "cards": cards(), "deep": can("SuspendThenHibernate"),
                 "deep_on": read("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode") == str(THEN_HIBERNATE),

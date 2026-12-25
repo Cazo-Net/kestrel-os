@@ -20,8 +20,9 @@ sys.dont_write_bytecode = True
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 app = QApplication([])
+import system
 import widgets
-from pages import appearance, bluetooth, network, notifications, power, region, storage
+from pages import appearance, bluetooth, energy, network, notifications, power, region, storage, timeline, users
 from system import Failed
 
 
@@ -141,6 +142,29 @@ class Broken(unittest.TestCase):
         self.addCleanup(page.deleteLater)
         with mock.patch.object(region, "plasma", refuse), mock.patch.object(region, "run", return_value="Timezone=Asia/Singapore"):
             self.assertEqual(page.load()["style"], 1)
+
+    def test_services_that_are_not_there(self):
+        for page in (power, energy, users):
+            for name in ("call", "get_all"):
+                silent = mock.patch.object(page, name, refuse)
+                silent.start()
+                self.addCleanup(silent.stop)
+        self.assertIsNone(power.battery())
+        self.assertEqual(energy.meters(), [])
+        self.assertEqual([user["Uid"] for user in users.people()], [os.getuid()])
+
+    def test_no_network_service(self):
+        with self.assertRaisesRegex(Failed, "^The network service is not running"):
+            system.run("sh", "-c", "echo 'Error: NetworkManager is not running.' >&2; exit 8")
+        with self.assertRaisesRegex(Failed, "^No network with SSID"):
+            system.run("sh", "-c", "echo 'Error: No network with SSID x found.' >&2; exit 10")
+
+    def test_a_timeline_without_the_password_shows_the_programs(self):
+        page = timeline.Timeline(mock.Mock(modules={}))
+        self.addCleanup(page.deleteLater)
+        event = {"kind": "program", "time": time.time()}
+        with mock.patch.multiple(timeline, may_read=lambda: True, as_root=refuse, programs=lambda _since: [event], earlier=lambda: None):
+            self.assertEqual(page.load(), {"events": [event], "points": [], "whole": False})
 
     def test_a_disk_that_was_just_pulled_out(self):
         real = storage.shutil.disk_usage
