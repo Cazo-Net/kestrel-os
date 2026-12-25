@@ -15,7 +15,7 @@ account of its own for games. The image contains no part of Steam.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
 - **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
-  monitor that can do it, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
+  port that such a monitor is on, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
 - **Frame limit** offers what fits your monitors. With variable refresh, the highest limit is three frames below the
   monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
   later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
