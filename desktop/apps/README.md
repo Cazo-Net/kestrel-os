@@ -188,6 +188,7 @@ about 5,000 together.
 
 - **Discover** has a featured app, another one every day, and apps to start with. **Create**,
   **Develop** and **Work** begin with the best known apps and go on with all the others.
+- **Hub** is for a program or a game that came as a file: pick it, and Valcon does the rest. See [The hub](#the-hub).
 - An app's page shows its pictures, its version and its download size. The amber check mark means
   that the app comes from its own maker, which Flathub has confirmed. An app without it can be
   just as good: the mark is about who packaged it.
@@ -228,7 +229,7 @@ about 5,000 together.
 | --- | --- |
 | Any letter, `Ctrl+K` | Search |
 | `Enter` | Open the first app, then install it |
-| `Ctrl+1` to `Ctrl+5` | Discover, Create, Develop, Work, Updates |
+| `Ctrl+1` to `Ctrl+6` | Discover, Create, Develop, Work, Hub, Updates |
 | `Page Down`, `Page Up` | Scroll |
 | `Esc`, `Alt+Left` | Back |
 
@@ -286,6 +287,42 @@ menu puts them in place, and a search for either in Matjon leads there.
   (`tests/test_engines_unity.py`, `tests/test_engines_unreal.py`), because both makers' downloads need an account or were out of
   reach of the test machine.
 
+### The hub
+
+**Hub** is the one place for a program or a game that came as a file. Drop it on the page, or use **Choose a file** or
+**Choose a folder**: an `.exe` or `.msi` file or the folder of a game for Windows, an AppImage, a `.deb` or a `.flatpakref` file for Linux.
+Valcon finds out how it runs, gets what is missing and opens it, behind the seals that are described below.
+
+- **It starts without a question** where nobody has to decide anything. The page for an opened file still comes first when the store has
+  the same app for Valcon, when a package wants your password, when a game is protected against cheating, when files that the program
+  needs lie in a folder that it may not see, and when a file was missing the last time. Nothing here gets around a protection against cheating.
+- **Now** lists what is starting, each with the step that it is at: getting Windows support, .NET or Proton, preparing, starting,
+  trying Proton after Wine. A download shows how far it is. **Stop** ends a start at any step.
+- **Did not run** keeps what was said about a program that did not start, until it runs or you choose **Forget**. **Try again** opens
+  the same file once more.
+- **Your programs and games** has everything that ran from a file. Each has its place in the Start menu too.
+- A folder with one likely program opens that one. With several, the hub asks which.
+- A double-click on a file shows the store's page first, where one click on **Run it** is your yes to a file from outside. After
+  that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
+- What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a program that
+  did not run in Wine.
+- A download that is cut off goes on where it stopped, also when the connection was gone for a while. If it can't, a sentence says
+  why: no connection, a network that wants you to sign in first, a full disk, or a server that says no.
+- Valcon's own part of an opening, from "open this" until it hands over to the program's seal, to the store or to the usual app, took
+  22 to 73 thousandths of a second in the tests' container on 25 December 2026. `tests/test_open_speed.py` fails when it takes more than a
+  tenth of a second on a computer as fast as that one. What runs a program needs its own time after that: Wine about two seconds.
+- The store's entry in the Start menu has the action **Hub** (right-click), and `valcon-store --hub` opens it.
+
+`valcon_store/hub.py` is the page. Each start writes small notes about its steps into the folder `valcon-run` of the user's runtime folder
+(`valcon_apps/progress.py`), and the hub reads them while it is in front, and at no other time. `valcon-windows stop APP` and
+`valcon-windows forget APP`, and the same two words of `valcon-linux-app`, do what the buttons do. A picked file is read apart from the
+window, so the window stays awake while a large game is read.
+
+Tried on 25 December 2026 in a container without a network, with the real Wine 11.0 and GE-Proton11-19 behind the seal and with real
+programs: the installers of Notepad++ 8.7.5 and Eraser 6.2, and the AppImage of Electrum 4.5.8. The archives of Wine and Proton came from a
+folder in place of their makers' servers, and `systemd-run` and the desktop's messages were stand-ins. Not tried: a real computer, a
+graphics card, sound, Plasma itself, a game, and a download from the makers' servers through the hub.
+
 ### Programs for Windows
 
 The store can run many programs for Windows. The first time, one click gets Windows support: Wine
@@ -297,7 +334,8 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
 - **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
-  start in Wine in any way. If Proton is not here yet, a message asks first, because it is 599 MB (about 2 GB on the disk). What worked is remembered here too.
+  start in Wine in any way. If Proton is not here yet, Valcon gets it first, once: 599 MB (about 2 GB on the disk). Only on a network with a
+  limited data plan, a message asks before. What worked is remembered here too.
 - **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
   My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
   its settings and files when it changes. The first start after a change takes some seconds longer.

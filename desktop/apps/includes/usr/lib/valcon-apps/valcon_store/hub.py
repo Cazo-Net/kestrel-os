@@ -351,6 +351,16 @@ class Hub:
         entry = found if kind == "known" else {}
         return kind, [o for o in self.own() if o["key"] == entry.get("own")] + self.catalog.by_keys(entry.get("use", []) if entry else found)
 
+    @staticmethod
+    def called(app, path):
+        """What the hub calls a program for Windows until its start says it: its Start menu entry, the name it ran under, or the one its file gives it."""
+        if app.known.get("programs") or app.known.get("name"):
+            return app.name
+        try:
+            return for_windows.name_for(app, Path(path))
+        except (OSError, ValueError):   # the file went away meanwhile: its start says so
+            return os.path.basename(path)
+
     def plan(self, path, guard=None):
         """What to do with a picked file. ("run", side, key, name, words) starts it without a question, and ("client", folder) opens a client's
         workspace. ("ask",) is for all that a person has to decide or do first, which the page for an opened file puts into words: the store has
@@ -375,7 +385,7 @@ class Hub:
         app, old = for_windows.of_file(path), for_windows.older(path)
         if app.known.get("programs"):   # it is installed: its program opens, and not its installer once more
             return "run", "windows", app.key, app.name, ["start", app.key, str(app.first)]
-        name = app.known.get("name") or for_windows.name_for(app, Path(path))
+        name = self.called(app, path)
         if app.known.get("worked"):
             return ("run", "windows", app.key, name, ["open", "--key", key, path]) if for_windows.opens_at_once(path) else ("ask",)
         kind, apps = self.native(path)
