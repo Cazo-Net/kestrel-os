@@ -70,6 +70,10 @@ def started_by(program):
     """The name of the app in the menu that this program belongs to, or "". Many games don't name themselves like their menu entry."""
     name = pathlib.Path(program).name
     for app, told in entries().items():
+        if told.get("Exec", "").startswith(START):
+            if name and pathlib.Path(told["Exec"].removeprefix(START).strip('"')).name == name:
+                return app
+            continue
         words = [word for word in told.get("Exec", "").split() if "=" not in word and word not in ("env", TOOL, pathlib.Path(TOOL).name)]
         if name and words and pathlib.Path(words[0].strip('"')).name == name:
             return app

@@ -440,6 +440,42 @@ class Library(ContainerCase):
                 self.code.add(folder / name)
             self.assertFalse(os.access(folder / name, os.X_OK) and os.getuid())
 
+    def test_a_game_from_a_file_is_known_when_its_starter_has_ended(self):
+        file = self.home / "Space Race"
+        file.write_text("#!/bin/sh\n")
+        app = self.code.add(file)
+        self.assertEqual(self.code.started_by(str(file)), app)
+        self.assertEqual(self.code.started_by("/usr/bin/start"), "")
+
+    def test_a_game_that_can_not_start_is_told(self):
+        script(self.home / "notify-send", f'echo "$@" >> {self.home}/told')
+        env = {**os.environ, "PATH": f"{self.home}:{os.environ['PATH']}"}
+        broken, locked = self.home / "broken", self.home / "locked"
+        broken.write_text("#!/no/such/part\n")
+        broken.chmod(0o755)
+        locked.write_text("#!/bin/sh\n")
+        self.assertEqual(tool("start", broken, env=env).returncode, 127)  # valcon-rescue waits for this
+        for file, said in (locked, "not allowed to run"), (self.home / "gone", "not there any more"):
+            self.assertEqual(tool("start", file, env=env).returncode, 1)
+            self.assertIn(said, (self.home / "told").read_text())
+
+        # What valcon-rescue says when systemd tells it how the game ended.
+        script(self.home / "systemctl", "echo active")
+        rescue = "/desktop/desktops/kde/includes/usr"
+        self.addCleanup(shutil.rmtree, "/usr/lib/valcon-rescue", ignore_errors=True)
+        shutil.copytree(f"{rescue}/lib/valcon-rescue", "/usr/lib/valcon-rescue", dirs_exist_ok=True)
+        (self.home / "share/applications").mkdir(parents=True, exist_ok=True)
+        for code, said in (127, "A part that it needs is missing"), (126, "can't run its file"), (1, None):
+            (self.home / f"share/applications/valcon-game-g{code}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Race {code}\n")
+            (self.home / "told").unlink(missing_ok=True)
+            subprocess.run([f"{rescue}/bin/valcon-rescue", "crashed"], check=True, env={
+                **env, "XDG_DATA_HOME": str(self.home / "share"), "XDG_RUNTIME_DIR": str(self.home), "MONITOR_SERVICE_RESULT": "exit-code",
+                "MONITOR_EXIT_STATUS": str(code), "MONITOR_UNIT": f"app-valcon\\x2dgame\\x2dg{code}@1.service"})
+            if said:
+                self.assertIn(f"Race {code} did not start {said}" if code == 127 else said, (self.home / "told").read_text())
+            else:
+                self.assertFalse((self.home / "told").exists())
+
     def test_games_in_steam_are_listed_without_its_parts(self):
         self.code.STEAM.mkdir()
         for number, name in ((10, "Red Rock %U"), (228980, "Steamworks Common Redistributables"), (1493710, "Proton Experimental"), (1628350, "Steam Linux Runtime 3.0 (sniper)")):
@@ -780,6 +816,18 @@ class Frozen(ContainerCase):
         self.assertEqual(members, {13, 14, 15, 16})
         self.assertEqual(app.again, ["valcon-gaming", "steam", "steam://rungameid/5"])
 
+    def test_a_windows_game_without_steam_goes_alone(self):
+        unit = "app-valcon\\x2dgaming@autostart.service"  # the gaming account's window has started all of them
+        self.all.clear()
+        for number, name, parent, *words in (
+                (21, "steam", 1, "steam"), (22, "python3", 1, "/usr/bin/python3", "-I", "/usr/bin/valcon-gaming", "play", "proton", "dead-space"),
+                (23, "umu-run", 22, "python3", "umu-run"), (24, "game.exe", 23, "Z:\\game.exe")):
+            self.all[number] = types.SimpleNamespace(pid=number, name=name, parent=parent, unit=unit, args=list(words), slice="app.slice",
+                                                     started=number, terminal=0)
+        app, members = self.members(24)
+        self.assertEqual((app.name, members), ("valcon-game-dead-space", {22, 23, 24}))
+        self.assertEqual(app.again, ["/usr/bin/kstart", "--application", "valcon-game-dead-space"])
+
     def test_steam_goes_with_all_its_sandboxes(self):
         app, members = self.members(12)
         self.assertEqual((app.name, members), ("Steam", {11, 12, 13, 14, 15, 16}))
@@ -985,6 +1033,47 @@ class Proton(ContainerCase):
             self.proton.run(["disk"])
         top = str(pathlib.Path(*disk.resolve().parts[:2]))
         self.assertEqual((self.home / "told").read_text().splitlines(), ["", top, f"/own:{top}"])
+
+    def test_a_game_that_the_user_closes_has_not_failed(self):
+        self.have(f"[ ! -e {self.home}/hangs ] || sleep 30; exit 5")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.assertEqual(self.proton.run([game.key]), 5)
+        (self.home / "hangs").touch()
+        def close():
+            time.sleep(1)
+            self.proton.close()
+            subprocess.run(["pkill", "-TERM", "-f", str(self.proton.UMU)])
+        closing = threading.Thread(target=close)
+        closing.start()
+        self.assertEqual(self.proton.run([game.key]), 0)
+        closing.join()
+        (self.home / "hangs").unlink()
+        self.assertEqual(self.proton.run([game.key]), 5)
+
+    def test_a_full_disk_does_not_keep_a_game_from_starting(self):
+        self.have("exit 4")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        with mock.patch.object(self.proton.Game, "save", side_effect=OSError(28, "No space left on device")):
+            self.assertEqual(self.proton.run([game.key]), 4)
+
+    def test_how_a_game_ended_is_told_as_it_was(self):
+        code = load()
+        def ending(number, minutes, since, killed=0, launcher=self.proton):
+            now = 10_000
+            with mock.patch.object(code, "out_of_memory", return_value=killed), mock.patch.object(code.time, "monotonic", return_value=now), \
+                    mock.patch.object(self.proton, "since", since and now - since):
+                return code.ending(launcher, number, now - 60 * minutes, 0)
+        self.assertEqual(ending(0, 60, 3000), "")
+        self.assertEqual(ending(0, 60, 3000, killed=1), "")
+        self.assertEqual(ending(1, 60, 3000), "")  # many games end like this
+        self.assertEqual(ending(5, 60, 3000), "-failed")
+        self.assertEqual(ending(1, 60, 3000, killed=1), "-memory")
+        self.assertEqual(ending(1, 2, 5), "-stopped")  # the first start took two minutes, and the game five seconds
+        self.assertEqual(ending(1, 2, None), "-stopped")
+        self.assertEqual(ending(5, 60, None, launcher=code.steam), "")
+        self.assertEqual(ending(5, .1, None, launcher=code.steam), "-stopped")
 
     def test_programs_are_found_without_a_menu(self):
         game = self.proton.add("Game", "/setup.exe", True)
@@ -1491,6 +1580,13 @@ class Window(WindowCase):
         self.assertIn("Dead Space is ready.", self.reads())
         self.window.come("proton-stopped")
         self.assertIn("Dead Space stopped right after it started.", self.reads())
+        self.window.come("proton-memory")
+        self.assertIn("The computer ran out of memory.", self.reads())
+        with mock.patch("shutil.disk_usage", return_value=mock.Mock(free=10**8)):
+            self.window.come("proton-failed")
+        self.assertIn("Dead Space ended with an error. The disk is almost full.", self.reads())
+        self.window.come("proton")
+        self.assertIn("Dead Space is ready.", self.reads())
 
         self.press("Change Dead Space")
         self.press("Run its installer again")

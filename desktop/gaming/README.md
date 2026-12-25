@@ -185,6 +185,7 @@ None of this is in the image. The computer gets it from its makers when the user
 under a BSD license, Wine and vkd3d-proton under the LGPL, DXVK under zlib's and umu-launcher under the GPL 3. Other parts have
 licenses of their own.
 
+If a game from a file stops at once, crashes, or ends because the memory is full, the window says so. It calls nothing a crash that may be a normal end.
 If a game freezes, `Meta+Shift+Q` ends it and leaves Steam open. See
 [../desktops/kde/rescue/README.md](../desktops/kde/rescue/README.md).
 

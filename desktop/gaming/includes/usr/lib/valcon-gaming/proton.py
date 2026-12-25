@@ -45,7 +45,12 @@ HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|r
                      r"support|website|web site|license|eula|folder|app recovery", re.I)
 # Folders inside a game's own folder that hold its programs. Their names don't say which game it is.
 INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?|x64|x86(?:_64)?|release|retail", re.I)
+# How games end that crash, as umu tells it: the last two digits of Windows' own number, such as 0xC0000005 for a wrong use of memory.
+CRASHED = {3, 5, 9, 29, 148}
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
+
+
+since = None  # when a program of the game that runs was first seen
 
 
 def versions():
@@ -277,8 +282,16 @@ def below(number):
     return found - {number}
 
 
+def look():
+    global since
+    if since is None and showing():
+        since = time.monotonic()
+
+
 def close():
     """End the game that runs, also when it hangs."""
+    with contextlib.suppress(OSError):
+        (PLACE / "closed").touch()  # so the way it ends says nothing about the game
     for server in servers():  # it writes down what the game changed in its Windows, and takes most programs with it
         with contextlib.suppress(ProcessLookupError):
             os.kill(int(server), signal.SIGTERM)
@@ -316,6 +329,8 @@ def show(file, told):
 
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
+    global since
+    since = None
     if running():
         return 0  # the window says so
     game = next((game for game in games() if game.key in links[:1]), None)
@@ -325,15 +340,18 @@ def run(links):
     file = game.setup if installs else game.start
     if not file or not pathlib.Path(file).exists():
         return 0  # the window asks for it
-    game.save(played=time.time())
+    with contextlib.suppress(OSError):  # the disk is full, and many games start all the same
+        game.save(played=time.time())
+    closed = PLACE / "closed"
+    closed.unlink(missing_ok=True)
     if installs:
         forget_unfinished(game.folder)
     place = pathlib.Path(file).parent
-    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers)
+    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers, look)
     if installs:
         found = list(game.programs().values())
         # An installer makes its menu entries last. A program without one may be all that a stopped installer has left.
         if not game.start and len(found) == 1 and found[0].suffix == ".lnk":
             game.save(start=str(found[0]))
         return 0  # installers end with all kinds of numbers
-    return code
+    return 0 if closed.exists() else code
