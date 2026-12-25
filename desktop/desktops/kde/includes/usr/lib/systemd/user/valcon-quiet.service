@@ -4,7 +4,7 @@ Documentation=https://github.com/Cazo-Net/valcon-os/blob/main/desktop/README.md
 StopWhenUnneeded=yes
 
 [Service]
-# Stopping a timer never stops the job that it already started. Valcon Backup starts nothing by
+# Stopping a timer never stops the job that it already started. Nuskon starts nothing by
 # itself while this runs, so it looks at the end whether a backup became due meanwhile.
 ExecStartPre=-/usr/bin/balooctl6 suspend
 ExecStartPre=-/usr/bin/systemctl --user stop valcon-backup.timer

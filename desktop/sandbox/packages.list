@@ -1,4 +1,4 @@
-# Valcon Sandbox: the virtual machine, its files, and the window manager inside it
+# Ramlon: the virtual machine, its files, and the window manager inside it
 bubblewrap
 labwc
 python3-pyside6.qtnetwork

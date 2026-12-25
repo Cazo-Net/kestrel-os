@@ -1,6 +1,6 @@
 """An approved network: what may be scanned, and what was found there.
 
-It uses the client folders of Valcon AI and Valcon Recon, so a scope that was approved in one
+It uses the client folders of Hakyon and Nazron, so a scope that was approved in one
 of them counts in all three, and so does an end date or an exclusion.
 """
 import fcntl
@@ -26,7 +26,7 @@ class Busy(Exception):
 
 
 def networks(scope):
-    """The addresses and networks in a scope. Names are for Valcon Recon."""
+    """The addresses and networks in a scope. Names are for Nazron."""
     return [n for n in (parse_host(t) for t in scope.targets if not t.startswith("*.")) if is_net(n)]
 
 
@@ -44,7 +44,7 @@ def addresses(scope):
                 continue  # excluded
             found[str(address)] = None
     if not found:
-        raise ScopeError("This scope has no addresses to scan. Names are scanned with Valcon Recon.")
+        raise ScopeError("This scope has no addresses to scan. Names are scanned with Nazron (Recon).")
     return list(found)
 
 

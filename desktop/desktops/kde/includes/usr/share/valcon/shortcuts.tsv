@@ -1,4 +1,4 @@
-# Shown in Valcon Customize: section in kglobalshortcutsrc, action, description.
+# Shown in Customize: section in kglobalshortcutsrc, action, description.
 # "== Title" starts a group. Applications that are not installed are left out.
 # Two actions that do the same, each with a key of its own, share a line with | between them.
 # "widget" as the section: a widget of the bar, by its name.
@@ -15,7 +15,7 @@ services][valcon-shortcuts.desktop	_launch	Show all shortcuts
 services][valcon-recon.desktop	_launch	Recon: scan a client's systems
 services][valcon-vault.desktop	_launch	Vault: notes and evidence for each client
 services][valcon-inspector.desktop	_launch	Inspector: analyze a suspicious file
-services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
+services][valcon-ai.desktop	_launch	Assistant: ask Hakyon
 services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report
 services][org.kde.spectacle.desktop	FullScreenScreenShot	Screenshot of the whole screen
 services][org.kde.spectacle.desktop	ActiveWindowScreenShot	Screenshot of the active window

@@ -1,4 +1,4 @@
-"""Works the controls of Valcon Settings inside a running desktop, and asks the system itself
+"""Works the controls of Settings inside a running desktop, and asks the system itself
 whether each one took effect. settings_test.py copies this file into the virtual machine.
 Every setting is put back. Prints one line of JSON for each check.
 """

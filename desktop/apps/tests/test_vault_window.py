@@ -361,7 +361,7 @@ class TestWindow(unittest.TestCase):
         w.paste_picture(png(5, 5))
         go.set()
         self.wait()
-        self.assertEqual(self.said, ["Valcon Vault is still busy"])
+        self.assertEqual(self.said, ["Lokron is still busy"])
 
     def test_the_check_stops_for_the_lock(self):
         w = self.w
@@ -530,14 +530,14 @@ class TestOneClient(unittest.TestCase):
 
     def test_only_this_clients_vaults(self):
         w = self.w
-        self.assertEqual((self.listed(), w.windowTitle()), ([], "Northwind <b>Ltd</b> – Valcon Vault"))
+        self.assertEqual((self.listed(), w.windowTitle()), ([], "Northwind <b>Ltd</b> – Lokron"))
         self.assertFalse(any(b.isVisible() for b in w.findChildren(QPushButton) if b.text() == "Open another folder"))
         self.shot("vault-client")
         self.make()
         self.assertEqual((w.pages.currentIndex(), w.windowTitle()), (2, "Notes – Northwind <b>Ltd</b>"))
         self.assertEqual((self.client / "vaults").stat().st_mode & 0o777, 0o700)
         w.lock()
-        self.assertEqual(w.windowTitle(), "Northwind <b>Ltd</b> – Valcon Vault")
+        self.assertEqual(w.windowTitle(), "Northwind <b>Ltd</b> – Lokron")
         w.password.setText(GOOD)
         w.unlock()
         self.wait()

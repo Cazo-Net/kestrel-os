@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Welcome Tour
+Name=Welcome Tour
 Exec=valcon-welcome --first-start
 Icon=valcon-welcome
 OnlyShowIn=KDE;

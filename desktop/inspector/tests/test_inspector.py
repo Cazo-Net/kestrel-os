@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Valcon Inspector. They need Linux with the packages in ../packages.list.
+"""Tests for Fahson. They need Linux with the packages in ../packages.list.
 
     python3 test_inspector.py          run as an ordinary user, not root
 """

@@ -96,7 +96,9 @@ list() {
 			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open | desktop/ai/includes/etc/valcon-ai/config.toml | \
 				$kde/includes/etc/skel/.config/okularpartrc | $kde/includes/etc/xdg/haruna/haruna.conf | $kde/includes/etc/xdg/kde.org/krecorder.conf | \
 				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/etc/xdg/klipperrc | $kde/includes/usr/local/bin/haruna | \
-				desktop/graphics/includes/etc/default/grub.d/valcon-complete-linux.cfg | desktop/graphics/includes/etc/grub.d/43_valcon-older-linux)
+				desktop/graphics/includes/etc/default/grub.d/valcon-complete-linux.cfg | desktop/graphics/includes/etc/grub.d/43_valcon-older-linux | \
+				$kde/includes/etc/xdg/autostart/valcon-welcome.desktop | desktop/setup/includes/etc/xdg/autostart/valcon-after-setup.desktop | \
+				desktop/storage/includes/etc/xdg/autostart/valcon-storage.desktop)
 				path=$files_in/${file#*/includes/} ;;
 			$kde/shell/LockScreen.qml) path=$files_in/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml ;;
 			$kde/shell/Clock.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/DigitalClock.qml ;;

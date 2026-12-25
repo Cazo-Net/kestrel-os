@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Programs for Linux from a file (AppImage). Valcon Store and the Start menu call this; each program runs apart from your files.
+"""Programs for Linux from a file (AppImage). Matjon and the Start menu call this; each program runs apart from your files.
 
     valcon-linux-app open FILE                    run it as the last time, or else apart from your files
     valcon-linux-app open --apart FILE            run it apart from your files

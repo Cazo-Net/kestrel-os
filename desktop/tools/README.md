@@ -23,6 +23,27 @@ For an image that is built with `SNAPSHOT`, give the same one here: `docker run 
 It is written to `/out/snapshot`. `../build.sh` stops when it is not the image's, and one tool is not built with
 another `SNAPSHOT` than the packages beside it: build all of them again.
 
+## Names
+
+A tool by others keeps the name that its makers gave it, wherever a person reads it. Its package is
+called `katana` or `metasploit-framework`, never `valcon-katana`. Only what CAZO wrote has `valcon` in its
+name: the package `valcon-tools` with the menu, and helpers such as `valcon-hashcat`.
+
+- [`names.list`](names.list) has each tool's name as its makers write it: "Nuclei", "John the Ripper".
+  The Start menu and the list of updates show it. The command stays what a person types.
+- [`packaging.list`](packaging.list) has each package's name and the number after its version. Count
+  that number up when a package changes and the tool's version does not, or installed systems keep
+  the old package. The file says the rest.
+- The first packages were called `valcon-TOOL`. An update installs and never removes, so each tool
+  still has an empty package with that old name, which needs the new one. Valcon Settings removes the
+  empty ones after the update that follows.
+- Debian has its own, older `ffuf`, `gobuster`, `gitleaks` and `sqlmap`. Ours take their place as
+  newer versions of the same package. The build stops when a version of ours is not the higher one,
+  and when Debian gets a package with another of these names.
+
+`tests/test_packages.sh` tries all of this as root with made-up tools: real dpkg and apt bring three
+older systems to the new names. It compiles nothing and takes half a minute.
+
 Each download is checked against a pin in `tools.list`: a Go module checksum, a git commit
 or a SHA-256. The tools marked `debian` come from Debian, which signs them; their versions
 follow Debian's updates, and `tools.list` records the ones last tested.
@@ -129,7 +150,7 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 
 ## Licences
 
-Each package puts the licences of its program and libraries in `/usr/share/doc/valcon-TOOL/`.
+Each package puts the licences of its program and libraries in `/usr/share/doc/TOOL/`.
 
 - **Source code.** Whoever gives out an image must also offer the source code of its GPL, LGPL
   and MPL parts. `build-packages.sh` saves the source of everything it compiles in `sources/`,

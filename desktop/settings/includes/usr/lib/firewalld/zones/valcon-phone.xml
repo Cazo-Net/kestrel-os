@@ -2,7 +2,7 @@
 <!-- The network where the user turned on the phone link: like "public", and KDE Connect may be reached. -->
 <zone>
   <short>Phone link</short>
-  <description>Other computers can't connect to this one, except to the phone link and the ports opened in Valcon Settings.</description>
+  <description>Other computers can't connect to this one, except to the phone link and the ports opened in Settings.</description>
   <service name="dhcpv6-client"/>
   <service name="kdeconnect"/>
   <forward/>

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Valcon Customize: one window for the look and behaviour of the desktop.
+"""Customize: one window for the look and behaviour of the desktop.
 
 usage: valcon-customize [themes|wallpapers|windows|bar|terminal|shortcuts|startup|performance|more]
 """

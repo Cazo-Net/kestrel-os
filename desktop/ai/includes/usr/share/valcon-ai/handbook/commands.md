@@ -23,11 +23,11 @@ In these examples, words in capitals such as `NAME` or `FILE` stand for your own
 Most words start one of the programs below: `valcon undo` starts `valcon-undo`.
 ### The system
 - `valcon-info`: The version, the kernel and the memory in use.
-- `valcon-settings`: Open Valcon Settings. `valcon-settings wifi` opens one page. All page names.
+- `valcon-settings`: Open Settings. `valcon-settings wifi` opens one page. All page names.
 - `valcon-monitor`: See what is running. `--traffic` opens the live traffic, `--memory` the programs that use the most memory.
 - `valcon-welcome`: See the tour of the first login again.
 - `valcon-rescue desktop`: Restart the bar. Your apps stay open.
-- `valcon-rescue close PID`: End a program with everything it started. The number is in Valcon Monitor.
+- `valcon-rescue close PID`: End a program with everything it started. The number is in Task Monitor.
 - `valcon-quiet COMMAND`: Run something heavy, and let backups and indexing wait until it ends.
 - `install-valcon`: Install Valcon on a disk. Only when it runs from a stick or the image.
 ### Undo and storage
@@ -57,7 +57,7 @@ Most words start one of the programs below: `valcon undo` starts `valcon-undo`.
 - `valcon-privacy browse`: Open the private browser over Tor.
 - `valcon-sandbox FILE`: Open a file or an address in a throwaway computer.
 ### Client work
-- `valcon-recon`: Open Valcon Recon. Add a client's folder name to open that client. `--bounty` starts a bug bounty.
+- `valcon-recon`: Open Nazron. Add a client's folder name to open that client. `--bounty` starts a bug bounty.
 - `valcon-client NAME`: Open the sealed workspace of a client.
 - `valcon-netscan`: See the devices on a network that you may scan.
 - `valcon-vault`: Open the encrypted notes.
@@ -82,7 +82,7 @@ Most words start one of the programs below: `valcon undo` starts `valcon-undo`.
 - threads: Processor cores. 0 uses all: 0
 - rate_limit: The most requests a second in a scan: 50
 - tool_timeout: Minutes until a command is stopped: 60
-- name: What it calls itself: Valcon AI
+- name: What it calls itself: Hakyon
 In a chat, these words begin with a slash
 - /open NAME, /new NAME: Work in a client's folder, or make one
 - /scope: Show what is approved, and read it again after a change
@@ -179,7 +179,7 @@ Programs from the store and these commands are the same packages.
 - `sudo apt install python3-venv python3-pip`: Get what you need for packages from PyPI. It is not included.
 - `python3 -m venv env && . env/bin/activate`: Make a separate place for them, and go into it. Then `pip install NAME` works.
 - `git clone ADDRESS`: Get a project.
-- `git config --global core.editor "valcon-editor --wait"`: Write commit messages in Valcon Editor.
+- `git config --global core.editor "valcon-editor --wait"`: Write commit messages in Kalmon.
 ## Network
 - `ip -br a`: Your own addresses.
 - `nmcli device wifi list`: Wi-Fi networks in range.
@@ -238,7 +238,7 @@ A service is a program that works in the background.
 A log can hold names of networks, clients and people. Read it before you send it to anyone.
 ## What is not there at first
 Some commands that other systems bring are left out to keep Valcon small. `sudo apt install NAME` adds them.
-- htop: Like `top`, with colors. Valcon Monitor shows more
+- htop: Like `top`, with colors. Task Monitor shows more
 - tmux, screen: Several terminals in one, also on a server
 - jq: Read JSON
 - wget: Downloads. `curl -LO` does the same

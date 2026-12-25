@@ -449,7 +449,7 @@ def main():
         before = vm.rows(**middle)
         vm.key("meta_l", "c")
         rc, _ = vm.wait("pgrep -f valcon-customize", 20 * slow)
-        check("Meta+C opens Valcon Customize", vm.wait_for_change(before, 60 * slow, **middle) and rc == 0)
+        check("Meta+C opens Customize", vm.wait_for_change(before, 60 * slow, **middle) and rc == 0)
         vm.settle(20 * slow)
         vm.screenshot("7-customize")
         vm.run("pkill -f valcon-customize")

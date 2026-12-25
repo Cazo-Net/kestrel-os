@@ -420,7 +420,7 @@ class Engagement(Workspace):
         for i, f in enumerate(found, 1):
             out += [f"### {i}. {plain(f['title'])}", "", f"- Severity: {f['severity']}", f"- Target: {code(f['target'])}",
                     f"- Evidence (run {f['run']}): {code(f['evidence'])}" if f["run"] else "- Found by hand", ""]
-            # Valcon Recon keeps more about a finding than the assistant does.
+            # Nazron keeps more about a finding than the assistant does.
             more = [f"- Fixed. Tested again on {line(f['fixed'])[:10]}"] if f.get("fixed") else []
             more += [f"- Also at: {', '.join(code(t) for t in f['also'])}"] if f.get("also") else []
             more += [f"- Pictures: {', '.join(code(f'screenshots/{line(n)}') for n in f['pictures'])}"] if f.get("pictures") else []

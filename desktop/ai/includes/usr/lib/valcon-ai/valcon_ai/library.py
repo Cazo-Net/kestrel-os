@@ -87,7 +87,7 @@ def check_file(path):
     except OSError as e:
         raise config.ConfigError(f"{path} cannot be read: {e.strerror}") from e
     if magic != b"GGUF":
-        raise config.ConfigError(f"{path.name} is not a model file. Valcon AI reads .gguf files.")
+        raise config.ConfigError(f"{path.name} is not a model file. Hakyon reads .gguf files.")
     return path
 
 

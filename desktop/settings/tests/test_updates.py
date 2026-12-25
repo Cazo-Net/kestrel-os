@@ -18,7 +18,10 @@ PROGRAM = PROGRAM if PROGRAM.exists() else pathlib.Path("/usr/lib/valcon-setting
 sys.path.insert(0, str(PROGRAM))
 sys.path.insert(1, "/usr/lib/valcon")   # the shared look
 sys.dont_write_bytecode = True
+import package_titles  # noqa: E402
 from pages import updates  # noqa: E402
+
+TOOLS = HERE.parents[2] / "tools"     # the lists that the package valcon-tools brings
 
 # What apt 3.0 says
 TAKEN = ("E: Unable to acquire the dpkg frontend lock (/var/lib/dpkg/lock-frontend), is another process using it?",
@@ -41,7 +44,8 @@ class Waiting(unittest.TestCase):
         self.log = pathlib.Path(self.folder.name, "log/updates.log")
         self.ready, self.archives, self.power = (pathlib.Path(self.folder.name, name) for name in ("ready", "archives", "power"))
         self.archives.mkdir()
-        self.admin["updates"].__globals__.update(OLDER_LINUX="/none", LOG=self.log, READY=self.ready, ARCHIVES=self.archives, POWER=self.power)
+        self.admin["updates"].__globals__.update(OLDER_LINUX="/none", LOG=self.log, READY=self.ready, ARCHIVES=self.archives, POWER=self.power,
+                                                 OLD_NAMES=pathlib.Path("/none"))
         self.clock, self.ran = 0, []
 
     def apt(self, what="install", **answers):
@@ -209,6 +213,84 @@ class Waiting(unittest.TestCase):
             self.assertFalse(updates.in_use())
             fcntl.lockf(lock, fcntl.LOCK_EX)
             self.assertTrue(updates.in_use())
+
+
+@unittest.skipUnless(TOOLS.is_dir(), "needs the tools' lists from the repository")
+class Names(unittest.TestCase):
+    """A person reads the tool's own name, and the empty packages with the old names go away again."""
+
+    def test_the_list_shows_what_a_package_is(self):
+        said = "Listing...\n" + "".join(f"{name}/{suite} {version} amd64 [upgradable from: 1]\n" for name, suite, version in (
+            ("katana", "trixie", "1.9.0-2"), ("libssl3t64", "trixie-security", "3.5.1-2"), ("metasploit-framework", "trixie", "6.5.15-2"),
+            ("testssl.sh", "trixie", "3.2.2"), ("valcon-ai-runtime", "trixie", "2"), ("valcon-katana", "trixie", "1.9.0-2"),
+            ("valcon-msfconsole", "trixie", "6.5.15-2"), ("valcon-system", "trixie", "0.2+4")))
+        with mock.patch.object(package_titles, "TOOLS", TOOLS), mock.patch.object(updates, "run", return_value=said):
+            found = updates._ask_apt()
+        self.assertEqual(found, [("Katana", "1.9.0-2", False), ("libssl3t64", "3.5.1-2", True), ("Metasploit", "6.5.15-2", False),
+                                 ("testssl.sh", "3.2.2", False), ("llama.cpp", "2", False), ("Valcon's apps and settings", "0.2+4", False)])
+
+    def test_every_package_of_a_tool_has_a_name(self):
+        known = package_titles.known(TOOLS)
+        lists = {name: [line.split("|") for line in (TOOLS / name).read_text().splitlines() if line and line[0] != "#"]
+                 for name in ("tools.list", "names.list", "packaging.list")}
+        for _command, package, _revision, old, moved, _debian in lists["packaging.list"]:
+            self.assertEqual(known[package], known[old])
+            self.assertNotIn("valcon", known[package].lower())
+            self.assertFalse(package.startswith("valcon-"))
+            self.assertTrue(old.startswith("valcon-") and moved)
+        built = {line[1] for line in lists["tools.list"] if line[2] != "debian"} - {"sharphound"}
+        self.assertEqual(built, {line[0] for line in lists["packaging.list"]})
+        self.assertEqual({line[1] for line in lists["tools.list"]} - {"sharphound"}, {line[0] for line in lists["names.list"]})
+        self.assertEqual(package_titles.known(pathlib.Path("/none")), package_titles.OWN)     # a Valcon without the tools
+
+    def old_names(self, *installed):
+        """Run the removal on a computer with these packages, as (name, version, section, state, needs). Returns what dpkg is told."""
+        told = []
+
+        def run(*command, **_more):
+            out = ""
+            if command[:2] == ("dpkg-query", "-W"):
+                out = "".join("\t".join(package[:4]) + f"\t, {package[4]}\n" for package in installed)
+            elif command[:2] == ("dpkg-query", "-L"):
+                out = "/.\n/usr\n/usr/bin\n/usr/bin/katana\n" if command[2] == "valcon-full" else "/.\n"
+            else:
+                told.append(command)
+            return subprocess.CompletedProcess(command, 0, out, "")
+        with mock.patch.dict(os.environ):
+            admin = runpy.run_path(str(PROGRAM / "admin"))
+        with tempfile.TemporaryDirectory() as folder:
+            listed = pathlib.Path(folder, "packaging.list")
+            listed.write_text((TOOLS / "packaging.list").read_text() + "full|full|2|valcon-full|1-2|-\n")
+            admin["old_names"].__globals__.update(run=run, OLD_NAMES=listed)
+            admin["old_names"]()
+        return told
+
+    def test_only_the_empty_packages_with_old_names_go(self):
+        tools = ("valcon-tools", "0.2+4", "admin", "ii ", "katana (>= 1.9.0-2), nmap, valcon-opencl-icd")
+        told = self.old_names(
+            tools, ("katana", "1.9.0-2", "net", "ii ", "libc6"), ("valcon-katana", "1.9.0-2", "oldlibs", "ii ", "katana (>= 1.9.0-2)"),
+            ("valcon-nuclei", "3.11.1-2", "oldlibs", "ii ", "nuclei (>= 3.11.1-2)"),
+            ("valcon-gau", "2.2.4-1", "net", "ii ", "libc6"),                       # the real one, from before the new names
+            ("valcon-dnsx", "1.3.1-3", "oldlibs", "ii ", "dnsx"),                   # another version than the one that marks it
+            ("valcon-httpx", "1.13.1-2", "net", "ii ", "httpx"),                    # not in the section that marks it
+            ("valcon-ffuf", "2.3.0-2", "oldlibs", "iU ", "ffuf"),                   # not set up yet
+            ("valcon-sqlmap", "1.10.12-2", "oldlibs", "rc ", ""),                   # gone already
+            ("valcon-full", "1-2", "oldlibs", "ii ", "full"),                       # it has files
+            ("valcon-opencl-icd", "1.0", "libs", "ii ", "ocl-icd-libopencl1"), ("libold1", "1", "oldlibs", "ii ", ""),
+            ("valcon-system", "0.2+4", "admin", "ii ", "python3"))
+        self.assertEqual(told, [("dpkg", "--purge", "valcon-katana", "valcon-nuclei")])
+
+    def test_an_old_name_that_something_needs_stays(self):
+        for needs in ("valcon-katana", "nmap, valcon-katana (>= 1.9.0-1) | katana", "x | valcon-katana:any"):
+            self.assertEqual(self.old_names(("valcon-katana", "1.9.0-2", "oldlibs", "ii ", "katana"), ("other", "1", "net", "ii ", needs)), [], needs)
+        gone = ("other", "1", "net", "rc ", "valcon-katana")     # removed, only its settings are left
+        self.assertEqual(self.old_names(("valcon-katana", "1.9.0-2", "oldlibs", "ii ", "katana"), gone), [("dpkg", "--purge", "valcon-katana")])
+
+    def test_nothing_goes_without_the_list(self):
+        with mock.patch.dict(os.environ):
+            admin = runpy.run_path(str(PROGRAM / "admin"))
+        admin["old_names"].__globals__.update(run=mock.Mock(side_effect=AssertionError), OLD_NAMES=pathlib.Path("/none"))
+        admin["old_names"]()
 
 
 class Restart(unittest.TestCase):

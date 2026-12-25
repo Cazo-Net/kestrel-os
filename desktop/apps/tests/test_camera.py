@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of Valcon Camera: python3 test_camera.py [folder for screenshots].
+"""Tests of Lakton: python3 test_camera.py [folder for screenshots].
 
 Needs a display and python3-pyside6.qtmultimedia. No camera is used: the pictures are made up here.
 """

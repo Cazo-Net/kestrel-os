@@ -1,1 +1,1 @@
-"""Game engines from their makers, for Valcon Store."""
+"""Game engines from their makers, for Matjon."""

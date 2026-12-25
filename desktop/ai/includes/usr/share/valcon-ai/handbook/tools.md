@@ -35,13 +35,13 @@ Valcon keeps the list short on purpose: the best tool for each step of a test, p
 - Hashcat: The same, with a graphics card.
 Every example below was run in Valcon against a weak practice website on the same computer, unless it says otherwise. Replace `example.com` with a target that you may test. Every tool lists its options with `-h` or `--help`.
 ## You stay responsible
-Test only systems whose owner gave you written permission. Valcon Recon and Valcon AI check every target against the approved scope. A tool that you start by hand doesn't: it does what you tell it.
+Test only systems whose owner gave you written permission. Nazron and Hakyon check every target against the approved scope. A tool that you start by hand doesn't: it does what you tell it.
 - Go slowly. Most of these tools send as fast as they can. If a program names a limit, set it. Each part below shows the option.
 - Send the header that a program asks for. httpx, Katana and Nuclei take it with `-H "X-Bug-Bounty: name"`.
 - Names stay private. Naabu, dnsx, httpx, Katana and Nuclei ask this computer's own name servers, so names inside a client's network are found and don't go to public servers. `-r` names other servers. Amass still asks public ones.
 - Keep the output. Save every run to a file with `-o`. In Client mode, it lands in the client's own folder.
 ## A test from start to end
-The tools fit together, because most of them read a list and write a list. These are the steps that Valcon Recon does for you.
+The tools fit together, because most of them read a list and write a list. These are the steps that Nazron does for you.
 ```
 # 1. Find names in public sources. This doesn't touch the target.
 subfinder -d example.com -silent -o names.txt
@@ -196,7 +196,7 @@ Checks for thousands of known weaknesses. Each check is a small text file, a tem
 - `nuclei -u https://example.com -id CVE-2021-41773`: One check.
 - `nuclei -tl -tags wordpress`: List checks, without running them.
 - `nuclei -l web.txt -jsonl -o leads.jsonl`: Results for other programs.
-- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,intrusive,instrusive,brute-force,bruteforce,default-login -eid /usr/share/valcon-ai/checks-left-out.txt`. The file names checks that change something. Valcon Recon and the assistant always leave all of these out.
+- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,intrusive,instrusive,brute-force,bruteforce,default-login -eid /usr/share/valcon-ai/checks-left-out.txt`. The file names checks that change something. Nazron and the assistant always leave all of these out.
 - Hidden callbacks are off. To find some weaknesses, Nuclei uses public servers, which then see your client's host names. `NUCLEI_CALLBACKS=1 nuclei …` turns that on. `-iserver` names a server of your own.
 - Newer checks. Valcon brings version 10.5.4 in `/usr/share/nuclei-templates`. To use newer ones, keep them in your own folder
 ```

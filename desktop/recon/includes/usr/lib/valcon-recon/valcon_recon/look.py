@@ -1,4 +1,4 @@
-"""Small shared widgets of Valcon Recon, made from the parts that all of Valcon's windows share."""
+"""Small shared widgets of Nazron, made from the parts that all of Valcon's windows share."""
 import math
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer

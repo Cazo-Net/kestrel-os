@@ -1,7 +1,7 @@
 # Troubleshooting
 ## Try this first
 - Something hangs? Meta+Shift+Q closes the frozen app. Nothing else closes.
-- Sound, internet or Bluetooth? Open that page in Valcon Settings and press Fix it. It says what it found.
+- Sound, internet or Bluetooth? Open that page in Settings and press Fix it. It says what it found.
 - It worked before an update? Go back to before the update.
 - Still wrong? Restart once. Then look for it below, or ask us.
 Before you change a system file, `sudo valcon-undo save "before my change"` keeps a way back.
@@ -34,7 +34,7 @@ Check Caps Lock and Num Lock, and that the login screen shows your keyboard layo
 ### The login comes back again and again
 The disk may be full, so the desktop can't write its files. Press Ctrl+Alt+F3, log in there, and look with `df -h`. `sudo apt clean` makes room, and so does deleting large files from your home folder. Ctrl+Alt+F1 or Ctrl+Alt+F2 brings the desktop back.
 ### Security mode locks me out
-Restart, tap F4, press E, and add `valcon.security=off` to the end of the line that starts with `linux`. Press Ctrl+X. After the login, turn it off in Valcon Security.
+Restart, tap F4, press E, and add `valcon.security=off` to the end of the line that starts with `linux`. Press Ctrl+X. After the login, turn it off in Security.
 ## The desktop
 ### An app doesn't react
 Press Meta+Shift+Q and confirm. It ends the app and everything it started, and offers to open it again. In Client mode, all windows of that client close.
@@ -110,7 +110,7 @@ Settings, Bluetooth, Fix it. Put the device in pairing mode, and remove it from 
 ### The phone doesn't appear
 Both must be in the same network, and you must allow that network under Network, Phone. The phone needs the app KDE Connect. Guest networks often keep devices apart.
 ### A USB device does nothing
-- In security mode, new devices stay off until you allow them in Valcon Security.
+- In security mode, new devices stay off until you allow them in Security.
 - A disk from Windows that was not shut down completely can be read only. Start Windows, and shut it down with Shift held.
 - `sudo dmesg | tail -20` says what the computer sees when you plug it in.
 ### The printer is not found
@@ -144,13 +144,13 @@ It needs the internet, and the first time it gets a list of about 115 MB. If an 
 - `flatpak uninstall --unused` removes parts that no app needs.
 - Earlier systems need room too. `valcon-undo list` shows them, and `sudo valcon-undo delete NUMBER` removes one.
 ### A file opens in the wrong app
-Right-click it in Valcon Files, and choose Open With. For all files of a kind: Settings, Apps.
+Right-click it in Darjon, and choose Open With. For all files of a kind: Settings, Apps.
 ### A Windows program doesn't start
-Many run in Valcon Store, but not all of them. Install CAZO's updates first. If it still doesn't start, take the app for Valcon that the store shows. For games, see below.
+Many run in Matjon, but not all of them. Install CAZO's updates first. If it still doesn't start, take the app for Valcon that the store shows. For games, see below.
 ### A program downloaded for Linux doesn't start
 Double-click it, and the store says why. AppImages and `.deb` files can be used. Packages for Fedora and snaps can't. A program from a client's folder opens only in that client's workspace.
 ### The backup doesn't run
-- Open Valcon Backup. It says what is missing, mostly the disk or the passphrase.
+- Open Nuskon. It says what is missing, mostly the disk or the passphrase.
 - During a game or a heavy scan, no backup starts by itself.
 - With the VPN's block on, your own server can't be reached.
 - If the disk belongs to someone else, make the folder once: `sudo install -d -o "$USER" "/media/$USER/DISK/Valcon Backup"`
@@ -198,11 +198,11 @@ NVIDIA's driver works with the newest Linux only, not with the older one in the 
 - In a virtual machine, most Windows games don't start, because its graphics card lacks Vulkan.
 - In Steam, right-click the game, Properties, Compatibility, and try another version of Proton.
 ### An online game refuses me
-Its maker doesn't allow Linux, and nothing in Valcon can change that. Does my game run? in Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
+Its maker doesn't allow Linux, and nothing in Valcon can change that. Does my game run? in Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
 ### The controller does nothing
 Turn off security mode, because it blocks new USB devices and Bluetooth. Try a cable. The Xbox wireless adapter has no driver in Valcon, and neither do the controllers of the Switch 2. If Steam should change what buttons do, turn on Steam's own controller settings in Settings, Controllers.
 ### A game stutters
-Give it a frame limit that it can hold, in Valcon Gaming. The first minutes of a new game are always rougher, while it prepares its graphics. Look with Right-Shift+F12 at the frame counter.
+Give it a frame limit that it can hold, in Gaming. The first minutes of a new game are always rougher, while it prepares its graphics. Look with Right-Shift+F12 at the frame counter.
 ### Steam doesn't see my files or my second drive
 That is on purpose: games can't open your files. For games on another drive, open App permissions in Settings, choose Steam and allow that drive.
 ### Steam doesn't install

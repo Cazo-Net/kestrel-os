@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import sandbox, tools
+from . import config, sandbox, tools
 
 FOLDER = Path("/usr/share/valcon-ai/knowledge")
 TEMPLATES = Path("/usr/share/nuclei-templates")  # nuclei's checks describe thousands of CVEs
@@ -271,17 +271,39 @@ def exact(question, folder=FOLDER):
     return next((s for s in sections(folder) if plain(s.title) == plain(question)), None)
 
 
+@functools.cache
+def renamed():
+    """(a pattern for the names that Valcon's apps had before, {old name: today's}, {plain word: today's name})."""
+    apps = [app for app in config.app_names().values() if isinstance(app, dict)]
+    now = {old.lower(): app["name"] for app in apps for old in app.get("old", [])}
+    plain = {key: app["name"].lower() for app in apps
+             for key in ([app["word"].lower()] if app.get("word") else []) + [old.lower().removeprefix("valcon ") for old in app.get("old", [])]}
+    pattern = re.compile(r"(?<![\w-])(" + "|".join(re.escape(old) for old in sorted(now, key=len, reverse=True)) + r")(?![\w-])", re.I) if now else None
+    return pattern, now, plain
+
+
+def todays_names(question):
+    """The question with today's name for an app's old one, which people keep saying for a long time."""
+    pattern, now, _plain = renamed()
+    return pattern.sub(lambda found: now[found[1].lower()], question) if pattern else question
+
+
+def plain_words():
+    return renamed()[2]
+
+
 def find(question, folder=FOLDER, before=""):
     """What the documentation has for a question: (the part with exactly that name or None, the nearest four, whether
     these are worth a look). Any other part needs the model's yes first: word by word, "Do my settings stay when I
     remove an app?" looks like an answer to "Does installing again delete my home folder?"."""
+    question = todays_names(question)
     every = sections(folder)
     if same := exact(question, folder):
         return same, [same], True
-    if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
+    if name := WHAT_IS.fullmatch(question):  # "What is Nazron?": the part with that name above it
         name, asked = name[1].lower(), question.strip(" ?!.").lower()
         for s in every:
-            if s.title.lower().rstrip("?") == asked or s.title.split(":")[0].lower().removeprefix("valcon ") == name:
+            if s.title.lower().rstrip("?") == asked or s.title.split(":")[0].lower().removeprefix("valcon ") in (name, plain_words().get(name)):
                 return s, [s], True
     ranked, _weight = rank(question, folder, before)
     asked, nearest = set(words(question)), [s for _score, s in ranked[:4]]
@@ -322,7 +344,7 @@ def unsure(parts, once=False):
     pages = "".join(f"{i}. {named(s)}\n" for i, s in enumerate(parts, 1))
     return ("I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
             + ("" if not pages else f"One of these parts may help. {'To read it, ask with exactly its name' if once else 'Type its number to read it'}:\n\n{pages}\n")
-            + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
+            + f"You can also search in Settings (Meta+Shift+X), or read {SITE}.")
 
 
 def cves(text):

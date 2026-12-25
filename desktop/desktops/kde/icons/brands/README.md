@@ -1,7 +1,7 @@
 # Icons of programs by others
 
 These are the official icons and logos of the programs that Valcon installs or links to. They label those
-programs in the Start menu, the bar and Valcon Store, and nothing else. They belong to their makers, are
+programs in the Start menu, the bar and Matjon, and nothing else. They belong to their makers, are
 **not** under Valcon's GPL, and many are trademarks. Showing them does not mean that their makers have
 anything to do with Valcon or recommend it.
 

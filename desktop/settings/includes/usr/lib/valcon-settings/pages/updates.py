@@ -7,6 +7,7 @@ import time
 
 from PySide6.QtWidgets import QInputDialog
 
+from package_titles import titled
 from system import as_admin, as_root, has, open_app, run
 from widgets import Page, Row, Switch, button
 
@@ -24,7 +25,7 @@ _known = {}
 
 
 def waiting():
-    """[(package, new version, is a security update)]. Asks apt again only when its lists or the installed packages changed."""
+    """[(what the package is called, new version, is a security update)]. Asks apt again only when its lists or the installed packages changed."""
     now = tuple(path.stat().st_mtime for path in (LISTS, STATUS) if path.exists())
     if now not in _known:
         found = _ask_apt()
@@ -38,7 +39,8 @@ def _ask_apt():
     for line in run("apt", "list", "--upgradable", check=False).splitlines():
         if match := re.match(r"([^/\s]+)/(\S+) (\S+) ", line):
             found.append((match[1], match[3], "security" in match[2]))
-    return found
+    # A person reads this list: a tool by others has its own name in it, not the name of our package.
+    return [(title, version, security) for title, (_package, version, security) in titled(found, lambda one: one[0])]
 
 
 def checked():
@@ -94,7 +96,7 @@ class Updates(Page):
         card = self.card()
         self.state = card.row("Updates", "", button("Check now", self.check), words="search refresh")
         self.install = card.row("Install", "", button("Install all", self.go, main=True))
-        card.row("Apps from Valcon Store", "They have updates of their own, which are not installed here.",
+        card.row("Apps from Matjon", "They have updates of their own, which are not installed here.",
                  button("Show", lambda: self.do(lambda: open_app("valcon-store", "--updates"))), words="flatpak flathub")
         self.restart = card.row("Restart needed", "An update takes effect after a restart.",
                                 button("Restart", self.ask_restart))
@@ -135,10 +137,10 @@ class Updates(Page):
             rows.append(Row("Goes back at the next restart", self.title_of(planned), button("Restart now", self.ask_restart, main=True)))
             rows.append(Row("Stay as it is now", "", button("Cancel going back", lambda: self.do(lambda: as_root(UNDO, "cancel")))))
         if blocked:
-            rows.append(Row("Held back after you went back", f"{', '.join(blocked[:12])}{' and more' if len(blocked) > 12 else ''}. A security fix can be among them.",
+            rows.append(Row("Held back after you went back", f"{', '.join(title for title, _ in titled(blocked[:12]))}{' and more' if len(blocked) > 12 else ''}. A security fix can be among them.",
                             button("Allow again", lambda: self.do(lambda: as_root(UNDO, "allow")))))
         for point in points:
-            changed = point.get("packages", [])
+            changed = [(title, old, new) for title, (_package, old, new) in titled(point.get("packages", []), lambda one: one[0])]
             note = ", ".join(f"{name} {old} to {new}" if "-" not in (old or "-", new or "-") else name for name, old, new in changed[:3])
             note += f" and {len(changed) - 3} more" if len(changed) > 3 else ""
             rows.append(Row(self.title_of(point), note, button("Go back", lambda point=point: self.back(point)), icon="history"))

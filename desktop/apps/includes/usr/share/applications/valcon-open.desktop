@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Open with Valcon
+Name=Open with Matjon
 Comment=Run or install a downloaded program, or find the same app in the store
 TryExec=/usr/bin/valcon-open
 Exec=/usr/bin/valcon-open %f

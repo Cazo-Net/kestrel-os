@@ -22,5 +22,5 @@ with contextlib.suppress(ProcessLookupError, FileNotFoundError):  # the game has
                  if part.endswith((".scope", ".service"))), "")
     turn = games.tell()
     frames.follow_games()  # not every game comes from Valcon's own windows
-    Awake("Valcon Gaming", SCREEN).keep("A game is running", until=game)
+    Awake("Gaming", SCREEN).keep("A game is running", until=game)
     subprocess.run(["/usr/bin/valcon-rescue", "game", unit])

@@ -9,7 +9,7 @@ tools, dnsmasq, iproute2, openssl and poppler-utils:
         IMAGE /src/desktop/recon/tests/company_test.py --results /results
 
 It saves screenshots, the report and results.json. Exit status is 0 when every check passes.
-Subfinder is replaced by a stand-in, because it needs the internet. With Valcon AI installed,
+Subfinder is replaced by a stand-in, because it needs the internet. With Hakyon installed,
 --explain also asks the model about one issue. --bounty starts from the scope file of a made-up bug bounty
 program instead of a client's approval, and checks that its header and its exclusions reach the tools.
 """
@@ -194,7 +194,7 @@ def main():
             press("Explain in plain language")
             began = time.time()
             spin(lambda: False, 1)
-            check("Valcon AI explains the issue", spin(lambda: not w.explainer.isRunning(), 900) and "What to do" in w.words[issue["id"]],
+            check("Hakyon explains the issue", spin(lambda: not w.explainer.isRunning(), 900) and "What to do" in w.words[issue["id"]],
                   f"{time.time() - began:.0f} s. {w.words[issue['id']]}")
         shot("6-issue")
         if a.bounty:        # the hunter writes to the program, and the PDF is one of the choices

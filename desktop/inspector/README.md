@@ -1,6 +1,6 @@
-# Valcon Inspector
+# Fahson
 
-Right-click a suspicious file, choose **Inspect with Valcon**, and get a report on what the
+Right-click a suspicious file, choose **Inspect with Fahson**, and get a report on what the
 file contains, with the evidence for each finding. The analysis runs on your computer. The
 file is not opened, run, changed or sent anywhere. With a malware database, which you choose
 to download, it also names known malware.
@@ -10,7 +10,7 @@ and every report lists what was not checked.
 
 ## Use it
 
-In the file manager, right-click up to five files. Or start **Valcon Inspector** from the
+In the file manager, right-click up to five files. Or start **Fahson** from the
 application menu. In a terminal:
 
     valcon-inspect FILE              # print a report

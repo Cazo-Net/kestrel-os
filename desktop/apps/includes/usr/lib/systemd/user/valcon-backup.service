@@ -1,5 +1,5 @@
 [Unit]
-Description=Valcon Backup, if one is due
+Description=Nuskon, if one is due
 Documentation=https://github.com/Cazo-Net/valcon-os/blob/main/desktop/apps/README.md
 
 [Service]

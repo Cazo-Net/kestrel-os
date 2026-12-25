@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The window of Valcon Inspector, without a screen: python3 test_inspector_window.py"""
+"""The window of Fahson, without a screen: python3 test_inspector_window.py"""
 import os
 import pathlib
 import sys

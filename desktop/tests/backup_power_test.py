@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Cut the power during and after a backup and a restore, with the real Valcon Backup and Borg.
+"""Cut the power during and after a backup and a restore, with the real Nuskon and Borg.
 
     sudo python3 backup_power_test.py --system DIR --work DIR [--disk ext4|btrfs|exfat|ntfs] [--cuts 18]
 
 --system is the unpacked filesystem.squashfs of a Valcon image, or any Debian with borgbackup and
-bubblewrap. Valcon Backup itself comes from this folder. See power_cut.py for --work. The backup disk
+bubblewrap. Nuskon itself comes from this folder. See power_cut.py for --work. The backup disk
 and the home folder are two partitions of one recorded disk, so both stop at the same moment.
 """
 import argparse, json, pathlib, subprocess, sys, time

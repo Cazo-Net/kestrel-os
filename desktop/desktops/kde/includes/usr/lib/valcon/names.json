@@ -1,0 +1,22 @@
+{
+"store":     {"name": "Matjon",       "word": "Store",           "old": ["Valcon Store"]},
+"files":     {"name": "Darjon",       "word": "Files",           "old": ["Valcon Files"]},
+"editor":    {"name": "Kalmon",       "word": "Editor",          "old": ["Valcon Editor"]},
+"vault":     {"name": "Lokron",       "word": "Vault",           "old": ["Valcon Vault"]},
+"netscan":   {"name": "Shabkon",      "word": "Network Scanner", "old": ["Valcon Network Scanner"]},
+"recon":     {"name": "Nazron",       "word": "Recon",           "old": ["Valcon Recon"]},
+"inspector": {"name": "Fahson",       "word": "Inspector",       "old": ["Valcon Inspector"]},
+"sandbox":   {"name": "Ramlon",       "word": "Sandbox",         "old": ["Valcon Sandbox"]},
+"backup":    {"name": "Nuskon",       "word": "Backup",          "old": ["Valcon Backup"]},
+"camera":    {"name": "Lakton",       "word": "Camera",          "old": ["Valcon Camera"]},
+"ai":        {"name": "Hakyon",       "word": "Assistant",       "old": ["Valcon AI"]},
+"monitor":   {"name": "Task Monitor", "word": "",                "old": ["Valcon Monitor"]},
+"settings":  {"name": "Settings",     "word": "",                "old": ["Valcon Settings"]},
+"security":  {"name": "Security",     "word": "",                "old": ["Valcon Security"]},
+"privacy":   {"name": "Privacy",      "word": "",                "old": ["Valcon Privacy"]},
+"customize": {"name": "Customize",    "word": "",                "old": ["Valcon Customize"]},
+"gaming":    {"name": "Gaming",       "word": "",                "old": ["Valcon Gaming"]},
+"storage":   {"name": "USB Storage",  "word": "",                "old": ["Valcon Storage"]},
+"welcome":   {"name": "Welcome Tour", "word": "",                "old": ["Valcon Welcome Tour"]},
+"setup":     {"name": "Setup",        "word": "",                "old": ["Valcon setup"]}
+}

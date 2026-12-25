@@ -103,7 +103,7 @@ def services():
 
 
 def updates(log=pathlib.Path("/var/log/valcon/updates.log")):
-    """What apt said when updates failed. Valcon Settings shows plain words instead and keeps apt's own here."""
+    """What apt said when updates failed. Settings shows plain words instead and keeps apt's own here."""
     try:
         return log.read_text(errors="replace").splitlines()[-60:]
     except OSError:

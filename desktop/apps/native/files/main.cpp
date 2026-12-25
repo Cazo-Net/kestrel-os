@@ -1,4 +1,4 @@
-/* Valcon Files: one process for all its windows, so that the second one opens at once. */
+/* Darjon: one process for all its windows, so that the second one opens at once. */
 #include "look.h"
 #include "quiet.h"
 #include "service.h"
@@ -44,7 +44,7 @@ int main(int argc, char **argv)
 	QApplication app(argc, argv);
 	app.setOrganizationDomain(QStringLiteral("cazonet.com"));
 	app.setApplicationName(QStringLiteral("valcon-files"));
-	app.setApplicationDisplayName(QStringLiteral("Valcon Files"));
+	app.setApplicationDisplayName(QStringLiteral("Darjon"));
 	app.setDesktopFileName(QStringLiteral("valcon-files"));
 	Look::english();
 	QCommandLineParser parser;

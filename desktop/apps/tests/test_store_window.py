@@ -324,15 +324,15 @@ class TestWindow(unittest.TestCase):
         catalog.build(pathlib.Path(home.name) / "test.db", [entry("com.valvesoftware.steam", "Steam", "flathub", "app/com.a.Steam/x86_64/stable", False)])
         self.w.catalog = catalog.Catalog(pathlib.Path(home.name) / "test.db")
         self.type("steam")
-        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Steam": "Install"})  # without Valcon Gaming in the image
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Steam": "Install"})  # without Gaming in the image
         self.w.installed = {("valcon", "valcon-gaming")}
         self.type("steam")
-        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Valcon Gaming": "Open", "Steam": "Set up"})
+        self.assertEqual({n: c.pill.text() for n, c in self.cards().items()}, {"Gaming": "Open", "Steam": "Set up"})
         self.cards()["Steam"].pill.click()
         self.assertEqual((self.launched, self.log()), (["valcon-gaming"], []))
         self.w.open_app(self.cards()["Steam"].item)
         self.pill("About this app").click()
-        self.assertIn("Set up by Valcon Gaming", self.words())
+        self.assertIn("Set up by Gaming", self.words())
         self.assertNotIn("Remove", self.pills())
 
     def test_failures(self):
@@ -766,7 +766,7 @@ class TestWindow(unittest.TestCase):
                 self.w.start_removing(self.w.item, self.w.item.offers[0])
                 self.wait()
                 self.assertEqual(self.log()[-1], f"windows remove {app.key}")
-            # A protected game is left to Valcon Gaming.
+            # A protected game is left to Gaming.
             gaming = pathlib.Path(home.name) / "gaming"
             gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"<b>This game\", \"text\": \"It needs Windows.\"}'\n")
             gaming.chmod(0o755)

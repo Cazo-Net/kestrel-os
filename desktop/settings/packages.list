@@ -1,4 +1,4 @@
-# Valcon Settings: the window
+# Settings: the window
 python3-pyside6.qtwidgets
 python3-pyside6.qtdbus
 # What its pages control. live-build leaves recommended packages out, so they are named here.

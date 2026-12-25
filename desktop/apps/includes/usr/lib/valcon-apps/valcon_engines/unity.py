@@ -164,7 +164,7 @@ def add():
 def take_away():
     record = addon.Record(RECORD)
     if not record:
-        raise Problem("Unity Hub was not added by Valcon Store." if version() else "Unity Hub is not installed.")
+        raise Problem("Unity Hub was not added by Matjon." if version() else "Unity Hub is not installed.")
     for path in (SOURCE, PIN, KEY, HOOK, *strays(), *([ENTRIES / record["entry"]] if "entry" in record else [])):
         path.unlink(missing_ok=True)
     addon.mend(record)

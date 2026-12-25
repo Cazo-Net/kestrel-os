@@ -1,5 +1,5 @@
 [Unit]
-Description=Traffic counter for Valcon Monitor
+Description=Traffic counter for Task Monitor
 
 [Socket]
 ListenSequentialPacket=/run/valcon-traffic

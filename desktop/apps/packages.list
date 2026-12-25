@@ -30,7 +30,7 @@ udisks2
 # small: their FFmpeg is here already.
 gstreamer1.0-libav
 gstreamer1.0-plugins-ugly
-# native/: Valcon Files and Valcon Editor, their terminal, small pictures of PDFs and films, what saves a file of
+# native/: Darjon and Kalmon, their terminal, small pictures of PDFs and films, what saves a file of
 # the system after asking for the password, and what programs call to open a folder
 kio-extras
 libavcodec61

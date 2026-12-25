@@ -1,10 +1,10 @@
-# Valcon Sandbox
+# Ramlon
 
 Opens a file, a folder or a web page you don't trust in a small virtual machine. The machine is deleted
 with everything that happened in it when you close the window.
 
-In Valcon Files, right-click a file and choose **Open in a throwaway sandbox**. For a web page, copy its
-address and start **Valcon Sandbox**, which already has it in the field. In a terminal:
+In Darjon, right-click a file and choose **Open in a throwaway sandbox**. For a web page, copy its
+address and start **Ramlon**, which already has it in the field. In a terminal:
 `valcon-sandbox FILE` or `valcon-sandbox https://example.com`.
 
 A file opens without internet. A web page has internet, but can't reach your computer or your network.
@@ -33,7 +33,7 @@ What stands between a hostile file and your computer:
 ## Limits
 
 - It needs the processor's virtualization (Intel VT-x or AMD SVM). In VMware or VirtualBox, turn on nested
-  virtualization. Without it Valcon Sandbox says so and opens nothing.
+  virtualization. Without it Ramlon says so and opens nothing.
 - It needs about 2 GB of free memory for a file and 2.8 GB for a web page.
 - A hole in the processor, the kernel's KVM or QEMU could still let an attack out. It is a strong wall, not a proof.
 - A web page sees your internet address, or that of your VPN.

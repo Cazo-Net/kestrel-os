@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Storage
+Name=USB Storage
 Exec=valcon-storage-window --if-problem
 Icon=valcon-storage
 NoDisplay=true

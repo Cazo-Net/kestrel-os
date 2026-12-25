@@ -256,7 +256,7 @@ class Machine:
         command = [*LOCKED, *SYSTEM, "--ro-bind", where, "/run/kernel", "--bind", self.path("sockets"), "/run/sandbox"]
         if not slow():
             command += ["--dev-bind", "/dev/kvm", "/dev/kvm"]
-        command += ["/usr/bin/qemu-system-x86_64", "-name", "Valcon Sandbox", "-nodefaults", "-no-user-config", "-no-reboot", "-machine", "q35,memory-backend=memory,vmport=off,smbus=off,sata=off,usb=off",
+        command += ["/usr/bin/qemu-system-x86_64", "-name", "Ramlon", "-nodefaults", "-no-user-config", "-no-reboot", "-machine", "q35,memory-backend=memory,vmport=off,smbus=off,sata=off,usb=off",
                     *(["-accel", "tcg,thread=multi", "-cpu", "max"] if slow() else ["-accel", "kvm", "-cpu", "host,-vmx,-svm"]),
                     "-smp", str(cores), "-m", str(size), "-object", f"memory-backend-memfd,id=memory,size={size}M,share=on",
                     "-sandbox", "on,obsolete=deny,resourcecontrol=deny" + ("" if self.link else ",elevateprivileges=deny,spawn=deny"),    # with a page, QEMU starts the relay for each connection

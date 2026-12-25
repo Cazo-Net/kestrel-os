@@ -42,4 +42,4 @@ class Home(QWidget):
         QTimer.singleShot(0, again)
 
 
-ui.start("valcon-sandbox", "Valcon Sandbox", Home)
+ui.start("valcon-sandbox", ui.names.name("sandbox"), Home)

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Backup
-GenericName=Encrypted Backup
+Name=Nuskon
+GenericName=Backup
 Comment=Keep encrypted copies of your files on a USB disk or your own server, and bring them back
 Exec=/usr/bin/valcon-backup
 Icon=valcon-backup
 Categories=Qt;System;Archiving;
-Keywords=backup;restore;recover;copy;encrypted;usb;server;borg;lost;deleted;
+Keywords=backup;restore;recover;copy;encrypted;usb;server;borg;lost;deleted;encrypted backup;valcon backup;

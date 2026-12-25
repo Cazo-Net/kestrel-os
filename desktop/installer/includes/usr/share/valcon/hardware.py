@@ -210,7 +210,7 @@ def camera(c):
         return "Camera", MISSING, ""
     if all(c.read(p / "name").startswith(intel) for p in c.list("sys/class/video4linux/v4l-subdev*")):
         return "Camera", FAILS, "Built in behind Intel's image processor, and no driver fits the camera itself."
-    return "Camera", UNSURE, "Built in behind Intel's image processor. Try it in Firefox: Valcon Camera can't show this kind."
+    return "Camera", UNSURE, "Built in behind Intel's image processor. Try it in Firefox: Lakton, the camera app, can't show this kind."
 
 
 def laptop(c):

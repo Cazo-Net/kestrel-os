@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Sandbox
-GenericName=Throwaway Sandbox
+Name=Ramlon
+GenericName=Sandbox
 Comment=Open a file or a web page you don't trust in a small computer that is deleted afterwards
 Exec=/usr/bin/valcon-sandbox %u
 Icon=valcon-sandbox
 Categories=Qt;System;Security;
-Keywords=sandbox;safe;virus;malware;suspicious;untrusted;link;virtual;machine;disposable;throwaway;isolate;test;
+Keywords=sandbox;safe;virus;malware;suspicious;untrusted;link;virtual;machine;disposable;throwaway;isolate;test;throwaway sandbox;valcon sandbox;

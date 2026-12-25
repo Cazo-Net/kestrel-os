@@ -37,7 +37,7 @@ qemu-system-x86_64 -accel kvm -cpu host -m 4G -smp 4 \
 - Choose the stick. Valcon starts by itself.
 Trying it installs nothing. Take the stick out and restart to get your usual system back.
 ### Keep your files on the stick
-Without this, everything is gone after a shutdown. Open Valcon Storage from the launcher and choose a passphrase. From the next start on, your files, settings, networks and added apps stay on the stick, encrypted.
+Without this, everything is gone after a shutdown. Open USB Storage from the launcher and choose a passphrase. From the next start on, your files, settings, networks and added apps stay on the stick, encrypted.
 - Use a stick of 16 GB or more, written with balenaEtcher.
 - Choose a passphrase that is hard to guess. It needs at least 12 characters. Four or more unrelated words work well. Nobody can recover it.
 - Valcon asks for it at every start. To start without your files, press Enter without typing it.
@@ -62,7 +62,7 @@ Valcon asks a few questions before the desktop opens.
 - Where you are. Your language, keyboard and time zone.
 - Your account. Your name and any password you like.
 - Your files. Turn on Encrypt the disk if you want it. It takes a few minutes, once, and you can't add it to this machine later. Your password then opens the disk too, so choose one that is hard to guess. Backups are on unless you turn them off.
-- Games. If you want, Valcon adds Steam and the driver for your graphics card after you log in. Valcon Gaming is still in testing.
+- Games. If you want, Valcon adds Steam and the driver for your graphics card after you log in. Gaming is still in testing.
 After that you log in with your own name. `sudo` asks for the same password. Nobody can recover it, so keep it safe.
 ### From the original image
 It asks for your language, keyboard and time zone, then whether to install Valcon or try it. If you try it, the desktop opens by itself, as the user `valcon`. You can choose a password for the lock screen there. It lasts until you shut down.
@@ -73,14 +73,14 @@ sudo apt update
 sudo apt install tmux
 ```
 In a virtual machine or on a disk, added software stays. When Valcon runs from the original image, it is gone after a shutdown, unless you keep your files on the stick.
-The Valcon Store finds, installs and removes apps with a click.
+The Matjon finds, installs and removes apps with a click.
 ## Updates
 Valcon gets its updates from two places.
 - Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, with Install all, or with `sudo apt update && sudo apt upgrade` in a terminal. It never restarts by itself.
-- CAZO updates Valcon's own parts, because Debian doesn't carry them. Each update is signed, so your computer refuses anything that CAZO did not make. The first one came out on 24 December 2026, and the newest on 25 December. To get them, open Valcon Settings, Security, Updates, and press Check now. The first time, that switches CAZO's updates on, so press it once more. Later, `valcon update` in a terminal installs everything too. The documentation describes the newest update, so install it if something here is missing on your computer.
+- CAZO updates Valcon's own parts, because Debian doesn't carry them. Each update is signed, so your computer refuses anything that CAZO did not make. The first one came out on 24 December 2026, and the newest on 25 December. To get them, open Settings, Security, Updates, and press Check now. The first time, that switches CAZO's updates on, so press it once more. Later, `valcon update` in a terminal installs everything too. The documentation describes the newest update, so install it if something here is missing on your computer.
 On a USB stick, Valcon updates itself only when it keeps your files there. Otherwise you get newer software by writing a newer image.
 ### Undo an update
-Valcon keeps the system as it was before every update. If something breaks, open Valcon Settings, then Security and Updates, and press Go back beside the update. Then restart. Your files, accounts and passwords stay as they are now.
+Valcon keeps the system as it was before every update. If something breaks, open Settings, then Security and Updates, and press Go back beside the update. Then restart. Your files, accounts and passwords stay as they are now.
 - If Valcon doesn't start any more, restart the computer. After a start that failed, a menu opens. Choose Valcon did not start? Undo an update.
 - In a terminal, `sudo valcon-undo back` does the same.
 - If the power fails during an update, the next start goes back to before it by itself.
