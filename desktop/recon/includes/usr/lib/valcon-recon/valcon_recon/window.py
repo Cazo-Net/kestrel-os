@@ -1,4 +1,5 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
+import locale
 import shutil
 import subprocess
 import sys
@@ -1097,6 +1098,7 @@ def main(argv=None):
     argv = sys.argv if argv is None else argv
     app = QApplication(argv[:1])
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")
     folder, bounty = None, argv[1:] == ["--bounty"]

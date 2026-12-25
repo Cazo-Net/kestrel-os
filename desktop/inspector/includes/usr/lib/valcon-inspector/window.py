@@ -1,5 +1,6 @@
 """The report window. It shows checked results only; the file itself never reaches Qt."""
 import json
+import locale
 import os
 import sys
 
@@ -270,6 +271,7 @@ class Window(ui.ThemeWatch, QWidget):
 def main(args):
     app = QApplication(args[:1])
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-inspector")
     app.setApplicationDisplayName("Valcon Inspector")
     app.setDesktopFileName("valcon-inspector")

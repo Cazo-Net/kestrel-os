@@ -18,6 +18,11 @@ class EnglishWindows(unittest.TestCase):
                 self.assertRegex(text, r"\.setLayoutDirection\(Qt\.LayoutDirection\.LeftToRight\)")
                 self.assertRegex(text, re.compile(r"^\s*from PySide6\.QtCore import .*\bQt\b", re.M))
 
+    def test_the_months_in_their_text_are_english_too(self):
+        for f in ("settings/includes/usr/lib/valcon-settings/main.py", "inspector/includes/usr/lib/valcon-inspector/window.py",
+                  "recon/includes/usr/lib/valcon-recon/valcon_recon/window.py", "apps/includes/usr/lib/valcon-apps/valcon_apps/ui.py"):
+            self.assertRegex((DESKTOP / f).read_text(), r"QApplication\((?s:.*)locale\.setlocale\(locale\.LC_TIME, \"C\"\)", f)
+
 
 if __name__ == "__main__":
     unittest.main()
