@@ -1888,13 +1888,20 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 
 		// Over a file that is there, the bytes go to another name, and the old file stays whole
 		write(f("to/old.mkv"), QByteArray(3000, 'o'));
-		write(f("to/old.mkv.part"), QByteArray(100, 'x'));
-		const QString part = Unfinished::began(url(f("from/film.mkv")), url(f("to/old.mkv")));
-		QCOMPARE(part, f("to/old.mkv.part"));
+		QTest::qWait(300);
+		Unfinished::began(url(f("from/film.mkv")), url(f("to/old.mkv")));
+		write(f("to/old.mkv.part"), QByteArray(100, 'x'));	// from another computer, it is made when the first bytes come
 		Unfinished::forTests();
 		QCOMPARE(Unfinished::in(to), QStringList{u"old.mkv.part"_s});
-		QVERIFY(QFile::remove(part));
-		QCOMPARE(Unfinished::in(to), QStringList());
+		QVERIFY(QFile::remove(f("to/old.mkv.part")));
+		QCOMPARE(Unfinished::in(to), QStringList());	// the old file is smaller than the new one, and whole
+		QVERIFY(!Settings().contains("unfinished"));
+		QVERIFY(Nearby::isQuiet(f("from/film.mkv")));	// not what security mode writes
+		QVERIFY(!Nearby::isQuiet(f("none")));
+		write(f("state"), "{\"mode\": false, \"skip\": [\"firewall\"]}");
+		QVERIFY(!Nearby::isQuiet(f("state")));
+		write(f("state"), "{\"mode\": true, \"skip\": [\"firewall\"]}");
+		QVERIFY(Nearby::isQuiet(f("state")));
 
 		// A stick that is pulled out ends the copy with an error. The half is on it when it comes back
 		QString stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/a.mkv")));
