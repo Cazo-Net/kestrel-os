@@ -22,7 +22,7 @@ MouseArea {
         launcher.close();
     }
 
-    height: 110
+    height: Math.max(110, sheet.size * 8.4)     // two lines of large letters need more
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     preventStealing: true

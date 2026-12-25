@@ -111,7 +111,7 @@ class Storage(Page):
     name, title, icon, again = "storage", "Storage", "drive-harddisk-symbolic", 0
     also = ("disk", "disks")
     note = "Free space, disks and USB sticks."
-    words = "disk drive space usb stick partition trash clean format"
+    words = "disk drive space usb stick partition trash clean cleanup format"
     more = (("kcm_disks", "Disk health"), ("kcm_trash", "How long the trash keeps files"), ("kcm_solid_actions", "When a disk is connected"),
             ("kcm_baloofile", "File search index"), ("kcm_bolt", "Thunderbolt devices"))
 
@@ -132,7 +132,7 @@ class Storage(Page):
                                  words="apt cache packages", advanced=True)
         card = self.card()
         self.tool = card.row("Partitions and formatting", "Erase, resize or format a disk. Mistakes there can't be undone.",
-                             button("Open", lambda: self.do(lambda: open_app("partitionmanager"))), words="format erase gparted", advanced=True)
+                             button("Open", lambda: self.do(lambda: open_app("partitionmanager"))), words="format erase gparted management", advanced=True)
 
     def load(self):
         trash = HOME / ".local/share/Trash/files"

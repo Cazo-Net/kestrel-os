@@ -61,7 +61,7 @@ class Security(Page):
     name, title, icon, again = "security", "Protection", "lock-symbolic", 30
     also = ("firewall", "privacy", "lock")
     note = "Firewall, screen lock and what this computer remembers. Changes that make it less safe ask for your password."
-    words = "firewall lock privacy password protection port safe"
+    words = "firewall lock privacy password protection port safe defender antivirus virus"
     more = (("kcm_firewall", "Every firewall rule"), ("kcm_screenlocker", "Look of the lock screen"), ("kcm_recentFiles", "What the desktop remembers"),
             ("kcm_feedback", "Reports to KDE"), ("kcm_baloofile", "File search index"), ("kcm_kded", "Background services"))
 
@@ -84,14 +84,14 @@ class Security(Page):
         self.number.setAccessibleName("Port number")
         self.kind = Choice((("tcp", "TCP"), ("udp", "UDP")))
         self.kind.setMinimumWidth(80)
-        self.kind.setAccessibleName("TCP or UDP")
+        self.kind.setAccessibleDescription("TCP or UDP")
         for part in (self.number, self.kind, button("Allow", self.allow)):
             line.addWidget(part)
         card = self.card()
         self.add = card.row("Open a port", "Needed when another computer connects to yours, such as a listener in a test or a web server.",
                             entry, words="listener reverse shell metasploit server allow incoming", advanced=True)
         card = self.card()
-        self.lock = card.row("Lock the screen after", "", Choice(LOCK_TIMES), words="idle timeout password")
+        self.lock = card.row("Lock the screen after", "", Choice(LOCK_TIMES), words="idle timeout password screen saver screensaver")
         self.lock.control.chosen.connect(self.set_lock)
         self.wake = card.row("Ask for the password after sleep", "", Switch(), words="resume wake lock", advanced=True)
         self.wake.control.chosen.connect(self.set_wake)
