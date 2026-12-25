@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Appearance",
+        "Description": "A window grows and shrinks smoothly to its new size",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows-effect-maximize",
+        "Id": "valcon-size",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Size"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "javascript"
+}

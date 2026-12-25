@@ -133,7 +133,7 @@ PlasmoidItem {
         Binding {
             target: System.Shell
             property: "hiddenBar"
-            value: compact.Window.window?.visibilityMode ? Plasmoid.location : 0     // 0: always visible
+            value: compact.Window.window?.visibilityMode === 1 ? Plasmoid.location : 0     // 1: AutoHide. In the others the bar is there on an empty desktop.
         }
         Binding {
             target: System.Shell

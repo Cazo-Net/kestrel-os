@@ -10,7 +10,7 @@ function piece(alignment) {
     panel.lengthMode = "fit";
     panel.floating = true;
     panel.opacity = "opaque";
-    panel.hiding = "none";
+    panel.hiding = "dodgewindows";
     return panel;
 }
 

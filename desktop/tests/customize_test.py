@@ -188,7 +188,7 @@ def main():
             return sorted(filter(None, pieces())) == [f"{edge} {side} {hiding}" for side in ("center", "left", "right")]
 
         hiding = vm.run("valcon-desktop dock-hiding")[1]
-        check("The bar has three pieces at the lower edge, and they always show", hiding == "none" and stand("bottom", "none"), f"{hiding}; {pieces()}")
+        check("The bar has three pieces at the lower edge, which make room for a window of full size", hiding == "dodgewindows" and stand("bottom", "dodgewindows"), f"{hiding}; {pieces()}")
         vm.run("valcon-desktop dock-hiding autohide")
         vm.point(960, 500)
         time.sleep(3 * SLOW)
@@ -227,6 +227,21 @@ def main():
         # The bar must come up at its own edge below a window, after a move, and after the screen
         # got another size, as it does with the window of a virtual machine.
         open_terminal("2-terminal")
+        state = ('[workspace.windowList().filter(w => w.dock && !w.hidden).length].concat(workspace.windowList().filter(w => w.resourceClass == "org.kde.konsole")'
+                 '.map(w => [w.x, w.y, w.width, w.height].map(Math.round).join(","))).join(" ")')
+
+        def becomes_state(right):
+            end = time.time() + 20 * SLOW
+            while not right(found := kwin(state).split()) and time.time() < end:
+                time.sleep(1)
+            return right(found), found
+
+        beside = becomes_state(lambda w: len(w) == 2 and w[0] == "3" and int(w[1].split(",")[1]) + int(w[1].split(",")[3]) < 1010)
+        kwin("workspace.activeWindow.setMaximize(true, true)")
+        full = becomes_state(lambda w: w == ["0", "0,0,1920,1080"])
+        kwin("workspace.activeWindow.setMaximize(false, false)")
+        back = becomes_state(lambda w: w == beside[1])
+        check("A window of full size gets the whole screen, and after it the bar is there again", beside[0] and full[0] and back[0], f"{beside[1]}, {full[1]}, {back[1]}")
         kwin("workspace.activeWindow.setMaximize(true, true)")
 
         def comes(x, y, **strip):
@@ -262,7 +277,7 @@ def main():
         check("With another size of the screen the bar comes up at its edge", rc == 0 and low, out)
         # The new state, or the next terminal opens maximized.
         vm.run("pkill -x konsole; sleep 2; cp /etc/skel/.local/state/konsolestaterc ~/.local/state/;"
-               " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1; valcon-desktop dock-hiding none")
+               " kscreen-doctor output.1.mode.1920x1080@60 >/dev/null 2>&1")
         vm.point(960, 500)
         vm.settle(20 * SLOW)
         vm.screenshot("2-full-screen")
@@ -438,7 +453,7 @@ def main():
         vm.key("meta_l", "ret")
         ok, found = windows(lambda w: len(w) == 3)
         check("A new window is no longer snapped", ok and found[:2] == free and found[2][2:] == free[1][2:], str(found))
-        vm.run("pkill -x konsole; valcon-desktop dock-hiding none")
+        vm.run("pkill -x konsole; valcon-desktop dock-hiding dodgewindows")
 
     def pictures():
         """Wallpapers and the accent color."""
@@ -494,7 +509,7 @@ def main():
         check("A theme can be chosen with the keyboard, and only Enter chooses", early.startswith("* plume") and rc == 0, f"{early}, then {out}")
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop dock-hiding; ls ~/.local/share/wallpapers | wc -l")
-        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "none", "1"], out.replace("\n", " "))
+        check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "dodgewindows", "1"], out.replace("\n", " "))
         vm.settle(20 * SLOW)
         falcon = sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=20, right=72, top=1010, bottom=1066))
         check("The falcon in the bar has the color of the theme again", falcon > 100, f"{falcon} pixels")

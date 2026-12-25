@@ -32,6 +32,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QSGImageNode>
+#include <QSGRectangleNode>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
@@ -193,6 +194,8 @@ static Qt::Edge edgeOf(const QWindow *bar)
 //   the applications does, for all of them. Plasma leaves out the gap below a floating bar, because its own bars
 //   go to the edge when a window comes near.
 // - Where the bar hides, all pieces come when one is used or the pointer touches the edge anywhere, and go together.
+// - With "dodgewindows" the bar gives way only to a window of full size, see hook 0640 for Panel.qml. Until then it keeps
+//   its room free, which Plasma doesn't do in that mode.
 // - The applications learn how much space there is until the next piece.
 class Room : public QQuickItem
 {
@@ -206,6 +209,7 @@ public:
         : QQuickItem(parent)
     {
         s_all.append(this);
+        setFlag(ItemHasContents);
         // As long as Plasma waits before it hides a bar
         m_leave.setInterval(500);
         m_touch.setInterval(1200);  // for the pointer to arrive on the bar
@@ -258,7 +262,8 @@ protected:
             m_bar = data.window && data.window->inherits("PanelView") ? data.window : nullptr;
             if (m_bar) {
                 connect(LayerShellQt::Window::get(m_bar), &LayerShellQt::Window::exclusionZoneChanged, this, &Room::keep);
-                QMetaObject::invokeMethod(this, &Room::keep, Qt::QueuedConnection);     // when the gap is known
+                connect(m_bar, SIGNAL(visibilityModeChanged()), this, SLOT(follow()));
+                QMetaObject::invokeMethod(this, &Room::follow, Qt::QueuedConnection);     // when the gap and the bar's content are known
                 m_bar->installEventFilter(this);
                 for (auto changed : {&QWindow::xChanged, &QWindow::yChanged, &QWindow::widthChanged, &QWindow::heightChanged}) {
                     connect(m_bar, changed, this, &Room::tellSpace);
@@ -273,6 +278,19 @@ protected:
     {
         QQuickItem::geometryChange(now, before);
         measure();
+    }
+
+    // KWin hears about the room with the bar's next picture, and there is none as long as nothing in it changes.
+    // So this changes one pixel that nobody can see.
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override
+    {
+        auto node = static_cast<QSGRectangleNode *>(old);
+        if (!node) {
+            node = window()->createRectangleNode();
+            node->setRect(0, 0, 1, 1);
+        }
+        node->setColor(QColor(0, 0, 0, node->color().alpha() == 1 ? 2 : 1));
+        return node;
     }
 
     bool eventFilter(QObject *object, QEvent *event) override
@@ -293,6 +311,36 @@ protected:
             break;
         }
         return QQuickItem::eventFilter(object, event);
+    }
+
+private Q_SLOTS:
+    void follow()
+    {
+        const QList<QQuickItem *> items = m_bar ? m_bar->contentItem()->childItems() : QList<QQuickItem *>();
+        const auto content = std::find_if(items.begin(), items.end(), [](QQuickItem *item) { return item->property("touchingWindow").isValid(); });
+        m_content = content == items.end() ? nullptr : *content;
+        if (m_content) {
+            connect(m_content, SIGNAL(touchingWindowChanged()), this, SLOT(keep()), Qt::UniqueConnection);
+        }
+        keep();
+    }
+
+    void keep()
+    {
+        if (!m_bar) {
+            return;
+        }
+        auto bar = LayerShellQt::Window::get(m_bar);
+        const bool gives = m_bar->property("visibilityMode").toInt() == 2;      // PanelView::DodgeWindows
+        // 0: the bar hides or lets windows go below it.
+        const bool free = gives ? m_content && !m_content->property("touchingWindow").toBool() : bar->exclusionZone() > 0;
+        const int room = m_gap < 0 ? -1 : free ? m_bar->property("thickness").toInt() + m_gap : 0;
+        if (bar->exclusionZone() != room) {
+            bar->setExclusiveZone(room);
+            update();
+            // Now: a bar that has just gone gets no more time to draw from KWin.
+            QCoreApplication::postEvent(m_bar, new QEvent(QEvent::UpdateRequest));
+        }
     }
 
 private:
@@ -337,19 +385,6 @@ private:
         }
     }
 
-    void keep()
-    {
-        if (!m_bar) {
-            return;
-        }
-        auto bar = LayerShellQt::Window::get(m_bar);
-        // 0: the bar hides or lets windows go below it.
-        const int room = m_gap < 0 ? -1 : bar->exclusionZone() > 0 ? m_bar->property("thickness").toInt() + m_gap : bar->exclusionZone();
-        if (bar->exclusionZone() != room) {
-            bar->setExclusiveZone(room);
-        }
-    }
-
     static void tellSpace()
     {
         for (Room *room : std::as_const(s_all)) {
@@ -383,6 +418,7 @@ private:
 
     static inline QList<Room *> s_all;
     QPointer<QQuickWindow> m_bar;
+    QPointer<QQuickItem> m_content;     // the root of Panel.qml
     QTimer m_leave, m_touch;
     int m_gap = -1, m_space = 0;
     bool m_pointer = false, m_called = false;

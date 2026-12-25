@@ -94,7 +94,7 @@ class Appearance(Page):
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
         self.snap.control.chosen.connect(self.set_snap)
-        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel autohide", lambda on: run(TOOL, "dock-hiding", "autohide" if on else "none"))
+        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge. When off, it hides only below a window of full size.", "panel autohide", lambda on: run(TOOL, "dock-hiding", "autohide" if on else "dodgewindows"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
         self.dock = look.row("Place of the bar", "It has your apps, the clock and the status icons.",
                              Segments((("left", "Left"), ("bottom", "Bottom"), ("right", "Right"))), words="panel taskbar launcher bar")

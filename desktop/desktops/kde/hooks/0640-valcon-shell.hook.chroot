@@ -58,9 +58,39 @@ replace(shell / "views/Desktop.qml", lambda text: text.replace(
 # Meanwhile the empty part of the bar is marked, but not as loud as an open application.
 replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
 
-# The bar's pieces keep their place and their shape when a window comes near.
-replace(shell / "views/Panel.qml", lambda text: text.replace(
-    "readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"))
+# The bar's pieces keep their place and their shape when a window comes near. With "dodgewindows" the whole bar gives way
+# while the window in front has the full size, not each piece to whatever stands in it. See Room in system/system.cpp.
+def give_way(text):
+    for old, new in (
+            ("readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"),
+            ("    property bool touchingWindowDirect: visibleWindowsModel.count > 0\n", """    readonly property bool dodge: panel.visibilityMode === Panel.Global.DodgeWindows
+    property bool touchingWindowDirect: dodge ? fullInFront : visibleWindowsModel.count > 0
+    property bool fullInFront: false
+    onDodgeChanged: look()
+    function look() {
+        let front = -1, full = false;
+        for (let i = 0; dodge && i < visibleWindowsModel.count; ++i) {
+            const window = visibleWindowsModel.makeModelIndex(i);
+            const order = visibleWindowsModel.data(window, TaskManager.AbstractTasksModel.StackingOrder) ?? -1;
+            if (order > front) {
+                front = order;
+                full = visibleWindowsModel.data(window, TaskManager.AbstractTasksModel.IsMaximized) === true;
+            }
+        }
+        fullInFront = full;
+    }
+"""),
+            ("        filterByScreen: false\n        filterByRegion: TaskManager.RegionFilterMode.Intersect\n", """        onDataChanged: root.look()
+        onCountChanged: root.look()
+        filterByScreen: root.dodge
+        filterByRegion: root.dodge ? TaskManager.RegionFilterMode.Disabled : TaskManager.RegionFilterMode.Intersect
+""")):
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+replace(shell / "views/Panel.qml", give_way)
 
 # In Arabic and Hebrew too the falcon stands at the left end of the bar: Plasma would turn each piece around
 # but leave it at its side, and the falcon would be beside the clock.

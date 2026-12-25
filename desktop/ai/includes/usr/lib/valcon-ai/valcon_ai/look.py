@@ -76,7 +76,7 @@ def describe():
     words = {"theme": ", ".join(f"{n} ({d})" for n, d in THEMES.items()), "accent": "a colour name or #RRGGBB, or default",
              "wallpaper": "a theme name, or the full path of the user's own picture", "text-size": "a number like 12, bigger or smaller",
              "dock": "bottom, left, right (the bar with the apps, the clock and the status icons, also called taskbar or panel)",
-             "dock-hiding": "never, always, when-covered (hides that bar)",
+             "dock-hiding": "never, always, when-covered (hides that bar; when-covered: only below a window of full size)",
              "tiling": "on, off (snaps windows side by side)", "gaps": "pixels", "workspaces": "1 to 10",
              "settings": "opens a page: " + ", ".join(PAGES)}
     text = " ".join(f"{name}: {words[name]}." for name in settings() if name in words) + " reset, undo: empty."
