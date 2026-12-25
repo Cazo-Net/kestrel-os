@@ -291,7 +291,8 @@ class Window(hub.Hub, QMainWindow):
             return {"key": f"windows:{key}", "name": name, "summary": summary, "about": about, "icon": icon, "launch": "", "kind": "desktop-application",
                     "categories": "", "shots": "", "offers": [{"source": "windows", "ref": key, "maker": "", "license": "", "free": None, "verified": None,
                                                               "homepage": "", "version": ""}]}
-        return [*(one(app.key, app.name, "A program for Windows", str(app.icon(app.first)) if app.icon(app.first).exists() else "") for app in for_windows.apps()),
+        return [*(one(app.key, app.name, "A program for Windows" if app.known.get("programs") or app.known.get("alone") else "Its installer added no program",
+                      str(app.icon(app.first)) if app.icon(app.first).exists() else "") for app in for_windows.apps()),
                 one("support", "Windows support", "Runs programs for Windows", WINDOWS_ICON, "Removing it also removes your programs for Windows with their settings. "
                     "Your folder “Windows” stays.")]
 
@@ -1000,9 +1001,7 @@ class Window(hub.Hub, QMainWindow):
         if o["source"] == "flathub":
             self.run(Job([*WORKER, "launch", o["ref"]], then=lambda job: self.launched(job, item, o)))
         elif o["source"] == "windows":
-            app = for_windows.App(o["ref"])
-            here = app.known.get("programs") or app.known.get("alone")
-            QProcess.startDetached(*self.apart(*WINDOWS, *(["start", app.key, str(app.first)] if here else ["open", app.known.get("file", "")])))
+            QProcess.startDetached(*self.apart(*WINDOWS, "start", o["ref"], str(for_windows.App(o["ref"]).first)))
         elif o["source"] == "file":
             self.run_linux(item.name, "start", o["ref"])
         else:

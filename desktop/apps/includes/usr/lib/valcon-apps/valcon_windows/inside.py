@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out. At the end, so that nothing in it hides a part of Python
 import keyboard
@@ -246,6 +247,20 @@ def running():
     return found
 
 
+def folded(name):
+    """The same for capital and small letters. Wine makes the name of a window's program small in its own way, which differs for letters such as "İ"."""
+    return "".join(letter for letter in unicodedata.normalize("NFKD", os.fsdecode(name)) if not unicodedata.combining(letter)).casefold()
+
+
+def runs_here(name, number):
+    """True if this process is the program of that name behind this seal. Each app has a seal of its own, and all of them count from 1."""
+    place, names = pathlib.Path(f"/proc/{number}"), set()
+    with contextlib.suppress(OSError):
+        names.add((place / "cmdline").read_bytes().partition(b"\0")[0].rpartition(b"\\")[2])
+        names |= {line.rpartition(b"/")[2] for line in (place / "maps").read_bytes().splitlines() if b"/" in line}   # it may have been started with other words
+    return bool(name) and folded(name) in map(folded, names)
+
+
 class Screen:
     """Which windows are open, asked from the X server."""
 
@@ -271,9 +286,18 @@ class Screen:
         return found
 
     def windows(self):
-        """Those of programs for Windows. Their class is the name of the program's file."""
-        told = self.ask(self.root, b"_NET_CLIENT_LIST")
-        return {w for w in struct.unpack(f"{len(told) // 8}L", told) if b".exe" in self.ask(ctypes.c_ulong(w), b"WM_CLASS").lower()}
+        """All that are open, the topmost last. Of each the name of its program's file, as Wine tells it, and the number of its process."""
+        told, found = self.ask(self.root, b"_NET_CLIENT_LIST_STACKING"), {}
+        for window in struct.unpack(f"{len(told) // 8}L", told):
+            name, number = (self.ask(ctypes.c_ulong(window), what) for what in (b"WM_CLASS", b"_NET_WM_PID"))
+            found[window] = name.partition(b"\0")[0], int.from_bytes(number[:4], sys.byteorder)
+        return found
+
+    def to_front(self, window):
+        """Ask the desktop for it, as its task bar does."""
+        event = (ctypes.c_long * 24)(33, 0, 0, 0, window, self.x.XInternAtom(self.display, b"_NET_ACTIVE_WINDOW", 0), 32, 2)   # 33: ClientMessage, 2: the user wants it
+        self.x.XSendEvent(self.display, self.root, 0, ctypes.c_long(3 << 19), ctypes.byref(event))   # to who manages the windows
+        self.x.XFlush(self.display)
 
     def scale(self):
         found = re.search(rb"^Xft\.dpi:\s*(\d+)", self.ask(self.root, b"RESOURCE_MANAGER"), re.M)
@@ -295,6 +319,12 @@ class Starter:
     def windows(self):
         with self.lock:
             return self.screen.windows()
+
+    def to_front(self):
+        """Show the window of this app that was used last. Wine doesn't tell the desktop when a program wants that, and it can lie behind all others."""
+        with self.lock:
+            if own := [window for window, of in self.screen.windows().items() if runs_here(*of)]:
+                self.screen.to_front(own[-1])
 
     def look_of_text(self):
         """Large text on a sharp screen, as everywhere else in Valcon."""
@@ -327,8 +357,9 @@ class Starter:
 
     def attempt(self, command, environment, folder, worked, console=False):
         """Start it. "worked" if it showed a window or ran for a while, "quiet" if it ended at once without an error, and else nothing.
-        self.crashed says whether it crashed without ever showing a window."""
+        self.crashed says whether it crashed without ever showing a window. The screen also shows the windows of other apps, which say nothing about this one."""
         before, others, began, seen, asked = self.windows(), running(), time.monotonic(), False, False
+        again, before = any(runs_here(*of) for of in before.values()), set(before)
         since, ended, self.crashed = LOG.stat().st_size, None, False
         if self.drawn_by_the_processor():
             environment = {"QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu", **environment}
@@ -336,9 +367,12 @@ class Starter:
             program = subprocess.Popen(command, cwd=folder, env={**os.environ, **NET_WAY, **environment}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
             # Many programs only start another one and end.
             while program.poll() is None or not seen and running() - others:
-                if not seen and self.windows() - before:
-                    seen = True
-                    worked()
+                if not seen:
+                    now = self.windows()
+                    if any(runs_here(*of) for window, of in now.items() if window not in before):
+                        seen = True
+                        worked()
+                    before &= now.keys()   # a new window can get the number of one that closed
                 if seen and not asked and (lacks := self.lacks_net()):   # an installer often opens its program at the end
                     asked = True
                     self.get_net(lacks, late=True)
@@ -355,7 +389,9 @@ class Starter:
                         break
                 time.sleep(.3)
         lasted = time.monotonic() - began
-        if seen or before or lasted > LATE:   # with a window open, a second start only tells the first one
+        if again and not seen:   # with a window open, a second start only tells the first one
+            self.to_front()
+        if seen or again or lasted > LATE:
             return "worked"
         self.crashed = bool(CRASHED.search(log_end(since)))   # the window that Wine shows about a crash can stay longer than EARLY
         if lasted > EARLY and not self.crashed:

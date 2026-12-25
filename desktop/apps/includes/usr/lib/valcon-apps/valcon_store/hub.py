@@ -218,12 +218,13 @@ class Hub:
         page.drop = Drop(self.choose_file, self.choose_folder)
         page.add(8, self.title("Hub", large=True), 4, self.note("Pick a program or a game for Windows, or an app for Linux that came as a file. "
                                                                 "Valcon finds out how it runs, gets what is missing and opens it, apart from your files."), 14, page.drop)
-        now, failed = self.hub_now(), self.hub_failed()
+        now = self.hub_now()
+        failed = [row for row in self.hub_failed() if not any((row[0], row[1].key) == (side, key) for side, key, *_ in now)]   # one that is tried again has its line above
         page.rows, page.failed = {}, [(side, app.key, kept["time"]) for side, app, kept in failed]
         if now:
             page.add(26, self.title("Now"), 4)
             for side, key, name, words, part in now:
-                row = page.rows[side, key] = Row(self.hub_icon(side, key), name, words, look.Pill("Stop", lambda side=side, key=key: self.stop_start(side, key)))
+                row = page.rows[side, key] = Row(self.hub_icon(side, key), name, words, look.Pill("Stop", lambda side=side, key=key: self.stop_start(side, key), wary=True))
                 row.say(name, words, part)
                 page.add(row)
         if failed:
@@ -231,12 +232,12 @@ class Hub:
             for side, app, kept in failed:
                 name = ui.plain(app.name, 60)
                 title, text = ui.plain(kept["title"], 120), ui.plain(kept["text"], 400)
-                again = [look.Pill("Try again", lambda file=kept["file"]: self.pick(file))] if kept["file"] and os.path.isfile(kept["file"]) else []
+                again = [look.Pill("Try again", lambda file=kept["file"]: self.pick(file), wary=True)] if kept["file"] and os.path.isfile(kept["file"]) else []
                 page.add(Row(self.hub_icon(side, app.key), title if name in title else name, text if name in title else f"{title}. {text}", *again,
-                             look.Pill("Forget", lambda side=side, key=app.key: self.forget(side, key))))
+                             look.Pill("Forget", lambda side=side, key=app.key: self.forget(side, key), wary=True)))
         mine = sorted((a for a in self.windows if a["offers"][0]["ref"] != "support"), key=lambda a: a["name"].lower())
         page.add(26, self.title("Your programs and games"), 2)
-        page.add(self.note("Each has its place in the Start menu too." if mine else "What you open here stays in this list, and gets its place in the Start menu."), 8)
+        page.add(self.note("Programs have their place in the Start menu too." if mine else "What you open here stays in this list, and gets its place in the Start menu."), 8)
         page.mine = self.grid(page, mine)
         if shops := self.catalog.by_keys(GAME_SHOPS):
             page.add(26, self.title("Games from Steam and other shops"), 2)

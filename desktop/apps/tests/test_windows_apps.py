@@ -4,6 +4,7 @@
 Needs bubblewrap, a display and Linux 6.12. Wine is played by a script here, so nothing is downloaded: the seal, the order of the
 tries and what is written down are real. What real programs do has to be tried in a virtual machine.
 """
+import ctypes
 import errno
 import io
 import json
@@ -36,8 +37,27 @@ from valcon_apps import addon, progress
 from valcon_apps.addon import Problem
 from valcon_windows import apps, guard, inside, look, seal, support
 
+SHOW = r'''
+def show(name, number):
+    """Open a window, say about it what Wine says, and list it as the desktop does. It is there as long as what this returns."""
+    import ctypes
+    x, long = ctypes.CDLL("libX11.so.6"), ctypes.c_ulong
+    x.XOpenDisplay.restype, x.XInternAtom.restype, x.XDefaultRootWindow.restype, x.XCreateSimpleWindow.restype = ctypes.c_void_p, long, long, long
+    screen = ctypes.c_void_p(x.XOpenDisplay(None))
+    root, kind, many, rest, listed = x.XDefaultRootWindow(screen), long(), long(), long(), ctypes.POINTER(long)()
+    atom = lambda what: long(x.XInternAtom(screen, what, 0))
+    x.XGetWindowProperty(screen, long(root), atom(b"_NET_CLIENT_LIST_STACKING"), long(0), long(999), 0, long(0), *map(ctypes.byref, (kind, ctypes.c_int(), many, rest, listed)))
+    while (window := x.XCreateSimpleWindow(screen, long(root), 0, 0, 9, 9, 0, long(0), long(0))) in listed[:many.value]:
+        pass   # no desktop takes the closed ones off the list here, and one with such a number would not be new
+    for of, what, kind, size, add, value in ((window, b"WM_CLASS", 31, 8, 0, f"{name}\0{name}\0".encode()), (window, b"_NET_WM_PID", 6, 32, 0, (long * 1)(number)),
+                                             (root, b"_NET_CLIENT_LIST_STACKING", 33, 32, 2, (long * 1)(window))):
+        x.XChangeProperty(screen, long(of), atom(what), long(kind), size, add, value, len(value))
+    x.XSync(screen, 0)
+    return lambda: x.XCloseDisplay(screen)
+'''
 WINE = r'''#!/usr/bin/python3 -I
 """Plays Wine. What it does depends on the name of the program."""
+''' + SHOW + r'''
 import os, pathlib, socket, struct, subprocess, sys, time
 home, words = pathlib.Path(os.environ["HOME"]), sys.argv[1:]
 drive = home / ".wine/drive_c"
@@ -69,6 +89,11 @@ if "setup" in name or "later" in name:
     menu.mkdir(parents=True, exist_ok=True)
     for entry in ("Good App", "Uninstall Good App", "Evil\nExec=touch x\n[Desktop Action a]"):
         (menu / f"{entry}.lnk").write_bytes(b"L\0\0\0" + bytes(72))
+    sys.exit()
+if "shown" in name and not os.path.exists("/tmp/shown"):   # a second start behind the same seal only tells the first one
+    held = __import__("mmap").mmap(os.open(words[-1], os.O_RDONLY), 0, prot=1)   # as Wine holds it
+    open("/tmp/shown", "w"); show(name.lower(), os.getpid()); time.sleep(1)
+elif "shown" in name:
     sys.exit()
 if "quiet" in name:
     sys.exit()
@@ -461,7 +486,7 @@ class TestInside(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             place = pathlib.Path(folder)
             starter = inside.Starter.__new__(inside.Starter)
-            starter.windows, starter.drawn_by_the_processor = set, lambda: False
+            starter.windows, starter.drawn_by_the_processor = dict, lambda: False
             crash = "echo 'wine: Unhandled stack overflow at address 1 (thread 2), starting debugger...'"
             with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "EARLY", .5), mock.patch.object(inside, "LEFT", .5), \
                     mock.patch.object(inside, "running", set):
@@ -485,6 +510,32 @@ class TestInside(unittest.TestCase):
                 self.assertIsNone(helper.poll())
                 helper.kill()
                 helper.wait()
+
+    def test_only_its_own_windows_count(self):
+        """The screen shows the windows of all apps. Behind each seal the processes are counted from 1 again, so their numbers alone say nothing."""
+        with tempfile.TemporaryDirectory() as folder:
+            place = pathlib.Path(folder)
+            (place / "Mapped.exe").write_bytes(bytes(5000))
+            # As Wine runs a program: its file is mapped, and the first word is what it was started with. Many installers go on as a .tmp file.
+            code = "import mmap, os, time; held = mmap.mmap(os.open(os.listdir()[0], os.O_RDONLY), 0, prot=mmap.PROT_READ); print(flush=True); time.sleep(60)"
+            process = subprocess.Popen(["C:\\is-1.tmp\\İΟΔΟΣ Ü.tmp", "-c", code], executable=sys.executable, cwd=folder, stdout=subprocess.PIPE)
+            self.addCleanup(lambda: (process.kill(), process.communicate()))
+            process.stdout.readline()
+            own, other = ("İοδοσ ü.tmp".encode(), process.pid), (b"other.exe", process.pid)   # small letters as Wine 11 makes them
+            self.assertEqual([inside.runs_here(*of) for of in (own, (b"mapped.exe", process.pid), other, (b"", process.pid), (own[0], 1), (own[0], 0))],
+                             [True, True, False, False, False, False])
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.drawn_by_the_processor, starter.to_front = lambda: False, mock.Mock()
+            with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "running", set), mock.patch.object(inside.Starter, "lacks_net", lambda _self: None):
+                inside.LOG.touch()
+                for before, *later, end in (({1: other}, "quiet"), ({}, {1: other}, "quiet"), ({1: own}, "worked"), ({}, {1: own}, "worked"),
+                                            ({1: other}, {1: other, 2: own}, "worked"), ({1: other}, {}, {1: own}, "worked")):   # the last one got the number of one that closed
+                    with self.subTest(before=before, later=later):
+                        shown, said = iter([before, *later]), []
+                        starter.windows = lambda: next(shown, [before, *later][-1])
+                        self.assertEqual(starter.attempt(["sleep", ".7"], {}, folder, lambda: said.append(1)), end)
+                        self.assertEqual(len(said), int(any(own in windows.values() for windows in later)))
+            starter.to_front.assert_called_once_with()   # for the second start of what is open
 
     def test_fonts_that_valcon_adds_are_listed(self):
         """Wine leaves a font in its own folder out of the list that newer programs read. Without it, Chromium drew every letter slanted."""
@@ -943,6 +994,30 @@ class TestSeal(Base):
         apps.remove_all()
         self.assertFalse(support.PLACE.exists())
 
+    def test_a_window_of_another_app(self):
+        """It says nothing about this one, though a process with its number runs behind this seal too."""
+        exec(SHOW, functions := {})
+        self.addCleanup(functions["show"]("other.exe", 2))
+        apps.open_file(self.file("quiet.exe"))
+        self.assertEqual([title for title, *_ in self.told], ["quiet closed again"])
+        self.told.clear()
+        apps.open_file(path := self.file("shown quiet.exe"))   # this one ends as soon, but has shown its own
+        self.assertEqual((self.told, apps.of_file(path).known["worked"]), ([], True))
+
+    def test_a_second_start_shows_the_window(self):
+        """Wine doesn't tell the desktop that a program wants to be in front, and its window could lie behind all others."""
+        screen, event = inside.Screen(), (ctypes.c_long * 24)()
+        screen.x.XSelectInput(screen.display, screen.root, ctypes.c_long(1 << 19))   # what the desktop is asked for
+        first = threading.Thread(target=apps.open_file, args=(path := self.file("shown slow.exe"),))
+        first.start()
+        self.at_step(look.key(path), "open")
+        self.assertEqual(apps.open_file(path), 0)
+        end = time.monotonic() + 20
+        while not screen.x.XCheckTypedEvent(screen.display, 33, ctypes.byref(event)) and time.monotonic() < end:
+            time.sleep(.05)
+        self.assertEqual((list(screen.windows()), event[7]), ([event[4]], 2))
+        first.join(20)
+
     def test_the_user_chooses_proton(self):
         self.add_proton()
         path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
@@ -1079,6 +1154,18 @@ class TestSeal(Base):
         path.write_bytes(path.read_bytes() + b"x")
         with self.assertRaisesRegex(Problem, "replaced"):
             apps.start(app.key, 0)
+        path.unlink()
+        with self.assertRaisesRegex(Problem, "not here any more"):
+            apps.start(app.key, 0)
+
+    def test_an_installer_that_added_nothing(self):
+        """The user cancelled it. "Open" on its card runs it once more, and says so if its file is gone."""
+        path = self.file("shown install.exe", product="Good Paint 1.0")
+        apps.open_file(path)
+        app = apps.of_file(path)
+        self.assertEqual(([title for title, *_ in self.told], app.known["programs"], list(apps.MENU.iterdir())), (["Good Paint 1.0 has added no program"], [], []))
+        apps.start(app.key, 0)
+        self.assertEqual([title for title, *_ in self.told], ["Good Paint 1.0 has added no program"] * 2)
         path.unlink()
         with self.assertRaisesRegex(Problem, "not here any more"):
             apps.start(app.key, 0)
