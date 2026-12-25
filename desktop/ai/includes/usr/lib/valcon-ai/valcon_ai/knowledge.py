@@ -29,6 +29,7 @@ INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
 THIS = re.compile(r"\b(?:it|its|that|this|these|those|they|them|one|ones|there|instead|else)\b", re.I)  # points back
 PACKAGE = re.compile(r"(?!package)[a-z0-9][a-z0-9.+-]+")  # not an option, and not NAME or package-name
 COMMAND = re.compile(r"(?<![\w/.@-])valcon-[a-z]+(?:-[a-z]+)*(?![\w-]*\.\w)(?![\w-])")  # not a file, a service or a computer
+WORD = re.compile(r"(?<![\w/.@-])(valcon-[a-z]+(?:-[a-z]+)*) ([a-z]{2}[a-z-]*)(?![\w./])")
 CVE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I)
 
 
@@ -248,12 +249,19 @@ def unknown(answer, folder=FOLDER, seen=""):
     for name in dict.fromkeys(COMMAND.findall(answer)):
         if name not in commands and not shutil.which(name, path=sandbox.PATH):
             said.append(f"there is no command {name}")
+    # A word after a command that the documentation has many words for, such as "valcon-ai encrypt-disk"
+    code = re.findall(r"`+([^`]+)`+", answer) + re.findall(r"^\s*(?:[-*] |\d+\. |\$ )?(sudo apt(?:-get)? [a-z0-9.+ -]+?)\.?\s*$", answer, re.M)
+    options = {}
+    for name, word in WORD.findall(text):
+        options.setdefault(name, set()).add(word)
+    for name, word in dict.fromkeys(found for c in code for found in WORD.findall(c)):
+        if len(options.get(name, ())) >= 5 and word not in options[name] and not re.search(rf"\b{word}\b", seen):
+            said.append(f"Valcon's documentation has no {name} {word}")
     listed = {keys(k) for k in SHORTCUT.findall(text)}
     for shortcut in dict.fromkeys(SHORTCUT.findall(answer)) if sections(folder) else []:
         if keys(shortcut) not in listed:
             said.append(f"{shortcut} is not in Valcon's list of shortcuts (Meta+/ shows it)")
     # Only in a command are the words after "install" sure to be packages. A sentence may go on after them.
-    code = re.findall(r"`+([^`]+)`+", answer) + re.findall(r"^\s*(?:[-*] |\d+\. |\$ )?(sudo apt(?:-get)? [a-z0-9.+ -]+?)\.?\s*$", answer, re.M)
     wanted = [n for c in code for names in INSTALL.findall(c) for n in re.sub(r"(?:^| )-t +\S+", "", names).split() if n not in COMMON]
     return said + [f"Debian has no package {n}" for n in missing([n for n in dict.fromkeys(wanted) if PACKAGE.fullmatch(n)][:8])]
 

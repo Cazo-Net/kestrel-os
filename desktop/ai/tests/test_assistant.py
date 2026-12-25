@@ -1054,6 +1054,8 @@ class SettingsTest(unittest.TestCase):
                                  ("can I install powershell", "valcon install powershell"),
                                  ("whats the ctrl alt del of this thing, my program hangs", r"Meta\+Shift\+Q"),
                                  ("Win+Shift+S works, but where is the picture?", "Pictures/Screenshots"),
+                                 ("inspector found nothing in an exe from a mail, can I open it?", "does not mean that a file is safe"),
+                                 ("can I turn on disk encryption later", "cannot be switched on later"),
                                  ("How do I confirm a SQL injection?", "sqlmap -r")):
             with self.subTest(question):
                 self.assertRegex(knowledge.lookup(question, folder), answer)
@@ -1094,6 +1096,8 @@ class SettingsTest(unittest.TestCase):
                                   ("`apt install -t trixie-backports htop`", []),
                                   ("sudo apt-get install --no-install-recommends foo", ["Debian has no package foo"]),
                                   ("See valcon-privacy-watch.service, valcon-notes.txt and valcon-laptop.local.", []),
+                                  ("Run `valcon-ai change-disk-encryption`.", ["Valcon's documentation has no valcon-ai change-disk-encryption"]),
+                                  ("Run `valcon-ai model get large`, `sudo valcon-undo back 3` or `valcon-ai NAME`.", []),
                                   ("Run valcon-back.", ["there is no command valcon-back"]),
                                   ("```\nsudo apt install htop nvidia-gaming-suite\n```", ["Debian has no package nvidia-gaming-suite"])):
                 with self.subTest(answer):

@@ -120,6 +120,12 @@ computer with at least 8 GB. With less than 4.7 GB free it says so and does not 
 
 Real-model results are in `tests/results/`:
 
+- `questions-before-after.json`, 25 December 2026: 36 everyday questions about Valcon, games and security work, asked once of the
+  assistant as it was in the image of 24 December and once with the documentation. Nobody who worked on the change had read
+  the questions; the patterns of three had been seen in a log. One judge, itself an AI model, read the answers without knowing which
+  was which: right 3 before and 15 after, partly right 5 and 9, wrong 28 and 12. The first word came after 25 seconds before and 17
+  after, the whole answer after 53 and 37 (medians). The worst answers, such as calling a program from a mail safe, were
+  repaired afterwards. After that only a few of the questions were asked again, so there is no newer count.
 - `model-results.json`: 17 questions with the scanners installed, including a scan, a finding and a report. 15
   passed on the full run and 2 when asked again after a fix. In one passing answer it named a package that
   Debian does not have.
