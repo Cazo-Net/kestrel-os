@@ -870,12 +870,12 @@ class Scroll(QScrollArea):
         self.setWidget(page)
         self.viewport().setAutoFillBackground(False)
         page.setAutoFillBackground(False)
-        self.bar = QScrollBar(Qt.Orientation.Vertical, self)
-        self.bar.hide()
+        self.over = QScrollBar(Qt.Orientation.Vertical, self)
+        self.over.hide()
         inner = self.verticalScrollBar()
         inner.rangeChanged.connect(self.place_bar)
-        inner.valueChanged.connect(self.bar.setValue)
-        self.bar.valueChanged.connect(inner.setValue)
+        inner.valueChanged.connect(self.over.setValue)
+        self.over.valueChanged.connect(inner.setValue)
         QApplication.instance().focusChanged.connect(self.keep_in_sight)
 
     def keep_in_sight(self, before, now):
@@ -885,14 +885,14 @@ class Scroll(QScrollArea):
             self.ensureWidgetVisible(now, 0, 30)
 
     def place_bar(self):
-        inner, wide = self.verticalScrollBar(), self.bar.sizeHint().width()
-        self.bar.setRange(inner.minimum(), inner.maximum())
-        self.bar.setPageStep(inner.pageStep())
-        self.bar.setSingleStep(inner.singleStep())
-        self.bar.setValue(inner.value())
-        self.bar.setVisible(inner.maximum() > 0)
-        self.bar.setGeometry(self.width() - wide, 0, wide, self.height())
-        self.bar.raise_()
+        inner, wide = self.verticalScrollBar(), self.over.sizeHint().width()
+        self.over.setRange(inner.minimum(), inner.maximum())
+        self.over.setPageStep(inner.pageStep())
+        self.over.setSingleStep(inner.singleStep())
+        self.over.setValue(inner.value())
+        self.over.setVisible(inner.maximum() > 0)
+        self.over.setGeometry(self.width() - wide, 0, wide, self.height())
+        self.over.raise_()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
