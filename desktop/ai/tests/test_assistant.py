@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "includes"
 ROOT = ROOT if ROOT.is_dir() else pathlib.Path("/")  # inside the image
 sys.path.insert(0, str(ROOT / "usr/lib/valcon-ai"))
 
-from valcon_ai import chat as chat_module, cli, config, knowledge, library, logs, look, model, sandbox, system, text, tools  # noqa: E402
+from valcon_ai import chat as chat_module, cli, config, knowledge, library, logs, look, model, program, sandbox, system, text, tools  # noqa: E402
 from valcon_ai.engagement import Engagement, quote  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError, Target, check_entry  # noqa: E402
 
@@ -119,6 +119,64 @@ class ToolsTest(unittest.TestCase):
         for name, tool in tools.TOOLS.items():
             with self.subTest(name), self.assertRaises((ScopeError, tools.ToolError)):
                 self.build(name, ["-config=/tmp/x"])
+
+    def test_a_programs_header_and_speed(self):
+        def build(name, target, *options, header="X-Bug-Bounty: me", rate=5):
+            with mock.patch.object(program, "no_header", lambda: ["-et", "left-out"]):
+                return tools.build(name, [target], options, scope(), "/tmp/list", 50, program.Rules(header, rate))[0]
+        for name, tool in tools.TOOLS.items():
+            if name == "fingerprintx":
+                continue
+            with self.subTest(name):
+                argv = build(name, "example.com")
+                self.assertEqual("X-Bug-Bounty: me" in argv, bool(tool.web))
+                if tool.web:
+                    self.assertEqual(argv[argv.index("X-Bug-Bounty: me") - 1], tool.web)
+                if name == "nuclei":
+                    self.assertEqual(argv[argv.index("-rl"):][:4], ["-rl", "1", "-rld", "200ms"])
+                elif "{rate}" in tool.args:
+                    self.assertIn("5", argv)
+                    self.assertNotIn("50", argv)
+                    self.assertIn("50", build(name, "example.com", rate=900))  # the user's own limit is the lower one
+                self.assertNotIn(tool.web or "X-Bug-Bounty: me", build(name, "example.com", header="")[1:])
+        with self.assertRaisesRegex(tools.ToolError, "can't send the header"):
+            build("fingerprintx", "example.com:443")
+        build("fingerprintx", "example.com:443", header="")
+        self.assertIn("left-out", build("nuclei", "example.com"))
+        self.assertIn("default-login", " ".join(build("nuclei", "example.com", header="")))
+        self.assertNotIn("default-login", " ".join(self.build("nuclei", ["example.com"])[0]))
+        self.assertNotIn("left-out", build("nuclei", "example.com", header=""))
+
+    def test_testssl_leaves_out_what_cannot_send_a_header(self):
+        def build(*options):
+            return tools.build("testssl", ["example.com"], options, scope(), "/tmp/list", 50, program.Rules("X-A: b"))[0]
+        for options in ((), ("vulnerabilities",)):
+            argv = build(*options)
+            self.assertIn("-BB", argv)
+            for flag in ("-U", "-B", "--breach"):
+                self.assertNotIn(flag, argv)
+            self.assertEqual(argv[-3:], ["--reqheader", "X-A: b", "example.com"])
+        self.assertIn("-S", build())
+        self.assertNotIn("-S", build("vulnerabilities"))
+        self.assertEqual(build("protocols")[-4:], ["-p", "--reqheader", "X-A: b", "example.com"])
+
+    def test_a_speed_is_never_exceeded(self):
+        for rate in (*range(1, 101), 101, 150, 999, 1000):
+            _, number, _, every = program.pace(rate)
+            self.assertLessEqual(int(number) * 1000 / int(every.removesuffix("ms")), rate)
+            self.assertGreater(int(number) * 1000 / int(every.removesuffix("ms")), rate * .9 - 1)
+
+    def test_a_programs_rules_are_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(program.load(folder))
+            for saved, rules in (({"header": " X-A: b ", "rate": 3}, program.Rules("X-A: b", 3)), ({}, program.Rules("", 10)),
+                                 ({"rate": True}, program.Rules("", 10)), ({"rate": 5000}, program.Rules("", 10))):
+                pathlib.Path(folder, program.FILE).write_text(json.dumps(saved))
+                self.assertEqual(program.load(folder), rules)
+            for broken in ("{", "[]", '{"header": "X-A: b, X-C: d"}', '{"header": "-o /tmp/x"}'):
+                pathlib.Path(folder, program.FILE).write_text(broken)
+                with self.subTest(broken), self.assertRaises(ScopeError):
+                    program.load(folder)
 
     def test_hosts_in(self):
         found = tools.hosts_in('a.example.com [A] [203.0.113.1]\nhttps://b.example.com:8443/x [200] [Title]\n{"host":"c.example.com:22"}')
@@ -230,6 +288,26 @@ class ChatTest(unittest.TestCase):
         with mock.patch.object(cli, "confirm", confirm):
             self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
         self.assertEqual(self.e.runs(), [])
+
+    def test_a_bug_bounty_programs_rules(self):
+        rules = self.e.folder / program.FILE
+        rules.write_text('{"header": "X-Bug-Bounty: me", "rate": 5}')
+        self.answers = [True]
+        self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("at most 5 requests a second, and every web request must send the header X-Bug-Bounty: me", self.model.seen[0][0]["content"])
+        self.assertIn("at most 5 requests a second; every web request sends X-Bug-Bounty: me", " ".join(self.shown.split()))
+        self.assertIn("X-Bug-Bounty: me", self.e.runs()[0]["command"])
+
+        def confirm(_):
+            rules.write_text('{"header": "X-Bug-Bounty: other", "rate": 5}')
+            return True
+        with mock.patch.object(cli, "confirm", confirm):
+            self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("rules changed", self.model.seen[-1][-1]["content"])
+        rules.write_text("{")
+        self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("can't be read", self.model.seen[-1][-1]["content"])
+        self.assertEqual(len(self.e.runs()), 1)
 
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")

@@ -196,5 +196,5 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
 - fingerprintx can't send a program's header or limit its speed. So httpx finds the web servers first, with both, and
   fingerprintx only asks the other ports, one connection after the other. Below 10 requests a second it only tries what usually is on a port.
-- The assistant doesn't send a program's header.
-- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, and those that send a bare HTTP/1.0 request.
+- For a program, Nuclei spreads its requests evenly over each second. httpx still sends a second's requests together, so two seconds' worth can fall within one.
+- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, those that send a bare HTTP/1.0 request, and those that hide a second request in the first.
