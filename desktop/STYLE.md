@@ -178,6 +178,8 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
   power button. No name stands beside the falcon. The bar can stand at the left or right too.
 - The falcon and the mark below the active application are amber (`System.Shell.mark`, the `mark` of a
   theme). Nothing else is: buttons, switches and selections have the accent color, ivory in Plume.
+  The other themes do the same in their own hue: a strong color for the falcon alone, a pale one for
+  buttons. Light has brown buttons. An accent color that the user picks leaves the falcon as it is.
 - The Start menu opens with two columns: the pinned apps, each with what it is for, and beside them
   the user, folders and settings. "All apps" shows groups with line icons and four apps in a row. The
   search is below, beside the bar. The menu keeps its size whatever it shows.

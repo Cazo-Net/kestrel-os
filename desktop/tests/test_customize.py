@@ -38,7 +38,7 @@ class TestWindow(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.window = customize.Window(customize_pages.PAGES)
-        self.window.state |= {"theme": "dark", "wallpaper": "theme", "accent": "theme", "dock": "bottom", "dock-hiding": "dodgewindows", "bar-hiding": "none",
+        self.window.state |= {"theme": "plume", "wallpaper": "theme", "accent": "theme", "dock": "bottom", "dock-hiding": "dodgewindows", "bar-hiding": "none",
                               "tiling": "on", "gaps": 12, "workspaces": 4, "performance": "off", "sound": "on", "splash": "on"}
         self.window.show()
 
@@ -77,7 +77,7 @@ class TestWindow(unittest.TestCase):
     def test_arrow_keys_look_around_and_enter_chooses(self):
         pictures = self.open("themes").choice.tiles
         self.assertTrue(pictures[0].isChecked())
-        self.assertEqual([p.focusPolicy() == Qt.FocusPolicy.StrongFocus for p in pictures], [True] + [False] * 5)
+        self.assertEqual([p.focusPolicy() == Qt.FocusPolicy.StrongFocus for p in pictures], [True] + [False] * 6)
         pictures[0].setFocus(Qt.FocusReason.TabFocusReason)
         self.press(Qt.Key.Key_Right)
         self.press(Qt.Key.Key_Right)

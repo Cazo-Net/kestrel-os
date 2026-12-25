@@ -40,8 +40,9 @@ class Tones:
             colors.color(QPalette.ColorGroup.Active, role) for role in (Role.Window, Role.WindowText, Role.Highlight, Role.HighlightedText, Role.Base))
         self.dark = self.window.lightness() < 128
         self.loud = mix(self.text, QColor("white" if self.dark else "black"), .55)     # for large words
-        self.soft = mix(self.window, self.text, .68)
-        self.quiet = mix(self.window, self.text, .52)
+        self.soft = mix(self.window, self.text, .68 if self.dark else .74)
+        # This one can just be read well, also on a card: a contrast of 4.5 to 1
+        self.quiet = mix(self.window, self.text, .56 if self.dark else .65)
         self.top = self.over(.062) if self.dark else paper
         self.bottom = self.over(.026) if self.dark else mix(paper, self.window, .3)
         self.edge = self.over(.115 if self.dark else .14)

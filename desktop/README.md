@@ -390,7 +390,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `art/` | Logo and icons, as SVG |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
-build again. Window frames, icons and panels take their colors from the theme, so they
+build again. `accent` is for buttons and selections, and `mark` for the falcon and the open windows in
+the bar. Window frames, icons and panels take their colors from the theme, so they
 need no change.
 
 To give an application a shortcut, put `X-KDE-Shortcuts=Meta+Y` in its `.desktop` file and a
