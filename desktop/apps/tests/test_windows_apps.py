@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 import zlib
 from unittest import mock
 
@@ -43,6 +44,14 @@ if "only7" in name:
     sys.exit(0 if (home / "version").exists() and (home / "version").read_text() == "win7" else 1)
 if "lonely" in name:
     print("0024:err:module:import_dll Library help.dll (which is needed by L\"Z:\\\\x.exe\") not found", file=sys.stderr); sys.exit(53)
+if "made for" in name and not os.path.exists("/dotnet/x64/host/fxr/" + ("8.0.34" if " 8" in name else "10.0.16")):
+    print("0024:err:eventlog:ReportEventW L\"https://aka.ms/dotnet-core-applaunch?framework=Microsoft.NETCore.App&framework_version="
+          + ("8" if " 8" in name else "9") + ".0.0&arch=x64&rid=win-x64&os=win10\\n\"", file=sys.stderr); sys.exit(131)
+if "portable" in name:
+    for file in ("Good Portable/Good.exe", "Good Portable/App/larger.exe"):
+        (pathlib.Path(words[-1]).parent / file).parent.mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(words[-1]).parent / file).write_bytes(bytes(len(file)))
+    sys.exit()
 if "setup" in name or "later" in name:
     menu = drive / "ProgramData/Microsoft/Windows/Start Menu/Programs"
     menu.mkdir(parents=True, exist_ok=True)
@@ -264,7 +273,7 @@ class TestInside(unittest.TestCase):
     def test_icons_and_shortcuts(self):
         names = "C:\\Program Files\\A\\a.exe".encode("utf-16-le")
         link = b"L\0\0\0".ljust(20, b"\0") + struct.pack("<I", 0x40 | 0x80) + bytes(52) + struct.pack("<H", len(names) // 2) + names
-        self.assertEqual(inside.target(link), ["C:\\Program Files\\A\\a.exe"])
+        self.assertEqual(inside.target(link), ("", "C:\\Program Files\\A\\a.exe"))
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "DRIVE", pathlib.Path(folder)):
             path = pathlib.Path(folder) / "program files/a/A.EXE"
             path.parent.mkdir(parents=True)
@@ -272,6 +281,36 @@ class TestInside(unittest.TestCase):
             self.assertEqual(inside.on_disk("C:\\Program Files\\A\\a.exe"), path)
             self.assertIsNone(inside.on_disk("C:\\missing\\a.exe"))
             self.assertIsNone(inside.on_disk("D:\\a.exe"))
+            shortcut = pathlib.Path(folder) / "x.lnk"
+            for opens, document in (("C:\\Program Files\\A\\a.exe", False), ("C:\\Program Files\\A", True), ("C:\\Program Files\\A\\Help.CHM", True),
+                                    ("C:\\gone\\a.exe", False)):
+                base = opens.encode() + b"\0"
+                shortcut.write_bytes(b"L\0\0\0".ljust(20, b"\0") + struct.pack("<I", 2) + bytes(52) + struct.pack("<5I", 28 + len(base), 28, 1, 0, 28) + bytes(8) + base)
+                self.assertEqual(inside.target(shortcut.read_bytes())[0], opens)
+                self.assertEqual(inside.only_a_document(shortcut), document, opens)
+            shortcut.write_bytes(b"L")
+            self.assertFalse(inside.only_a_document(shortcut))
+
+
+class TestNet(Base):
+    def test_which_version(self):
+        for kind, wanted, versions in (("x64", 3, [8]), ("x64", 8, [8]), ("x86", 9, [8, 10]), ("x64", 11, []), ("arm64", 8, [])):
+            self.assertEqual(support.net_missing(kind, wanted), versions)
+
+    def test_its_parts_land_where_programs_look(self):
+        def package(url, checksum, target):
+            self.assertIn(checksum, support.NET["x86", 8].values())
+            self.assertRegex(url, r"^https://api\.nuget\.org/v3-flatcontainer/microsoft\.(netcore|windowsdesktop)\.app\.runtime\.win-x86/")
+            with zipfile.ZipFile(target, "w") as archive:
+                for name in ("runtimes/win-x86/lib/net8.0/A.dll", "runtimes/win-x86/native/hostfxr.dll", "LICENSE.TXT", "runtimes/win-x86/lib/../../../../evil"):
+                    archive.writestr(name, "x")
+        with mock.patch.object(support, "download", package):
+            support.add_net("x86", 8)
+        found = {str(path.relative_to(support.net() / "x86")) for path in (support.net() / "x86").rglob("*") if path.is_file()}
+        version = support.NET_VERSIONS[8]
+        self.assertEqual(found, {f"host/fxr/{version}/hostfxr.dll"} | {f"shared/{name}/{version}/{file}" for name in support.NET_PARTS.values() for file in ("A.dll", "evil")})
+        self.assertEqual([path.name for path in support.PLACE.iterdir()], ["dotnet"])
+        self.assertEqual(support.net_missing("x86", 9), [10])
 
 
 @unittest.skipIf(subprocess.run(["bwrap", "--unshare-user", "--unshare-all", "--ro-bind", "/", "/", "true"], capture_output=True).returncode, "needs bubblewrap")
@@ -343,6 +382,35 @@ class TestSeal(Base):
         self.assertFalse(apps.of_file(path).home.exists())   # it takes no room
         self.assertFalse(apps.opens_at_once(path))
         self.assertEqual(apps.apps(), [])
+
+    def test_a_program_that_needs_net(self):
+        path = self.file("made for 8.exe")
+        with mock.patch.object(support, "add_net", side_effect=Problem("The download was cut off.")) as get:
+            apps.open_file(path)
+        get.assert_called_once_with("x64", 8)
+        self.assertEqual([title for title, *_ in self.told], ["Getting .NET for made for 8", ".NET could not be fetched", "made for 8 did not start"])
+        self.assertEqual(apps.of_file(path).known["missing"], ".NET 8")
+        self.told.clear()
+        got = []
+
+        def add(kind, version):
+            got.append(version)
+            (support.net() / kind / "host/fxr" / support.NET_VERSIONS[version]).mkdir(parents=True)
+        with mock.patch.object(support, "add_net", add):
+            apps.open_file(path)
+            self.assertEqual((got, len(self.told)), ([8], 1))
+            apps.open_file(path)   # it is here now
+            apps.open_file(self.file("made for 9.exe"))
+        self.assertEqual((got, len(self.told)), ([8, 10], 2))
+        self.assertEqual(apps.of_file(path).known["way"], "Windows 10")
+
+    def test_a_portable_program(self):
+        path = self.file("good portable.exe")
+        apps.open_file(path)
+        app = apps.of_file(path)
+        self.assertEqual([p["name"] for p in app.known["programs"]], ["Good"])
+        apps.start(app.key, 0)
+        self.assertEqual(app.known["programs"][0]["path"], "../../open/Good Portable/Good.exe")
 
     def test_an_installer(self):
         path = self.file("good setup.exe", product="Good Paint 1.0")
