@@ -20,9 +20,15 @@ CATALOG = "/usr/share/valcon-store/catalog.db"
 APT = ["/usr/bin/apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
 CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive", "HOME": "/root"}
 
+BROKEN = re.compile(r"dpkg --configure -a|--fix-broken")  # what apt advises when something was cut off halfway
+
 
 class Refused(Exception):
-    pass
+    """The store won't do this, and trying again won't help."""
+
+
+class Failed(Exception):
+    """It didn't work this time."""
 
 
 def say(**what):
@@ -67,8 +73,22 @@ def check(job, name, code, new, gone, mine):
 
 
 def fetch_lists():
-    code = subprocess.run([*APT, "update"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=CLEAN, stdin=subprocess.DEVNULL).returncode
-    return code == 0
+    """Get Debian's present lists. Returns what went wrong, or nothing. The first line says it best."""
+    p = subprocess.run([*APT, "update"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=CLEAN, stdin=subprocess.DEVNULL)
+    return "" if not p.returncode and not re.search("^[EW]: Failed to fetch", p.stderr, re.M) else reason(p.stderr)
+
+
+def reason(errors):
+    lines = [l[3:] for l in errors.splitlines() if l.startswith(("E: ", "W: "))]
+    return next((l for l in lines if l.startswith("Failed to fetch")), lines[0] if lines else "Debian's package tool reported a problem")
+
+
+def mend():
+    """Complete what a power cut or a crash left half installed. Until then apt refuses everything."""
+    subprocess.run(["/usr/bin/dpkg", "--force-confdef", "--force-confold", "--configure", "-a"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=CLEAN, stdin=subprocess.DEVNULL, start_new_session=True)
+    subprocess.run([*APT, "--fix-broken", "--no-remove", "install"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=CLEAN,
+                   stdin=subprocess.DEVNULL, start_new_session=True)
 
 
 def act(job, name):
@@ -94,6 +114,17 @@ def act(job, name):
     return p.wait(), errors
 
 
+def attempt(job, name, mine, missing=""):
+    """Look at what apt would do, and let it. missing: why Debian's lists couldn't be fetched."""
+    code, new, gone, errors = plan(job, name)
+    if code and BROKEN.search(errors):
+        return code, errors
+    if code and missing:
+        raise Failed(missing)
+    check(job, name, code, new, gone, mine)
+    return act(job, name)
+
+
 def main(argv):
     if len(argv) != 2 or argv[0] not in ("install", "remove") or not NAME.fullmatch(argv[1]):
         say(error="This is not the name of a Debian package")
@@ -106,23 +137,25 @@ def main(argv):
             mine = set(f.read().split())
         if job == "remove" and name in mine and not is_app(name):
             raise Refused("This is a part of Valcon itself")
-        fresh = False
+        fresh, missing = False, ""
         if job == "install":
             lists = [os.path.getmtime(f) for f in glob.glob("/var/lib/apt/lists/*Release")]
             if not lists or time.time() - max(lists) > 86400:
                 say(percent=0)
-                fresh = fetch_lists()
-        code, new, gone, _ = plan(job, name)
-        check(job, name, code, new, gone, mine)
-        code, errors = act(job, name)
-        if code and job == "install" and not fresh and fetch_lists():  # the list named files that Debian has since replaced
-            code, new, gone, _ = plan(job, name)
-            check(job, name, code, new, gone, mine)
-            code, errors = act(job, name)
+                missing = fetch_lists()
+                fresh = not missing
+        code, errors = attempt(job, name, mine, missing)
+        if code and BROKEN.search(errors):
+            mend()
+            code, errors = attempt(job, name, mine, missing)
+        if code and job == "install" and not fresh and not fetch_lists():  # the list named files that Debian has since replaced
+            code, errors = attempt(job, name, mine)
         if code:
-            lines = [l.removeprefix("E: ") for l in errors.splitlines() if l.startswith("E: ")]
-            raise Refused(lines[0] if lines else "Debian's package tool reported a problem")
-    except (Refused, OSError, sqlite3.Error) as e:
+            raise Failed(reason(errors))
+    except Refused as e:
+        say(error=str(e), final=True)
+        return 1
+    except (Failed, OSError, sqlite3.Error) as e:
         say(error=str(e))
         return 1
     say(done=True)

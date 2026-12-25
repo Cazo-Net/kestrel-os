@@ -12,6 +12,7 @@ import tempfile
 import time
 import types
 import unittest
+from unittest import mock
 
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
@@ -30,7 +31,7 @@ except ImportError:  # the parts tested here don't use flatpak's library itself
         setattr(gi.repository, n, types.SimpleNamespace())
     sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 
-from valcon_store import catalog, debian, flathub, ratings, windows
+from valcon_store import catalog, debian, finding, flathub, ratings, trouble, windows
 
 ENTRY = (LIB if LIB.is_dir() else pathlib.Path("/usr/lib/valcon-apps")).parents[1] / "share/applications/valcon-store.desktop"
 
@@ -217,10 +218,93 @@ class TestWindows(unittest.TestCase):
         self.assertTrue(all(e["use"] for e in picks["opens"]))
         for e in picks["instead"]:
             self.assertIn("title", e)
-            self.assertIn(e.get("own"), (None, *(o["key"] for o in picks["own"])))
+            self.assertRegex(e.get("own", "valcon-"), "^valcon-")
+
+
+class TestFinding(unittest.TestCase):
+    """What people really type, with a small list of apps that has traps in it."""
+    APPS = {"com.discordapp.discord": ("Discord", "Chat"), "com.spotify.client": ("Spotify", "Music"), "com.obsproject.studio": ("OBS Studio", "Record and stream"),
+            "md.obsidian.obsidian": ("Obsidian", "Notes"), "org.kde.kdenlive": ("Kdenlive", "Video editor"), "org.gimp.gimp": ("GIMP", "Edit images and photos"),
+            "com.valvesoftware.steam": ("Steam", "Games"), "org.videolan.vlc": ("VLC", "Media player"), "a.b.quiet": ("Video Editing Helper", "Nobody knows this video editor")}
+
+    @classmethod
+    def setUpClass(cls):
+        file = pathlib.Path(tempfile.mkdtemp()) / "c.db"
+        empty = dict.fromkeys(("about", "keywords", "icon", "maker", "license", "homepage", "version", "shots"), "")
+        catalog.build(file, [{**empty, "key": k, "source": "flathub", "ref": f"app/{k}/x86_64/stable", "name": n, "summary": s, "categories": [], "free": True,
+                              "verified": True, "launch": "", "kind": "desktop-application"} for k, (n, s) in cls.APPS.items()])
+        cls.known = catalog.Catalog(file)
+
+    def find(self, text, here=(), whole=True):
+        return finding.Finder(self.known, catalog.picks(), {"com.obsproject.studio": (4, 900)}, whole).find(text, here)
+
+    def test_first_app(self):
+        for text, name in {"discrod": "Discord", "spotfy": "Spotify", "obs": "OBS Studio", "obsstudio": "OBS Studio", "video editor": "Kdenlive",
+                           "app to edit videos": "Kdenlive", "the best video editor": "Kdenlive", "photo shop": "GIMP", "STEAM": "Steam", "obsid": "Obsidian"}.items():
+            found = self.find(text)
+            self.assertEqual(found.apps[0]["name"] if found.apps else None, name, text)
+
+    def test_nothing(self):
+        for text in ("", "  ", "'\"*", "qqqqzzzz", "x" * 5000, "\0", "()", "NEAR("):
+            self.assertFalse(self.find(text).apps, text[:20])
+        self.assertFalse(self.find("discrod", whole=False).apps)  # without the whole list a guess could be wrong
+
+    def test_sites_games_and_packages(self):
+        self.assertEqual(self.find("netflix").site, "netflix.com")
+        self.assertIn("Steam", self.find("cs2").note)
+        self.assertEqual(self.find("cs2").apps[0]["name"], "Steam")
+        self.assertEqual((self.find("Hydra").package, self.find("$(id)").package, self.find("-y").package), ("hydra", "", ""))
+
+    def test_what_valcon_has(self):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        for name, text in {"valcon-tool-nmap": "Name=Nmap\nKeywords=port;scan;", "valcon-hidden": "Name=Hidden\nNoDisplay=true", "valcon-odd": "\0\xff", "other": "Name=Other"}.items():
+            (folder / f"{name}.desktop").write_text(f"[Desktop Entry]\n{text}\n[Desktop Action x]\nName=Wrong")
+        menu = finding.menu(folder)
+        self.assertEqual([o["name"] for o in menu], ["Nmap"])
+        self.assertEqual(self.find("nmap", menu).apps[0]["key"], "valcon-tool-nmap")
+        self.assertEqual(finding.menu(folder / "missing"), [])
+
+
+class TestTrouble(unittest.TestCase):
+    def test_words(self):
+        for raw, part in {"min-free-space-size 500MB would be exceeded": "disk is full", "No such ref 'app/x' in remote flathub": "any more",
+                          "While pulling x from remote flathub: While fetching https://dl.flathub.org/repo/a.filez: [56] Failure when receiving": "broke off",
+                          "While downloading https://www.maker.example/a.deb: [56] CONNECT failed": "come from maker.example",
+                          "Failed to fetch https://deb.debian.org/x  Temporary failure resolving 'deb.debian.org'": trouble.OFFLINE,
+                          "Could not get lock /var/lib/dpkg/lock-frontend": "Another program", "Something new": "Something new"}.items():
+            self.assertIn(part, trouble.words({"error": raw}))
+        self.assertEqual(trouble.words({"error": "No such ref", "offline": True}), trouble.OFFLINE)
+        self.assertEqual(trouble.words({"error": "This app doesn't fit beside: signature", "final": True}), "This app doesn't fit beside: signature")
 
 
 class TestDebian(unittest.TestCase):
+    def run_with(self, *plans, act=(0, ""), lists=""):
+        """debian.main without apt: what it would answer, and what it called."""
+        plans, called, acts = list(plans), [], list(act) if isinstance(act, list) else [act] * 3
+        with mock.patch.multiple(debian, PART_OF_VALCON=os.devnull, plan=lambda *a: plans.pop(0), mend=lambda: called.append("mend"),
+                                 fetch_lists=lambda: called.append("lists") or lists, act=lambda *a: called.append("act") or acts.pop(0),
+                                 say=lambda **what: called.append(what)), \
+                mock.patch.object(debian.glob, "glob", lambda _p: []), mock.patch.object(debian.signal, "signal"):
+            debian.main(["install", "gimp"])
+        return called[-1], [c for c in called if isinstance(c, str)]
+
+    def test_after_a_power_cut(self):
+        cut = (100, set(), set(), "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem.")
+        self.assertEqual(self.run_with(cut, (0, {"gimp"}, set(), "")), ({"done": True}, ["lists", "mend", "act"]))
+        fits = (0, {"gimp"}, set(), "")  # often only the real run notices it
+        self.assertEqual(self.run_with(fits, fits, act=[(100, cut[3]), (0, "")]), ({"done": True}, ["lists", "act", "mend", "act"]))
+
+    def test_without_the_internet(self):
+        gone = "Failed to fetch https://deb.debian.org/x  Could not resolve 'deb.debian.org'"
+        answer, _ = self.run_with((100, set(), set(), "E: Unable to locate package gimp"), lists=gone)
+        self.assertEqual((trouble.words(answer), "final" in answer), (trouble.OFFLINE, False))
+        answer, _ = self.run_with((0, {"gimp"}, set(), ""), lists=gone, act=(100, f"W: odd\nE: {gone}\nE: Unable to fetch some archives"))
+        self.assertEqual(trouble.words(answer), trouble.OFFLINE)
+
+    def test_refused_for_good(self):
+        answer, called = self.run_with((0, {"gimp"}, {"plasma-desktop"}, ""))
+        self.assertEqual((answer["final"], called), (True, ["lists"]))
+
     def test_names(self):
         for name in ("gimp", "g++", "libstdc++6", "0ad", "python3.13"):
             self.assertTrue(debian.NAME.fullmatch(name), name)
@@ -241,6 +325,35 @@ class TestDebian(unittest.TestCase):
 
 
 class TestFlathub(unittest.TestCase):
+    def test_a_download_stands_still(self):
+        said, answers = [], [False]
+        with mock.patch.multiple(flathub, reachable=lambda: answers[0], say=lambda **what: said.append(what)), mock.patch.object(flathub.Watch, "PATIENCE", .3):
+            watch = flathub.Watch()
+            watch.start()
+            time.sleep(.6)
+            watch.moved = time.monotonic()
+            time.sleep(.15)
+            self.assertEqual(said, [{"waiting": True}, {"waiting": False}])
+            answers[0] = True  # a long step on the computer itself is no reason to speak
+            time.sleep(.6)
+            watch.over.set()
+            watch.join()
+        self.assertEqual(len(said), 2)
+
+    def test_offline(self):
+        """Flatpak says "nothing to update" and "no such app" without a network. The store must not pass that on."""
+        home = mock.Mock()
+        home.list_installed_refs_for_update.return_value = []
+        home.list_installed_refs.return_value = ["app"]
+        for answers, job, key in ((True, "updates", "done"), (False, "updates", "offline"), (False, "update", "offline"), (True, "update", "done"), (False, "about", "offline"), (True, "about", "error")):
+            home.fetch_remote_ref_sync.side_effect = OSError("No such ref")
+            said = {}
+            with mock.patch.multiple(flathub, connect=lambda _s: home, run=lambda *_a: 0, reachable=lambda: answers, say=lambda **what: said.update(what)), \
+                    mock.patch.object(flathub.signal, "signal"):
+                flathub.main([job, *(["app/a.b/x86_64/stable"] if job == "about" else [])])
+            self.assertIn(key, said, (answers, job))
+            self.assertEqual("offline" in said, not answers)
+
     def test_refs(self):
         for ref in ("app/org.gimp.GIMP/x86_64/stable", "runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/x86_64/26.08"):
             self.assertTrue(flathub.REF.fullmatch(ref), ref)

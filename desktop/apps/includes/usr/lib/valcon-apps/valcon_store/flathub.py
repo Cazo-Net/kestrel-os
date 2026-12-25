@@ -12,6 +12,10 @@ import pathlib
 import re
 import signal
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 
 import gi
 
@@ -41,13 +45,45 @@ def connect(source=None):
     return home
 
 
+def reachable():
+    """Whether Flathub answers. Flatpak's own errors don't tell: without a network it says that an app doesn't exist."""
+    try:
+        with urllib.request.urlopen("https://dl.flathub.org/repo/config", timeout=8):
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except (OSError, http.client.HTTPException):
+        return False
+
+
+class Watch(threading.Thread):
+    """Says when a download stands still because the internet is gone. Flatpak waits for it without a word, and goes on by itself."""
+    PATIENCE = 15
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.moved, self.over = time.monotonic(), threading.Event()
+
+    def run(self):
+        waiting = False
+        while not self.over.wait(self.PATIENCE / 15):
+            still = time.monotonic() - self.moved > self.PATIENCE
+            if still and not waiting and not reachable():
+                waiting = time.monotonic() - self.moved > self.PATIENCE and not self.over.is_set()
+                if waiting:
+                    say(waiting=True)
+            elif waiting and not still:
+                waiting = False
+                say(waiting=False)
+
+
 def run(home, stop, fill):
-    """Do what fill adds to a transaction, and report progress by the amount to download."""
+    """Do what fill adds to a transaction, and report progress by the amount to download. Returns how many steps it took."""
     t = Flatpak.Transaction.new_for_installation(home, stop)
     t.set_no_interaction(True)
     t.add_default_dependency_sources()
     state = {"done": 0, "total": 1, "last": -1, "worked": 0}
-    failures = []
+    failures, watch = [], Watch()
 
     def ready(t):
         state["total"] = sum(max(o.get_download_size(), 1) for o in t.get_operations())
@@ -57,6 +93,7 @@ def run(home, stop, fill):
         size = max(op.get_download_size(), 1)
 
         def changed(p):
+            watch.moved = time.monotonic()
             percent = min(99, int(100 * (state["done"] + size * p.get_progress() / 100) / state["total"]))
             if percent > state["last"]:
                 state["last"] = percent
@@ -78,14 +115,18 @@ def run(home, stop, fill):
     t.connect("new-operation", step)
     t.connect("operation-done", finished)
     t.connect("operation-error", failed)
+    watch.start()
     try:
         fill(t)
         t.run(stop)
     except GLib.Error as e:
         if not e.matches(Flatpak.Error.quark(), Flatpak.Error.ALREADY_INSTALLED):
             raise
+    finally:
+        watch.over.set()
     if failures and (not state["worked"] or any(ref.startswith("app/") for ref, _ in failures)):
         raise OSError(failures[0][1])
+    return state["worked"]
 
 
 def permissions(text):
@@ -147,10 +188,13 @@ def main(argv):
             say(done=True)
         elif job == "updates":
             found = home.list_installed_refs_for_update(stop)
+            if not found and home.list_installed_refs(stop) and not reachable():
+                raise OSError("Flathub can't be reached")  # flatpak finds nothing then, which isn't "up to date"
             say(done=True, updates=[r.format_ref() for r in found])
         elif job == "update":
             every = [r.format_ref() for r in home.list_installed_refs_for_update(stop)]
-            run(home, stop, lambda t: [t.add_update(r, None, None) for r in refs or every])
+            if not run(home, stop, lambda t: [t.add_update(r, None, None) for r in refs or every]) and not reachable():
+                raise OSError("Flathub can't be reached")
             say(done=True)
         elif job == "about":
             ref = Flatpak.Ref.parse(refs[0])
@@ -163,7 +207,8 @@ def main(argv):
         if stop.is_cancelled():
             say(stopped=True)
         else:
-            say(error=getattr(e, "message", None) or str(e))
+            offline = {} if job == "remove" or isinstance(e, ValueError) or reachable() else {"offline": True}
+            say(error=getattr(e, "message", None) or str(e), **offline)
         return 1
     return 0
 
