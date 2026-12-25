@@ -115,7 +115,9 @@ Pin-Priority: -1
 
 def refresh_entries():
     """The list of which entry opens which kind of link. Without this, a unityhub: link from the browser misses the entry here."""
-    if ENTRIES.is_dir() and shutil.which("update-desktop-database"):
+    if not ENTRIES.is_dir() or not any(ENTRIES.glob("*.desktop")):
+        (ENTRIES / "mimeinfo.cache").unlink(missing_ok=True)  # a package with a menu entry may have written one for nothing
+    elif shutil.which("update-desktop-database"):
         subprocess.run(["update-desktop-database", "-q", ENTRIES], stdin=subprocess.DEVNULL)
 
 

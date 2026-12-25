@@ -206,7 +206,7 @@ class Install(AddonCase):
         self.maker.package("unityhub", "4.0.4", f"echo '{line}' > /etc/apt/sources.list.d/unityhub.list\n")
         self.maker.sign()
         unity.install()
-        self.assertEqual(sh("apt-get -q update 2>&1 | grep '^[EW]:'").stdout, "")
+        self.assertEqual(sh("apt-get -q update 2>&1 | grep '^[EW]:' | grep -v -e deb.debian.org -e 'Some index files'").stdout, "")  # no internet in the tests' container
         unity.remove()
         self.gone()
 
