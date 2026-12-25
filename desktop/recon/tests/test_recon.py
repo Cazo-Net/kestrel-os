@@ -28,7 +28,7 @@ sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # wh
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
 from PySide6.QtGui import QColor, QFont, QImage, QTextDocument  # noqa: E402
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
@@ -530,20 +530,22 @@ class Findings(Base):
                      "curl -u admin:Hu https://a.test", "sshpass -p Hu ssh a", "psk=Hu", 'wpa_passphrase="Hu"', "curl -H 'Cookie: sid=Hu'", "mysql -uroot -pHu", "ftp://a:Hu@b", "p%61ssword=Hu", "ｐａｓｓｗｏｒｄ=Hu", "requirepass Hu",
                      "Passwort: Hu", "contraseña: Hu", "Mot de passe : Hu", "كلمة المرور: Hu", "密码：Hu", "passcode Hu", "PIN 4711Hu", "X-Auth-Token Hu", "X-Api-Key Hu", "SetEnv AWS_SECRET_ACCESS_KEY Hu", "_authToken=Hu", "PHPSESSID=Hu",
                      "machine a login b password Hu", "snmp-server community Hu RO", "root:$6$salt$Hu:19000", "net use x: /user:a Hu password", "Proxy-Authorization: Negotiate Hu", "AccountKey=Hu;", "string(8) password => Hu", "encryption key: Hu",
-                     "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu"):
+                     "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu",
+                     "a\nb\nghp_" + "a" * 32 + " Hu\npassword\nx\ny\nz\nz", "pw: Hu", "db_pw Hu", "pswd Hu", "mdp Hu", "clave Hu", "Basic YWRtaW46SHU Hu", "AIzaSyA Hu", "$P$Babc Hu", "admin:500:aad3b435b51404eeaad3b435b51404ee:Hu",
+                     "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu"):
             with self.subTest(text):
                 self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
         for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
             self.assertEqual(drafts.to_look_at(text), [], text)
-        self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b"])
+        self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b", "c"])
         began = time.monotonic()
-        for part in ("a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+        for part in ("password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
             drafts.to_look_at(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
     def test_all_that_the_report_prints_is_covered_and_looked_at(self):
         r = self.with_issue()
-        self.assertEqual(findings.is_checked(self.space, []), True)
+        self.assertEqual(findings.not_checked(self.space, []), [])
         r.add_issue({**r.issues[0], "at": "https://www.example.com/x?password=Hunter25"})
         r.to_report(r.issues[0], "Files are public", "high", "", "", also=[r.issues[1]])
         found = self.space.findings()
@@ -552,12 +554,13 @@ class Findings(Base):
         self.assertNotIn("Hunter25", text)
         self.assertIn("password=********", text)
         looked = findings.to_look_at(self.space, r, "The admin password was Hu.")
-        self.assertEqual([(n, [name for name, _ in rows]) for n, _, rows in looked], [(1, ["Where", "What the scan recorded"]), (0, ["Summary"])])
+        self.assertEqual([(n, [name for name, *_ in rows]) for n, _, rows in looked], [(1, ["Where", "What the scan recorded"]), (0, ["Summary"])])
         self.assertNotIn("Cover it", " ".join(findings.doubts(findings.every(self.space)[0], r)))
-        self.assertFalse(findings.is_checked(self.space, looked))
+        self.assertEqual(findings.not_checked(self.space, looked), looked)
         findings.set_checked(self.space, looked)
-        self.assertTrue(findings.is_checked(self.space, looked))
-        self.assertFalse(findings.is_checked(self.space, findings.to_look_at(self.space, r, "The admin password was He.")))
+        self.assertEqual(findings.not_checked(self.space, looked), [])
+        new = findings.not_checked(self.space, findings.to_look_at(self.space, r, "The admin password was He."))        # only the new line
+        self.assertEqual([(n, [row for _, row, _ in rows]) for n, _, rows in new], [(0, ["The admin password was He."])])
 
     def test_a_command_keeps_its_line_breaks(self):
         r = self.with_issue()
@@ -900,6 +903,40 @@ class Window(Base):
             w.report_button.click()
             app.processEvents()
             self.assertEqual((opened.call_count, len(tick())), (2, 1))
+            tick()[0].setChecked(True)
+            self.button(w, "Create PDF").click()
+            many = "\n".join(f"password {n}" for n in range(60))       # all are shown
+            findings.put(w.space, 1, findings.every(w.space)[0] | {"proof": many})
+            w.report_button.click()
+            app.processEvents()
+            self.assertIn(many, [c.toPlainText() for c in w.side.findChildren(QPlainTextEdit)])
+
+    def test_the_report_waits_until_someone_saw_the_pictures(self):
+        self.with_issue()
+        w = self.open(None)
+        shot = w.space.folder / "screenshots" / "a.png"
+        shot.parent.mkdir(exist_ok=True)
+        image = QImage(30, 20, QImage.Format.Format_RGB32)
+        image.fill(QColor("red"))
+        image.save(str(shot))
+        w.space.add_finding(findings.by_hand(w.space, {"title": "Open door", "severity": "low", "target": "www.example.com", "about": "x"}) | {"pictures": ["a.png"]})
+        with mock.patch.object(w, "open_file") as opened:
+            for color in ("red", "blue"):       # another picture with the same name counts as new
+                image.fill(QColor(color))
+                image.save(str(shot))
+                opened.reset_mock()
+                w.report_button.click()
+                app.processEvents()
+                opened.assert_not_called()
+                self.button(w, "Look at a.png").click()
+                app.processEvents()
+                box = next(b for b in w.findChildren(QDialog) if b.windowTitle() == "a.png")
+                self.assertEqual(box.findChild(QLabel).pixmap().size().toTuple(), (30, 20))
+                box.close()
+                app.processEvents()
+                next(b for b in w.side.findChildren(QCheckBox) if b.isVisible() and b.text() == "I checked this").setChecked(True)
+                self.button(w, "Create PDF").click()
+                opened.assert_called_once()
 
     def texts_of(self, w):
         return {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
