@@ -178,8 +178,8 @@ END""")
         now = vm.sh("cat /proc/cmdline")[1]
         check("It starts without the check of the clocks", "tsc=nowatchdog" in now and "tsc=nowatchdog" not in cmdline)
         check("The switch for screens that freeze reaches the start", "amdgpu.dcdebugmask=0x410" in now and "amdgpu.dcdebugmask" not in cmdline)
-        rc, out = vm.sh("sysctl -n dev.tty.ldisc_autoload net.core.bpf_jit_harden; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
-        check("The kernel's settings are in force", out.split() == ["0", "1", "0"], out.replace("\n", " "))
+        rc, out = vm.sh("sysctl -n dev.tty.ldisc_autoload net.core.bpf_jit_harden vm.mmap_rnd_bits; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
+        check("The kernel's settings are in force", out.split() == ["0", "1", "32", "0"], out.replace("\n", " "))
         check("The minimize motion is short", "AnimationDuration=460" in vm.sh("cat /etc/xdg/kwinrc")[1])
         # Both ways that the kernel uses: by the module's name, and as a part that another module needs.
         guard = vm.sh("/usr/lib/valcon/module-guard tls $(uname -r)")[0]
