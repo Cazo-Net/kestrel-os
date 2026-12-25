@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Tests of what the pages say when something goes wrong: python3 test_pages.py. Needs Valcon's files where the image has them, and a display."""
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+home = tempfile.TemporaryDirectory()
+os.environ["HOME"] = home.name
+os.environ.pop("XDG_CONFIG_HOME", None)
+sys.path[:0] = ["/usr/lib/valcon-settings", "/usr/lib/valcon-apps", "/usr/lib/valcon"]
+sys.dont_write_bytecode = True
+
+from PySide6.QtWidgets import QApplication, QScrollArea
+
+app = QApplication([])
+import widgets
+from pages import appearance, bluetooth, network, notifications, power, region, storage
+from system import Failed
+
+
+def wait(until, seconds=5):
+    end = time.monotonic() + seconds
+    while not until() and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(.01)
+    app.processEvents()
+
+
+def config(name, words):
+    folder = pathlib.Path(home.name, ".config")
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(words)
+
+
+def refuse(*_args, **_options):
+    raise Failed("It refused.")
+
+
+class Long(widgets.Page):
+    """A page that is longer than its window."""
+    name = title = "long"
+    icon, again = "", 0
+    trouble = None
+
+    def build(self):
+        card = self.card()
+        for number in range(40):
+            card.row(f"Setting {number}")
+
+    def load(self):
+        if self.trouble:
+            raise Failed(self.trouble)
+
+
+class Messages(unittest.TestCase):
+    def setUp(self):
+        self.area = QScrollArea()
+        self.area.setWidgetResizable(True)
+        self.window = mock.Mock(modules={}, areas={})
+        self.page = Long(self.window)
+        self.window.areas[self.page] = self.area
+        self.area.setWidget(self.page)
+        self.area.resize(700, 400)
+        self.area.show()
+        self.addCleanup(self.area.deleteLater)
+        wait(lambda: not self.page.loading)
+        self.bar = self.area.verticalScrollBar()
+
+    def settle(self):
+        wait(lambda: not self.page.jobs and not self.page.loading)
+        wait(lambda: False, .1)
+
+    def test_a_failed_change_far_below_is_seen(self):
+        self.bar.setValue(self.bar.maximum())
+        self.assertGreater(self.bar.value(), 100)
+        self.page.do(refuse)
+        self.settle()
+        self.assertEqual(self.page.message.text(), "It refused.")
+        self.assertLess(self.bar.value(), 40)
+
+    def test_a_change_that_works_moves_nothing(self):
+        self.bar.setValue(self.bar.maximum())
+        self.page.do(lambda: None)
+        self.settle()
+        self.assertEqual(self.bar.value(), self.bar.maximum())
+
+    def test_what_could_not_be_read_goes_and_never_scrolls(self):
+        self.bar.setValue(self.bar.maximum())
+        self.page.trouble = "No answer."
+        self.page.refresh()
+        self.settle()
+        self.assertIn("No answer.", self.page.message.text())
+        self.assertGreater(self.bar.value(), 100)
+        self.page.trouble = None
+        self.page.refresh()
+        self.settle()
+        self.assertEqual(self.page.message.text(), "")
+
+    def test_a_look_at_the_system_leaves_the_words_of_a_failed_change(self):
+        self.page.do(refuse)
+        self.settle()
+        self.page.refresh()
+        self.settle()
+        self.page.unread("screens", None)
+        self.assertEqual(self.page.message.text(), "It refused.")
+
+    def test_the_wait_is_said_and_goes(self):
+        self.page.do(lambda: time.sleep(.2), wait="Connecting…")
+        self.assertEqual(self.page.message.text(), "Connecting…")
+        self.settle()
+        self.assertEqual(self.page.message.text(), "")
+
+
+class Broken(unittest.TestCase):
+    """Files with nonsense in them, and services that do not answer, leave the rest of a page alone."""
+
+    def test_quiet(self):
+        for words in ("x,y", "2026,13,45,1,1,1", "2026,1", "nan,1,1,1,1,1", "", "1e400,1,1,1,1,1"):
+            config("plasmanotifyrc", f"[DoNotDisturb]\nUntil={words}\n")
+            self.assertIsNone(notifications.quiet_until(), words)
+        config("plasmanotifyrc", "[DoNotDisturb]\nUntil=2999,1,2,3,4,5.5\n")
+        self.assertEqual(notifications.quiet_until().year, 2999)
+
+    def test_fonts_and_animations(self):
+        config("kdeglobals", "[General]\nfont=Inter,big\n[KDE]\nAnimationDurationFactor=quick\n")
+        self.assertEqual((appearance.text_size(), appearance.animations()), (11, 1.0))
+
+    def test_timers(self):
+        config("powerdevilrc", "[AC][Display]\nTurnOffDisplayWhenIdle=true\nTurnOffDisplayIdleTimeoutSec=soon\n")
+        self.assertEqual(power.timer("AC", "off"), power.DEFAULTS["AC"]["off"])
+
+    def test_a_bar_that_does_not_answer(self):
+        page = region.Region(mock.Mock(modules={}))
+        self.addCleanup(page.deleteLater)
+        with mock.patch.object(region, "plasma", refuse), mock.patch.object(region, "run", return_value="Timezone=Asia/Singapore"):
+            self.assertEqual(page.load()["style"], 1)
+
+    def test_a_disk_that_was_just_pulled_out(self):
+        real = storage.shutil.disk_usage
+        stick = {"path": "/dev/sdb1", "label": "STICK", "mountpoints": ["/media/me/STICK"], "rm": True, "hotplug": True, "model": ""}
+
+        def usage(place):
+            if place != "/":
+                raise PermissionError(place)
+            return real("/")
+        with mock.patch.object(storage, "run", return_value=json.dumps({"blockdevices": [stick]})), mock.patch.object(storage.shutil, "disk_usage", usage):
+            self.assertEqual([place["where"] for place in storage.places()], ["/"])
+
+
+class Wifi(unittest.TestCase):
+    def setUp(self):
+        self.page = network.Network(mock.Mock(modules={}))
+        self.addCleanup(self.page.deleteLater)
+
+    def test_disconnect_finds_a_network_saved_under_another_name(self):
+        state = {"range": [{"name": "Home", "used": True, "signal": 80, "security": "WPA2"}],
+                 "saved": [{"name": "Upstairs", "uuid": "u-1", "kind": "802-11-wireless", "active": "yes"}]}
+        self.assertEqual(network.known(state), {"Upstairs": "u-1", "Home": "u-1"})
+
+    def test_an_old_password_says_what_to_do(self):
+        with mock.patch.object(network, "run", side_effect=Failed("Error: Connection activation failed: Secrets were required, but not provided")):
+            with self.assertRaisesRegex(Failed, "saved password for Home .* Forget"):
+                network.rejoin("Home", "u-1")
+
+    def test_a_network_needs_a_name(self):
+        dialog = network.Password(self.page, "", ask_name=True)
+        go = next(b for b in dialog.findChildren(network.QDialogButtonBox)[0].buttons() if b.text().replace("&", "") == "Connect")
+        self.assertFalse(go.isEnabled())
+        dialog.network.setText("Cellar")
+        self.assertTrue(go.isEnabled())
+
+
+class Headphones(unittest.TestCase):
+    def test_a_silent_device_is_explained(self):
+        with mock.patch.object(bluetooth, "call", side_effect=Failed("Call failed: br-connection-page-timeout")):
+            with self.assertRaisesRegex(Failed, "Headset did not answer. Turn it on"):
+                bluetooth.join("/org/bluez/x", "Headset", True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

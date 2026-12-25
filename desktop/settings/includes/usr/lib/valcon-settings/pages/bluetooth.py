@@ -2,7 +2,7 @@
 import pathlib
 
 import fixes
-from system import call, open_app, put, run
+from system import Failed, call, open_app, put, run
 from widgets import Page, Row, Switch, button
 
 RFKILL = "/usr/sbin/rfkill"
@@ -29,6 +29,13 @@ def turn(on):
         run(RFKILL, "unblock", "bluetooth", check=False)
     adapter, _devices = look()
     put("org.bluez", adapter["path"], "org.bluez.Adapter1", "Powered", "b", on, system=True)
+
+
+def join(path, name, on):
+    try:
+        call("org.bluez", path, "org.bluez.Device1", "Connect" if on else "Disconnect", system=True)
+    except Failed as why:   # BlueZ only says "br-connection-page-timeout" and the like
+        raise Failed(f"{name} did not answer. Turn it on, bring it closer and try again. ({why})" if on else str(why)) from None
 
 
 class Bluetooth(Page):
@@ -79,9 +86,10 @@ class Bluetooth(Page):
         path, joined = device["path"], device.get("Connected")
         parts = [KINDS.get(device.get("Icon"), ""), "Connected" if joined else "Not connected",
                  f"{device['battery']} % battery" if device["battery"] is not None else ""]
-        row = Row(device.get("Alias") or device.get("Address", ""), ", ".join(p for p in parts if p), button(
+        name = device.get("Alias") or device.get("Address", "")
+        row = Row(name, ", ".join(p for p in parts if p), button(
             "Disconnect" if joined else "Connect",
-            lambda: self.do(lambda: call("org.bluez", path, "org.bluez.Device1", "Disconnect" if joined else "Connect", system=True))),
+            lambda: self.do(lambda: join(path, name, not joined), wait="" if joined else f"Connecting to {name}…")),
             icon=device.get("Icon", "preferences-system-bluetooth"))
         row.line.insertWidget(row.line.count() - 1, button("Remove", lambda: self.do(
             lambda: call("org.bluez", self.adapter, "org.bluez.Adapter1", "RemoveDevice", "o", path, system=True))))

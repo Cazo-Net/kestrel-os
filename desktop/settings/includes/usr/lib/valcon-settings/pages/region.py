@@ -1,7 +1,7 @@
 """Clock, time zone and language."""
 import re
 
-from system import read, run
+from system import Failed, read, run
 from widgets import Choice, Page, Switch, button
 
 from system import open_module
@@ -40,7 +40,10 @@ class Region(Page):
         self.language = card.row("Language", "", button("Change", lambda: self.do(lambda: open_module("kcm_regionandlang"))), words="translation english malay arabic")
 
     def load(self):
-        shown = plasma(CLOCK % 'print(w.readConfig("use24hFormat", 1) + " " + w.readConfig("showSeconds", 1) + "\\n");').split() or ["1", "1"]
+        try:
+            shown = plasma(CLOCK % 'print(w.readConfig("use24hFormat", 1) + " " + w.readConfig("showSeconds", 1) + "\\n");').split() or ["1", "1"]
+        except Failed:      # the bar is just starting again, and the rest of the page does not need it
+            shown = ["1", "1"]
         language = read("plasma-localerc", "Translations", "LANGUAGE") or read("plasma-localerc", "Formats", "LANG")
         if not language:
             language = re.search(r"LANG=(\S+)", run("localectl", "status")) or ""

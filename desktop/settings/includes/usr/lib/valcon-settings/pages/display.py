@@ -141,10 +141,9 @@ class Display(Page):
         if self.changed:
             self.ask_screens()
             return
+        self.unread("screens", error and str(error))
         if error:
-            self.say(str(error))
             return
-        self.say()
         if [s["name"] for s in found] != self.shown_screens:
             self.make_screens(found)
         for screen, rows in zip(found, self.screens):

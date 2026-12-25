@@ -4,7 +4,7 @@ import os
 import pathlib
 import time
 
-from system import Failed, as_root, call, get_all, read, run, write
+from system import Failed, as_root, call, get_all, read, read_int, run, write
 from widgets import Choice, Page, Row, Switch
 
 SERVICE = ("org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement", "org.kde.Solid.PowerManagement")
@@ -100,7 +100,7 @@ def timer(when, which):
     on = read("powerdevilrc", when, group, switch)
     if on in ("false", "0") or (on == "" and which == "sleep" and (virtual() or not can("Suspend"))):
         return 0
-    return int(read("powerdevilrc", when, group, key, default=str(DEFAULTS[when][which])))
+    return read_int("powerdevilrc", when, group, key, default=DEFAULTS[when][which])
 
 
 def set_timer(when, which, seconds):
@@ -197,8 +197,8 @@ class Power(Page):
                 "hibernation": hibernation(), "cards": cards(), "deep": can("SuspendThenHibernate"),
                 "deep_on": read("powerdevilrc", "Battery", "SuspendAndShutdown", "SleepMode") == str(THEN_HIBERNATE),
                 "times": {(a, b): timer(a, b) for a, b in self.times},
-                "chosen": {(a, b): int(read("powerdevilrc", a, "SuspendAndShutdown", b,
-                                            default=str((SLEEP if can("Suspend") else SCREEN) if b == "LidAction" else ASK)))
+                "chosen": {(a, b): read_int("powerdevilrc", a, "SuspendAndShutdown", b,
+                                            default=(SLEEP if can("Suspend") else SCREEN) if b == "LidAction" else ASK)
                            for a, b in self.actions}}
 
     def show_state(self, state):

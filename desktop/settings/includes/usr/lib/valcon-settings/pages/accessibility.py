@@ -72,6 +72,6 @@ class Accessibility(Page):
         # Without 3D graphics KWin's magnifier stops the whole picture, see valcon-graphics.sh.
         self.zoom.set_available(os.environ.get("VALCON_GRAPHICS") != "software")
         self.text.control.show_value(state["text"], f"{state['text']} points")
-        self.filter.control.setCurrentIndex([v for v, _w in FILTERS].index(state["filter"]))
+        self.filter.control.setCurrentIndex(next((i for i, (mode, _w) in enumerate(FILTERS) if mode == state["filter"]), -1))
         for key in ("zoom", "reader", "still", "flash", "sticky", "slow", "bounce", "keys"):
             getattr(self, key).control.show_value(state[key])

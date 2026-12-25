@@ -64,7 +64,7 @@ class About(Page):
         card.row("Source code and problems", SOURCE.removeprefix("https://"), button("Open", lambda: self.visit(SOURCE)), words="github bug report issue")
 
         card = self.card("This computer")
-        self.host = card.row("Name", "Other devices on the network may see it.", QLineEdit(), words="hostname rename")
+        self.host = card.row("Name", "Type a new one and press Enter. Other devices on the network may see it.", QLineEdit(), words="hostname rename")
         self.host.control.setMinimumWidth(220)
         self.host.control.setMaxLength(63)
         self.host.control.returnPressed.connect(self.rename)
