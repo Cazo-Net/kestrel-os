@@ -20,10 +20,5 @@ blue = "#8CB6D6"
 magenta = "#BEA8D6"
 cyan = "#84C6B6"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Morning"
-sky = ["#1C3A30", "#5B8255", "#DCD98A"]   # top, middle, horizon
-sun = ["#FFF3B0", "#E9C35A"]   # top, bottom
-hills = ["#5F8660", "#24513C", "#163528", "#0C2018"]   # far to near
-lines = "#8FD69B"
-falcon = "#0C2018"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Pine"

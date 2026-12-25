@@ -443,11 +443,9 @@ def main():
     def pictures():
         """Wallpapers and the accent color."""
         vm.run("pkill -f valcon-customize")
-        rc, out = vm.run("valcon-desktop wallpaper; echo $(ls -d /usr/share/wallpapers/Valcon* | wc -l); valcon-desktop theme | wc -l")
-        *names, folders, count = out.replace("*", "").split()
-        check("Lists the theme's wallpaper, and every one that comes with Valcon", out.startswith("* theme") and names[0] == "theme"
-              and len(set(names)) == int(folders) + 1 > int(count), out.replace("\n", " "))
-        for name in names[-2:]:
+        rc, out = vm.run("valcon-desktop wallpaper | wc -l; valcon-desktop wallpaper current")
+        check("Lists 11 wallpapers beside the theme's", out.split() == ["12", "theme"], out.replace("\n", " "))
+        for name in ("blades", "snow"):
             before = vm.rows()
             vm.run(f"valcon-desktop wallpaper {name}")
             changed = vm.wait_for_change(before, 30 * SLOW)

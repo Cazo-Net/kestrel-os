@@ -19,6 +19,9 @@ fi
 # Systems from before this update: root's terminal has Debian's plain prompt.
 [ -n "$2" ] || /usr/lib/valcon/root-terminal
 
+# Systems from before the new wallpapers: the old ones go, and their names lead to new ones.
+[ ! -d /usr/share/wallpapers/ValconFeathers ] || /usr/lib/valcon/old-wallpapers
+
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
 

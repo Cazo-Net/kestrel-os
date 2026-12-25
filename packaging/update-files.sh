@@ -36,6 +36,7 @@ list() {
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
 			desktop/installer/includes/usr/share/valcon/hardware.py) continue ;;    # only for a Valcon that isn't installed yet
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
+			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
 			desktop/*/includes/*) path=${file#desktop/*/includes} ;;
 			*) stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
@@ -65,6 +66,10 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		cp -r "$top/desktop/apps/traffic" "$1.traffic"
 		make -s -C "$1.traffic" clean install DESTDIR="$1"
 		rm -r "$1.traffic"
+		continue
+	fi
+	if [ "$path" = +wallpapers ]; then    # they are drawn: python3-numpy, python3-pil and librsvg2-bin
+		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
 		continue
 	fi
 	mkdir -p "$1$(dirname "$path")"

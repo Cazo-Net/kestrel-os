@@ -74,7 +74,7 @@ def plasma(script, check=True):
 def theme_wallpaper(package):
     """The folder in /usr/share/wallpapers that a theme names in its [Wallpaper] group."""
     lines = (package / "contents/defaults").read_text().splitlines()
-    return lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")
+    return (WALLPAPERS / lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")).resolve().name
 
 
 def themes():
@@ -120,8 +120,9 @@ def set_theme(name):
 
 def wallpapers():
     """Valcon's own pictures as {name: folder}, those of the themes first."""
-    of_themes = [theme[picture] for picture in ("wallpaper", "scheme") for theme in themes().values()]
-    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
+    of_themes = [theme["wallpaper"] for theme in themes().values()]
+    # The links are the names of older pictures, see /usr/lib/valcon/old-wallpapers.
+    folders = sorted((p for p in WALLPAPERS.glob("Valcon*") if not p.is_symlink()), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
     return {folder.name.removeprefix("Valcon").lower(): folder for folder in folders}
 
 
@@ -137,7 +138,7 @@ def wallpaper():
         print(d.wallpaperPlugin == "org.kde.image" ? d.readConfig("Image") : "other");""", check=False)
     path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
     if WALLPAPERS in path.parents:
-        folder = WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]
+        folder = (WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]).resolve()
         if folder.name == themes().get(current_theme(), {}).get("wallpaper"):
             return "theme"
         return {f: n for n, f in wallpapers().items()}.get(folder, str(folder))
@@ -148,7 +149,8 @@ def picture(value):
     """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
     if value == "theme":
         return WALLPAPERS / themes().get(current_theme(), themes()[DEFAULT])["wallpaper"]
-    return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
+    known = {p.name.removeprefix("Valcon").lower(): p.resolve() for p in WALLPAPERS.glob("Valcon*")}   # older names too
+    return known.get(value.lower()) or pathlib.Path(value).expanduser().absolute()
 
 
 def small_picture(value):
