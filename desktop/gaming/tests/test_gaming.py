@@ -1495,6 +1495,7 @@ class Window(WindowCase):
     def test_the_window_offers_a_start_for_strict_anticheat(self):
         checks = [("Secure Boot", True, "On"), ("TPM 2.0", False, "Turn it on in the BIOS.")]
         told = self.enterContext(mock.patch.object(self.code.anticheat, "checks", return_value=checks))
+        reported = self.enterContext(mock.patch.object(self.code.anticheat, "reported", return_value=[]))
         self.enterContext(mock.patch.object(self.code.windows, "entry", return_value=None))
         self.open("installed")
         self.press("Fortnite and Call of Duty")
@@ -1504,7 +1505,19 @@ class Window(WindowCase):
         self.assertNotIn("Restart for them", self.reads())
         told.return_value = checks[:1]
         self.press("Back")
+        self.assertIn("This computer qualifies", self.reads())
+        # What players report besides is a warning: it is said, and the start is still offered.
+        reported.return_value = [("Processor", "Players report that the anti-cheat asks for a processor with AVX-512, and this one doesn't have it.")]
+        self.press("Back")
+        self.press("Fortnite and Call of Duty")
+        self.assertIn("This computer may not qualify", self.reads())
         self.press("Fortnite's beta for Linux")
+        self.assertIn("This computer meets Epic's conditions. Players report that the anti-cheat asks for a processor with AVX-512", self.reads())
+        self.assertIn("Restart for them", self.reads())
+        reported.return_value = []
+        self.press("Back")
+        self.press("Fortnite's beta for Linux")
+        self.assertIn("Yours qualifies", self.reads())
         self.answers("== Preparing the start")
         self.press("Restart for them")
         self.until("tap F4")

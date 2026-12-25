@@ -44,7 +44,8 @@ mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of 
   lists that address.
 - Checks that Nuclei tags as able to crash a service, guess passwords or try default logins are always left out, and
   so are its public callback servers.
-- Checks that change something at the client are left out as well, also in a full scan. Nuclei has no tag for most of them, so
+- Checks that are known to change something at the client are left out as well, also in a full scan. Signing in through a
+  weakness counts as a change, because it leaves a session on the server. Nuclei has no tag for most of these checks, so
   `/usr/share/valcon-ai/checks-left-out.txt` names them, with what they do. Run one by hand if your client agrees to it.
 - Checks that contact another company, for example to try a key that they found on the client's page, are left out too.
 - Each client has a separate workspace. A scan runs in a sandbox that holds the programs, its own list of targets and a
@@ -60,6 +61,8 @@ The scope, action log and findings are the ones that [Valcon AI](../ai/README.md
 **Scan with CAZO EASM** asks CAZO's servers to scan the domain and adds their findings to the map. It asks each time, and sends
 only the domain's name. It is offered only when the client approved the domain with all its subdomains and excluded none,
 because the server cannot be given exceptions. Nothing found on this computer is uploaded.
+The window waits up to 470 minutes for the server. If the scan takes longer, or the wait is stopped, the server goes on with it:
+the same panel then offers **Wait for that scan**, which starts no new one and adds its findings when they are there.
 
 ## Bug bounties
 

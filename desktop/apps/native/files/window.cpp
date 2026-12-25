@@ -3,12 +3,14 @@
 #include "details.h"
 #include "facts.h"
 #include "look.h"
+#include "nearby.h"
 #include "network.h"
 #include "places.h"
 #include "quick.h"
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
+#include "unfinished.h"
 
 #include <KApplicationTrader>
 #include <KDirNotify>
@@ -33,6 +35,7 @@
 #include <KPropertiesDialog>
 #include <KProtocolManager>
 #include <KTerminalLauncherJob>
+#include <KUrlComboBox>
 #include <KUrlMimeData>
 #include <KUrlNavigator>
 #include <KWindowSystem>
@@ -48,6 +51,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
@@ -57,6 +61,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -67,12 +72,14 @@
 #include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
 
 static const int WIDE = 900, MIDDLE = 620;	// from these widths on there is room for the details, and for the places
 static const int MANY_COPIED = 1000;
+static const QString HINT = QStringLiteral("x-kde-passwordManagerHint");
 static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
@@ -119,6 +126,7 @@ static QMimeData *pictureFirst(const QMimeData *data)
 /** Copies beside their originals get a new name without a question, as in other file managers. */
 static void nameQuietly(KIO::CopyJob *copy)
 {
+	Unfinished::watch(copy);
 	if (copy->operationMode() != KIO::CopyJob::Move)
 		copy->setAutoRename(true);
 }
@@ -504,6 +512,7 @@ void Window::buildActions()
 		m_where->setCurrentIndex(0);
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
+		m_address->editor()->lineEdit()->selectAll();
 	});
 	add(s("connect"), s("Connect to a network folder …"), s("folder-remote"), {}, [this] {
 		connectFolder();
@@ -1010,8 +1019,19 @@ void Window::offerChanges(QPointer<Pane> pane)
 {
 	const QUrl folder = pane->url();
 	if (Network::isOverview(folder)) {
-		pane->notice()->offer(QStringLiteral("You can open a shared folder by its address."), QStringLiteral("Connect"), [this] {
+		pane->notice()->offer(QStringLiteral("You can look for computers that share folders, or type an address."), QStringLiteral("Connect"), [this] {
 			connectFolder();
+		});
+		return;
+	}
+	if (const QStringList cut = Unfinished::in(folder); !cut.isEmpty()) {
+		const QString text = cut.size() == 1 ? QStringLiteral("“%1” is not complete: its copy was cut off. Copy it again from the original.").arg(Look::plain(cut.first(), 60))
+											 : QStringLiteral("%1 files here are not complete: their copy was cut off. Copy them again from the originals.").arg(cut.size());
+		pane->notice()->offer(text, cut.size() == 1 ? QStringLiteral("Move it to the trash") : QStringLiteral("Move them to the trash"), [this, folder, cut] {
+			QList<QUrl> urls;
+			for (const QString &name : cut)
+				urls << QUrl::fromLocalFile(folder.toLocalFile() + QLatin1Char('/') + name);
+			erase(urls, Ask::Trash)->start();	// what is gone is forgotten by itself
 		});
 		return;
 	}
@@ -1053,6 +1073,13 @@ void Window::connectFolder()
 	auto *hint = Look::label(QStringLiteral("Type the name of the computer and of the folder it shares. If the name isn't found, use the computer's number instead, "
 											"such as 192.168.1.20/Photos. Windows shows it in its settings under Network, as the IPv4 address."), Look::Normal, true);
 	hint->setWordWrap(true);
+	auto *computers = new QListWidget;
+	computers->setAccessibleName(QStringLiteral("Computers that share folders"));
+	computers->setMinimumHeight(130);
+	computers->hide();
+	auto *result = Look::label(QString(), Look::Normal, true);
+	result->setWordWrap(true);
+	result->hide();
 	auto *keep = new QCheckBox(QStringLiteral("Keep it in the list on the left"));
 	keep->setChecked(true);
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -1062,6 +1089,52 @@ void Window::connectFolder()
 	connect(address, &QLineEdit::textChanged, ok, [ok](const QString &text) {
 		ok->setEnabled(!Network::address(text).isEmpty());
 	});
+	QPushButton *look = buttons->addButton(QStringLiteral("Look for computers"), QDialogButtonBox::ActionRole);
+	look->setAutoDefault(false);
+	look->setToolTip(QStringLiteral("Asks every address of your network whether it shares folders"));
+	if (QFile::exists(QStringLiteral("/run/valcon-security/firewall"))) {	// it would show this computer to a whole network
+		look->setEnabled(false);
+		look->setToolTip(QStringLiteral("Not while security mode is on"));
+	}
+	connect(look, &QPushButton::clicked, dialog, [dialog, hint, computers, result, look] {
+		look->setEnabled(false);
+		hint->hide();
+		computers->clear();
+		computers->show();
+		result->setText(QStringLiteral("Looking for computers …"));
+		result->show();
+		dialog->adjustSize();
+		auto *nearby = new Nearby(dialog);
+		const auto entry = [computers](const QString &address) {
+			for (int row = 0; row < computers->count(); ++row) {
+				if (computers->item(row)->data(Qt::UserRole) == address)
+					return computers->item(row);
+			}
+			return static_cast<QListWidgetItem *>(nullptr);
+		};
+		connect(nearby, &Nearby::found, computers, [computers](const QString &address) {
+			auto *item = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("computer")), address, computers);
+			item->setData(Qt::UserRole, address);
+		});
+		connect(nearby, &Nearby::named, computers, [entry](const QString &address, const QString &name) {
+			if (QListWidgetItem *item = entry(address))	// anyone can send a name
+				item->setText(QStringLiteral("%1 (%2)").arg(name, address));
+		});
+		connect(nearby, &Nearby::finished, dialog, [dialog, nearby, computers, result, look] {
+			nearby->deleteLater();
+			look->setEnabled(true);
+			computers->setVisible(computers->count());
+			result->setText(computers->count() ? QStringLiteral("Choose a computer to see its folders.")
+											   : QStringLiteral("No computer here shares folders. In Windows, turn on “File and printer sharing” and set the network to “Private”."));
+			dialog->adjustSize();
+		});
+		nearby->look(Nearby::addresses());
+	});
+	connect(computers, &QListWidget::currentItemChanged, address, [address](QListWidgetItem *item) {
+		if (item)
+			address->setText(item->data(Qt::UserRole).toString());
+	});
+	connect(computers, &QListWidget::itemDoubleClicked, dialog, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 	connect(dialog, &QDialog::accepted, this, [this, address, keep] {
@@ -1072,6 +1145,8 @@ void Window::connectFolder()
 	auto *layout = new QVBoxLayout(dialog);
 	layout->addWidget(address);
 	layout->addWidget(hint);
+	layout->addWidget(result);
+	layout->addWidget(computers);
 	layout->addWidget(keep);
 	layout->addWidget(buttons);
 	dialog->setMinimumWidth(460);
@@ -1702,6 +1777,19 @@ void Window::undo()
 	}
 }
 
+/** The history does not keep so many files. So without a window, this program goes on until something else is copied. */
+static void stay()
+{
+	static QEventLoopLocker *s_stay = nullptr;
+	static const auto s_until = QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged, qApp, [] {
+		const QClipboard *board = QApplication::clipboard();
+		if (!board->ownsClipboard() || !board->mimeData()->hasFormat(HINT))
+			delete std::exchange(s_stay, nullptr);
+	});
+	if (!s_stay)
+		s_stay = new QEventLoopLocker;
+}
+
 void Window::copy(bool cut)
 {
 	const KFileItemList items = pane()->view()->chosen();
@@ -1709,9 +1797,12 @@ void Window::copy(bool cut)
 		return;
 	QMimeData *data = FolderModel::mimeData(items);
 	KIO::setClipboardDataCut(data, cut);
-	if (items.size() > MANY_COPIED)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
-		data->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+	const bool many = items.size() > MANY_COPIED;
+	if (many)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
+		data->setData(HINT, QByteArrayLiteral("secret"));
 	QApplication::clipboard()->setMimeData(data);
+	if (many)
+		stay();
 }
 
 /** Files that were cut look pale until they are pasted. */
@@ -1730,6 +1821,19 @@ void Window::clipboard()
 	changed();
 }
 
+/** KIO stops before a file that is too large, but does not say what helps. */
+static void tell(KJob *done)
+{
+	if (done->error() == KIO::ERR_FILE_TOO_LARGE_FOR_FAT32) {
+		const QString text = QStringLiteral("“%1” is larger than 4 GB, and this disk can't hold files of that size. The copy stopped there.\n\n"
+			"To use the disk for large files, move everything on it to another place. Then format it as exFAT in the Partition Manager. "
+			"Windows and Macs can read that too.").arg(Look::plain(done->errorText().section(QLatin1Char('/'), -1), 60));	// a path, where # and ? are part of the name
+		QMessageBox::warning(KJobWidgets::window(done), QStringLiteral("File too large for this disk"), text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+	} else if (done->error() && done->error() != KIO::ERR_NO_CONTENT) {	// that is a "Cancel" at the name, and has no text
+		done->uiDelegate()->showErrorMessage();
+	}
+}
+
 void Window::paste(const QUrl &folder)
 {
 	const QMimeData *data = QApplication::clipboard()->mimeData();
@@ -1745,14 +1849,10 @@ void Window::paste(const QUrl &folder)
 		s_moving = job;
 		s_moved = from;
 	}
-	if (beside)
-		connect(job, &KIO::PasteJob::copyJobStarted, this, &nameQuietly);
+	connect(job, &KIO::PasteJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	connect(job, &KJob::result, this, [](KJob *done) {
-		if (done->error() && done->error() != KIO::ERR_NO_CONTENT)	// that is a "Cancel" at the name, and has no text
-			done->uiDelegate()->showErrorMessage();
-	});
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
 	p->expect();
 	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {
@@ -1765,11 +1865,10 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 {
 	const bool beside = areIn(KUrlMimeData::urlsFromMimeData(event->mimeData()), folder);
 	KIO::DropJob *job = KIO::drop(event, folder);
-	if (beside)
-		connect(job, &KIO::DropJob::copyJobStarted, this, &nameQuietly);
+	connect(job, &KIO::DropJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
 	p->expect();
 	connect(job, &KIO::DropJob::itemCreated, this, [p, folder](const QUrl &url) {
@@ -1893,6 +1992,8 @@ void Window::toOther(bool move)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	if (beside)
 		nameQuietly(job);
+	else
+		Unfinished::watch(job);
 	KIO::FileUndoManager::self()->recordCopyJob(job);
 	latest(job);
 }

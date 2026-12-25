@@ -144,5 +144,11 @@ a full disk. It needs root, and about 40 minutes without KVM:
     sudo python3 tests/undo_test.py --base /tmp/undo/base --work /tmp/undo/bios
     sudo python3 tests/undo_test.py --base /tmp/undo/base --work /tmp/undo/uefi --firmware uefi --encrypt
 
+`tests/undo_power_test.py` cuts the power at many more moments, without a virtual machine, in about
+four minutes: during an update, while going back, and at each step of the switch. After every cut the
+system must be whole, and going back must keep the owner's files, accounts and settings:
+
+    sudo python3 tests/undo_power_test.py --base /tmp/undo/base --work lab/undo    # see power_cut.py for lab
+
 `tests/install_test.py` goes back in the full Valcon, after installing it with the installer.
 The results are in `tests/results/`.

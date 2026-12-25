@@ -8,6 +8,14 @@ dpkg -L valcon-system | sed -n 's|^\(/usr/[a-z]*/valcon.*\)/[^/]*\.py$|\1|p' | s
 	python3 -m compileall -q -f -l --invalidation-mode unchecked-hash "$folder"
 done
 
+# Going back to before an update is a script of the early start, which has copies of its files.
+early=/usr/share/initramfs-tools/scripts/local-premount/valcon-undo stamp=/var/lib/valcon-undo/early-start
+if [ -d /var/lib/valcon-undo ] && dpkg -L valcon-system | grep -qx "$early" && ! sha256sum --status -c $stamp 2>/dev/null; then
+	if update-initramfs -u -k all; then
+		sha256sum $early > $stamp
+	fi
+fi
+
 # Laptops with a GTX 16 or RTX 20 and NVIDIA's driver from before 26 December 2026: the card may switch off while it is idle.
 # Before systemd reads its files again, as the driver 580 gets some for sleep.
 python3 -c 'import sys; sys.path.insert(0, "/usr/lib/valcon-apps"); from valcon_graphics import drivers; drivers.save_battery()' || true

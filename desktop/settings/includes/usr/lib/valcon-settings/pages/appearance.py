@@ -50,7 +50,8 @@ def set_text_size(points):
         if len(parts) > 1:
             parts[1] = f"{max(6, float(parts[1]) + change):g}"
             write("kdeglobals", group, key, ",".join(parts))
-    kde_changed(1)
+    kde_changed(1)   # for the frames of windows. Running programs listen to this one:
+    run("busctl", "--user", "emit", "/KDEPlatformTheme", "org.kde.KDEPlatformTheme", "refreshFonts")
 
 
 def asked(*words):

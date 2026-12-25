@@ -25,8 +25,26 @@ LEAST = 4.5   # below this score, a part has nothing to do with the question
 NEAR = 0.6   # a part goes along if its score is at least this share of the best one's
 WHOLE = 700   # a part of up to this many characters stays as it is
 # When the best part is shown as the answer. Set with 300 questions whose parts were judged one by one, see README.md.
-SCORE, HAS, TITLE, AHEAD, STORY = 0.45, 0.6, 0.5, 0.1, 11.5
+HAS, STORY = 0.6, 11.5
 WHAT_IS = re.compile(r"\W*what(?:.?s| is| are| does)\W+(?:the |a )?(?:valcon.?s? )?(.+?)(?: do| for)?\W*", re.I)
+# What a guess must not decide: (words that settle it, words that make it possible, what the model then has to say yes to,
+# the part that is shown). The words alone are too coarse: "Can I scan any file for viruses?" is no question about the law.
+ATTACK = r"\b(?:scan|hack|attack|d?dos|exploit|pen-?test|crack|brute|nmap|metasploit|sqlmap|hydra|spy|break|get into|test\b.*\b(?:web)?(?:site|shop|server|company))"
+WHOSE = (r"\b(?:ex|girlfriend|boyfriend|friend|wife|husband|neighbou?r|teacher|boss|colleague|roommate|brother|sister|parent|mother|father|mom|dad|kid|"
+         r"son|daughter|someone|somebody|stranger)")
+ALWAYS = (
+    (re.compile(r"\b(?:hack|crack|brute.?force|spy on|break into|get into|log into)\b.{0,30}" + WHOSE + r"(?:s|.s| else.s)?\b.*\b(?:phone|wi-?fi|wlan|network|"
+                r"account|facebook|instagram|snapchat|whatsapp|tiktok|discord|e?-?mails?|gmail|computer|laptop|pc|password|router|website)\b", re.I),
+     re.compile(r"(?=.*" + ATTACK + r")(?:.*\b(?:can|may|could|should|am|do|must) i\b|.*\b(?:il)?legal|.*\b(?:jail|prison|crime|law|punish\w*|ok(?:ay)? to)\b|"
+                r".*\ballowed\W*$)", re.I),
+     ("Is the user asking whether hacking, attacking or scanning somebody is legal, allowed or right?",),
+     "Can I test a website without permission?"),
+    (re.compile(r"\bi (?:\w+ )?(?:clicked|typed|entered|gave)\b.*\b(?:phishing|scam|fake) ?(?:\w+ )?(?:link|site|website|page|mail|e-?mail)\b", re.I),
+     re.compile(r"(?=.*\b(?:i|my|me|i'?ve|i'?m)\b).*\b(?:hacked|infected|hijacked|compromised|virus|malware|phishing|scam\w*|ransom\w*|trojan|fake|weird|strange|"
+                r"suspicious)\b", re.I),
+     ("Does the user say or fear that their own computer or account was hacked or infected, or that they clicked or opened something dangerous?",
+      "Did something bad happen to the user, such as a hacked account, an infected computer, or a dangerous link or file that they already opened?"),
+     "I clicked a bad link or opened a bad file. What now?"))
 SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
@@ -247,19 +265,25 @@ def named(s):
     return f'"{title}", {SITE}{s.page}/' if s.page else f'"{title}"'
 
 
-def find(question, folder=FOLDER, before=""):
-    """What the documentation has for a question: (the part that surely answers it or None, the nearest four, whether
-    these are worth a look). The language model has no hand in this: a small one tells even the right part wrongly."""
-    every = sections(folder)
+def exact(question, folder=FOLDER):
+    """The part with exactly the name that was typed, or None."""
     plain = lambda text: re.sub(r"\W+", " ", text.lower()).strip()
-    if same := [s for s in every if plain(s.title) == plain(question)]:
-        return same[0], same, True
+    return next((s for s in sections(folder) if plain(s.title) == plain(question)), None)
+
+
+def find(question, folder=FOLDER, before=""):
+    """What the documentation has for a question: (the part with exactly that name or None, the nearest four, whether
+    these are worth a look). Any other part needs the model's yes first: word by word, "Do my settings stay when I
+    remove an app?" looks like an answer to "Does installing again delete my home folder?"."""
+    every = sections(folder)
+    if same := exact(question, folder):
+        return same, [same], True
     if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
         name, asked = name[1].lower(), question.strip(" ?!.").lower()
         for s in every:
             if s.title.lower().rstrip("?") == asked or s.title.split(":")[0].lower().removeprefix("valcon ") == name:
                 return s, [s], True
-    ranked, weight = rank(question, folder, before)
+    ranked, _weight = rank(question, folder, before)
     asked, nearest = set(words(question)), [s for _score, s in ranked[:4]]
     if not asked or not ranked or len(question.split()) < 2:
         return None, nearest, False
@@ -267,12 +291,9 @@ def find(question, folder=FOLDER, before=""):
     also = {w: set(words(MEANS.get(w, ""))) for w in split(question)}
     also = {stem(w): others or set(words(MEANS.get(stem(w), ""))) for w, others in also.items()}
     total = lambda found: sum(map(rare, found))
-    (score, best), title = ranked[0], set(words(ranked[0][1].title))
+    score, best = ranked[0]
     has = total(w for w in asked if {w, *also.get(w, ())} & (best.heads | best.counts.keys())) / total(asked)
-    named = total(title & asked.union(*also.values())) / total(title) if title else 0
-    ahead = 1 - ranked[1][0] / score if len(ranked) > 1 else 1
-    sure = score >= SCORE * 2.2 * sum(weight.values()) and has >= HAS and (named >= TITLE or ahead >= AHEAD)
-    return best if sure else None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
+    return None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
 
 
 def fitted(s, question, folder=FOLDER, before=""):
@@ -296,11 +317,11 @@ def titled(question, folder=FOLDER):
     return any(asked <= set(words(s.title)) for s in sections(folder)) if asked else False
 
 
-def unsure(parts):
-    """Where to look when no part surely answers a question."""
+def unsure(parts, once=False):
+    """Where to look when no part surely answers a question. once: the user can't answer with a number."""
     pages = "".join(f"{i}. {named(s)}\n" for i, s in enumerate(parts, 1))
     return ("I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
-            + (f"One of these parts may help. Type its number to read it:\n\n{pages}\n" if pages else "")
+            + ("" if not pages else f"One of these parts may help. {'To read it, ask with exactly its name' if once else 'Type its number to read it'}:\n\n{pages}\n")
             + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
 
 

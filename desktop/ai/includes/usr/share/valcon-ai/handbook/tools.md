@@ -1,6 +1,6 @@
 # Security tools
 ## The security tools, one good one for each job
-Valcon keeps the list short on purpose: the best tool for each step of a test, plus the ones that testers ask for by name. More than two dozen are built in. The launcher groups them the same way, and `valcon-tools` prints the list in a terminal.
+Valcon keeps the list short on purpose: the best tool for each step of a test, plus the ones that testers ask for by name. More than two dozen are built in. The launcher groups them the same way, and `valcon-tools` prints the list in a terminal. `valcon-tools nuclei` says what one of them is for, with a few commands to start from. A tool's window from the launcher opens with the same.
 - Discover
 - Amass: Which domains, names and networks belong to this company?
 - Subfinder: Which subdomains do public sources know?
@@ -38,6 +38,7 @@ Every example below was run in Valcon against a weak practice website on the sam
 Test only systems whose owner gave you written permission. Valcon Recon and Valcon AI check every target against the approved scope. A tool that you start by hand doesn't: it does what you tell it.
 - Go slowly. Most of these tools send as fast as they can. If a program names a limit, set it. Each part below shows the option.
 - Send the header that a program asks for. httpx, Katana and Nuclei take it with `-H "X-Bug-Bounty: name"`.
+- Names stay private. Naabu, dnsx, httpx, Katana and Nuclei ask this computer's own name servers, so names inside a client's network are found and don't go to public servers. `-r` names other servers. Amass still asks public ones.
 - Keep the output. Save every run to a file with `-o`. In Client mode, it lands in the client's own folder.
 ## A test from start to end
 The tools fit together, because most of them read a list and write a list. These are the steps that Valcon Recon does for you.
@@ -89,9 +90,9 @@ Collects the addresses of a site that public archives such as the Wayback Machin
 - `gau --mc 200 --providers wayback,otx example.com`: Only these sources, only addresses that answered 200.
 ### gitleaks
 Looks through a git project, its whole history included, for passwords and keys that were committed by mistake.
-- `gitleaks detect -s . -v`: Search the project in this folder and show each find.
-- `gitleaks detect -s . --redact -r leaks.json`: Hide the secrets in the output, and save a report.
-- `gitleaks detect -s . --no-git`: Search the files only, without the history. This also works in a folder that is not a git project.
+- `gitleaks git . -v`: Search the project in this folder and show each find.
+- `gitleaks git . --redact -r leaks.json`: Hide the secrets in the output, and save a report.
+- `gitleaks dir .`: Search the files only, without the history. This also works in a folder that is not a git project.
 It leaves 0 when it finds nothing, and 1 when it finds something, so it fits a build script.
 ### BloodHound
 Shows how accounts, groups and computers of a Windows network (Active Directory) are connected, and which way leads to an administrator.
@@ -195,7 +196,7 @@ Checks for thousands of known weaknesses. Each check is a small text file, a tem
 - `nuclei -u https://example.com -id CVE-2021-41773`: One check.
 - `nuclei -tl -tags wordpress`: List checks, without running them.
 - `nuclei -l web.txt -jsonl -o leads.jsonl`: Results for other programs.
-- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,intrusive,instrusive,brute-force,bruteforce,default-login -eid /usr/share/valcon-ai/checks-left-out.txt`. The file names checks that change something, such as writing a file or creating an account. Valcon Recon and the assistant always leave all of these out.
+- Some checks can disturb a server. Leave them out with `-etags dos,fuzz,intrusive,instrusive,brute-force,bruteforce,default-login -eid /usr/share/valcon-ai/checks-left-out.txt`. The file names checks that change something. Valcon Recon and the assistant always leave all of these out.
 - Hidden callbacks are off. To find some weaknesses, Nuclei uses public servers, which then see your client's host names. `NUCLEI_CALLBACKS=1 nuclei …` turns that on. `-iserver` names a server of your own.
 - Newer checks. Valcon brings version 10.5.4 in `/usr/share/nuclei-templates`. To use newer ones, keep them in your own folder
 ```

@@ -67,6 +67,10 @@ AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, 
 LISTS = Stage("lists", "Checks", "nuclei", "runs the checks that try a list")
 LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
+# Minutes that the valcon command waits for the server. Its own 90 are too few for a large domain. The window ends a tool after 8 hours
+# (HOURS there), and this ends a little earlier, so that valcon itself says what became of the scan.
+CAZO_WAIT = 470
+SCAN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}")     # what the server calls a scan. Nothing else is handed back to valcon
 # Checks for services that anyone can use without a login. Nuclei files them under other tags than "quick" asks for, or as low or info.
 OPEN = ("couchdb-adminparty", "elasticsearch", "jenkins-script", "kafka-topics-list", "memcached-stats", "nfs-v3-exposed", "rsync-list-modules",
         "unauth-mqtt-broker", "unauthenticated-jenkins", "x11-unauth-access")
@@ -300,12 +304,38 @@ class Recon:
                 found.append(d)
         return found
 
-    def cazo_command(self, domain, server):
-        """The approved scan of one domain. Only the domain's name is sent."""
+    def cazo_command(self, domain, server, resume=None):
+        """The approved scan of one domain. Only the domain's name is sent. With resume, no scan is started: it waits for that one."""
         self.space.scope.check_open()
         if domain not in self.cazo_domains():
             raise ScopeError(f"{domain} is not approved with all its subdomains")
-        return ["valcon", "scan", domain, "--type", "full", "--server", server, "--yes", "--json"], [domain]
+        wait = ["--server", server, "--timeout", str(CAZO_WAIT)]
+        if resume:
+            if not SCAN_ID.fullmatch(resume):
+                raise ScopeError("that is not the ID of a scan")
+            return ["valcon", "scan", "--resume", resume, *wait, "--json"], [domain]
+        return ["valcon", "scan", domain, "--type", "full", *wait, "--yes", "--json"], [domain]
+
+    def cazo_left(self):
+        """A scan that CAZO's server was asked for from here, and whose results never came: (its ID, the domain), or None.
+
+        The server goes on when valcon stops waiting, is stopped or loses the connection. Only the last run counts, and
+        not one that the server ended itself. The ID is read from what valcon wrote, so it is the server's word.
+        """
+        try:
+            runs = [r for r in self.space.runs() if list(r["command"])[:2] == ["valcon", "scan"]]
+            last = max(runs, key=lambda r: r["run"], default=None)
+            if not last or last["result"] == "exit 0":
+                return None
+            output = self.space.output(last["run"])
+        except (OSError, KeyError, TypeError):
+            return None
+        said = re.search(r"^Scan (\S+) of (\S+)$", output, re.M)
+        if not said or re.search(r"^valcon: The scan ended as ", output, re.M):
+            return None
+        if not SCAN_ID.fullmatch(said[1]) or said[2] not in self.cazo_domains():
+            return None
+        return said[1], said[2]
 
     def take_cazo(self, number):
         """Add the findings of a finished scan by CAZO. Returns how many were new."""

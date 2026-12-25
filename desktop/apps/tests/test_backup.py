@@ -237,6 +237,50 @@ class TestBackup(Case):
             with self.assertRaises(ValueError):
                 self.restored(repo, home=home)
 
+    def test_a_new_computer_with_another_user_name(self):
+        write("Documents/a.txt", "a")
+        write(".ssh/id_ed25519", "key").chmod(0o600)
+        write(".config/autostart/notes.desktop", "old")
+        (HOME / ".ssh").chmod(0o700)
+        closed = write("closed/b.txt", "b").parent
+        for link, to in ((HOME / "inside", HOME / "Documents/a.txt"), (closed / "link", HOME / "Documents"), (HOME / "other", HOME.parent / "annabel/x")):
+            link.symlink_to(to)
+            os.utime(link, (1e9, 1e9), follow_symlinks=False)
+        closed.chmod(0o500)
+        os.utime(closed, (1e9, 1e9))
+        with open(HOME / "disk.img", "wb") as f:
+            f.truncate(64 << 20)
+        repo, _ = self.backed_up()
+        with mock.patch.object(restore, "HOME", HOME.parent / "ben"):
+            ben = restore.HOME
+            self.addCleanup(restore.remove, ben)
+            for folder in (".ssh", "Documents", ".config/autostart"):
+                (ben / folder).mkdir(0o755, parents=True)
+            (ben / "Documents").chmod(0o700)
+            (ben / ".config/autostart/notes.desktop").write_text("new")
+            done = self.restored(repo)
+            self.assertEqual([done["failed"], done["warnings"]], [[], []])
+            self.assertEqual([(ben / f).stat().st_mode & 0o777 for f in (".ssh", "Documents", "closed")], [0o700, 0o700, 0o500])
+            self.assertEqual([os.readlink(ben / f) for f in ("inside", "closed/link", "other")],
+                             [str(ben / "Documents/a.txt"), str(ben / "Documents"), str(HOME.parent / "annabel/x")])
+            self.assertEqual([(ben / f).lstat().st_mtime for f in ("inside", "closed/link", "closed")], [1e9] * 3)
+            self.assertLess((ben / "disk.img").stat().st_blocks * 512, 1 << 20)     # its empty parts need no space
+            # Only one of the two starts at the next login. systemd looks at every file there, except those that end like this
+            self.assertEqual((ben / ".config/autostart/notes.desktop").read_text(), "old")
+            self.assertTrue(done["beside"][0].endswith(").bak"), done)
+            self.assertEqual(pathlib.Path(done["beside"][0]).read_text(), "new")
+            done = self.restored(repo)
+            self.assertEqual([done["restored"], done["beside"], done["failed"]], [0, [], []])
+
+    def test_a_backup_that_belongs_to_another_user(self):
+        repo, _ = self.backed_up()
+        denied = [("", "Permission denied")]
+        self.assertIn("folder", str(repo._whose(repo.explain(denied, []))))
+        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+            error = repo._whose(repo.explain(denied, []))
+        self.assertEqual(error.kind, "Denied")
+        self.assertTrue(str(error).endswith(f"sudo chown -R \"$USER\" '{os.path.realpath(DISK)}/Valcon Backup'"), error)
+
     def test_a_folder_outside_the_home_folder(self):
         outside = HOME.parents[1] / "data"
         outside.mkdir(exist_ok=True)
@@ -453,6 +497,24 @@ class TestTrouble(Case):
         with self.assertRaisesRegex(borg.BorgError, "No permissions"):
             self.restored(repo)
 
+    def test_borg_has_no_network_while_it_restores_from_a_disk(self):
+        write("a.txt", "a")
+        repo, _ = self.backed_up()
+        with mock.patch.object(borg, "cage", wraps=borg.cage) as cage:
+            done = self.restored(repo, new_folder=True)
+        self.assertEqual((pathlib.Path(done["folder"]) / "a.txt").read_text(), "a")
+        self.assertEqual([call.kwargs for call in cage.call_args_list], [{"network": False}])
+        mine = os.readlink("/proc/self/ns/net")
+        for network in (False, True):
+            inside = subprocess.run([*borg.cage(HOME, network=network), "readlink", "/proc/self/ns/net"], capture_output=True, text=True, check=True)
+            self.assertEqual(inside.stdout.strip() == mine, network)
+        # A server is reached through the network.
+        far = self.repo(address=places.Address("ssh://backup@server.example/./valcon", "ssh"))
+        with mock.patch.object(far, "run", return_value=[]) as run:
+            far.extract("one", [], pathlib.Path(tempfile.mkdtemp(dir=HOME)))
+        self.assertNotIn("--unshare-net", run.call_args.kwargs["within"])
+        self.assertIn("--unshare-net", borg.cage(HOME, network=False))
+
     def program(self, name, script):
         """Put a program of this name before the real one."""
         folder = HOME.parents[1] / "programs"
@@ -513,6 +575,18 @@ class TestTrouble(Case):
         repo.create_repository()
         repo.create("x", [str(HOME)], [], "{}", lambda m: seen.append(borg.borg_runs()))
         self.assertTrue(any(seen), seen)    # on a slow computer the last messages are read after Borg has ended
+
+    def test_notes_on_this_computer_that_a_power_cut_damaged(self):
+        repo, c = self.backed_up()
+        for name in ("config", "chunks", "files", "README"):
+            for empty in (b"", bytes(3000)):     # what is left of a file that was not written out
+                for f in (HOME / ".cache/borg").glob(f"*/{name}*"):
+                    if f.is_file():
+                        f.write_bytes(empty)
+                repo.archives()
+                worker.back_up(repo, c)
+        self.assertEqual(self.restored(repo)["failed"], [])
+        self.assertTrue(repo.archives())
 
     def test_a_full_disk_ends_the_backup_at_once(self):
         repo, c = self.backed_up()

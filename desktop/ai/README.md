@@ -39,21 +39,25 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 A small model invents menus and commands when it isn't told them, and it tells even the right part of the documentation wrongly.
 So Valcon looks a question up itself first (`knowledge.py`, a keyword search that takes a few milliseconds):
 
-- **One part surely answers it:** the part is shown word for word with its source, at once and without the model.
-- **Some parts might:** the model says yes or no to each of the best three, about 2 seconds each. It can check a text much better than
-  it can retell one, or choose among several. A sure yes, and that part is shown word for word.
+- **A part has exactly the name that was asked for** ("How do I delete a file for good?", "What is Valcon Recon?"): it is shown word for
+  word with its source, at once and without the model.
+- **What a guess must not decide** (`ALWAYS`): "can I scan any website" gets the part about permission, and "I clicked a phishing link" the
+  one about what to do first. A few clear words settle it, and for others the model says yes or no to what the question is about: words
+  alone took "can I scan any file for viruses" for a question about the law. In `tests/results/questions-always.txt`, 100 of 104 were right, after
+  the rules had been changed with a part of them. The four others were missed, none got a part that doesn't belong to it.
+- **Some parts might answer it:** the model says yes or no to each of the best three, about 3 seconds each. It can check a text much better
+  than it can retell one, or choose among several. A sure yes, and that part is shown word for word.
 - **None does:** the assistant says that it doesn't know, and lists the nearest parts to read by number.
 - **Everything else goes to the model:** requests, questions about this computer or a file, about games (see below), and general ones.
-  Parts that fit go along with the question. An answer that rests on neither the documentation nor a command's output
-  says that it comes from the model's memory.
+  Parts that fit go along with the question. A line below the answer says whether the model had such parts, or only its memory.
 
-`explain` after any of the first three has the model answer the same question.
+`explain` after any of the first four has the model answer the same question.
 
-What counts as sure is set by `SCORE` and the numbers beside it in `knowledge.py`, and by `YES` in `chat.py`. They were set with 300 questions
-that sub-agents of an AI wrote before they saw the documentation, and then judged part by part. On the 90 of them that no answer was
-written for, the first step showed 33 parts, 31 of them right, and the second 25 more, 23 of them right. Without these limits, about
-half of the parts shown were wrong. Set them again in this way if the search changes: questions that the answers were written
-for look much better than they are. The limits were chosen on these 90, so new questions do a little worse; see "Measured".
+No part is shown because its words fit well: that way, "does reinstalling delete my home folder" got "Do my settings stay when I
+remove an app?". The model says no too often rather than too seldom, above all where the right answer is "No, that isn't possible".
+Then the part is mostly the first on the list. `HAS` and `STORY` in `knowledge.py` say when parts are worth a look, `YES` and `CERTAIN` in
+`chat.py` what counts as a yes. Check a change of them with questions that no answer was written for: the ones that the answers were
+written for look much better than they are.
 
 What it looks things up in:
 
@@ -62,7 +66,10 @@ What it looks things up in:
 - `includes/usr/share/valcon-ai/knowledge/`: short notes, written by hand, each under 1,500 bytes. **A new or changed part of Valcon
   needs its line here**, and a question in `test_knowledge`. Any package can add a note.
 - `includes/usr/share/valcon-ai/handbook/`: the documentation of Valcon's website as plain text. Don't edit it. When the website's pages
-  change, run `python3 handbook.py FOLDER` with the folder that holds them.
+  change, run `python3 handbook.py FOLDER` with the folder that holds them. The pages are not in this repository: take the newest ones
+  from the website's own source, because the public website can be behind it and building from an older state drops lines. Where a
+  page is behind the system, `CORRECTIONS` in `handbook.py` puts the right words in. Read `git diff` afterwards: only what the
+  website changed should differ.
 
 A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
 waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
@@ -130,7 +137,8 @@ the model:
 Add `TOOLS=1` for the scanners and their CVE records. An image with both has not been built yet.
 
 The first build compiles the model server (about 8 minutes on 4 cores) and downloads the 2.5 GB model. Both are kept in
-`output-desktop/ai/`. An image built without `AI=1` is unchanged.
+`output-desktop/ai/`: the server until `runtime/` changes, the model as long as it has the checksum in `models.toml`,
+which each build checks. An image built without `AI=1` is unchanged.
 
 ## Test
 
@@ -183,6 +191,11 @@ Real-model results are in `tests/results/`:
   question that resembles one of the 48. The weak spot was "I don't know": 17 of the 40 questions that have an answer ended there,
   among them 7 of the 9 about safety and dangerous steps. Nine answers were written after that, for questions of this count, so
   these 48 can't be used again and the numbers above don't include them.
+- `questions-shown-parts.json`, later the same day: 157 other short questions, written by a check of the version above. That version showed
+  58 parts without asking the model, 39 of them right, 16 about something else and 3 that could do harm, such as how to delete a vault
+  for "forgot vault password". Since then the model checks every part. With the same questions it showed 68: 5 are about something else
+  and none could do harm. The second reading was done by the AI that made the change, with a look at which part was shown, so it isn't
+  a blind count. 59 questions ended in "I don't know" and 30 went to the model. A shown part took 2.4 seconds, not at once as before.
 - `questions-before-after.json`, the first round, 25 December 2026: 36 everyday questions about Valcon, games and security work, asked once of the
   assistant as it was in the image of 24 December and once with the documentation. Nobody who worked on the change had read
   the questions; the patterns of three had been seen in a log. One judge, itself an AI model, read the answers without knowing which

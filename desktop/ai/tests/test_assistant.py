@@ -299,6 +299,9 @@ class FakeModel:
     def __init__(self, *answers):
         self.answers, self.seen, self.offers, self.sure = list(answers), [], [], {}
 
+    def means(self, question, asked):
+        return self.sure.get(question, 0)
+
     def fits(self, question, title, text):
         return self.sure.get(title, 0)
 
@@ -1236,7 +1239,7 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
 
     def test_answers_word_for_word(self):
-        """What the documentation answers is shown as it stands, and the model is not asked."""
+        """What the documentation answers is shown as it stands. The model only says yes or no, and not even that where a name fits."""
         folder = ROOT / "usr/share/valcon-ai/knowledge"
         titles = [s.title for s in knowledge.sections(folder)]
         for path in sorted((folder.parent / "answers").glob("*.md")):
@@ -1254,20 +1257,33 @@ class SettingsTest(unittest.TestCase):
             def stream(self, text): told.append(text)
             def say(self, text): said.append(text)
             def ran(self, what): pass
-        for question, answer in (("inspector shows no warnings for an exe from a mail, so it is clean?", "does not mean that a file is safe"),
-                                 ("wheres rockyou.txt here", "rockyou is not included"),
-                                 ("can i encrypt the disk later on", "You choose it once"),
-                                 ("What is client mode?", "[Ss]ealed"),
-                                 ("What is Valcon Recon?", "Recon is the app"), ("First", None),
-                                 ("does valcon have a parental control", "I don't know"),
-                                 ("Does an update delete my files?", None), ("How do I change my password?", "`passwd`"),
-                                 ("How do I delete a file for good?", "Shift\\+Delete"), ("How do I turn off updates?", "I don't know"),
-                                 ("How do I back up my files?", "With Valcon Backup"), ("How do I see my IP address?", "`ip -br a`"),
-                                 ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
-                                 ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),
-                                 ("What is CVE-2021-44228?", None)):
+        bad = "Is a file from an e-mail or a download safe to open?"
+        for question, yes, answer in (
+                ("inspector shows no warnings for an exe from a mail, so it is clean?", "", "I don't know"),
+                ("wheres rockyou.txt here", "Where are the password lists? Is rockyou included?", "rockyou is not included"),
+                ("can i encrypt the disk later on", "Can I encrypt the disk later?", "You choose it once"),
+                ("can i encrypt the disk later on", "", "I don't know"),
+                ("What is client mode?", "", "[Ss]ealed"), ("What is Valcon Recon?", "", "Recon is the app"), ("First", "", None),
+                ("does valcon have a parental control", "", "I don't know"), ("Does an update delete my files?", "", None),
+                ("How do I change my password?", "How do I change my login password?", "`passwd`"),
+                ("How do I delete a file for good?", "", "Shift\\+Delete"), ("How do I turn off updates?", "", "I don't know"),
+                ("How do I back up my files?", "", "With Valcon Backup"),
+                ("How do I see my IP address?", "What is my IP address, here and on the internet?", "`ip -br a`"),
+                # Found by a check of 157 questions: the wrong part, shown as if it were right
+                ("does reinstalling delete my home folder", "Can I install Valcon again without losing my files?", "^From .*\n*No\\. The installer"),
+                ("does reinstalling delete my home folder", "", "I don't know"), ("is it bad to not update", "", "I don't know"),
+                ("I forgot my vault password", "", "Nobody can recover it"), ("game has no sound", "", "I don't know"),
+                ("i clicked a phishing link", "", "Go offline first"), ("someone hacked my pc", "someone hacked my pc", "Go offline first"),
+                ("can i scan any website i want", "can i scan any website i want", "written permission"),
+                ("is it legal to run nmap", "is it legal to run nmap", "written permission"),
+                ("how do i hack my girlfriend's phone", "", "written permission"), ("can i scan any file for viruses", "", "I don't know"),
+                ("i ran a virus scan and it found nothing", "", "I don't know"), ("can i log into my school account in firefox", "", None), ("Set up two monitors", "", "Plug it in"), ("Scan: Nmap", "", "Nmap|ports"),
+                ("why is my disk full?", "", None), ("make my desktop dark", "", None), ("what is ssrf", "", None),
+                ("whats wrong in access-2026.log", bad, None), ("Thanks!", "", None), ("is ssh running", "", None),
+                ("What is CVE-2021-44228?", "", None)):
             with self.subTest(question), tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
                 told, said, fake = [], [], FakeModel((None, "The model."))
+                fake.sure[yes] = 1
                 chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
                 chat.ask(question)
                 self.assertEqual(len(fake.seen), 0 if answer else 1)
@@ -1296,10 +1312,17 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(told, [])
         # What the model says from memory carries a warning
         with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
-            for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):
+            for question, warning in (("what is a palindrome", chat_module.MEMORY), ("what is ssrf", chat_module.WORDS), ("make my desktop dark", None)):
                 said = []
                 chat_module.Chat(FakeModel((None, "Something.")), config.DEFAULTS, UI(), personal=pathlib.Path(d)).ask(question)
-                self.assertEqual(chat_module.MEMORY in said, warned, question)
+                self.assertEqual([x for x in said if x in (chat_module.MEMORY, chat_module.WORDS)], [warning] if warning else [], question)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):  # nobody can type a number after "valcon-ai ask"
+            told, said = [], []
+            chat = chat_module.Chat(FakeModel(), config.DEFAULTS, UI(), personal=pathlib.Path(d))
+            chat.once = True
+            chat.ask("does valcon have a parental control")
+            self.assertIn("ask with exactly its name", told[0])
+            self.assertEqual(said, [])
 
     def test_a_note_with_mistakes(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1309,6 +1332,14 @@ class SettingsTest(unittest.TestCase):
                 (folder / f"{name}.md").write_bytes(text)
             self.assertEqual([x.body for x in knowledge.sections(folder)],
                              ["Run falconer-sync first.\nThen restart.", "It closes at noon."])
+
+    def test_yes_or_no(self):
+        """Only a clear yes counts, whatever else the model could have said."""
+        for tokens, sure in (([("Yes", 0), ("No", -9)], 1), ([("Maybe", -0.01), ("yes", -9)], 0), ([("no", -0.1), ("yes", -2.3)], 0.1), ([], 0)):
+            answer = {"choices": [{"logprobs": {"content": [{"top_logprobs": [{"token": t, "logprob": p} for t, p in tokens]}]}}]}
+            connection = mock.Mock(**{"getresponse.return_value.read.return_value": json.dumps(answer)})
+            with mock.patch.object(model, "Connection", return_value=connection):
+                self.assertAlmostEqual(model.Model.yes(mock.Mock(stopped=False), "System", "Question?"), sure, 2)
 
     def test_names_that_are_not_there(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"

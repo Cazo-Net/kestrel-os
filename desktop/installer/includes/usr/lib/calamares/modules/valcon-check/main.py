@@ -21,8 +21,12 @@ def run():
                 "An encrypted system needs a separate /boot partition that is not encrypted. "
                 "Start the installer again and add one, 2 GiB with ext4, or choose Erase disk, "
                 "which does it for you.")
-    settings = pathlib.Path(libcalamares.globalstorage.value("rootMountPoint"), "boot/efi/EFI/debian/grub.cfg")
+    efi = pathlib.Path(libcalamares.globalstorage.value("rootMountPoint"), "boot/efi")
+    settings = efi / "EFI/debian/grub.cfg"
     if settings.exists() and windows_disks.is_debian(settings.read_text(errors="replace")):
         return ("Valcon could not start from these partitions",
                 f"{windows_disks.DEBIAN}\n\nThe partitions were made, but no files were copied.")
+    if "/boot/efi" in mounted and windows_disks.is_full(efi):
+        return ("Valcon could not start from these partitions",
+                f"{windows_disks.FULL_EFI}\n\nThe partitions were made, but no files were copied.")
     return None

@@ -22,13 +22,15 @@ EXTRAS = (("clipboard", "Shared clipboard", "What you copy on one is ready to pa
 
 
 def networks():
-    """[(name, uuid, chosen, router)] of the Wi-Fi and cable networks that this computer is in. Wi-Fi has the router False."""
+    """[(name, uuid, chosen, router, marked)] of the Wi-Fi and cable networks that this computer is in. Wi-Fi has the
+    router False. "marked" is the firewall zone that the user gave the network elsewhere, such as "public", or ""."""
     found = []
     for name, uuid, kind, device in nm("-f", "NAME,UUID,TYPE,DEVICE", "connection", "show", "--active"):
         if kind in ("802-11-wireless", "802-3-ethernet"):
-            used = run("nmcli", "-g", "connection.zone", "connection", "show", uuid) == ZONE
+            zone = run("nmcli", "-g", "connection.zone", "connection", "show", uuid)
             router = kind == "802-3-ethernet" and cables.router(device)
-            found.append((name, uuid, used and (router is False or router in cables.chosen().get(uuid, ())), router))
+            found.append((name, uuid, zone == ZONE and (router is False or router in cables.chosen().get(uuid, ())), router,
+                          "" if zone == ZONE else zone))
     return found
 
 
@@ -46,9 +48,10 @@ def choose(uuid, on, router=False):
 def turn(on, here):
     if on:
         owner_agrees()
-        if not any(chosen for _name, _uuid, chosen, _router in here):
-            for _name, uuid, _chosen, router in here:
-                if router is False or router:
+        if not any(chosen for _name, _uuid, chosen, _router, _marked in here):
+            for _name, uuid, _chosen, router, marked in here:
+                # A network that has a firewall zone of its own, such as "public", is opened only by its own switch.
+                if not marked and (router is False or router):
                     choose(uuid, True, router)
         run("systemctl", "--user", "enable", "--now", UNIT)
         return
@@ -117,7 +120,7 @@ class Phone(Page):
 
     def show_state(self, state):
         on, strict, here = state["on"], state["strict"], state["here"]
-        chosen = [name for name, _uuid, chosen, _router in here if chosen]
+        chosen = [name for name, _uuid, chosen, _router, _marked in here if chosen]
         self.link.control.show_value(on)
         self.link.control.setEnabled(on or not strict)
         self.link.set_note("Closed while security mode is on." if strict else
@@ -129,11 +132,12 @@ class Phone(Page):
             return
         self.shown = live, state
         rows = []
-        for name, uuid, used, router in here if live else ():
+        for name, uuid, used, router, marked in here if live else ():
             switch = Switch(name)
             switch.show_value(used)
-            switch.chosen.connect(lambda on, u=uuid, r=router: self.do(lambda: allow_here(u, on, r)))
+            switch.chosen.connect(lambda on, n=name, u=uuid, r=router, m=marked, s=switch: self.allow_here(n, u, on, r, m, s))
             rows.append(Row(name, "Phones and computers in this network can find this one." if used else
+                            f"The link is closed here, because this network has the firewall zone “{marked}”." if marked else
                             "The link is closed here. Allow it at home, not in a café or at a client.", switch))
         self.places.replace_rows(rows)
         self.places.set_available(rows)
@@ -173,6 +177,14 @@ class Phone(Page):
             switch.show_value(phone["extras"][name])
             switch.chosen.connect(lambda on, n=name: self.do(lambda: self.allow(number, n, on)))
             yield Row(title, warning, switch, advanced=True)
+
+    def allow_here(self, name, uuid, on, router, marked, switch):
+        if on and marked and not self.sure(f"Open the phone link in {name}?", f"This network has the firewall zone “{marked}”. "
+                                           "The phone link takes it out of that zone, and every phone and computer in this network "
+                                           "can then find this computer and ask to connect.", "Open it here"):
+            switch.show_value(False)
+            return
+        self.do(lambda: allow_here(uuid, on, router))
 
     @staticmethod
     def allow(phone, name, on):

@@ -25,6 +25,7 @@ class ModelError(Exception):
     pass
 
 
+SORT = "You sort questions that users type to the assistant of their computer. Answer with one word, yes or no."
 CHECK = ("You check whether a text from the documentation of Valcon OS answers a user's question. Say yes only if the text tells the "
          "user what they asked for, or says that it is not possible. If the text is only about something similar, say no. "
          "Answer with one word, yes or no.")
@@ -235,20 +236,22 @@ class Model:
     def fits(self, question, title, text):
         """How sure the model is that a text answers a question, from 0 to 1. A small model can check a text much better
         than it can retell one or choose among several. Takes about 2 seconds on 4 cores."""
-        body = {"messages": [{"role": "system", "content": CHECK},
-                             {"role": "user", "content": f"Text: {title}\n{text[:1200]}\n\nQuestion: {question}\n\nDoes the text answer this question?"}],
+        return self.yes(CHECK, f"Text: {title}\n{text[:1200]}\n\nQuestion: {question}\n\nDoes the text answer this question?")
+
+    def means(self, question, asked):
+        """How sure the model is that the answer to a question about the user's question is yes. Takes about a second."""
+        return self.yes(SORT, f"The user typed: \"{question}\"\n\n{asked}")
+
+    def yes(self, system, asked):
+        """The probability that the model's next word is yes."""
+        body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": asked}],
                 "max_tokens": 1, "temperature": 0, "logprobs": True, "top_logprobs": 20, "chat_template_kwargs": {"enable_thinking": False}}
         c = self.active = Connection(self.socket, 600)
         self.stopped = False
         try:
             c.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
             said = json.loads(c.getresponse().read())["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
-            sure = {"yes": 0.0, "no": 0.0}
-            for token in said:
-                word = token["token"].strip().lower()
-                if word in sure:
-                    sure[word] += math.exp(token["logprob"])
-            return sure["yes"] / (sum(sure.values()) or 1)
+            return sum(math.exp(token["logprob"]) for token in said if token["token"].strip().lower() == "yes")
         except (OSError, ValueError, LookupError, TypeError, http.client.HTTPException):
             if self.stopped:
                 raise KeyboardInterrupt from None

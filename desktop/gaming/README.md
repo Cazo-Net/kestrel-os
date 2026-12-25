@@ -270,6 +270,10 @@ work account, **Fortnite's beta for Linux** says whether yours qualifies:
 - No key was added to this computer that Epic doesn't know, also none that is left over from a driver. Valcon names the first one. `mokutil --export`
   writes each of them to a file, and `sudo mokutil --delete FILE` takes one away at the next start.
 
+Players report two more conditions, which Epic's page for Linux doesn't name: Linux 7.3 or newer, and a processor with AVX-512
+(the flag `avx512f`). Where this computer lacks one, the window says so as a warning and still offers the start, because it is a report.
+Valcon's usual start has Linux 7.3; its start with the older Linux 6.12 doesn't.
+
 If all of that is so, **Restart for them** adds a start with the options that Epic asks for on
 Debian, and chooses it for the next restart only. Later, it stands in the start menu as **Valcon OS
 for games with strict anti-cheat**. In that start the kernel is locked, so nothing can change it,

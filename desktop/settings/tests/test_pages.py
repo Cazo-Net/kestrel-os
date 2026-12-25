@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of what the pages say when something goes wrong: python3 test_pages.py. Needs Valcon's files where the image has them, and a display."""
+import datetime
 import json
 import os
 import pathlib
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import QApplication, QScrollArea
 app = QApplication([])
 import system
 import widgets
-from pages import appearance, bluetooth, energy, network, notifications, power, region, storage, timeline, users
+from pages import appearance, bluetooth, energy, network, notifications, phone, power, region, storage, timeline, users
 from system import Failed
 
 
@@ -58,6 +59,20 @@ class TabsOfAGroup(unittest.TestCase):
         self.assertEqual(tabs.parts[3].geometry(), tabs.boxes[3])
         tabs.set_room(28, 2000)
         self.assertEqual(tabs.sizeHint(), wide)
+
+    def test_another_text_size(self):
+        tabs = widgets.Tabs()
+        tabs.set_options([("a", "Time and language"), ("b", "Accessibility")])
+        tabs.show_value("b")
+        tabs.set_room(28, 900)
+        before, usual = tabs.widths, app.font()
+        large = app.font()
+        large.setPointSizeF(2 * usual.pointSizeF())
+        self.addCleanup(app.setFont, usual)
+        app.setFont(large)
+        tabs.set_room(28, 900)
+        self.assertGreater(tabs.widths[0], before[0])
+        self.assertEqual(tabs.value(), "b")
 
 
 class Long(widgets.Page):
@@ -145,6 +160,26 @@ class Broken(unittest.TestCase):
         config("plasmanotifyrc", "[DoNotDisturb]\nUntil=2999,1,2,3,4,5.5\n")
         self.assertEqual(notifications.quiet_until().year, 2999)
 
+    def test_a_full_disk_is_said(self):
+        """KDE's own program reports success there, and the choice jumped back without a word."""
+        config("full-test", "[A]\nb=old\n")
+        with mock.patch.object(system.shutil, "disk_usage", return_value=mock.Mock(free=0)), self.assertRaisesRegex(Failed, "^The disk is full, so that was not saved"):
+            system.write("full-test", "A", "b", "new")
+        self.assertEqual(system.read("full-test", "A", "b"), "old")
+
+    def test_quiet_for_an_hour_after_another_time_zone(self):
+        """The window stays open while its own page Time and language sets the zone."""
+        self.addCleanup(time.tzset)
+        keep = lambda *said: config("plasmanotifyrc", f"[DoNotDisturb]\nUntil={said[-1]}\n")     # not every test system has KDE's program for it
+        with mock.patch.dict(os.environ, TZ="UTC"), mock.patch.object(notifications, "write", keep):
+            time.tzset()
+            os.environ["TZ"] = "Asia/Tokyo"     # 9 hours later
+            done = []
+            widgets.in_background(lambda: notifications.set_quiet(60), lambda *said: done.append(said))
+            wait(lambda: done)
+            left = notifications.quiet_until() - datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        self.assertAlmostEqual(left.total_seconds() / 3600, 10, places=1)
+
     def test_fonts_and_animations(self):
         config("kdeglobals", "[General]\nfont=Inter,big\n[KDE]\nAnimationDurationFactor=quick\n")
         self.assertEqual((appearance.text_size(), appearance.animations()), (11, 1.0))
@@ -192,6 +227,26 @@ class Broken(unittest.TestCase):
             return real("/")
         with mock.patch.object(storage, "run", return_value=json.dumps({"blockdevices": [stick]})), mock.patch.object(storage.shutil, "disk_usage", usage):
             self.assertEqual([place["where"] for place in storage.places()], ["/"])
+
+    def test_no_damage_says_what_the_check_can_not_see(self):
+        """Home folders have no checksums in an installed Valcon ("chattr +C"), so a check can't promise that their files are whole."""
+        self.assertNotIn("Your own files", storage.no_damage(0, 0, True))
+        for home in (False, None):      # None: a result from before this was looked at
+            self.assertIn("in Valcon and its programs", storage.no_damage(0, 0, home))
+            self.assertIn("Only a backup protects them", storage.no_damage(0, 1, home))
+        self.assertIn("could be repaired", storage.no_damage(0, 1, False))
+
+        def flags(number):
+            return lambda _file, _request, _room: number.to_bytes(8, "little")
+        with mock.patch.object(storage, "run", return_value="1234-abcd"):
+            with mock.patch.object(storage.fcntl, "ioctl", flags(0x800000 | 0x80)):
+                self.assertFalse(storage.home_has_checksums())
+            with mock.patch.object(storage.fcntl, "ioctl", flags(0x80)):
+                self.assertTrue(storage.home_has_checksums())
+            with mock.patch.object(storage.fcntl, "ioctl", side_effect=OSError(25, "not for this file system")):
+                self.assertFalse(storage.home_has_checksums())
+        with mock.patch.object(storage, "run", side_effect=lambda *command, **_: command[-1]), mock.patch.object(storage.fcntl, "ioctl", flags(0)):
+            self.assertFalse(storage.home_has_checksums())      # home is on another disk, which the check does not read
 
     def test_eject(self):
         files = {"path": "/dev/mapper/luks-1", "label": "STICK", "mountpoints": ["/media/ada/STICK"], "fstype": "ext4", "rm": False, "hotplug": False}
@@ -272,6 +327,47 @@ class Headphones(unittest.TestCase):
         with mock.patch.object(bluetooth, "call", side_effect=Failed("Call failed: br-connection-page-timeout")):
             with self.assertRaisesRegex(Failed, "Headset did not answer. Turn it on"):
                 bluetooth.join("/org/bluez/x", "Headset", True)
+
+
+class PhoneLink(unittest.TestCase):
+    """Turning the link on opens it in the networks of this moment, but not in one that the user gave a firewall zone."""
+
+    def turn_on(self, zones):
+        """zones: {name: firewall zone}. Gives the zone of each network afterwards."""
+        def run(*command, **_options):
+            if command[:4] == ("nmcli", "-g", "connection.zone", "connection"):
+                return zones[command[-1]]
+            if command[:3] == ("nmcli", "connection", "modify"):
+                zones[command[3]] = command[5]
+            return ""
+        with (mock.patch.object(phone, "nm", return_value=[(name, name, "802-11-wireless", "wlan0") for name in zones]),
+              mock.patch.object(phone, "run", side_effect=run), mock.patch.object(phone, "owner_agrees")):
+            here = phone.networks()
+            phone.turn(True, here)
+        return here, zones
+
+    def test_a_network_marked_public_stays_closed(self):
+        here, zones = self.turn_on({"home": "", "cafe": "public"})
+        self.assertEqual([(name, marked) for name, _uuid, _chosen, _router, marked in here], [("home", ""), ("cafe", "public")])
+        self.assertEqual(zones, {"home": "valcon-phone", "cafe": "public"})
+
+    def test_a_chosen_network_is_not_marked(self):
+        here, zones = self.turn_on({"home": "valcon-phone", "work": ""})
+        self.assertEqual([(chosen, marked) for _name, _uuid, chosen, _router, marked in here], [(True, ""), (False, "")])
+        self.assertEqual(zones, {"home": "valcon-phone", "work": ""})
+
+    def test_its_own_switch_asks_first(self):
+        page, switch, done = mock.Mock(), mock.Mock(), []
+        page.do.side_effect = lambda change: done.append(change)
+        page.sure.return_value = False
+        phone.Phone.allow_here(page, "cafe", "cafe", True, False, "public", switch)
+        self.assertIn("public", page.sure.call_args.args[1])
+        switch.show_value.assert_called_once_with(False)
+        self.assertEqual(done, [])
+        page.sure.return_value = True
+        phone.Phone.allow_here(page, "cafe", "cafe", True, False, "public", switch)
+        phone.Phone.allow_here(page, "home", "home", True, False, "", switch)
+        self.assertEqual((len(done), page.sure.call_count), (2, 2))
 
 
 class Name(unittest.TestCase):

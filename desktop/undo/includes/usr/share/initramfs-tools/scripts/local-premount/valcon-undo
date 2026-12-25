@@ -70,9 +70,23 @@ if [ -d $top/@ ]; then
 	done
 	cp -p $boot/grub/grub.cfg $boot/valcon-undo/$old/ || fail "the boot partition is full"
 	printf '{"time": %s, "kind": "undo", "note": "", "packages": [], "process": []}\n' "$(date +%s)" > $top/@undo/$old/info.json
+	current=$top/@
 else
 	# The last try was cut off right after it had put the current system there.
 	old=$((old - 1))
+	current=$top/@undo/$old/root
+fi
+# The computer went off in the first start after going back, before the owner's data was brought
+# over. It is still in the system that was left then, and this one is only a copy without it.
+from=$old left=''
+if [ -f $current/var/lib/valcon-undo/result ]; then
+	while IFS='=' read -r key value; do
+		case $value in ''|*[!0-9\ ]*) continue ;; esac
+		case $key in
+			old) [ ! -d "$top/@undo/$value/root" ] || from=$value left="$left $old" ;;
+			left) left="$left $value" ;;	# from still earlier tries
+		esac
+	done < $current/var/lib/valcon-undo/result
 fi
 for f in "$kernels"/*; do
 	name=${f##*/}
@@ -82,7 +96,7 @@ for f in "$kernels"/*; do
 done
 cp -p "$kernels/grub.cfg" $boot/grub/grub.cfg.valcon-undo || fail "the boot partition is full"
 # For "valcon-undo after-undo", which keeps the accounts and finishes the work.
-mkdir -p $note && printf 'result=done\npoint=%s\nold=%s\n' "$number" "$old" > $note/result || fail "the disk is full"
+mkdir -p $note && printf 'result=done\npoint=%s\nold=%s\nleft=%s\n' "$number" "$from" "$left" > $note/result || fail "the disk is full"
 sync
 
 # The switch.

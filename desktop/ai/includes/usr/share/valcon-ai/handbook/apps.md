@@ -10,7 +10,8 @@ Recon is the app at the center of Valcon. Choose a client, press Start scan, and
 The two amber steps are your own decisions. Valcon does not skip them.
 - One workspace for each client. A scan for one client cannot see the files of another.
 - The scope is enforced. Recon checks every target against the approved list before each command, and leaves excluded systems out.
-- Careful by default. Checks known to crash services, guess passwords or try default logins are always left out.
+- Careful by default. Checks known to crash services, guess passwords, try default logins or change something are always left out.
+- Your own findings too. Add what no scan reports, with pictures. Once the client has repaired something, test again and mark it as fixed. The report then says what is still open.
 - Plain explanations. One button asks the assistant to explain an issue in everyday language.
 In a test against a made-up company, Recon found both planted weaknesses and contacted nothing before approval. It has not been used on a real company's systems.
 ### Start a bug bounty
@@ -92,14 +93,22 @@ Type an app's name, look at its pictures and choose Install. The store covers ab
 - You see who made it. Each app says who packaged it and what it can reach on your computer.
 - Security tools come from Debian. Other apps come from Flathub when their maker publishes them there.
 - It knows Windows programs. Double-click an installer for Windows, and the store shows the same app for Valcon, or the closest one. The Windows version can run here too.
+- It finds what you mean. “discrod” and “app to edit videos” both lead to the right app.
 - It keeps Valcon whole. The store refuses to remove parts of the system.
 About a third of the apps have no pictures. When you run Valcon from a USB stick, added apps are gone after a shutdown, unless you keep your files on the stick.
 ## Programs for Windows: many run here too
 Double-click an installer or program for Windows. The store shows the same app for Valcon first, or the closest one. If you want the Windows version, press its button. The first time, that also gets Windows support, 113 MB.
 - Each program has its own small Windows. It sees one folder of yours, `~/Windows`, and no other files. It can reach the network, the sound and the microphone.
 - It tries on its own. If a program doesn't start, Valcon tries settings of older Windows versions, and remembers what worked.
+- .NET comes along. Newer programs that need it get it by themselves, once, from Microsoft: 78 or 156 MB.
 - They are apps like others. They appear in the Start menu, and My apps in the store removes them with everything they wrote.
 Drivers, Microsoft's app packages and some large programs, such as the newest Office and Adobe's, don't work. Look at a file that you don't trust with Inspector or the sandbox instead. It came with the update of 24 December 2026 and was tried in a virtual machine, with 7-Zip and Notepad++ among others.
+## Programs downloaded for Linux
+Double-click an AppImage or a `.deb` file. The store shows the same app from its own list first, if it has it, because that one is kept up to date. You can also use the file itself.
+- AppImage, “Run it”: it runs in a sealed space of its own. It sees one folder of yours, `~/Apps`, and no other files. It can reach the network, the sound and the microphone.
+- AppImage, “Run it with your files”: it runs without the seal, like any program that you start. Choose this only when you trust it.
+- “Install this file” is for `.deb`, and asks for your password. Such a package can change everything on the computer while it is installed, so you must trust where it is from. The store refuses one that would replace a part of Valcon.
+AppImages appear in the launcher, and My apps in the store removes them with all that they keep. They get no updates by themselves. Packages for Fedora, snaps, and programs for a Mac or a phone can't run here. This came with the update of 25 December 2026.
 ## Move from Windows: bring your files along
 Choose the Windows disk, then the person and what should come along: documents, pictures, music, videos, downloads, OneDrive and the bookmarks of your browsers. It finds Windows on this computer, on a second disk and on a USB disk.
 - Nothing on the Windows disk changes. It is opened for reading only.
@@ -115,10 +124,10 @@ Themes, wallpapers, windows, terminal and shortcuts in one place. The desktop ch
 Choose Steam in the launcher. The first time, one click gets it. After that it opens like any other app. No part of it is in Valcon before you ask.
 - Your files stay out of reach. Steam and its games run in a sandbox and can't open them. They can still reach the network, the microphone and the camera.
 - Game mode starts by itself. With each game you get full power, the screen stays on, and backups wait. It ends with the game. The switch is in Valcon Gaming, with the frame limit and the frame counter.
-- An account just for games, if you want. It keeps games further away from your work. There you can also have Epic, GOG and Amazon games, Battle.net, GeForce NOW, and the start for strict anti-cheat.
+- An account just for games, if you want. It keeps games further away from your work. There you can also have Epic, GOG and Amazon games, Battle.net, the EA app, Ubisoft Connect, GeForce NOW, and the start for strict anti-cheat.
 - Does my game run? Some online games refuse Linux, because their makers don't allow their anti-cheat here. Valcon looks a game up in a list of about 1,000 games, or recognizes it by its file, and shows the ways to play it. Players keep that list, so it can be wrong or late.
 - Easy to remove. Remove Steam deletes it and its games.
-Don't play while you are connected to a client's network or VPN, because games share it. Steam comes from Valve, in a package that the community makes. It was tested up to its sign-in window. No real game has been run on Valcon yet.
+Don't play while you are connected to a client's network or VPN, because games share it. Steam comes from Valve, in a package that the community makes. It was tested up to its sign-in window, and so were Battle.net and Ubisoft Connect. No real game has been run on Valcon yet.
 ## Graphics: the right driver for your card
 This window shows the graphics cards in the computer and the driver that each one needs. It can add NVIDIA's driver, newer free drivers for AMD and Intel, and Blender for 3D work. Each can be removed again. For a computer that is newer than Valcon, it can add a newer Linux with newer drivers, and the standard one stays in the start menu. No real graphics card has been tried yet.
 ## For the rest of the day

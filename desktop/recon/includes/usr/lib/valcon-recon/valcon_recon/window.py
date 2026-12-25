@@ -573,9 +573,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         form.addRow("Server", server)
         self.add(form)
 
-        def start():
+        def start(left=None):
             try:
-                argv, targets = self.recon.cazo_command(domain.currentText(), server.text().strip())
+                argv, targets = self.recon.cazo_command(left[1] if left else domain.currentText(), server.text().strip(), left and left[0])
             except ScopeError as e:
                 self.problem(e)
                 return
@@ -586,14 +586,22 @@ class Window(ui.ThemeWatch, QMainWindow):
                 return
             try:
                 settings.save(saved | {"server": server.text().strip()})
-                self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip())
+                self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip(), **({"resume": left[0]} if left else {}))
                 self.stopped, self.picked = False, ("host", "")
                 self.launch(CAZO, argv, targets)
             except OSError as e:
                 self.problem(e)
-        yes = button("Send the name and scan", start, main=True)
-        yes.setEnabled(False)
-        QTimer.singleShot(700, lambda: self.picked[0] == "cazo" and yes.setEnabled(True))
+        yes, buttons = button("Send the name and scan", lambda: start(), main=True), []
+        if left := self.recon.cazo_left():
+            # valcon stops waiting after some hours, or was stopped. A new scan may use credits again.
+            buttons.append(button("Wait for that scan", lambda: start(left)))
+            self.add(card(label("A scan is still with CAZO", "strong"), label(f"Scan {left[0]} of {left[1]} was started from here, and its results are not "
+                                  "in this map. Waiting for it starts no new scan.")))
+            self.add(buttons[0])
+        buttons.append(yes)
+        for each in buttons:
+            each.setEnabled(False)
+        QTimer.singleShot(700, lambda: self.picked[0] == "cazo" and [each.setEnabled(True) for each in buttons])
         self.add(yes)
         self.add(label("You need an API key. Save it once in a terminal with: valcon login", "small"))
 
@@ -1008,7 +1016,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             form.addRow(name, w)
         self.add(form)
         self.add(label("Quick looks for exposed files, unsafe settings and weaknesses that are being exploited now. "
-                                   "Checks that could crash a service, change something or guess passwords are always left out. "
+                                   "Checks that are known to crash a service, change something or guess passwords are always left out. "
                                    "The list is in /usr/share/valcon-ai/checks-left-out.txt, so you can run one by hand.", "small"))
         self.yes = button("", self.approve, main=True)
         # A click meant for something else must not approve it.
