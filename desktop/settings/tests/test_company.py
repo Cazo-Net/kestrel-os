@@ -83,7 +83,7 @@ class Files(unittest.TestCase):
     def test_other_files(self):
         self.assertIn("BEGIN CERTIFICATE", company.read(file(CERTIFICATE))["certificate"])
         self.assertIn("BEGIN CERTIFICATE", company.read(file(ssl.PEM_cert_to_DER_cert(CERTIFICATE)))["certificate"])
-        for words in ("Hello", "", b"\x30\x82junk", "Config.eap_outer = ", "<EAPIdentityProvider", PROFILE.replace("<Type>21", "<Type>x"), PROFILE.replace("base64\">", "base64\">A"), "x" * (company.LARGEST + 1)):
+        for words in ("Hello", "", b"\x30\x82junk", "Config.eap_outer = ", "Config.eap_outer = {[]: 1}", "<EAPIdentityProvider", PROFILE.replace("<Type>21", "<Type>x"), PROFILE.replace("base64\">", "base64\">A"), "x" * (company.LARGEST + 1)):
             with self.assertRaises(company.Unknown):
                 company.read(file(words))
 
@@ -122,6 +122,9 @@ class Dialogs(unittest.TestCase):
         wish = dialog.wish()
         self.assertTrue(dialog.go.isEnabled() and dialog.check.isHidden())
         self.assertEqual((wish["servers"], wish["outer"], wish["method"]), (["radius.uni.example"], "anonymous@uni.example", "peap"))
+        dialog.use("/home/anna/anna.p12")
+        wish = dialog.wish()
+        self.assertEqual((wish["servers"], wish["method"], wish["key"]), (["radius.uni.example"], "tls", "/home/anna/anna.p12"))
 
     def test_the_vpns_address(self):
         for typed, right in (("https://vpn.company.com/", "vpn.company.com"), (" vpn.company.com:8443/staff ", "vpn.company.com:8443/staff"),

@@ -156,7 +156,7 @@ def look():
     if not silent and (said == "yes" or not said and proxy("ProxyType", "0") != "0"):
         return
     if silent:
-        expire, act, words = "30000", "Open Settings", ("Your proxy does not answer in this network", f"Your programs go through {plain(silent)}. "
+        expire, act, words = "30000", "Open Settings", ("Your proxy does not answer in this network", f"Your programs and the updates go through {plain(silent)}. "
                                                         "Until you are back in the network that has it, turn it off under Proxy in the advanced settings.")
     elif said:
         expire, act, words = "0", "Sign in", ("This network wants you to sign in", f"{plain(here['name'])} lets you onto the internet after that.")
