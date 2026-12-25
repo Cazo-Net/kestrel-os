@@ -162,6 +162,9 @@ class Scene(QWidget):
         width = picture.width() / picture.devicePixelRatio()
         # The thing in the picture stands in its right half. A high card shows less of the dark that is beside it.
         at = QPointF(self.card.right() - width + max(0, (width - self.card.width()) * .18), self.card.top())
+        # The light ends where the words begin, or they are hard to read.
+        words = self.column.geometry().right()
+        picture = surface.dimmed(picture, words * .75 - at.x(), words + 70 * u - at.x(), .12)
         full = 1 if tones.dark else .8
         p.setOpacity(full * (.2 if light < 1 else 1))
         p.drawPixmap(at, picture)
@@ -172,18 +175,7 @@ class Scene(QWidget):
             p.setOpacity(full)
             p.setClipRect(QRectF(self.card.left(), self.card.top(), end - self.card.left(), self.card.height()), Qt.ClipOperation.IntersectClip)
             p.drawPixmap(at, picture)
-            shine = QLinearGradient(end - 26 * u, 0, end, 0)
-            shine.setColorAt(0, surface.faint(tones.accent, 0))
-            shine.setColorAt(1, surface.faint(tones.accent, .26))
-            p.fillRect(QRectF(end - 26 * u, self.card.top(), 26 * u, self.card.height()), shine)
             p.restore()
-        # The light ends where the words begin, or they are hard to read.
-        words, ground = self.column.geometry().right(), surface.mix(tones.top, tones.bottom, .5)
-        shade = QLinearGradient(words * .75, 0, words + 70 * u, 0)
-        shade.setColorAt(0, surface.faint(ground, .88))
-        shade.setColorAt(1, surface.faint(ground, 0))
-        p.setOpacity(1)
-        p.fillRect(QRectF(self.card.left(), self.card.top(), words + 70 * u - self.card.left(), self.card.height()), shade)
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -433,7 +425,7 @@ class Press(QAbstractButton):
 
 
 class Main(Press):
-    """The one thing to do here: the accent color, with the cut corner."""
+    """The one thing to do here: the accent color."""
 
     def face(self):
         font = typeface("lead", self.unit)
@@ -449,7 +441,7 @@ class Main(Press):
             p.setOpacity(.42)
         path = surface.outline(box, surface.SMALL * u, surface.SMALL_CUT * u)
         fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-        fill.setColorAt(0, surface.mix(tones.accent, QColor("white"), .28 if self.lit() else .20))
+        fill.setColorAt(0, surface.mix(tones.accent, QColor("white"), tones.light + (.08 if self.lit() else 0)))
         fill.setColorAt(1, surface.mix(tones.accent, QColor("white"), .08 if self.lit() else 0))
         p.fillPath(path, fill)
         if self.ringed:
@@ -473,7 +465,7 @@ class Link(Press):
 
 
 class Pick(Press):
-    """One of several values in a row. The chosen one is amber."""
+    """One of several values in a row. The chosen one has the accent color."""
 
     def __init__(self, text, name, chosen=False, action=None):
         super().__init__(text, name=name)

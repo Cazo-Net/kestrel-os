@@ -67,7 +67,7 @@ class Faults(unittest.TestCase):
         """It is up to 1.6 GB, in a hidden folder."""
         (self.home / ".new-abc/blender-5.2.8-linux-x64").mkdir(parents=True)
         self.install()
-        self.assertEqual([path.name for path in self.home.iterdir()], ["blender-5.2.9-linux-x64"])
+        self.assertEqual(sorted(path.name for path in self.home.iterdir()), ["blender", "blender-5.2.9-linux-x64"])
 
     def test_two_installs_at_once(self):
         """The second one leaves the files of the first alone."""

@@ -38,9 +38,9 @@ Restart, tap F4, press E, and add `valcon.security=off` to the end of the line t
 ## The desktop
 ### An app doesn't react
 Press Meta+Shift+Q and confirm. It ends the app and everything it started, and offers to open it again. In Client mode, all windows of that client close.
-### The bar or the dock is gone or stuck
-- The bar at the top may be hidden. Move the mouse to the upper edge.
-- The dock makes room when a window needs its place.
+### The bar is gone or stuck
+- The bar may be hidden. Move the mouse to the lower edge.
+- If it was deleted, `valcon-desktop reset` brings it back, with the rest of the look that Valcon came with.
 - Press Meta, type `restart the bar` and press Enter. Your apps stay open.
 - `valcon-desktop reset` brings the look back that Valcon came with.
 ### Nothing reacts any more

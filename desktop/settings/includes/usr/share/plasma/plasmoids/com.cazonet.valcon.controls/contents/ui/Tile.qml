@@ -37,7 +37,6 @@ Item {
     Valcon.Card {
         anchors.fill: parent
         radius: 11
-        cut: 16
         warm: tile.lit ? hover.hovered ? 0.44 : 0.36 : 0
         edge: tile.warn ? Kirigami.Theme.neutralTextColor : tile.activeFocus ? Kirigami.Theme.textColor
               : tile.lit ? Kirigami.Theme.highlightColor : over(hover.hovered ? 0.3 : 0.17)

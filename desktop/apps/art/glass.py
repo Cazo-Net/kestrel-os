@@ -4,7 +4,7 @@
     npm pack simple-icons, unpack it, and run: glass.py path/to/package/icons OUTPUT [name ...]
 
 Needs python3-pyside6, numpy, scipy and pillow. The distance to a logo's edge gives the glass its
-rounded shape. Its slopes then mirror a cool light above and a warm one below.
+rounded shape. Its slopes then mirror a light above and a weaker one below. It is ivory, as all of Plume.
 """
 
 import sys
@@ -66,20 +66,20 @@ def glass(m, bevel, warm=1.0):
     rim = np.clip(1 - nz, 0, 1)
     y = np.linspace(0, 1, m.shape[0])[:, None]
     x = np.linspace(0, 1, m.shape[1])[None, :]
-    # a room that mirrors in the bevel: a cool window above, a warm lamp below right, dark between
+    # a room that mirrors in the bevel: a window above, a lamp below right, dark between
     up = np.clip(-ny * 0.8 - nx * 0.55, 0, 1)
     low = np.clip(ny * 0.75 + nx * 0.65, 0, 1)
-    env = up[..., None] ** 1.4 * np.array([1.0, 0.95, 0.90]) * 1.05 + low[..., None] ** 1.3 * np.array([1.0, 0.70, 0.40]) * 1.0
+    env = up[..., None] ** 1.4 * np.array([1.0, 0.95, 0.90]) * 1.05 + low[..., None] ** 1.3 * np.array([1.0, 0.94, 0.86]) * 0.7
     band = np.exp(-(((t - 0.30) / 0.13) ** 2)) * (d < b)  # the bright line just inside an edge
     sheen = np.clip(np.sin((x * 1.1 + y * 0.9) * 9.5 + 0.6), 0, 1) ** 3 * 0.5 + np.clip(1.15 - 1.5 * y, 0, 1) * 0.35
-    body = np.array([0.78, 0.62, 0.50]) * (0.50 + 0.50 * sheen[..., None])
+    body = np.array([0.80, 0.75, 0.68]) * (0.50 + 0.50 * sheen[..., None])
     col = (
         body
         + env * 0.95
-        + band[..., None] * np.array([1.0, 0.88, 0.74]) * 0.42
+        + band[..., None] * np.array([1.0, 0.96, 0.90]) * 0.42
         + s1[..., None] * np.array([1.0, 0.98, 0.95]) * 0.95
-        + s2[..., None] * np.array([1.0, 0.76, 0.45]) * 0.75
-        + s3[..., None] * 0.4 * np.array([1.0, 0.9, 0.8])
+        + s2[..., None] * np.array([1.0, 0.94, 0.85]) * 0.75
+        + s3[..., None] * 0.4 * np.array([1.0, 0.96, 0.92])
     )
     a = np.clip(0.30 + 0.18 * sheen + rim * 0.55 + band * 0.24 + s1 * 0.7 + s2 * 0.5 + s3 * 0.3, 0, 0.97) * m
     return np.clip(col, 0, 1), a
@@ -106,17 +106,15 @@ def make(name, parts, disc=None):
         c = np.stack(
             [
                 0.085 + 0.17 * np.clip(r - 0.35, 0, 1) ** 1.5 + 0.05 * np.clip(lit, 0, 1),
-                0.07 + 0.095 * np.clip(r - 0.35, 0, 1) ** 1.5 + 0.025 * np.clip(lit, 0, 1),
-                0.062 + 0.045 * np.clip(r - 0.35, 0, 1) ** 1.5,
+                0.08 + 0.150 * np.clip(r - 0.35, 0, 1) ** 1.5 + 0.045 * np.clip(lit, 0, 1),
+                0.074 + 0.130 * np.clip(r - 0.35, 0, 1) ** 1.5,
             ],
             -1,
         )
         base, ba = over(base, ba, c, dm * 0.90)
-    # soft shadow and a warm glow close to the edges
+    # a soft shadow
     sh = nd.gaussian_filter(np.roll(allm, (7 * SS, 5 * SS), (0, 1)), 11 * SS)
     base, ba = over(base, ba, np.zeros(3) + [0.02, 0.012, 0.006], np.clip(sh * 0.75, 0, 1))
-    glow = nd.gaussian_filter(allm, 9 * SS) * 0.55
-    base, ba = over(base, ba, np.zeros(3) + [1.0, 0.62, 0.27], np.clip(glow, 0, 1) * 0.95)
     for m, b in parts:
         c, a = glass(m, b)
         base, ba = over(base, ba, c, a)

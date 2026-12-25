@@ -16,6 +16,8 @@ class Nearby : public QObject
 public:
 	explicit Nearby(QObject *parent = nullptr);
 
+	/** Security mode is on. A file of it that can't be read counts as on, as it does there. */
+	static bool isQuiet(const QString &state = QStringLiteral("/var/lib/valcon-security/state.json"));
 	/** Every other address of the networks that this computer is in, at most 254 in each. */
 	static QList<QHostAddress> addresses();
 	void look(const QList<QHostAddress> &addresses, quint16 share = 445, quint16 names = 137);

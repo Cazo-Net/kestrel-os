@@ -50,7 +50,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions
+Click **Install Valcon OS** in the bar of the live desktop, or choose it in the first questions
 of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -126,13 +126,13 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`. The window shows each choice as a small picture of your
 desktop with it.
 
-    valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
+    valcon-desktop theme forest      # plume, dark, light, arctic, forest, violet, crimson
+    valcon-desktop wallpaper blades   # one of the 11 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop dock left         # bottom, left or right
-    valcon-desktop bar-hiding autohide   # show the bar at the top only at the edge
+    valcon-desktop dock-hiding autohide   # show the bar only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -157,9 +157,9 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
 
-The prompt is the folder on the accent color, then the git branch and the Python environment.
-As root (`sudo -i`, `sudo -s`, `su`) it looks the same, but in red and with the word "root". It keeps to the
-default style there, because root reads no settings that a user can change.
+The prompt is the folder, the git branch and an arrow in the color of the falcon, which turns red after a
+command that failed. As root (`sudo -i`, `sudo -s`, `su`) the word "root" stands in front, and it and the arrow are
+red. It keeps to the default style there, because root reads no settings that a user can change.
 How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
 brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
@@ -177,21 +177,21 @@ machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
 or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
 through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
-The dock at the bottom holds your applications and makes room when a window needs its place. A
-minimized window flows into its icon there. The thin bar at the top has the clock, the status
-icons and the power button.
+The bar at the bottom has three pieces: the falcon with your applications at the left, the clock in
+the middle, and the status icons with the power button at the right. A minimized window flows into
+its icon there.
 
-The falcon button at the top left, or the Meta key, opens the Start menu with the applications you
-pinned. The groups at the left hold all the others, and typing searches applications, files and
-settings. Right-click an application to pin it, to keep it in the dock or to add it to the desktop,
+The falcon button, or the Meta key, opens the Start menu with the applications you pinned, and with
+your folders and settings beside them. **All apps** shows all the others in groups, and typing searches
+applications, files and settings. Right-click an application to pin it, to keep it in the bar or to add it to the desktop,
 or drag it there. With the keyboard, the arrow keys move and Enter opens. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 `Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
 calculates: type `12*7`.
 
-A home folder from an older Valcon still has the bar and the dock of that time. It gets the
-new ones, and the new look of its theme, a few seconds after the first login.
+A home folder from an older Valcon still has the bars of that time. It gets the
+new one, and the new look of its theme, a few seconds after the first login.
 
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
@@ -283,6 +283,8 @@ removed again:
   one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
+- **Game Engines** gets Unity Hub and Unreal Engine from their makers. See
+  [apps/README.md](apps/README.md#game-engines).
 
 ## Test
 
@@ -399,7 +401,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `storage/` | [Valcon Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
-| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
+| `desktops/kde/wallpapers/` | Draws all wallpapers. `themes/*.toml` names the one of each theme, and `/usr/lib/valcon/old-wallpapers` the new one for each name from before |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
@@ -414,7 +416,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
-| `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
+| `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
@@ -434,7 +436,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `art/` | Logo and icons, as SVG |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
-build again. Window frames, icons and panels take their colors from the theme, so they
+build again. `accent` is for buttons and selections, and `mark` for the falcon and the open windows in
+the bar. Window frames, icons and panels take their colors from the theme, so they
 need no change.
 
 To give an application a shortcut, put `X-KDE-Shortcuts=Meta+Y` in its `.desktop` file and a
@@ -470,7 +473,7 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
 - **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
-  image is built. The boot screen puts the colors on when it starts, so six themes need the space
+  image is built. The boot screen puts the colors on when it starts, so all themes together need the space
   of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the light in the

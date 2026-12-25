@@ -62,7 +62,7 @@ Finder::Finder(QWidget *parent)
 	layout->addWidget(m_list, 1);
 	layout->addWidget(m_note);
 	setLayout(layout);
-	setAutoFillBackground(true);
+	m_list->viewport()->setAutoFillBackground(false);
 	parent->installEventFilter(this);
 	connect(m_field, &QLineEdit::textEdited, this, &Finder::match);
 	connect(m_list, &QListView::clicked, this, &Finder::choose);
@@ -232,6 +232,8 @@ bool Finder::eventFilter(QObject *watched, QEvent *event)
 void Finder::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);
-	p.setPen(Look::tint(.25));
-	p.drawRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5));
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Look::over(.24));
+	p.setBrush(palette().window());
+	p.drawRoundedRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5), 14, 14);
 }

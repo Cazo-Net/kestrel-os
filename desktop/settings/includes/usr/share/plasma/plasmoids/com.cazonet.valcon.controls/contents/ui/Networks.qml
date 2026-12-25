@@ -122,7 +122,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 text: entry.used ? `Down ${entry.speed(entry.down)}, up ${entry.speed(entry.up)}` : entry.busy ? "Connecting…"
                                     : entry.known ? "Saved" : entry.open ? "Open: others can read what is not encrypted" : entry.simple ? "Needs a password" : "Needs a user name and password"
-                                opacity: 0.7
+                                opacity: 0.75
                                 elide: Text.ElideRight
                                 font: Kirigami.Theme.smallFont
                             }
@@ -156,7 +156,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 text: "No network in range"
-                opacity: 0.7
+                opacity: 0.75
             }
         }
     }

@@ -152,7 +152,9 @@ def command(support, home, argv, shared=None, file=None, folder=None, changes=No
     for name in ETC:
         args += ["--ro-bind-try", f"/etc/{name}", f"/etc/{name}"]
     environment = {"HOME": HOME, "USER": "windows", "LOGNAME": "windows", "PATH": "/wine/bin:/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8"),
-                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d"}   # Wine has a console of its own. The ones that programs bring need more of Windows
+                   "WINEPREFIX": f"{HOME}/.wine", "WINEDEBUG": "fixme-all", "XDG_RUNTIME_DIR": "/tmp", "WINEDLLOVERRIDES": "winemenubuilder.exe=d;conpty=d;winedbg.exe=d"}
+    # Wine has a console of its own; the ones that programs bring need more of Windows. And without its debugger, a crashed program ends at once:
+    # the report that nobody reads took up to a minute, in which nothing showed.
     if door:
         args += ["--ro-bind", str(door), DOOR, "--ro-bind-try", LINK, "/usr/bin/xdg-open"]
     if shared:

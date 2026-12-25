@@ -94,9 +94,9 @@ class Appearance(Page):
         self.moves = self.switch(look, "Animations", "Short movements when things open.", "motion effects reduce", lambda on: set_animations(0.75 if on else 0.0))
         self.snap = look.row("Snap windows side by side", "New windows fill the free space.", Switch(), words="tiling arrange")
         self.snap.control.chosen.connect(self.set_snap)
-        self.hide_bar = self.switch(look, "Hide the bar at the top", "It appears when the mouse reaches the edge.", "panel autohide", lambda on: run(TOOL, "bar-hiding", "autohide" if on else "none"))
+        self.hide_bar = self.switch(look, "Hide the bar", "It appears when the mouse reaches the edge.", "panel autohide", lambda on: run(TOOL, "dock-hiding", "autohide" if on else "none"))
         self.large = self.switch(look, "Large text", "Makes everything easier to read.", "font size bigger", lambda on: set_text_size(LARGE if on else 11))
-        self.dock = look.row("Place of the dock", "The floating bar with your apps.",
+        self.dock = look.row("Place of the bar", "It has your apps, the clock and the status icons.",
                              Segments((("left", "Left"), ("bottom", "Bottom"), ("right", "Right"))), words="panel taskbar launcher bar")
         self.dock.control.chosen.connect(lambda side: self.do(lambda: run(TOOL, "dock", side)))
         self.fast = self.switch(look, "Performance mode", "Fewer effects and less work in the background, for slower computers.", "fast speed slow lag effects blur",
@@ -123,7 +123,7 @@ class Appearance(Page):
         self.do(work)
 
     def load(self):
-        return {"theme": self.desktop.current_theme(), "speed": animations(), "snap": read_bool("kwinrc", "Plugins", "krohnkiteEnabled"), "hide": asked("bar-hiding"), "dock": asked("dock"),
+        return {"theme": self.desktop.current_theme(), "speed": animations(), "snap": read_bool("kwinrc", "Plugins", "krohnkiteEnabled"), "hide": asked("dock-hiding"), "dock": asked("dock"),
                 "large": text_size() >= LARGE, "fast": asked("performance", "status") if hasattr(self.desktop, "set_performance") else None}
 
     def show_state(self, state):

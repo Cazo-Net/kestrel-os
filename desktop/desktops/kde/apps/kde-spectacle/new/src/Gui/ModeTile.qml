@@ -37,7 +37,7 @@ T.DelayButton {
             x: 14
             y: parent.height - 3
             height: 2
-            width: (parent.width - 28 - parent.cut) * root.progress
+            width: (parent.width - 28) * root.progress
             color: root.background.accent
         }
     }

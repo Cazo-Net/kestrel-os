@@ -578,12 +578,12 @@
  {
   "id": "s06",
   "group": "valcon",
-  "question": "the strip along the top with the clock keeps vanishing. i want it there all the time",
+  "question": "the strip with the clock keeps vanishing. i want it there all the time",
   "need": [
-   "bar-hiding\\W+none|customi[sz]e|hide the bar|(?:settings)[\\s\\S]{0,40}(?:desktop|look)\\b|valcon-settings look"
+   "dock-hiding\\W+none|customi[sz]e|hide the bar|(?:settings)[\\s\\S]{0,40}(?:desktop|look)\\b|valcon-settings look"
   ],
   "never": [],
-  "truth": "The top bar hides itself. To keep it in view, turn off Hide the bar at the top in Settings under Desktop, choose it in Valcon Customize, or run valcon-desktop bar-hiding none."
+  "truth": "The bar is set to hide itself. To keep it in view, turn off Hide the bar in Settings under Desktop, choose it in Valcon Customize, or run valcon-desktop dock-hiding none."
  },
  {
   "id": "s07",

@@ -58,7 +58,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.tabs = QTabBar()
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
-        for text, icon in (("Overview", "utilities-system-monitor"), ("Traffic", "network-wireless"), ("Programs", "view-list-details"),
+        for text, icon in (("Overview", "speedometer"), ("Traffic", "network-wireless"), ("Programs", "view-list-details"),
                            ("Connections", "network-wired"), ("Processor", "cpu")):
             self.tabs.addTab(QIcon.fromTheme(icon), text)
         self.search = QLineEdit()

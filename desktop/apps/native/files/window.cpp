@@ -322,10 +322,10 @@ protected:
 		o.state.setFlag(QStyle::State_HasFocus, false);
 		if (isChecked() || underMouse())
 			style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, &p, this);
-		icon().paint(&p, QRect(8, (height() - 22) / 2, 22, 22));
+		icon().paint(&p, QRect(4, (height() - 22) / 2, 22, 22));
 		p.setPen(palette().color(QPalette::Text));
 		p.setFont(Look::font(Look::Strong));
-		p.drawText(rect().adjusted(38, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, p.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 46));
+		p.drawText(rect().adjusted(33, 0, -8, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, p.fontMetrics().elidedText(text(), Qt::ElideRight, width() - 41));
 	}
 };
 
@@ -1092,7 +1092,7 @@ void Window::connectFolder()
 	QPushButton *look = buttons->addButton(QStringLiteral("Look for computers"), QDialogButtonBox::ActionRole);
 	look->setAutoDefault(false);
 	look->setToolTip(QStringLiteral("Asks every address of your network whether it shares folders"));
-	if (QFile::exists(QStringLiteral("/run/valcon-security/firewall"))) {	// it would show this computer to a whole network
+	if (Nearby::isQuiet()) {	// it would show this computer to a whole network
 		look->setEnabled(false);
 		look->setToolTip(QStringLiteral("Not while security mode is on"));
 	}
@@ -1827,7 +1827,7 @@ static void tell(KJob *done)
 	if (done->error() == KIO::ERR_FILE_TOO_LARGE_FOR_FAT32) {
 		const QString text = QStringLiteral("“%1” is larger than 4 GB, and this disk can't hold files of that size. The copy stopped there.\n\n"
 			"To use the disk for large files, move everything on it to another place. Then format it as exFAT in the Partition Manager. "
-			"Windows and Macs can read that too.").arg(Look::plain(done->errorText().section(QLatin1Char('/'), -1), 60));	// a path, where # and ? are part of the name
+			"Windows and Macs can read that too.").arg(Look::plain(QUrl(done->errorText()).fileName(), 60));
 		QMessageBox::warning(KJobWidgets::window(done), QStringLiteral("File too large for this disk"), text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
 	} else if (done->error() && done->error() != KIO::ERR_NO_CONTENT) {	// that is a "Cancel" at the name, and has no text
 		done->uiDelegate()->showErrorMessage();

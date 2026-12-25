@@ -443,6 +443,57 @@ class TestInside(unittest.TestCase):
                          [["/ShouldUseExplorerSortOrder=false"], ["-install", "-silent"], [], ["--silent"]])
         self.assertTrue(all(folder.replace("/", "\\") in command[-1] for command in got[1::2]))
 
+    def test_a_crash_is_no_success(self):
+        """Wine's own window about a crash stays for a while, and a program's helpers can stay for ever. Neither means that it worked."""
+        with tempfile.TemporaryDirectory() as folder:
+            place = pathlib.Path(folder)
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.windows, starter.drawn_by_the_processor = set, lambda: False
+            crash = "echo 'wine: Unhandled stack overflow at address 1 (thread 2), starting debugger...'"
+            with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "EARLY", .5), mock.patch.object(inside, "LEFT", .5), \
+                    mock.patch.object(inside, "running", set):
+                inside.LOG.write_text("")
+                ends = [(starter.attempt(["sh", "-c", script], {}, folder, None), starter.crashed) for script in
+                        (f"{crash}; sleep 1", "sleep 1", f"{crash}; exit 3", "sleep 1; exit 3", "exit 3", "true")]
+                self.assertEqual(ends, [("", True), ("worked", False), ("", True), ("worked", False), ("", False), ("quiet", False)])
+                # What an earlier try wrote doesn't count for the next one.
+                self.assertEqual((starter.attempt(["sleep", "1"], {}, folder, None), starter.crashed), ("worked", False))
+                with mock.patch.object(inside, "LATE", .7):
+                    self.assertEqual(starter.attempt(["sh", "-c", f"sleep 1; {crash}"], {}, folder, None), "worked")
+                helper = subprocess.Popen(["sleep", "30"])
+                with mock.patch.object(inside, "running", mock.Mock(side_effect=[set()] + [{str(helper.pid)}] * 999)):
+                    began = time.monotonic()
+                    self.assertEqual((starter.attempt(["sh", "-c", crash], {}, folder, None), starter.crashed), ("", True))
+                self.assertEqual(helper.wait(5), -9)
+                self.assertLess(time.monotonic() - began, 5)
+                helper = subprocess.Popen(["sleep", "30"])   # without a crash they are waited for, as before
+                with mock.patch.object(inside, "running", mock.Mock(side_effect=[set()] + [{str(helper.pid)}] * 4 + [set()] * 99)):
+                    self.assertEqual(starter.attempt(["true"], {}, folder, None), "worked")
+                self.assertIsNone(helper.poll())
+                helper.kill()
+                helper.wait()
+
+    def test_fonts_that_valcon_adds_are_listed(self):
+        """Wine leaves a font in its own folder out of the list that newer programs read. Without it, Chromium drew every letter slanted."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, written = pathlib.Path(folder), []
+            (place / "ours.ttf").write_bytes(b"ours")
+            (place / "drive/windows/Fonts").mkdir(parents=True)
+            (place / "drive/windows/Fonts/theirs.ttf").write_bytes(b"the real one")
+            files = {"mine.ttf": (f"../../..{place}/ours.ttf", "Ours"), "theirs.ttf": (f"../../..{place}/ours.ttf", "Ours Bold"),
+                     "none.ttf": (f"../../..{place}/missing.ttf", "Missing")}
+            with mock.patch.object(inside, "HOME", place), mock.patch.object(inside, "DRIVE", place / "drive"), mock.patch.object(inside, "FONT_FILES", files), \
+                    mock.patch.object(inside.keyboard, "noted", lambda *_: ""), \
+                    mock.patch.object(inside, "wine", lambda *words: written.append(pathlib.Path(words[-1]).read_text())):
+                inside.settings()
+            self.assertEqual((place / "drive/windows/Fonts/mine.ttf").read_bytes(), b"ours")
+            self.assertEqual((place / "drive/windows/Fonts/theirs.ttf").read_bytes(), b"the real one")
+        for key in inside.FONT_LISTS:
+            self.assertIn(f'[{key}]\n"Ours (TrueType)"="mine.ttf"\n\n', written[0])
+        self.assertNotIn("Ours Bold", written[0])
+        self.assertNotIn("Missing", written[0])
+        self.assertEqual(len(inside.FONT_LISTS), 2)
+
 
 class TestDownloads(Base):
     def test_one_that_was_cut_off_goes_away(self):

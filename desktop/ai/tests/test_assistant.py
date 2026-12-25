@@ -1090,6 +1090,17 @@ class LookTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.look.plan("undo", "")
 
+    def test_undo_passes_over_the_bar_that_was_at_the_top(self):
+        """Its setting can still stand in what an older version has saved."""
+        self.look.keep([{"title": "workspaces: 2", "before": {"workspaces": "3"}},
+                        {"title": "reset the look", "before": {"bar-hiding": "autohide", "tiling": "on"}},
+                        {"title": "bar-hiding: autohide", "before": {"bar-hiding": "none"}}])
+        self.change("undo")
+        self.assertEqual(self.desktop.state["krohnkiteEnabled"], "true")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["workspaces"], "3")
+        self.assertIsNone(self.look.last())
+
     def test_accent_is_saved_and_undone(self):
         self.change("accent", "pink")
         self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
@@ -1135,13 +1146,13 @@ class LookTest(unittest.TestCase):
     def test_newer_commands_are_used_when_present(self):
         newer = self.home / "valcon-desktop"
         newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"
-                         "valcon-desktop bar-hiding none|autohide\n")
+                         "valcon-desktop dock-hiding none|autohide|dodgewindows\n")
         with mock.patch.object(look, "DESKTOP", str(newer)):
             self.assertNotIn("dock", look.settings())
-            self.assertIn("bar-hiding", look.settings())
+            self.assertIn("dock-hiding", look.settings())
             for (setting, value), command in ((("accent", "pink"), ["accent", "#ffc0cb"]), (("accent", "default"), ["accent", "theme"]),
                                               (("wallpaper", "aurora"), ["wallpaper", "aurora"]),
-                                              (("bar-hiding", "always"), ["bar-hiding", "autohide"])):
+                                              (("dock-hiding", "always"), ["dock-hiding", "autohide"])):
                 with self.subTest((setting, value)):
                     self.assertEqual(self.look.plan(setting, value).commands, [[str(newer), *command]])
 

@@ -648,7 +648,7 @@ class Chat:
         rows = [] if change.title.startswith(("undo:", "open ")) else [("Undo", 'say "undo", or press Undo')]
         self.space.log("suggested", change=change.title, commands=change.commands)
         shown = "\n".join(shlex.join(c) for c in change.commands)
-        if not self.ui.confirm(Proposal(f"Change the look: {change.title}", "Do it?", shown, rows)):
+        if not self.ui.confirm(Proposal(f"Change the look: {change.words}", "Do it?", shown, rows)):
             self.space.log("declined", change=change.title)
             return DECLINED
         return self.carry_out(change)
@@ -662,11 +662,11 @@ class Chat:
             self.ui.say(f"That change did not work: {line(e)}")
             return f"It failed: {defuse(str(e))}. Tell the user it did not work."
         self.space.log("changed", change=change.title)
-        self.ui.ran(f"change look: {change.title}")
+        self.ui.ran(f"change look: {change.words}")
         last = self.look.last()
         if last and last["title"] == change.title:
-            self.ui.can_undo(change.title)
-        return (f"Done: {change.title}. If the user asked for another change too, call change_look again now. "
+            self.ui.can_undo(change.words)
+        return (f"Done: {change.words}. If the user asked for another change too, call change_look again now. "
                 "Otherwise tell the user in one short sentence.")
 
     def undo(self, ask=True):
@@ -676,12 +676,12 @@ class Chat:
         except ValueError as e:
             self.ui.say(line(e))
             return str(e)
-        if ask and not self.ui.confirm(Proposal(f"Change the look: {change.title}", "Do it?",
+        if ask and not self.ui.confirm(Proposal(f"Change the look: {change.words}", "Do it?",
                                                 "\n".join(shlex.join(c) for c in change.commands))):
             return "The user declined the undo."
         result = self.carry_out(change)
         if result.startswith("Done"):
-            self.ui.say(f"Undone: {change.title.removeprefix('undo: ')}")
+            self.ui.say(f"Undone: {change.words.removeprefix('undo: ')}")
         return result
 
     def add_finding(self, args):

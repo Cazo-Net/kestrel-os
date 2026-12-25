@@ -15,9 +15,9 @@ Some rows show only when your computer has the part, such as a battery or a touc
 - Colors, wallpaper, terminal and lock screen: One click on a theme changes them together
 - Animations: Short movements when things open
 - Snap windows side by side: New windows fill the free space
-- Hide the bar at the top: It appears when the mouse reaches the edge
+- Hide the bar: It appears when the mouse reaches the edge
 - Large text: Makes everything easier to read
-- Place of the dock: Bottom, left or right
+- Place of the bar: Bottom, left or right
 - Performance mode: Fewer effects and less work in the background, for slower computers
 - Windows and workspaces: Gaps, the number of workspaces, and how windows are arranged
 - Terminal: Colors, font, transparency and prompt

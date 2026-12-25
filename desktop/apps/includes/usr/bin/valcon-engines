@@ -1,0 +1,58 @@
+#!/usr/bin/python3 -I
+"""Unity Hub and Unreal Engine from their makers: add, start and remove them."""
+import argparse
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps import addon
+from valcon_apps.addon import Problem, say
+from valcon_engines import unity, unreal
+
+ENGINES = {"unity": ("Unity Hub", unity), "unreal": ("Unreal Engine", unreal)}
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="valcon-engines", description=__doc__)
+    parser.add_argument("--progress", action="store_true", help="also say how much of each step is done, for a window")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status", help="show which of them are here")
+    add = commands.add_parser("install", help="add one. Unreal Engine comes from the zip file that Epic Games gave you")
+    add.add_argument("what", choices=ENGINES)
+    add.add_argument("zip", nargs="?", help="Epic's zip file, if it is not in Downloads")
+    commands.add_parser("remove", help="remove one. Your projects stay").add_argument("what", choices=ENGINES)
+    start = commands.add_parser("start", help="start one")
+    start.add_argument("what", choices=ENGINES)
+    start.add_argument("files", nargs=argparse.REMAINDER)
+    commands.add_parser("window", help="open the window")
+    args = parser.parse_args()
+    if args.command == "status":
+        for name, engine in ENGINES.values():
+            say(f"{name}: {engine.version() or 'not installed'}")
+        return
+    if args.command == "window":
+        from valcon_apps import ui
+        from valcon_engines.window import Window
+        return ui.start("valcon-engines", "Game Engines", Window, single=True)
+    if args.progress:
+        addon.show_progress()
+    engine = ENGINES[args.what][1]
+    if args.command == "start":
+        engine.start(args.files)
+    elif args.command == "remove":
+        engine.remove()
+    elif args.what == "unreal":
+        engine.install(args.zip)
+    elif args.zip:
+        raise Problem("Unity Hub comes from Unity's own package source, not from a file.")
+    else:
+        engine.install()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as problem:
+        sys.exit(str(problem))
+    except OSError as error:  # a full disk, for example
+        sys.exit(f"This did not work: {error.strerror or error}.")
