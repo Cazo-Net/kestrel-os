@@ -4,7 +4,7 @@ One switch that makes the whole computer stricter, at the price of some convenie
 for the days when a Valcon laptop holds client data on a network nobody trusts. It makes
 attacks harder. It can't make a computer impossible to break into.
 
-Open **Valcon Security**, or use a terminal:
+Open **Security**, or use a terminal:
 
     valcon-security info                  # what it changes and what stops working
     sudo valcon-security check            # which parts are really on, read from the system

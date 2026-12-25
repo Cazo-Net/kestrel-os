@@ -18,8 +18,9 @@ sys.dont_write_bytecode = True
 import disk
 import rules
 import surface
+import valcon_names
 
-from PySide6.QtCore import QEventLoop, QPointF, QProcess, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QPointF, QProcess, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QCompleter, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
@@ -604,7 +605,7 @@ def shown_languages():
 class Setup(QWidget):
     def __init__(self, live, resume):
         super().__init__()
-        self.setWindowTitle("Valcon setup")
+        self.setWindowTitle(valcon_names.name("setup"))
         self.live, self.answers, self.job, self.errors, self.left = live, {}, None, "", b""
         self.picture, self.background = QPixmap(str(PICTURE)), None
         self.error = text("", "error")
@@ -754,6 +755,24 @@ def wait_for_display(name):
     os.environ |= {"WAYLAND_DISPLAY": name, "QT_QPA_PLATFORM": "wayland"}
 
 
+class Shown(QObject):
+    """Tell session when the window has been drawn, so that the falcon of the startup can leave."""
+
+    def __init__(self, window, name):
+        super().__init__(window)
+        self.mark = Path(os.environ["XDG_RUNTIME_DIR"]) / f"{name}.shown"
+        window.installEventFilter(self)
+
+    def eventFilter(self, window, event):
+        if event.type() == QEvent.Type.Paint:
+            window.removeEventFilter(self)
+            QTimer.singleShot(150, self.tell)      # the picture is on its way to the display by then
+        return False
+
+    def tell(self):
+        self.mark.touch()
+
+
 def prepare(arguments):
     app = QApplication(arguments)
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
@@ -775,5 +794,7 @@ if __name__ == "__main__":
         wait_for_display(sys.argv[1])
     app = prepare(sys.argv)
     window = Setup(Path("/run/live/medium").is_dir(), disk.STATE.exists())
+    if len(sys.argv) > 1:
+        Shown(window, sys.argv[1])
     window.showFullScreen()
     sys.exit(app.exec())

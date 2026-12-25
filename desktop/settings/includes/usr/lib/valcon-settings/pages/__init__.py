@@ -1,4 +1,4 @@
-"""The pages of Valcon Settings, in the few groups of the list."""
+"""The pages of Settings, in the few groups of the list."""
 from pages.overview import Overview
 from pages.network import Network
 from pages.bluetooth import Bluetooth

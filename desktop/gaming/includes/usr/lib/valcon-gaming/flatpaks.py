@@ -13,7 +13,7 @@ from valcon_apps.launch import fastest
 
 FLATPAK = pathlib.Path.home() / ".local/share/flatpak"
 MENU = pathlib.Path.home() / ".local/share/applications"
-# Valcon Store's own way to install Flatpaks.
+# Matjon's own way to install Flatpaks.
 STORE = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, '/usr/lib/valcon-apps'); "
          "from valcon_store.flathub import main; sys.exit(main(sys.argv[1:]))"]
 

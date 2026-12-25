@@ -214,10 +214,10 @@ def model_command(args, settings):
         say(f"\nDone. To use it: valcon-ai model use {args.name}")
     elif args.action == "use":
         library.use(args.name, settings)
-        say(f"Valcon AI now uses {config.model_title(settings['model'])}.")
+        say(f"Hakyon now uses {config.model_title(settings['model'])}.")
     elif args.action == "add":
         library.add(args.name, settings)
-        say(f"Valcon AI now uses {config.model_title(settings['model'])}.")
+        say(f"Hakyon now uses {config.model_title(settings['model'])}.")
     else:
         library.remove(args.name, settings)
         say("Removed.")

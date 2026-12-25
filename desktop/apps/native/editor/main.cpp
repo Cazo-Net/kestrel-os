@@ -1,4 +1,4 @@
-/* Valcon Editor: one process for all its windows, so that the second one opens at once. */
+/* Kalmon: one process for all its windows, so that the second one opens at once. */
 #include "look.h"
 #include "quiet.h"
 #include "shelf.h"
@@ -56,7 +56,7 @@ int main(int argc, char **argv)
 	QApplication app(argc, argv);
 	app.setOrganizationDomain(QStringLiteral("cazonet.com"));
 	app.setApplicationName(QStringLiteral("valcon-editor"));
-	app.setApplicationDisplayName(QStringLiteral("Valcon Editor"));
+	app.setApplicationDisplayName(QStringLiteral("Kalmon"));
 	app.setDesktopFileName(QStringLiteral("valcon-editor"));
 	Look::english();
 	QCommandLineParser parser;

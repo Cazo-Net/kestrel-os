@@ -4,13 +4,15 @@
     handbook.py SITE_DOCS_FOLDER
 
 The folder has one index.html for each chapter. The website's pages are the source: correct a mistake there and run
-this again, and do not edit the files in handbook/ by hand. What the pages lack belongs in the notes in knowledge/.
+this again, and do not edit the files in handbook/ by hand. The apps' names come from names.json: scripts/app-names.py
+runs at the end and writes today's names over the ones that the website still has. What the pages lack belongs in the notes in knowledge/.
 handbook/words.json has the words that people use for each part and that its text lacks, such as "snip". It is written by
 hand: when a title changes, change it there too.
 """
 import html.parser
 import pathlib
 import re
+import subprocess
 import sys
 
 OUT = pathlib.Path(__file__).parent / "includes/usr/share/valcon-ai/handbook"
@@ -48,6 +50,8 @@ CORRECTIONS = {  # what the page says: what it should say
         "- Hide the bar: It appears when the mouse reaches the edge",
     "- Place of the dock:":
         "- Place of the bar:",
+    "A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready.":
+        "Light draws the falcon once, and it stays lit until the desktop is ready, also while Valcon asks for the password of an encrypted disk. A soft gleam that passes over it shows that the computer works.",
     "### The bar or the dock is gone or stuck":
         "### The bar is gone or stuck",
     "- The bar at the top may be hidden. Move the mouse to the upper edge.\n- The dock makes room when a window needs its place.":
@@ -129,3 +133,5 @@ if __name__ == "__main__":
             (OUT / f"{path.parent.name}.md").write_text(f"# {title}\n{text}\n")
     for old in left:
         print("No longer on the website, take the correction out:", old)
+    # The website may still call the apps by names they had before
+    subprocess.run([sys.executable, pathlib.Path(__file__).parents[2] / "scripts/app-names.py"], check=True)

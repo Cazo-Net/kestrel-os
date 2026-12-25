@@ -4,7 +4,7 @@
     fake_reader.py USER [SECONDS [ANSWER]]    USER has one finger enrolled. SECONDS (3) after the reader is
                                               asked to look, it says ANSWER ("verify-match")
 
-The lock screen, PAM and Valcon Settings can't tell the difference: only the program that talks to the
+The lock screen, PAM and Settings can't tell the difference: only the program that talks to the
 hardware is replaced. Without USER, no finger is enrolled.
 """
 import sys

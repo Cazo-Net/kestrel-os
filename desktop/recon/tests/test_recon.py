@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks of Valcon Recon that need no scanner and no network. Needs PySide6 and bubblewrap; needs no screen.
+"""Checks of Nazron that need no scanner and no network. Needs PySide6 and bubblewrap; needs no screen.
 
 The CAZO EASM check runs only where the valcon command is installed, against a fake server on this machine.
 """
@@ -482,8 +482,12 @@ class Results(Base):
         r.hosts["www.example.com"]["many"] = True
         r.hosts["silent.example.com"] = dict(r.hosts["www.example.com"], state="unknown", chosen=False, ports={}, many=False)
         text = report.body(self.space, r, "", settings.DEFAULTS)
-        for part in ("Not complete", "DNS: no answer for 2 names", "silent.example.com</td>", "Ports: www.example.com answered on 60 ports or more", "443 and more"):
+        for part in ("Not complete", "DNS: no answer for 2 names", "silent.example.com</td>", "443 and more"):
             self.assertIn(part, text)
+        r.hosts["www.example.com"]["far"] = True     # only an IPv6 address, and this computer has none
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Not tested: no way to it</td><td[^>]*></td>")
+        self.assertIn("We tested 0 hosts for", report.draft(self.space, r))
 
 
 class Findings(Base):

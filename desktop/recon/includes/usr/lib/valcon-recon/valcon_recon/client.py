@@ -52,11 +52,11 @@ def outside(space):
     """Valcon's own programs for this client. They run outside the seal, and keep their own checks and approvals."""
     found = []
     if Path("/usr/bin/valcon-recon").exists():
-        found.append(("Recon", "radar-2", ["valcon-recon", str(space.folder)]))
+        found.append(("Nazron", "radar-2", ["valcon-recon", str(space.folder)]))
     if Path("/usr/bin/valcon-ai").exists():
-        found.append(("Assistant", "sparkles", ["valcon-ai", "window", str(space.folder)]))
+        found.append(("Hakyon", "sparkles", ["valcon-ai", "window", str(space.folder)]))
     if VAULT.is_file() and "X-Valcon-Folder=true" in VAULT.read_text().splitlines():
-        found.append(("Vault", "notes", ["valcon-vault", "--folder", str(space.folder / "vaults"), "--title", space.short]))
+        found.append(("Lokron", "notes", ["valcon-vault", "--folder", str(space.folder / "vaults"), "--title", space.short]))
     return found
 
 
@@ -99,7 +99,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.wrong.hide()
         self.back = ui.button("Cancel", self.fill)
         return ui.Opening("cube", "New client",
-                          "Enter only what the client has approved in writing. Recon and the assistant refuse everything else.",
+                          "Enter only what the client has approved in writing. Nazron and the assistant refuse everything else.",
                           ui.Card(form, self.wrong, ui.box(1, self.back, ui.button("Open workspace", self.create, main=True), across=True), gap=14),
                           least=170, most=220)
 

@@ -1,0 +1,13 @@
+# Only downloads. It installs nothing, restarts nothing, and waits on a limited data plan, on battery or where the
+# owner switched automatic updates off (see "updates fetch" in /usr/lib/valcon-settings/admin).
+[Unit]
+Description=Download waiting updates in the background
+Documentation=file:/usr/lib/valcon-settings/admin
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/valcon-settings/admin updates fetch
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h

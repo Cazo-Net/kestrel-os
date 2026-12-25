@@ -1,6 +1,6 @@
-# More in Valcon Settings
+# More in Settings
 Keywords: controller gamepad vibrate microphone noise echo speed slow internet hotel wifi login grub code watts battery health report damaged disk scrub japanese chinese korean vietnamese typing fingerprint finger face infrared hello unlock
-Valcon Settings opens with Meta+Shift+X. Its search finds each of these.
+Settings opens with Meta+Shift+X. Its search finds each of these.
 - Devices, Controllers: try sticks and buttons. "Steam's own controller settings" is off at first. While it is on, every program can type and click in other windows. Restart Steam after a change.
 - Sound: "Clear voice" takes noise and echo out of the microphone.
 - Network, Internet: "Slow internet?", Test, says which part is slow. It takes 15 seconds and up to 100 MB. "Sign in to a network" opens the login page of a hotel or train.

@@ -2,10 +2,10 @@
 # to ~/.config/valcon-ai/config.toml.
 
 # The name the assistant shows and calls itself.
-name = "Valcon AI"
+name = "Hakyon"
 
 # A model name from "valcon-ai model", or the full path of a .gguf file.
-# Settings and models can also be changed in the Valcon AI window, or with "valcon-ai set"
+# Settings and models can also be changed in its window, or with "valcon-ai set"
 # and "valcon-ai model".
 model = "standard"
 

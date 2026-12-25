@@ -1,4 +1,4 @@
-"""The first page of Valcon Gaming on the user's own desktop: it gets Steam, opens it, and has the settings for games.
+"""The first page of Gaming on the user's own desktop: it gets Steam, opens it, and has the settings for games.
 window.py has the gaming mode, which is an account of its own for games."""
 import importlib.machinery
 import importlib.util
@@ -30,7 +30,7 @@ from valcon_graphics import cards, drivers
 class Window(ui.ThemeWatch, QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Gaming")
+        self.setWindowTitle(ui.names.name("gaming"))
         screen = self.screen().availableSize()
         self.resize(min(900, screen.width()), min(780, round(screen.height() * .92)))
         self.job, self.said, self.removing = None, "", False
@@ -186,4 +186,4 @@ def make():
 
 
 if __name__ == "__main__":
-    ui.start("valcon-gaming", "Valcon Gaming", make, single=True)
+    ui.start("valcon-gaming", ui.names.name("gaming"), make, single=True)

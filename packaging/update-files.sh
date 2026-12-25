@@ -69,6 +69,7 @@ list() {
 				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
 				stop "$file" "an update only carries the indexes of the kinds of files" ;;
 			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/settings/hooks/0656-valcon-updates-fetch.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes these two lines
 				grep -v '^#' "$top/$file" > "$kept"
 				git -C "$top" show "$base:$file" | sed '/^#/d; s/^AnimationDuration=700$/AnimationDuration=460/; s/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' |
@@ -87,14 +88,17 @@ list() {
 				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
-			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
+			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start | \
+				desktop/settings/includes/etc/apt/apt.conf.d/51valcon-downloads)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
 			# The image has these in no package, or in the place of a file of Debian's. valcon-system.postinst puts them
 			# in place where the owner has not changed them, see known().
 			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open | desktop/ai/includes/etc/valcon-ai/config.toml | \
 				$kde/includes/etc/skel/.config/okularpartrc | $kde/includes/etc/xdg/haruna/haruna.conf | $kde/includes/etc/xdg/kde.org/krecorder.conf | \
 				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/etc/xdg/klipperrc | $kde/includes/usr/local/bin/haruna | \
-				desktop/graphics/includes/etc/default/grub.d/valcon-complete-linux.cfg | desktop/graphics/includes/etc/grub.d/43_valcon-older-linux)
+				desktop/graphics/includes/etc/default/grub.d/valcon-complete-linux.cfg | desktop/graphics/includes/etc/grub.d/43_valcon-older-linux | \
+				$kde/includes/etc/xdg/autostart/valcon-welcome.desktop | desktop/setup/includes/etc/xdg/autostart/valcon-after-setup.desktop | \
+				desktop/storage/includes/etc/xdg/autostart/valcon-storage.desktop)
 				path=$files_in/${file#*/includes/} ;;
 			$kde/shell/LockScreen.qml) path=$files_in/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml ;;
 			$kde/shell/Clock.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/DigitalClock.qml ;;

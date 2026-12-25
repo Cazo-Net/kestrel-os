@@ -61,7 +61,7 @@ FILES = {
     "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
     "logind.conf": "/etc/systemd/logind.conf.d/valcon-gaming.conf",
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package. It is hidden: the menu shows Steam once,
-    # and Valcon Gaming has the button that goes to the gaming account.
+    # and Gaming has the button that goes to the gaming account.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
 # Valcon now loads ntsync for everyone. Until December 2026 this add-on did it, with this file.
@@ -358,6 +358,8 @@ def ending(launcher, code, started, killed):
         return ""
     if out_of_memory() > killed:
         return "-memory"
+    if launcher is proton and proton.trouble:
+        return f"-{proton.trouble}"
     if launcher is proton and code == proton.MISSING:
         return "-missing"
     if launcher is proton:  # before a game's first start, its small Windows is made, and that takes a while
@@ -478,7 +480,7 @@ def read_password():
 def tell(text):
     """Show what went wrong to who opened this from the menu, which has no terminal to print to."""
     if sys.argv[1:2] and sys.argv[1] in ("play", "start", "steam") and not sys.stderr.isatty() and shutil.which("notify-send"):
-        subprocess.run(["notify-send", "--app-name=Valcon Gaming", "--icon=dialog-warning", "--expire-time=0", "--", "Valcon Gaming",
+        subprocess.run(["notify-send", "--app-name=Gaming", "--icon=dialog-warning", "--expire-time=0", "--", "Gaming",
                         html.escape(text, quote=False)])
 
 

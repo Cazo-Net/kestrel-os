@@ -154,7 +154,7 @@ class Permissions(Page):
                     row.line.setContentsMargins(38, 11, 0, 11)
                     rows.append(row)
         if not rows:
-            rows.append(Row("No apps from Flathub are installed", "Those that you install in Valcon Store show up here."))
+            rows.append(Row("No apps from Flathub are installed", "Those that you install in Matjon, the store, show up here."))
         rows.append(Row("Apps from Debian", "They are not listed, because they can reach everything that you can."))
         self.apps.replace_rows(rows)
 

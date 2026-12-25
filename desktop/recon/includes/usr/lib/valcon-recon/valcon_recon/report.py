@@ -17,7 +17,7 @@ from valcon_ai.text import clean, line
 from . import findings
 from .look import SEVERITY
 from .map import STATES
-from .recon import SHOWN_PORTS, STAGES, sort_name
+from .recon import STAGES, sort_name
 
 DPI = 144
 WIDE, HIGH = 210 / 25.4 * DPI, 297 / 25.4 * DPI     # A4
@@ -77,7 +77,7 @@ def number(n, thing):
 def was_tested(recon, name):
     """Whether its ports were looked for: True, "in part" if that step did not end well, or False."""
     h = recon.hosts[name]
-    if not (h["chosen"] and h["state"] == "live" and "ports" in recon.done):
+    if not (h["chosen"] and h["state"] == "live" and "ports" in recon.done) or h.get("far"):     # far: the tester's computer has no way to it
         return False
     return True if recon.done["ports"] == "done" else "in part"
 
@@ -228,10 +228,6 @@ def body(space, recon, summary, brand, shots=None, pages=None):
     out.append("<h1>Limits</h1><p>This report describes the systems as they were when the runs below took place. Automated checks find known "
                "weaknesses only, and checks that are known to crash a service, change something or log in with default passwords were left out. UDP ports were not scanned.</p>")
     unfinished = [f"{title}: {why}" for title, why in recon.unfinished()]
-    many = [n for n in sorted(recon.hosts, key=sort_name) if recon.hosts[n].get("many")]
-    if many:
-        unfinished.append(f"Ports: {', '.join(many[:20])}{f' and {len(many) - 20} more' if len(many) > 20 else ''} answered on {SHOWN_PORTS} ports or more, "
-                          "as a firewall does that answers for all of them. Only the first ones were looked at")
     if unfinished:
         out.append(f"<p><b>Not complete.</b> {text('; '.join(unfinished), 1500)}. There may be more to find.</p>")
 
@@ -240,7 +236,7 @@ def body(space, recon, summary, brand, shots=None, pages=None):
     for name in sorted(recon.hosts, key=sort_name):
         h = recon.hosts[name]
         done = was_tested(recon, name)
-        state = "Tested in part" if done == "in part" else "Tested" if done else "Not tested" if h["state"] == "live" else STATES[h["state"]]
+        state = "Tested in part" if done == "in part" else "Tested" if done else "Not tested: no way to it" if h.get("far") else "Not tested" if h["state"] == "live" else STATES[h["state"]]
         ports = text(", ".join(sorted(h["ports"], key=int))) or ("Listed by host" if h.get("network") else "None found")
         rows.append([text(name), state, ports + (" and more" if h.get("many") else "") if done else ""])
     out.append(table(["Host", "State", "Open ports"], rows, [45, 30, 25]))
@@ -393,7 +389,7 @@ def make(space, recon, summary, brand, path=None):
     out = QPdfWriter(str(path))
     out.setResolution(DPI)
     out.setTitle(f"Security test report: {line(space.scope.client)}")
-    out.setCreator("Valcon Recon")
+    out.setCreator("Nazron")
     out.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait, QMarginsF()))
 
     names, pages = {n: about for n, (about, _) in shots.items()}, {}

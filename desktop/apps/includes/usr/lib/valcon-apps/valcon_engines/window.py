@@ -46,7 +46,7 @@ class Window(Stage):
         else:
             yield "Unreal Engine", Words("Not here", "value"), Link("Get it", self.offer_unreal, "Get Unreal Engine")
         for name in ("Godot", "Blender"):
-            yield name, Words("In Valcon Store", "value"), Link("Show it", partial(QProcess.startDetached, STORE, [f"--find={name}"]), f"Show {name} in Valcon Store")
+            yield name, Words("In Matjon", "value"), Link("Show it", partial(QProcess.startDetached, STORE, [f"--find={name}"]), f"Show {name} in Matjon")
 
     def start(self, name):
         QProcess.startDetached(TOOL, ["start", name])

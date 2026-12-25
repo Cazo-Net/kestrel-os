@@ -1,7 +1,7 @@
 # Gaming
 
 Steam opens on Valcon like any other app: choose **Steam** in the applications menu. The first
-time, **Valcon Gaming** opens and gets it with one click. There is also an optional gaming mode, an
+time, **Gaming** opens and gets it with one click. There is also an optional gaming mode, an
 account of its own for games. The image contains no part of Steam.
 
 ## Steam on your own desktop
@@ -11,25 +11,25 @@ account of its own for games. The image contains no part of Steam.
   Steam itself from Valve. Together that is a download of about 2 GB, takes 6 GB and needs 8 GB free. The games come on top.
 - Steam and its games run in Flatpak's sandbox. They see neither your files nor your running
   programs. Flathub's package may also open other drives and your music and pictures. Valcon takes that
-  away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings, and open Steam again.
+  away. To keep games on another drive, allow that drive under **App permissions** in Settings, and open Steam again.
   Never allow your whole home folder there: Flathub's package then refuses to start Steam. In November 2026, Steam's new 64-bit client
   [refused every folder on another drive](https://github.com/flathub/com.valvesoftware.Steam/issues/1592). Valve repaired it
   in the test version of 19 November.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
 - **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
-  port that such a monitor is on, and stays on. Some screens flicker with it: switch it off under **Screen** in Valcon Settings.
+  port that such a monitor is on, and stays on. Some screens flicker with it: switch it off under **Screen** in Settings.
 - **Frame limit** offers what fits your monitors. With variable refresh, the highest limit is three frames below the
   monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
   later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
-- If your graphics card needs another driver for games, Valcon Gaming has a button for it.
+- If your graphics card needs another driver for games, Gaming has a button for it.
 - **Remove Steam** in the same window deletes it, its games and what only it needed, also after a download
   that was cut short. Games on other drives stay, and the window names their folders.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
 
 ### How Valcon notices a game
 
-All of this can be changed under **System**, **Games** in Valcon Settings: game mode, its message, the frame limit and the frame
+All of this can be changed under **System**, **Games** in Settings: game mode, its message, the frame limit and the frame
 counter. The page also lists all games with a **Play** button, and adds others: an app that is installed, or a file.
 
 - **Games in Steam.** Steam starts each game through a helper of its own, which Valcon looks for every second while no
@@ -80,7 +80,7 @@ Epic, GOG, Battle.net, GeForce NOW and the start for strict anti-cheat.
 ## The gaming mode
 
 Adds an account for games, with Steam and the graphics driver that games need on this computer, only when
-the user asks for it: **A separate account for games** in Valcon Gaming. Games from Epic, GOG and Amazon work too, through
+the user asks for it: **A separate account for games** in Gaming. Games from Epic, GOG and Amazon work too, through
 [Heroic](https://heroicgameslauncher.com/), and so do Windows games from files and Battle.net. The image contains no Steam, no 32-bit packages, no closed driver and
 no extra package source: just this small tool, the windows and the menu entries.
 
@@ -101,7 +101,7 @@ no extra package source: just this small tool, the windows and the menu entries.
 | An account named `gaming`, without extra groups or administrator rights | Games are not sandboxed: a game can do anything its account can | Closed, or deleted with `--delete-games` |
 | A polkit rule for that account. It may set the brightness and put the computer to sleep, and shut it down if nobody else is logged in. The rest is refused without asking for a password | Debian lets anyone at the screen change the network and open drives, and a game could read the administrator's password from a real prompt | Removed |
 | A logind setting, and a line in `/etc/cron.deny` | Nothing in that account runs on after it logs out | Removed |
-| A hidden menu entry in place of the one from Debian's package, and the button **Go to the gaming account** in Valcon Gaming, which locks the work desktop and then opens the login screen | The menu shows Steam once. The gaming mode is one click away in Valcon Gaming, and nobody can use the open desktop meanwhile. If the desktop does not lock, the login screen does not open | Removed |
+| A hidden menu entry in place of the one from Debian's package, and the button **Go to the gaming account** in Gaming, which locks the work desktop and then opens the login screen | The menu shows Steam once. The gaming mode is one click away in Gaming, and nobody can use the open desktop meanwhile. If the desktop does not lock, the login screen does not open | Removed |
 | Home folders that other accounts could open are made private | To keep client files away from games | Stays |
 
 The packages for Steam are a download of 135 MB and take 540 MB. Steam itself downloads 1 GB
@@ -109,7 +109,7 @@ more, takes 3.3 GB, and needs 5 GB while it unpacks. The games come on top.
 
 ## Playing
 
-Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole screen.
+Log in as `gaming`. **Gaming** opens there by itself, over the whole screen.
 
 - **Get Steam** downloads Steam from Valve, without any of the boxes that Debian's installer
   and Steam's updater would open. If it is stopped, it goes on from there the next time. After
@@ -134,7 +134,7 @@ Log in as `gaming`. **Valcon Gaming** opens there by itself, over the whole scre
 ### Epic, GOG and Amazon games
 
 **Epic, GOG and Amazon games** in the window gets Heroic, which is free and open source. Its makers
-publish it on Flathub, and Valcon installs it the way Valcon Store does, for the gaming account
+publish it on Flathub, and Valcon installs it the way Matjon does, for the gaming account
 only. It is a download of 1.6 GB and takes 3.4 GB, because it brings its own graphics libraries.
 
 Everything above works for its games too: the frame limit, full power while a Windows game runs,
@@ -175,6 +175,14 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
   it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
   Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow
   Linux, the window says that instead. See [bridges.py](includes/usr/lib/valcon-gaming/bridges.py).
+- **A bad connection doesn't hold games up.** umu and Proton look for news at every start, and with a connection that doesn't answer that took
+  up to a minute. Valcon makes them give up after seconds, and lets them look for a newer container from Valve once the present one is a month old.
+- **If a game could not start, the window says why**: a full disk, files of another account, a damaged Proton, container or small Windows, a VPN that
+  closes the network, or graphics without Vulkan. umu itself reports success then.
+- **Folders with Arabic, Chinese or other letters** get a link with a plain name in the game's own folder in `~/Games`, and the game starts through
+  it. Many older games stop when they can't read the name of their folder.
+- **Parts of Windows with a wrong checksum** are refused if they came over an open connection. For about 200 games, Proton gets such parts from
+  their makers with winetricks, and by itself it would take them anyway. A Proton that was fetched earlier gets this guard at the next start.
 
 This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
 
@@ -210,10 +218,10 @@ such as Counter-Strike 2, ARC Raiders, Marvel Rivals and HELLDIVERS 2, and opens
 
 ### Does my game run?
 
-Valcon answers that for a game by its name, or by its file: **Look up** beside **Does my game run?** in Valcon Settings under **Games** and in
-Valcon Gaming, or in a terminal `valcon-gaming can-run [FILE]`. The window says which anti-cheat the game has, if it
+Valcon answers that for a game by its name, or by its file: **Look up** beside **Does my game run?** in Settings under **Games** and in
+Gaming, or in a terminal `valcon-gaming can-run [FILE]`. The window says which anti-cheat the game has, if it
 runs, what this computer still lacks for it, and opens the ways there are to play. Games in Steam whose anti-cheat makes trouble have a note
-in the list in Valcon Settings.
+in the list in Settings.
 
 - **The list** has 1,095 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
   players keep, so it can be wrong or late. The window shows its day. `make-anticheat-list` makes it again. Nothing is asked over the network.
@@ -296,7 +304,7 @@ graphics have no Vulkan.
 
 ### Security mode
 
-[Valcon Security](../security/README.md) turns Bluetooth off, and keeps USB devices off that are
+[Security](../security/README.md) turns Bluetooth off, and keeps USB devices off that are
 plugged in later. Turn it off to play with a controller. The gaming account's window says so
 while it is on.
 
@@ -316,7 +324,7 @@ The window says most of this before anything is installed.
 While Steam runs, it also listens for other computers on the local network. Valve lists UDP
 27031 to 27036 and TCP 27036 for [Remote Play](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB).
 Valcon's firewall refuses those connections. To play on another device in your network, open
-these ports in Valcon Settings, under **Security**, **Protection**. This was not tested.
+these ports in Settings, under **Security**, **Protection**. This was not tested.
 
 ## When something goes wrong
 
@@ -339,7 +347,7 @@ SHA-256. The user accepts Valve's terms with Valve.
 ## Not included
 
 - `steam-devices`. It lets any program of the active user create virtual keyboards and mice, so a game could type into other windows.
-  Who wants it anyway turns on **Steam's own controller settings** in Valcon Settings, **Controllers**. It is off at first.
+  Who wants it anyway turns on **Steam's own controller settings** in Settings, **Controllers**. It is off at first.
   Common controllers work without it, as Linux itself knows them. What is missing until then:
   - **Steam's own controller settings**, such as other buttons or a stick as a mouse. Steam
     [makes a virtual controller](https://github.com/flathub/com.valvesoftware.Steam/wiki) for that. If a controller does nothing in a
@@ -364,6 +372,11 @@ installed, and closing a game that hangs. Small test programs drew with Direct3D
 processor. A whole Windows shooter, [AssaultCube](https://assault.cubers.net/), was installed
 through it and played for a moment against its bots, at 20 to 50 frames a second on the processor alone. So **no big game, no sign-in and no graphics card** was tested. On 25 December 2026, the files and the kernel (7.3.4) of the image of 24 December ran in QEMU with the two settings for games: `ntsync` was loaded, and
 GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on without it. No real game was measured with them.
+
+Also on 25 December 2026, 18 free games and demos were started through it in a container, without a graphics card. They were made with Unity, Unreal 4,
+Godot, GameMaker, RPG Maker, LÖVE, SDL, Irrlicht, Ogre, Java, Adventure Game Studio, .NET and Electron. Most could be played for a moment. One exited
+because the processor drew too slowly, one closed at one of six starts, two have faults that Wine alone shows too, and one lacked a file of its maker's.
+Unreal 5, Ren'Py, controllers and games from a store were not tried.
 
 **The launchers** were tried on 25 December 2026 with the real ones in a container, without an account:
 

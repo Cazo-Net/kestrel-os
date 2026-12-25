@@ -8,7 +8,7 @@ A few questions before the desktop, in Valcon's own look. Nobody answers one twi
 | From a USB stick or the ISO | Language, keyboard, time zone, Wi-Fi if needed, then install or try | The installer with these answers chosen, or the desktop |
 | Installed with the installer | Nothing: the installer asked | The login screen |
 
-The live system asks at every start, because it keeps nothing. With Valcon Storage open on the
+The live system asks at every start, because it keeps nothing. With USB Storage open on the
 stick, it asks once, without the last question, and keeps the answers there. "Try" can lock the
 session with a password.
 
@@ -30,7 +30,9 @@ each question, and the list at the left shows how far one is. Below a width of 8
 away. In the list of choices Enter switches nothing, because people press it to go on.
 
 `session` starts the window first and KWin when the window has loaded, because KWin shows black
-until its first window is there.
+until its first window is there. The window still needs a moment to draw itself, so `session` also starts
+`valcon-loading --until` (see `../README.md`, "Startup"): the lit falcon of the startup stays in front
+until the window writes that it has been drawn.
 
 `apply` takes no arguments, and the account that runs the window may start nothing else as
 root. In a ready-made machine that account, `valcon-setup`, has no password and is deleted at
@@ -85,10 +87,10 @@ A forgotten password can't be recovered.
 
 ## Languages
 
-`languages.tsv` lists them, for the setup and for Valcon Settings. The choice applies to KDE's programs,
+`languages.tsv` lists them, for the setup and for Settings. The choice applies to KDE's programs,
 dates and numbers. The setup itself and Valcon's own apps are in English so far, from left to right.
 Languages without a font in the image are left out. Firefox needs a package for each language: choosing one
-in Valcon Settings installs it with the spelling, and after the setup a small message at the first login says so.
+in Settings installs it with the spelling, and after the setup a small message at the first login says so.
 
 For keyboards with another script, such as Arabic or Russian, the US layout comes first, because
 user names, passwords and commands need its letters. Alt+Shift changes between the two.

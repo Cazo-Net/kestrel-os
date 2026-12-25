@@ -1,5 +1,5 @@
 # Valcon's own apps
-## Valcon Recon: from a domain to a report
+## Nazron: from a domain to a report
 Recon is the app at the center of Valcon. Choose a client, press Start scan, and domains, hosts, open ports and possible issues appear on one live map.
 - Set the scope: List what the client approved in writing, with exclusions and dates.
 - Look up: Find names and addresses in public sources. Nothing connects to the client's systems.
@@ -29,66 +29,66 @@ Choose a client, and a workspace opens with its own terminal, browser and files.
 - ZAP, Burp Suite and Caido open inside it. ZAP is built in. Burp Suite and Caido install with one click, because their licence does not let us include them, and then appear here. Only ZAP has been tried so far.
 - Closing it ends everything in it. The files are kept for the next time.
 It keeps clients apart, but it is not a virtual machine. It uses the computer's network, and it does not check that a target is approved. Only disk encryption protects its files.
-## Valcon AI: an assistant that stays on your computer
-Valcon AI answers questions about the system, reads logs and files, suggests commands and drafts reports. The language model runs on your own computer with no network access, so your conversations are not sent anywhere.
+## Hakyon: an assistant that stays on your computer
+Hakyon answers questions about the system, reads logs and files, suggests commands and drafts reports. The language model runs on your own computer with no network access, so your conversations are not sent anywhere.
 - It asks first. Every command that it suggests and every scan needs your yes, and no setting turns that off. To answer questions about your computer, it can also look things up. That changes nothing, and you see each command.
 - It stays in scope. Valcon's own code blocks targets outside the client's approved list. The model cannot change that list.
 - It needs evidence. A finding is saved only if its evidence is in the recorded output of a real run, and you confirm it.
 - You choose how hard it thinks. Low, medium or high effort trades speed for care. You can also download a larger model, or add one of your own.
 - It leaves the strongest tools to you. It explains sqlmap, Metasploit, ZAP and BloodHound, but never runs them.
 The model is Qwen3 4B, in a modified version called “abliterated” that refuses fewer requests. It is small and makes mistakes, so check its answers. It needs a computer with at least 8 GB of memory. On a 4-core computer without a graphics card, an answer takes 20 seconds to 2 minutes.
-## Valcon Inspector: look before you open
+## Fahson: look before you open
 Right-click a suspicious file and choose Inspect with Valcon. You get a report of warning signs, each with its evidence. The file is not opened, run, changed or sent anywhere.
 Inspector understands Windows and Linux programs, Office documents, PDFs, archives and shortcuts. It looks for signs such as automatic macros, hidden scripts and misleading file names. Each check runs in a sealed space with no network and no access to your files, in case the file attacks the inspector itself.
 It can't tell you that a file is safe, and every report lists what was not checked.
 Inspector can also name known malware, inside archives too, with a database that works offline. A button in the report downloads it from ClamAV, about 113 MB. The report always shows how old it is.
-## Valcon Sandbox: open it, then throw the computer away
-Right-click a file that you don't trust and choose Open in a throwaway sandbox. It opens in a small virtual machine, and closing the window deletes that machine. For a web page, start Valcon Sandbox and paste the address.
+## Ramlon: open it, then throw the computer away
+Right-click a file that you don't trust and choose Open in a throwaway sandbox. It opens in a small virtual machine, and closing the window deletes that machine. For a web page, start Ramlon and paste the address.
 - Your file stays as it is. Changes happen only in the machine's memory.
 - A file gets no internet. A web page does, but it can't reach your computer, your network or a client's VPN.
 - Nothing to download or update. The machine uses the programs that you already have.
 It needs the processor's virtualization and about 3 GB of free memory. It is a strong wall, not a proof. So far it has run without the processor's help only, so its real speed is not known yet.
-## Valcon Vault: notes and evidence, locked
+## Lokron: notes and evidence, locked
 Each client gets an encrypted vault for notes, screenshots and files. It locks after 10 minutes without use, with the screen, and before sleep.
 - Changes are noticed. A file that someone changed, shortened or swapped is refused.
 - Evidence keeps its fingerprint. The vault records each file's SHA-256 when you add it, and compares it when you save a copy.
 - Adding a file copies it. The original stays where it was, unencrypted.
 - There is no second key. If you forget the password, the contents are lost.
 The encryption comes from libsodium, a widely used library. An outside cryptographer has not reviewed the vault's design yet.
-## Valcon Network Scanner: what is on this network
+## Shabkon: what is on this network
 See every device on a network that you may scan, with its name, maker and open ports. What is new since the last scan is marked.
 - It asks first. It contacts only addresses that you approved. On another network it asks again, even when the addresses look the same.
 - It only looks. It reads what a service says about itself. It does not log in anywhere or test for weaknesses.
 - It is sealed off. The part that talks to devices has the network and nothing else, so a hostile device can't reach your files through it.
 It has been tested on made-up networks, not on a real home or office network yet.
-## Valcon Monitor: what is running
+## Task Monitor: what is running
 Press Meta+Esc for live charts of the processor, memory, network and disks, and the programs that use them most.
 - Every program, with its background. See where it comes from, what it started, what is unusual about it and who it talks to. End it, or open its file in Inspector.
 - Why it is slow. Processor shows each core, and whether programs wait for the processor, memory or the disk.
 - Every connection. See which programs accept connections from other computers, how each connection is encrypted, and what is new or out of date. A history also keeps the short ones.
 - Live traffic. A map shows which program talks to which computer, and how much it sends. Save it for your work notes. It covers only the traffic of your own computer.
-## Valcon Files: your folders
+## Darjon: your folders
 Meta+E opens the file manager. Beside each file it shows what the file is, where a download came from, and whether its name fits what is inside.
 - Nothing starts by surprise. When a file is really a program, Valcon asks before it opens.
 - Small pictures are made in a sealed space. A hostile photo or PDF can't reach your other files.
 - Room to work. It has tabs, two folders side by side, a terminal, and a search that can look inside files.
 - Folders on a server. Type an address such as `sftp://server/folder`.
 Physical disks and Windows shares have not been tried yet.
-## Valcon Editor: text and code
+## Kalmon: text and code
 Write notes, scripts and reports. It colors about 380 kinds of code.
 - It shows what is hidden. Some characters are invisible, and some change the order in which you see a line. Attackers hide code with both. The editor marks these characters and leads you to them.
 - Nothing gets lost. Changes that you did not save come back after a crash or a power cut.
 - Search a whole folder. It also has tabs, two texts side by side, and a terminal.
 - System files too. It asks for your password before it saves a file such as `/etc/hosts`.
 It has no language servers, debugger or Git view.
-## Valcon Backup: a second copy, encrypted
-Connect a USB disk, open Valcon Backup and choose a passphrase, and the first backup starts. After that it backs up every day by itself, or as soon as the disk is connected again. Your own server works too, with SSH and BorgBackup on it.
+## Nuskon: a second copy, encrypted
+Connect a USB disk, open Nuskon and choose a passphrase, and the first backup starts. After that it backs up every day by itself, or as soon as the disk is connected again. Your own server works too, with SSH and BorgBackup on it.
 - Encrypted before it leaves the computer. Nobody can recover a lost passphrase, so keep it in another place too.
 - Bring back one file or everything. If a file changed since the backup, you get the old one beside it.
 - It stays out of the way. Nothing runs between backups, and none starts by itself during a game or a heavy scan.
 - Unplug the disk afterwards. Malware on the computer can't reach a disk that is not connected.
 For the daily backup, the passphrase is kept in your home folder, where only your account can read it. So encrypt the computer's own disk too. A physical USB disk has not been tried yet.
-## Valcon Store: more apps, with a click
+## Matjon: more apps, with a click
 Type an app's name, look at its pictures and choose Install. The store covers about 5,000 apps from Debian and Flathub.
 - You see who made it. Each app says who packaged it and what it can reach on your computer.
 - Security tools come from Debian. Other apps come from Flathub when their maker publishes them there.
@@ -115,15 +115,15 @@ Choose the Windows disk, then the person and what should come along: documents, 
 - BitLocker works too. It asks for the disk's password or recovery key, and doesn't keep it.
 - Nothing gets replaced. A file that is there already stays, and the other one gets a number.
 Saved passwords and programs stay behind. Files that are only in OneDrive's cloud are counted, not copied. It has been tried on made-up Windows disks, not on a real one yet.
-## Valcon Camera: photos and videos
+## Lakton: photos and videos
 Shows your webcam's picture, and takes photos and videos with Space. Photos go to `Pictures/Camera`, videos to `Videos/Camera`. The camera is on only while you see the window, or while it records.
 In a virtual machine, hand the camera over first.
-## Valcon Customize
+## Customize
 Themes, wallpapers, windows, terminal and shortcuts in one place. The desktop chapter shows what it can do.
-## Steam and Valcon Gaming
+## Steam and Gaming
 Choose Steam in the launcher. The first time, one click gets it. After that it opens like any other app. No part of it is in Valcon before you ask.
 - Your files stay out of reach. Steam and its games run in a sandbox and can't open them. They can still reach the network, the microphone and the camera.
-- Game mode starts by itself. With each game you get full power, the screen stays on, and backups wait. It ends with the game. The switch is in Valcon Gaming, with the frame limit and the frame counter.
+- Game mode starts by itself. With each game you get full power, the screen stays on, and backups wait. It ends with the game. The switch is in Gaming, with the frame limit and the frame counter.
 - An account just for games, if you want. It keeps games further away from your work. There you can also have Epic, GOG and Amazon games, Battle.net, the EA app, Ubisoft Connect, GeForce NOW, and the start for strict anti-cheat.
 - Does my game run? Some online games refuse Linux, because their makers don't allow their anti-cheat here. Valcon looks a game up in a list of about 1,000 games, or recognizes it by its file, and shows the ways to play it. Players keep that list, so it can be wrong or late.
 - Easy to remove. Remove Steam deletes it and its games.

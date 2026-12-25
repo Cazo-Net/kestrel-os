@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot a desktop image that was built with RECON=1 and check Valcon Recon in QEMU.
+"""Boot a desktop image that was built with RECON=1 and check Nazron in QEMU.
 
 Runs Recon's own tests inside the image and opens its window on the desktop, with the result
 that ../recon/tests/company_test.py saved in --company. Results go to tests/results-recon/.

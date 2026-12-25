@@ -1,4 +1,4 @@
-# Valcon Inspector: isolation, analysis libraries, window
+# Fahson: isolation, analysis libraries, window
 bubblewrap
 python3-seccomp
 python3-magic

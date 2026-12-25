@@ -1,3 +1,3 @@
 #!/bin/sh
-# Valcon Settings. "valcon-settings PAGE" opens a page, such as sound or wifi.
+# Settings. "valcon-settings PAGE" opens a page, such as sound or wifi.
 exec /usr/bin/python3 -I /usr/lib/valcon-settings/main.py "$@"

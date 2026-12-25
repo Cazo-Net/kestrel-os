@@ -8,7 +8,7 @@
 - Client files belong on an encrypted disk. The workspaces in Recon are separate for each client, but not encrypted one by one. So turn on disk encryption when you set up Valcon, because it is off unless you choose it. For notes and evidence there is the encrypted vault.
 CAZO reviews Valcon's security before the download opens. No system can promise that it has no weaknesses.
 ## Security mode
-One click for the days when you hold a client's data in a network that nobody trusts, and one click back. Open Valcon Security.
+One click for the days when you hold a client's data in a network that nobody trusts, and one click back. Open Security.
 - Strict firewall: No other computer can start a connection to this one: Reverse shells, listeners, file sharing
 - No new USB devices: What you plug in later stays off until you allow it: USB sticks, phones and adapters, until then
 - Quick screen lock: After 2 minutes, and after sleep: Watching a long scan. It goes on behind the lock
@@ -31,9 +31,9 @@ Neither makes you anonymous, and the window says so. A commercial VPN and the re
 ### Private name lookups
 Every web address is looked up first, and the network's owner can read which. In the advanced settings of Internet, you can send these lookups encrypted to Quad9 or Cloudflare, which then sees them instead. It is off until you choose one. A VPN keeps its own.
 ## What leaves your computer
-- Valcon AI, Inspector and Vault: Nothing
-- Valcon Backup: Nothing with a USB disk. With your own server, encrypted copies, only to that server
-- Valcon Store: What you look at and install, to Flathub and Debian
+- Hakyon, Inspector and Vault: Nothing
+- Nuskon: Nothing with a USB disk. With your own server, encrypted copies, only to that server
+- Matjon: What you look at and install, to Flathub and Debian
 - Scans: Traffic to the targets you approved, and questions about names to public sources
 - CAZO EASM: The domain name you choose, each time you ask
 - Your phone: Files and messages, only to a phone that you connected and in networks you allow

@@ -13,7 +13,7 @@ names=valcon-names-$$ bloodhound=valcon-bloodhound-$$
 trap 'docker rm -f $names $bloodhound >/dev/null 2>&1; rm -rf "$work"' EXIT
 
 mkdir "$work/debs"
-cp "$1"/valcon-{amass,subfinder,bloodhound}_*.deb "$work/debs/"
+cp "$1"/{amass,subfinder,bloodhound}_*.deb "$work/debs/"
 cat > "$work/Dockerfile" <<'END'
 FROM debian:trixie
 ARG APT_PROXY

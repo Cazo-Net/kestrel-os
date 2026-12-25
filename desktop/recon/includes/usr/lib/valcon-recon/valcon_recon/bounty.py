@@ -216,7 +216,7 @@ def split(text):
     text = text.strip().lower()
     m = re.match(r"([a-z][a-z0-9+.-]*)://", text)
     if m and m[1] not in ("http", "https"):
-        raise ScopeError(f"it is a {line(m[1], 20)} address, which Recon doesn't test")
+        raise ScopeError(f"it is a {line(m[1], 20)} address, which Nazron doesn't test")
     host, path = re.fullmatch(r"([^/?#]*)(.*)", text[m.end():] if m else text, re.S).groups()
     port = ""
     if p := re.fullmatch(r"([^:]+):(\d{1,5}|\*)", host):
@@ -239,9 +239,9 @@ def target(text):
     if net is None:
         host, port, path = split(text)
         if path:
-            raise ScopeError("only a part of this website is in scope, and Recon tests whole hosts")
+            raise ScopeError("only a part of this website is in scope, and Nazron tests whole hosts")
         if port:
-            raise ScopeError(f"only port {port} is in scope, and Recon tests whole hosts")
+            raise ScopeError(f"only port {port} is in scope, and Nazron tests whole hosts")
         net = network(host)
     if net is not None:
         if (net.version == 4 and any(net.overlaps(n) for n in LOCAL)) or (net.version == 6 and not net.subnet_of(PUBLIC_6)):
@@ -389,7 +389,7 @@ def sort_out(entries):
     for host in dict.fromkeys(parts):
         same = check_entry(host)
         if same in plan.targets or same in offers:
-            leave(same, "a part of it is out of scope, and Recon tests whole hosts")
+            leave(same, "a part of it is out of scope, and Nazron tests whole hosts")
         if any(matches(parse_host(host), t) for t in [*plan.targets, *offers]):
             plan.exclude.append(same)
     lifts = {}
@@ -544,7 +544,7 @@ def begin(home, program, plan, chosen, header="", rate=RATE):
     Scope(program.name, permission, chosen_targets, exclude)     # refuse a bad scope before anything changes
     folder, there = place(home, program)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    lock = hold(folder / ".lock", f"{program.name} is open in Recon. Close it there first, so that its scope can change.")
+    lock = hold(folder / ".lock", f"{program.name} is open in Nazron. Close it there first, so that its scope can change.")
     try:
         path, old = folder / "scope.toml", None
         if there and path.exists():

@@ -1,4 +1,4 @@
-"""The Valcon Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
+"""The Gaming window. In the user's own account it adds gaming and takes it away. In the gaming account it is
 the place to start from: it gets Steam, Heroic, GeForce NOW and what runs Windows games, opens them, and sets the frames. /usr/bin/valcon-gaming does the work."""
 import contextlib
 import importlib.machinery
@@ -89,7 +89,7 @@ class Offer(Stage):
                            "at shutdown.", "lead", accent=True)
         else:
             button = Main("Add gaming", self.ask_password)
-        self.fill(Words("Gaming", "giant"), 10, Words("Adds Steam and the right driver for your graphics card. Epic, GOG and "
+        self.fill(Words(ui.names.name("gaming"), "giant"), 10, Words("Adds Steam and the right driver for your graphics card. Epic, GOG and "
                   "Amazon games work too. All run in an account of their own, away from your client work.", "lead"), 26, button, 12,
                   Link("What it changes", self.show_changes), Link("Fortnite and Call of Duty", self.show_refused), 2, Words(note, "note", accent=True),
                   strip=Strip(card_fact(lambda card: next((f"Gets {d.short}" for d in drivers.for_games() if d.nvidia == card.nvidia
@@ -237,8 +237,8 @@ class Home(ProtonPages, Stage):
     def __init__(self):
         super().__init__()
         self.setWindowState(Qt.WindowState.WindowFullScreen)
-        self.monitor, self.opening, self.watch, self.launcher, self.game = None, False, None, steam, None
-        self.head.addWidget(Words("Valcon Gaming", "plain"))
+        self.monitor, self.opening, self.damaged, self.watch, self.launcher, self.game = None, False, False, None, steam, None
+        self.head.addWidget(Words(ui.names.name("gaming"), "plain"))
         self.head.addStretch(1)
         self.head.addWidget(Link("Show the desktop", lambda: self.showMinimized() if self.job else self.close()))
         self.head.addWidget(Link("Log out", partial(leave, "Logout")))
@@ -261,9 +261,16 @@ class Home(ProtonPages, Stage):
             self.launcher = gaming.LAUNCHERS.get(key, steam)
             self.game = None
             text = {"stopped": "stopped right after it started.", "failed": "ended with an error.",
-                    "missing": "could not start, because a part of Windows that it needs is missing.",
-                    "memory": "ended. The computer ran out of memory. Close other programs before you try again."}.get(how)
-            if text and how not in ("memory", "missing") and shutil.disk_usage(proton.HOME).free < 10**9:
+                    "missing": "could not start, because a file (DLL) that it needs is missing.",
+                    "memory": "ended. The computer ran out of memory. Close other programs before you try again.",
+                    "full": "could not start, because the disk is full. Make room, then try again.",
+                    "rights": "could not start, because some files in its folder belong to another account or are protected.",
+                    "container": "could not start. What runs Windows games is damaged. Get it again below.",
+                    "network": "could not start, because a VPN or a firewall closes the network. Connect it or switch it off, then try again.",
+                    "windows": "could not start, because its small Windows is damaged. Before you remove it, copy your saves from its folder.",
+                    "graphics": "ended, and games can't use the graphics card. Look in the app Graphics if it needs a driver."}.get(how)
+            self.damaged = how == "container"
+            if text and how in ("stopped", "failed") and shutil.disk_usage(proton.HOME).free < 10**9:
                 text += " The disk is almost full. Make room, then try again."
             self.show_state(f"{self.opens()} {text}" if text else "")
 
@@ -440,4 +447,4 @@ class Home(ProtonPages, Stage):
 
 
 if __name__ == "__main__":
-    ui.start("valcon-gaming", "Valcon Gaming", Home if gaming.playing() else Offer, single=True)
+    ui.start("valcon-gaming", ui.names.name("gaming"), Home if gaming.playing() else Offer, single=True)

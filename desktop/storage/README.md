@@ -1,6 +1,6 @@
-# Valcon Storage
+# USB Storage
 
-By default the live system forgets everything at shutdown. Valcon Storage lets the USB stick
+By default the live system forgets everything at shutdown. USB Storage lets the USB stick
 that Valcon started from keep files, settings, networks and installed applications,
 encrypted with a passphrase. It is optional, and a session that keeps nothing stays one key away.
 
@@ -11,7 +11,7 @@ encrypted with a passphrase. It is optional, and a session that keeps nothing st
 You need a stick of 16 GB or more, written with a tool that copies the image as it is, such
 as balenaEtcher.
 
-1. Start Valcon, open **Valcon Storage** from the launcher and choose a passphrase of at least
+1. Start Valcon, open **USB Storage** from the launcher and choose a passphrase of at least
    12 characters that is hard to guess. Files from the session so far are copied into the storage.
 2. Restart. Valcon asks for the passphrase each time it starts, and the same passphrase
    unlocks the screen.

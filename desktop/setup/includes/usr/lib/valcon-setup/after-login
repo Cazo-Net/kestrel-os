@@ -34,11 +34,11 @@ for what in $next; do
 	typing) valcon-settings keyboard ;;
 	backup) valcon-backup ;;
 	firefox) # A small message, as for the games
-		[ "$(notify-send -a "Valcon Settings" -i firefox-esr -t 12000 --action=open="Open Settings" "Firefox in your language" \
+		[ "$(notify-send -a "Settings" -i firefox-esr -t 12000 --action=open="Open Settings" "Firefox in your language" \
 			"Get it, and the spelling, in Settings, under System, Time and language.")" != open ] || valcon-settings region
 		;;
 	games) # A small message, not a window. It goes away by itself.
-		[ "$(notify-send -a "Valcon Gaming" -i valcon-gaming -t 12000 --action=open="Open Games" "Ready for your games" \
+		[ "$(notify-send -a "Gaming" -i valcon-gaming -t 12000 --action=open="Open Games" "Ready for your games" \
 			"Get Steam and the driver for your graphics card in Settings, under System, Games.")" != open ] || valcon-settings games
 		;;
 	esac

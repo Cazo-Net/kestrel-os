@@ -35,8 +35,11 @@ ELSEWHERE = {
 AS_ROOT = {
     "test_root_terminal": "",
     "test_automatic_updates": "",
+    "test_updates_server": "",
     "test_kernel_updates": "",
     "test_address": "",
+    "test_packages": "",
+    "test_engines_unity": "",
     "test_disk_check": "mkdir -p /run/log/journal; systemd-machine-id-setup 2>/dev/null; /usr/lib/systemd/systemd-journald & sleep 1;",
 }
 

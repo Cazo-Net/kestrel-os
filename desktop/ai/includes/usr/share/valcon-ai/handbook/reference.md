@@ -7,15 +7,15 @@ Meta is the Windows key. Meta+/ shows this list on your computer, with a search,
 - Meta+Return or Ctrl+Alt+T: Terminal
 - Meta+E: Files
 - Meta+B: Browser
-- Meta+C: Valcon Customize
+- Meta+C: Customize
 - Meta+X: Quick panel
-- Meta+Shift+X: Valcon Settings
+- Meta+Shift+X: Settings
 - Meta+/: All shortcuts
 ### Security work
 - Meta+R: Recon
 - Meta+N: Vault
 - Meta+I: Inspector
-- Meta+A: Valcon AI
+- Meta+A: Hakyon
 - Meta+S or Meta+Shift+S: Screenshot of an area
 - Print: Screenshot of the whole screen
 - Meta+Print: Screenshot of the active window
@@ -117,7 +117,7 @@ On a computer with another system, this menu shows for 10 seconds at every start
 - Valcon OS with the older Linux: Start with Linux 6.12
 - If the screen stays black: Leave out the drivers of the graphics card
 - Undo an update: Choose an earlier system
-- For games with strict anti-cheat: Shows after you set it up in Valcon Gaming
+- For games with strict anti-cheat: Shows after you set it up in Gaming
 - Another system: Windows, if it is on the same computer
 ### Options for one start
 Highlight an entry and press E. Go to the end of the line that starts with `linux`, add a space and the option, and press Ctrl+X. It counts for this start only.
@@ -126,7 +126,7 @@ Highlight an entry and press E. Go to the end of the line that starts with `linu
 - `valcon.nosetup`: Skip the questions at the start from a stick
 - `valcon.theme=NAME`: Colors of the start
 ## Where things are
-`~` is your home folder. Folders that begin with a dot are hidden: Ctrl+H in Valcon Files shows them.
+`~` is your home folder. Folders that begin with a dot are hidden: Ctrl+H in Darjon shows them.
 - `~/engagements/NAME`: A client: the approved scope, the log, findings, screenshots and reports
 - `~/Vaults`: The encrypted vaults
 - `~/Pictures/Screenshots`: Your screenshots
@@ -160,7 +160,7 @@ Beside Valcon's own apps and the security tools
 - Info Center: Every part of the computer, in full
 - Chromium: Only for the pictures of Gowitness. Use Firefox to browse
 - In the terminal: Python, Git, nano, vi, curl, dig, traceroute, tcpdump, SSH, rsync, 7z, gdb, BorgBackup, flatpak
-Office, mail, chat and other large programs are one click away in the Valcon Store.
+Office, mail, chat and other large programs are one click away in the Matjon.
 ## Sizes and limits
 - Memory: 4 GB, or 8 GB with the assistant
 - Disk: 12 GB or more; 20 GB is better

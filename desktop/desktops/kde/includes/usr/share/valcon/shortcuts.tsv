@@ -1,11 +1,13 @@
-# Shown in Valcon Customize: section in kglobalshortcutsrc, action, description.
+# Shown in Customize: section in kglobalshortcutsrc, action, description.
 # "== Title" starts a group. Applications that are not installed are left out.
 # Two actions that do the same, each with a key of its own, share a line with | between them.
+# "widget" as the section: a widget of the bar, by its name.
 == Open
 services][org.kde.konsole.desktop	_launch	Terminal
 services][valcon-files.desktop	_launch	Files
 services][valcon-browser.desktop	_launch	Browser
 valcon	search	Search for anything
+widget	com.cazonet.valcon.controls	Quick panel: Wi-Fi, VPN, sound
 services][valcon-customize.desktop	_launch	Customize the desktop
 services][valcon-settings.desktop	_launch	All settings
 services][valcon-shortcuts.desktop	_launch	Show all shortcuts
@@ -13,7 +15,7 @@ services][valcon-shortcuts.desktop	_launch	Show all shortcuts
 services][valcon-recon.desktop	_launch	Recon: scan a client's systems
 services][valcon-vault.desktop	_launch	Vault: notes and evidence for each client
 services][valcon-inspector.desktop	_launch	Inspector: analyze a suspicious file
-services][valcon-ai.desktop	_launch	Assistant: ask Valcon AI
+services][valcon-ai.desktop	_launch	Assistant: ask Hakyon
 services][org.kde.spectacle.desktop	RectangularRegionScreenShot	Screenshot of an area, for a report
 services][org.kde.spectacle.desktop	FullScreenScreenShot	Screenshot of the whole screen
 services][org.kde.spectacle.desktop	ActiveWindowScreenShot	Screenshot of the active window
@@ -23,6 +25,7 @@ services][valcon-monitor.desktop	_launch	Monitor: running programs and network u
 ksmserver	Lock Session	Lock the screen
 == Windows
 kwin	Walk Through Windows|Walk Through Windows Alternative	Switch between windows
+kwin	Walk Through Windows (Reverse)|Walk Through Windows Alternative (Reverse)	Switch between windows, backwards
 kwin	Overview	See all windows
 kwin	Window Close	Close the window
 kwin	Valcon Rescue	Close a frozen app

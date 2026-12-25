@@ -4,11 +4,11 @@ No. Use the security tools only on systems whose owner gave you written permissi
 
 ## Does the terminal stop me from scanning the wrong target?
 Keywords: scope check terminal nmap by hand wrong address typo out of scope mistake protect stop block client mode browser enforced accident
-No. Only Valcon Recon, the assistant's scans and the network scanner check a target against the approved scope. In a terminal or a browser, also inside Client mode, a tool does exactly what you type. So look at the address and at every list of names before you press Enter. If the scope matters more than the freedom, start the scan from Recon.
+No. Only Nazron, the assistant's scans and the network scanner check a target against the approved scope. In a terminal or a browser, also inside Client mode, a tool does exactly what you type. So look at the address and at every list of names before you press Enter. If the scope matters more than the freedom, start the scan from Recon.
 
 ## The client approved a new target. How do I add it?
 Keywords: add target change scope edit scope.toml extend new domain subdomain ip range end date extend dates client changed approval more hosts, out of scope error, says out of scope, target not approved, refused target, change the scope of a client
-Get the approval in writing first. Then open `~/engagements/NAME/scope.toml` with Valcon Editor, add the name to `targets`, for example `targets = ["example.com", "*.example.com"]`, and save. `*.example.com` covers the subdomains only, so list `example.com` too. Dates look like `end = 2027-01-31`.
+Get the approval in writing first. Then open `~/engagements/NAME/scope.toml` with Kalmon, add the name to `targets`, for example `targets = ["example.com", "*.example.com"]`, and save. `*.example.com` covers the subdomains only, so list `example.com` too. Dates look like `end = 2027-01-31`.
 - In Recon, press "Scan again".
 - In a chat with the assistant, type `/scope`.
 There is no button for it in Recon.
@@ -108,7 +108,7 @@ A picture goes to the client only if the sealed workspace is open and that clien
 
 ## How do I get files into or out of a sealed workspace?
 Keywords: copy file into client mode export files out of workspace add files inbox work folder download transfer usb share sealed cant see my files
-Into it: press "Add files" in the window of Client mode. In the workspace, the copies are in `client/inbox`, where they can only be read. Out of it: save your work in `client/work`, and open `~/engagements/NAME/work` in your normal Valcon Files. Downloads stay in the client's own home folder, `~/engagements/NAME/home`. Don't run programs from these folders outside the workspace, because a hostile page may have left them there.
+Into it: press "Add files" in the window of Client mode. In the workspace, the copies are in `client/inbox`, where they can only be read. Out of it: save your work in `client/work`, and open `~/engagements/NAME/work` in your normal Darjon. Downloads stay in the client's own home folder, `~/engagements/NAME/home`. Don't run programs from these folders outside the workspace, because a hostile page may have left them there.
 
 ## Are the client's files in Client mode encrypted?
 Keywords: encrypted sealed workspace encryption client mode stolen laptop secure data protect engagements folder private read by others
@@ -116,7 +116,7 @@ No. "Sealed" means that programs of one client can't see the files of another. T
 
 ## Does each client get its own VPN or IP address?
 Keywords: vpn per client separate ip address network shared client mode two clients same ip isolate internal network virtual machine malware
-No. All workspaces share this computer's network, so every client sees the same address, and a VPN to one client can be reached from the workspace of another. Work for one client at a time while such a VPN is on, and disconnect it afterwards. A sealed workspace is not a virtual machine either. Don't start malware in it: for a suspicious file, use Valcon Sandbox, outside the workspace.
+No. All workspaces share this computer's network, so every client sees the same address, and a VPN to one client can be reached from the workspace of another. Work for one client at a time while such a VPN is on, and disconnect it afterwards. A sealed workspace is not a virtual machine either. Don't start malware in it: for a suspicious file, use Ramlon, outside the workspace.
 
 ## Recon or Vault won't start inside the sealed workspace
 Keywords: runs outside the client's workspace valcon-recon command not working sealed terminal client mode vault assistant error open it from
@@ -124,16 +124,16 @@ That is on purpose. In the sealed terminal, `valcon-recon` only says that it run
 
 ## How do I delete a client's data when the job is over?
 Keywords: delete client remove engagement erase wipe data after project contract end cleanup folder get rid of old client gdpr
-Deleting can't be undone, so save the report first. Valcon has no button for it. Close the client in Recon and Client mode, then delete the folder `~/engagements/NAME` in Valcon Files and empty the trash. Its scope, log, findings, pictures, reports and its own vaults are gone with it.
+Deleting can't be undone, so save the report first. Valcon has no button for it. Close the client in Recon and Client mode, then delete the folder `~/engagements/NAME` in Darjon and empty the trash. Its scope, log, findings, pictures, reports and its own vaults are gone with it.
 Think of what lies elsewhere: a vault in `~/Vaults`, your backups, `~/.local/share/sqlmap/output`, and pictures in `Pictures`. On an SSD, deleting doesn't reliably destroy a file.
 
-## I can't find a client's vault in Valcon Vault
+## I can't find a client's vault in Lokron
 Keywords: vault missing not in list lost vault client vault where disappeared empty list open another folder evidence notes gone
-It is probably still there. Valcon Vault from the launcher lists only the vaults in `~/Vaults`. A vault that you made from the window of Client mode is in `~/engagements/NAME/vaults`. Open Client mode, choose the client and press "Vault". Or press "Open another folder" in Valcon Vault and choose the vault's folder, the one with the file `vault.json`.
+It is probably still there. Lokron from the launcher lists only the vaults in `~/Vaults`. A vault that you made from the window of Client mode is in `~/engagements/NAME/vaults`. Open Client mode, choose the client and press "Vault". Or press "Open another folder" in Lokron and choose the vault's folder, the one with the file `vault.json`.
 
 ## Can I move a vault to another computer or share it?
 Keywords: copy vault transfer share vault colleague another computer usb send vault password backup move evidence hand over
-Yes, a vault is a folder. Lock it first, then copy the whole folder from `~/Vaults`. On the other computer, which needs Valcon Vault too, press "Open another folder". Tell the password in another way than the files. Whoever knows it can read everything and change it. If you got a vault from someone, choose More, then "Change password", before you add anything. Older copies still open with the old password.
+Yes, a vault is a folder. Lock it first, then copy the whole folder from `~/Vaults`. On the other computer, which needs Lokron too, press "Open another folder". Tell the password in another way than the files. Whoever knows it can read everything and change it. If you got a vault from someone, choose More, then "Change password", before you add anything. Older copies still open with the old password.
 
 ## Can the assistant hack a site or run a scan for me?
 Keywords: ai hack for me run scan automatically assistant sqlmap metasploit exploit do it itself attack can it autonomous agent pentest
@@ -173,7 +173,7 @@ Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Crede
 ## Archive a client when the job is done
 Keywords: archive client, close engagement, finish client, done with client, put away client, hide client, old client, store client, keep client after job, retire client
 Valcon has no archive button. A client's folder simply stays in `~/engagements` and is never scanned unless you open it in Recon or Client mode.
-To set one aside, close it everywhere, then move its folder out of `~/engagements` in Valcon Files; Recon and Client mode then stop listing it, and you can move it back later. For long-term keeping, copy the folder to encrypted storage, since the folder itself is not encrypted.
+To set one aside, close it everywhere, then move its folder out of `~/engagements` in Darjon; Recon and Client mode then stop listing it, and you can move it back later. For long-term keeping, copy the folder to encrypted storage, since the folder itself is not encrypted.
 To erase a client for good instead, delete its folder and empty the trash.
 
 ## Will Recon touch anything outside the scope?
@@ -209,7 +209,7 @@ Two password lists are in `/usr/share/seclists/Passwords/Common-Credentials`.
 
 ## Set up Burp Suite with the browser
 Keywords: burp, burpsuite, portswigger, proxy, intercept, browser proxy, ca certificate, 8080, set up burp, burp browser, mitm, proxy certificate
-Valcon does not ship Burp Suite; its licence forbids that. Install it from Valcon Store or its maker's installer in your home folder or `/opt`, and its button then appears in Client mode.
+Valcon does not ship Burp Suite; its licence forbids that. Install it from Matjon or its maker's installer in your home folder or `/opt`, and its button then appears in Client mode.
 Easiest is Burp's own browser: in Burp open **Proxy**, **Intercept**, **Open Browser**, which is already pointed at Burp. To use your own Firefox instead, set its proxy to `127.0.0.1:8080` and install Burp's CA certificate from `http://burp`.
 ZAP also uses port 8080, so don't run both at once; give the second one another port.
 
@@ -223,7 +223,7 @@ All three open inside Client mode for the chosen client, and listen on port 8080
 
 ## Connect to the client's VPN
 Keywords: vpn, wireguard, openvpn, connect vpn, client vpn, import vpn, ovpn, conf file, tunnel, vpn config, join client network, vpn file
-Click the shield in the bar to open Valcon Privacy, or run `valcon-privacy import FILE.conf`. Use the WireGuard or OpenVPN file that your client or provider gave you, then turn the VPN on.
+Click the shield in the bar to open Privacy, or run `valcon-privacy import FILE.conf`. Use the WireGuard or OpenVPN file that your client or provider gave you, then turn the VPN on.
 For a VPN that only reaches one client's network, the shield shows an exclamation mark; that is normal, because not all of your traffic goes through it.
 Work for one client at a time with such a VPN on, and disconnect it afterwards, since every workspace and game on this computer shares the network.
 
@@ -242,8 +242,8 @@ Ask the client first how they want to get it. A bug bounty report goes through t
 
 ## Rename a client
 Keywords: rename client, change client name, edit client name, rename engagement, change folder name, client title, relabel client, fix client name, wrong client name
-Valcon has no rename button. The name you see is the `client` line in `~/engagements/NAME/scope.toml`; open that file in Valcon Editor, change it and save, and Recon and Client mode show the new name.
-The folder name (`NAME`) is separate. To change it, close the client in Recon, Client mode, the assistant and the vault, then rename the folder in Valcon Files. The scope, log, findings and reports stay inside it and move with it.
+Valcon has no rename button. The name you see is the `client` line in `~/engagements/NAME/scope.toml`; open that file in Kalmon, change it and save, and Recon and Client mode show the new name.
+The folder name (`NAME`) is separate. To change it, close the client in Recon, Client mode, the assistant and the vault, then rename the folder in Darjon. The scope, log, findings and reports stay inside it and move with it.
 In a chat with the assistant, type `/scope` to reload after an edit.
 
 ## How do I capture network traffic on this computer?

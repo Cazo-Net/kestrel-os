@@ -64,25 +64,29 @@ def check_archives(output):
 
 def check_refusal():
     def attempt(package, *options):
-        debian = {("grub2", "2"): [], ("shim", "1"): [], ("shim-signed", "1"): [], ("grub-efi-amd64-signed", "1"): []}
+        # Debian has a package with the name of the tool, in a version that ours could have one day.
+        debian = {("grub2", "2"): [], ("shim", "1"): [], ("shim-signed", "1"): [], ("grub-efi-amd64-signed", "1"): [], ("gitleaks", "8.30.1-2"): []}
         with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(collect, "read_image", return_value=([package], "20260101T000000Z", "2")), \
                 mock.patch.object(collect, "read_suite", return_value=debian), \
                 mock.patch.object(sys, "argv", ["collect", "x.iso", work, "--list", *options]):
             collect.main()
 
-    made_up = {"Package": "valcon-gowitness", "Version": "3.2.2"}
-    try:
-        attempt(made_up)
-    except SystemExit as stop:
-        assert "valcon-gowitness" in str(stop)
-    else:
-        raise AssertionError("a package without a source was accepted")
+    maker = "CAZO NET <https://github.com/Cazo-Net/valcon-os>"
+    made_up = {"Package": "gowitness", "Version": "3.2.2-2", "Maintainer": maker}
+    for package in made_up, {"Package": "gitleaks", "Version": "8.30.1-2", "Maintainer": maker}:
+        try:
+            attempt(package)
+        except SystemExit as stop:
+            assert f"{package['Package']} (source" in str(stop)
+        else:
+            raise AssertionError("a package without a source was accepted")
+    attempt({"Package": "gitleaks", "Version": "8.30.1-2", "Maintainer": "Debian Go Packaging Team <x@debian.org>"})     # Debian's own
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "gowitness-3.2.2.tar.xz").write_bytes(b"source")
         attempt(made_up, "--add", folder)
         try:
-            attempt({"Package": "valcon-gowit", "Version": "1"}, "--add", folder)
+            attempt({"Package": "gowit", "Version": "1", "Maintainer": maker}, "--add", folder)
         except SystemExit:
             pass
         else:

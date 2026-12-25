@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run every scan that Valcon AI can suggest, with the real tools, against small servers of its own.
+"""Run every scan that Hakyon can suggest, with the real tools, against small servers of its own.
 
 Everything happens in a sealed container that has no network. Run it as root in Debian 13 with Valcon's scan tools,
 dnsmasq, iproute2, openssl and bubblewrap:

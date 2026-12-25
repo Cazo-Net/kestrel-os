@@ -161,9 +161,9 @@ class Person:
         raise RuntimeError(f"{name} did not open")
 
     def gaming_account(self):
-        """Open the window for the separate account, which is behind a button in Valcon Gaming."""
+        """Open the window for the separate account, which is behind a button in Gaming."""
         self.run("systemd-run --user --quiet --collect python3 -I /usr/lib/valcon-gaming/window.py")
-        self.window("Valcon Gaming")
+        self.window("Gaming")
 
     def work(self, command):
         """Run a command in the work desktop, as a program started there would."""
@@ -242,7 +242,7 @@ def exercise(vm, check):
     vm.screenshot("1-graphics")
     me.press("alt+f4")
 
-    me.open("steam", WINDOW.format("'Valcon Gaming'"))
+    me.open("steam", WINDOW.format("'Gaming'"))
     me.look()
     vm.screenshot("2-steam")
     me.press("alt+f4")
@@ -283,7 +283,7 @@ def exercise(vm, check):
     check("Choosing the gaming mode locks the work desktop and opens the login screen", (before, after) == ("no", "yes"),
           f"locked before: {before}, after: {after}")
     check("The gaming account logs in", me.log_in_to_gaming())
-    home = me.window("Valcon Gaming", AS_GAMING)
+    home = me.window("Gaming", AS_GAMING)
     vm.screenshot("7-gaming-home")
     rc, out = me.run("sudo find /home/gaming/.steam /home/gaming/.local/share/Steam -type f 2>/dev/null")
     check("The gaming home opens, and nothing comes from Valve before it is chosen", home and not out, out)
@@ -294,7 +294,7 @@ def exercise(vm, check):
     me.look()
     vm.screenshot("8-valve-not-reached")
     rc, out = me.run("sudo ls /home/gaming/.local/state/valcon/steam-ready")
-    check("Steam is not called ready when Valve can't be reached", tried and rc != 0 and me.window("Valcon Gaming", AS_GAMING), out)
+    check("Steam is not called ready when Valve can't be reached", tried and rc != 0 and me.window("Gaming", AS_GAMING), out)
     for folder in ("/home/valcon", "/media/valcon/CLIENT"):
         rc, out = me.game(f"ls {folder}")
         check(f"A game cannot read {folder}", REFUSED.search(out), out)
@@ -316,7 +316,7 @@ def exercise(vm, check):
     me.run(STEAM)
     me.run(AS_GAMING + "pkill -f valcon-gaming/window.py")
     me.run(AS_GAMING + r"systemctl --user start 'app-valcon\x2dgaming@autostart.service'")  # as the login does
-    me.window("Valcon Gaming", AS_GAMING)
+    me.window("Gaming", AS_GAMING)
     me.press("spc")
     opened, gone = me.window("Steam", AS_GAMING), me.wait("! pgrep -u gaming -f valcon-gaming/window.py", 30)
     vm.screenshot("9-steam-stand-in")
@@ -329,7 +329,7 @@ def exercise(vm, check):
     me.run(AS_GAMING + "systemctl --user stop game")
     check("That ends with the game", me.wait(f"! ({HELD}) | grep -q 'A game is running'", 20) and "\ninactive" in me.run(HELD)[1])
     me.run("sudo pkill -u gaming -x steamwebhelper")
-    check("It comes back when Steam ends", me.window("Valcon Gaming", AS_GAMING))
+    check("It comes back when Steam ends", me.window("Gaming", AS_GAMING))
     me.run("sudo mv /usr/games/steam.real /usr/games/steam")
 
     me.run(LEAVE_PROCESS)
@@ -352,7 +352,7 @@ def exercise(vm, check):
     check("The window's button locks the work desktop too", shown and (before, after) == ("no", "yes"),
           f"locked before: {before}, after: {after}")
     me.log_in_to_gaming()
-    me.window("Valcon Gaming", AS_GAMING)
+    me.window("Gaming", AS_GAMING)
     me.press(f"ctrl+alt+f{desk.removeprefix('tty')}")
     me.wait(f'test "$({SCREEN})" = {desk}', 30)
     if not me.unlock():

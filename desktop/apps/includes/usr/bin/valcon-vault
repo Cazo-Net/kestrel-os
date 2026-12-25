@@ -20,4 +20,4 @@ sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_vault.window import Window, of_client
 
-ui.start("valcon-vault", "Valcon Vault", (lambda: of_client(a.folder, a.title)) if a.folder else Window)
+ui.start("valcon-vault", ui.names.name("vault"), (lambda: of_client(a.folder, a.title)) if a.folder else Window)

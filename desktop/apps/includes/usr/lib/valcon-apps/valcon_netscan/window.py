@@ -93,7 +93,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.net:
             self.net.close()
             self.net = None
-        self.setWindowTitle("Valcon Network Scanner")
+        self.setWindowTitle(ui.names.name("netscan"))
         self.nets.clear()
         saved = space.saved()
         for folder, scope in saved:
@@ -113,7 +113,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 try:
                     ipaddress.ip_network(text, strict=False)
                 except ValueError:
-                    raise ScopeError(f"{text} is not a network or an address. Write it like 192.168.1.0/24. Names are scanned with Valcon Recon.") from None
+                    raise ScopeError(f"{text} is not a network or an address. Write it like 192.168.1.0/24. Names are scanned with Nazron (Recon).") from None
             if not self.sure.isChecked():
                 raise ScopeError("Confirm that you may scan this network.")
             folder = "".join(c if c.isalnum() or c in "-_" else "-" for c in name).strip("-").lower()

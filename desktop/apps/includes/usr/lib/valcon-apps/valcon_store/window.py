@@ -91,7 +91,7 @@ class Item:
 class Window(QMainWindow):
     def __init__(self, path=None):
         super().__init__()
-        self.setWindowTitle("Valcon Store")
+        self.setWindowTitle(ui.names.name("store"))
         QApplication.instance().setProperty("KDE_COLOR_SCHEME_PATH", "/usr/share/color-schemes/ValconPlume.colors")  # for the window's frame
         self.setPalette(look.palette())
         self.resize(look.px(1130), look.px(800))
@@ -99,7 +99,7 @@ class Window(QMainWindow):
         self.path = path
         self.catalog = catalog.Catalog(path)
         self.picks, self.ratings, self.finder = catalog.picks(), ratings.read(), None
-        self.awake = Awake("Valcon Store")
+        self.awake = Awake(ui.names.name("store"))
         self.queue, self.job, self.source, self.facts, self.icons, self.windows = [], None, {}, {}, {}, []
         self.updates, self.looked, self.leaving, self.sure, self.behind = None, False, False, False, []
         self.hero, self.head, self.shots, self.details, self.item = None, None, None, None, None
@@ -647,11 +647,11 @@ class Window(QMainWindow):
 
     @staticmethod
     def guarded(path):
-        """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
+        """What Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
         return ways_to_run.guarded(path, GAMING)
 
     def play(self, path):
-        """Let Valcon Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
+        """Let Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
         try:
             key = windows_file.key(path)
         except OSError:
@@ -697,7 +697,7 @@ class Window(QMainWindow):
             kind, _name, found = "same", "", [a["key"]] if (a := self.catalog.by_ref("flathub", f"app/{facts['app']}/x86_64/stable")) else []
             if facts["host"] != "flathub.org" and not facts["host"].endswith(".flathub.org"):
                 kind, found = "", []
-                says.append(f"This app comes from {ui.plain(facts['host'], 60) or 'an unknown place'}. Valcon Store can only get apps from Flathub and Debian.")
+                says.append(f"This app comes from {ui.plain(facts['host'], 60) or 'an unknown place'}. Matjon can only get apps from Flathub and Debian.")
         else:
             kind, _name, found = windows.match(f"/{package['package']}.deb" if package else path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
@@ -766,13 +766,19 @@ class Window(QMainWindow):
     def open_package(launch):
         QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])
 
+    @staticmethod
+    def plain_word(key):
+        """"Files. " before what Darjon does, so that its made-up name says what it is."""
+        word = ui.names.ALL.get(key.removeprefix("valcon-"), {}).get("word")
+        return f"{word}. " if word else ""
+
     def own(self):
         """Valcon's own programs and the tools that it brings, in the form that apps of the catalog have."""
         special = {o["key"]: o for o in self.picks["own"]}
         known = {o["key"]: o for o in self.menu} | {k: {"key": k, "words": "", "kind_of": "", "icon": k, "launch": f"{k}.desktop"} for k in special if k not in {
             o["key"] for o in self.menu}}
         icons = "/usr/share/icons/hicolor/scalable/apps"
-        return [{**o, "name": s.get("name") or o["name"], "summary": s.get("summary") or o["summary"], "icon": f"{icons}/{k}.svg" if s else o["icon"], "about": "",
+        return [{**o, "name": s.get("name") or o["name"], "summary": self.plain_word(k) + (s.get("summary") or o["summary"]), "icon": f"{icons}/{k}.svg" if s else o["icon"], "about": "",
                  "kind": "desktop-application", "categories": s.get("categories", "Security" if o["icon"].startswith("valcon-tool-") else "System"), "shots": "",
                  "offers": [{"source": "valcon", "ref": k, "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
                              "origin": "A part of Valcon."}]}
@@ -849,7 +855,7 @@ class Window(QMainWindow):
         # What the user added comes before what the image brought along.
         added = {a["key"] for s, r in self.installed if s == "flathub" and (a := self.catalog.by_ref(s, r))} | {a["key"] for a in self.windows}
         mine |= {a["key"]: a for a in self.windows}
-        page.add(26, self.title("My apps"), 2, self.note("Debian's apps and the system have their updates in Valcon Settings, under Updates." if mine else "Apps that you install are found here."), 8)
+        page.add(26, self.title("My apps"), 2, self.note("Debian's apps and the system have their updates in Settings, under Updates." if mine else "Apps that you install are found here."), 8)
         page.mine = self.grid(page, sorted((a for a in mine.values() if a["key"] not in apps), key=lambda a: (a["key"] not in added, a["name"].lower())))
 
     def redraw_updates(self):
@@ -1133,7 +1139,7 @@ class Window(QMainWindow):
         rows = [("Where from", self.origin(o)), ("Runs with", runs), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
-                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("windows", "file") else o["ref"])]
+                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("valcon", "windows", "file") else o["ref"])]     # a part of Valcon has the id of its menu entry there, not a package
         parts = []
         for name, words in rows:
             if words:

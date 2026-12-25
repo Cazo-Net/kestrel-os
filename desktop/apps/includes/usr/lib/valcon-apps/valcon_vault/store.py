@@ -170,7 +170,7 @@ def unseal(keys, name, f):
         try:
             return sodium.crypto_secretstream_xchacha20poly1305_pull(state, sealed, name)
         except (nacl.exceptions.CryptoError, ValueError) as e:
-            raise Damaged("A file in this vault is damaged or was changed outside Valcon Vault.") from e
+            raise Damaged("A file in this vault is damaged or was changed outside Lokron.") from e
 
     header, sealed = f.read(HEADER).ljust(HEADER, b"\0"), f.read(SEALED)
     for key in keys:
@@ -303,7 +303,7 @@ class Vault:
             with open_plain(folder / "vault.json") as f:
                 header = json.loads(f.read(65536))
             if header["format"] != FORMAT:
-                raise VaultError("This vault was made by a newer version of Valcon Vault.")
+                raise VaultError("This vault was made by a newer version of Lokron.")
             how = header["password"]
             ops, memory = how["ops"], how["memory"]
             if how["function"] != "argon2id13" or type(ops) is not int or type(memory) is not int:
@@ -459,7 +459,7 @@ class Vault:
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
             raise Damaged("The list of entries cannot be read.") from e
         if not fits(index | {"log": events}, INDEX):
-            raise Damaged("The list of entries is not one that Valcon Vault writes.")
+            raise Damaged("The list of entries is not one that Lokron writes.")
         return index
 
     @staticmethod

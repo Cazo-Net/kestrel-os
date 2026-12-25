@@ -520,7 +520,7 @@ class Display(Page):
         self.change(lambda: doctor(*changes), then=lambda _done: self.confirm(as_now(everything)))
 
     def confirm(self, before):
-        box = QMessageBox(QMessageBox.Icon.Question, "Valcon Settings", "Keep these screen settings?", parent=self)
+        box = QMessageBox(QMessageBox.Icon.Question, self.window().windowTitle(), "Keep these screen settings?", parent=self)
         keep = box.addButton("Keep", QMessageBox.ButtonRole.AcceptRole)
         back = box.addButton("Go back", QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(back)

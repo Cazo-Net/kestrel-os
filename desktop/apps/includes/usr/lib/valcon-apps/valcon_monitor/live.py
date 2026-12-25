@@ -495,7 +495,7 @@ class Page(QWidget):
         self.choose(None, None, None)
 
     def forget(self):
-        if ui.ask(self, "Forget what is usual?", "Valcon Monitor then learns again which programs use the network and where they go. Recordings stay.", "Forget"):
+        if ui.ask(self, "Forget what is usual?", "Task Monitor then learns again which programs use the network and where they go. Recordings stay.", "Forget"):
             try:
                 self.watch.forget()
             except OSError as e:

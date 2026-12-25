@@ -5,12 +5,12 @@ The desktop is KDE Plasma. The logo, wallpapers, launcher, window frames, start 
 - Launcher: opens with the falcon in the bar or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
 - Workspaces: four separate desktops, so that each part of a job can have its own.
 ## Startup and shutdown
-One picture carries the whole start. A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.
-A short sound plays when the desktop opens. Turn it off in Valcon Customize.
+One picture carries the whole start. Light draws the falcon once, and it stays lit until the desktop is ready, also while Valcon asks for the password of an encrypted disk. A soft gleam that passes over it shows that the computer works. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.
+A short sound plays when the desktop opens. Turn it off in Customize.
 ## The first login
 A short tour opens. You choose a theme, learn the main shortcuts and meet Valcon's apps. Press Escape to skip it. To see it again, type `tour` in the launcher.
 ## Make it yours
-Valcon Customize changes the look for your account only. It needs no administrator password, and one button brings the defaults back.
+Customize changes the look for your account only. It needs no administrator password, and one button brings the defaults back.
 - Dark: Amber light over a midnight ridge
 - Light: Morning haze
 - Arctic: Cold moonlight on ice
@@ -25,7 +25,7 @@ A theme changes the wallpaper, the colors and the terminal together. Or choose f
 - Shortcuts: change any of them.
 - Performance: on an older computer, one switch turns off animations, blur and file indexing.
 ## Settings
-Press Meta+X for a small panel with what you change often: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Valcon Settings has the rest, in eight groups with a search field.
+Press Meta+X for a small panel with what you change often: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Settings has the rest, in eight groups with a search field.
 - Rare settings stay out of the way. They appear when you turn on Advanced settings, and the search always finds them.
 - Every page is listed in the chapter about Settings.
 - The firewall is on from the start. It refuses connections from other computers. If a test needs an open port, open it under Security.
@@ -50,16 +50,16 @@ It has not been tried with a real phone yet.
 - Meta+Return: Open a terminal
 - Meta+B: Open the browser
 - Meta+E: Open files
-- Meta+R: Open Valcon Recon
-- Meta+N: Open Valcon Vault
-- Meta+I: Open Valcon Inspector
-- Meta+A: Ask Valcon AI
+- Meta+R: Open Nazron
+- Meta+N: Open Lokron
+- Meta+I: Open Fahson
+- Meta+A: Ask Hakyon
 - Meta+S: Take a screenshot of an area
 - Meta+Shift+R: Record an area of the screen
-- Meta+Esc: Open Valcon Monitor
+- Meta+Esc: Open Task Monitor
 - Meta+X: Open the quick panel
-- Meta+Shift+X: Open Valcon Settings
-- Meta+C: Open Valcon Customize
+- Meta+Shift+X: Open Settings
+- Meta+C: Open Customize
 - Meta+Shift+C: Switch to the next theme
 - Meta+T: Turn tiling on or off
 - Meta+1 to 4: Go to a workspace

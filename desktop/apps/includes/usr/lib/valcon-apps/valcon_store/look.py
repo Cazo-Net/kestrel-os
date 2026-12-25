@@ -426,7 +426,7 @@ class Top(QWidget):
         p.drawArc(QRectF(bag.center().x() - k / 2, bag.top() + px(1.6), k, k), 180 * 16, 180 * 16)
         p.setPen(TEXT)
         p.setFont(type_(17, Weight.DemiBold))
-        p.drawText(QRectF(r.right() + px(12), self.line - px(20), px(200), px(40)), Flag.AlignVCenter, "Valcon Store")
+        p.drawText(QRectF(r.right() + px(12), self.line - px(20), px(200), px(40)), Flag.AlignVCenter, "Matjon")
 
 
 def tile(p, r, icon, ratio):
