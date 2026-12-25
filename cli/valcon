@@ -200,7 +200,7 @@ def status(args):
 
     name = re.search(r'^PRETTY_NAME="?([^"\n]*)', read("/etc/os-release"), re.M)
     up = int(float((read("/proc/uptime") or "0").split()[0])) // 60
-    since = many(up // 1440, "day") if up >= 1440 else f"{up // 60} h {up % 60} min"
+    since = many(up // 1440, "day") if up >= 1440 else f"{up // 60} h {up % 60} min" if up >= 60 else f"{up} min"
     memory = {key: int(value) * 1024 for key, value in re.findall(r"^(\w+): +(\d+) kB", read("/proc/meminfo"), re.M)}
     disk = os.statvfs("/")
     rows = [("Running", f"Linux {os.uname().release}, for {since}")]
@@ -232,7 +232,7 @@ def status(args):
         chosen = understood(read("/var/lib/valcon-security/state.json")).get("mode")
         rows.append(("Security mode", "switched on" if chosen else "off"))
     if title := understood(answer(vpn)).get("title"):
-        rows.append(("Privacy", title))
+        rows.append(("VPN", title))
 
     print(name[1] if name else "Valcon")
     for label, value in rows:
