@@ -631,6 +631,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.show_report()      # it shows the lines
                 return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
+            if findings.not_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+                path.unlink()       # Valcon AI added something while the report was being made
+                self.show_report()
+                return
         except (OSError, ValueError) as e:
             self.show_report()
             self.tell("The report was not written", clean(surface.reason(e)))

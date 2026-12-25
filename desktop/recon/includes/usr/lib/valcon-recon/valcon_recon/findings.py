@@ -6,8 +6,10 @@ the newer parts.
 import datetime
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -22,6 +24,7 @@ LONGEST = 8000      # characters in one text
 LAST = "findings.last"
 CHECKED = "findings.checked"        # marks of the lines and pictures that the tester has looked at before the report was made
 PICTURE = "Picture"
+BIGGEST = 200_000_000       # bytes of a picture's file
 KINDS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")      # pictures that the report can show
 MOST = 1500         # pixels on the longer side of a picture in the report
 # What the tester writes: (key, its name, what belongs in it, the height of its field)
@@ -213,10 +216,11 @@ def to_look_at(space, recon, summary):
         rows = [(name, row, mark_of(number, name, row)) for name, text in texts for row in to_look_at_in(clean(text))]
         for n in shots:
             try:
-                data = (space.folder / PICTURES / Path(n).name).read_bytes()
+                with opened(space.folder / PICTURES / Path(n).name) as f:
+                    shown = hashlib.file_digest(f, "sha256").hexdigest()
             except OSError:
-                data = b""
-            rows.append((PICTURE, n, mark_of(number, PICTURE, n, hashlib.sha256(data).hexdigest())))
+                shown = ""
+            rows.append((PICTURE, n, mark_of(number, PICTURE, n, shown)))
         if rows:
             out.append((number, title, rows))
     return out
@@ -285,11 +289,21 @@ def bring(space, path):
     return target.name
 
 
+def opened(path):
+    """A picture's file, or raise OSError. A program of the client can have put a pipe, a link or something huge in its place."""
+    f = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb")      # without waiting for a pipe
+    about = os.fstat(f.fileno())
+    if not stat.S_ISREG(about.st_mode) or about.st_size > BIGGEST:
+        f.close()
+        raise OSError(f"{path.name} is no usual picture")
+    return f
+
+
 def pixels(path):
     """Open a picture in a sandbox, because it can come from anywhere, and return (width, height, RGB). Raises ValueError."""
     problem = ValueError(f"The picture {line(path.name, 80)} can't be read.")
     try:
-        with open(path, "rb") as f:
+        with opened(path) as f:
             done = subprocess.run(sandbox.wrap(["/usr/bin/python3", "-I", "-c", WORKER, str(MOST)]), stdin=f, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
