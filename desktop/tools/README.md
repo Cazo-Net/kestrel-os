@@ -69,9 +69,13 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   every target. Valcon's commands give them this computer's own servers ([`own-dns.sh`](own-dns.sh)),
   so internal names are found and don't leak. `-r` names other servers, which can be faster for
   guessing thousands of names with dnsx. The programs themselves are in `/usr/lib/valcon/`. Amass
-  still asks public servers.
+  still asks public servers. `dnsx -trace` asks the internet's root servers, because that is its job. Short
+  names such as `web.hq` need their full form in httpx. `build-packages.sh` repairs Nuclei's source,
+  because one of its lookups ignored `-r`.
 - **Browser options.** `httpx -screenshot`, `katana -headless` and `nuclei -headless` use Valcon's
-  Chromium. The programs alone would download a browser of their own.
+  Chromium. The programs alone would download a browser of their own. **A browser leaves the
+  scope:** it follows redirects and loads pictures, scripts and frames from other hosts, also with
+  Katana's `-fs` and `-dr`. Don't use these options where the rules forbid any request elsewhere.
 - **Amass** can leave a name out of a scan. In 18 runs against a small made-up company, 4 missed
   one of the names, and a second scan found it in 2 of the 3 cases where we tried that. Use
   Subfinder as well. `amass enum` prints only the domain; `amass subs -names -ip -d DOMAIN`
