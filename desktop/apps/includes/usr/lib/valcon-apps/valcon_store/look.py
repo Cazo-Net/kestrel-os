@@ -153,6 +153,27 @@ class Pressed(QAbstractButton):
         self.by_key = event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
         super().focusInEvent(event)
 
+    def let_go(self):
+        """From a button that goes away Qt hands the keyboard on as if Tab had been pressed, and another one gets the ring. After a mouse click nobody
+        asked for that: the page gets the keyboard then, for its keys to scroll."""
+        if self.hasFocus() and not self.ringed():
+            place = self.parentWidget()
+            while place and not isinstance(place, Page):
+                place = place.parentWidget()
+            if place and place.isVisible():
+                place.setFocus()
+            else:
+                self.clearFocus()
+
+    def setEnabled(self, enabled):
+        if not enabled:
+            self.let_go()
+        super().setEnabled(enabled)
+
+    def hideEvent(self, event):
+        self.let_go()
+        super().hideEvent(event)
+
     def keyPressEvent(self, event):
         if event.isAutoRepeat():  # a key that is held down must not press what appears later
             event.accept()
@@ -165,9 +186,10 @@ class Pressed(QAbstractButton):
 class Pill(Pressed):
     """A button. While something is being installed it fills up instead."""
 
-    def __init__(self, text, action=None, main=False, large=False, plain=False):
+    def __init__(self, text, action=None, main=False, large=False, plain=False, wary=False):
+        """wary: at the end of a line in a list. When a line above goes, this button comes to lie under the mouse."""
         super().__init__(text, action and (lambda: self.settled() and action()))
-        self.fresh = False
+        self.fresh, self.wary = False, wary
         self.main, self.large, self.plain, self.part, self.stops = main, large, plain, None, False
         self.fill = Move(self, lambda _v: self.update(), 0, 350)
         self.setFont(type_(15.5 if large else 13.5, Weight.DemiBold if main else Weight.Medium))
@@ -177,9 +199,7 @@ class Pill(Pressed):
         if (text, part, stops, enabled) == (self.text(), self.part, self.stops, self.isEnabled()):
             return
         if part is None or self.part is None:
-            self.fresh = part is not None and self.underMouse()  # the mouse still lies where it was clicked
-            if self.fresh:
-                QTimer.singleShot(QApplication.doubleClickInterval() + 200, self, self.calm)
+            self.freshen(part is not None and self.underMouse())  # the mouse still lies where it was clicked
             self.fill.stop()
             self.fill.value = part or 0.
         else:
@@ -193,12 +213,22 @@ class Pill(Pressed):
         self.update()
 
     def settled(self):
-        """Whether a click is meant: the second half of a double click must not stop what the first one began."""
-        return not (self.fresh and self.stops and self.underMouse())
+        """Whether a click is meant: the second half of a double click must not stop what the first one began, nor press what came into its place."""
+        return not (self.fresh and (self.stops or self.wary) and self.underMouse())
+
+    def freshen(self, fresh):
+        self.fresh = fresh
+        if fresh:
+            QTimer.singleShot(QApplication.doubleClickInterval() + 200, self, self.calm)
 
     def calm(self):
         self.fresh = False
         self.update()
+
+    def showEvent(self, event):
+        if self.wary:
+            self.freshen(True)
+        super().showEvent(event)
 
     def leaveEvent(self, event):
         self.fresh = False

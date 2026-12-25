@@ -369,10 +369,10 @@ def name_for(app, path):
 
 
 def start(key, number):
-    """Run a program that an installer has put here."""
+    """Run a program that an installer has put here. If there is none, the file runs again that was opened: a program that needs no installer, or an installer that added nothing."""
     app = App(key)
     programs = app.known.get("programs", [])
-    if number == 0 and not programs and app.known.get("alone") and (file := app.known.get("file")):
+    if number == 0 and not programs and (file := app.known.get("file")):
         if not os.path.exists(file):
             raise Problem(f"{app.name} is not here any more: {file}. Open the file from where it is now.")
         if of_file(file).key != app.key:
