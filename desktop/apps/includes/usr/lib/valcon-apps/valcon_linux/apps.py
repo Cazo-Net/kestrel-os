@@ -308,6 +308,8 @@ def run(app):
             process = seal.start(command, **ways)
 
             def trapped():
+                if caught.is_set():   # it may leave more while it is ending
+                    return
                 caught.set()
                 process.kill()
                 tell(f"{app.name} was closed", "A program left something in your folder Apps that would have run without protection. It can't run any more. To be safe, all apps that use this folder were closed.")
