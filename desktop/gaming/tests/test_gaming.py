@@ -984,6 +984,29 @@ class Proton(ContainerCase):
                     time.sleep(.05)
                 self.assertTrue(self.proton.showing())
 
+    def test_a_game_gets_the_faster_graphics_card(self):
+        from valcon_apps import launch
+        nvidia, amd, intel = "0x10de", "0x1002", "0x8086"
+        for found, switches in (
+                ([("00:02.0", intel, 1, 0), ("01:00.0", nvidia, 0, 0)], True),  # laptops
+                ([("01:00.0", nvidia, 0, 0), ("06:00.0", amd, 1, 512)], True),
+                ([("03:00.0", amd, 0, 8192), ("06:00.0", amd, 1, 512)], True),
+                ([("00:02.0", intel, 1, 0), ("03:00.0", intel, 0, 0)], True),
+                ([("00:02.0", intel, 0, 0), ("01:00.0", nvidia, 1, 0)], False),  # the screen is on the faster one
+                ([("00:02.0", intel, 0, 0), ("03:00.0", amd, 1, 8192)], False),
+                ([("03:00.0", amd, 1, 8192), ("0e:00.0", amd, 0, 512)], False),
+                ([("01:00.0", nvidia, 1, 0), ("0e:00.0", amd, 0, 512)], False),
+                ([("00:02.0", intel, 1, 0)], False)):
+            with self.subTest(found):
+                devices = self.folder()
+                for place, vendor, first, memory in found:
+                    card = devices / f"0000:{place}"
+                    card.mkdir()
+                    for name, text in (("class", "0x030000"), ("vendor", vendor), ("boot_vga", first), *([("mem_info_vram_total", memory << 20)] if memory else [])):
+                        (card / name).write_text(f"{text}\n")
+                with mock.patch.object(launch, "DEVICES", devices), mock.patch.object(launch.shutil, "which", return_value="/usr/bin/switcherooctl"):
+                    self.assertEqual(launch.fastest("game", "file"), ["switcherooctl", "launch"] * switches + ["game", "file"])
+
     def test_a_hanging_game_is_closed_with_all_it_started(self):
         place = self.home / "place"
         self.have()
