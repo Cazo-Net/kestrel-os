@@ -5,6 +5,7 @@ Needs a display, BorgBackup and the packages of the apps. It uses a home folder 
 a folder stands in for the USB disk. With an SSH server installed it also backs up over SSH.
 tests/apps_test.py mounts a real USB disk, in a virtual machine.
 """
+import datetime
 import io
 import json
 import os
@@ -1031,6 +1032,35 @@ class TestWindow(Case):
         self.assertEqual((pathlib.Path(self.said[-1]) / "Documents/report.txt").read_text(), "first version")
         self.assertEqual((HOME / "Documents/report.txt").read_text(), "second version")
         self.shot("5-restored")
+        # A second backup, then each of the two is deleted
+        w.leave_restore()
+        w.ask_worker("backup")
+        self.wait()
+        w.show_restore()
+        self.wait()
+        self.assertEqual(w.archives.count(), 2)
+        older = w.archives.item(1).data(window.DATA)["name"]
+        with mock.patch.object(ui, "ask", return_value=False):
+            w.delete_archive()
+        self.assertIsNone(w.job)
+        with mock.patch.object(ui, "ask", return_value=True) as asked:
+            w.delete_archive()
+            self.wait()
+            self.assertIn("gone for good", asked.call_args[0][2])
+            self.assertEqual([w.archives.item(i).data(window.DATA)["name"] for i in range(w.archives.count())], [older])
+            self.assertEqual(w.archive["name"], older)
+            w.tree.selectAll()
+            w.bring_back(True)      # it is still complete
+            self.wait()
+            self.assertEqual((pathlib.Path(self.said[-1]) / "Documents/report.txt").read_text(), "first version")
+            self.assertEqual(settings.state()["last"], datetime.datetime.fromisoformat(w.archive["time"]).timestamp())
+            self.shot("6-delete")
+            w.delete_archive()
+            self.wait()
+        self.assertEqual((w.archives.count(), w.delete_button.isEnabled()), (0, False))
+        self.assertIn("no backup yet", w.restore_note.text())
+        w.leave_restore()
+        self.assertEqual(w.status.text(), "No backup yet")
 
     def test_a_server_with_the_keyboard(self):
         restore.remove(DISK)

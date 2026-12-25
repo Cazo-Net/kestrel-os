@@ -16,7 +16,7 @@ def whole(what):
     return what if re.match("(mailto|magnet|webcals?|zoommtg|msteams):", what) else os.path.abspath(what)
 
 
-if not sys.argv[1:2] or not sys.argv[1].startswith("--find="):
+if not sys.argv[1:2] or not sys.argv[1].startswith("--find=") and sys.argv[1] != "--updates":
     sys.argv[1:] = ["--open=" + os.fsencode(whole(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
 if sys.argv[1:] and sys.argv[1].startswith("--open=/"):

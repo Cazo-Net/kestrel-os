@@ -95,7 +95,7 @@ What opens when you click an email address: Valcon Settings (Meta+Shift+X), Syst
 
 ## Which browser does Valcon have, and can I change it?
 Keywords: default browser, change browser, standard browser, firefox, chrome, chromium, brave, edge, install browser, web browser, internet browser, internet explorer, open links with
-Firefox, in Debian's long-term version (ESR). Meta+B opens it. Others, such as Chrome or Brave, are in Valcon Store.
+Firefox, in Debian's long-term version (ESR). Meta+B opens the default browser. Others, such as Chrome or Brave, are in Valcon Store.
 To make another one the default, install it first. Then open Valcon Settings (Meta+Shift+X), System, Apps, and choose it under "Default programs", beside "Web browser". Links from other programs open there from then on. Meta+B still opens Firefox.
 Bookmarks and passwords don't move by themselves: use the import function of the new browser. Security mode protects only Firefox, not other browsers.
 

@@ -157,6 +157,25 @@ class TestWindow(unittest.TestCase):
         self.w.change_password()
         self.wait(.2)
 
+    def test_a_vault_goes_to_the_trash(self):
+        w, folder = self.w, self.w.vault.folder
+        w.add()
+        w.lock()
+        with store.Vault._take(folder):
+            w.delete_vault()        # another window has it open
+        self.assertTrue(folder.is_dir())
+        self.assertIn("The vault could not be deleted", self.said)
+        with mock.patch.object(ui, "ask", return_value=False):
+            w.delete_vault()
+        self.assertTrue(folder.is_dir())
+        self.shot("delete")
+        w.delete_vault()
+        self.assertFalse(folder.exists())
+        self.assertEqual(w.pages.currentIndex(), 0)
+        there = pathlib.Path(home.name) / ".local/share/Trash/files" / folder.name
+        self.assertTrue(there.is_dir(), list(pathlib.Path(home.name).rglob("*"))[:20])
+        store.Vault.open(there, GOOD).close()       # it can be put back
+
     def test_change_password(self):
         w = self.w
         self.entry("One", "1")
