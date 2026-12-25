@@ -186,11 +186,17 @@ about 5,000 together.
   publishes them there, then from Debian, then from Flathub's community.
 - Debian's apps ask for your password and are updated with the system. Flathub's are installed
   for you only: **Updates** shows when they have a new version, above all of your apps.
+- Search as you would ask a person: "obs", "discrod", "photo shop" and "app to edit videos" all find the right
+  app. The best known apps come first. The store also shows the tools that Valcon has already, opens web sites such as
+  Netflix in the browser, and says where a game comes from or why it can't run.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
   ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
 - Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
-- **Search every Debian package** also finds tools for the terminal.
+- A tool for the terminal that is in no list of apps shows up when you type its exact name, such as "hydra".
+  **Search every Debian package** finds the others.
+- If the internet goes away during a download, the button says **No internet**, and the download goes on by itself later.
+  An install that a power cut left half done is completed the next time you install or remove an app from Debian.
 - Double-click a program or an installer for Windows (`.exe` or `.msi`), and the store shows the app for
   Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
   says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
@@ -213,7 +219,10 @@ about 5,000 together.
 
 - `look.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
   while nothing changes, and there are no movements if the system's settings turn animations
-  off. Sizes follow the system's font. `window.py` decides what happens.
+  off. Sizes follow the system's font. `window.py` decides what happens. `finding.py` works out what a
+  search means, and `trouble.py` puts the errors of flatpak and apt into plain words.
+- flatpak answers "nothing to update" and "no such app" when it has no network. So `flathub.py` asks Flathub itself
+  before the store says either.
 - The glass logos of the featured apps are in `valcon_store/art/`. `art/glass.py` makes them from
   the outlines in [Simple Icons](https://simpleicons.org) (CC0). The logos are trademarks of their
   owners and stand only for the apps themselves.

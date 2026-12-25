@@ -152,7 +152,7 @@ class TestLook(Base):
         """What the part that runs as root lets through. apt itself is played here."""
         plans = {"good-tool": (0, {"good-tool", "libx:amd64"}, set(), ""), "pushy": (0, {"pushy"}, {"firefox-esr"}, ""), "again": (0, set(), set(), ""),
                  "lost": (100, set(), set(), "The following packages have unmet dependencies"), "valcon-system": (0, {"valcon-system"}, set(), "")}
-        said, did = [], []
+        said, did, missing, cut = [], [], "", False
         part = HOME / "part"
         part.write_text("valcon-system\nfirefox-esr\n")
         make = tempfile.TemporaryDirectory
@@ -161,7 +161,8 @@ class TestLook(Base):
             did.append((job, path, os.stat(path).st_uid, os.path.dirname(path) != str(self.downloads)))
             return 0, ""
         with mock.patch.object(debian, "PART_OF_VALCON", str(part)), mock.patch.object(package, "say", lambda **w: said.append(w)), \
-                mock.patch.object(debian, "fetch_lists", lambda: True), mock.patch.object(debian, "act", act), mock.patch.object(package.signal, "signal"), \
+                mock.patch.object(debian, "fetch_lists", lambda: missing), mock.patch.object(debian, "broken", lambda: bool(cut)), \
+                mock.patch.object(debian, "mend", lambda: did.append("mend")), mock.patch.object(debian, "act", act), mock.patch.object(package.signal, "signal"), \
                 mock.patch.object(package.tempfile, "TemporaryDirectory", lambda dir, prefix: make(prefix=prefix)):
             for name, words in (("good-tool", None), ("pushy", "beside: firefox-esr"), ("again", "newer one is here"), ("lost", "parts that this system"),
                                 ("valcon-system", "part of Valcon")):
@@ -181,6 +182,18 @@ class TestLook(Base):
             self.assertEqual(package.main([str(self.deb()), "a" * 24]), 1)   # exchanged after the store showed it
             self.assertIn("has changed", said[-1]["error"])
             self.assertEqual(len(did), 1)
+            # A power cut stopped the last try. What is repaired may be this package already, or something else.
+            cut, path = True, self.deb()
+            for state, does in ((("installed", "1.0"), ["mend"]), (("installed", "0.9"), ["mend", "install"]), (("", ""), ["mend", "install"])):
+                did.clear()
+                with mock.patch.object(package, "state", lambda _n: state), mock.patch.object(debian, "plan", lambda job, path: plans["good-tool"]):
+                    self.assertEqual(package.main([str(path), apps.key_of(path)]), 0)
+                self.assertEqual([d if d == "mend" else d[0] for d in did], does)
+            # Without Debian's lists nobody knows whether it fits.
+            cut, missing, path = False, "Failed to fetch https://deb.debian.org/x", self.deb("lost")
+            with mock.patch.object(debian, "plan", lambda job, path: plans["lost"]):
+                self.assertEqual(package.main([str(path), apps.key_of(path)]), 1)
+            self.assertEqual(said[-1], {"error": missing})
 
 
 class TestWay(Base):

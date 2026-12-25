@@ -178,7 +178,9 @@ class Pill(Pressed):
         if (text, part, stops, enabled) == (self.text(), self.part, self.stops, self.isEnabled()):
             return
         if part is None or self.part is None:
-            self.fresh = part is not None  # the mouse still lies where it was clicked
+            self.fresh = part is not None and self.underMouse()  # the mouse still lies where it was clicked
+            if self.fresh:
+                QTimer.singleShot(QApplication.doubleClickInterval() + 200, self, self.calm)
             self.fill.stop()
             self.fill.value = part or 0.
         else:
@@ -194,6 +196,10 @@ class Pill(Pressed):
     def settled(self):
         """Whether a click is meant: the second half of a double click must not stop what the first one began."""
         return not (self.fresh and self.stops and self.underMouse())
+
+    def calm(self):
+        self.fresh = False
+        self.update()
 
     def leaveEvent(self, event):
         self.fresh = False
@@ -953,6 +959,23 @@ class Shots(QWidget):
         p.end()
         fit.setDevicePixelRatio(ratio)
         return fit
+
+
+class Line(QLabel):
+    """One line of text that ends in … where there is no room for all of it."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+
+    def minimumSizeHint(self):
+        return QSize(px(60), super().minimumSizeHint().height())
+
+    def paintEvent(self, _event):
+        p = brush(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.setFont(self.font())
+        p.drawText(self.rect(), Flag.AlignLeft | Flag.AlignVCenter, self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width()))
 
 
 class Words(QLabel):
