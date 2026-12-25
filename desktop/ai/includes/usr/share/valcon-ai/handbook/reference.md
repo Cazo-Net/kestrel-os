@@ -144,7 +144,7 @@ Highlight an entry and press E. Go to the end of the line that starts with `linu
 - `/etc/environment`: Settings for every program, one `NAME=value` in each line. They count from the next login
 - The disk for backups: One folder, `Valcon Backup`
 ### The scope file
-`~/engagements/NAME/scope.toml` says what a client approved. Recon, the assistant and the network scanner read it before each step. You can change it in Valcon Recon, or by hand. After a change by hand, `/scope` in the assistant's chat reads it again.
+`~/engagements/NAME/scope.toml` says what a client approved. Recon, the assistant and the network scanner read it before each step. Recon writes it when you start. To change it later, edit the file. For a bug bounty, you can also open the program in Recon again, which brings in its present scope. After a change by hand, `/scope` in the assistant's chat reads it again.
 ## Programs that come with it
 Beside Valcon's own apps and the security tools
 - Firefox: Browser, with bookmarks to this documentation

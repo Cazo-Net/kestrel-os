@@ -91,7 +91,7 @@ Collects the addresses of a site that public archives such as the Wayback Machin
 Looks through a git project, its whole history included, for passwords and keys that were committed by mistake.
 - `gitleaks detect -s . -v`: Search the project in this folder and show each find.
 - `gitleaks detect -s . --redact -r leaks.json`: Hide the secrets in the output, and save a report.
-- `gitleaks detect -s . --no-git`: Treat the folder as plain files, not a git history.
+- `gitleaks detect -s . --no-git`: Search the files only, without the history. This also works in a folder that is not a git project.
 It leaves 0 when it finds nothing, and 1 when it finds something, so it fits a build script.
 ### BloodHound
 Shows how accounts, groups and computers of a Windows network (Active Directory) are connected, and which way leads to an administrator.
@@ -254,7 +254,7 @@ Captures and reads network traffic. Open Wireshark from the launcher for the win
 - `tshark -r web.pcapng -q -z conv,ip`: Who talked to whom, with totals.
 Open the saved `.pcapng` file in the Wireshark window to look through it in detail. A capture can hold passwords and client data, so keep it with care.
 ## Passwords
-For a test that reaches account hashes, Valcon brings two crackers. Neither comes with a password list: bring your own, or build one. The discovery lists under `/usr/share/seclists/Discovery` are for web paths, not passwords.
+For a test that reaches account hashes, Valcon brings two crackers. Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials`. You can also bring your own.
 ### John the Ripper
 Recovers passwords from hashes on the processor. It often guesses the hash type by itself.
 - `unshadow /etc/passwd /etc/shadow > hashes.txt`: Join the two Linux account files into one for John.
@@ -279,7 +279,7 @@ Lists of names to guess, from the SecLists project, are in `/usr/share/seclists/
 - Web-Content/api: Paths of programming interfaces
 - DNS/subdomains-top1million-5000.txt: The 5,000 most common subdomains
 - DNS/subdomains-top1million-110000.txt: 110,000 of them, for a long run
-Only the lists for discovery are included. Password lists for John and Hashcat are not.
+The lists for discovery are included, and two of common passwords in `Passwords/Common-Credentials`. rockyou is not.
 ## Tools you add with one click
 A few tools can't be built into Valcon because their licence doesn't allow it, but each installs with a single click from the tools menu (you need the internet). They are not part of the open image.
 - Caido is a web proxy, like Burp Suite. Get Caido downloads Caido's own signed build, checks it against Caido's published checksum, and installs it. In Client mode it then appears for each client.

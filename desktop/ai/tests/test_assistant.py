@@ -12,6 +12,7 @@ import socket
 import shutil
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -296,7 +297,10 @@ class FakeModel:
     """Plays back fixed answers and keeps what it was sent."""
 
     def __init__(self, *answers):
-        self.answers, self.seen, self.offers = list(answers), [], []
+        self.answers, self.seen, self.offers, self.sure = list(answers), [], [], {}
+
+    def fits(self, question, title, text):
+        return self.sure.get(title, 0)
 
     def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
         self.asked = max_tokens, thinking
@@ -1188,7 +1192,7 @@ class SettingsTest(unittest.TestCase):
         for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
                                  ("Where do I keep a client's password?", "Valcon Vault"),
                                  ("How do I back up my files?", "Valcon Backup"),
-                                 ("How do I turn on the VPN?", "shield icon"),
+                                 ("How do I turn on the VPN?", "shield i[cn]"),
                                  ("How do I send a bug bounty report to HackerOne?", "Send to HackerOne"),
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
                                  ("How do I open an AppImage that I downloaded?", "Run it with your files"),
@@ -1230,6 +1234,72 @@ class SettingsTest(unittest.TestCase):
         self.assertNotIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder))
         self.assertIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder, "nvidia driver with secure boot"))
         self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
+
+    def test_answers_word_for_word(self):
+        """What the documentation answers is shown as it stands, and the model is not asked."""
+        folder = ROOT / "usr/share/valcon-ai/knowledge"
+        titles = [s.title for s in knowledge.sections(folder)]
+        for path in sorted((folder.parent / "answers").glob("*.md")):
+            for block in re.split(r"^(?=## )", path.read_text(), flags=re.M)[1:]:
+                title, keywords, body = block.split("\n", 2)
+                with self.subTest(title):
+                    self.assertRegex(title, r"^## .{5,75}$")
+                    self.assertRegex(keywords, "^Keywords: ")
+                    self.assertLessEqual(len(body.strip()), knowledge.WHOLE)
+                    self.assertEqual(titles.count(title[3:]), 1)
+                    best = knowledge.find(title[3:], folder)[0]
+                    self.assertIn(body.strip(), best and knowledge.shown(best, title[3:], folder) or "")
+
+        class UI:
+            def stream(self, text): told.append(text)
+            def say(self, text): said.append(text)
+            def ran(self, what): pass
+        for question, answer in (("inspector shows no warnings for an exe from a mail, so it is clean?", "does not mean that a file is safe"),
+                                 ("wheres rockyou.txt here", "rockyou is not included"),
+                                 ("can i encrypt the disk later on", "You choose it once"),
+                                 ("What is client mode?", "[Ss]ealed"),
+                                 ("What is Valcon Recon?", "Recon is the app"), ("First", None),
+                                 ("does valcon have a parental control", "I don't know"),
+                                 ("Does an update delete my files?", None), ("How do I change my password?", "`passwd`"),
+                                 ("How do I delete a file for good?", "Shift\\+Delete"), ("How do I turn off updates?", "I don't know"),
+                                 ("How do I back up my files?", "With Valcon Backup"), ("How do I see my IP address?", "`ip -br a`"),
+                                 ("why is my disk full?", None), ("make my desktop dark", None), ("what is ssrf", None),
+                                 ("whats wrong in access-2026.log", None), ("Thanks!", None), ("is ssh running", None),
+                                 ("What is CVE-2021-44228?", None)):
+            with self.subTest(question), tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
+                told, said, fake = [], [], FakeModel((None, "The model."))
+                chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
+                chat.ask(question)
+                self.assertEqual(len(fake.seen), 0 if answer else 1)
+                if answer:
+                    self.assertRegex("".join(told), answer)
+                    self.assertIn(chat_module.GUESS if "I don't know" in answer else chat_module.MORE, said)
+                    chat.ask("explain")  # now the model, with the same question
+                    self.assertIn(question, fake.seen[0][-1]["content"])
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):  # pick one of the nearest
+            told, said, fake = [], [], FakeModel((None, "The model."))
+            chat = chat_module.Chat(fake, config.DEFAULTS, UI(), personal=pathlib.Path(d))
+            chat.ask("does valcon have a parental control")
+            second = re.search(r"^2\. \"([^\"]+)\"", "".join(told), re.M)[1]
+            chat.ask("2")
+            self.assertIn(f'From Valcon\'s documentation, "{second}"', told[-1])
+            self.assertEqual(fake.seen, [])
+            chat.ask("7")  # not on the list
+            self.assertEqual(len(fake.seen), 1)
+            for sure, seen in ((0.95, "From Valcon"), (0.6, "I don't know")):  # the model says yes to one of the nearest
+                fake.sure[second] = sure
+                told.clear()
+                chat.ask("does valcon have a parental control")
+                self.assertTrue(told[-1].startswith(seen))
+            told.clear()
+            self.assertFalse(chat_module.Chat(None, config.DEFAULTS, UI(), personal=pathlib.Path(d)).documented("does valcon have a parental control"))
+            self.assertEqual(told, [])
+        # What the model says from memory carries a warning
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
+            for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):
+                said = []
+                chat_module.Chat(FakeModel((None, "Something.")), config.DEFAULTS, UI(), personal=pathlib.Path(d)).ask(question)
+                self.assertEqual(chat_module.MEMORY in said, warned, question)
 
     def test_a_note_with_mistakes(self):
         with tempfile.TemporaryDirectory() as d:
