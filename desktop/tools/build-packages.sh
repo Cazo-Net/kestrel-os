@@ -375,7 +375,7 @@ build_bloodhound() {
 
 # valcon-tools: depends on everything, and adds the "tools" list and the menu entries.
 build_meta() {
-	local root=$work/root-tools stage name source run
+	local root=$work/root-tools stage name source run icon file
 	# Debian's dirsearch needs the first one but does not say so. The rest are for test.py.
 	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base, bubblewrap"
 	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
@@ -397,23 +397,28 @@ build_meta() {
 			john) run="konsole -e valcon-tool-window john" ;;
 			*) run="konsole -e valcon-tool-window $name --help" ;;
 		esac
-		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=valcon-tool-%s\nCategories=X-Valcon-%s;\n' \
-			"$name" "$purpose" "$run" "$name" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
+		# The tool's own icon, from the icon theme. A tool without one that may be passed on shows the terminal's.
+		icon=utilities-terminal
+		for file in "$here/../desktops/kde/icons/brands/$name".*; do
+			[ ! -e "$file" ] || icon=valcon-tool-$name
+		done
+		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=%s\nCategories=X-Valcon-%s;\n' \
+			"$name" "$purpose" "$run" "$icon" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
 	done < "$here/tools.list"
 	# Helper and one-click-install scripts.
 	for s in valcon-tool-window valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
 		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
 	done
 	# Maltego's licence does not allow others to distribute it.
-	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=valcon-tool-get\nCategories=X-Valcon-Discover;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
 		"Download Maltego from its maker and install it under your own account" \
 		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
 	# Caido is not free software: Valcon cannot ship it, but its licence allows this download.
-	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=valcon-tool-get\nCategories=X-Valcon-Validate;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=utilities-terminal\nCategories=X-Valcon-Validate;\n' \
 		"Install Caido, a web security proxy, from its maker" \
 		> "$root/usr/share/applications/valcon-get-caido.desktop"
 	# NetExec is free and open, but bundles Windows helpers Valcon may not redistribute.
-	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=valcon-tool-get\nCategories=X-Valcon-Crack;\n' \
+	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=valcon-tool-netexec\nCategories=X-Valcon-Crack;\n' \
 		"Install NetExec (network execution, nxc) from its own source" \
 		> "$root/usr/share/applications/valcon-get-netexec.desktop"
 	# A placeholder that provides opencl-icd, so Hashcat installs without pulling pocl, its
