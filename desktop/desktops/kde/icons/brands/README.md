@@ -9,6 +9,8 @@ anything to do with Valcon or recommend it.
 recolored. Marks that are black on nothing stand on a white tile, pictures that fill their square have
 round corners, and a mark was cut out where the logo is a wide one with the name in it.
 
+A new icon also needs its notice in `desktop/common/includes/usr/share/doc/valcon/copyright`, which the image carries.
+
 | File | Program | License of the project it comes from | Note |
 |---|---|---|---|
 | amass | OWASP Amass | Apache 2.0 | The logo in its documentation |

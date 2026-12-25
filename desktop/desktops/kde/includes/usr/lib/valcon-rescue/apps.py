@@ -93,6 +93,17 @@ def steam_game(p, everything):
     return None
 
 
+def windows_game(p, everything):
+    """What waits for a Windows game without Steam, and the game's name in the menu. All that the game starts stays below it."""
+    seen = set()
+    while p and p.pid not in seen:
+        seen.add(p.pid)
+        if p.args[-4:-1] == ["/usr/bin/valcon-gaming", "play", "proton"]:
+            return p, f"valcon-game-{p.args[-1]}"
+        p = everything.get(p.parent)
+    return None, ""
+
+
 def unescape(text):
     """Undo systemd's escaping in unit names."""
     return re.sub(rb"\\x([0-9a-f]{2})", lambda m: bytes([int(m[1], 16)]), text.encode()).decode(errors="replace")
@@ -147,7 +158,13 @@ class App:
             raise PermissionError(self.name)
         game = steam_game(p, everything)
         file = desktop_file(p.unit)
-        if game:
+        player, own = windows_game(p, everything)
+        if player:
+            # The window that started it can have started Steam too, and that stays.
+            self.top = player.pid, player.started
+            self.name = title(HOME / f".local/share/applications/{own}.desktop")
+            self.again = ["/usr/bin/kstart", "--application", own]
+        elif game:
             self.top = game.pid, game.started
             if p.unit != game.unit:
                 self.boxes, self.units = {p.unit}, {p.unit, game.unit}

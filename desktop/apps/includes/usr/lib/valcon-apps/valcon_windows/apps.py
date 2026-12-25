@@ -230,6 +230,9 @@ def finish_telling():
 
 def open_file(path, folder=False, into=None):
     """Run the program in this file. With folder it sees everything that lies beside it. into is the key of an app that it updates."""
+    from valcon_apps import way   # here, because it needs this file
+    if of := way.client(path):
+        raise Problem(f"It belongs to the client {clean(of.name)}. Open it in the client's workspace.")
     path = pathlib.Path(path).resolve()
     facts, base = look.look(path), support.ready()
     if not facts or "stop" in facts:

@@ -3,6 +3,11 @@ Upstream-Name: Valcon OS
 Source: https://github.com/Cazo-Net/valcon-os
 Comment: This covers the parts of Valcon OS that CAZO NET made. Every other package keeps
  its own licence, in /usr/share/doc/PACKAGE/copyright.
+ .
+ The icons of programs by others, listed below, are not CAZO NET's and not under the GPL-3.
+ They only label those programs. Names and logos can be trademarks of their owners, who have
+ nothing to do with Valcon and do not recommend it. Most were resized for Valcon; where
+ more was changed, it says so. Their sources are in desktop/desktops/kde/icons/brands/make.py.
 
 Files: *
 Copyright: 2026 CAZO NET
@@ -14,3 +19,162 @@ License: GPL-3
  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  .
  On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-amass.png
+Copyright: The OWASP Amass project
+License: Apache-2.0
+Comment: OWASP is a trademark of the OWASP Foundation.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-bloodhound.svg
+Copyright: SpecterOps, Inc.
+License: Apache-2.0
+Comment: Changed: the letters below the hound are left out.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-fingerprintx.png
+Copyright: Praetorian Security, Inc.
+License: Apache-2.0
+Comment: Changed: only the first letter of the logo, on a white tile.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-zaproxy.png
+Copyright: 2010-2024 ZAP Development Team
+License: Apache-2.0
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-dalfox.svg
+Copyright: 2020 hahwul
+License: Expat
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-ffuf.png
+Copyright: 2021 Joona Hoikkala
+License: Expat
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-dnsx.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-httpx.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-katana.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-naabu.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-nuclei.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-subfinder.png
+Copyright: 2021-2025 ProjectDiscovery, Inc.
+License: Expat
+Comment: Changed: only the mark of each logo, on a white tile.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-msfconsole.png
+Copyright: 2006-2026 Rapid7, Inc.
+License: BSD-3-Clause
+Comment: Metasploit is a trademark of Rapid7.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-netexec.png
+Copyright: 2025 Marshall-Hallenbeck, NeffIsBack, zblurx, mpgn_x64
+ 2022 byt3bl33d3r
+License: BSD-2-Clause
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-dirsearch.png
+Copyright: Mauro Soria
+License: GPL-2
+Comment: Changed: only the mark of the logo, on a white tile.
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-john.png
+ /usr/share/icons/ValconDark/apps/valcon-tool-whatweb.png
+Copyright: Openwall (John the Ripper)
+ Andrew Horton and the WhatWeb contributors (WhatWeb)
+License: GPL-2
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-arjun.png
+Copyright: Somdev Sangwan
+License: AGPL-3
+
+Files:
+ /usr/share/icons/ValconDark/apps/valcon-tool-nmap.png
+Copyright: Nmap Software LLC
+License: NPSL
+Comment: The icon of Zenmap. Nmap is a trademark of the Nmap Project.
+
+License: Apache-2.0
+ On Debian systems, the full text is in /usr/share/common-licenses/Apache-2.0.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: BSD-2-Clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are met:
+ .
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+ .
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: BSD-3-Clause
+ Redistribution and use in source and binary forms, with or without modification,
+ are permitted provided that the following conditions are met:
+ .
+     * Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+ .
+     * Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+ .
+     * Neither the name of Rapid7, Inc. nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: GPL-2
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-2.
+
+License: AGPL-3
+ The full text is in /usr/share/doc/valcon/licences/AGPL-3.
+
+License: NPSL
+ The Nmap Public Source License. The full text is in /usr/share/doc/valcon/licences/NPSL.

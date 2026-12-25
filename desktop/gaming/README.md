@@ -11,7 +11,10 @@ account of its own for games. The image contains no part of Steam.
   Steam itself from Valve. Together that is a download of about 2 GB, takes 6 GB and needs 8 GB free. The games come on top.
 - Steam and its games run in Flatpak's sandbox. They see neither your files nor your running
   programs. Flathub's package may also open other drives and your music and pictures. Valcon takes that
-  away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings.
+  away. To keep games on another drive, allow that drive under **App permissions** in Valcon Settings, and open Steam again.
+  Never allow your whole home folder there: Flathub's package then refuses to start Steam. In November 2026, Steam's new 64-bit client
+  [refused every folder on another drive](https://github.com/flathub/com.valvesoftware.Steam/issues/1592). Valve repaired it
+  in the test version of 19 November.
 - **Game mode** starts with each game and ends with it: full power, the screen stays on, and file
   indexing and backups wait. Nothing asks and no window opens: a small message says so for two seconds.
 - **Variable refresh** (FreeSync, G-Sync Compatible) is switched on for full-screen programs with the first game, once for each
@@ -20,7 +23,8 @@ account of its own for games. The image contains no part of Steam.
   monitor's speed. A game that reaches that speed has to wait for the monitor, and [answers
   later](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/5/). No limit is set until you choose one.
 - If your graphics card needs another driver for games, Valcon Gaming has a button for it.
-- **Remove Steam** in the same window deletes it, its games and what only it needed.
+- **Remove Steam** in the same window deletes it, its games and what only it needed, also after a download
+  that was cut short. Games on other drives stay, and the window names their folders.
 - Steam keeps itself up to date. Valcon looks for a new version of the sandbox each time Steam opens.
 
 ### How Valcon notices a game
@@ -181,6 +185,7 @@ None of this is in the image. The computer gets it from its makers when the user
 under a BSD license, Wine and vkd3d-proton under the LGPL, DXVK under zlib's and umu-launcher under the GPL 3. Other parts have
 licenses of their own.
 
+If a game from a file stops at once, crashes, or ends because the memory is full, the window says so. It calls nothing a crash that may be a normal end.
 If a game freezes, `Meta+Shift+Q` ends it and leaves Steam open. See
 [../desktops/kde/rescue/README.md](../desktops/kde/rescue/README.md).
 
