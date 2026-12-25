@@ -607,7 +607,7 @@ class Window(QMainWindow):
         name, ways, says, only = os.path.basename(path), [], [], "itself and your folder “Windows”"
 
         def way(words, what, *order, title=name, main=False):
-            order = (what, *(("--key", key) if what == "open" else ()), *order)
+            order = (what, *(("--key", key) if what == "open" and "--key" not in order else ()), *order)
             ways.append(look.Pill(words, lambda: self.run_windows(title, *order), main=main))
         if programs := app.known.get("programs"):
             title = app.name
@@ -633,11 +633,16 @@ class Window(QMainWindow):
                 says.append(here)
                 if part:
                     says.append(f"It seems to need “{ui.plain(part, 40)}” beside it. Move both into a folder of their own first.")
+            if app.known.get("proton"):   # it did not run in Wine
+                way("Run it with Proton", "open", "--with", "proton", "--key", key, path, main=not better)
+                says.append("It did not run the usual way. Proton is another way to run it, and may help.")
             if missing := app.known.get("missing"):
                 says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}. Put that file beside it, both in a folder of their own.")
         says.append(f"It is kept apart from your files: it sees only {only}.")
         if not support.ready():
             says.append(f"The first time, {support.DOWNLOAD_MB} MB are downloaded for it.")
+        if (app.known.get("proton") or app.proton_next(windows_file.product(path))) and not support.ready(proton=True):
+            says.append(f"Proton is {support.PROTON_MB} MB, and is downloaded once.")
         return " ".join(says), ways
 
     @staticmethod
@@ -1108,9 +1113,10 @@ class Window(QMainWindow):
     def show_about(self):
         page, item, o = self.stack.currentWidget(), self.item, self.chosen(self.item)
         facts = self.facts.get(o["ref"])
+        windows = for_windows.App(o["ref"]) if o["source"] == "windows" and o["ref"] != "support" else None
         reach, sizes = "" if o["source"] == "valcon" else "Everything that you can reach yourself, as all apps from Debian", ""
         if o["source"] == "windows":
-            folder = for_windows.App(o["ref"]).known.get("folder") if o["ref"] != "support" else ""
+            folder = windows.known.get("folder") if windows else ""
             reach = (f"What lies in {folder}, without changing it. " if folder else "") + REACH
         if o["source"] == "file":
             reach = "Everything that you can reach yourself" if for_linux.App(o["ref"]).known.get("everything") else REACH.replace("“Windows”", "“Apps”")
@@ -1123,7 +1129,8 @@ class Window(QMainWindow):
         if facts.get("download"):
             sizes = f"{size(facts['download'])} to download, plus shared parts the first time. {size(facts['installed'])} on disk." if o["source"] == "flathub" else \
                 f"{size(facts['download'])} to download, with everything that it needs."
-        rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
+        runs = f"{'Proton' if windows.proton_next() else 'Wine'}, {'your choice' if windows.known.get('choice') else 'chosen by Valcon'}" if windows else ""
+        rows = [("Where from", self.origin(o)), ("Runs with", runs), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
                 ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("windows", "file") else o["ref"])]
@@ -1136,7 +1143,8 @@ class Window(QMainWindow):
                 line = ui.box(title, ui.label("\n".join(ui.plain(w, 400) for w in words.split("\n")), select=True), across=True, gap=12)
                 line.setStretch(1, 1)
                 parts.append(line)
-        links = []
+        links = [look.Pill(f"Open it with {says} from now on", lambda word=word: self.choose_layer(windows.key, word))
+                 for word, says in (windows.offers() if windows else {}).items()]
         if not self.has(item.offers) and not self.job_of(item):
             for other in item.offers:
                 if other is not o:
@@ -1155,6 +1163,17 @@ class Window(QMainWindow):
         gap = QWidget()
         gap.setFixedHeight(look.px(20))
         page.panel.addWidget(gap)
+
+    def choose_layer(self, key, word):
+        """What runs a program for Windows from now on. A right-click in the Start menu offers it too."""
+        try:
+            for_windows.choose(key, word)
+        except (for_windows.Problem, OSError) as error:
+            self.notice.say("This can't be changed now", ui.plain(str(error), 220))
+        else:
+            if word == "proton" and not support.ready(proton=True):
+                self.notice.say("Proton is downloaded when you open it", f"{support.PROTON_MB} MB, only once.")
+            QTimer.singleShot(0, self.show_about)   # not while the button that called this is still in use
 
     def choose(self, offer):
         def change():

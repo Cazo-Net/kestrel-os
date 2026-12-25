@@ -257,6 +257,11 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **It looks before it starts.** The store sees whether a program needs files that lie beside it, and says so.
 - **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
+- **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
+  start in Wine in any way. If Proton is not here yet, a message asks first, because it is 599 MB (about 2 GB on the disk). What worked is remembered here too.
+- **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
+  My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
+  its settings and files when it changes. The first start after a change takes some seconds longer.
 - The installer of a newer version offers to update the app that is here, which keeps its settings.
 - If a program can't start because a file is missing, you are told which one.
 - **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
@@ -288,7 +293,10 @@ What the seal does not cover:
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
 the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
-`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
+Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
+most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Valcon Gaming](../gaming/README.md).
+
+`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine and Proton,
 `apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
 made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
