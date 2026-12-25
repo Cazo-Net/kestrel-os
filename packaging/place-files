@@ -75,6 +75,16 @@ def put(source, path, mode):
     half.replace(path)
 
 
+def clear(folder):
+    """Take away Valcon's own folders that are empty now."""
+    while "valcon" in str(folder)[len(ROOT):].lower():
+        try:
+            folder.rmdir()
+        except OSError:
+            return
+        folder = folder.parent
+
+
 def owned(name):
     return subprocess.run(["dpkg-query", "-S", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
@@ -114,6 +124,7 @@ def main():
                 if name.endswith(".qml"):
                     path.with_name(path.name + "c").unlink(missing_ok=True)
                 changed.append(name)
+                clear(path.parent)
         except (OSError, KeyError, ValueError) as error:
             print(f"{name}: {error}", file=sys.stderr)
             kept.append(name)

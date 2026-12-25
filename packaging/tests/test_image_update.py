@@ -4,6 +4,7 @@
     test_image_update.py
 
 Two small folders play the images, a third one the computer. Nothing outside of a temporary folder changes.
+Run it as root, because the files of an image are root's.
 """
 import hashlib
 import importlib.util
@@ -147,6 +148,17 @@ class Images(unittest.TestCase):
             self.install(second, computer)
             for path in "/usr/lib/valcon/app", "/etc/valcon.conf", "/etc/debian.conf", "/usr/share/sounds/bell", "/usr/lib/valcon/new", "/etc/only-once":
                 self.assertEqual(self.content(computer, path), self.content(last, path), path)
+
+    def test_a_folder_and_a_link_change_places(self):
+        self.write(self.old, "/usr/share/wallpapers/ValconA/contents/a.jpg", "old")
+        self.write(self.old, "/usr/share/wallpapers/ValconB", "->ValconA")
+        self.released(self.old, "0.2.0")
+        new = self.image("new", {**self.NEW, "/usr/share/wallpapers/ValconA": "->ValconB", "/usr/share/wallpapers/ValconB/contents/b.jpg": "new"}, debian=["/etc/debian.conf"])
+        computer = self.computer()
+        self.assertEqual(self.install(self.build(new), computer)[0], "")
+        self.assertEqual(self.content(computer, "/usr/share/wallpapers/ValconA"), "->ValconB")
+        self.assertFalse((computer / "usr/share/wallpapers/ValconB").is_symlink())
+        self.assertEqual(self.content(computer, "/usr/share/wallpapers/ValconA/contents/b.jpg"), "new")
 
     def test_modes_arrive(self):
         self.released(self.old, "0.2.0")

@@ -36,6 +36,7 @@ AS_ROOT = {
     "test_root_terminal": "",
     "test_automatic_updates": "",
     "test_updates_server": "",
+    "test_image_update": "",
     "test_kernel_updates": "",
     "test_address": "",
     "test_packages": "",

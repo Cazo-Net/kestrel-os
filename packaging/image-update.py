@@ -37,6 +37,7 @@ IGNORED = re.compile(r"""
     | usr/share/(mime/(?!packages/).*|icons/[^/]*/icon-theme\.cache|applications/mimeinfo\.cache|glib-2\.0/schemas/gschemas\.compiled|man/.*|info/dir.*|doc/.*)
     | usr/share/(perl|python|vim|nodejs).*/(tags|debian_defaults)
     | usr/share/fonts/.*/\.uuid
+    | usr/lib/python3/dist-packages/shiboken6/files\.dir/.*          # from pyside-start
     | etc/(passwd|group|shadow|gshadow|subuid|subgid)-?             # see "user" and "group" in the list
     | etc/(ld\.so\.cache|machine-id|hostname|hosts|mtab|resolv\.conf|fstab|adjtime|localtime|timezone|locale\.gen|\.pwd\.lock|\.updated)
     | usr/lib/\.updated | var/\.updated | etc/ssl/(certs|private)/.* | etc/ca-certificates\.conf | etc/console-setup/cached.*
@@ -139,10 +140,13 @@ def scan(root):
     """The image's list, one tuple for each line: what it is, its mode and contents, its name."""
     known = debian(root)
     live, live_packages = only_live(root)
+    diversions = (root / "var/lib/dpkg/diversions").read_text("utf-8").splitlines()
+    diversions = [parts for parts in zip(*[iter(diversions)] * 3) if parts[2] == ":" and not live.match(parts[0])]
+    aside = {moved for original, moved, package in diversions}     # Debian's files, out of the way
     for path in paths(root):
         real = root / path[1:]
         state = real.lstat()
-        if IGNORED.match(path) or live.match(path) or not (stat.S_ISLNK(state.st_mode) or stat.S_ISREG(state.st_mode)):
+        if IGNORED.match(path) or live.match(path) or path in aside or not (stat.S_ISLNK(state.st_mode) or stat.S_ISREG(state.st_mode)):
             continue
         # The links of update-alternatives, which each package makes on the computer itself.
         if real.is_symlink() and os.readlink(real).startswith("/etc/alternatives/"):
@@ -168,10 +172,8 @@ def scan(root):
     for kind in "passwd", "group":
         for line in (root / "etc" / kind).read_text("utf-8").splitlines():
             yield "user" if kind == "passwd" else "group", "-", "-", line.split(":")[0]
-    diversions = (root / "var/lib/dpkg/diversions").read_text("utf-8").splitlines()
-    for original, moved, package in zip(*[iter(diversions)] * 3):
-        if package == ":" and not live.match(original):
-            yield "diversion", "-", moved, original
+    for original, moved, package in diversions:
+        yield "diversion", "-", moved, original
     for line in (root / "var/lib/dpkg/statoverride").read_text("utf-8").splitlines():
         user, group, mode, path = line.split(None, 3)
         yield "mode", mode, f"{user}:{group}", path
@@ -205,7 +207,7 @@ def compare(root, new, images):
     bring = {name: state for name, state in after.items() if before.get(name) != state or name in touched}
     gone = {name for name in contents if name not in after}
     # Not Valcon's any more, but there: a file of Debian's that Valcon had changed, or one that a package brings now.
-    for name in [name for name in gone if os.path.lexists(root / name[1:])]:
+    for name in [name for name in gone if (root / name[1:]).is_symlink() or (root / name[1:]).is_file()]:
         gone.remove(name)
         bring[name] = condition(root / name[1:], root)
     other = sorted((what, name, first.get((what, name)), now.get((what, name))) for what, name in first.keys() | now.keys()
@@ -244,15 +246,21 @@ def tree(root, target, new, images, packages):
     problems = list(stops(root, other, packages))
     debians = debian(root)
     valcons = {name for what, mode, value, name in new if what == "file"}
+    # dpkg leaves a folder where it is when a link takes its place, and writes through a link that became a folder.
+    folders = {str(parent) for name in contents for parent in pathlib.PurePosixPath(name).parents}
+    turned = {name for name in bring if name in folders or any(str(parent) in contents for parent in pathlib.PurePosixPath(name).parents)}
     in_image = {name for what, mode, value, name in images[0] if what in ("file", "changed")}
     # First of all: a file of Debian's moves out of the way, and Debian's next version goes there as well.
     known = [("divert", "-", after[1], name) for what, name, before, after in other if what == "diversion" and after and not before]
+    # Before the new files: a folder can take the place of a link, and the other way around.
+    for name in sorted(gone):
+        known += [("gone", "-", old, name) for old in contents[name]]
     for name, (mode, value) in sorted(bring.items()):
         source = root / name[1:]
         if source.lstat().st_size > LARGE:
             problems.append(f"{name} has {source.lstat().st_size // 2**20} MB. Give it a package of its own")
             continue
-        direct = in_package(name) and name in valcons
+        direct = in_package(name) and name in valcons and name not in turned
         goal = pathlib.Path(f"{target}{'' if direct else FILES + '/files'}{name}")
         goal.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, goal, follow_symlinks=False)
@@ -265,8 +273,6 @@ def tree(root, target, new, images, packages):
                 known.append(("image", "-", "-", name))
         elif " " in mode:
             known.append(("rights", mode, value, name))     # a package can't carry these
-    for name in sorted(gone):
-        known += [("gone", "-", old, name) for old in contents[name]]
     if problems:
         sys.exit("\n".join(["An update can't carry this yet, see packaging/README.md:"] + problems))
     added = [(name, after) for what, name, before, after in other if what == "package" and after]
