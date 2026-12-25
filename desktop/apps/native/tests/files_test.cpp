@@ -34,6 +34,7 @@
 #include <QLibraryInfo>
 #include <QLineEdit>
 #include <QListView>
+#include <QLocale>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
@@ -235,6 +236,24 @@ private Q_SLOTS:
 		QCOMPARE(Look::plain("one\n two\t three"), "one two three");
 		QCOMPARE(Look::plain(QString(500, 'x'), 10).size(), 10);
 		QCOMPARE((QStringList{Look::size(0), Look::size(1), Look::size(999), Look::size(1234567)}).join('|'), u"0\u00A0bytes|1\u00A0byte|999\u00A0bytes|1.2\u00A0MB"_s);
+	}
+
+	void englishWordsHaveEnglishDigits()
+	{
+		const QLocale before;
+		QApplication::setLayoutDirection(Qt::RightToLeft);
+		const QDateTime day({2020, 3, 7}, {15, 4});
+		Look::english(QLocale("ar_EG"));
+		QCOMPARE(QApplication::layoutDirection(), Qt::LeftToRight);
+		QCOMPARE(Look::size(1500), u"1.5\u00A0kB"_s);
+		QCOMPARE(Look::moment(day), "7 Mar 2020");
+		QVERIFY(QLocale().toString(day.time(), QLocale::ShortFormat).startsWith("3:04"));
+		Look::english(QLocale("fa_IR"));
+		QCOMPARE(QLocale().toString(day.time(), QLocale::ShortFormat), "15:04");
+		QLocale::setDefault(QLocale("de_DE"));
+		Look::english(QLocale("de_DE"));
+		QCOMPARE(Look::size(1500), u"1,5\u00A0kB"_s);		// the others keep their own
+		QLocale::setDefault(before);
 	}
 
 	void namesThatPretend_data()
