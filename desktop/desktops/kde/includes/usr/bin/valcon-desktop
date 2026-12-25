@@ -658,6 +658,10 @@ def grouped_shortcuts():
             group = line[3:]
         elif line and not line.startswith("#"):
             section, actions, text = line.split("\t")
+            if section == "widget":  # a widget of the bar: its key is saved under the number that the widget has here
+                applets = ini(home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc")
+                found = [name.rsplit("[", 1)[1] for name in applets.sections() if applets.get(name, "plugin", fallback="") == actions]
+                section, actions = "plasmashell", "|".join(f"activate widget {number}" for number in found)
             keys = [config.get(section, action, fallback=None) for action in actions.split("|")]
             if section == BROWSER and not any(keys):  # an account from before Meta+B opened the default browser
                 keys = [config.get(FIREFOX, action, fallback=None) for action in actions.split("|")]

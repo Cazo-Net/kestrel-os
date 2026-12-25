@@ -1,10 +1,13 @@
 #!/usr/bin/python3 -I
 """The two switches of the quick panel that Plasma has no ready part for. Prints the state as JSON.
 
-  quick state | vpn on|off | night on|off
+  quick state | vpn on [ID]|off | night on|off
+
+ID is the id of one of the VPNs that "state" lists.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,26 +37,40 @@ def vpn_state():
         try:
             state = json.loads(run(PRIVACY, "status", "--json"))
             # A VPN that is on but doesn't protect everything must still offer "off", as in its own window.
+            known = json.loads(run(PRIVACY, "list", "--json"))
+            # A VPN that is on but doesn't protect everything must still offer "off", as in its own window.
             return {"there": True, "on": bool(state["vpn"]) or state["state"] == "unknown", "title": state["title"],
-                    "warn": state["state"] not in ("on", "off")}
-        except (ValueError, KeyError):
-            return {"there": True, "on": False, "title": "Can't be read", "warn": True}
+                    "warn": state["state"] not in ("on", "off"),
+                    # For the panel's own page. What goes where: "vpn", "outside", "none", or "blocked".
+                    "state": state["state"], "detail": state["detail"], "name": state["vpn"], "block": state["block"],
+                    "routes": {kind: "blocked" if way == "outside" and state["block"] == "on" else way for kind, way in state["routes"].items()},
+                    "known": [{"name": each["name"], "id": each["uuid"], "on": each["active"]} for each in known]}
+        except (ValueError, KeyError, TypeError):
+            return {"there": True, "on": False, "title": "Can't be read", "warn": True, "known": []}
     known = tunnels()
     used = [name for name, _uuid, on in known if on]
-    return {"there": bool(known), "on": bool(used), "title": ", ".join(used) or ("Off" if known else "Set up")}
+    return {"there": bool(known), "on": bool(used), "title": ", ".join(used) or ("Off" if known else "Set up"),
+            "state": "on" if used else "off", "name": ", ".join(used) or None,
+            "known": [{"name": name, "id": uuid, "on": on} for name, uuid, on in known]}
 
 
-def vpn(state):
-    if shutil.which(PRIVACY):
-        run(PRIVACY, state)
-        return
+def vpn(state, which=None):
+    """Turn the VPN on or off. which: the id of the one to turn on; without it, the one used last."""
     known = tunnels()
+    if shutil.which(PRIVACY):
+        names = [name for name, uuid, _on in known if uuid == which]
+        if which and not names:
+            sys.exit("This VPN is not there any more.")
+        run(PRIVACY, state, *names)
+        return
     if state == "off":
         for _name, uuid, on in known:
             if on:
                 run("nmcli", "--wait", "20", "connection", "down", uuid)
     elif known:
-        run("nmcli", "--wait", "45", "connection", "up", known[0][1])
+        if which and which not in [uuid for _name, uuid, _on in known]:
+            sys.exit("This VPN is not there any more.")
+        run("nmcli", "--wait", "45", "connection", "up", which or known[0][1])
 
 
 def night(state):
@@ -64,7 +81,9 @@ def night(state):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) == 2 and args[0] in ("vpn", "night") and args[1] in ("on", "off"):
+    if len(args) == 3 and args[:2] == ["vpn", "on"] and re.fullmatch(r"[0-9a-f-]{36}", args[2]):
+        vpn("on", args[2])
+    elif len(args) == 2 and args[0] in ("vpn", "night") and args[1] in ("on", "off"):
         {"vpn": vpn, "night": night}[args[0]](args[1])
     elif args != ["state"]:
         sys.exit(__doc__)
