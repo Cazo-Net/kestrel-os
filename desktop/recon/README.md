@@ -11,7 +11,7 @@ Use it only on systems that you have written permission to test.
    the system's DNS servers. Nothing connects to the client's systems.
 2. **Your approval.** Recon lists the hosts it would test and what each step does. You choose the hosts, the depth and
    the speed. Nothing goes further without your yes.
-3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, fingerprintx names the services, httpx describes the web servers, and Nuclei
+3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, httpx finds and describes the web servers, fingerprintx names the other services, and Nuclei
    checks for known weaknesses.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
 5. **Report.** For a client, press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
@@ -194,5 +194,7 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
   is not noticed.
 - CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
 - Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
-- fingerprintx, which names the services, can't send a program's header or limit its speed. The assistant doesn't send the header either.
+- fingerprintx can't send a program's header or limit its speed. So httpx finds the web servers first, with both, and
+  fingerprintx only asks the other ports, one connection after the other. Below 10 requests a second it only tries what usually is on a port.
+- The assistant doesn't send a program's header.
 - When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, and those that send a bare HTTP/1.0 request.

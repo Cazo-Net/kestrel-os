@@ -20,6 +20,7 @@ os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
+OLDER_LINUX = "/usr/lib/valcon/older-linux"
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
@@ -83,6 +84,8 @@ def updates(what):
     # Keep the owner's own changes to configuration files.
     in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
             "--with-new-pkgs", "upgrade")
+    if os.access(OLDER_LINUX, os.X_OK):
+        run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own
 
 
 def auto_updates(state):

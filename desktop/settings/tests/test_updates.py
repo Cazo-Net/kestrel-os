@@ -29,6 +29,7 @@ class Waiting(unittest.TestCase):
     def setUp(self):
         with mock.patch.dict(os.environ):   # the program empties its environment
             self.admin = runpy.run_path(str(PROGRAM / "admin"))
+        self.admin["updates"].__globals__["OLDER_LINUX"] = "/none"
         self.clock, self.asked = 0, 0
 
     def apt(self, *answers):
@@ -47,6 +48,11 @@ class Waiting(unittest.TestCase):
     def test_waits_for_each_lock(self):
         self.apt(*TAKEN, "")
         self.assertEqual((self.asked, self.clock), (4, 15))
+
+    def test_the_older_linux_comes_after_the_updates(self):
+        self.admin["updates"].__globals__["OLDER_LINUX"] = "/bin/true"
+        self.apt("", "E: Something about 6.12")      # its trouble is no reason to call the updates failed
+        self.assertEqual(self.asked, 2)
 
     def test_gives_up_in_plain_words(self):
         with self.assertRaisesRegex(SystemExit, "^Another program is still installing something"):

@@ -113,7 +113,7 @@ if command -v apt-get >/dev/null 2>&1; then
 	mkdir -p "$d/etc/apt/sources.list.d" "$d/etc/apt/apt.conf.d" "$d/var/lib/apt/lists/partial" \
 		"$d/var/lib/apt/lists/auxfiles" "$d/var/cache/apt/archives/partial" "$d/usr/share/keyrings"
 	cp "$work/good-keyring.pgp" "$d/usr/share/keyrings/valcon-archive-keyring.pgp"
-	opt="-o Dir=$d -o Dir::State=$d/var/lib/apt -o Dir::Cache=$d/var/cache/apt -o Dir::Etc=$d/etc/apt -o Dir::Etc::trusted=$d/usr/share/keyrings/valcon-archive-keyring.pgp"
+	opt="-o Acquire::http::Proxy::127.0.0.1=DIRECT -o Dir=$d -o Dir::State=$d/var/lib/apt -o Dir::Cache=$d/var/cache/apt -o Dir::Etc=$d/etc/apt -o Dir::Etc::trusted=$d/usr/share/keyrings/valcon-archive-keyring.pgp"
 	cp "$work/source-template" "$d/etc/apt/sources.list.d/valcon.sources"
 	# In the image the keyring is at the absolute path the source names; here it is in the test root.
 	sed -i "s#^Signed-By:.*#Signed-By: $d/usr/share/keyrings/valcon-archive-keyring.pgp#;s#^URIs:.*#URIs: http://127.0.0.1:8093/apt#" "$d/etc/apt/sources.list.d/valcon.sources"   # closed

@@ -13,6 +13,9 @@ if [ -d /run/systemd/system ]; then
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
 
+# A module with a known hole may already be loaded. Take it out, unless the running Linux has the fix or something uses it.
+/usr/lib/valcon/module-guard tls "$(uname -r)" || modprobe -r tls 2>/dev/null || true
+
 # Systems from before this update: root's terminal has Debian's plain prompt.
 [ -n "$2" ] || /usr/lib/valcon/root-terminal
 
