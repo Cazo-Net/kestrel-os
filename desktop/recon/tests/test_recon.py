@@ -195,6 +195,7 @@ class Scope(Base):
         for port in (22, 80, 443):
             r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
         self.assertEqual(r.command(WEB)[1], ["www.example.com:22", "www.example.com:80", "www.example.com:443"])
+        self.assertIn("-pr http2", " ".join(r.command(WEB)[0]))      # or a server that speaks only that is not found
         for port, scheme in ((80, "http"), (443, "https")):
             r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "scheme": scheme, "status_code": 200, "title": "Home"}))
         self.assertEqual(r.hosts["www.example.com"]["ports"]["443"]["service"], "https")
@@ -744,6 +745,59 @@ class Trouble(Base):
         self.assertEqual(r.done["checks"], "not every check ran, because these stopped answering: www.example.com:80")
         self.assertNotIn("-silent", r.command(CHECKS)[0])       # it would hide that line
 
+    def test_a_server_that_slowed_the_checks_is_named(self):
+        r = self.tested()
+        refused = {"template-id": "valcon-blocked", "host": "www.example.com", "port": "80", "matched-at": "http://www.example.com:80/.env",
+                   "info": {"name": "The server slowed or blocked the scan", "severity": "high"}}
+        for host in ("www.example.com", "www.example.com", "evil.test"):
+            r.feed(CHECKS, json.dumps(refused | {"host": host}))
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.issues, [])      # it is no weakness
+        self.assertEqual(r.done["checks"], "these servers slowed or blocked the scan, so weaknesses there can be missing: www.example.com:80 (2 requests)")
+        self.assertIn(("Checks", r.done["checks"]), r.unfinished())
+        self.assertEqual(r.command(core.LOOK)[1], [])       # it is known, so it is not asked again
+
+    def test_nuclei_gets_the_list_of_refusals_and_no_other_of_that_kind(self):
+        r = self.tested()
+        argv, _ = r.command(CHECKS)
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "-t"], [core.TEMPLATES, core.BLOCKED])
+        self.assertIn("-egm", argv)
+        self.space.pins = {}
+        self.space.claim(9, [])
+        (self.home / "http/global-matchers").mkdir(parents=True)
+        with mock.patch.object(spaces, "TEMPLATES", str(self.home)):
+            wrapped = self.space.wrap(9, argv)
+        self.assertIn(core.BLOCKED, wrapped)
+        self.assertEqual(wrapped[wrapped.index(str(self.home / "http/global-matchers")) - 1], "--tmpfs")
+        self.assertNotIn(core.BLOCKED, self.space.wrap(9, ["httpx"]))
+
+    def test_the_front_pages_are_asked_for_again_after_the_checks(self):
+        for before, after, result in ((200, 200, "done"), (200, 404, "done"), (403, 403, "done"), (200, 403, "slowed or blocked the scan"),
+                                      (302, 429, "slowed or blocked the scan"), (200, None, "stopped answering: www.example.com:80")):
+            with self.subTest(before=before, after=after):
+                r = self.scan()
+                r.approve({"www.example.com"}, "quick", "100")
+                for port in (22, 80):
+                    r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+                r.feed(WEB, json.dumps({"input": "www.example.com:80", "scheme": "http", "status_code": before}))
+                r.command(CHECKS)
+                r.finish(CHECKS, "done")
+                argv, targets = r.command(core.LOOK)
+                self.assertEqual((argv[0], targets), ("httpx", ["http://www.example.com:80"]))
+                self.assertEqual(self.space.pins, {"www.example.com": ["93.184.216.34"]})
+                if after:
+                    r.feed(core.LOOK, json.dumps({"input": "http://www.example.com:80", "scheme": "http", "port": "80", "status_code": after}))
+                r.finish(core.LOOK, "done")
+                (self.assertEqual if result == "done" else self.assertIn)(result, r.done["checks"])
+
+    def test_a_second_look_that_fails_is_told(self):
+        for ended, result in (("done", "it is not known if a server slowed or blocked the scan: exit 1"), ("exit 2", "exit 2; it is not known"), ("stopped", "stopped")):
+            r = self.tested()
+            r.finish(CHECKS, ended)
+            r.command(core.LOOK)
+            r.finish(core.LOOK, "exit 1")
+            self.assertTrue(r.done["checks"].startswith(result), r.done["checks"])
+
     def test_no_public_source_could_be_reached(self):
         row = " {}          4ms                 {}          {}          {}"
         for rows, result in (([("crtsh", 0, 1, 2), ("anubis", 0, 1, 1), ("virustotal", 0, 0, 0)], "none of the public sources could be reached"),
@@ -1014,6 +1068,11 @@ class Window(Screen):
             self.go(w, "print('[WRN] slow', flush=True); import time; time.sleep(60)")
         self.spin(lambda: not w.runner)
         self.assertEqual(w.recon.done["checks"], "timed out")
+        refused = {"template-id": "valcon-blocked", "host": "www.example.com", "port": "443", "info": {}}
+        self.go(w, f"print({json.dumps(refused)!r})")
+        self.spin(lambda: not w.runner)
+        self.assertIn("www.example.com:443 (1 request)", self.texts(w))
+        self.assertIn("Ask the client to let this computer through", self.texts(w))
 
     def test_an_enormous_line_is_not_kept(self):
         self.with_issue()

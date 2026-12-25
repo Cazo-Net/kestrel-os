@@ -13,6 +13,8 @@ Use it only on systems that you have written permission to test.
    the speed. Nothing goes further without your yes.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, httpx finds and describes the web servers, fingerprintx names the other services, and Nuclei
    checks for known weaknesses.
+   After the checks httpx asks for each front page once more. If a server slowed or blocked the scan, or stopped answering, Recon names it and says
+   that the checks are not complete. Ask the client to let this computer through, or scan again with fewer requests a second. Recon never tries to get round a block.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
    Then you write what is wrong, why it matters, how to repeat it and how to fix it. Valcon fills in what the scan knows.
 5. **Report.** For a client, press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
