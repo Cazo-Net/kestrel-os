@@ -92,6 +92,11 @@ class Tones:
         return mix(self.window, self.text, part)
 
 
+def paper(widget):
+    """What stands behind text that can be changed: white, or almost, in a light theme."""
+    return widget.palette().color(QPalette.ColorGroup.Active, Role.Base)
+
+
 def outline(box, radius=CARD, _cut=0):
     """A rectangle with round corners. The lower right one was cut off before Plume, and callers may still say how much."""
     left, top, right, bottom = box.left(), box.top(), box.right(), box.bottom()
@@ -138,12 +143,28 @@ def light(name, tones, height, scale=1.):
         table = []
         for i in range(256):
             part = i / 255
-            table.append(faint(mix(tones.accent, hot, max(0., (part - .60) / .40) ** 1.3), min(1., part * 1.06)).rgba())
+            table.append(faint(mix(tones.accent, hot, max(0., (part - .60) / .40) ** 1.3), min(1., part * 1.06) if i > 3 else 0).rgba())
         shades.setColorTable(table)
         ready = shades.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         ready.setDevicePixelRatio(scale)
         _light[key] = QPixmap.fromImage(ready)
     return _light[key]
+
+
+def dimmed(picture, start, end, left):
+    """The picture, with only a part of its light left of `start`, and all of it from `end`. Words stand there.
+
+    A shade painted over the card instead would show stripes: a screen has too few dark colors for it.
+    """
+    ready = QPixmap(picture)
+    fade = QLinearGradient(start, 0, end, 0)
+    fade.setColorAt(0, QColor(0, 0, 0, round(255 * left)))
+    fade.setColorAt(1, QColor(0, 0, 0))
+    paint = QPainter(ready)
+    paint.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    paint.fillRect(QRectF(QPointF(0, 0), picture.deviceIndependentSize()), fade)
+    paint.end()
+    return ready
 
 
 _lines = {}
@@ -290,7 +311,11 @@ class Button(Reached, QAbstractButton):
             paint.fillPath(path, fill)
             ink = tones.ink
         else:
-            sheet(paint, box, tones, SMALL, SMALL_CUT, .045 + max(lift, -.03) * .6)
+            # As the style draws the buttons of all other programs
+            path = outline(box.adjusted(.5, .5, -.5, -.5), SMALL)
+            paint.fillPath(path, faint(tones.text, .09 + lift * .6) if tones.dark else faint(tones.text, .06 + abs(lift) * .4) if lift else paper(self))
+            paint.setPen(QPen(faint(tones.text, .3 if lift > 0 else .2), 1))
+            paint.drawPath(path)
             ink = tones.loud
         if self.reached():
             paint.setPen(QPen(tones.loud if self.main else tones.accent, 1.5))
@@ -368,15 +393,13 @@ class Hero(QWidget):
             paint.scale(-1, 1)
             paint.translate(-box.width(), 0)
         room = min(1., max(0., (box.width() - 520) / 260))      # in a narrow window the words stand on the picture
-        paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
         wide = picture.width() / picture.devicePixelRatio()
-        paint.drawPixmap(QPointF(box.right() - wide, 0), picture)
-        paint.setOpacity(1)
+        left = box.right() - wide
         if room and wide > box.width() * .6:      # it reaches the words, so its light ends where they begin
-            shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), mix(tones.top, tones.bottom, .5)
-            shade.setColorAt(0, faint(ground, .9))
-            shade.setColorAt(1, faint(ground, 0))
-            paint.fillRect(QRectF(0, 0, box.width() * .66, box.height()), shade)
+            picture = dimmed(picture, box.width() * .36 - left, box.width() * .66 - left, .1)
+        paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
+        paint.drawPixmap(QPointF(left, 0), picture)
+        paint.setOpacity(1)
 
     def paintEvent(self, _event):
         paint = QPainter(self)
