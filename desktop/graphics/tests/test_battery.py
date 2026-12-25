@@ -42,6 +42,20 @@ class Battery(unittest.TestCase):
             drivers.save_battery()
             self.assertEqual(target.read_text(), "# changed by its owner\n")
 
+    def test_an_update_lets_driver_580_hibernate(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        place = pathlib.Path(folder.name)
+        data = DESKTOP / "graphics/includes/usr/share/valcon-graphics"
+        targets = {name: str(place / name) for name in drivers.NVIDIA_580.files}
+        with mock.patch.multiple(drivers, STATE=place, DATA=data), mock.patch.dict(drivers.NVIDIA_580.files, targets):
+            drivers.save_battery()
+            self.assertEqual(list(place.iterdir()), [])
+            (place / "nvidia-580.json").write_text(json.dumps({"finished": True}))
+            drivers.save_battery()
+        self.assertIn("Wants=nvidia-hibernate.service", (place / "nvidia-580-hibernate.conf").read_text())
+        self.assertEqual(len(list(place.glob("*.conf"))), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,7 +108,8 @@ reach a computer only with an update of Valcon. To make the list again:
     graphics/pin-nvidia-580.py > graphics/includes/usr/share/valcon-graphics/nvidia-580.list
 
 This driver refuses to sleep unless its own services tell it first, and NVIDIA's packages leave those
-off. `nvidia-580-sleep.conf` turns them on. The newer driver doesn't need them.
+off. `nvidia-580-sleep.conf` turns them on, and two more files do so for hibernation. There is none for hybrid
+sleep, so that is off with this driver. The newer driver doesn't need them.
 
 ### A laptop's second card on battery
 

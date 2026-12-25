@@ -145,7 +145,10 @@ application, or else Qt turns its window around in Arabic and Hebrew.
 
 ## Icons
 
-- The bar, the launcher and the home screen show single-line drawings in the color of the text.
+- A program by others always shows its own official icon. Draw icons only for Valcon's own apps. A
+  security tool's icon goes into `desktops/kde/icons/brands/`, with its source and license.
+- The bar, the launcher and the home screen show single-line drawings in the color of the text for
+  Valcon's own apps.
   They come from [Tabler Icons](https://tabler.io/icons) (MIT) and are in
   `desktops/kde/includes/usr/share/valcon/lines/`, each as `NAME.line.svg`. Add your app to
   `apps.js` in `desktops/kde/includes/usr/lib/x86_64-linux-gnu/qt6/qml/com/cazonet/valcon/`: the
