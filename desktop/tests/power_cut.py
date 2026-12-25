@@ -5,8 +5,9 @@ of this computer use the disk. disks_after_a_cut() then gives the disk as a powe
 was written out is there, and of the writes after that, any part. No virtual machine is needed, so
 hundreds of cuts take a minute.
 
-Used by undo_power_test.py, backup_power_test.py and ntfs_power_test.py. Their --work must be on
-Btrfs, which copies the disks without using time or space:
+Used by undo_power_test.py, backup_power_test.py, ntfs_power_test.py, partition_power_test.py,
+start_power_test.py and start_power_bios_test.py. Their --work must be on Btrfs, which copies the disks
+without using time or space:
 
     truncate -s 40G lab.img && mkfs.btrfs lab.img && mkdir lab && sudo mount lab.img lab
 
@@ -106,18 +107,27 @@ class Recording:
         found = [n for n, e in enumerate(self.entries()) if self.marks[first] <= e[0] <= self.marks[last]]
         return sorted(random.Random(seed).sample(found, min(number, len(found))))
 
-    def disks_after_a_cut(self, cuts, seed=1):
-        """Gives (cut, disk) for each cut, a position in the list of entries."""
+    def disks_after_a_cut(self, cuts, seed=1, torn=False):
+        """Gives (cut, disk) for each cut, a position in the list of entries.
+
+        torn: a disk can also stop in the middle of one write, between two sectors.
+        """
         dice, entries = random.Random(seed), self.entries()
         durable, disk = self.work / "durable", self.work / "after-a-cut"
         clone(self.disk, durable)
         done = 0
         with open(self.log, "rb") as log:
-            def write(f, entry):
+            def write(f, entry, luck=1):
                 _, start, length, flags, data = entry
                 if length and not flags & DISCARD:
                     log.seek(data)
-                    os.pwrite(f.fileno(), log.read(length), start)
+                    content = log.read(length)
+                    if luck == 1:
+                        os.pwrite(f.fileno(), content, start)
+                        return
+                    for at in range(0, length, SECTOR):
+                        if dice.random() < luck:
+                            os.pwrite(f.fileno(), content[at:at + SECTOR], start + at)
 
             for cut in cuts:
                 flushed = max((n for n in range(done, cut) if entries[n][3] & FLUSH), default=done)
@@ -129,7 +139,9 @@ class Recording:
                 luck = dice.choice((0, .5, 1))      # nothing, some or all of what the disk had not written out
                 with open(disk, "r+b", buffering=0) as f:
                     for entry in entries[done:cut]:
-                        if entry[3] & FUA or dice.random() < luck:
+                        if torn and not entry[3] & FUA:
+                            write(f, entry, luck)
+                        elif entry[3] & FUA or dice.random() < luck:
                             write(f, entry)
                 yield cut, disk
         durable.unlink()

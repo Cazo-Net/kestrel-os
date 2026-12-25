@@ -22,7 +22,8 @@ def run():
     if not problem and choice == "alongside" and windows_disks.on_battery():
         problem = windows_disks.BATTERY
     if not problem and storage.value("firmwareType") == "efi":
-        problem = windows_disks.debian_problem(choice)
+        problem = (windows_disks.debian_problem(choice) or windows_disks.full_problem(choice)
+                   or windows_disks.crossed_problem(choice))
     if problem:
         return ("Nothing was changed on this computer", problem)
     return None

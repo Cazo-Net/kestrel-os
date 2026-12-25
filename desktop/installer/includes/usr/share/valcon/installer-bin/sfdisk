@@ -23,6 +23,11 @@ case " $* " in
 		print
 	}' | /usr/sbin/sfdisk.distrib "$@"
 	;;
+" --activate "*" "[0-9]*)
+	# Only one partition of an MBR disk is active, and Windows starts from that one. GRUB needs none.
+	# Without this, a computer whose installation was cut off would not start at all.
+	[ -n "$(/usr/sbin/sfdisk.distrib --activate "$2")" ] || exec /usr/sbin/sfdisk.distrib "$@"
+	;;
 *)
 	exec /usr/sbin/sfdisk.distrib "$@"
 	;;

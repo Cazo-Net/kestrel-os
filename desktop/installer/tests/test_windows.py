@@ -1,4 +1,4 @@
-"""The checks that protect Windows and notice Debian, on small NTFS files. Needs ntfs-3g; run as python3 test_windows.py"""
+"""The checks that protect Windows and notice Debian, on small NTFS files. Needs ntfs-3g and dosfstools; run as python3 test_windows.py"""
 import json
 import pathlib
 import subprocess
@@ -55,6 +55,17 @@ class Problems(unittest.TestCase):
         self.assertIn("chkdsk", problem(w.CHECK_DUE))
         self.assertIsNone(problem(w.CHECK_DUE, "replace"))
 
+    def test_partitions_left_from_an_installation_that_was_cut_off(self):
+        def found(*types, choice="replace"):
+            table = {"partitiontable": {"partitions": [{"node": f"/dev/sda{n}", "type": t} for n, t in enumerate(types, 1)]}}
+            with mock.patch.object(w, "output", lambda *c: json.dumps(table)):
+                return problem(0, choice, table="dos")
+
+        self.assertIn("Disk Management", found("7", "7", "83", "83"))
+        for types in (("7", "7", "83"), ("7", "7", "7", "f", "83")):
+            self.assertIsNone(found(*types))
+        self.assertIsNone(found("7", "7", "83", "83", choice="erase"))
+
     def test_erasing_the_disk_needs_no_check(self):
         self.assertIsNone(problem(w.HIBERNATED, "erase"))
 
@@ -78,7 +89,7 @@ class Battery(unittest.TestCase):
 
 class Debian(unittest.TestCase):
     def test_stops_only_when_every_efi_partition_has_one(self):
-        settings = {"debian": "configfile $prefix/grub.cfg\n", "valcon": "# Written by Valcon's installer\n"}
+        settings = {"debian": "configfile $prefix/grub.cfg\n", "valcon": "# Written by Valcon's installer\n", "cut off": ""}
 
         def run(command, **more):
             name = command[-1]
@@ -91,10 +102,49 @@ class Debian(unittest.TestCase):
 
         self.assertEqual(found("debian"), w.DEBIAN)
         self.assertEqual(found("debian", "debian", choice="replace"), w.DEBIAN)
-        for names in ((), ("valcon",), ("windows",), ("debian", "valcon"), ("debian", "windows")):
+        for names in ((), ("valcon",), ("windows",), ("debian", "valcon"), ("debian", "windows"), ("cut off",)):
             self.assertIsNone(found(*names))
         for choice in ("erase", "manual"):
             self.assertIsNone(found("debian", choice=choice))
+
+
+class Efi(unittest.TestCase):
+    PARTS = [{"name": n, "mountpoint": m} for n, m in (("new", None), ("cut off", None), ("in use", "/media/efi"))]
+
+    def test_errors_an_earlier_valcon_left(self):
+        done = []
+
+        def run(command, **more):
+            done.append(command)
+            return subprocess.CompletedProcess(command, command[-1] == "new", "  Contains a free cluster (33231). Assuming EOF.\n")
+
+        with mock.patch.object(w, "efi_partitions", lambda: self.PARTS), mock.patch.object(w.subprocess, "run", run):
+            self.assertIsNone(w.crossed_problem("erase"))
+            self.assertEqual(done, [])
+            self.assertEqual(w.crossed_problem("alongside"), w.CROSSED_EFI)
+        self.assertEqual([c for c in done if c[0] == "fsck.fat"], [["fsck.fat", "-n", "cut off"]])
+
+    def test_a_cut_alone_is_no_error(self):
+        disk = tempfile.NamedTemporaryFile()
+        self.addCleanup(disk.close)
+        disk.truncate(100 * 2**20)
+        subprocess.run(["mkfs.vfat", "-F", "32", disk.name], check=True, capture_output=True)
+        with open(disk.name, "r+b") as f:
+            f.seek(65)
+            f.write(b"\1")     # the mark that it was in use when the power went
+        self.assertFalse(w.is_crossed(disk.name))
+
+    def test_a_full_one(self):
+        def found(*free, choice="alongside"):
+            answers = iter(free)
+            with mock.patch.object(w, "efi_partitions", lambda: self.PARTS[:len(free)]), \
+                    mock.patch.object(w, "in_efi", lambda *c: subprocess.CompletedProcess(c, 0, next(answers))):
+                return w.full_problem(choice)
+
+        self.assertEqual(found("2000000\n"), w.FULL_EFI)
+        self.assertIsNone(found("2000000\n", choice="erase"))
+        for free in ((), ("60000000\n",), ("",), ("2000000\n", "60000000\n")):    # an earlier Valcon there gives no number
+            self.assertIsNone(found(*free))
 
 
 unittest.main()
