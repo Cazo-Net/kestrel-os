@@ -75,6 +75,8 @@ class VM(LiveVM):
         for down in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
             time.sleep(0.2)
+        # A button under the pointer has a lighter color, which neither the search for it nor OCR knows.
+        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": 32767}} for n in "xy"])
 
     # Eyes
     button_area = .64, .75, 1, 1  # left, top, right and bottom end of where the button can be
