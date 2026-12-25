@@ -86,6 +86,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/hibernate</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.screen-rest">
+    <description>Let the screen rest between two pictures</description>
+    <message>Enter your password to change how the graphics card feeds the screen.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/screen-rest</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.history">
     <description>Show what happened to this computer</description>
     <message>Enter your password to see which devices, starts and administrator commands this computer had.</message>
