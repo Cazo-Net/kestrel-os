@@ -395,13 +395,16 @@ class TestWindow(unittest.TestCase):
 
     def test_a_tool_that_no_list_of_apps_has(self):
         def ask(_w, argv, done):
-            done(["hydra", "chat", "hydra-gtk"] if argv[1] == "pkgnames" else ["hydra - very fast network logon cracker"] if argv[-1] == "^hydra$" else [])
+            done(["hydra", "chat", "hydra-gtk", "musci"] if argv[1] == "pkgnames" else [f"{argv[-1][1:-1]} - very fast network logon cracker"] if argv[-1] in ("^hydra$", "^musci$") else [])
         with mock.patch.object(window.Window, "ask", ask):
             self.type("hydra")
             self.assertEqual(next(iter(self.cards())), "hydra")
             self.assertNotIn("Nothing has this name.", self.words())
             self.type("chat")
             self.assertEqual(list(self.cards()).count("chat"), 0)  # the app has it already
+            self.type("musci")  # not a misspelled "music" then
+            self.assertEqual(list(self.cards()), ["musci"])
+            self.assertNotIn("Nothing is called", self.words())
             self.type("hydra")
             self.cards()["hydra"].pill.click()
             self.wait()

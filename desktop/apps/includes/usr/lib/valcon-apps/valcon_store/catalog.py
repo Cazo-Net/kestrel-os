@@ -320,4 +320,4 @@ def instead_of(text, known):
     text = " ".join(re.findall(r"[\w+.]+", text.lower()))
     if len(text) < 4:
         return None
-    return next((e for e in known if any(n == text or n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)
+    return next((e for e in known if any(n == text or len(text) > 4 and n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)
