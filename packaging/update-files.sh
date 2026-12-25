@@ -69,6 +69,7 @@ list() {
 				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
 				stop "$file" "an update only carries the indexes of the kinds of files" ;;
 			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/settings/hooks/0656-valcon-updates-fetch.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes these two lines
 				grep -v '^#' "$top/$file" > "$kept"
 				git -C "$top" show "$base:$file" | sed '/^#/d; s/^AnimationDuration=700$/AnimationDuration=460/; s/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' |

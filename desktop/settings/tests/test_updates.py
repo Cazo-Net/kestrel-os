@@ -50,6 +50,8 @@ class Waiting(unittest.TestCase):
             given = answers.get(kind, [""])
             answer = given[min(self.ran.count(kind), len(given) - 1)]
             self.ran.append(kind)
+            if kind in ("apt-config", "busctl"):     # these answer on success
+                return subprocess.CompletedProcess(command, 0, answer, "")
             return subprocess.CompletedProcess(command, 100 if answer else 0, "", answer)
 
         def sleep(seconds):
@@ -141,6 +143,33 @@ class Waiting(unittest.TestCase):
         self.assertEqual(self.failed(install=["E: Something new"]), "The updates could not be installed this time. Some updates may be installed already. "
                          "The details are in the problem report under About.")
         self.assertIn("E: Something new", self.log.read_text())
+
+    def background(self, auto='APT::Periodic::Unattended-Upgrade "1";', plan="u 4", live="/none", **answers):
+        self.admin["updates"].__globals__["LIVE"] = pathlib.Path(live)
+        self.apt("fetch", **{"apt-config": [auto], "busctl": [plan]}, **answers)
+        return [kind for kind in self.ran if kind not in ("apt-config", "busctl")]
+
+    def test_in_the_background_only_downloads(self):
+        self.assertEqual(self.background(), ["list", "download"])
+        self.assertEqual(self.clock, 0)
+
+    def test_the_background_waits_on_a_limited_data_plan(self):
+        self.assertEqual(self.background(plan="u 1"), [])
+        self.assertEqual(self.background(plan="u 3"), [])
+        self.assertEqual(self.background(plan=""), ["list", "download"])     # no NetworkManager: a cable
+
+    def test_the_background_respects_the_owner(self):
+        self.assertEqual(self.background(auto='APT::Periodic::Unattended-Upgrade "0";'), [])
+        self.assertEqual(self.background(auto=""), [])
+        self.assertEqual(self.background(live="/"), [])     # from a stick, where downloads are gone after a restart
+
+    def test_the_background_never_waits_and_never_speaks(self):
+        self.assertEqual(self.background(list=[TAKEN[1]]), ["list"])
+        self.assertFalse(self.log.exists())     # someone else installs: no fault
+        self.ran.clear()
+        self.assertEqual(self.background(download=[GONE]), ["list", "download"])
+        self.assertIn("404  Not Found", self.log.read_text())
+        self.assertEqual(self.clock, 0)
 
     def test_the_log_stays_small(self):
         self.admin["updates"].__globals__["LOG_SIZE"] = 1000

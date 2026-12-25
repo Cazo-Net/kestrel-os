@@ -166,13 +166,19 @@ def main():
     sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=updates-lab", "-addext", "subjectAltName=IP:127.0.0.1",
        "-keyout", f"{work}/key.pem", "-out", f"{work}/certificate.pem")
     pathlib.Path("/etc/apt/apt.conf.d/99updates-lab").write_text(
-        f'Acquire::https::Proxy "false";\nAcquire::https::CAInfo "{work}/certificate.pem";\nAcquire::By-Hash "no";\nAcquire::Languages "none";\n')
+        f'Acquire::https::Proxy "false";\nAcquire::https::CAInfo "{work}/certificate.pem";\nAcquire::By-Hash "no";\nAcquire::Languages "none";\n'
+        'APT::Periodic::Unattended-Upgrade "1";\n')
     Server.folder = folder
-    server = Server(("127.0.0.1", PORT), Answer)
     secure = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     secure.load_cert_chain(f"{work}/certificate.pem", f"{work}/key.pem")
-    server.socket = secure.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers = []
+
+    def start():
+        server = Server(("127.0.0.1", PORT), Answer)
+        server.socket = secure.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=lambda: (server.serve_forever(), server.server_close()), daemon=True).start()
+        servers.append(server)
+    start()
     with mock.patch.dict(os.environ):
         admin = runpy.run_path(str(ADMIN))
     log = pathlib.Path(work, "updates.log")
@@ -242,9 +248,17 @@ def main():
     case("one file stays broken on the server", "always broken", want=1, words="^The update server did not send everything.*Nothing was changed", after=nothing_changed)
 
     def gone():
-        server.shutdown()
-        server.server_close()
+        servers.pop().shutdown()
     case("the server is gone", before=gone, want=1, words="^The update server did not send everything.*Nothing was changed")
+
+    def in_the_background():
+        admin["updates"]("fetch")
+        ready = len(list(pathlib.Path("/var/cache/apt/archives").glob("valcon-lab-*_2_all.deb")))
+        if ready != len(NAMES) or set(installed().values()) != {"1 ii"}:
+            raise SystemExit(f"the background download got {ready} of {len(NAMES)} packages, installed: {sorted(set(installed().values()))}")
+        gone()
+    start()
+    case("downloaded in the background, then installed while the server is gone", before=in_the_background)
 
     for kind in ("sources.list.d", "preferences.d"):
         shutil.rmtree(f"/etc/apt/{kind}")

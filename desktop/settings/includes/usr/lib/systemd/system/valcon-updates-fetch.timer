@@ -1,0 +1,13 @@
+# A while after the start and then every few hours: updates that wait are downloaded, so that installing them
+# needs no download. A time in the calendar would miss a computer that is off then.
+[Unit]
+Description=Download waiting updates in the background
+
+[Timer]
+OnBootSec=20min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=10min
+AccuracySec=5min
+
+[Install]
+WantedBy=timers.target
