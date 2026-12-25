@@ -7,6 +7,7 @@ import gzip
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -355,7 +356,7 @@ class TestDebian(unittest.TestCase):
 
     def test_what_comes_along(self):
         """What Debian recommends and what is missing here, but no mail server and no second Wine."""
-        said = {"show": "Package: x\nRecommends: gcc | g++, gdb (>= 1), www-browser, default-mta | mail-transport-agent, wine, only-virtual | real:any, gone\n",
+        said = {"show": "Package: x\nRecommends: gcc | g++, gdb (>= 1), www-browser, default-mta | mail-transport-agent, wine, apache2 | httpd, only-virtual | real:any, gone\n",
                 "--show": "installed\tfirefox-esr\twww-browser, gnome-www-browser (= 1)\ndeinstall\tgdb\t\n",
                 "policy": "".join(f"{n}:\n  Installed: (none)\n  Candidate: {v}\n" for n, v in (("gcc", "4"), ("g++", "4"), ("gdb", "1"), ("only-virtual", "(none)"), ("real", "1")))}
         with mock.patch.object(debian, "ask", lambda _p, job, *_a: said[job]):
@@ -443,6 +444,23 @@ class TestFlathub(unittest.TestCase):
                 count.write_text("")
                 with mock.patch.object(flathub, "command", lambda _n: ["/bin/sh", "-c", f"echo >> {count}; {script}"]):
                     self.assertEqual((flathub.launch("a.b", 1), len(count.read_text())), (why, times), script)
+
+    def test_an_app_that_talks_a_lot(self):
+        """What it says must not pile up in memory, and it must be able to go on when the store is gone."""
+        with tempfile.TemporaryDirectory() as folder:
+            done = pathlib.Path(folder) / "done"
+            script = f"sleep 1; head -c 3000000 /dev/zero >&2; echo still here >&2 && echo $$ > {done}; sleep 2"
+            files, make = [], tempfile.TemporaryFile
+            with mock.patch.object(flathub, "command", lambda _n: ["/bin/sh", "-c", script]), \
+                    mock.patch.object(flathub.tempfile, "TemporaryFile", lambda: files.append(make()) or files[-1]):
+                self.assertEqual(flathub.launch("a.b", .2), "")
+                self.assertTrue(files[0].closed)
+                until = time.time() + 10
+                while not (done.exists() and done.read_text()) and time.time() < until:
+                    time.sleep(.05)
+            self.assertTrue(done.exists())
+        limited = subprocess.run(flathub.READER, input=b"x" * 3000000, capture_output=True).stdout
+        self.assertEqual(len(limited), 65536)
 
     def test_removing_an_open_app(self):
         opened, said = [True], []

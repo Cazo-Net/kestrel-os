@@ -10,6 +10,7 @@ import ipaddress
 import json
 from dataclasses import dataclass
 
+from valcon_ai.engagement import Damaged
 from valcon_ai.program import no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
@@ -238,7 +239,10 @@ class Recon:
                 self.several.add(tuple(kind))
             if len(near) == 2:
                 findings.several(self.space, kind)
-            found = self.space.findings()
+            try:
+                found = self.space.findings()
+            except Damaged:     # the window says so. The scan's results are kept all the same
+                return
             held = [i["id"] for f in found if "from" in f for i in findings.results(f, near)]       # confirmed after an earlier scan
             old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
             for i in near:      # a second result of a kind can change what the first one is
@@ -472,8 +476,12 @@ class Recon:
 
         also is where else they confirmed it. alone says whether it was the only one of its kind, for when a new scan has not found it yet.
         """
-        output = " ".join(clean(self.space.output(issue["run"])).lower().split())
-        evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
+        output = self.space.output(issue["run"])
+        if issue["at"] in output and "\x1b" not in output:      # to clean a large output takes seconds
+            evidence = issue["at"]
+        else:
+            output = " ".join(clean(output).lower().split())
+            evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
                                             "run": issue["run"], "evidence": evidence})
         finding |= findings.words(more | {"impact": impact, "fix": fix})
