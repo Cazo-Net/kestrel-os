@@ -9,6 +9,8 @@
 # A file that was changed once stays in the list for good, also when a later commit takes the
 # change back: dpkg deletes a file that is missing from the next version of its package.
 # It stops at a change that an update can't carry, so that none is left out without a word.
+# A commit that only changes how an image is built, and not what is in it, says so with the line
+# "Image-Build-Only: yes" at the end of its message. An update leaves it out.
 # Needs the repository's history back to that image.
 set -eu
 top=$(cd "$(dirname "$0")/.." && pwd)
@@ -35,7 +37,7 @@ kde_programs() {
 }
 
 list() {
-	changed=$(git -C "$top" log --no-renames --format= --name-only -c "$base..HEAD" -- desktop) || exit 1
+	changed=$(git -C "$top" log --invert-grep --grep='^Image-Build-Only: yes$' --no-renames --format= --name-only -c "$base..HEAD" -- desktop) || exit 1
 	printf '%s\n' "$changed" | LC_ALL=C sort -u |
 	while read -r file; do
 		case $file in
