@@ -103,7 +103,9 @@ def tests(d):
         "dnsx": (f"echo www.valcon.internal | {own} dnsx -duc -silent -a -resp", r"www\.valcon\.internal.*127\.0\.0\.1"),
         "naabu": (f"{own} naabu -duc -silent -host {site} -p {WEB},{TLS},9999 -s c | sort", rf"^{re.escape(site)}:{WEB}\n{re.escape(site)}:{TLS}\n$"),
         "fingerprintx": (f"fingerprintx -t 127.0.0.1:{WEB} --json", r'"protocol":\s*"http"'),
-        "httpx": (f"echo http://{site}:{WEB} | {own} httpx -duc -silent -title -status-code -web-server -no-color", r"200.*Valcon test site.*Apache/2\.4\.49"),
+        "httpx": (f"echo http://{site}:{WEB} | {own} httpx -duc -silent -title -status-code -web-server -no-color; "
+                  f"httpx -duc -silent -u {URL} -screenshot -screenshot-timeout 300s -srd {d}/httpx >&2; find {d}/httpx",
+                  r"(?s)200.*Valcon test site.*Apache/2\.4\.49.*\.png"),
         "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
                       f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
                       f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
