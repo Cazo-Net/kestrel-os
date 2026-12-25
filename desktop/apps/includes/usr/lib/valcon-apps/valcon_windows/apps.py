@@ -23,6 +23,7 @@ import time
 import zlib
 
 from valcon_apps.addon import Problem
+from valcon_store import windows
 
 from . import look, seal, support
 
@@ -32,6 +33,7 @@ FILES = HOME / "Windows"
 LEARNED = support.PLACE / "learned.json"
 MENU = support.PLACE.parent / "applications"
 MOST = 500
+NO_SCREEN = 3   # how inside.py ends then
 WAYS = ("Windows 10", "Windows 7", "Windows XP", "Windows 10 without 3D")
 # Folders where all kinds of files lie together, and those that hold a client's files or secrets.
 MIXED = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos", "Windows")
@@ -73,7 +75,13 @@ class App:
     def name(self):
         """What its Start menu entry says, or the name of its file."""
         programs = self.known.get("programs", [])
-        return programs[0]["name"] if programs else self.known.get("name", "App")
+        return programs[self.first]["name"] if programs else self.known.get("name", "App")
+
+    @property
+    def first(self):
+        """Which of its Start menu entries is the program itself, and not one of its helpers: the one named like the whole."""
+        product, names = self.known.get("product") or "", [look.same_name(program["name"]) for program in self.known.get("programs", [])]
+        return min(range(len(names)), key=lambda n: (names[n] != product, not product or product not in names[n], len(names[n]) if product in names[n] else n), default=0)
 
     def save(self, **changes):
         self.known.update(changes)
@@ -114,8 +122,10 @@ class App:
 
     def show(self):
         MENU.mkdir(parents=True, exist_ok=True)
-        wanted = {}
-        for number, program in enumerate(self.known.get("programs", [])):
+        wanted, programs = {}, self.known.get("programs", [])
+        if not programs and self.known.get("worked") and self.known.get("alone"):   # it needs no installer
+            programs = [{"name": self.name}]
+        for number, program in enumerate(programs):
             icon = self.icon(number)
             # In these files a backslash starts a special sign. TryExec hides the entry on a Valcon that went back to before it had this.
             wanted[self.entry(number)] = ("[Desktop Entry]\nType=Application\nName={}\nComment=A program for Windows\n"
@@ -129,7 +139,8 @@ class App:
             entry.write_text(text)
 
     def remove(self):
-        ask(self, "stop")
+        if ask(self, "here"):
+            raise Problem(f"{self.name} is open. Close it first.")
         for entry in MENU.glob(f"valcon-windows-{self.key}-*.desktop"):
             entry.unlink(missing_ok=True)
         for closed in self.place.glob("changes/work/*"):   # the kernel's own folder there has no rights at all
@@ -155,10 +166,15 @@ def apps():
     return sorted((app for app in found if app.known.get("worked")), key=lambda app: app.name.lower())
 
 
-def of_file(path):
-    """The app that this file belongs to. A newer installer may have been used to update an app that was here before."""
-    key = look.key(path)
-    return next((app for app in apps() if key in app.known.get("files", [])), None) or App(key)
+def of_file(path, old=True):
+    """The app that this file belongs to. A newer installer may have been used to update an app that was here before.
+    old: also one that is still known in the way that did not look at the whole file."""
+    key, here = look.key(path), apps()
+    found = next((app for app in here if key in app.known.get("files", [])), None)
+    if not found and old:
+        before = look.old_key(path)
+        found = next((app for app in here if before in app.known.get("files", [])), None)
+    return found or App(key)
 
 
 def older(path):
@@ -184,8 +200,11 @@ def opens_at_once(path):
         facts = look.look(path)
         if not facts or "stop" in facts or not support.ready():
             return False
-        known = of_file(path).known
-        return bool(known.get("worked") and not known.get("programs") and known.get("folder") in (None, str(pathlib.Path(path).resolve().parent)))
+        known = of_file(path, old=False).known
+        if not known.get("worked") or known.get("programs"):
+            return False
+        # If it ran without the files beside it, that may be why it only showed an error. The store offers both ways then.
+        return known.get("folder") == str(pathlib.Path(path).resolve().parent) or not known.get("folder") and not (look.beside(path) and may_show_folder(path))
     except (OSError, ValueError, Problem):
         return False
 
@@ -228,8 +247,10 @@ def finish_telling():
             message.wait(max(0, end - time.monotonic()))
 
 
-def open_file(path, folder=False, into=None):
-    """Run the program in this file. With folder it sees everything that lies beside it. into is the key of an app that it updates."""
+def open_file(path, folder=False, into=None, key=""):
+    """Run the program in this file. With folder it sees everything that lies beside it. into is the key of an app that it updates.
+    key: only if it is still the file that the user was shown."""
+    shown = key
     from valcon_apps import way   # here, because it needs this file
     if of := way.client(path):
         raise Problem(f"It belongs to the client {clean(of.name)}. Open it in the client's workspace.")
@@ -240,21 +261,37 @@ def open_file(path, folder=False, into=None):
     if not base:
         raise Problem("Get Windows support in Valcon Store first.")
     app, key, product = App(into) if into else of_file(path), look.key(path), look.product(path)
+    if shown and shown != key:
+        raise Problem("The file has changed. Open it again.")
     if into and not app.known.get("programs"):
         raise Problem("The app to update is not here any more.")
     folder = folder or app.known.get("folder") == str(path.parent)
     if folder and not may_show_folder(path):
         raise Problem("Programs for Windows can't see this folder, because other files lie there too. Move the program into a folder of its own.")
+    files = [*(k for k in app.known.get("files", []) if k not in (key, look.old_key(path))), key][-20:]
+    alone = not look.installs(path)
     return run(app, {"path": f"{seal.FOLDER if folder else seal.FILE}/{path.name}", "way": app.known.get("way") or learned().get(product),
-                     "console": facts.get("console")}, base,
-               {"name": app.known.get("name") or clean(path.stem), "product": product, "files": [*(k for k in app.known.get("files", []) if k != key), key][-20:]},
+                     "console": facts.get("console"), "icon": alone and not app.icon(0).exists()}, base,
+               {"name": app.known.get("name") or name_for(app, path), "product": product, "files": files, "alone": alone},
                path, path.parent if folder else None)
+
+
+def name_for(app, path):
+    """The name that a program gives itself, unless another one has it already. Two in the same folder often share it."""
+    name = clean(windows.product(path))
+    return name if name and all(name != other.name for other in apps() if other.key != app.key) else clean(path.stem)
 
 
 def start(key, number):
     """Run a program that an installer has put here."""
     app = App(key)
     base, programs = support.ready(), app.known.get("programs", [])
+    if number == 0 and not programs and app.known.get("alone") and (file := app.known.get("file")):
+        if not os.path.exists(file):
+            raise Problem(f"{app.name} is not here any more: {file}. Open the file from where it is now.")
+        if of_file(file).key != app.key:
+            raise Problem(f"{app.name} was replaced by another file. Open it in Valcon Store once.")
+        return open_file(file, key=look.key(file))
     if not base or not 0 <= number < len(programs):
         raise Problem("This app is not here any more. Open its installer again.")
     way = programs[number].get("way") or learned().get(look.same_name(programs[number]["name"]))
@@ -282,6 +319,10 @@ def run(app, order, base, facts=None, file=None, folder=None):
             order = look_after(app, order, base, file, folder)
         if not app.known.get("worked"):   # only what was learned about it stays
             shutil.rmtree(app.home, ignore_errors=True)
+        elif file and not app.known.get("programs"):
+            app.show()
+            if not app.known.get("alone"):
+                tell(f"{app.name} has added no program", "Its installer ended before that. Open the file again to repeat it.")
         return 0
 
 
@@ -289,7 +330,9 @@ def look_after(app, order, base, file, folder):
     """Keep the seal open while the app runs, and write down what comes out of it. Returns an order that came when it was closing."""
     waiting = []
     changes = app.place / "changes" if folder and not on_overlay(app.place) else None
-    command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True, net=support.net())
+    from valcon_linux.apps import Door   # it needs this module itself
+    links = Door(door(app).parent)
+    command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True, net=support.net(), door=links.path)
     place, opened = door(app), order["path"]
     place.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as knocks, seal.start(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as sealed:
@@ -310,6 +353,8 @@ def look_after(app, order, base, file, folder):
                         order = json.loads(line.makefile().readline(1 << 16))
                         if order == "stop":
                             sealed.kill()
+                        elif order == "here":   # only asks if it runs
+                            pass
                         elif str(order["path"]).startswith("/") and order["path"] != opened:
                             line.sendall(b"no")
                             continue
@@ -342,7 +387,10 @@ def look_after(app, order, base, file, folder):
                 sealed.wait(5)
         finally:
             place.unlink(missing_ok=True)
+            links.close()
             sealed.kill()
+    if sealed.returncode == NO_SCREEN:
+        raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made
         raise Problem("Something in Windows support is broken. Remove it in Valcon Store under My apps, and open the file again.")
     return waiting[0] if waiting and sealed.returncode == 0 else None
@@ -374,12 +422,21 @@ def heard(app, word, file, folder):
             learn(look.same_name(programs[number]["name"]), word["way"])
         else:
             learn(app.known.get("product"), word["way"])
-            app.save(worked=True, missing="", way=word["way"], file=str(file), folder=str(folder) if folder else None)
+            keep(app, word, file, folder)
+            pixels = base64.b64decode(word.get("icon") or "")
+            if app.known.get("alone") and len(pixels) == 128 * 128 * 4:
+                app.icon(0).write_bytes(png(pixels, 128))
+    elif word["event"] == "quiet" and word["way"] in WAYS:   # it ended at once, without an error or a window. Some installers do.
+        if not mine and (programs or app.known.get("worked")):
+            keep(app, word, file, folder)
+        else:
+            tell(f"{programs[number]['name'] if mine else app.name} closed again", "It showed no window and did not say why. Not every program for Windows runs here.")
     elif word["event"] == "programs":
         before = {program["path"] for program in programs}
         app.got_programs(word["programs"])
         if new := [program["name"] for program in app.known["programs"] if program["path"] not in before]:
-            tell(f"{new[0]} is ready", "You find it in the Start menu.", str(app.icon(0)) if app.icon(0).exists() else "valcon-store")
+            icon = app.icon(app.first)
+            tell(f"{app.name if app.name in new else new[0]} is ready", "You find it in the Start menu.", str(icon) if icon.exists() else "valcon-store")
     elif word["event"] == "failed":
         name = programs[number]["name"] if mine else app.name
         missing = clean(word["missing"][0]) if word.get("missing") else ""
@@ -389,6 +446,10 @@ def heard(app, word, file, folder):
              f"It needs {missing}, which is not here." if missing else "It also did not run the way older versions of Windows do it. Not every program for Windows runs here.")
 
 
+def keep(app, word, file, folder):
+    app.save(worked=True, missing="", way=word["way"], file=str(file), folder=str(folder) if folder else None)
+
+
 def on_overlay(place):
     """True in a live session, whose disk can't hold a second layer."""
     return subprocess.run(["stat", "--file-system", "--format=%T", "--", place], capture_output=True, text=True).stdout.strip() == "overlayfs"
@@ -396,6 +457,8 @@ def on_overlay(place):
 
 def remove_all():
     """Windows support and every program in it. The folder "Windows" with the user's own files stays."""
+    if is_open := [app.name for app in (App(place.name) for place in APPS.glob("*")) if ask(app, "here")]:
+        raise Problem(f"{', '.join(is_open[:3])} is open. Close it first." if len(is_open) == 1 else f"{', '.join(is_open[:3])} are open. Close them first.")
     for place in list(APPS.glob("*")):
         App(place.name).remove()
     shutil.rmtree(support.PLACE, ignore_errors=True)

@@ -691,7 +691,7 @@ class TestWindow(unittest.TestCase):
             self.pill("Run it").click()
             self.until(lambda: started)
             self.assertEqual(self.log(), ["windows add"])
-            self.assertEqual(started[0][1][-2:], ["open", str(place)])
+            self.assertEqual(started[0][1][-4:], ["open", "--key", window.windows_file.key(place), str(place)])
             (place.parent / "Thing_Data").mkdir()
             self.w.come(f"open={place}")
             self.assertIn("“Thing_Data” beside it", said())
@@ -699,7 +699,7 @@ class TestWindow(unittest.TestCase):
             with mock.patch.object(window.support, "ready", lambda: pathlib.Path("/x")):
                 started.clear()
                 self.pill("Run it").click()
-                self.assertEqual(started[0][1][-3:], ["open", "--with-folder", str(place)])
+                self.assertEqual(started[0][1][-5:], ["open", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app = window.for_windows.App(window.windows_file.key(place))
                 app.place.mkdir(parents=True)
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])

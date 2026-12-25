@@ -258,14 +258,16 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - If a program can't start because a file is missing, you are told which one.
 - **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
   10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
-- A program that only unpacks itself, as "portable" ones do, appears in the Start menu too.
+- A program that needs no installer appears in the Start menu too, once it ran.
+- If a program closes at once without a word, Valcon says so. After a crash it is tried once more.
 - Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
 
 **My apps** in the store lists these programs, and removes each with all that it wrote. Removing
 "Windows support" there removes everything except your folder `Windows`.
 
 Each program lives behind a seal of its own (`valcon_windows/seal.py`, with bubblewrap). It has its own small
-Windows and sees one folder of yours, `~/Windows`, which is its Documents and Downloads. It sees no other
+Windows and sees one folder of yours, `~/Windows`, which is its Documents, Downloads, Music, Pictures and Videos. What it saves on
+its Desktop is moved there when it closes. It sees no other
 files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, it can
 read that one folder, and what it writes there goes into a copy. This is never offered for your home folder itself, for folders
 where all kinds of files lie, such as Downloads, or for clients' folders. A filter keeps it from rare parts of the
@@ -277,13 +279,15 @@ What the seal does not cover:
   Wayland, which are most in Valcon, are safe from that.
 - They share your network, so they reach the internet and your local network, and services on this computer.
 - They can use the sound, and so also the microphone.
+- They can ask for a web page, which opens in your browser. At most one page a second, and only from the web.
 - They share the kernel. For a file that you don't trust, use Valcon Inspector or the throwaway sandbox instead.
 
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
-the newest Office and Adobe's. Game controllers are not passed on. Games run better through Steam or Heroic.
+the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
 `valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
-`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. All of it lies in
+`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
+made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
 
 ### Programs downloaded for Linux
