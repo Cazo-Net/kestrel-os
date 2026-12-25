@@ -53,10 +53,13 @@ def check(key, value):
 def app_names():
     """What Valcon's apps are called and were called before: {"store": {"name": "Matjon", "word": "Store", "old": [...]}}.
     The desktop brings the list. Without it nothing is renamed."""
-    for file in (Path("/usr/lib/valcon/names.json"), Path(__file__).resolve().parents[6] / "desktops/kde/includes/usr/lib/valcon/names.json"):
+    # The second place is the list in the source tree, for the tests. An installed file has no folder that far up.
+    here = Path(__file__).resolve().parents
+    files = [Path("/usr/lib/valcon/names.json")] + [folder / "desktops/kde/includes/usr/lib/valcon/names.json" for folder in here[6:7]]
+    for file in files:
         try:
             return json.loads(file.read_text(encoding="utf-8"))
-        except (OSError, ValueError, IndexError):
+        except (OSError, ValueError):
             continue
     return {}
 

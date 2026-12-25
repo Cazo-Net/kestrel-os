@@ -1292,6 +1292,16 @@ class SettingsTest(unittest.TestCase):
         finally:
             knowledge.own_names.cache_clear()
 
+    def test_names_load_where_the_assistant_is_installed(self):
+        """In /usr/lib/valcon-ai the file has fewer folders above it than in the source tree. The assistant still starts."""
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / "usr/lib/valcon-ai/valcon_ai", pathlib.Path(folder, "a/valcon_ai"), ignore=shutil.ignore_patterns("__pycache__"))
+            code = "import pathlib, valcon_ai.config as c; assert len(pathlib.Path(c.__file__).parents) < 7; print(type(c.app_names()).__name__, c.load([])['name'])"
+            done = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {folder + '/a'!r}); {code}"],
+                                  capture_output=True, text=True, cwd=folder)
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        self.assertTrue(done.stdout.startswith("dict "), done.stdout)
+
     def test_answers_word_for_word(self):
         """What the documentation answers is shown as it stands. The model only says yes or no, and not even that where a name fits."""
         folder = ROOT / "usr/share/valcon-ai/knowledge"

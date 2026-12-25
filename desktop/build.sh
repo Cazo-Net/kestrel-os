@@ -243,6 +243,12 @@ if [ "${TOOLS:-0}" = 1 ]; then
 	[ "$tools_snapshot" = "$snapshot" ] || {
 		echo "The tools in $out/tools are from SNAPSHOT=${tools_snapshot:-(none)}, this image from SNAPSHOT=${snapshot:-(none)}." >&2
 		echo "Build the tools again with the same SNAPSHOT, see tools/README.md" >&2; exit 1; }
+	# Packages from before the tools got their makers' names have only the old names, which are left out below.
+	grep '^[^#]' "$here/tools/packaging.list" | cut -d'|' -f2 | while read -r package; do
+		ls "$out/tools/${package}_"*.deb > /dev/null 2>&1 || {
+			echo "The tools in $out/tools have no package $package: they are from before the tools were renamed." >&2
+			echo "Build the tools again, see tools/README.md" >&2; exit 1; }
+	done || exit 1
 	mkdir -p "$c/packages.chroot"
 	cp "$out"/tools/*.deb "$c/packages.chroot/"
 	# Not the empty packages with the tools' old names. Those are for the systems that have a tool under such a name.
