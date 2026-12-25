@@ -92,7 +92,7 @@ class Search(unittest.TestCase):
                              "disk management": "Partitions and formatting", "windows update": "Updates", "change date format": "Time and language",
                              "clipboard history": "Clipboard after a restart", "narrator": "Screen reader", "on-screen keyboard": "Keyboard on the screen",
                              "screen saver": "Lock the screen after", "taskbar": "Place of the dock", "task manager": "Every running program",
-                             "airplane mode": "Flight mode", "change password": "Users", "sign in options": "Users", "system restore": "Updates", "power options": "Power and battery",
+                             "airplane mode": "Flight mode", "change password": "Users", "sign in options": "Users", "switch user": "Users", "system restore": "Updates", "power options": "Power and battery",
                              "event viewer": "Timeline", "startup apps": "Apps", "night light": "Night light", "volume mixer": "Sound"}.items():
             with self.subTest(words):
                 self.window.search.setText(words)

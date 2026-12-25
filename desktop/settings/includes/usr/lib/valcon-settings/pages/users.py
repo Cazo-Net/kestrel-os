@@ -52,7 +52,7 @@ class Users(Page):
     name, title, icon = "users", "Users", "user-symbolic"
     also = ("accounts", "password")
     note = "Your name, picture and password, and other people's accounts."
-    words = "account password login name picture avatar guest administrator sign in options family"
+    words = "account password login name picture avatar guest administrator sign in options family switch user"
     more = (("kcm_sddm", "Login screen and automatic login"), ("kcm_smserver", "Restore programs after login"))
 
     def build(self):

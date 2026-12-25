@@ -103,7 +103,7 @@ class Apps(Page):
         self.terminal.control.chosen.connect(lambda v: self.do(lambda: self.set_terminal(v)))
         self.start = self.card("Start with the desktop")
         card = self.card()
-        card.row("Add or remove apps", "", button("Open", lambda: self.do(lambda: open_app("valcon-store"))), words="uninstall programs install store features")
+        card.row("Add or remove apps", "Your apps are under Updates in the store. Open one to remove it.", button("Open", lambda: self.do(lambda: open_app("valcon-store"))), words="uninstall programs install store features")
         card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="start menu", advanced=True)
 
     def set_terminal(self, name):

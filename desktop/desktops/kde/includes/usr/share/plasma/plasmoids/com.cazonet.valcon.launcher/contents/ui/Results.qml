@@ -28,10 +28,10 @@ ListView {
     }
     function start() {
         const row = chosen ? currentIndex : offered ? -1 : 0;
-        // Settings and the store found by one of their keywords go straight to what was typed.
+        // Settings and the store found by one of their keywords go straight to what was typed. "Uninstall" is no app to look for.
         const words = launcher.runnerModel.query.trim().toLowerCase();
         const asked = row >= 0 && currentItem ? asking[currentItem.app] : undefined;
-        if (asked !== undefined && !currentItem.Accessible.name.toLowerCase().includes(words)) {
+        if (asked !== undefined && !currentItem.Accessible.name.toLowerCase().includes(words) && !/install|remove|program/.test(words)) {
             System.Shell.start(currentItem.app.replace(".desktop", ""), [asked + words]);
             launcher.close();
             return;
